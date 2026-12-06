@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
 import type { SavedDiffBaseInputs } from "./diff-base.ts";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.ts";
+import type { ConversationLocker } from "./request-lock.ts";
 import type { RunRepositoryMetadata } from "./run-repository.ts";
 import type { SeedOptions } from "./run-start.ts";
 import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
@@ -52,7 +53,8 @@ export interface Commands {
 }
 
 export interface Writers {
-  tracker: unknown;
+  /** The run's GitHub tracker; every writer can lock a request's conversation. */
+  tracker: ConversationLocker;
   report?: unknown;
   publication?: RunTaskOptions["publication"];
   discussionReader?: RunTaskOptions["discussionReader"];

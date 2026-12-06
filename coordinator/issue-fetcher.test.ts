@@ -10,12 +10,12 @@ const issue = (login: string, association: string) => ({
   title: "Add it",
   body: "Please add it",
   html_url: "https://github.com/o/r/issues/7",
-  user: { login },
+  user: { login, type: login.endsWith("[bot]") ? "Bot" : "User" },
   author_association: association,
 });
 const comment = (login: string, association: string, body: string) => ({
   body,
-  user: { login },
+  user: { login, type: login.endsWith("[bot]") ? "Bot" : "User" },
   author_association: association,
 });
 

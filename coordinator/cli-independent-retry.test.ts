@@ -73,6 +73,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
         },
       },
       tracker: {
+        lockConversation: async () => "locked" as const,
         findPullRequest: async () => pullRequest,
         async createDraftPullRequest() {
           assert.equal(pullRequest, undefined);

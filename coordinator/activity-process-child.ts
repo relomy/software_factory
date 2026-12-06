@@ -23,6 +23,9 @@ const barrier = createFileBarrier({ shared, name, points: barriers });
 const readLabels = (): string[] =>
   JSON.parse(readFileSync(labelsPath, "utf8")) as string[];
 const tracker = {
+  async lockConversation() {
+    return "locked" as const;
+  },
   async readIssueLabels() {
     log("read");
     return readLabels();

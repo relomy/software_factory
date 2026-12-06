@@ -1,7 +1,7 @@
 // The gh tracker's pull requests: find one by its marker, read, create as a draft, edit its body, post its review
 // comment once, and mark it ready. Private to `coordinator/gh.ts`.
 import { findByMarker } from "../markers.ts";
-import { restAuthor } from "../trusted-text.ts";
+import { restAuthor, type RestEntry } from "../trusted-text.ts";
 import type { GhCall } from "./issue-labels.ts";
 
 /** `gh` with JSON output: resolves with the parsed stdout, unvalidated; `T` is the shape the caller reads. */
@@ -46,12 +46,6 @@ interface GhPullRequestView {
   isCrossRepository: boolean;
   title: string;
   body?: string | null;
-}
-
-/** The REST issue endpoint's fields that name an author. */
-interface RestIssue {
-  user?: { login?: string | null } | null;
-  author_association?: string | null;
 }
 
 /** A pull request the caller already holds: only its number is read. */
@@ -138,7 +132,7 @@ export function pullRequestOperations({
       body: pr.body ?? "",
       // `gh pr view` has no association for the author; the REST issue endpoint serves pull requests too.
       author: restAuthor(
-        await json<RestIssue>(["api", `repos/${repo}/issues/${number}`])
+        await json<RestEntry>(["api", `repos/${repo}/issues/${number}`])
       ),
     };
   }

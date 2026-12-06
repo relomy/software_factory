@@ -12,7 +12,7 @@ import {
 import { FixturePhaseRunner } from "./fixture-runner.ts";
 import { defaultStateDirectory } from "./engine.ts";
 import { issueFetcher } from "./issue-fetcher.ts";
-import { appLoginOf } from "./trusted-text.ts";
+import { trustPolicyOf } from "./trusted-text.ts";
 
 import { runStatusCommand } from "./status.mjs";
 import { observeStatusProcess } from "./status-process.ts";
@@ -129,12 +129,10 @@ export async function main(
   // The App session's guarded runner always reads the issue, replacing an injected fetch; otherwise an injected fetch
   // stands in for the session's runner.
   // Only the App's own login is trusted by identity; no other mode needs the identity read.
-  const trust = async () => ({
-    appLogin:
-      session.mode === "github-app"
-        ? appLoginOf(await session.identity())
-        : undefined,
-  });
+  const trust = async () =>
+    session.mode === "github-app"
+      ? trustPolicyOf(await session.identity())
+      : {};
   const fetchIssue = (() => {
     switch (session.mode) {
       case "github-app":
@@ -142,6 +140,8 @@ export async function main(
       case "explicit-credential":
       case "gh-fallback":
       case "none":
+        // `injectedFetchIssue` is a test hook: production never injects it, so the issue is read through the
+        // session's runner and the trusted-text guard applies.
         return injectedFetchIssue ?? issueFetcher(session.gh, { trust });
       default: {
         const unhandled: never = session;

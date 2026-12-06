@@ -84,6 +84,10 @@ The GitHub identity a run writes with: `github-app` (an installation token the r
 The GitHub write access a run holds while it runs: its writer identity plus the means to act as it. It lasts only for the run and is never recorded; a resumed run opens a new one.
 _Avoid_: writer access, writer credential (for the whole capability)
 
+**Trusted author**:
+The author of text a model may read: a GitHub `author_association` of OWNER or COLLABORATOR, or the factory's own App (its `<slug>[bot]` login on a Bot account, the run's `github-app` writer identity). Only trusted authors' text reaches a model: comments by anyone else are dropped and reported by author, and a request (an issue or pull request, or the source issue of a review) written by anyone else is refused. An accepted request has its GitHub conversation locked. See [`coordinator/trusted-text.ts`](coordinator/trusted-text.ts).
+_Avoid_: allowed user, collaborator (for the whole set)
+
 ### Phases and checks
 
 **Setup input**:

@@ -203,12 +203,10 @@ test("unattended Review reads the PR with a scoped App token and no user lookup"
     }),
     4
   );
-  // The request is accepted (its conversation is read and locked), then the pull request and its author are read.
+  // The pull request and its author are read; the closed pull request is refused, so its conversation is not locked.
   assert.deepEqual(
     calls.map((argv) => argv.slice(0, 2)),
     [
-      ["api", `repos/${repository}/issues/1`],
-      ["api", "--method"],
       ["pr", "view"],
       ["api", `repos/${repository}/issues/1`],
     ]

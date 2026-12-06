@@ -4,7 +4,7 @@
 //
 // An author is trusted when GitHub's `author_association` is OWNER or COLLABORATOR, or when it is the factory's own
 // App. The App's comments carry association NONE, so its identity is the login of the run's `github-app` writer
-// (`<slug>[bot]`, which a user account can never have). `gh issue view` has no association for the issue itself, so
+// (`<slug>[bot]`, which a user account can never have) on an account GitHub types as a Bot. `gh issue view` has no association for the issue itself, so
 // every path reads the REST shape (`user.login`, `author_association`).
 
 const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "COLLABORATOR"]);
@@ -15,6 +15,8 @@ const REPORTABLE_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/u;
 export interface TextAuthor {
   login?: string | null;
   association?: string | null;
+  /** GitHub's account type (`Bot` for an App); the App's login is trusted only on a Bot. */
+  type?: string | null;
 }
 
 /** What the run knows about its own identity: the App's login, when the run writes as the App. */
@@ -28,9 +30,9 @@ export interface DroppedText {
   authors: { login: string; count: number }[];
 }
 
-/** An issue, pull request, comment or review as the REST API returns it. */
-interface RestEntry {
-  user?: { login?: string | null } | null;
+/** An issue, pull request, comment or review as the REST API returns it, as far as its author is read. */
+export interface RestEntry {
+  user?: { login?: string | null; type?: string | null } | null;
   author_association?: string | null;
 }
 
@@ -39,26 +41,33 @@ export function restAuthor(entry: RestEntry | null | undefined): TextAuthor {
   return {
     login: entry?.user?.login,
     association: entry?.author_association,
+    type: entry?.user?.type,
   };
 }
 
-/** The login a run writes as, when it writes as the App; other writer modes give no App identity. */
-export function appLoginOf(
+/** The trust policy of a run that writes as `identity`: the App's login when it writes as the App, no App otherwise. */
+export function trustPolicyOf(
   identity: { mode: string; login?: string | null } | null | undefined
-): string | undefined {
-  return identity?.mode === "github-app" && identity.login
-    ? identity.login
-    : undefined;
+): TrustPolicy {
+  return {
+    appLogin:
+      identity?.mode === "github-app" && identity.login
+        ? identity.login
+        : undefined,
+  };
 }
 
-export function isTrustedAuthor(
+function isTrustedAuthor(
   author: TextAuthor | null | undefined,
   { appLogin }: TrustPolicy
 ): boolean {
   if (author?.association && TRUSTED_ASSOCIATIONS.has(author.association))
     return true;
   return Boolean(
-    appLogin && author?.login === appLogin && appLogin.endsWith("[bot]")
+    appLogin &&
+    appLogin.endsWith("[bot]") &&
+    author?.login === appLogin &&
+    author.type === "Bot"
   );
 }
 
@@ -90,12 +99,24 @@ export function keepTrusted<T>(
   };
 }
 
+/** The REST entries by trusted authors; what is dropped is reported by author (`report` defaults to stderr). */
+export function readTrusted<T extends RestEntry>(
+  source: string,
+  entries: readonly T[],
+  policy: TrustPolicy,
+  report?: (line: string) => void
+): T[] {
+  const { kept, dropped } = keepTrusted(entries, restAuthor, policy);
+  reportDropped(source, dropped, report);
+  return kept;
+}
+
 function reportableLogin(login: string | null | undefined): string {
   return login && REPORTABLE_LOGIN.test(login) ? login : "(unknown)";
 }
 
 /** One line for the run's output, or undefined when nothing was dropped. `source` names where the text was read. */
-export function describeDropped(
+function describeDropped(
   source: string,
   dropped: DroppedText
 ): string | undefined {

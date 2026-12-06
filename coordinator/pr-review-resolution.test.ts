@@ -20,7 +20,10 @@ function fakeGh(
     if (args[0] === "pr" && args[1] === "view") return JSON.stringify(pr);
     if (args[0] === "api" && args[1] === "repos/o/r/issues/7")
       return JSON.stringify({
-        user: { login: author.login },
+        user: {
+          login: author.login,
+          type: author.login.endsWith("[bot]") ? "Bot" : "User",
+        },
         author_association: author.association,
       });
     throw new Error(`unexpected gh call: ${args.join(" ")}`);

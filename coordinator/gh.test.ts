@@ -127,7 +127,7 @@ test("implementation wiring: identity from the session, repo inferred from origi
 test("the reviewer's discussion drops untrusted authors' text, keeps the App's, and reports the drop by author", async (t) => {
   const APP = "relomy-factory";
   const written = (login: string, association: string, body: string) => ({
-    user: { login },
+    user: { login, type: login.endsWith("[bot]") ? "Bot" : "User" },
     author_association: association,
     body,
   });

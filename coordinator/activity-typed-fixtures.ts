@@ -31,6 +31,7 @@ export interface FakeTracker {
   labels: string[];
   calls: TrackerCall[];
   changed?: boolean;
+  lockConversation(): Promise<"locked">;
   readIssueLabels(request: LabelRequest): Promise<string[]>;
   addIssueLabel(request: LabelRequest): Promise<unknown>;
   removeIssueLabel(request: LabelRequest): Promise<unknown>;

@@ -1,10 +1,11 @@
 // Locks an accepted request's conversation, so that only collaborators can comment from then on; the lock never expires
 // and is not undone when the run ends. A failed lock is reported, never a reason to stop: the trusted-text guard
-// (`trusted-text.ts`) is what keeps the run safe, and the lock only narrows who can write more text.
+// (`trusted-text.ts`) is what keeps the run safe, and the lock only narrows who can write more text. Callers lock only
+// once every refusal check has passed: a refused request is not accepted, and its conversation is left alone.
 
-/** The tracker operation this needs; a tracker without it cannot lock. */
-interface ConversationLocker {
-  lockConversation?: (request: {
+/** The tracker operation this needs. */
+export interface ConversationLocker {
+  lockConversation: (request: {
     number: number;
   }) => Promise<"locked" | "already-locked">;
 }
@@ -15,17 +16,17 @@ interface RequestConversation {
   number: number;
 }
 
+/** Locks the conversation; a failure goes to `report` (the run's output, stderr, by default). */
 export async function lockRequestConversation(
   tracker: ConversationLocker,
-  { kind, number }: RequestConversation
+  { kind, number }: RequestConversation,
+  report: (line: string) => void = (line) => console.error(line)
 ): Promise<void> {
   try {
-    if (!tracker.lockConversation)
-      throw new Error("the writer cannot lock a conversation");
     await tracker.lockConversation({ number });
   } catch (error) {
     const reason = error instanceof Error ? error.message : "unknown failure";
-    console.error(
+    report(
       `Could not lock the conversation of ${kind} #${number} (${reason}); the run continues, and only trusted authors' text reaches the model`
     );
   }

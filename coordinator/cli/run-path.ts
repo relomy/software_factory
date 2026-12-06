@@ -97,19 +97,6 @@ async function executeRun(
     stateDirectory,
     createWriters,
   });
-  // The request is accepted: lock the conversation it was made on (a prepared review locked its pull request already).
-  if (writers && !request) {
-    const number = options.reviewPullRequest ?? options.issue;
-    if (number !== undefined)
-      await lockRequestConversation(
-        writers.tracker as Parameters<typeof lockRequestConversation>[0],
-        {
-          kind:
-            options.reviewPullRequest === undefined ? "issue" : "pull request",
-          number,
-        }
-      );
-  }
   const resolved = await resolveReviewPullRequest({
     options,
     request,
@@ -119,6 +106,17 @@ async function executeRun(
     stateDirectory,
     hostAccess,
   });
+  // Every refusal has passed (the issue's author at admission, a pull request's in `resolveReviewPullRequest`), so the
+  // request is accepted: lock the conversation it was made on (a prepared review locked its pull request already).
+  if (writers && !request) {
+    const number = options.reviewPullRequest ?? options.issue;
+    if (number !== undefined)
+      await lockRequestConversation(writers.tracker, {
+        kind:
+          options.reviewPullRequest === undefined ? "issue" : "pull request",
+        number,
+      });
+  }
   return executeAdmittedRun(
     { ...admitted, task: resolved.task },
     {

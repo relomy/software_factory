@@ -14,6 +14,7 @@ import {
   writeTask,
 } from "./cli-config-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
+import { UntrustedAuthorError } from "./trusted-text.ts";
 const cli = new URL("./cli.ts", import.meta.url).pathname;
 
 test("an issue fetch failure precedes writer and runner creation and leaves no state", () =>
@@ -313,7 +314,11 @@ test("an issue run is refused when the issue itself was written by an untrusted 
 // An implement request at the CLI, with writers whose tracker records the conversations it locks.
 async function acceptIssueRun(
   lock: (number: number) => Promise<"locked" | "already-locked">,
-  root: { repository: string; stateDir: string }
+  root: { repository: string; stateDir: string },
+  fetchIssue: () => Promise<unknown> = async () => ({
+    title: "Issue title",
+    body: "Work",
+  })
 ) {
   await commitFile(
     root.repository,
@@ -346,7 +351,7 @@ async function acceptIssueRun(
       root.stateDir,
     ],
     {
-      fetchIssue: async () => ({ title: "Issue title", body: "Work" }),
+      fetchIssue,
       createWriters: async () => ({
         tracker: {
           lockConversation: ({ number }: { number: number }) => lock(number),
@@ -370,6 +375,23 @@ test("an accepted issue run locks the issue's conversation", () =>
     }, root);
     assert.deepEqual(locked, [7]);
     assert.ok(runners.created.length > 0, "the run went on after the lock");
+  }));
+
+test("an issue written by an untrusted author is refused and its conversation is not locked", () =>
+  withRoot(async (root) => {
+    const locked: number[] = [];
+    const { runners } = await acceptIssueRun(
+      async (number) => {
+        locked.push(number);
+        return "locked";
+      },
+      root,
+      async () => {
+        throw new UntrustedAuthorError("issue #7 was written by mallory");
+      }
+    );
+    assert.deepEqual(locked, []);
+    assert.deepEqual(runners.created, []);
   }));
 
 test("an issue run goes on when its conversation is already locked, without a report", () =>

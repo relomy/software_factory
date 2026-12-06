@@ -1,5 +1,10 @@
 import { githubRequestId } from "./github-request-id.ts";
 
+/** The operation labels of a request's conversation lock (`request-lock.ts`), as `gh/conversation-lock.ts` attaches them. */
+export const CONVERSATION_LOCK_OPERATIONS = {
+  read: "read conversation lock",
+  lock: "lock conversation",
+} as const;
 const ACTIVITY_LABEL_OPERATIONS = [
   "activity label existence read",
   "activity label add",
@@ -17,10 +22,8 @@ const API_OPERATION_LABELS = [
   "read label events",
   "delete label",
   // A request's conversation lock (`request-lock.ts`).
-  "read conversation lock",
-  "lock conversation",
+  ...Object.values(CONVERSATION_LOCK_OPERATIONS),
 ];
-const LOCK_OPERATIONS = ["read conversation lock", "lock conversation"];
 // GitHub refusing the lock itself: no permission, a gone or archived conversation, or a conversation it cannot lock.
 // The credential still works, so the run goes on; any other status (401, 5xx, a transport failure) still stops it.
 const REFUSED_LOCK_STATUSES = [403, 404, 410, 422];
@@ -56,8 +59,9 @@ export function isRefusedConversationLock(
   operation: string
 ) {
   return (
-    LOCK_OPERATIONS.includes(operation) &&
-    REFUSED_LOCK_STATUSES.includes(error?.status as number)
+    (Object.values(CONVERSATION_LOCK_OPERATIONS) as string[]).includes(
+      operation
+    ) && REFUSED_LOCK_STATUSES.includes(error?.status as number)
   );
 }
 export function refusedConversationLockError(error: WriterFailureInput) {

@@ -2,16 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   assertTrustedRequestAuthor,
-  describeDropped,
   keepTrusted,
+  reportDropped,
   restAuthor,
 } from "./trusted-text.ts";
 
 const APP = "relomy-factory[bot]";
 const policy = { appLogin: APP };
-const entry = (login: string | null, association?: string, body = "text") => ({
+const entry = (
+  login: string | null,
+  association?: string,
+  body = "text",
+  type = login?.endsWith("[bot]") ? "Bot" : "User"
+) => ({
   body,
-  user: login === null ? null : { login },
+  user: login === null ? null : { login, type },
   author_association: association,
 });
 
@@ -56,6 +61,25 @@ test("a login that only looks like the App is not trusted, and no App is trusted
   );
 });
 
+test("the App's login is trusted only on a Bot account", () => {
+  const trusted = (type: string | undefined) =>
+    keepTrusted(
+      [
+        {
+          body: "app",
+          user: { login: APP, ...(type ? { type } : {}) },
+          author_association: "NONE",
+        },
+      ],
+      restAuthor,
+      policy
+    ).kept.length;
+  assert.equal(trusted("Bot"), 1);
+  assert.equal(trusted("User"), 0);
+  assert.equal(trusted("Organization"), 0);
+  assert.equal(trusted(undefined), 0);
+});
+
 test("the drop is described by count and author, never by content", () => {
   const { dropped } = keepTrusted(
     [
@@ -66,16 +90,16 @@ test("the drop is described by count and author, never by content", () => {
     restAuthor,
     policy
   );
-  const line = describeDropped("issue #7", dropped);
-  assert.equal(
-    line,
-    "Dropped 3 comments from untrusted authors on issue #7: mallory (2), trent (1)"
+  const lines: string[] = [];
+  reportDropped("issue #7", dropped, (line) => lines.push(line));
+  assert.deepEqual(lines, [
+    "Dropped 3 comments from untrusted authors on issue #7: mallory (2), trent (1)",
+  ]);
+  assert.ok(!lines.join("\n").includes("IGNORE"));
+  reportDropped("issue #7", { count: 0, authors: [] }, (line) =>
+    lines.push(line)
   );
-  assert.ok(!line!.includes("IGNORE"));
-  assert.equal(
-    describeDropped("issue #7", { count: 0, authors: [] }),
-    undefined
-  );
+  assert.equal(lines.length, 1, "nothing dropped, nothing reported");
 });
 
 test("a hostile login is never echoed into the report", () => {

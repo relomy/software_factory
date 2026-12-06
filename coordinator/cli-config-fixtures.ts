@@ -183,6 +183,7 @@ export async function reviewPrEnvironment(
       body: "Unmarked pull request description",
     };
     const tracker = {
+      lockConversation: async () => "locked" as const,
       getPullRequest: async () => pullRequest,
       findPullRequest: write("findPullRequest"),
       createDraftPullRequest: write("createDraftPullRequest"),

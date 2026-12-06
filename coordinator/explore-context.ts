@@ -1,3 +1,5 @@
+import { UntrustedAuthorError } from "./trusted-text.ts";
+
 // Linked context has a separate envelope: it never displaces mandatory origin data.
 const MAX_REFERENCES = 5;
 const MAX_BYTES = 24 * 1024;
@@ -120,10 +122,8 @@ export async function loadExploreReferences({
         content,
       });
     } catch (error) {
-      if ((error as { code?: unknown }).code === "untrusted-author") {
-        console.error(
-          `Dropped linked reference ${url}: ${(error as Error).message}`
-        );
+      if (error instanceof UntrustedAuthorError) {
+        console.error(`Dropped linked reference ${url}: ${error.message}`);
         reference.status = "omitted";
         reference.reason =
           "Written by an untrusted author; not read (only an owner, a collaborator or the factory's App is trusted)";

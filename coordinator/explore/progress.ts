@@ -6,6 +6,7 @@ import type {
   WriterIdentity,
 } from "../writer-session.ts";
 import type { ExecutionDeps } from "../execution-inputs.ts";
+import type { RestEntry } from "../trusted-text.ts";
 import type { createExplorePersistence } from "./persistence.ts";
 
 export interface ExploreRunRepository {
@@ -72,21 +73,17 @@ export interface ExploreRunState {
   finalEndedAt?: string;
 }
 
-export interface ExploreIssue {
+export interface ExploreIssue extends RestEntry {
   title?: unknown;
   body?: unknown;
   comments: number;
   number?: unknown;
   pull_request?: unknown;
-  user?: { login?: string | null } | null;
-  author_association?: string | null;
 }
 
-export interface ExploreComment {
+export interface ExploreComment extends RestEntry {
   body?: string;
   id?: unknown;
-  user?: { login?: string | null } | null;
-  author_association?: string | null;
 }
 
 export interface ExploreGithub {

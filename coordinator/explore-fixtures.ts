@@ -77,7 +77,7 @@ export interface ExploreFixture {
   tasks: FixtureTask[];
   comments: {
     body: string;
-    user?: { login: string };
+    user?: { login: string; type?: string };
     author_association?: string;
   }[];
   head: string;

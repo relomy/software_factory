@@ -79,9 +79,14 @@ async function withReview(body) {
       author: { login: "operator", association: "OWNER" },
       body: "Human authored PR description with Closes #999\n",
     };
+    const locked = [];
     const writeTracker = {
       ...tracker,
       getPullRequest: async () => pullRequest,
+      lockConversation: async ({ number }) => {
+        locked.push(number);
+        return "locked";
+      },
     };
     const created = [];
     const deps = {
@@ -115,6 +120,8 @@ async function withReview(body) {
     await body({
       tracker,
       created,
+      locked,
+      pullRequest,
       deps,
       canonical,
       args: (...extra) => [
@@ -186,4 +193,19 @@ test("a PR review without a source issue runs with a visible skip: the PR number
     assert.equal(saved.activity.skipReason, "missing-association");
     assert.deepEqual(created, []);
     assert.deepEqual(tracker.calls, []);
+  }));
+
+test("a PR review locks the pull request's conversation once it is accepted", () =>
+  withReview(async ({ locked, deps, args }) => {
+    await runCli(args(), deps);
+    assert.deepEqual(locked, [7]);
+  }));
+
+test("a PR review of a pull request written by an untrusted author is refused and its conversation is not locked", () =>
+  withReview(async ({ locked, pullRequest, deps, args }) => {
+    pullRequest.author = { login: "mallory", association: "NONE" };
+    const out = await runCli(args(), deps);
+    assert.equal(out.code, 4);
+    assert.match(out.err.join("\n"), /pull request #7 was written by mallory/);
+    assert.deepEqual(locked, []);
   }));

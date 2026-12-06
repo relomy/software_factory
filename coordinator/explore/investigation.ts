@@ -13,11 +13,10 @@ import { lockRequestConversation } from "../request-lock.ts";
 import { resultShapeError } from "../result-shape.ts";
 import { initializeRunRepository } from "../run-repository.ts";
 import {
-  appLoginOf,
   assertTrustedRequestAuthor,
-  keepTrusted,
-  reportDropped,
+  readTrusted,
   restAuthor,
+  trustPolicyOf,
 } from "../trusted-text.ts";
 import { validateExploreTarget } from "./github.ts";
 import type {
@@ -109,20 +108,20 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   progress.stage = "context-loading";
   progress.github = await bounded(() => createGithub({ repo, signal: signal }));
   state.writerIdentity = progress.github.identity;
-  // The request is accepted: lock its conversation before reading any of it.
+  const issue = await bounded(() => progress.github!.getIssue(options.issue));
+  validateExploreTarget(issue, options.issue);
+  // Only trusted authors' text reaches the model: an issue written by anyone else is refused, and their comments are
+  // dropped (the completeness check below still counts every comment GitHub holds).
+  const trust = trustPolicyOf(progress.github.identity);
+  const source = `issue #${options.issue}`;
+  assertTrustedRequestAuthor(source, restAuthor(issue), trust);
+  // The request is accepted: lock its conversation before reading its comments.
   await bounded(() =>
     lockRequestConversation(progress.github!, {
       kind: "issue",
       number: options.issue,
     })
   );
-  const issue = await bounded(() => progress.github!.getIssue(options.issue));
-  validateExploreTarget(issue, options.issue);
-  // Only trusted authors' text reaches the model: an issue written by anyone else is refused, and their comments are
-  // dropped (the completeness check below still counts every comment GitHub holds).
-  const trust = { appLogin: appLoginOf(progress.github.identity) };
-  const source = `issue #${options.issue}`;
-  assertTrustedRequestAuthor(source, restAuthor(issue), trust);
   const everyComment = await bounded(() =>
     progress.github!.listComments(options.issue)
   );
@@ -132,12 +131,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     (Number.isInteger(issue.comments) && everyComment.length < issue.comments)
   )
     throw new Error("Complete originating discussion could not be loaded");
-  const { kept: comments, dropped } = keepTrusted(
-    everyComment,
-    restAuthor,
-    trust
-  );
-  reportDropped(source, dropped);
+  const comments = readTrusted(source, everyComment, trust);
   const task: ExploreTask = {
     id,
     title: issue.title,

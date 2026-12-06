@@ -6,16 +6,14 @@
 import type { FetchIssue, Gh } from "./cli-dependencies.ts";
 import {
   assertTrustedRequestAuthor,
-  keepTrusted,
-  reportDropped,
+  readTrusted,
   restAuthor,
+  type RestEntry,
   type TrustPolicy,
 } from "./trusted-text.ts";
 
-interface RestIssue {
+interface RestIssue extends RestEntry {
   html_url?: string;
-  user?: { login?: string | null } | null;
-  author_association?: string | null;
 }
 
 export const issueFetcher =
@@ -52,11 +50,11 @@ export const issueFetcher =
     const isPullRequest = /\/pull\/\d+$/u.test(read.html_url ?? "");
     const target = `${isPullRequest ? "pull request" : "issue"} #${issue}`;
     assertTrustedRequestAuthor(target, restAuthor(read), policy);
-    const { kept, dropped } = keepTrusted(
+    const kept = readTrusted(
+      target,
       pages.flat() as RestIssue[],
-      restAuthor,
-      policy
+      policy,
+      report
     );
-    reportDropped(target, dropped, report);
     return { ...read, url: read.html_url, comments: kept };
   };

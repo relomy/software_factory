@@ -3,11 +3,11 @@
 // `validateExploreTarget` is exported for the sibling modules only.
 import { createGhTracker } from "../gh.ts";
 import {
-  appLoginOf,
   assertTrustedRequestAuthor,
-  keepTrusted,
-  reportDropped,
+  readTrusted,
   restAuthor,
+  trustPolicyOf,
+  type RestEntry,
 } from "../trusted-text.ts";
 import type { ActiveWriterSession } from "../writer-session.ts";
 
@@ -18,20 +18,16 @@ interface GhCallOptions {
   signal?: AbortSignal;
 }
 
-interface ExploreIssue {
+interface ExploreIssue extends RestEntry {
   comments: number;
-  user?: { login?: string | null } | null;
-  author_association?: string | null;
   pull_request?: unknown;
   number?: unknown;
   body?: unknown;
   title?: unknown;
 }
 
-interface LinkedComment {
+interface LinkedComment extends RestEntry {
   body?: unknown;
-  user?: { login?: string | null } | null;
-  author_association?: string | null;
 }
 
 interface LinkedIssue extends ExploreIssue {
@@ -87,7 +83,7 @@ export async function createExploreGithub({
   }
   if (!identity.login)
     throw new Error("Explore requires an attributable writer identity");
-  const trust = { appLogin: appLoginOf(identity) };
+  const trust = trustPolicyOf(identity);
   return {
     identity,
     getIssue: (issue: number) =>
@@ -133,12 +129,7 @@ export async function createExploreGithub({
         // comments of anyone else are dropped.
         const source = `linked issue #${number}`;
         assertTrustedRequestAuthor(source, restAuthor(issue), trust);
-        const { kept: comments, dropped } = keepTrusted(
-          everyComment,
-          restAuthor,
-          trust
-        );
-        reportDropped(source, dropped);
+        const comments = readTrusted(source, everyComment, trust);
         return { issue, comments };
       }
       const doc = await read<LinkedDocument>(

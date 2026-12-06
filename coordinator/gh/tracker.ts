@@ -8,6 +8,7 @@ import type { GhCall } from "./issue-labels.ts";
 import type { GhJson } from "./pull-requests.ts";
 import type { GhPages } from "./discussion.ts";
 import type { GhRunner } from "./command-runner.ts";
+import type { TrustPolicy } from "../trusted-text.ts";
 
 /**
  * The repository the tracker writes to (`owner/name`, required), the gh runner (the writer session's, token already set)
@@ -17,8 +18,8 @@ interface GhTrackerSettings {
   repo?: string;
   gh: GhRunner;
   secrets: () => readonly string[];
-  /** The login the run writes as when it writes as the App: the one non-owner author whose text is trusted. */
-  appLogin?: string | undefined;
+  /** Who is trusted besides owners and collaborators: the run's own App identity. */
+  trust?: TrustPolicy;
 }
 
 /** An issue comment, as far as the tracker reads it (unvalidated JSON; GitHub sends its body as a string). */
@@ -31,7 +32,7 @@ export function createGhTracker({
   repo,
   gh,
   secrets,
-  appLogin,
+  trust = {},
 }: GhTrackerSettings) {
   if (!repo) throw new Error("gh tracker requires a repo (owner/name)");
   const call: GhCall = (args, input, signal, operation, activityLabel) =>
@@ -104,7 +105,7 @@ export function createGhTracker({
     repo,
     json,
     pages,
-    trust: { appLogin },
+    trust,
   });
   return {
     listComments,

@@ -2,9 +2,8 @@
 // its pull request, without the factory's own marked comments and only from trusted authors (`trusted-text.ts`); what
 // is dropped is reported by author. Private to `coordinator/gh.ts`.
 import {
-  keepTrusted,
-  reportDropped,
-  restAuthor,
+  readTrusted,
+  type RestEntry,
   type TrustPolicy,
 } from "../trusted-text.ts";
 import type { GhJson } from "./pull-requests.ts";
@@ -15,10 +14,8 @@ const FACTORY_MARKER = "<!-- software-factory-";
 export type GhPages = <T>(path: string) => Promise<T[]>;
 
 /** An issue, comment or review, as far as the discussion reads it (unvalidated JSON). */
-interface GhDiscussionEntry {
+interface GhDiscussionEntry extends RestEntry {
   body?: string | null;
-  user?: { login?: string } | null;
-  author_association?: string | null;
   path?: string;
   state?: string;
 }
@@ -53,11 +50,8 @@ export function createDiscussionReader({
     !entry.body.includes(FACTORY_MARKER);
   // The entries of trusted authors that carry text; the rest of one source are dropped and reported together, by
   // author and never by content.
-  const trusted = (source: string, entries: GhDiscussionEntry[]) => {
-    const { kept, dropped } = keepTrusted(entries, restAuthor, trust);
-    reportDropped(source, dropped);
-    return kept.filter(visible);
-  };
+  const trusted = (source: string, entries: GhDiscussionEntry[]) =>
+    readTrusted(source, entries, trust).filter(visible);
   // Human discussion for the reviewer: the issue and, once it exists, its pull request.
   async function readDiscussion({ issue, pullRequest }: DiscussionRequest) {
     const lines: string[] = [];

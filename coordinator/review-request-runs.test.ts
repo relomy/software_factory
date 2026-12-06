@@ -128,7 +128,7 @@ test("a review request supplies source issue text to the phase task", () =>
 test("a review of a pull request written by an untrusted author is refused before any model turn", () =>
   withReviewRequest(
     { pr: { author: { login: "mallory", association: "NONE" } } },
-    async ({ deps, args, phases }) => {
+    async ({ deps, args, phases, locked }) => {
       const out = await runCli(args(), deps);
       assert.equal(out.code, 4);
       assert.match(
@@ -136,6 +136,8 @@ test("a review of a pull request written by an untrusted author is refused befor
         /pull request #7 was written by mallory, who is not an owner, a collaborator or the factory's App/u
       );
       assert.deepEqual(phases, []);
+      // A refused request is not accepted, so its conversation is left alone.
+      assert.deepEqual(locked, []);
     }
   ));
 
@@ -143,7 +145,11 @@ test("a review of a pull request written by the factory's App still runs", () =>
   withReviewRequest(
     {
       pr: {
-        author: { login: "relomy-factory[bot]", association: "NONE" },
+        author: {
+          login: "relomy-factory[bot]",
+          association: "NONE",
+          type: "Bot",
+        },
       },
     },
     async ({ deps, args, phases }) => {
@@ -163,7 +169,7 @@ test("a review of a pull request written by the factory's App still runs", () =>
   ));
 
 test("a review whose source issue was written by an untrusted author is refused", () =>
-  withReviewRequest({}, async ({ deps, args, phases }) => {
+  withReviewRequest({}, async ({ deps, args, phases, locked }) => {
     const out = await runCli(args(), {
       ...deps,
       fetchIssue: async () => {
@@ -175,6 +181,7 @@ test("a review whose source issue was written by an untrusted author is refused"
     assert.equal(out.code, 4);
     assert.match(out.err.join("\n"), /issue #12 was written by mallory/u);
     assert.deepEqual(phases, []);
+    assert.deepEqual(locked, []);
   }));
 
 test("an accepted review request locks the pull request's conversation", () =>

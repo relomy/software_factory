@@ -20,10 +20,18 @@ import {
   ReviewRefusal,
   reviewTask,
 } from "./review-request.ts";
-import { lockRequestConversation } from "./request-lock.ts";
-import { appLoginOf, UntrustedAuthorError } from "./trusted-text.ts";
+import {
+  lockRequestConversation,
+  type ConversationLocker,
+} from "./request-lock.ts";
+import { trustPolicyOf, UntrustedAuthorError } from "./trusted-text.ts";
 
 type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
+
+// The writers' tracker is typed by what every run needs of it (locking); a review also reads the pull request.
+const reviewTracker = (writers: Writers) =>
+  writers.tracker as ConversationLocker &
+    Parameters<typeof prepareReviewRequest>[0]["tracker"];
 
 export type CreateWriters = (options: {
   repositoryPath: string;
@@ -67,20 +75,13 @@ export async function prepareReview(
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", taskId),
     closesIssue: undefined,
   });
-  // The request is accepted: lock the pull request's conversation before reading any of it.
-  await lockRequestConversation(
-    writers.tracker as Parameters<typeof lockRequestConversation>[0],
-    { kind: "pull request", number: pullRequest }
-  );
   const provenance = await prepareReviewRequest({
     pullRequest,
     taskId,
-    tracker: writers.tracker as Parameters<
-      typeof prepareReviewRequest
-    >[0]["tracker"],
+    tracker: reviewTracker(writers),
     repository: repositorySlugOrUndefined(repositoryPath),
     stateDirectory,
-    trust: { appLogin: appLoginOf(writers.identity) },
+    trust: trustPolicyOf(writers.identity),
   });
   options.branch = provenance.branch;
   let task = reviewTask({ taskId, pullRequest });
@@ -105,6 +106,12 @@ export async function prepareReview(
       request: "No source issue is available for this pull request.",
     };
   }
+  // Every refusal has passed (the pull request's author and its source issue's), so the request is accepted: lock the
+  // pull request's conversation.
+  await lockRequestConversation(writers.tracker, {
+    kind: "pull request",
+    number: pullRequest,
+  });
   return {
     options,
     request: { task, writers, provenance },
@@ -192,14 +199,12 @@ export async function resolveReviewPullRequest({
     const provenance =
       request?.provenance ??
       (await prepareReviewRequest({
-        tracker: writers!.tracker as Parameters<
-          typeof prepareReviewRequest
-        >[0]["tracker"],
+        tracker: reviewTracker(writers!),
         pullRequest: options.reviewPullRequest,
         taskId: task.id,
         repository: repositorySlugOrUndefined(resolve(options.repositoryPath)),
         stateDirectory,
-        trust: { appLogin: appLoginOf(writers!.identity) },
+        trust: trustPolicyOf(writers!.identity),
       }));
     reviewPullRequest = provenance.pullRequest;
     reviewPullRequest.factoryOwned = provenance.factoryOwned;
