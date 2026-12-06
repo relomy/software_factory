@@ -3,7 +3,10 @@
 // the finalization read afterwards. Private to `coordinator/explore.ts`.
 import { join } from "node:path";
 import { closeExecution } from "../execution-cleanup.ts";
-import { loadExploreReferences } from "../explore-context.mjs";
+import {
+  loadExploreReferences,
+  type ReferenceLoadOptions,
+} from "../explore-context.ts";
 import { hostGit } from "../host-git.ts";
 import { writePrivate } from "../private-files.ts";
 import { resultShapeError } from "../result-shape.ts";
@@ -12,6 +15,7 @@ import { validateExploreTarget } from "./github.ts";
 import type {
   ExploreComment,
   ExploreEvidence,
+  ExploreGithub,
   ExploreIssue,
   ExploreRun,
   ExploreRunRepository,
@@ -123,10 +127,10 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     head,
     issue,
     comments,
-    github: progress.github,
+    github: progress.github as ExploreGithub & ReferenceLoadOptions["github"],
     bounded,
     context: state.linkedContext,
-  });
+  } as ReferenceLoadOptions);
   task.input.linkedContext = state.linkedContext;
   save();
   writePrivate(
