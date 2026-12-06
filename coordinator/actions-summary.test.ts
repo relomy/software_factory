@@ -63,6 +63,19 @@ test("route refusal summary contains only the closed code and next action", asyn
   assert.doesNotMatch(summary, /\/Users\/|error|npm ci/);
 });
 
+test("route refusal summary names a code outside the closed set as not-retryable", async () => {
+  let summary!: string;
+  await writeRequestSummary({
+    code: "made-up-code",
+    env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
+    append: async (_path, content) => {
+      summary = content;
+    },
+  });
+  assert.match(summary, /Refusal: not-retryable/);
+  assert.doesNotMatch(summary, /made-up-code/);
+});
+
 test("request summary names each routed path with closed facts only", async () => {
   const cases: Array<[Record<string, unknown>, RegExp]> = [
     [{ route: "first" }, /Route: first implementation/],

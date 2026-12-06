@@ -9,7 +9,7 @@ import { findByMarker } from "./markers.ts";
 export const REFUSAL_MARKER_PREFIX = "software-factory-request-refusal:";
 
 export const REQUEST_NEXT_ACTION: Record<string, string> = {
-  "no-new-input": "Post a comment on the issue, then reapply the label.",
+  "no-new-input": "Post a comment on the issue, then request again.",
   "cap-reached": "Start a new task if more work is needed.",
   running: "Inspect the saved execution on the factory host.",
   "human-review": "Continue from the human review handoff.",
@@ -65,7 +65,7 @@ export function renderRefusalComment(facts: RequestRefusalFacts): string {
     "",
     "## Factory request refused",
     "",
-    "The factory did not start a run for this `agent:implement` request. A refused request is not retried: reapply the label after the next action.",
+    "The factory did not start a run for this `agent:implement` request. A refused request is not retried: request again (label or dispatch) after the next action.",
     "",
     `Refusal: \`${code}\``,
     ...(facts.message === undefined ? [] : [`Reason: ${facts.message}`]),

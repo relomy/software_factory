@@ -296,6 +296,13 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
         }
         // The refusal leaves one marked comment on the issue, and its closed code matches the summary's.
         assert.equal(comments.length, 1);
+        // It goes on the requested issue, and its marker names the saved run it was refused against.
+        assert.equal(comments[0].issue, 1);
+        assert.ok(
+          comments[0].body.includes(
+            `software-factory-request-refusal:${taskId}:${oldRun}:`
+          )
+        );
         assert.ok(
           comments[0].body.includes(
             `Refusal: \`${race ? "cap-reached" : "no-new-input"}\``

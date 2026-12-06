@@ -41,7 +41,7 @@ test("the comment carries a marker, the closed code, its reason and the next act
   assert.match(body, /Reason: No new input to act on/u);
   assert.match(
     body,
-    /Next action: Post a comment on the issue, then reapply the label\./u
+    /Next action: Post a comment on the issue, then request again\./u
   );
 });
 
