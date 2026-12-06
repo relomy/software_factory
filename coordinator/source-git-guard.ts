@@ -37,7 +37,6 @@ interface GitFailure {
   message?: unknown;
 }
 
-/** @returns {string[] | undefined} */
 export function sourceGitChangesFrom(error: unknown) {
   const changes = (error as { sourceGitChanges?: unknown } | null | undefined)
     ?.sourceGitChanges;
