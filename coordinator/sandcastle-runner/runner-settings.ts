@@ -46,23 +46,25 @@ type CreateWorktree = (
   options: Parameters<typeof createWorktree>[0]
 ) => Promise<unknown>;
 
-// The task the runner takes. `input` is required: the runner reads it. `head` is absent for a run that starts from the
-// remote branch (publication recovery), where `ensureLocalBranch` falls back to `origin/<branch>`; a run repository
-// supplies the head otherwise.
+// The task the runner takes. `input` is required: the runner reads it.
 type RunnerTask = {
   id: string;
   request?: unknown;
+  // Optional because, with a run repository adopted, the runner seeds from `expectedHead` (the saved state's
+  // `currentHead`), and publication-recovery and review tasks leave `input.head` unset. With neither `head` nor
+  // `expectedHead`, `workspace-checks.ts` throws; the `origin/<branch>` fallback in `ensureLocalBranch` does not
+  // rescue that.
   input: { head?: string };
 };
 
-// A task whose `request` is a non-blank string, as `readRunnerSettings` checks.
 type TaskWithRequest = RunnerTask & { request: string };
 
-function hasRequest(task: RunnerTask): task is TaskWithRequest {
+function hasNonBlankRequest(task: RunnerTask): task is TaskWithRequest {
   return typeof task.request === "string" && task.request.trim().length > 0;
 }
 
-// What the coordinator passes to the runner; the members without `?` are validated below.
+// What the coordinator passes to the runner. `readRunnerSettings` validates the required members below; of `task` it
+// checks only `request`.
 export interface Options {
   task: RunnerTask;
   // The run's diff base (coordinator/diff-base.ts), which every sandbox's commands see; none leaves it unset.
@@ -165,7 +167,7 @@ export function readRunnerSettings({
   requiresTerminationConfirmation = () => false,
   openSourceGitGuard: openGuard = openSourceGitGuard,
 }: Options) {
-  if (!hasRequest(task)) {
+  if (!hasNonBlankRequest(task)) {
     throw new Error("Sandcastle execution requires a non-empty task.request");
   }
   if (

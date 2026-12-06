@@ -5,6 +5,7 @@ import type {
   ActiveWriterIdentity,
   WriterIdentity,
 } from "../writer-session.ts";
+import type { ExecutionDeps } from "../execution-inputs.ts";
 import type { createExplorePersistence } from "./persistence.ts";
 
 export interface ExploreRunRepository {
@@ -128,7 +129,11 @@ export interface ExploreRun extends ExplorePersistence {
     repo: string;
     signal?: AbortSignal;
   }) => Promise<ExploreGithub>;
-  createPhaseRunner: (...args: unknown[]) => Promise<ExploreRunner>;
+  createPhaseRunner: (
+    options: ExploreRunOptions,
+    task: Parameters<ExecutionDeps["createPhaseRunner"]>[1],
+    ...rest: unknown[]
+  ) => Promise<ExploreRunner>;
   saveRecord: (path: string, contents: string) => Promise<void>;
   activity: {
     accept: (state: ExploreRunState) => Promise<unknown>;
