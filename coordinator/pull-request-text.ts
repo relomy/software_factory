@@ -84,11 +84,10 @@ export function renderPullRequestText(
   const normalizations: string[] = [];
   let prTitle: string | undefined;
   if (title) {
-    const [firstLine = ""] = nonEmptyText(value.prTitle, "prTitle")
-      .trim()
-      .split(/\r?\n/u);
+    const written = nonEmptyText(value.prTitle, "prTitle").trim();
+    const [firstLine = ""] = written.split(/\r?\n/u);
     prTitle = firstLine.trim();
-    if (prTitle !== (value.prTitle as string).trim())
+    if (prTitle !== written)
       normalizations.push("prTitle: kept its first line only");
   }
   const sections = SECTIONS.map((section) => {
@@ -100,6 +99,11 @@ export function renderPullRequestText(
     prBody: sections.join("\n"),
     normalizations,
   };
+}
+
+/** The `prTextNormalizations` field of a normalized result: present only when the coordinator changed something. */
+export function normalizationsField(normalizations: string[]) {
+  return normalizations.length ? { prTextNormalizations: normalizations } : {};
 }
 
 /** Whether a review's result block carries any pull request text field. A reviewer whose body is unchanged omits all. */

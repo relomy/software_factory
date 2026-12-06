@@ -154,11 +154,13 @@ export async function runAgentTurns(
       reason: problem.reason,
       evidence: [priorEvidence?.path],
     });
+    // The correction is the phase's last turn: after the first turn and, when it ran, the Continuation.
+    const turnNumber = continuation ? 3 : 2;
     let corrected;
     try {
       corrected = await (observeCodexTurn as ObserveTurn)(
         context.observation,
-        continuation ? 3 : 2,
+        turnNumber,
         () =>
           latest.resume!(problem.prompt, {
             logging: modelLogging(

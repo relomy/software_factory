@@ -10,6 +10,7 @@ import {
 import { isHumanStop } from "./reason-kind.ts";
 import {
   carriesReviewText,
+  normalizationsField,
   renderPullRequestText,
 } from "./pull-request-text.ts";
 import type { RunnerResult } from "./runner-result-validation.ts";
@@ -239,9 +240,7 @@ function normalizeChange(
       head,
       prTitle,
       prBody,
-      ...(normalizations.length
-        ? { prTextNormalizations: normalizations }
-        : {}),
+      ...normalizationsField(normalizations),
       ...narrative,
     };
   } catch (error) {
@@ -338,9 +337,7 @@ function optionalReviewBody(value: Record<string, unknown>) {
     });
     return {
       prBody,
-      ...(normalizations.length
-        ? { prTextNormalizations: normalizations }
-        : {}),
+      ...normalizationsField(normalizations),
     };
   } catch (error) {
     return {
