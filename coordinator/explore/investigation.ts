@@ -123,8 +123,11 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   assertTrustedRequestAuthor(source, restAuthor(issue), trust);
   const selection = selectExplorePrompt(issue);
   state.explorePromptNote = selection.note;
-  if (selection.prompt === "architecture-review")
+  if (selection.prompt === "architecture-review") {
     state.architectureReview = true;
+    // Recorded from the start, so a run that ends any other way says the issue is still open.
+    state.reviewIssueClosed = false;
+  }
   // The author is trusted, so the issue's footer may choose the model. Settled and saved once; a refusal ends the run
   // before the conversation is locked or any runner exists.
   if (options.runner === "sandcastle" && !options.modelSelection) {

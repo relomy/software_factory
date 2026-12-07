@@ -222,6 +222,9 @@ export async function runWithRealRunner(
             listIssuesCreatedBy: () => {
               throw new Error("an ordinary Explore creates no issue");
             },
+            closeIssue: () => {
+              throw new Error("an ordinary Explore closes no issue");
+            },
           }),
           // A runner for the task Explore made, in the same source checkout.
           createPhaseRunner: async (_options, explorationTask) => {

@@ -114,6 +114,23 @@ export function createGhTracker({
     return { number: created?.number ?? null };
   }
 
+  async function closeIssue(issue: number) {
+    const updated = JSON.parse(
+      (await call(
+        [
+          "api",
+          "--method",
+          "PATCH",
+          `repos/${repo}/issues/${issue}`,
+          "--input",
+          "-",
+        ],
+        JSON.stringify({ state: "closed", state_reason: "completed" })
+      )) || "null"
+    ) as { state?: string } | null;
+    return { state: updated?.state ?? null };
+  }
+
   // Open and closed alike. GitHub lists pull requests as issues; they are left out.
   async function listIssuesCreatedBy(login: string): Promise<ListedIssue[]> {
     const listed = await pages<ListedIssue & { pull_request?: unknown }>(
@@ -149,6 +166,7 @@ export function createGhTracker({
       updateComment(issue, id, body),
     createIssue,
     listIssuesCreatedBy,
+    closeIssue,
     readIssueLabels,
     addIssueLabel,
     removeIssueLabel,

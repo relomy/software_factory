@@ -3,34 +3,20 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { main } from "./cli.ts";
 import {
   CANDIDATE,
+  expiredWhile,
+  refuseSecond,
   requestFixture,
+  retry,
   REVIEW,
   REVIEW_FOOTER,
   SECOND,
 } from "./explore-candidate-fixtures.ts";
 import type { ExploreFixture, FiledIssue } from "./explore-fixtures.ts";
-import { publishArgs } from "./explore-publish-fixtures.ts";
-
-// Makes the filing of the second candidate fail until the returned function restores it.
-function refuseSecond(f: ExploreFixture) {
-  const createIssue = f.github.createIssue;
-  f.github.createIssue = async (issue: FiledIssue) => {
-    if (issue.title === SECOND.title) throw new Error("HTTP status 502");
-    return createIssue(issue);
-  };
-  return () => {
-    f.github.createIssue = createIssue;
-  };
-}
-
-const retry = async (f: ExploreFixture) =>
-  main(publishArgs(f, await f.saved()), f.dependencies);
 
 test("a retry after a partial failure files only the candidate that is missing", async (t) => {
   const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
@@ -42,7 +28,7 @@ test("a retry after a partial failure files only the candidate that is missing",
     f.filed.map((issue) => issue.title),
     [CANDIDATE.title, SECOND.title]
   );
-  assert.deepEqual(f.writes, ["comment", "issue", "issue"]);
+  assert.deepEqual(f.writes, ["comment", "issue", "issue", "close"]);
 });
 
 // Makes GitHub create the second candidate's issue while its response is lost.
@@ -64,7 +50,7 @@ test("a retry finds a candidate by its footer and title when its filing was neve
   assert.equal(await main(f.args, f.dependencies), 1);
   restore();
   assert.equal(await retry(f), 0);
-  assert.deepEqual(f.writes, ["comment", "issue", "issue"]);
+  assert.deepEqual(f.writes, ["comment", "issue", "issue", "close"]);
   assert.deepEqual((await f.saved()).candidateIssues, [
     { title: CANDIDATE.title, number: 10 },
     { title: SECOND.title, number: 11 },
@@ -128,34 +114,6 @@ test("a retry under another writer files nothing and says why", async (t) => {
     /writer identity changed \(saved gh-fallback operator, current gh-fallback someone-else\)/u
   );
 });
-
-// Runs a review whose overall deadline expires while GitHub never answers `stuck`, then lets the operator confirm
-// that the processes stopped, which a publication retry requires.
-async function expiredWhile(
-  t: TestContext,
-  stuck: (f: ExploreFixture, entered: () => void) => void
-) {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
-  let entered: () => void;
-  const started = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const { createComment, createIssue } = f.github;
-  stuck(f, () => entered());
-  const running = main(f.args, f.dependencies);
-  await started;
-  t.mock.timers.tick(30 * 60_000);
-  assert.equal(await running, 1);
-  t.mock.timers.reset();
-  Object.assign(f.github, { createComment, createIssue });
-  const { runId } = await f.saved();
-  const path = join(f.args[2]!, "state", `${runId}.json`);
-  const record = JSON.parse(await readFile(path, "utf8")) as object;
-  await writeFile(path, JSON.stringify({ ...record, cleanupError: undefined }));
-  await rm(join(f.args[2]!, "state", "active-task.lock"), { recursive: true });
-  return f;
-}
 
 test("a deadline that cuts off the report publication leaves a retry nothing to file", async (t) => {
   const f = await expiredWhile(t, ({ github }, entered) => {
@@ -239,7 +197,7 @@ test("a retry after every candidate was filed creates no issue", async (t) => {
   const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
   assert.equal(await main(f.args, f.dependencies), 0);
   assert.equal(await retry(f), 0);
-  assert.deepEqual(f.writes, ["comment", "issue", "issue"]);
+  assert.deepEqual(f.writes, ["comment", "issue", "issue", "close"]);
 });
 
 test("a retry of an unpublished report publishes it, then files its candidates", async (t) => {
@@ -251,7 +209,7 @@ test("a retry of an unpublished report publishes it, then files its candidates",
   assert.equal(await main(f.args, f.dependencies), 1);
   f.github.createComment = createComment;
   assert.equal(await retry(f), 0);
-  assert.deepEqual(f.writes, ["comment", "issue", "issue"]);
+  assert.deepEqual(f.writes, ["comment", "issue", "issue", "close"]);
 });
 
 test("only an issue with the candidate's title and this run's footer counts as filed", async (t) => {

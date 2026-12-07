@@ -63,6 +63,7 @@ interface PublicationGithub {
   ) => Promise<PublicationComment | undefined>;
   createIssue: ExploreGithub["createIssue"];
   listIssuesCreatedBy: ExploreGithub["listIssuesCreatedBy"];
+  closeIssue: ExploreGithub["closeIssue"];
 }
 
 type CreatePublicationGithub = (options: {
@@ -259,8 +260,9 @@ export async function publishExploreRun(
       };
     }
     save();
-    // Candidates are filed only after the report is confirmed, and a filing failure leaves it published. A run that
-    // did not end normally files nothing, unless its filing had already started, which only a normal end does.
+    // Candidates are filed and the review issue closed only after the report is confirmed, and a failure of either
+    // leaves it published. A run that did not end normally does neither, unless its filing had already started, which
+    // only a normal end does.
     if (
       state.publication.status === "published" &&
       (state.terminationReason === "normal" || state.candidateIssues)
@@ -282,7 +284,8 @@ export async function publishExploreRun(
     const exitCode =
       state.terminationReason === "normal" &&
       state.publication.status === "published" &&
-      !state.candidateFilingError
+      !state.candidateFilingError &&
+      !state.reviewCloseError
         ? 0
         : 1;
     console.log(JSON.stringify({ ...state, statePath, exitCode }, null, 2));

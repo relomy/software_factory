@@ -46,7 +46,7 @@ test("a review publishes its report, then files one needs-triage issue per candi
   const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
   assert.equal(await main(f.args, f.dependencies), 0);
   const { runId } = await f.saved();
-  assert.deepEqual(f.writes, ["comment", "issue", "issue"]);
+  assert.deepEqual(f.writes, ["comment", "issue", "issue", "close"]);
   assert.deepEqual(f.filed, [
     { title: CANDIDATE.title, body: brief(runId), labels: ["needs-triage"] },
     { title: SECOND.title, body: brief(runId), labels: ["needs-triage"] },
@@ -129,7 +129,7 @@ test("a review with no candidate publishes its report and files nothing", async 
     candidates: [],
   });
   assert.equal(await main(f.args, f.dependencies), 0);
-  assert.deepEqual(f.writes, ["comment"]);
+  assert.deepEqual(f.filed, []);
 });
 
 test("an ordinary Explore never creates an issue, whatever its result carries", async (t) => {

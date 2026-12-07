@@ -18,6 +18,7 @@ export interface FixtureGithub {
   createComment: (issue: number, body: string) => Promise<unknown>;
   createIssue: (issue: FiledIssue) => Promise<unknown>;
   listIssuesCreatedBy: (login: string) => Promise<unknown[]>;
+  closeIssue: (issue: number) => Promise<unknown>;
   getReference?: (url: string) => Promise<unknown>;
   lockConversation: (request: {
     number: number;
@@ -60,6 +61,8 @@ export interface SavedExploreRun {
   error?: unknown;
   candidateIssues?: { title: string; number: number | null }[];
   candidateFilingError?: string;
+  reviewIssueClosed?: boolean;
+  reviewCloseError?: string;
 }
 
 interface FixtureTask {
@@ -86,8 +89,10 @@ export interface ExploreFixture {
   locked: number[];
   /** The issues the run created. */
   filed: FiledIssue[];
+  /** The issues the run closed. */
+  closed: number[];
   /** What the run wrote, in order. */
-  writes: ("comment" | "issue")[];
+  writes: ("comment" | "issue" | "close")[];
   tasks: FixtureTask[];
   comments: {
     body: string;

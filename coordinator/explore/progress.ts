@@ -68,6 +68,10 @@ export interface ExploreRunState {
   candidateIssues?: CandidateIssue[];
   /** Why candidates are still unfiled and what to do next; absent once every one is filed. */
   candidateFilingError?: string;
+  /** Whether the host closed the review issue; absent for an ordinary Explore. */
+  reviewIssueClosed?: boolean;
+  /** Why the review issue is still open though every candidate is filed, and what to do next. */
+  reviewCloseError?: string;
   modelObservations?: unknown[];
   evidence?: string[];
   continuations?: unknown[];
@@ -91,6 +95,7 @@ export interface ExploreIssue extends RestEntry {
   comments: number;
   number?: unknown;
   pull_request?: unknown;
+  state?: unknown;
 }
 
 export interface ExploreComment extends RestEntry {
@@ -111,6 +116,7 @@ export interface ExploreGithub {
   ) => Promise<{ id?: unknown } | undefined>;
   createIssue: (issue: NewIssue) => Promise<{ number?: unknown } | undefined>;
   listIssuesCreatedBy: (login: string) => Promise<ListedIssue[]>;
+  closeIssue: (issue: number) => Promise<{ state?: unknown } | undefined>;
 }
 
 export interface ExploreRunner {

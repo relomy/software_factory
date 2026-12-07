@@ -80,7 +80,7 @@ The last non-blank line of a request issue's body: visible entries separated by 
 _Avoid_: signature, metadata block, hidden marker
 
 **Review issue**:
-An `agent:explore` request issue whose **Provenance footer** carries both ``Filed by factory_ops job `<name>` `` and ``Explore prompt: `architecture-review` ``, asking for an architecture review of the repository. Its body may list earlier proposals and recently examined areas, which the agent reads as untrusted data. Any other `Explore prompt:` entry, or that entry without the `Filed by` entry, runs an ordinary **Explore** whose report says so.
+An `agent:explore` request issue whose **Provenance footer** carries both ``Filed by factory_ops job `<name>` `` and ``Explore prompt: `architecture-review` ``, asking for an architecture review of the repository. Its body may list earlier proposals and recently examined areas, which the agent reads as untrusted data. The host closes it after a successful review, so an open one is still running or stuck ([explore.md](docs/coordinator/explore.md#closing-the-review-issue)). Any other `Explore prompt:` entry, or that entry without the `Filed by` entry, runs an ordinary **Explore** whose report says so.
 _Avoid_: review request (`agent:review` is a pull request review)
 
 **Architecture candidate**:

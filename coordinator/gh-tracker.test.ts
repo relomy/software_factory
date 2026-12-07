@@ -32,6 +32,26 @@ test("tracker comments: list, create and update use the issue comment API", asyn
   assert.deepEqual(JSON.parse(gh.calls.at(-1)!.input!), { body: "refreshed" });
 });
 
+test("tracker issues: close patches the issue as completed and returns its state", async () => {
+  const gh = fakeGh({
+    "--method PATCH repos/o/r/issues/7 --input -": { state: "closed" },
+  });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  assert.deepEqual(await tracker.closeIssue(7), { state: "closed" });
+  assert.deepEqual(gh.calls[0]!.args, [
+    "api",
+    "--method",
+    "PATCH",
+    "repos/o/r/issues/7",
+    "--input",
+    "-",
+  ]);
+  assert.deepEqual(JSON.parse(gh.calls[0]!.input!), {
+    state: "closed",
+    state_reason: "completed",
+  });
+});
+
 test("tracker issues: create posts title, body and labels as stdin and returns the number", async () => {
   const gh = fakeGh({
     "--method POST repos/o/r/issues --input -": {

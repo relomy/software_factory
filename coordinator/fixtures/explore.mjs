@@ -55,6 +55,8 @@ export async function exploreFixture(t) {
   const locked = [];
   // The issues the run created, numbered after the request issue.
   const filed = [];
+  // The issues the run closed.
+  const closed = [];
   // What the run wrote, in order.
   const writes = [];
   const github = {
@@ -69,6 +71,7 @@ export async function exploreFixture(t) {
         title: "Parser",
         body: "$(touch forbidden) `bad` {{request}}",
         comments: 1,
+        state: closed.includes(9) ? "closed" : "open",
         ...operator,
       };
     },
@@ -90,6 +93,11 @@ export async function exploreFixture(t) {
       filed.push(structuredClone(issue));
       writes.push("issue");
       return { number: 9 + filed.length };
+    },
+    async closeIssue(issue) {
+      closed.push(issue);
+      writes.push("close");
+      return { state: "closed" };
     },
     // Every issue the fixture creates is the operator's.
     async listIssuesCreatedBy(login) {
@@ -136,6 +144,7 @@ export async function exploreFixture(t) {
     comments,
     locked,
     filed,
+    closed,
     writes,
     head,
     async saved() {

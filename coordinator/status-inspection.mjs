@@ -230,6 +230,8 @@ export async function inspect({
             terminationReason: state.terminationReason ?? null,
             candidateIssues: state.candidateIssues,
             candidateFilingError: state.candidateFilingError,
+            reviewIssueClosed: state.reviewIssueClosed,
+            reviewCloseError: state.reviewCloseError,
           }
         : {}),
     },

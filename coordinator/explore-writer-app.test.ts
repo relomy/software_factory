@@ -46,6 +46,8 @@ function fakeExploreGh(
     }
     if (args.includes("--paginate")) return JSON.stringify([[]]);
     if (args.includes("PUT")) return "";
+    if (args.includes("PATCH") && args[3] === `repos/${repo}/issues/9`)
+      return JSON.stringify({ state: "closed" });
     if (args[1] === `repos/${repo}/issues/9`)
       return JSON.stringify({
         number: 9,
@@ -179,7 +181,7 @@ test("an unattended Explore writes as the App's bot and records github-app witho
   }
 });
 
-test("an unattended architecture review files its candidate with the App's token, after the report", async (t) => {
+test("an unattended architecture review files its candidate and closes the review issue with the App's token, after the report", async (t) => {
   const f = await appExplore(
     t,
     undefined,
@@ -217,6 +219,9 @@ test("an unattended architecture review files its candidate with the App's token
     (JSON.parse(posts[1]!.input!) as { labels: string[] }).labels,
     ["needs-triage"]
   );
+  const close = f.gh.calls.findIndex((call) => call.args.includes("PATCH"));
+  assert.ok(close > f.gh.calls.indexOf(posts[1]!));
+  assert.equal(f.gh.calls[close]!.env?.GH_TOKEN, f.app.tokens[0]);
   assert.deepEqual(f.app.violations, []);
 });
 
