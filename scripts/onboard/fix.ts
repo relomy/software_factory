@@ -3,7 +3,11 @@
 // installation token creates labels (create only, never rename or delete); the operator's gh sets the secret; the
 // forwarder is committed by the operator and its pull request opened by the App (`./forwarder.ts`).
 import type { Gh, Mint, Piece } from "../onboard.ts";
-import { readDispatchToken, setDispatchSecret } from "./dispatch-token.ts";
+import {
+  DISPATCH_SECRET,
+  readDispatchToken,
+  setDispatchSecret,
+} from "./dispatch-token.ts";
 import { openForwarderPullRequest, type ForwarderState } from "./forwarder.ts";
 
 async function createLabels(
@@ -40,7 +44,11 @@ async function createLabels(
 
 // Each missing piece written, in report order. A missing secret needs the shared dispatch token file, read before
 // any write: missing, unsafe or empty, it blocks the secret with how to fix it, and the fix stops with nothing
-// written, so the operator fixes the first problem first.
+// written, so the operator fixes the first problem first. A forwarder that differs from the template (state with a
+// blob) is replaced by a pull request, and the template dispatches to a receiver the old secret cannot reach, so the
+// secret is re-set on this repository too: after the pull request, and only if that came back fixed, so a failed push
+// never leaves the new token without the replacement forwarder. The write cannot wait for the merge (fix mode is
+// stateless), so the old forwarder fails until the operator merges: docs/ci.md, Dispatch token.
 export async function fixPieces(
   repository: string,
   pieces: Piece[],
@@ -59,13 +67,16 @@ export async function fixPieces(
   }
 ): Promise<{ pieces: Piece[]; stopped: boolean }> {
   let token: string | undefined;
-  const secretMissing = (piece: Piece) =>
-    piece.piece === "dispatch-secret" && piece.status === "missing";
-  if (pieces.some(secretMissing)) {
+  // A forwarder is replaced only with state that has a blob, and state exists only while its piece is missing.
+  const replacing = forwarder?.blob !== undefined;
+  const secretWanted = (piece: Piece) =>
+    piece.piece === "dispatch-secret" &&
+    (piece.status === "missing" || (replacing && piece.status === "present"));
+  if (pieces.some(secretWanted)) {
     const read = await readDispatchToken(dispatchTokenFile);
     if (!("value" in read))
       return {
-        pieces: pieces.map((piece) => (secretMissing(piece) ? read : piece)),
+        pieces: pieces.map((piece) => (secretWanted(piece) ? read : piece)),
         stopped: true,
       };
     token = read.value;
@@ -73,7 +84,8 @@ export async function fixPieces(
   const fixed: Piece[] = [];
   for (const piece of pieces) {
     // oxlint-disable eslint/no-await-in-loop -- Writes run in report order.
-    if (piece.status !== "missing") fixed.push(piece);
+    if (replacing && secretWanted(piece)) fixed.push(piece);
+    else if (piece.status !== "missing") fixed.push(piece);
     else if (piece.piece === "request-labels")
       fixed.push(await createLabels(repository, labels, { gh, mint }));
     else if (piece.piece === "dispatch-secret" && token !== undefined)
@@ -85,6 +97,24 @@ export async function fixPieces(
       );
     else fixed.push(piece);
     // oxlint-enable eslint/no-await-in-loop
+  }
+  const secret = fixed.findIndex(({ piece }) => piece === "dispatch-secret");
+  const pull = fixed.find(({ piece }) => piece === "forwarder-workflow");
+  // The secret was left for last: set only after the replacement pull request is open.
+  if (
+    replacing &&
+    token !== undefined &&
+    secret >= 0 &&
+    pull?.status === "fixed"
+  ) {
+    const reset = await setDispatchSecret(repository, { gh, token });
+    fixed[secret] =
+      reset.status === "fixed" && fixed[secret]?.status === "present"
+        ? {
+            ...reset,
+            detail: `${DISPATCH_SECRET} re-set from the shared dispatch token file because the forwarder is being replaced`,
+          }
+        : reset;
   }
   return { pieces: fixed, stopped: false };
 }

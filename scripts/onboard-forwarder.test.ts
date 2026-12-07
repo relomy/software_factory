@@ -9,6 +9,7 @@ import {
   repository,
   served,
   TEMPLATE,
+  writeDispatchToken,
 } from "./onboard-fixture.ts";
 import { onboard, reportPasses } from "./onboard.ts";
 
@@ -103,6 +104,8 @@ test("fix commits the template to a branch with the operator's gh, and the App o
 
 test("fix replaces a stale forwarder on the branch, naming the blob it replaces", async (t) => {
   const fixture = await served(t, { forwarder: STALE });
+  // Replacing a differing forwarder re-sets the secret, so fix reads the token file first.
+  await writeDispatchToken(fixture.dispatchTokenFile);
 
   const report = await onboard(repository, "fix", fixture);
 

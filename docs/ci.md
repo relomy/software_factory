@@ -484,12 +484,47 @@ install -m 600 /dev/null ~/.config/software-factory/dispatch-token
 pbpaste > ~/.config/software-factory/dispatch-token
 ```
 
+Fix mode (`npm run onboard -- <owner/repo>`) sets the secret where it is
+missing, and also re-sets it when it replaces a forwarder that differs from the
+template: the template dispatches `relomy/factory_ops`, which an old
+repository's token cannot reach. It opens the replacement pull request first
+and re-sets the secret on that one repository only if the pull request opened.
+It reads the token file before any write, so an unusable file stops it with
+nothing written. The secret is written when the pull request opens, not when it
+merges, so until the operator merges, the old forwarder fails with the new token
+and a request label applied then is not forwarded; merge straight after the run
+and re-apply the label if it was missed. A failed secret write after the pull
+request opened is reported blocked, and a second run does not retry it.
+
+`--refresh-secrets` stays banned until every forwarder targets
+`relomy/factory_ops` (#905): it re-sets the secret on every served repository
+with a forwarder, matching or not, so with the new token it breaks every
+forwarder that has not moved.
+
+**Operator step, before the first fix run.** The operator's token file holds the
+old token and the factory user's file holds the new one. Promote it, streaming
+without echo and never with `set -x`; the new file is written under a temporary
+name in a `umask 077` subshell and swapped in only if non-empty, so a failed
+`sudo` cannot truncate the old token. Run one line at a time, and never `cat`
+either file to the terminal:
+
+```sh
+cd / && (umask 077 && sudo -n -H -u factory cat /Users/factory/.config/software-factory/dispatch-token | cat > "$HOME/.config/software-factory/dispatch-token.new")
+cd / && test -s "$HOME/.config/software-factory/dispatch-token.new" && chmod 600 "$HOME/.config/software-factory/dispatch-token.new" && mv "$HOME/.config/software-factory/dispatch-token.new" "$HOME/.config/software-factory/dispatch-token"
+cd / && sudo -n -H -u factory cat /Users/factory/.config/software-factory/dispatch-token | cmp - "$HOME/.config/software-factory/dispatch-token" && stat -f '%Lp %z' "$HOME/.config/software-factory/dispatch-token"
+```
+
+`cmp` prints nothing on a match and only a byte offset on a mismatch; `stat`
+must show mode `600`. The rollback copy of the old token is
+`~/.config/software-factory/dispatch-token.pre-fo99`; keep it until #905
+retires the old token.
+
 To rotate it, after a suspected leak or as a deliberate rotation, regenerate
 the token on its settings page
 (<https://github.com/settings/personal-access-tokens>) and overwrite the file
 the same way; the mode stays 0600. Then re-set the secret on every onboarded
 repository, because `npm run onboard -- <owner/repo>` sets it only where it is
-missing:
+missing or where it replaces a differing forwarder:
 
 ```sh
 npm run onboard -- --refresh-secrets
