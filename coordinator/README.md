@@ -280,4 +280,4 @@ Refusals (an interruption before the implementation result, a model-sandbox setu
 
 Claude uses `--provider claude --model <alias> --claude-token-file <private file>`;
 it requires no Codex home. See [private subscription provisioning and limitations](../docs/coordinator/claude.md).
-Native cleanup retains exclusion on actual failure or timeout; authenticated acceptance is #167.
+Native cleanup retains exclusion on actual failure or timeout; authenticated acceptance was #167 (closed), and Claude as the factory user was accepted in #892.

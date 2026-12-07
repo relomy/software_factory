@@ -25,7 +25,9 @@ login. Do not paste its output into chat, a shell command, repository, dotenv,
 prompt or environment export. Keep the generated token private. The factory
 does not discover personal Claude logins or mount personal `.claude` storage.
 
-Create an operator-owned directory outside all repositories, factory runtime,
+For the factory user, the factory user provisioning wizard in relomy/factory_ops
+(stage 3) does this and writes `/Users/factory/.factory-claude-auth/token`.
+By hand, create a directory owned by the account that runs the coordinator, outside all repositories, factory runtime,
 cache, diagnostics and host temporary directories. Mode must be 0700; the
 regular token file must be 0600 with no symlink. For example, in a private
 terminal, start `python3` and enter the following Python statements. The token
