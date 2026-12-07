@@ -36,3 +36,10 @@ These stay on the operator account and are not factory runs:
 - The state directory, Codex home, setup-git grants and forwarded checkouts derive from the running user's home and resolve under the factory user unchanged. The factory user starts with a fresh state directory; the operator's stays as a read-only archive.
 - The factory user uses the shared, read-only `/opt/homebrew` tools; the operator does every install and upgrade.
 - The account-creation script lives in factory_ops only.
+
+## Amending note 2026-12-06 ([#900](https://github.com/relomy/software_factory/issues/900))
+
+The factory receiver (`factory.yml`) and the product runner are moving from `software_factory` to the private `factory_ops` ([spec](https://github.com/relomy/factory_ops/issues/93)). The move is staged, and until it reaches a repository, that repository's requests still run from `software_factory`.
+
+- The factory user's runner is registered once, on `factory_ops`, and never first on `software_factory`. That registration is cutover step 3 ("move the runner", [#802](https://github.com/relomy/software_factory/issues/802)). Provisioning and the manual live gate ([#801](https://github.com/relomy/software_factory/issues/801)) still come first.
+- The operator's old runner and the old `factory.yml` stay on `software_factory` until the move's cleanup. Rolling back before then also means pointing the forwarders back at `software_factory`. Rollback is not supported after that cleanup.
