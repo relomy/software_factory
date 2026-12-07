@@ -24,7 +24,7 @@ The workflow picked the model in shell (`case` in `factory.yml`), and the coordi
 
 ## Consequences
 
-- The README rule "no model catalog, model default or fallback" no longer holds for request-chosen and default models; the refusal is not a fallback. The workflow's `case` no longer sets a provider or model, and the workflow passes both providers' credentials for the coordinator to use the one it needs.
+- The README rule "no model catalog, model default or fallback" no longer holds for request-chosen and default models; the refusal is not a fallback. The workflow's `case` no longer sets a provider or model, and the workflow passes the Codex home and, when `FACTORY_CLAUDE_TOKEN_FILE` is set, the Claude token file, for the coordinator to use the one it needs.
 - A footer a person types counts the same as one factory_ops writes, because both pass the trusted-author check. The allowlist, not the footer's author, is what limits cost.
 - Adding a model is a reviewed commit. The list holds Codex and Claude entries; Claude was verified on the factory runner in [#892](https://github.com/relomy/software_factory/issues/892).
 - `review --pr` reads no footer and keeps its own operation default; whether it inherits the source issue's selection is a separate decision.
