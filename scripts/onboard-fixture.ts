@@ -194,8 +194,11 @@ export async function served(t: TestContext, options: Served = {}) {
 }
 
 // The fixture's shared dispatch token file, holding a value made up here: never a literal in a fixture.
-export async function writeDispatchToken(file: string, mode = 0o600) {
-  const value = `github_pat_${randomBytes(30).toString("base64url")}`;
+export async function writeDispatchToken(
+  file: string,
+  mode = 0o600,
+  value = `github_pat_${randomBytes(30).toString("base64url")}`
+) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, `${value}\n`, { mode });
   await chmod(file, mode);

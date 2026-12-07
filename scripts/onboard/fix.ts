@@ -100,18 +100,21 @@ export async function fixPieces(
   }
   const secret = fixed.findIndex(({ piece }) => piece === "dispatch-secret");
   const pull = fixed.find(({ piece }) => piece === "forwarder-workflow");
-  if (replacing && token !== undefined && secret >= 0) {
-    // The secret was left for last: set only after the replacement pull request is open.
-    if (pull?.status === "fixed") {
-      const reset = await setDispatchSecret(repository, { gh, token });
-      fixed[secret] =
-        reset.status === "fixed" && fixed[secret]?.status === "present"
-          ? {
-              ...reset,
-              detail: `${DISPATCH_SECRET} re-set from the shared dispatch token file because the forwarder is being replaced`,
-            }
-          : reset;
-    }
+  // The secret was left for last: set only after the replacement pull request is open.
+  if (
+    replacing &&
+    token !== undefined &&
+    secret >= 0 &&
+    pull?.status === "fixed"
+  ) {
+    const reset = await setDispatchSecret(repository, { gh, token });
+    fixed[secret] =
+      reset.status === "fixed" && fixed[secret]?.status === "present"
+        ? {
+            ...reset,
+            detail: `${DISPATCH_SECRET} re-set from the shared dispatch token file because the forwarder is being replaced`,
+          }
+        : reset;
   }
   return { pieces: fixed, stopped: false };
 }

@@ -1,8 +1,7 @@
 // The onboarding command's fix mode: it creates missing request labels with the App and sets the dispatch secret
 // with the operator's gh, driven over the gh fake and the GitHub App fake.
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   assertNoWrites,
@@ -333,6 +332,33 @@ test("fix sets no secret when the pull request push fails", async (t) => {
   assert.equal(reportPasses(report), false);
 });
 
+test("fix with a differing forwarder and a missing secret sets no secret when the pull request push fails", async (t) => {
+  const fixture = await served(t, {
+    forwarder: STALE,
+    secrets: [],
+    fail: ["--method PUT"],
+  });
+  await writeDispatchToken(fixture.dispatchTokenFile);
+
+  const report = await onboard(repository, "fix", fixture);
+
+  assert.equal(piece(report, "forwarder-workflow")?.status, "blocked");
+  assert.equal(piece(report, "dispatch-secret")?.status, "missing");
+  assert.equal(secretSets(fixture).length, 0);
+  assert.deepEqual(
+    fixture.gh.calls
+      .filter(({ args }) => args.includes("--method"))
+      .map(({ args }) => args.slice(0, 4).join(" ")),
+    [
+      "api --method POST repos/relomy/served/git/refs",
+      "api --method PUT repos/relomy/served/contents/.github/workflows/factory-dispatch.yml",
+    ],
+    "only the branch and the refused commit: no pull request, no secret"
+  );
+  assert.deepEqual(fixture.forwarder.pulls, []);
+  assert.equal(reportPasses(report), false);
+});
+
 for (const [name, write] of [
   ["absent", async () => {}],
   [
@@ -341,10 +367,7 @@ for (const [name, write] of [
   ],
   [
     "empty",
-    async (file: string) => {
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, "", { mode: 0o600 });
-    },
+    (file: string) => writeDispatchToken(file, 0o600, "").then(() => {}),
   ],
 ] as const) {
   test(`fix with a differing forwarder and a token file ${name} writes nothing, no pull request either`, async (t) => {
