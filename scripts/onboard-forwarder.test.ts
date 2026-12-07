@@ -122,11 +122,11 @@ test("fix replaces a stale forwarder on the branch, naming the blob it replaces"
   assert.equal(pull?.body.title, title);
   assert.match(
     pull?.body.body ?? "",
-    /^Replaces the existing `\.github\/workflows\/factory-dispatch\.yml` with the current template/u
+    /^Replaces the existing `\.github\/workflows\/factory-dispatch\.yml` with relomy\/software_factory's current template/u
   );
   assert.match(
     pull?.body.body ?? "",
-    /FACTORY_DISPATCH_TOKEN.*#935.*merge promptly/su
+    /FACTORY_DISPATCH_TOKEN.*\(relomy\/software_factory#935\).*merge promptly/su
   );
   assertAppNeverWritesWorkflows(fixture);
 });

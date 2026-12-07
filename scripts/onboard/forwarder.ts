@@ -150,7 +150,7 @@ const PULL_BODY = `Adds \`${FORWARDER_PATH}\`, the forwarder from relomy/softwar
 const ADD_TITLE = "ci: add the factory dispatch forwarder";
 const REPLACE_TITLE =
   "ci: update the factory dispatch forwarder to the current template";
-const REPLACE_BODY = `Replaces the existing \`${FORWARDER_PATH}\` with the current template (\`scripts/onboard/factory-dispatch.yml\`), opened by \`npm run onboard\`. The same run re-sets this repository's \`FACTORY_DISPATCH_TOKEN\` (#935), so merge promptly.`;
+const REPLACE_BODY = `Replaces the existing \`${FORWARDER_PATH}\` with relomy/software_factory's current template (\`scripts/onboard/factory-dispatch.yml\`), opened by \`npm run onboard\`. The same run re-sets this repository's \`FACTORY_DISPATCH_TOKEN\` (relomy/software_factory#935), so merge promptly.`;
 
 export async function openForwarderPullRequest(
   repository: string,
