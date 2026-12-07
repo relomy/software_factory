@@ -32,6 +32,70 @@ test("tracker comments: list, create and update use the issue comment API", asyn
   assert.deepEqual(JSON.parse(gh.calls.at(-1)!.input!), { body: "refreshed" });
 });
 
+test("tracker issues: close patches the issue as completed and returns its state", async () => {
+  const gh = fakeGh({
+    "--method PATCH repos/o/r/issues/7 --input -": { state: "closed" },
+  });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  assert.deepEqual(await tracker.closeIssue(7), { state: "closed" });
+  assert.deepEqual(gh.calls[0]!.args, [
+    "api",
+    "--method",
+    "PATCH",
+    "repos/o/r/issues/7",
+    "--input",
+    "-",
+  ]);
+  assert.deepEqual(JSON.parse(gh.calls[0]!.input!), {
+    state: "closed",
+    state_reason: "completed",
+  });
+});
+
+test("tracker issues: create posts title, body and labels as stdin and returns the number", async () => {
+  const gh = fakeGh({
+    "--method POST repos/o/r/issues --input -": {
+      number: 41,
+      html_url: "u41",
+    },
+  });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  const issue = {
+    title: "$(bad) `title`",
+    body: "@/etc/passwd\n`data`",
+    labels: ["needs-triage"],
+  };
+  assert.deepEqual(await tracker.createIssue(issue), { number: 41 });
+  // Nothing of the issue reaches the command line.
+  assert.deepEqual(gh.calls[0]!.args, [
+    "api",
+    "--method",
+    "POST",
+    "repos/o/r/issues",
+    "--input",
+    "-",
+  ]);
+  assert.deepEqual(JSON.parse(gh.calls[0]!.input!), issue);
+});
+
+test("tracker issues: one author's issues are listed in every state and page, without pull requests", async () => {
+  const gh = fakeGh({
+    "repos/o/r/issues?creator=factory%5Bbot%5D&state=all&per_page=100 --paginate":
+      [
+        [{ number: 3, title: "closed one", body: "b3", state: "closed" }],
+        [
+          { number: 4, title: "a pull request", body: "b4", pull_request: {} },
+          { number: 5, title: "bodiless", body: null },
+        ],
+      ],
+  });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  assert.deepEqual(await tracker.listIssuesCreatedBy("factory[bot]"), [
+    { number: 3, title: "closed one", body: "b3" },
+    { number: 5, title: "bodiless", body: null },
+  ]);
+});
+
 test("tracker PRs: create draft, find by marker, comment deduped by marker, mark ready", async () => {
   const marker = runMarker("t1");
   const gh = fakeGh({

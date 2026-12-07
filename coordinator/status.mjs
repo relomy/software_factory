@@ -174,6 +174,22 @@ function printHuman(result) {
       console.log(
         `    State: ${task.statePath}\n    Inspect: ${task.drilldown}`
       );
+      const {
+        candidateIssues,
+        candidateFilingError,
+        reviewIssueClosed,
+        reviewCloseError,
+      } = task.saved;
+      if (candidateIssues)
+        console.log(
+          `    Candidate issues: ${candidateIssues.map(({ number, title }) => `${number ? `#${number}` : "not filed"} "${title}"`).join(", ") || "none"}`
+        );
+      if (reviewIssueClosed !== undefined)
+        console.log(
+          `    Review issue: ${reviewIssueClosed ? "closed" : "open"}`
+        );
+      if (candidateFilingError) console.log(`    ${candidateFilingError}`);
+      if (reviewCloseError) console.log(`    ${reviewCloseError}`);
       if (task.suggestedAbandon)
         console.log(
           `    Inspect and stop the coordinator, its descendants and sandbox work first.\n    Abandon: ${task.suggestedAbandon.command}`

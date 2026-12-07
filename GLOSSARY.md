@@ -76,8 +76,20 @@ The provider and model a run requests, saved as `executionConfig.modelSelection`
 _Avoid_: model choice, agent, model alias
 
 **Provenance footer**:
-The last non-blank line of a request issue's body: visible entries separated by a middle dot with a space on each side (for example ``Model: `codex/gpt-6.1-terra` ``) that say where the request came from and how to run it. The coordinator reads it only after the trusted-author check, and today acts only on `Model:`.
+The last non-blank line of a request issue's body: visible entries separated by a middle dot with a space on each side (for example ``Model: `codex/gpt-6.1-terra` ``) that say where the request came from and how to run it. The coordinator reads it only after the trusted-author check, and acts only on `Model:` (**Model selection**) and `Explore prompt:` (**Review issue**).
 _Avoid_: signature, metadata block, hidden marker
+
+**Review issue**:
+An `agent:explore` request issue whose **Provenance footer** carries both ``Filed by factory_ops job `<name>` `` and ``Explore prompt: `architecture-review` ``, asking for an architecture review of the repository. Its body may list earlier proposals and recently examined areas, which the agent reads as untrusted data. The host closes it after a successful review, so an open one is still running or stuck ([explore.md](docs/coordinator/explore.md#closing-the-review-issue)). Any other `Explore prompt:` entry, or that entry without the `Filed by` entry, runs an ordinary **Explore** whose report says so.
+_Avoid_: review request (`agent:review` is a pull request review)
+
+**Architecture candidate**:
+One strong deepening opportunity an architecture review proposes: a title, the problem and its evidence, two or three options with trade-offs, and open questions, with no verdict. A report holds at most two, in their own section. After the report is published the host files each as its own `needs-triage` issue, ending with a host-built footer ([explore.md](docs/coordinator/explore.md#candidate-issues)).
+_Avoid_: finding (any observation in an **Explore** report), recommendation
+
+**Areas examined**:
+The section of an architecture review's report that lists the parts of the repository the agent says it read, so a later review can look elsewhere. It is self-reported and the coordinator does not verify it.
+_Avoid_: coverage, audit trail
 
 **Receiver**:
 The factory workflow that takes forwarded requests and has the coordinator run them on the factory's runner. The repository that holds it need not be the one a request is about.
@@ -132,7 +144,7 @@ An optional, best-effort recipient of a run's lifecycle facts, independent of it
 A partial diagnostic view of a run or phase attempt. It is never authoritative run evidence.
 
 **Explore**:
-The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits or pull requests. Its only label effect is the coordinator-owned activity label on its source issue, ended from the saved `finalEndedAt` end fact (saved after cleanup and head capture; not proof the processes stopped).
+The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits or pull requests. Its only label effect is the coordinator-owned activity label on its source issue, ended from the saved `finalEndedAt` end fact (saved after cleanup and head capture; not proof the processes stopped). A **Review issue** runs it with the architecture-review prompt and gets the same kind of report; the host then files its **Architecture candidates** as issues.
 
 **Out-of-scope reference**:
 A linked reference in an Explore discussion whose repository differs from the run's own (compared case-insensitively). It is never fetched, because the writer credential is scoped to the run's own repository and an unattended read failure stops all GitHub access. It is recorded with status `out-of-scope`, distinct from `read` (loaded in full) and `inaccessible` (a fetch failed), and appears in the report's limitations.

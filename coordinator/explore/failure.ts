@@ -3,6 +3,7 @@
 // `coordinator/explore.ts`.
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { dropReviewFields } from "../architecture-review-result.ts";
 import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
 import { resultShapeError } from "../result-shape.ts";
 import { validateExploreTarget } from "./github.ts";
@@ -45,13 +46,15 @@ export async function handleExploreFailure(
     renderDeadlineReport,
   } = run;
   state.error = error instanceof Error ? error.message : String(error);
-  if (progress.stage === "publication")
+  if (progress.stage !== "publication")
+    state.terminationReason = `${progress.stage}-failure`;
+  // A candidate filing fails after the report is published, which it stays.
+  else if (state.publication.status !== "published")
     state.publication = {
       ...state.publication,
       status: "failed",
       error: state.error,
     };
-  else state.terminationReason = `${progress.stage}-failure`;
   if (signal.aborted)
     state.terminationReason = deadlineExpired ? "deadline" : "interrupted";
   if (signal.aborted && progress.stage === "publication") {
@@ -60,6 +63,11 @@ export async function handleExploreFailure(
       new Error("Publication aborted; termination is unconfirmed")
     );
     state.cleanupError = lease.cleanupError;
+    // The retained lock and `cleanupError` refuse the publish these errors name, so each must say what clears them.
+    for (const field of ["candidateFilingError", "reviewCloseError"] as const)
+      if (state[field])
+        state[field] =
+          `${state[field]} Before publishing, verify the previous execution and all its children stopped, then clear \`cleanupError\` from the saved record and remove \`active-task.lock\` (docs/coordinator/issue-activity.md#stranded-lock).`;
   }
   if (deadlineExpired && progress.stage !== "publication") {
     let deadlineDraft: ExploreOutput | undefined;
@@ -76,7 +84,15 @@ export async function handleExploreFailure(
           const stat = lstatSync(path);
           if (!stat.isFile() || stat.size > 60_000) continue;
           const draft = JSON.parse(readFileSync(path, "utf8")) as ExploreOutput;
-          if (resultShapeError("exploration", draft)) continue;
+          const { architectureReview } = state;
+          if (
+            resultShapeError("exploration", draft, {
+              architectureReview,
+              areasOptional: true,
+            })
+          )
+            continue;
+          if (!architectureReview) dropReviewFields(draft);
           retainExperiments(draft);
           const report = renderReport(draft, "PARTIAL — deadline-terminated");
           if (report.length > 60_000) continue;

@@ -226,7 +226,13 @@ export async function inspect({
       outcome: state.status ?? state.investigationOutcome ?? null,
       phase: state.currentPhase ?? null,
       ...(isExplore
-        ? { terminationReason: state.terminationReason ?? null }
+        ? {
+            terminationReason: state.terminationReason ?? null,
+            candidateIssues: state.candidateIssues,
+            candidateFilingError: state.candidateFilingError,
+            reviewIssueClosed: state.reviewIssueClosed,
+            reviewCloseError: state.reviewCloseError,
+          }
         : {}),
     },
     group,

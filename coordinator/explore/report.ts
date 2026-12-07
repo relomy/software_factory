@@ -7,6 +7,11 @@ import {
   type ExploreContext,
   exploreContextReport,
 } from "../explore-context.ts";
+import type {
+  ArchitectureCandidate,
+  ArchitectureReviewFields,
+} from "../architecture-review-result.ts";
+import { neutralizeMarkers } from "../markers.ts";
 
 const EXPLORE_SECTIONS = {
   question: "Question and scope",
@@ -29,7 +34,7 @@ interface ExploreExperiment {
   artifacts: string[];
 }
 
-interface ExploreOutput {
+interface ExploreOutput extends ArchitectureReviewFields {
   [section: string]: unknown;
   baseline: string;
   experiments: ExploreExperiment[];
@@ -37,11 +42,75 @@ interface ExploreOutput {
   unavailableArtifacts?: string[];
 }
 
+// Quoting the first word keeps text from reading as a filed candidate's footer, however it is spaced or cased.
+const unfooted = (text: string) =>
+  text.replaceAll(/proposed(?=\s+by\s+explore\s+run)/giu, '"$&"');
+// An architecture review's text must not forge a factory marker or a candidate footer, or open or close a wrapper
+// around the report or a filed issue.
+const inert = (text: string) =>
+  unfooted(neutralizeMarkers(text)).replaceAll(
+    /<(?=\/?(?:details|summary)\b)/giu,
+    "&lt;"
+  );
+// A title or list entry stays on its own line, so it cannot start a heading.
+const singleLine = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+const oneLine = (text: string) => inert(singleLine(text));
+// A filed issue's title. GitHub shows it as plain text, where the escapes for markup would show as written.
+export const issueTitle = (text: string) => unfooted(singleLine(text));
+
+// A multi-line section, with a code fence it left open closed so it cannot swallow the rest of the report.
+function block(text: string) {
+  let open: string | undefined;
+  for (const line of text.split(/\r\n?|\n/u)) {
+    const [, fence, rest = ""] = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line) ?? [];
+    if (!fence) continue;
+    if (!open) {
+      if (fence[0] === "~" || !rest.includes("`")) open = fence;
+    } else if (fence.startsWith(open) && !rest.trim()) open = undefined;
+  }
+  return inert(open ? `${text}\n${open}` : text);
+}
+
+// A candidate's brief without its title: what the report shows under its heading, and the body of its filed issue.
+export const candidateBrief = (candidate: ArchitectureCandidate) =>
+  [
+    "**Problem and evidence**",
+    block(candidate.problemAndEvidence),
+    ...candidate.options.flatMap(({ option, tradeOffs }, at) => [
+      `**Option ${at + 1}**`,
+      block(option),
+      "Trade-offs:",
+      block(tradeOffs),
+    ]),
+    "**Open questions**",
+    block(candidate.openQuestions),
+  ].join("\n\n");
+
+// The sections only an architecture review has; empty for a result without its members.
+function reviewSections({
+  candidates,
+  areasExamined,
+}: ArchitectureReviewFields) {
+  const briefs = candidates?.map(
+    (candidate, index) =>
+      `#### ${index + 1}. ${oneLine(candidate.title)}\n\n${candidateBrief(candidate)}`
+  );
+  return (
+    (briefs
+      ? `\n\n### Proposed candidates\n\n${briefs.join("\n\n") || "None proposed."}`
+      : "") +
+    (areasExamined
+      ? `\n\n### Areas examined\n\n${areasExamined.map((area) => `- ${oneLine(area)}`).join("\n")}`
+      : "")
+  );
+}
+
 interface ExploreReportState {
   writerIdentity?: unknown;
   modelObservations?: unknown[];
   linkedContext: unknown;
   experimentalEvidence?: string;
+  explorePromptNote?: string;
 }
 
 interface ExploreReportOptions {
@@ -116,15 +185,19 @@ export function createExploreReports({
     );
     return output;
   };
+  // Present only when the request footer's prompt could not be used.
+  const promptNote = () =>
+    state.explorePromptNote ? `> **Note:** ${state.explorePromptNote}\n\n` : "";
   const renderReport = (output: ExploreOutput, heading: string) =>
     `<!-- software-factory-explore:${id} -->\n## Explore: ${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
     (options.modelSelection
       ? `Requested model: ${options.modelSelection.provider} / ${options.modelSelection.model}${options.modelSelectionSource ? ` (${options.modelSelectionSource})` : ""}\nResolved model observations: ${JSON.stringify(state.modelObservations?.length ? state.modelObservations : "unknown")}\n\n`
       : "") +
+    promptNote() +
     Object.entries(EXPLORE_SECTIONS)
       .map(
         ([key, title]) =>
-          `### ${title}\n\n${output[key]}${key === "conclusion" ? `\n\nEvidence qualification: ${output.missingEvidence}${output.unavailableArtifacts?.length ? `\n\nMissing or unavailable material artifacts: ${output.unavailableArtifacts.join(", ")}. Conclusions relying on these artifacts remain unverified; inline observations alone are retained.` : ""}` : ""}`
+          `### ${title}\n\n${output[key]}${key === "findings" ? reviewSections(output) : ""}${key === "conclusion" ? `\n\nEvidence qualification: ${output.missingEvidence}${output.unavailableArtifacts?.length ? `\n\nMissing or unavailable material artifacts: ${output.unavailableArtifacts.join(", ")}. Conclusions relying on these artifacts remain unverified; inline observations alone are retained.` : ""}` : ""}`
       )
       .join("\n\n") +
     `\n\n### Baseline and experimental observations\n\n${output.baseline}\n\nTemporary changes are disposable investigation work, not a delivered fix.\n\n` +
@@ -140,7 +213,7 @@ export function createExploreReports({
   const renderDeadlineReport = (draft: ExploreOutput | undefined) =>
     draft
       ? renderReport(draft, "PARTIAL — deadline-terminated")
-      : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.` +
+      : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n${promptNote()}No usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.` +
         exploreContextReport(state.linkedContext as ExploreContext);
   return { retainExperiments, renderReport, renderDeadlineReport };
 }

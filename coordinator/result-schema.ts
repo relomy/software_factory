@@ -9,6 +9,11 @@
 // so a field a result may omit is nullable, and `unwrapReport` drops the nulls. A string the coordinator reads as
 // non-empty after trimming is `pattern: "\\S"`; Codex enforces `pattern`, where a bare `minLength` let a lone space
 // through (#865).
+import {
+  CANDIDATE_TEXT_FIELDS,
+  OPTION_FIELDS,
+  REVIEW_LIMITS,
+} from "./architecture-review-result.ts";
 import { PULL_REQUEST_SECTION_FIELDS } from "./pull-request-text.ts";
 import {
   EXPERIMENT_FIELDS,
@@ -55,6 +60,46 @@ function branch(
 const fieldsOf = (names: readonly string[], schema: ResultSchema) =>
   Object.fromEntries(names.map((name) => [name, schema]));
 
+// An object of exactly these members, all required.
+const closed = (properties: Record<string, ResultSchema>): ResultSchema => ({
+  type: "object",
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false,
+});
+const bounded = (maxLength: number): ResultSchema => ({
+  ...nonBlank,
+  maxLength,
+});
+const boundedFields = <Name extends keyof typeof REVIEW_LIMITS>(
+  names: readonly Name[]
+) =>
+  Object.fromEntries(names.map((name) => [name, bounded(REVIEW_LIMITS[name])]));
+
+// An architecture review's members (`architecture-review-result.ts`), null in any other exploration. The schema is the
+// phase's, not the run's, so requiring `areasExamined` of a review is left to the shape check.
+const reviewMembers: Record<string, ResultSchema> = {
+  candidates: nullable({
+    type: "array",
+    maxItems: REVIEW_LIMITS.candidates,
+    items: closed({
+      ...boundedFields(CANDIDATE_TEXT_FIELDS),
+      options: {
+        type: "array",
+        minItems: REVIEW_LIMITS.minOptions,
+        maxItems: REVIEW_LIMITS.maxOptions,
+        items: closed(boundedFields(OPTION_FIELDS)),
+      },
+    }),
+  }),
+  areasExamined: nullable({
+    type: "array",
+    minItems: 1,
+    maxItems: REVIEW_LIMITS.areas,
+    items: bounded(REVIEW_LIMITS.area),
+  }),
+};
+
 // `question` and `blocked` are the same in every phase, besides the narrative a phase lets them carry.
 function humanStops(narrative: Record<string, ResultSchema>) {
   return [
@@ -100,6 +145,7 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
           additionalProperties: false,
         },
       },
+      ...reviewMembers,
     }),
   ],
 };

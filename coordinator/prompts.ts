@@ -36,6 +36,8 @@ interface BuiltPrompt {
   promptFile: string;
   template: string;
   arguments: PromptArguments;
+  /** Whether the exploration prompt chosen is the architecture review's: the one answer, from the selection. */
+  architectureReview: boolean;
 }
 
 // Finds the provider's native session record for a session id.
@@ -122,7 +124,10 @@ export async function buildPhasePrompt(
     browserValidation: context.browserValidation ?? "",
   };
   const promptName =
-    phase === "exploration" ? selectExplorePrompt(task.input.issue) : phase;
+    phase === "exploration"
+      ? selectExplorePrompt(task.input.issue).prompt
+      : phase;
+  const architectureReview = promptName === "architecture-review";
   const promptFile = join(PROMPT_DIRECTORY, `${promptName}.md`);
   const template = await readFile(promptFile, "utf8");
   const referenced = new Set(
@@ -134,7 +139,7 @@ export async function buildPhasePrompt(
       throw new Error(`Prompt template references unknown argument ${key}`);
     args[key] = available[key];
   }
-  return { phase, promptFile, template, arguments: args };
+  return { phase, promptFile, template, arguments: args, architectureReview };
 }
 
 // One line of a provider session record: a message, or a wrapper that carries it as `message` or `payload`.

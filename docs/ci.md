@@ -277,7 +277,7 @@ leaves a skipped dispatch run. The App requests permissions per operation:
 | Operation   | What needs write access                                                                                                                                                                                           |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `implement` | Contents: push the branch. Pull requests: the pull request. Issues: labels, reports and locking the issue's conversation                                                                                          |
-| `explore`   | Issues: labels, the report and locking the issue's conversation. It needs only Contents read                                                                                                                      |
+| `explore`   | Issues: labels, the report, locking the issue's conversation and, for an architecture review, creating its candidate issues and closing the review issue. It needs only Contents read                             |
 | `refresh`   | Nothing: Contents read only, to fetch the factory user's `software_factory` checkout before `scripts/factory-as-user.sh` or the receiver runs a command                                                           |
 | `review`    | Contents: push fixes to the pull request branch. Pull requests: the request label, comments, body, ready state and locking the pull request's conversation. Issues: activity labels on an associated source issue |
 

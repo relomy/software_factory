@@ -71,15 +71,20 @@ function findEnforcedObject(stdout: string) {
 
 // Reads one turn's output into exactly one kind: `missing` (no <factory-result> block), `invalid` (several blocks, one
 // whose content is not valid JSON, or JSON that is the wrong shape for `phase`; `error` is the exact text) or `valid`
-// (`output` is the parsed result). `blocks` is the raw text of every block found.
-export function readAgentResult(stdout: string, phase: string) {
+// (`output` is the parsed result). `blocks` is the raw text of every block found. `shape` is what `resultShapeError`
+// needs to know of the run beyond its phase.
+export function readAgentResult(
+  stdout: string,
+  phase: string,
+  shape: { architectureReview?: boolean } = {}
+) {
   const enforced = findEnforcedObject(stdout);
   if (enforced) {
     const blocks = [enforced.raw];
     const unwrapped = unwrapReport(enforced.value);
     if ("error" in unwrapped)
       return { kind: "invalid", error: unwrapped.error, blocks };
-    const error = resultShapeError(phase, unwrapped.result);
+    const error = resultShapeError(phase, unwrapped.result, shape);
     return error
       ? { kind: "invalid", error, blocks }
       : { kind: "valid", output: unwrapped.result, blocks };
@@ -108,7 +113,7 @@ export function readAgentResult(stdout: string, phase: string) {
       cause,
     };
   }
-  const error = resultShapeError(phase, output);
+  const error = resultShapeError(phase, output, shape);
   return error
     ? { kind: "invalid", error, blocks }
     : { kind: "valid", output, blocks };

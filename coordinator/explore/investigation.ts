@@ -2,11 +2,13 @@
 // publication of its report. It records the stage it reaches in the progress holder, which the failure handler and
 // the finalization read afterwards. Private to `coordinator/explore.ts`.
 import { join } from "node:path";
+import { dropReviewFields } from "../architecture-review-result.ts";
 import { closeExecution } from "../execution-cleanup.ts";
 import {
   loadExploreReferences,
   type ReferenceLoadOptions,
 } from "../explore-context.ts";
+import { selectExplorePrompt } from "../explore-prompt-selection.ts";
 import { hostGit } from "../host-git.ts";
 import { writePrivate } from "../private-files.ts";
 import { selectedModelOptions } from "../model-selection.ts";
@@ -21,6 +23,7 @@ import {
   restAuthor,
   trustPolicyOf,
 } from "../trusted-text.ts";
+import { fileCandidates } from "./candidate-filing.ts";
 import { validateExploreTarget } from "./github.ts";
 import type {
   ExploreComment,
@@ -118,6 +121,13 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   const trust = trustPolicyOf(progress.github.identity);
   const source = `issue #${options.issue}`;
   assertTrustedRequestAuthor(source, restAuthor(issue), trust);
+  const selection = selectExplorePrompt(issue);
+  state.explorePromptNote = selection.note;
+  if (selection.prompt === "architecture-review") {
+    state.architectureReview = true;
+    // Recorded from the start, so a run that ends any other way says the issue is still open.
+    state.reviewIssueClosed = false;
+  }
   // The author is trusted, so the issue's footer may choose the model. Settled and saved once; a refusal ends the run
   // before the conversation is locked or any runner exists.
   if (options.runner === "sandcastle" && !options.modelSelection) {
@@ -244,8 +254,12 @@ export async function runExploreInvestigation(run: InvestigationRun) {
       },
     })
   );
-  const invalid = resultShapeError("exploration", output);
+  const { architectureReview } = state;
+  const invalid = resultShapeError("exploration", output, {
+    architectureReview,
+  });
   if (invalid) throw new Error(invalid);
+  if (!architectureReview) dropReviewFields(output);
   retainExperiments(output);
   state.investigationOutcome = output.result;
   state.terminationReason = "normal";
@@ -272,4 +286,13 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     status: "published",
     comment,
   };
+  // Only an architecture review kept its candidates above. The report is published, and saved as such, before the
+  // first of them is filed.
+  await fileCandidates({
+    run: state,
+    writer: progress.github!.identity!,
+    github: progress.github!,
+    bounded,
+    save,
+  });
 }

@@ -24,6 +24,7 @@ interface ExploreIssue extends RestEntry {
   number?: unknown;
   body?: unknown;
   title?: unknown;
+  state?: unknown;
 }
 
 interface LinkedComment extends RestEntry {
@@ -149,6 +150,9 @@ export async function createExploreGithub({
       };
     },
     createComment: tracker.createComment,
+    createIssue: tracker.createIssue,
+    listIssuesCreatedBy: tracker.listIssuesCreatedBy,
+    closeIssue: tracker.closeIssue,
     // Issue activity labels: the same writer credential, never created or deleted beyond the one named label.
     readIssueLabels: tracker.readIssueLabels,
     addIssueLabel: tracker.addIssueLabel,

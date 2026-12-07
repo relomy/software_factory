@@ -13,7 +13,7 @@ The operator wants to request factory work from GitHub (a phone), first by manua
 - **Saved run state is the only authority** on whether an operation may run. A label, event payload or workflow state is never proof that a start is safe; every request reaches the coordinator's ordinary admission and identity rules, so each operation keeps its own repeat semantics (a repeated Implement is refused by its task identity; Explore and Review produce a new execution each time).
 - **Request handling is at-most-once with visible failures, not guaranteed execution.** The workflow validates the request and prepares its checkout first, then, immediately before invoking the coordinator, confirms with a fresh read that the request label is still present and removes it; if it cannot be removed, the job stops without invoking the coordinator. Duplicate deliveries therefore collapse, and no label state can start work twice. A request that fails or is refused after removal is reported in the failed run (and, for a routing refusal, on the issue: see the amendment of #728 below) and must be requested again; no reconciliation or retry exists to close this gap.
 - **The workflow handles requests; the coordinator admits work.** The workflow checks only the request's shape (operation, issue versus pull request) and never reads saved state. Every operation takes the lease and goes through managed admission with an explicit source issue. Review takes its source issue from the factory's saved state for the pull request's run, never from pull request text.
-- **Nothing is retried, resumed or chosen on the operator's behalf.** (One bounded exception, a transient fault repeated once inside its run: see the amendment of #858.) Every outcome, including refusal, is reported with an explanation; follow-ups are deliberate operator actions.
+- **Nothing is retried, resumed or chosen on the operator's behalf.** (One bounded exception, a transient fault repeated once inside its run: see the amendment of #858.) Every outcome, including refusal, is reported with an explanation; follow-ups are deliberate operator actions. (One exception, an architecture review's candidate issues and the closing of its review issue: see the amendment of #896.)
 - **Delivery uses GitHub's native concurrency queue.** No sweep, poller or reconciliation store. A request that expires in the queue while the host is offline was never started, so its label remains and the operator re-adds it.
 
 ## Considered options
@@ -89,6 +89,19 @@ Operator decisions of 2026-12-06 on [#728](https://github.com/relomy/software_fa
 - **One comment per request.** The comment carries a hidden factory marker naming the task, the saved run the request was refused against and the refusal code. If a comment with that marker is already on the issue, none is posted, so a repeated label does not stack comments. A different saved run or code is a new request.
 - **No second write path.** The comment goes through the run's own writer session, which is open before routing. If the session cannot open, or the post fails, no other write is attempted: the job fails, and the refusal is recorded in the step summary as before.
 - **Not new input.** Retry's new-input rule ignores the refusal comment, as it ignores the factory's run reports; otherwise the refusal for "no new input" would itself supply the input.
+
+## Amendment (the host files an architecture review's candidates)
+
+Operator decisions of 2026-12-06 on [#891](https://github.com/relomy/software_factory/issues/891), built by [#896](https://github.com/relomy/software_factory/issues/896). For the architecture-review variant of Explore only, the host may file follow-up issues and close the request issue, because filing candidates is the purpose of the review.
+
+- After the report is published on a normal end, the host files each proposed candidate (at most two) as its own top-level issue under the run's writer identity, labelled `needs-triage`. The agent never touches GitHub.
+- No candidate is labelled `agent:implement`: filing starts no work. The operator discusses each one and takes any further step.
+- Each issue ends with a footer the host builds from run facts ([explore.md](../coordinator/explore.md#candidate-issues)).
+- Once every candidate is filed, or when there is none, the host closes the review issue, so an open one is still running or stuck ([#898](https://github.com/relomy/software_factory/issues/898)).
+- A filing or close that stops short is completed only by the operator's `explore publish` ([#897](https://github.com/relomy/software_factory/issues/897)).
+- Ordinary Explore creates and closes no issue. A deadline, failed or unpublished run files nothing and leaves the issue open.
+
+"Follow-ups are deliberate operator actions" otherwise stands.
 
 ## Superseding decision (Review any open same-repository pull request)
 

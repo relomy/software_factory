@@ -8,6 +8,8 @@ import type {
 import type { ExecutionDeps } from "../execution-inputs.ts";
 import type { RestEntry } from "../trusted-text.ts";
 import type { createExplorePersistence } from "./persistence.ts";
+import type { ListedIssue, NewIssue } from "../gh.ts";
+import type { CandidateIssue } from "./candidate-filing.ts";
 
 export interface ExploreRunRepository {
   status?: string;
@@ -59,6 +61,17 @@ export interface ExploreRunState {
   };
   writerIdentity?: WriterIdentity | null;
   linkedContext: unknown;
+  explorePromptNote?: string;
+  /** Set when the run was given the architecture-review prompt. */
+  architectureReview?: boolean;
+  /** The candidates being filed and their issue numbers, once the report is published. */
+  candidateIssues?: CandidateIssue[];
+  /** Why candidates are still unfiled and what to do next; absent once every one is filed. */
+  candidateFilingError?: string;
+  /** Whether the host closed the review issue; absent for an ordinary Explore. */
+  reviewIssueClosed?: boolean;
+  /** Why the review issue is still open though every candidate is filed, and what to do next. */
+  reviewCloseError?: string;
   modelObservations?: unknown[];
   evidence?: string[];
   continuations?: unknown[];
@@ -82,6 +95,7 @@ export interface ExploreIssue extends RestEntry {
   comments: number;
   number?: unknown;
   pull_request?: unknown;
+  state?: unknown;
 }
 
 export interface ExploreComment extends RestEntry {
@@ -100,6 +114,9 @@ export interface ExploreGithub {
     issue: number,
     body: string
   ) => Promise<{ id?: unknown } | undefined>;
+  createIssue: (issue: NewIssue) => Promise<{ number?: unknown } | undefined>;
+  listIssuesCreatedBy: (login: string) => Promise<ListedIssue[]>;
+  closeIssue: (issue: number) => Promise<{ state?: unknown } | undefined>;
 }
 
 export interface ExploreRunner {

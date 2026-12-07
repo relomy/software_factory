@@ -28,6 +28,20 @@ interface GhIssueComment {
   body?: string;
 }
 
+/** An existing issue, as far as the tracker lists it (unvalidated JSON). */
+export interface ListedIssue {
+  number: number;
+  title: string;
+  body?: string | null;
+}
+
+/** A top-level issue to create. */
+export interface NewIssue {
+  title: string;
+  body: string;
+  labels: string[];
+}
+
 export function createGhTracker({
   repo,
   gh,
@@ -90,6 +104,43 @@ export function createGhTracker({
     return { id: updated?.id ?? id };
   }
 
+  async function createIssue(issue: NewIssue) {
+    const created = JSON.parse(
+      (await call(
+        ["api", "--method", "POST", `repos/${repo}/issues`, "--input", "-"],
+        JSON.stringify(issue)
+      )) || "null"
+    ) as { number?: number } | null;
+    return { number: created?.number ?? null };
+  }
+
+  async function closeIssue(issue: number) {
+    const updated = JSON.parse(
+      (await call(
+        [
+          "api",
+          "--method",
+          "PATCH",
+          `repos/${repo}/issues/${issue}`,
+          "--input",
+          "-",
+        ],
+        JSON.stringify({ state: "closed", state_reason: "completed" })
+      )) || "null"
+    ) as { state?: string } | null;
+    return { state: updated?.state ?? null };
+  }
+
+  // Open and closed alike. GitHub lists pull requests as issues; they are left out.
+  async function listIssuesCreatedBy(login: string): Promise<ListedIssue[]> {
+    const listed = await pages<ListedIssue & { pull_request?: unknown }>(
+      `repos/${repo}/issues?creator=${encodeURIComponent(login)}&state=all&per_page=100`
+    );
+    return listed
+      .filter((issue) => !issue.pull_request)
+      .map(({ number, title, body }) => ({ number, title, body }));
+  }
+
   const { lockConversation } = conversationLock({ repo, secrets, call });
   const { readIssueLabels, addIssueLabel, removeIssueLabel } =
     issueLabelOperations({ repo, secrets, call });
@@ -113,6 +164,9 @@ export function createGhTracker({
       postComment(issue, body),
     updateComment: async (issue: number, id: number, body: string) =>
       updateComment(issue, id, body),
+    createIssue,
+    listIssuesCreatedBy,
+    closeIssue,
     readIssueLabels,
     addIssueLabel,
     removeIssueLabel,

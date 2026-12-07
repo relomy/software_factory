@@ -131,6 +131,8 @@ export async function runAgentTurns(
   // The final turn's evidence record, once captured.
   let finalEvidence: Evidence | undefined;
   let agentTempDirectory: string | undefined;
+  // An architecture-review turn's result is held to that prompt's members too.
+  const shape = { architectureReview: built.architectureReview };
   // What the provider holds the model's final result to; see `result-schema.ts`.
   const resultSchema = phaseResultSchema(phase);
   // Codex reads its schema from a file, written once for both turns; Claude takes it inline.
@@ -184,7 +186,7 @@ export async function runAgentTurns(
       throw correctionFailure(error, problem, priorEvidence);
     }
     turn = corrected;
-    read = readAgentResult(corrected.stdout, phase) as ResultRead;
+    read = readAgentResult(corrected.stdout, phase, shape) as ResultRead;
     correction.resumed = true;
     return { ...corrected, commits: [...latest.commits, ...corrected.commits] };
   };
@@ -253,7 +255,8 @@ export async function runAgentTurns(
         ));
         const firstRead = (read = readAgentResult(
           first.stdout,
-          phase
+          phase,
+          shape
         ) as ResultRead);
         if (firstRead.kind === "valid" || typeof first.resume !== "function")
           return await correctTurn(first);
@@ -300,7 +303,7 @@ export async function runAgentTurns(
           throw resumeFailure(error, firstRead, firstEvidence);
         }
         turn = resumed;
-        read = readAgentResult(resumed.stdout, phase) as ResultRead;
+        read = readAgentResult(resumed.stdout, phase, shape) as ResultRead;
         continuation.resumed = true;
         // Commits made in either turn are the phase's commits.
         return await correctTurn({

@@ -10,7 +10,33 @@ Explore starts only on explicit invocation. It pins the checkout's current HEAD 
 
 Sandcastle is the default runner. `--model` is optional: without `--provider` and `--model` the issue's footer or the Explore default chooses ([coordinator README](../../coordinator/README.md)). Codex needs a task-owned `--codex-home`, under the usual auth-directory rules, and Claude `--claude-token-file`. A `Model:` entry that cannot be used ends the run before model work and leaves one refusal comment on the issue; a repeat does not add another. `--runner fixture` serves injected coordinator fixtures; an unscripted fixture invocation cannot generate a report.
 
-Explore creates no delivered fix, commits, pushes, pull requests, tickets or deployments. Its only label effect is the coordinator-owned `agent:in-progress` activity label on its source issue ([issue-activity.md](issue-activity.md#explore)): added once the agent can start real work (after context loading, the preflight and the sandbox probe, just before its first model turn), removed after cleanup and the final-end save, never affecting the investigation, report or exit code. It investigates with disposable experimental edits; the runner rejects recorded commits or a moved HEAD, and the coordinator discards the experimental worktree.
+Explore creates no delivered fix, commits, pushes, pull requests or deployments. An ordinary Explore also creates no tickets and never closes its request issue; for an architecture review the host files [candidate issues](#candidate-issues), then [closes the review issue](#closing-the-review-issue). Explore's only label effect on its source issue is the coordinator-owned `agent:in-progress` activity label on its source issue ([issue-activity.md](issue-activity.md#explore)): added once the agent can start real work (after context loading, the preflight and the sandbox probe, just before its first model turn), removed after cleanup and the final-end save, never affecting the investigation, report or exit code. It investigates with disposable experimental edits; the runner rejects recorded commits or a moved HEAD, and the coordinator discards the experimental worktree.
+
+## Architecture review
+
+A **Review issue** (see [GLOSSARY.md](../../GLOSSARY.md)) runs the architecture-review prompt. Its result adds `candidates` (at most two, with no verdict) and `areasExamined` (required, not empty), which the report shows as "Proposed candidates" and "Areas examined" after the findings. The limits are in `coordinator/architecture-review-result.ts`. A result that breaks them gets the same resumed turn as any other unusable result, and a run that still breaks them fails and publishes nothing; a deadline report skips such a draft. An ordinary Explore drops both members unread. Factory markers, `details` and `summary` tags, unclosed code fences and text that reads as a candidate footer are neutralised.
+
+### Candidate issues
+
+After a review's report is published on a normal end (`complete` or `inconclusive`), the host files each candidate as its own top-level issue in the same repository, labelled `needs-triage` and nothing else ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md), amendment of #896). The title is the candidate's; the body is its brief (problem and evidence, options with trade-offs, open questions) with no verdict, and its last line is this footer, built by the host from the run id and the review issue's number:
+
+```text
+Proposed by Explore run <run-id> from architecture review #<issue>
+```
+
+The format is fixed: searches and counts rely on it. No candidate, an unpublished report, a failed run and a deadline run (its partial draft included) file nothing.
+
+The record's `candidateIssues` lists each candidate's `title` and issue `number` (null until filed), and `status` shows them. Each number is saved as soon as its issue exists. Before creating an issue the host reads the issues, open and closed, that the run's saved writer login created in the repository: one with the candidate's title and a line equal to this run's footer is recorded instead of created. Nothing hidden is written to identify them, so an issue retitled or stripped of its footer before its number was saved is filed again.
+
+A filing that fails, or returns no issue number, stops the filing: the report stays `published`, `terminationReason` stays `normal` unless the deadline or an interrupt stopped it, and the run exits 1. `candidateFilingError`, also printed to stderr, says what is not filed, why, and the remaining step, which is [`explore publish`](#retry-publication). It is removed once every candidate is filed.
+
+### Closing the review issue
+
+Once the report is published and every candidate is filed (a review with none included), the host closes the review issue as completed ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md), amendment of #896). An open review issue therefore means the review is still running or stuck. A failed run, a deadline run (its partial draft included), an unpublished report and a filing that stops short leave it open.
+
+The record's `reviewIssueClosed` is `false` from the moment the review prompt is selected and `true` once the issue is closed; it is absent for an ordinary Explore. `status` shows it with the candidate issues, and the JSON printed at the end of the run carries both. The posted report comment is not edited to add them. The host reads the issue first, so one already closed (an earlier close went unconfirmed, or the operator closed it) is recorded as closed without a write, and a retry does not close an issue recorded as closed.
+
+A close that fails, or that GitHub does not report as closed, ends the run like an unfinished filing: exit 1, and `reviewCloseError`, also printed to stderr, says why and gives the remaining step, [`explore publish`](#retry-publication).
 
 ## Deadline and context
 
@@ -30,7 +56,7 @@ The JSON output and the private `<run-id>.json` record expose three fields separ
 
 The record also carries `finalEndedAt`: the end fact saved atomically with the final outcome after the runner closed and the retained head was captured. It is not an outcome, not the actual process-stop time, and not a claim that cleanup or publication succeeded; `normal`, `deadline` and the other terminations are saved earlier or later without it. A record without it is unresolved ([issue-activity.md](issue-activity.md#explore)).
 
-Complete and inconclusive results exit 0 only with normal termination and successful publication. All other ends exit 1. Reports include the starting commit and the writer identity: the GitHub App's bot for every factory run; for an attended run outside the factory user, `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
+Complete and inconclusive results exit 0 only with normal termination, successful publication and, for an architecture review, every candidate filed and the review issue closed. All other ends exit 1. Reports include the starting commit and the writer identity: the GitHub App's bot for every factory run; for an attended run outside the factory user, `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
 
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately beneath the state directory.
 
@@ -62,6 +88,8 @@ At the deadline, investigation is aborted and its sandbox closed. The latest usa
 node coordinator/cli.ts explore publish --repo /path/to/checkout --issue 133 --run-id explore-<saved-uuid> --state-dir /path/to/private-state
 ```
 
+The command also files an architecture review's remaining [candidate issues](#candidate-issues) and [closes its review issue](#closing-the-review-issue), once the report is confirmed published, for a run that ended `normal` or one whose filing or closing the deadline or an interrupt cut off. A new issue or a close needs the saved writer identity, as a new comment does. Both share the retry's window.
+
 Use the `runId` from the saved JSON and the same repository, issue and state directory. No model, runner or auth directory is needed, and the retained report is published verbatim. The command loads all comment pages and reconciles the stable run marker before attempting a write, including when an earlier write was accepted but its response was lost. A matching comment is confirmed without another write. Duplicate markers, a changed body, or a removed previously confirmed comment produce an explicit `conflict`; comments are never updated or overwritten. An edited earlier run does not block a fresh Explore invocation and its separate comment.
 
-Writer identity is retained. A new write requires the same recorded credential mode and login; restore that identity if the command reports an identity change. Credentials stay host-side under the writer policy in [writer-identity.md](writer-identity.md). Reconciling an existing comment can use the current reader identity. Publication intent and attempt count are saved before each write. A retry has a 30-second host-side publication window and reuses the lease. Failures retain the report, identity and known comment ID. Investigation outcome and termination reason are preserved: publishing a deadline report still exits 1, while a normally completed investigation with confirmed publication exits 0.
+Writer identity is retained. A new write requires the same recorded credential mode and login; restore that identity if the command reports an identity change. Credentials stay host-side under the writer policy in [writer-identity.md](writer-identity.md). Reconciling an existing comment can use the current reader identity. Publication intent and attempt count are saved before each write. A retry has a 30-second host-side publication window and reuses the lease. Failures retain the report, identity and known comment ID. Investigation outcome and termination reason are preserved: publishing a deadline report still exits 1, while a normally completed investigation with confirmed publication and, for a review, every candidate filed and the issue closed exits 0.
