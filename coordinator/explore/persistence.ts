@@ -9,6 +9,7 @@ interface ExplorePersistenceState {
   modelObservations?: unknown[];
   linkedContext: unknown;
   experimentalEvidence?: string;
+  explorePromptNote?: string;
   draftDirectory?: string;
   evidenceDirectory?: string;
 }

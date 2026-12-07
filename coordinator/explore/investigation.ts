@@ -7,6 +7,7 @@ import {
   loadExploreReferences,
   type ReferenceLoadOptions,
 } from "../explore-context.ts";
+import { selectExplorePrompt } from "../explore-prompt-selection.ts";
 import { hostGit } from "../host-git.ts";
 import { writePrivate } from "../private-files.ts";
 import { selectedModelOptions } from "../model-selection.ts";
@@ -118,6 +119,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   const trust = trustPolicyOf(progress.github.identity);
   const source = `issue #${options.issue}`;
   assertTrustedRequestAuthor(source, restAuthor(issue), trust);
+  state.explorePromptNote = selectExplorePrompt(issue).note;
   // The author is trusted, so the issue's footer may choose the model. Settled and saved once; a refusal ends the run
   // before the conversation is locked or any runner exists.
   if (options.runner === "sandcastle" && !options.modelSelection) {

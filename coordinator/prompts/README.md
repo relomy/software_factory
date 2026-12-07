@@ -120,6 +120,26 @@ Implementation, correction and review direct temporary logs and redirected check
 Correction wraps findings in `<findings>` as data and shares the
 implementation result shape.
 
+## architecture-review.md
+
+The architecture-review variant of Explore has no upstream Sandcastle counterpart; it is a deviation from the upstream
+templates and from `exploration.md` (#894). `explore-prompt-selection.ts` chooses it only for a request issue whose
+provenance footer carries ``Explore prompt: `architecture-review` ``. Any other `Explore prompt:` entry, including a
+repeated or malformed one, runs `exploration.md` and the published report carries a note saying so.
+
+It differs from `exploration.md` as follows:
+
+- The task is a repository-wide search for deepening opportunities. It embeds the codebase-design vocabulary, because
+  the sandbox cannot load skills, and the bar for a strong candidate. The bar and the limit of two are changed here.
+- Earlier proposals and recently examined areas come from the review issue body each time; the prompt lists none.
+- The repository is read-only: no experiments, tests, package installs or network.
+- The result shape is unchanged. Candidates are prose: strong ones in `findings`, weaker ones in `solutions`, and
+  "Areas examined" at the start of `limitations`. `nextAction` gives no implementability verdict.
+
+The input blocks and the linked-context, evidence, delivery and draft paragraphs are `exploration.md`'s word for word
+(`explore-architecture-review.test.ts` holds them equal). The deadline, context envelope, linked-context loading and
+report-size limit are the host's and do not depend on the prompt.
+
 ## exploration.md
 
 Explore has no upstream Sandcastle counterpart. It uses the same native prompt-file substitution,

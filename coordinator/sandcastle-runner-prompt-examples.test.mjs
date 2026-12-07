@@ -35,8 +35,13 @@ test("every phase prompt's result example is accepted through the real runner an
 
   const context = { currentHead: "1".repeat(40), findings: ["f"] };
   // The review prompt renders differently for a `--review-pr` run, which also hands it the existing PR text.
-  const variants = phases.flatMap((phase) =>
-    phase === "review"
+  // An Explore variant prompt is reached through the exploration phase, from the request issue's footer.
+  const issue = { body: "Explore prompt: `architecture-review`" };
+  const variants = phases.flatMap((file) => {
+    if (file === "architecture-review")
+      return [{ phase: "exploration", name: file, context, issue }];
+    const phase = file;
+    return phase === "review"
       ? [
           { phase, name: phase, context },
           {
@@ -49,14 +54,19 @@ test("every phase prompt's result example is accepted through the real runner an
             },
           },
         ]
-      : [{ phase, name: phase, context }]
-  );
+      : [{ phase, name: phase, context }];
+  });
 
-  for (const { phase, name, context: variantContext } of variants) {
+  for (const {
+    phase,
+    name,
+    context: variantContext,
+    issue: variantIssue,
+  } of variants) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const built = await buildPhasePrompt(
       phase,
-      { ...task, input: { head: "1".repeat(40) } },
+      { ...task, input: { head: "1".repeat(40), issue: variantIssue } },
       variantContext,
       ["npm test"]
     );

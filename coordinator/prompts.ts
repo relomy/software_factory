@@ -122,7 +122,9 @@ export async function buildPhasePrompt(
     browserValidation: context.browserValidation ?? "",
   };
   const promptName =
-    phase === "exploration" ? selectExplorePrompt(task.input.issue) : phase;
+    phase === "exploration"
+      ? selectExplorePrompt(task.input.issue).prompt
+      : phase;
   const promptFile = join(PROMPT_DIRECTORY, `${promptName}.md`);
   const template = await readFile(promptFile, "utf8");
   const referenced = new Set(

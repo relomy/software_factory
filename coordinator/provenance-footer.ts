@@ -7,19 +7,17 @@
  * - A model entry is exactly ``Model: `<value>` ``. The value is returned as written; whether it is allowed is
  *   `model-allowlist.ts`'s question.
  * - A second `Model:` entry, or one not in that form, throws. The message never quotes the body.
- * - Every other entry (`Filed by ...`, `Explore prompt: ...`) is left uninterpreted. A reader of another entry adds
- *   a field to this result, with its own rule for bad input, and leaves `model` unchanged.
+ * - An Explore prompt entry is exactly ``Explore prompt: `<name>` ``, read by `readExplorePromptEntry`, which never
+ *   throws: prompt selection must not fail on a bad `Model:` entry, whose refusal belongs to `request-model.ts`.
+ * - Every other entry (`Filed by ...`) is left uninterpreted. A reader of another entry has its own rule for bad
+ *   input and leaves the others unchanged.
  *
  * The caller checks the issue's author first: this reads whatever body it is given.
  */
 export function readProvenanceFooter(body: string | null | undefined): {
   model: string | undefined;
 } {
-  // trimEnd also drops the CR of a CRLF body.
-  const footer = body?.trimEnd().split("\n").at(-1) ?? "";
-  const [entry, ...others] = footer
-    .split(" · ")
-    .filter((part) => part.trimStart().startsWith("Model:"));
+  const [entry, ...others] = footerEntries(body, "Model:");
   if (entry === undefined) return { model: undefined };
   if (others.length > 0)
     throw new Error(
@@ -31,4 +29,27 @@ export function readProvenanceFooter(body: string | null | undefined): {
       "Malformed Model: entry in the provenance footer; expected Model: `provider/model`"
     );
   return { model };
+}
+
+/**
+ * The footer's `Explore prompt:` entry, under the contract above: `undefined` when there is none, `null` when it is
+ * repeated or not in its form, otherwise the name as written. Whether a prompt has that name is
+ * `explore-prompt-selection.ts`'s question.
+ */
+export function readExplorePromptEntry(
+  body: string | null | undefined
+): string | null | undefined {
+  const [entry, ...others] = footerEntries(body, "Explore prompt:");
+  if (entry === undefined) return undefined;
+  if (others.length > 0) return null;
+  return /^Explore prompt: `([^`]+)`$/u.exec(entry)?.[1] ?? null;
+}
+
+// The footer line's entries that start with `label`.
+function footerEntries(body: string | null | undefined, label: string) {
+  // trimEnd also drops the CR of a CRLF body.
+  const footer = body?.trimEnd().split("\n").at(-1) ?? "";
+  return footer
+    .split(" · ")
+    .filter((part) => part.trimStart().startsWith(label));
 }

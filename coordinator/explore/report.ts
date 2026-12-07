@@ -42,6 +42,7 @@ interface ExploreReportState {
   modelObservations?: unknown[];
   linkedContext: unknown;
   experimentalEvidence?: string;
+  explorePromptNote?: string;
 }
 
 interface ExploreReportOptions {
@@ -116,11 +117,15 @@ export function createExploreReports({
     );
     return output;
   };
+  // Present only when the request footer's prompt could not be used.
+  const promptNote = () =>
+    state.explorePromptNote ? `> **Note:** ${state.explorePromptNote}\n\n` : "";
   const renderReport = (output: ExploreOutput, heading: string) =>
     `<!-- software-factory-explore:${id} -->\n## Explore: ${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
     (options.modelSelection
       ? `Requested model: ${options.modelSelection.provider} / ${options.modelSelection.model}${options.modelSelectionSource ? ` (${options.modelSelectionSource})` : ""}\nResolved model observations: ${JSON.stringify(state.modelObservations?.length ? state.modelObservations : "unknown")}\n\n`
       : "") +
+    promptNote() +
     Object.entries(EXPLORE_SECTIONS)
       .map(
         ([key, title]) =>
@@ -140,7 +145,7 @@ export function createExploreReports({
   const renderDeadlineReport = (draft: ExploreOutput | undefined) =>
     draft
       ? renderReport(draft, "PARTIAL — deadline-terminated")
-      : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.` +
+      : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n${promptNote()}No usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.` +
         exploreContextReport(state.linkedContext as ExploreContext);
   return { retainExperiments, renderReport, renderDeadlineReport };
 }

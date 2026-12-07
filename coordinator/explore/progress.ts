@@ -59,6 +59,7 @@ export interface ExploreRunState {
   };
   writerIdentity?: WriterIdentity | null;
   linkedContext: unknown;
+  explorePromptNote?: string;
   modelObservations?: unknown[];
   evidence?: string[];
   continuations?: unknown[];
