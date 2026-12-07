@@ -222,9 +222,11 @@ export async function runExploreCommand(
   } finally {
     await releaseLease(lease, id);
   }
+  // A published run still fails on an error after its publication, such as a candidate that was not filed.
   const exitCode =
     state.terminationReason === "normal" &&
-    state.publication.status === "published"
+    state.publication.status === "published" &&
+    !state.error
       ? 0
       : 1;
   lifecycle.record("run-ended", {

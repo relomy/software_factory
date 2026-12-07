@@ -46,13 +46,15 @@ export async function handleExploreFailure(
     renderDeadlineReport,
   } = run;
   state.error = error instanceof Error ? error.message : String(error);
-  if (progress.stage === "publication")
+  if (progress.stage !== "publication")
+    state.terminationReason = `${progress.stage}-failure`;
+  // A candidate filing fails after the report is published, which it stays.
+  else if (state.publication.status !== "published")
     state.publication = {
       ...state.publication,
       status: "failed",
       error: state.error,
     };
-  else state.terminationReason = `${progress.stage}-failure`;
   if (signal.aborted)
     state.terminationReason = deadlineExpired ? "deadline" : "interrupted";
   if (signal.aborted && progress.stage === "publication") {

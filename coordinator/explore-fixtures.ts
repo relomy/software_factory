@@ -16,10 +16,17 @@ export interface FixtureGithub {
   getIssue: (issue: number) => Promise<unknown>;
   listComments: (issue: number) => Promise<unknown[]>;
   createComment: (issue: number, body: string) => Promise<unknown>;
+  createIssue: (issue: FiledIssue) => Promise<unknown>;
   getReference?: (url: string) => Promise<unknown>;
   lockConversation: (request: {
     number: number;
   }) => Promise<"locked" | "already-locked">;
+}
+
+export interface FiledIssue {
+  title: string;
+  body: string;
+  labels: string[];
 }
 
 type GithubOptions = Parameters<typeof createExploreGithub>[0];
@@ -74,6 +81,10 @@ export interface ExploreFixture {
   published: string[];
   /** The conversations the run locked, by number. */
   locked: number[];
+  /** The issues the run created. */
+  filed: FiledIssue[];
+  /** What the run wrote, in order. */
+  writes: ("comment" | "issue")[];
   tasks: FixtureTask[];
   comments: {
     body: string;

@@ -8,6 +8,7 @@ import type {
 import type { ExecutionDeps } from "../execution-inputs.ts";
 import type { RestEntry } from "../trusted-text.ts";
 import type { createExplorePersistence } from "./persistence.ts";
+import type { NewIssue } from "../gh.ts";
 
 export interface ExploreRunRepository {
   status?: string;
@@ -103,6 +104,7 @@ export interface ExploreGithub {
     issue: number,
     body: string
   ) => Promise<{ id?: unknown } | undefined>;
+  createIssue: (issue: NewIssue) => Promise<{ number?: unknown } | undefined>;
 }
 
 export interface ExploreRunner {

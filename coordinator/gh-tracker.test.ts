@@ -32,6 +32,32 @@ test("tracker comments: list, create and update use the issue comment API", asyn
   assert.deepEqual(JSON.parse(gh.calls.at(-1)!.input!), { body: "refreshed" });
 });
 
+test("tracker issues: create posts title, body and labels as stdin and returns the number", async () => {
+  const gh = fakeGh({
+    "--method POST repos/o/r/issues --input -": {
+      number: 41,
+      html_url: "u41",
+    },
+  });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  const issue = {
+    title: "$(bad) `title`",
+    body: "@/etc/passwd\n`data`",
+    labels: ["needs-triage"],
+  };
+  assert.deepEqual(await tracker.createIssue(issue), { number: 41 });
+  // Nothing of the issue reaches the command line.
+  assert.deepEqual(gh.calls[0]!.args, [
+    "api",
+    "--method",
+    "POST",
+    "repos/o/r/issues",
+    "--input",
+    "-",
+  ]);
+  assert.deepEqual(JSON.parse(gh.calls[0]!.input!), issue);
+});
+
 test("tracker PRs: create draft, find by marker, comment deduped by marker, mark ready", async () => {
   const marker = runMarker("t1");
   const gh = fakeGh({

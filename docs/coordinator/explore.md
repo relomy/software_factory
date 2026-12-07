@@ -10,11 +10,21 @@ Explore starts only on explicit invocation. It pins the checkout's current HEAD 
 
 Sandcastle is the default runner. `--model` is optional: without `--provider` and `--model` the issue's footer or the Explore default chooses ([coordinator README](../../coordinator/README.md)). Codex needs a task-owned `--codex-home`, under the usual auth-directory rules, and Claude `--claude-token-file`. A `Model:` entry that cannot be used ends the run before model work and leaves one refusal comment on the issue; a repeat does not add another. `--runner fixture` serves injected coordinator fixtures; an unscripted fixture invocation cannot generate a report.
 
-Explore creates no delivered fix, commits, pushes, pull requests, tickets or deployments. Its only label effect is the coordinator-owned `agent:in-progress` activity label on its source issue ([issue-activity.md](issue-activity.md#explore)): added once the agent can start real work (after context loading, the preflight and the sandbox probe, just before its first model turn), removed after cleanup and the final-end save, never affecting the investigation, report or exit code. It investigates with disposable experimental edits; the runner rejects recorded commits or a moved HEAD, and the coordinator discards the experimental worktree.
+Explore creates no delivered fix, commits, pushes, pull requests or deployments. An ordinary Explore also creates no tickets; for an architecture review the host files [candidate issues](#candidate-issues). Explore's only label effect on its source issue is the coordinator-owned `agent:in-progress` activity label on its source issue ([issue-activity.md](issue-activity.md#explore)): added once the agent can start real work (after context loading, the preflight and the sandbox probe, just before its first model turn), removed after cleanup and the final-end save, never affecting the investigation, report or exit code. It investigates with disposable experimental edits; the runner rejects recorded commits or a moved HEAD, and the coordinator discards the experimental worktree.
 
 ## Architecture review
 
-A **Review issue** (see [GLOSSARY.md](../../GLOSSARY.md)) runs the architecture-review prompt. Its result adds `candidates` (at most two, with no verdict) and `areasExamined` (required, not empty), which the report shows as "Proposed candidates" and "Areas examined" after the findings. The limits are in `coordinator/architecture-review-result.ts`. A result that breaks them gets the same resumed turn as any other unusable result, and a run that still breaks them fails and publishes nothing; a deadline report skips such a draft. An ordinary Explore drops both members unread. Factory markers, `details` and `summary` tags and unclosed code fences in their text are neutralised.
+A **Review issue** (see [GLOSSARY.md](../../GLOSSARY.md)) runs the architecture-review prompt. Its result adds `candidates` (at most two, with no verdict) and `areasExamined` (required, not empty), which the report shows as "Proposed candidates" and "Areas examined" after the findings. The limits are in `coordinator/architecture-review-result.ts`. A result that breaks them gets the same resumed turn as any other unusable result, and a run that still breaks them fails and publishes nothing; a deadline report skips such a draft. An ordinary Explore drops both members unread. Factory markers, `details` and `summary` tags, unclosed code fences and text that reads as a candidate footer are neutralised.
+
+### Candidate issues
+
+After a review's report is published on a normal end (`complete` or `inconclusive`), the host files each candidate as its own top-level issue in the same repository, labelled `needs-triage` and nothing else ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md), amendment of #896). The title is the candidate's; the body is its brief (problem and evidence, options with trade-offs, open questions) with no verdict, and its last line is this footer, built by the host from the run id and the review issue's number:
+
+```text
+Proposed by Explore run <run-id> from architecture review #<issue>
+```
+
+The format is fixed: searches and counts rely on it. No candidate, an unpublished report, a failed run and a deadline run (its partial draft included) file nothing. A filing that fails, or returns no issue number, stops the filing: the report stays `published`, `terminationReason` stays `normal` unless the deadline or an interrupt stopped it, the record's `error` names the failure and the run exits 1. `explore publish` does not file candidates.
 
 ## Deadline and context
 
@@ -34,7 +44,7 @@ The JSON output and the private `<run-id>.json` record expose three fields separ
 
 The record also carries `finalEndedAt`: the end fact saved atomically with the final outcome after the runner closed and the retained head was captured. It is not an outcome, not the actual process-stop time, and not a claim that cleanup or publication succeeded; `normal`, `deadline` and the other terminations are saved earlier or later without it. A record without it is unresolved ([issue-activity.md](issue-activity.md#explore)).
 
-Complete and inconclusive results exit 0 only with normal termination and successful publication. All other ends exit 1. Reports include the starting commit and the writer identity: the GitHub App's bot for every factory run; for an attended run outside the factory user, `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
+Complete and inconclusive results exit 0 only with normal termination, successful publication and, for an architecture review, every candidate filed. All other ends exit 1. Reports include the starting commit and the writer identity: the GitHub App's bot for every factory run; for an attended run outside the factory user, `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
 
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately beneath the state directory.
 

@@ -7,7 +7,10 @@ import {
   type ExploreContext,
   exploreContextReport,
 } from "../explore-context.ts";
-import type { ArchitectureReviewFields } from "../architecture-review-result.ts";
+import type {
+  ArchitectureCandidate,
+  ArchitectureReviewFields,
+} from "../architecture-review-result.ts";
 import { neutralizeMarkers } from "../markers.ts";
 
 const EXPLORE_SECTIONS = {
@@ -39,14 +42,21 @@ interface ExploreOutput extends ArchitectureReviewFields {
   unavailableArtifacts?: string[];
 }
 
-// An architecture review's text must not forge a factory marker or open or close a wrapper around the report.
+// Quoting the first word keeps text from reading as a filed candidate's footer, however it is spaced or cased.
+const unfooted = (text: string) =>
+  text.replaceAll(/proposed(?=\s+by\s+explore\s+run)/giu, '"$&"');
+// An architecture review's text must not forge a factory marker or a candidate footer, or open or close a wrapper
+// around the report or a filed issue.
 const inert = (text: string) =>
-  neutralizeMarkers(text).replaceAll(
+  unfooted(neutralizeMarkers(text)).replaceAll(
     /<(?=\/?(?:details|summary)\b)/giu,
     "&lt;"
   );
 // A title or list entry stays on its own line, so it cannot start a heading.
-const oneLine = (text: string) => inert(text.replaceAll(/\s+/gu, " ").trim());
+const singleLine = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+const oneLine = (text: string) => inert(singleLine(text));
+// A filed issue's title. GitHub shows it as plain text, where the escapes for markup would show as written.
+export const issueTitle = (text: string) => unfooted(singleLine(text));
 
 // A multi-line section, with a code fence it left open closed so it cannot swallow the rest of the report.
 function block(text: string) {
@@ -61,25 +71,29 @@ function block(text: string) {
   return inert(open ? `${text}\n${open}` : text);
 }
 
+// A candidate's brief without its title: what the report shows under its heading, and the body of its filed issue.
+export const candidateBrief = (candidate: ArchitectureCandidate) =>
+  [
+    "**Problem and evidence**",
+    block(candidate.problemAndEvidence),
+    ...candidate.options.flatMap(({ option, tradeOffs }, at) => [
+      `**Option ${at + 1}**`,
+      block(option),
+      "Trade-offs:",
+      block(tradeOffs),
+    ]),
+    "**Open questions**",
+    block(candidate.openQuestions),
+  ].join("\n\n");
+
 // The sections only an architecture review has; empty for a result without its members.
 function reviewSections({
   candidates,
   areasExamined,
 }: ArchitectureReviewFields) {
-  const briefs = candidates?.map((candidate, index) =>
-    [
-      `#### ${index + 1}. ${oneLine(candidate.title)}`,
-      "**Problem and evidence**",
-      block(candidate.problemAndEvidence),
-      ...candidate.options.flatMap(({ option, tradeOffs }, at) => [
-        `**Option ${at + 1}**`,
-        block(option),
-        "Trade-offs:",
-        block(tradeOffs),
-      ]),
-      "**Open questions**",
-      block(candidate.openQuestions),
-    ].join("\n\n")
+  const briefs = candidates?.map(
+    (candidate, index) =>
+      `#### ${index + 1}. ${oneLine(candidate.title)}\n\n${candidateBrief(candidate)}`
   );
   return (
     (briefs

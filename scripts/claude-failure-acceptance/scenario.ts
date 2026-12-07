@@ -239,6 +239,9 @@ export async function runFailureScenario({
               }),
               listComments: async () => [],
               lockConversation: async () => "locked" as const,
+              createIssue: () => {
+                throw new Error("an ordinary Explore creates no issue");
+              },
               createComment: async () => {
                 assert.equal(
                   result.close,

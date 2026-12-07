@@ -19,6 +19,7 @@ import type { DiscussionRequest } from "./gh/discussion.ts";
 
 export { createGhRunner };
 export { createGhTracker };
+export type { NewIssue } from "./gh/tracker.ts";
 
 // Builds every production writer for a `--implement-from-main` run from the run's writer session: the session gives
 // the identity, the `gh` runner (token already set) and the guarded git access.

@@ -53,6 +53,10 @@ export async function exploreFixture(t) {
   const published = [];
   const tasks = [];
   const locked = [];
+  // The issues the run created, numbered after the request issue.
+  const filed = [];
+  // What the run wrote, in order.
+  const writes = [];
   const github = {
     identity: { mode: "gh-fallback", login: "operator" },
     async lockConversation({ number }) {
@@ -77,9 +81,15 @@ export async function exploreFixture(t) {
     async createComment(issue, body) {
       assert.equal(issue, 9);
       published.push(body);
+      writes.push("comment");
       const comment = { id: 100 + published.length, body };
       comments.push(comment);
       return structuredClone(comment);
+    },
+    async createIssue(issue) {
+      filed.push(structuredClone(issue));
+      writes.push("issue");
+      return { number: 9 + filed.length };
     },
   };
   // The fake adapter has no `getReference` or label methods, so only this annotation lets a typed test pass the dependencies to `main`.
@@ -116,6 +126,8 @@ export async function exploreFixture(t) {
     tasks,
     comments,
     locked,
+    filed,
+    writes,
     head,
     async saved() {
       const file = (await readdir(join(repositoryPath, "state"))).find((name) =>

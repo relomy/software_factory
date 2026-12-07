@@ -11,6 +11,7 @@ import type { TestContext } from "node:test";
 import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import { exploreFixture, publishArgs } from "./explore-publish-fixtures.ts";
+import { report } from "./fixtures/explore.mjs";
 import { fakeGithubApp, type FakeGithubAppOptions } from "./github-app-fake.ts";
 import { privateDirectory } from "./writer-session-fixtures.ts";
 
@@ -25,7 +26,11 @@ const postedBody = (call: GhCall) =>
 
 // A fake `gh` for one Explore issue: the issue, its comments, the posted report and the writer login. The first
 // `failPosts` report posts return no comment id, an unconfirmed publication that is not a transport failure.
-function fakeExploreGh(repo: string, login: string, { failPosts = 0 } = {}) {
+function fakeExploreGh(
+  repo: string,
+  login: string,
+  { failPosts = 0, body = "Why?" } = {}
+) {
   const calls: GhCall[] = [];
   const gh = async (
     args: string[],
@@ -35,6 +40,8 @@ function fakeExploreGh(repo: string, login: string, { failPosts = 0 } = {}) {
     if (args[1] === "user") return login;
     if (args.includes("POST")) {
       if (failPosts-- > 0) return "{}";
+      if (args[3] === `repos/${repo}/issues`)
+        return JSON.stringify({ number: 41 });
       return JSON.stringify({ id: 501 });
     }
     if (args.includes("--paginate")) return JSON.stringify([[]]);
@@ -43,7 +50,7 @@ function fakeExploreGh(repo: string, login: string, { failPosts = 0 } = {}) {
       return JSON.stringify({
         number: 9,
         title: "Parser",
-        body: "Why?",
+        body,
         comments: 0,
         user: { login: "operator" },
         author_association: "OWNER",
@@ -170,6 +177,47 @@ test("an unattended Explore writes as the App's bot and records github-app witho
       f.gh.calls.every((call) => !call.args.join(" ").includes(secret))
     );
   }
+});
+
+test("an unattended architecture review files its candidate with the App's token, after the report", async (t) => {
+  const f = await appExplore(
+    t,
+    undefined,
+    fakeExploreGh("owner/project", "not-the-writer", {
+      body: "Filed by factory_ops job `weekly-review` · Explore prompt: `architecture-review`",
+    })
+  );
+  f.dependencies.createPhaseRunner = async () => ({
+    async run() {
+      return {
+        ...report,
+        areasExamined: ["Parser"],
+        candidates: [
+          {
+            title: "Deepen the parser",
+            problemAndEvidence: "Two callers repeat it.",
+            options: [
+              { option: "Merge", tradeOffs: "Larger" },
+              { option: "Wrap", tradeOffs: "Another layer" },
+            ],
+            openQuestions: "Which owns errors?",
+          },
+        ],
+      };
+    },
+  });
+  assert.equal(await main([...f.args, ...f.appArgs], f.dependencies), 0);
+  const posts = f.gh.calls.filter((call) => call.args.includes("POST"));
+  assert.deepEqual(
+    posts.map((call) => call.args[3]),
+    ["repos/owner/project/issues/9/comments", "repos/owner/project/issues"]
+  );
+  assert.equal(posts[1]!.env?.GH_TOKEN, f.app.tokens[0]);
+  assert.deepEqual(
+    (JSON.parse(posts[1]!.input!) as { labels: string[] }).labels,
+    ["needs-triage"]
+  );
+  assert.deepEqual(f.app.violations, []);
 });
 
 test("a saved Explore report is republished with the App identity by a process that mints its own token", async (t) => {

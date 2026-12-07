@@ -36,7 +36,7 @@ The issue body above may list earlier proposals and the areas examined by recent
 Material evidence directory (private, already created in the existing writable runtime mount): {{evidenceDirectory}}
 Save material command output, relevant source snippets, patches (including untracked experimental files), and useful supporting artifacts here before reverting changes or disposing of an experiment. Use descriptive filenames and relative artifact paths within this directory. Preserve earlier experiments; do not overwrite their evidence with a later condition. Save evidence before writing a milestone draft and before another expensive experiment. Files outside this directory, especially the experimental worktree and temporary directories, may be removed at cleanup. Do not copy credentials or unrelated sensitive data. An exhaustive command recorder is not required.
 
-Do not commit, push, create pull requests, new tickets, handoffs or deployments, make production changes, change labels or triage, or deliver implementation. Do not access GitHub credentials or publish anything yourself; the host coordinator publishes your report.
+Do not commit, push, create pull requests, handoffs or deployments, make production changes, change labels or triage, or deliver implementation. Do not create tickets yourself, access GitHub credentials or publish anything: the host coordinator publishes your report and then files each entry of `candidates` as its own issue, so each brief must make sense without the report.
 
 ## Vocabulary
 

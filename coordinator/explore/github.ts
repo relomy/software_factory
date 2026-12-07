@@ -149,6 +149,7 @@ export async function createExploreGithub({
       };
     },
     createComment: tracker.createComment,
+    createIssue: tracker.createIssue,
     // Issue activity labels: the same writer credential, never created or deleted beyond the one named label.
     readIssueLabels: tracker.readIssueLabels,
     addIssueLabel: tracker.addIssueLabel,

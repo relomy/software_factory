@@ -28,6 +28,13 @@ interface GhIssueComment {
   body?: string;
 }
 
+/** A top-level issue to create. */
+export interface NewIssue {
+  title: string;
+  body: string;
+  labels: string[];
+}
+
 export function createGhTracker({
   repo,
   gh,
@@ -90,6 +97,16 @@ export function createGhTracker({
     return { id: updated?.id ?? id };
   }
 
+  async function createIssue(issue: NewIssue) {
+    const created = JSON.parse(
+      (await call(
+        ["api", "--method", "POST", `repos/${repo}/issues`, "--input", "-"],
+        JSON.stringify(issue)
+      )) || "null"
+    ) as { number?: number } | null;
+    return { number: created?.number ?? null };
+  }
+
   const { lockConversation } = conversationLock({ repo, secrets, call });
   const { readIssueLabels, addIssueLabel, removeIssueLabel } =
     issueLabelOperations({ repo, secrets, call });
@@ -113,6 +130,7 @@ export function createGhTracker({
       postComment(issue, body),
     updateComment: async (issue: number, id: number, body: string) =>
       updateComment(issue, id, body),
+    createIssue,
     readIssueLabels,
     addIssueLabel,
     removeIssueLabel,

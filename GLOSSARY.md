@@ -84,7 +84,7 @@ An `agent:explore` request issue whose **Provenance footer** carries both ``File
 _Avoid_: review request (`agent:review` is a pull request review)
 
 **Architecture candidate**:
-One strong deepening opportunity an architecture review proposes: a title, the problem and its evidence, two or three options with trade-offs, and open questions, with no verdict. A report holds at most two, in their own section.
+One strong deepening opportunity an architecture review proposes: a title, the problem and its evidence, two or three options with trade-offs, and open questions, with no verdict. A report holds at most two, in their own section. After the report is published the host files each as its own `needs-triage` issue, ending with a host-built footer ([explore.md](docs/coordinator/explore.md#candidate-issues)).
 _Avoid_: finding (any observation in an **Explore** report), recommendation
 
 **Areas examined**:
@@ -144,7 +144,7 @@ An optional, best-effort recipient of a run's lifecycle facts, independent of it
 A partial diagnostic view of a run or phase attempt. It is never authoritative run evidence.
 
 **Explore**:
-The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits or pull requests. Its only label effect is the coordinator-owned activity label on its source issue, ended from the saved `finalEndedAt` end fact (saved after cleanup and head capture; not proof the processes stopped). A **Review issue** runs it with the architecture-review prompt and gets the same kind of report.
+The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits or pull requests. Its only label effect is the coordinator-owned activity label on its source issue, ended from the saved `finalEndedAt` end fact (saved after cleanup and head capture; not proof the processes stopped). A **Review issue** runs it with the architecture-review prompt and gets the same kind of report; the host then files its **Architecture candidates** as issues.
 
 **Out-of-scope reference**:
 A linked reference in an Explore discussion whose repository differs from the run's own (compared case-insensitively). It is never fetched, because the writer credential is scoped to the run's own repository and an unattended read failure stops all GitHub access. It is recorded with status `out-of-scope`, distinct from `read` (loaded in full) and `inaccessible` (a fetch failed), and appears in the report's limitations.

@@ -23,6 +23,7 @@ import {
   restAuthor,
   trustPolicyOf,
 } from "../trusted-text.ts";
+import { candidateIssues, fileCandidates } from "./candidate-filing.ts";
 import { validateExploreTarget } from "./github.ts";
 import type {
   ExploreComment,
@@ -282,4 +283,16 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     status: "published",
     comment,
   };
+  // Only an architecture review kept its candidates above. The report is published, and saved as such, before the
+  // first of them is filed.
+  if (output.candidates?.length) {
+    save();
+    await fileCandidates(
+      candidateIssues(output.candidates, {
+        runId: id,
+        reviewIssue: options.issue,
+      }),
+      { github: progress.github!, bounded }
+    );
+  }
 }
