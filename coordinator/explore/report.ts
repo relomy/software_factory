@@ -7,6 +7,8 @@ import {
   type ExploreContext,
   exploreContextReport,
 } from "../explore-context.ts";
+import type { ArchitectureReviewFields } from "../architecture-review-result.ts";
+import { neutralizeMarkers } from "../markers.ts";
 
 const EXPLORE_SECTIONS = {
   question: "Question and scope",
@@ -29,12 +31,64 @@ interface ExploreExperiment {
   artifacts: string[];
 }
 
-interface ExploreOutput {
+interface ExploreOutput extends ArchitectureReviewFields {
   [section: string]: unknown;
   baseline: string;
   experiments: ExploreExperiment[];
   missingEvidence: string;
   unavailableArtifacts?: string[];
+}
+
+// An architecture review's text must not forge a factory marker or open or close a wrapper around the report.
+const inert = (text: string) =>
+  neutralizeMarkers(text).replaceAll(
+    /<(?=\/?(?:details|summary)\b)/giu,
+    "&lt;"
+  );
+// A title or list entry stays on its own line, so it cannot start a heading.
+const oneLine = (text: string) => inert(text.replaceAll(/\s+/gu, " ").trim());
+
+// A multi-line section, with a code fence it left open closed so it cannot swallow the rest of the report.
+function block(text: string) {
+  let open: string | undefined;
+  for (const line of text.split(/\r\n?|\n/u)) {
+    const [, fence, rest = ""] = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line) ?? [];
+    if (!fence) continue;
+    if (!open) {
+      if (fence[0] === "~" || !rest.includes("`")) open = fence;
+    } else if (fence.startsWith(open) && !rest.trim()) open = undefined;
+  }
+  return inert(open ? `${text}\n${open}` : text);
+}
+
+// The sections only an architecture review has; empty for a result without its members.
+function reviewSections({
+  candidates,
+  areasExamined,
+}: ArchitectureReviewFields) {
+  const briefs = candidates?.map((candidate, index) =>
+    [
+      `#### ${index + 1}. ${oneLine(candidate.title)}`,
+      "**Problem and evidence**",
+      block(candidate.problemAndEvidence),
+      ...candidate.options.flatMap(({ option, tradeOffs }, at) => [
+        `**Option ${at + 1}**`,
+        block(option),
+        "Trade-offs:",
+        block(tradeOffs),
+      ]),
+      "**Open questions**",
+      block(candidate.openQuestions),
+    ].join("\n\n")
+  );
+  return (
+    (briefs
+      ? `\n\n### Proposed candidates\n\n${briefs.join("\n\n") || "None proposed."}`
+      : "") +
+    (areasExamined
+      ? `\n\n### Areas examined\n\n${areasExamined.map((area) => `- ${oneLine(area)}`).join("\n")}`
+      : "")
+  );
 }
 
 interface ExploreReportState {
@@ -129,7 +183,7 @@ export function createExploreReports({
     Object.entries(EXPLORE_SECTIONS)
       .map(
         ([key, title]) =>
-          `### ${title}\n\n${output[key]}${key === "conclusion" ? `\n\nEvidence qualification: ${output.missingEvidence}${output.unavailableArtifacts?.length ? `\n\nMissing or unavailable material artifacts: ${output.unavailableArtifacts.join(", ")}. Conclusions relying on these artifacts remain unverified; inline observations alone are retained.` : ""}` : ""}`
+          `### ${title}\n\n${output[key]}${key === "findings" ? reviewSections(output) : ""}${key === "conclusion" ? `\n\nEvidence qualification: ${output.missingEvidence}${output.unavailableArtifacts?.length ? `\n\nMissing or unavailable material artifacts: ${output.unavailableArtifacts.join(", ")}. Conclusions relying on these artifacts remain unverified; inline observations alone are retained.` : ""}` : ""}`
       )
       .join("\n\n") +
     `\n\n### Baseline and experimental observations\n\n${output.baseline}\n\nTemporary changes are disposable investigation work, not a delivered fix.\n\n` +

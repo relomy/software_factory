@@ -60,6 +60,8 @@ export interface ExploreRunState {
   writerIdentity?: WriterIdentity | null;
   linkedContext: unknown;
   explorePromptNote?: string;
+  /** Set when the run was given the architecture-review prompt. */
+  architectureReview?: boolean;
   modelObservations?: unknown[];
   evidence?: string[];
   continuations?: unknown[];

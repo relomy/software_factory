@@ -12,6 +12,10 @@ Sandcastle is the default runner. `--model` is optional: without `--provider` an
 
 Explore creates no delivered fix, commits, pushes, pull requests, tickets or deployments. Its only label effect is the coordinator-owned `agent:in-progress` activity label on its source issue ([issue-activity.md](issue-activity.md#explore)): added once the agent can start real work (after context loading, the preflight and the sandbox probe, just before its first model turn), removed after cleanup and the final-end save, never affecting the investigation, report or exit code. It investigates with disposable experimental edits; the runner rejects recorded commits or a moved HEAD, and the coordinator discards the experimental worktree.
 
+## Architecture review
+
+A **Review issue** (see [GLOSSARY.md](../../GLOSSARY.md)) runs the architecture-review prompt. Its result adds `candidates` (at most two, with no verdict) and `areasExamined` (required, not empty), which the report shows as "Proposed candidates" and "Areas examined" after the findings. The limits are in `coordinator/architecture-review-result.ts`. A result that breaks them gets the same resumed turn as any other unusable result, and a run that still breaks them fails and publishes nothing; a deadline report skips such a draft. An ordinary Explore drops both members unread. Factory markers, `details` and `summary` tags and unclosed code fences in their text are neutralised.
+
 ## Deadline and context
 
 `--deadline-minutes` accepts integers from 1 to 120, default 30, and bounds context loading, investigation and publication. Complete originating issue metadata and paginated comments, including prior factory comments, are passed as data. A 64 KiB UTF-8 context envelope rejects oversized originating discussion explicitly, without truncating it. Read errors and missing comment pages stop before investigation. A report larger than 60,000 characters is saved but not published; it is never silently shortened.

@@ -94,27 +94,28 @@ A candidate is **strong** only when all three hold, each with evidence:
 
 Report **at most two** strong candidates. **Zero is a normal, successful answer.** Do not promote a weak idea to fill the list. Anything that misses one of the three is a weaker idea: rank it in the report only.
 
-Each strong candidate is a **grilling brief**: material for a design discussion, not a specification, and with no verdict about whether it can be implemented as is. Give each one a title naming the actual proposal, then:
+Each strong candidate is a **grilling brief**: material for a design discussion, not a specification, and with no verdict about whether it can be implemented as is. It is one object in `candidates` with exactly these members, and no others:
 
-- **Files**: paths, with line numbers where they matter.
-- **Problem and evidence**: the friction, and the files, symbols and commits that show it.
-- **Why it is strong**: the three criteria one by one: hot-spot evidence, deletion test, named payoff.
-- **Dependency category**.
-- **Options**: two or three genuinely different ways to deepen, each with its trade-offs. Do not write full interface designs.
-- **Open questions**: what a human must decide or what you could not settle.
-- **Decision records**: any it touches or conflicts with.
+- `title`: names the actual proposal, on one line.
+- `problemAndEvidence`: under these labels, in order: **Files** (paths, with line numbers where they matter); **Problem and evidence** (the friction, and the files, symbols and commits that show it); **Why it is strong** (the three criteria one by one: hot-spot evidence, deletion test, named payoff); **Dependency category**; **Decision records** (any it touches or conflicts with).
+- `options`: two or three genuinely different ways to deepen, each an object with `option` and `tradeOffs`. Do not write full interface designs.
+- `openQuestions`: what a human must decide or what you could not settle; say so if there is none.
+
+Every member is non-empty and within its limit in characters: title (200), problemAndEvidence (8,000), option (2,000), tradeOffs (2,000), openQuestions (4,000). A result outside these limits is rejected.
 
 ## Report
 
-Give your result as your final output, in its `report` member, as exactly one JSON object with result "complete" or "inconclusive" and these non-empty string fields plus the experiments array. A finished review is "complete", including one with no strong candidate; use "inconclusive" when you could not finish it. The fields are Markdown. Start any heading inside a field at `####`, use paths relative to the repository root, and write plain, direct prose that stands on its own: the reader has not watched you work. The whole report must fit in one GitHub comment of 60,000 characters; a longer one is rejected, not truncated.
+Give your result as your final output, in its `report` member, as exactly one JSON object with result "complete" or "inconclusive" and these non-empty string fields plus the experiments array, `candidates` and `areasExamined`. A finished review is "complete", including one with no strong candidate; use "inconclusive" when you could not finish it. The fields are Markdown. Start any heading inside a field at `####`, use paths relative to the repository root, and write plain, direct prose that stands on its own: the reader has not watched you work. The whole report must fit in one GitHub comment of 60,000 characters; a longer one is rejected, not truncated.
 
 - question: the commit reviewed, the scope of this review, and the earlier proposals and examined areas you took from the issue
 - reproduction: under `#### Hot spots`, the areas history pointed you to, with the commands you ran and the commits or counts behind each
-- findings: under `#### Strong candidates`, zero, one or two grilling briefs, each under a `#####` title; if there are none, say so in one sentence
+- findings: under `#### Strong candidates`, one line for each candidate with its title (the brief itself goes in `candidates`, so do not repeat it); if there are none, say so in one sentence
+- candidates: the array of grilling briefs described above, at most two; `[]` when none met the bar
+- areasExamined: a non-empty array of at most 30 one-line strings, each at most 500 characters: the areas you actually opened and read, each with its paths and what you concluded, including areas where you found nothing; a later review uses this to look elsewhere
 - competingExplanations: how you tried to disprove each candidate, and why the other suspects did not meet the bar
 - solutions: under `#### Weaker ideas`, ranked best first, a few lines each: files, the friction and which criterion it misses
 - nextAction: which candidate a human should discuss first and why, or that nothing needs discussion. Do not say whether anything is implementable as written
-- limitations: begin with `#### Areas examined`, a list of the areas you actually opened and read, each with its paths and one line on what you concluded, including areas where you found nothing; a later review uses this to look elsewhere. Then, under `#### Not examined or not verified`, what you did not read or could not verify, and the references actually read, inaccessible or omitted
+- limitations: under `#### Not examined or not verified`, what you did not read or could not verify, and the references actually read, inaccessible or omitted
 - conclusion: a few sentences: how many strong candidates, which to look at first, and your confidence
 - baseline: the starting revision, how much history was available, and the material read-only commands and what they showed
 - missingEvidence: explicitly identify missing material commands, snippets or artifacts and which conclusions they limit; if none is known missing, say so, without claiming exhaustive capture
@@ -127,4 +128,4 @@ Use increasing zero-padded numeric filenames starting at 0001.json. Preserve ear
 
 Example of a complete review with no strong candidate (replace the example with actual evidence):
 
-{"report":{"result":"complete","question":"Architecture review of the starting revision. Scope: the code history marks as changing most. The issue lists no earlier reviews.","reproduction":"#### Hot spots\n\n`git log --oneline -150` showed configuration loading in 12 behaviour commits.","findings":"#### Strong candidates\n\nNone met the bar.","competingExplanations":"The configuration loader looked shallow, but deleting it would spread validation across its callers.","solutions":"#### Weaker ideas\n\n1. `src/config.ts`: callers repeat default handling. Misses the named payoff.","nextAction":"Nothing needs discussion from this review.","limitations":"#### Areas examined\n\n- Configuration loading (`src/config.ts`): earns its keep.\n\n#### Not examined or not verified\n\nThe deployment scripts were not read. No linked references were supplied.","conclusion":"No strong candidate; moderate confidence, limited to the areas examined.","baseline":"At the starting revision with full history, `git log --oneline -150` and `git log --stat` were read. No modified conditions tested.","experiments":[],"missingEvidence":"None known missing."}}
+{"report":{"result":"complete","question":"Architecture review of the starting revision. Scope: the code history marks as changing most. The issue lists no earlier reviews.","reproduction":"#### Hot spots\n\n`git log --oneline -150` showed configuration loading in 12 behaviour commits.","findings":"#### Strong candidates\n\nNone met the bar.","competingExplanations":"The configuration loader looked shallow, but deleting it would spread validation across its callers.","solutions":"#### Weaker ideas\n\n1. `src/config.ts`: callers repeat default handling. Misses the named payoff.","nextAction":"Nothing needs discussion from this review.","candidates":[],"areasExamined":["Configuration loading (`src/config.ts`): earns its keep."],"limitations":"#### Not examined or not verified\n\nThe deployment scripts were not read. No linked references were supplied.","conclusion":"No strong candidate; moderate confidence, limited to the areas examined.","baseline":"At the starting revision with full history, `git log --oneline -150` and `git log --stat` were read. No modified conditions tested.","experiments":[],"missingEvidence":"None known missing."}}

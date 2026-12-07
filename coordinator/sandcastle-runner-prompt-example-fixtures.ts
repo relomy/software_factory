@@ -72,7 +72,9 @@ export interface ModelReply {
 
 export async function runWithRealRunner(
   phaseUnderTest: string,
-  reply: (context: PhaseContext) => ModelReply
+  reply: (context: PhaseContext) => ModelReply,
+  // The body of the issue an Explore run is asked about; its footer selects the prompt.
+  { issueBody = "Investigate startup" } = {}
 ) {
   let advances = 1;
   const nextHead = () => String(advances++).repeat(40);
@@ -204,7 +206,7 @@ export async function runWithRealRunner(
               ({
                 number: 9,
                 title: "Startup",
-                body: "Investigate startup",
+                body: issueBody,
                 user: { login: "fixture" },
                 author_association: "OWNER",
               }) as ExploreIssue,

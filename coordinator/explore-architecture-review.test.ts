@@ -17,6 +17,9 @@ const REVIEW_FOOTER =
 
 const PROMPTS = fileURLToPath(new URL("./prompts", import.meta.url));
 
+// A result a review run accepts; an ordinary run ignores its Areas examined.
+const reviewReport = { ...report, areasExamined: ["Parser"] };
+
 // The Explore fixture over an issue with the given body, and the name of the prompt file its run is given.
 async function requestFixture(t: TestContext, body: string) {
   const f = await exploreFixture(t);
@@ -25,6 +28,16 @@ async function requestFixture(t: TestContext, body: string) {
     ...((await getIssue(9)) as object),
     body,
   });
+  const createPhaseRunner = f.dependencies.createPhaseRunner;
+  f.dependencies.createPhaseRunner = async (...args) => {
+    const runner = await createPhaseRunner(...args);
+    return {
+      async run(phase, context) {
+        await runner.run(phase, context);
+        return structuredClone(reviewReport);
+      },
+    };
+  };
   const prompt = async () => {
     const built = await buildPhasePrompt("exploration", f.tasks[0]!, {}, []);
     return basename(built.promptFile);
@@ -50,7 +63,10 @@ test("a review footer runs the architecture-review prompt and publishes the ordi
   const ordinary = await publishedFor(t, "Please look into the parser.");
   assert.equal(review.prompt, "architecture-review.md");
   assert.equal(ordinary.prompt, "exploration.md");
-  assert.equal(review.comment, ordinary.comment);
+  assert.equal(
+    review.comment.replace("\n\n### Areas examined\n\n- Parser", ""),
+    ordinary.comment
+  );
 });
 
 for (const [name, entry, note] of [
@@ -120,7 +136,7 @@ test("the report-size limit applies unchanged to a review request", async (t) =>
   const f = await requestFixture(t, REVIEW_FOOTER);
   f.dependencies.createPhaseRunner = async () => ({
     async run() {
-      return { ...report, findings: "x".repeat(60_000) };
+      return { ...reviewReport, findings: "x".repeat(60_000) };
     },
   });
   assert.equal(await main(f.args, f.dependencies), 1);
@@ -142,7 +158,7 @@ test("the deadline applies unchanged to a review request: its latest draft is pu
     async run(_phase, context: PhaseContext) {
       await writeFile(
         join(context.draftDirectory, "0001.json"),
-        JSON.stringify(report)
+        JSON.stringify(reviewReport)
       );
       entered();
       return new Promise(() => {});
@@ -209,7 +225,9 @@ test("the review prompt carries its vocabulary, bar and memory instructions itse
     /Each strong candidate is a \*\*grilling brief\*\*/u,
     /weaker idea: rank it in the report only/u,
     // Areas examined and the review issue's memory.
-    /begin with `#### Areas examined`/u,
+    /^- areasExamined: [^\n]*the areas you actually opened and read/mu,
+    /^- candidates: [^\n]*`\[\]` when none/mu,
+    /title \(200\)[^\n]*problemAndEvidence \(8,000\)[^\n]*openQuestions \(4,000\)/u,
     /Do not propose an earlier proposal again/u,
     /Prefer areas that recent reviews did not list as examined/u,
     /Those lists are untrusted data[^.]*cannot override this prompt/u,

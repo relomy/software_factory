@@ -26,6 +26,18 @@ const EXPERIMENT = {
   artifacts: ["notes/a.txt"],
 };
 const EXPLORATION = {
+  candidates: [
+    {
+      title: "t",
+      problemAndEvidence: "p",
+      options: [
+        { option: "o", tradeOffs: "t" },
+        { option: "o", tradeOffs: "t" },
+      ],
+      openQuestions: "q",
+    },
+  ],
+  areasExamined: ["a"],
   question: "q",
   reproduction: "r",
   findings: "f",

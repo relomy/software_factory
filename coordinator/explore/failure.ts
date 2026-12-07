@@ -3,6 +3,7 @@
 // `coordinator/explore.ts`.
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { dropReviewFields } from "../architecture-review-result.ts";
 import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
 import { resultShapeError } from "../result-shape.ts";
 import { validateExploreTarget } from "./github.ts";
@@ -76,7 +77,10 @@ export async function handleExploreFailure(
           const stat = lstatSync(path);
           if (!stat.isFile() || stat.size > 60_000) continue;
           const draft = JSON.parse(readFileSync(path, "utf8")) as ExploreOutput;
-          if (resultShapeError("exploration", draft)) continue;
+          const { architectureReview } = state;
+          if (resultShapeError("exploration", draft, { architectureReview }))
+            continue;
+          if (!architectureReview) dropReviewFields(draft);
           retainExperiments(draft);
           const report = renderReport(draft, "PARTIAL — deadline-terminated");
           if (report.length > 60_000) continue;

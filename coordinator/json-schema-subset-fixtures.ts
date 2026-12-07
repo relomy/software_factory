@@ -12,7 +12,9 @@ const KNOWN_KEYWORDS = new Set([
   "additionalProperties",
   "items",
   "minItems",
+  "maxItems",
   "minLength",
+  "maxLength",
   "pattern",
   "anyOf",
 ]);
@@ -40,12 +42,19 @@ export function schemaAccepts(schema: Schema, value: unknown): boolean {
   if (typeof value === "string") {
     if (typeof schema.minLength === "number" && value.length < schema.minLength)
       return false;
+    if (
+      typeof schema.maxLength === "number" &&
+      Array.from(value).length > schema.maxLength
+    )
+      return false;
     if (typeof schema.pattern === "string")
       return new RegExp(schema.pattern, "u").test(value);
     return true;
   }
   if (Array.isArray(value)) {
     if (typeof schema.minItems === "number" && value.length < schema.minItems)
+      return false;
+    if (typeof schema.maxItems === "number" && value.length > schema.maxItems)
       return false;
     if (schema.items)
       return value.every((item) => schemaAccepts(schema.items as Schema, item));

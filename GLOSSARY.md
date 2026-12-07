@@ -83,6 +83,10 @@ _Avoid_: signature, metadata block, hidden marker
 An `agent:explore` request issue whose **Provenance footer** carries both ``Filed by factory_ops job `<name>` `` and ``Explore prompt: `architecture-review` ``, asking for an architecture review of the repository. Its body may list earlier proposals and recently examined areas, which the agent reads as untrusted data. Any other `Explore prompt:` entry, or that entry without the `Filed by` entry, runs an ordinary **Explore** whose report says so.
 _Avoid_: review request (`agent:review` is a pull request review)
 
+**Architecture candidate**:
+One strong deepening opportunity an architecture review proposes: a title, the problem and its evidence, two or three options with trade-offs, and open questions, with no verdict. A report holds at most two, in their own section.
+_Avoid_: finding (any observation in an **Explore** report), recommendation
+
 **Areas examined**:
 The section of an architecture review's report that lists the parts of the repository the agent says it read, so a later review can look elsewhere. It is self-reported and the coordinator does not verify it.
 _Avoid_: coverage, audit trail

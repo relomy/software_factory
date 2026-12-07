@@ -3,6 +3,8 @@
 // proceed, with its `blocker`. The runner applies it to the model's block before it accepts
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. Implementation PR text has additional engine rules.
+import { architectureReviewError } from "./architecture-review-result.ts";
+
 export const MODEL_RESULTS = {
   exploration: ["complete", "inconclusive"],
   implementation: ["implemented", "question", "blocked"],
@@ -51,12 +53,17 @@ export type ResultValue =
 
 // The error text for `value` as `phase`'s result, or undefined when it fits. `allowedResults` widens the `result`
 // values for a caller that accepts more than the model is asked for, or that checks a phase the model does not run.
+// `architectureReview` marks an exploration run of the architecture-review prompt, whose own members are then checked.
 export function resultShapeError(
   phase: string,
   value: ResultValue,
   {
     allowedResults = modelResults(phase),
-  }: { allowedResults?: readonly unknown[] } = {}
+    architectureReview = false,
+  }: {
+    allowedResults?: readonly unknown[];
+    architectureReview?: boolean;
+  } = {}
 ) {
   if (!allowedResults) return `Unknown task phase: ${phase}`;
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -84,6 +91,10 @@ export function resultShapeError(
         )
       )
         return "exploration experiment requires an artifacts array of relative paths";
+    }
+    if (architectureReview) {
+      const error = architectureReviewError(value);
+      if (error) return error;
     }
   }
   const humanStop = readHumanStop(phase, value);

@@ -125,12 +125,17 @@ test("every phase prompt's result example is accepted through the real runner an
           `${label} carries no PR text`
         );
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-      const { state } = await runWithRealRunner(phase, () => ({
-        result: filled,
-        commit:
-          filled.result === "implemented" ||
-          (phase === "review" && filled.prSummary !== undefined),
-      }));
+      const { state } = await runWithRealRunner(
+        phase,
+        () => ({
+          result: filled,
+          commit:
+            filled.result === "implemented" ||
+            (phase === "review" && filled.prSummary !== undefined),
+        }),
+        // A variant's example is run against an issue that selects it, so its own result rules apply.
+        variantIssue ? { issueBody: variantIssue.body } : {}
+      );
       if (phase === "exploration") {
         assert.equal(state.investigationOutcome, filled.result, label);
         assert.equal(state.terminationReason, "normal", label);
