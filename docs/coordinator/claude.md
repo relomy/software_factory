@@ -3,10 +3,20 @@
 Run (including standalone PR-head review) and Explore accept `--provider claude --model <explicit model or alias>` with
 `--claude-token-file <absolute private file>`. These commands use the shared phase runner
 and native Sandcastle `claudeCode()` helper. One task keeps the selected pair
-through implementation, every correction and review. Final authenticated acceptance is #167; fixture
-success does not validate account/model availability or real model-issued tools.
+through implementation, every correction and review. Fixture success does not
+validate account/model availability or real model-issued tools.
 See [provider acceptance](provider-acceptance.md) for the opt-in bounded runner
 probe and the remaining real acceptance gates.
+
+## Factory requests
+
+The [Factory dispatch workflow](../ci.md#factory-requests) runs `implement` and
+`review` on Claude. The token lives in a private file on the runner, provisioned
+as below, and the repository variable `FACTORY_CLAUDE_TOKEN_FILE` holds its
+absolute path. Until the workflow runner moves to the factory user
+(relomy/factory_ops#99), the runner is the operator's account and the variable
+names the operator's token file. The move changes the variable to the factory
+user's token, `/Users/factory/.factory-claude-auth/token`, without a PR.
 
 ## Private provisioning
 

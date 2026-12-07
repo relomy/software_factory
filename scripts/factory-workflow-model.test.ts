@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-// The model is chosen per operation in the "Run the coordinator" step of
-// factory.yml (docs/ci.md, Factory requests). These tests pin that mapping so a
-// later edit cannot silently send Review back to the Luna model.
+// The provider, model and credential are chosen per operation in the "Run the
+// coordinator" step of factory.yml (docs/ci.md, Factory requests). These tests
+// pin that mapping so a later edit cannot silently change who runs a request.
 const workflow = readFileSync(
   fileURLToPath(new URL("../.github/workflows/factory.yml", import.meta.url)),
   "utf8"
@@ -34,37 +34,82 @@ function coordinatorScript(text: string) {
 
 const script = coordinatorScript(workflow);
 
-// Runs the operation's case block from the coordinator script and returns the
-// model variable it sets.
-function modelFor(operation: string) {
-  const begin = script.indexOf('case "$OPERATION" in');
-  assert.notEqual(begin, -1, "the coordinator script has no operation case");
-  const end = script.indexOf("esac", begin) + "esac".length;
-  const caseBlock = script.slice(begin, end);
-  const result = spawnSync(
+// Runs the whole coordinator script with `node` replaced by a function that
+// prints its arguments, so the result is the command the step would run.
+function runCoordinatorStep(operation: string, env: NodeJS.ProcessEnv = {}) {
+  return spawnSync(
     "bash",
-    ["-c", `${caseBlock}\nprintf '%s' "$model"`],
+    ["-eo", "pipefail", "-c", `node() { printf '%s\\n' "$@"; }\n${script}`],
     {
       encoding: "utf8",
-      env: { PATH: process.env.PATH, OPERATION: operation },
+      env: {
+        PATH: process.env.PATH,
+        HOME: "/runner home",
+        GITHUB_WORKSPACE: "/local",
+        OPERATION: operation,
+        NUMBER: "7",
+        ...env,
+      },
     }
   );
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
 }
 
-test("review runs on gpt-6.1-terra", () => {
-  assert.equal(modelFor("review"), "gpt-6.1-terra");
+// The provider, model and credential flags of that command, in order.
+function modelFlags(operation: string, env: NodeJS.ProcessEnv = {}) {
+  const { status, stdout, stderr } = runCoordinatorStep(operation, env);
+  assert.equal(status, 0, stderr);
+  const args = stdout.split("\n");
+  return args.flatMap((arg, index) =>
+    ["--provider", "--model", "--codex-home", "--claude-token-file"].includes(
+      arg
+    )
+      ? [arg, args[index + 1]]
+      : []
+  );
+}
+
+test("implement and review run on Claude Sonnet 5.5 with the token file", () => {
+  for (const operation of ["implement", "review"])
+    assert.deepEqual(
+      modelFlags(operation, { CLAUDE_TOKEN_FILE: "/private dir/token" }),
+      [
+        "--provider",
+        "claude",
+        "--model",
+        "claude-sonnet-5-5",
+        "--claude-token-file",
+        "/private dir/token",
+      ]
+    );
 });
 
-test("implement and explore stay on gpt-6-luna", () => {
-  assert.equal(modelFor("implement"), "gpt-6-luna");
-  assert.equal(modelFor("explore"), "gpt-6-luna");
+test("explore stays on gpt-6-luna with the Codex home, token file or not", () => {
+  for (const env of [{}, { CLAUDE_TOKEN_FILE: "/private dir/token" }])
+    assert.deepEqual(modelFlags("explore", env), [
+      "--provider",
+      "codex",
+      "--model",
+      "gpt-6-luna",
+      "--codex-home",
+      "/runner home/.local/share/software-factory/codex-home",
+    ]);
 });
 
-test("the coordinator receives the per-operation model, not a literal", () => {
-  assert.match(script, /--model "\$model"/);
-  assert.doesNotMatch(script, /--model\s+gpt-/);
+test("a Claude operation without the token file variable stops before the coordinator", () => {
+  for (const operation of ["implement", "review"])
+    for (const env of [{}, { CLAUDE_TOKEN_FILE: "" }]) {
+      const { status, stdout, stderr } = runCoordinatorStep(operation, env);
+      assert.equal(status, 1);
+      assert.equal(stdout, "");
+      assert.match(stderr, /FACTORY_CLAUDE_TOKEN_FILE/u);
+    }
+});
+
+test("the coordinator step takes the Claude token file path from the repository variable", () => {
+  assert.match(
+    workflow,
+    /\n {10}CLAUDE_TOKEN_FILE: \$\{\{ vars\.FACTORY_CLAUDE_TOKEN_FILE \}\}\n/u
+  );
 });
 
 // The Langfuse env file path is passed to the coordinator step only, the way the
@@ -201,7 +246,7 @@ test("the coordinator step takes the App configuration from the repository varia
         "u"
       )
     );
-  assert.doesNotMatch(workflow, /TOKEN_FILE|token_file|token-file/u);
+  assert.doesNotMatch(workflow, /writer[-_]token/iu);
 });
 
 test("only label-triggered Review turns eligibility refusal into job success", () => {
