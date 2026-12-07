@@ -136,6 +136,15 @@ for (const { name, forwarder, detail } of [
     ),
     detail: /differs from the template/u,
   },
+  {
+    // The forwarder from before the receiver moved to factory_ops.
+    name: "a software_factory-dispatching",
+    forwarder: TEMPLATE.replace(
+      "repos/relomy/factory_ops/",
+      "repos/relomy/software_factory/"
+    ),
+    detail: /differs from the template/u,
+  },
 ]) {
   test(`check reports ${name} forwarder workflow with a fix hint, with zero writes`, async (t) => {
     const fixture = await served(t, { forwarder });

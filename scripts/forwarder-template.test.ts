@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { dispatchTarget } from "./onboard-forwarder-fixture.ts";
 
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
@@ -30,10 +31,13 @@ function forwardedRows() {
     .toSorted();
 }
 
-function forwarderSection() {
-  const section = ciDoc.split(/^#### Forwarder$/mu)[1]?.split(/^#{2,4} /mu)[0];
-  assert.ok(section, "docs/ci.md has no Forwarder section");
-  return section;
+// The text under a heading line, given with its `#`s so that only that level matches.
+function docSection(heading: string) {
+  const lines = ciDoc.split("\n");
+  const start = lines.indexOf(heading);
+  assert.notEqual(start, -1, `docs/ci.md has no "${heading}" heading`);
+  const body = lines.slice(start + 1).join("\n");
+  return body.split(/^#{2,4} /mu)[0] ?? "";
 }
 
 test("the template forwards on pull_request_target, for this repository", () => {
@@ -56,8 +60,12 @@ test("the template forwards on pull_request_target, for this repository", () => 
   ]);
 });
 
+test("the template dispatches factory_ops' factory.yml, the receiver", () => {
+  assert.equal(dispatchTarget(template), "relomy/factory_ops");
+});
+
 test("docs/ci.md's forwarder description agrees with the template", () => {
-  const section = forwarderSection();
+  const section = docSection("#### Forwarder");
   const rows = section
     .split("\n")
     .map((line) => /^\| `(\w+)`\s+\| `([\w:-]+)`\s+\| `(\w+)`\s+\|/u.exec(line))
@@ -104,4 +112,32 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
     prose.includes("same-repository head"),
     "the head check is described exactly when the template has it"
   );
+});
+
+// Mentions of Software Factory in those sections that do not name it as the destination or the receiver.
+const NOT_THE_RECEIVER = [
+  // This repository's own workflow, which still takes its own request labels.
+  "which still handles Software Factory's own request labels",
+  // The code the receiver runs, which the `refresh` token fetches.
+  "the factory user's `software_factory` checkout",
+];
+
+test("docs/ci.md names the repository the template dispatches, and not Software Factory", () => {
+  const repository = dispatchTarget(template);
+  const stale = [
+    "### Forwarded requests",
+    "#### Forwarder",
+    "#### Dispatch token",
+  ].flatMap((heading) => {
+    let prose = docSection(heading).replace(/\s+/gu, " ");
+    assert.ok(
+      prose.includes(`\`${repository}\``),
+      `${heading} names ${repository}`
+    );
+    for (const phrase of NOT_THE_RECEIVER) prose = prose.replaceAll(phrase, "");
+    return [...prose.matchAll(/.{0,40}software[ _]factory.{0,20}/giu)].map(
+      ([excerpt]) => `${heading}: ${excerpt}`
+    );
+  });
+  assert.deepEqual(stale, []);
 });

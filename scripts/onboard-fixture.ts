@@ -23,7 +23,11 @@ import {
   type ActionsPolicy,
 } from "./onboard-policy-fixture.ts";
 
-export { FORWARDER_PATH, TEMPLATE } from "./onboard-forwarder-fixture.ts";
+export {
+  dispatchTarget,
+  FORWARDER_PATH,
+  TEMPLATE,
+} from "./onboard-forwarder-fixture.ts";
 
 export const repository = "relomy/served";
 // Spelled out, not imported, so the test does not agree with the module by construction.

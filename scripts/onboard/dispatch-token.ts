@@ -13,7 +13,7 @@ export const dispatchTokenPath = (home: string) =>
   join(home, ".config", "software-factory", "dispatch-token");
 
 const createToken = (file: string) =>
-  `Create a fine-grained personal access token at https://github.com/settings/personal-access-tokens/new (resource owner relomy, only relomy/software_factory, repository permission Actions: read and write, no expiration), save it to ${file}, run chmod 600 ${file}, then run this command again; docs/ci.md explains creating and rotating it`;
+  `Create a fine-grained personal access token at https://github.com/settings/personal-access-tokens/new (resource owner relomy, only relomy/factory_ops, repository permission Actions: read and write, no expiration), save it to ${file}, run chmod 600 ${file}, then run this command again; docs/ci.md explains creating and rotating it`;
 
 function blocked(detail: string, hint: string): Piece {
   return { piece: "dispatch-secret", status: "blocked", detail, hint };

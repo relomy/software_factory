@@ -1,5 +1,6 @@
 // Test-only: a Source repository's forwarder as GitHub reports it to the onboarding command, for the gh fake that
 // `onboard-fixture.ts` builds: the default branch, other branches and their open pull requests.
+import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 export const FORWARDER_PATH = ".github/workflows/factory-dispatch.yml";
@@ -7,6 +8,17 @@ export const TEMPLATE = await readFile(
   new URL("onboard/factory-dispatch.yml", import.meta.url),
   "utf8"
 );
+/** The `owner/repo` of a template's only GitHub API call, which must be a `factory.yml` dispatch. */
+export function dispatchTarget(template = TEMPLATE) {
+  const urls = template.match(/https:\/\/api\.github\.com\/[^']+/gu) ?? [];
+  assert.equal(urls.length, 1, "the template makes one GitHub API call");
+  const target =
+    /^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)\/actions\/workflows\/factory\.yml\/dispatches$/u.exec(
+      urls[0] ?? ""
+    )?.[1];
+  assert.ok(target, `not a factory.yml dispatch: ${urls[0]}`);
+  return target;
+}
 /** The default branch's commit in every fixture repository. */
 export const HEAD = "c0ffee1234567890";
 

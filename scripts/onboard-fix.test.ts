@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   assertNoWrites,
+  dispatchTarget,
   forgetCalls,
   repository,
   served,
@@ -85,7 +86,14 @@ test("fix explains how to create a missing dispatch token file and stops, with n
   );
   assert.match(secret?.hint ?? "", /fine-grained/u);
   assert.match(secret?.hint ?? "", /Actions: read and write/u);
-  assert.match(secret?.hint ?? "", /relomy\/software_factory/u);
+  // The token file's path is left out: a home directory may itself be named relomy.
+  assert.deepEqual(
+    secret?.hint
+      ?.replaceAll(fixture.dispatchTokenFile, "")
+      .match(/relomy\/[\w-]+/gu),
+    [dispatchTarget()],
+    "the hint names the repository the template dispatches, and no other"
+  );
   assert.match(secret?.hint ?? "", /chmod 600/u);
   assert.equal(reportPasses(report), false);
   assert.ok(

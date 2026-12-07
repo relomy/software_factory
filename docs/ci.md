@@ -175,20 +175,27 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 
 ### Forwarded requests
 
-Another repository forwards a request label by calling the Factory dispatch
-workflow. Every served repository may forward every operation: `implement` and
-`explore` with the label on an issue, `review` with the label on a pull request,
-each as `agent:<operation>`. A served repository is one the `relomy-factory`
-App is installed on whose default branch holds a valid `.factory.json`
+A served repository forwards a request label by calling the receiver: the
+Factory dispatch workflow, `factory.yml`, in `relomy/factory_ops`
+([its doc](https://github.com/relomy/factory_ops/blob/main/docs/factory-receiver.md)).
+It is not the `factory.yml` above, which still handles Software Factory's own
+request labels. Every served repository may forward every operation: `implement`
+and `explore` with the label on an issue, `review` with the label on a pull
+request, each as `agent:<operation>`. A served repository is one the
+`relomy-factory` App is installed on whose default branch holds a valid
+`.factory.json`
 ([ADR 0015](adr/0015-served-repositories-are-opted-in-by-app-installation-and-factory-json.md)).
 There is no list of repositories or operations: a repository opts in by
 installing the App and committing `.factory.json`, and opts out by removing its
 `.factory.json`.
 
-The "Validate the request" step before checkout checks only the request's
-shape. After checking out `main`, the "Prepare the forwarded request" step
-(`scripts/forwarded-request.ts`) refuses a `target_repo` that is not a
-well-formed `<owner>/<repo>` or an unknown operation. It takes the App settings
+The receiver's "Validate the request" step checks only the request's shape, and
+that its `FACTORY_CLAUDE_TOKEN_FILE` variable is set. The receiver then
+fast-forwards the factory user's `software_factory` checkout
+(`scripts/factory-checkout-refresh.ts`) and runs all code from it. There, the
+"Prepare the forwarded request" step (`scripts/forwarded-request.ts`) refuses a
+`target_repo` that is not a well-formed `<owner>/<repo>` or an unknown
+operation. It takes the App settings
 from the `FACTORY_APP_*` repository variables, as the coordinator step does.
 Whether the repository is served is decided by checks the receiver already
 makes, both before any GitHub write: the writer's App token mint fails where
@@ -225,8 +232,11 @@ and no others:
 | `number`         | yes      | The issue number, or for `review` the pull request number, in `target_repo`                                 |
 | `label_event_id` | no       | The ID of the `labeled` [issue event](https://docs.github.com/en/rest/issues/events) for exactly that label |
 
-The dispatching actor must be the owner of Software Factory, and the latest
-addition or removal of the request label must be an addition by `relomy`.
+The receiver's job runs only on `refs/heads/main`, and only when `github.actor`
+equals `github.repository_owner`, the owner of `relomy/factory_ops`
+([`factory.yml` line 42](https://github.com/relomy/factory_ops/blob/80b19a5019ba164e1789a051cede23dbb9abaedc/.github/workflows/factory.yml#L42));
+otherwise GitHub skips it. The latest addition or removal of the request label
+must also be an addition by `relomy`.
 The receiver verifies that the App exchange returned a token for exactly the
 source repository and uses that token to consume the label. The receiver
 confirms the target is open and is the kind its operation takes: an issue for
@@ -239,8 +249,8 @@ receiver reads no saved state and never checks out pull request code: it only
 fast-forwards the standard checkout's `main`. The coordinator applies its own
 [Review eligibility rules](../coordinator/README.md#review-a-factory-pull-request).
 A forwarded Review is a workflow dispatch, so a coordinator refusal fails the
-job. The central queue and the normal coordinator lease are shared with other
-factory requests.
+job. Forwarded requests queue in the receiver's `factory` concurrency group and
+take the normal coordinator lease.
 
 When a receiver GitHub call fails, the "Prepare the forwarded request" error
 names the call (`read issue`, `read pull request`, `read label events` or
@@ -268,14 +278,14 @@ leaves a skipped dispatch run. The App requests permissions per operation:
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `implement` | Contents: push the branch. Pull requests: the pull request. Issues: labels, reports and locking the issue's conversation                                                                                          |
 | `explore`   | Issues: labels, the report and locking the issue's conversation. It needs only Contents read                                                                                                                      |
-| `refresh`   | Nothing: Contents read only, to fetch the factory user's `software_factory` checkout before `scripts/factory-as-user.sh` runs a command                                                                           |
+| `refresh`   | Nothing: Contents read only, to fetch the factory user's `software_factory` checkout before `scripts/factory-as-user.sh` or the receiver runs a command                                                           |
 | `review`    | Contents: push fixes to the pull request branch. Pull requests: the request label, comments, body, ready state and locking the pull request's conversation. Issues: activity labels on an associated source issue |
 
 The App has no Workflows permission, so GitHub rejects a pushed fix that edits
 a source repository's workflow files. The Dashboard workflow uses a separate fine-grained
-owner credential with Actions write access to Software Factory. GitHub grants
-that permission at the repository level, including the original manual dispatch
-route. Keep it in a Dashboard Actions secret. The App key stays on the runner.
+owner credential with Actions write access to `relomy/factory_ops`. GitHub
+grants that permission at the repository level, including manual dispatch. Keep
+it in a Dashboard Actions secret. The App key stays on the runner.
 
 A Dashboard Review can use the browser. Provision it once on the runner
 ([browser validation](coordinator/browser-validation.md#provisioning));
@@ -285,7 +295,8 @@ If preparation fails, fix the reported problem and reapply the label. If the
 coordinator refuses the run after the label is consumed, inspect its Actions
 summary before requesting the work again.
 
-DK Results uses its own standard checkout, created the same way. Install `relomy-factory` on DK Results and set the Software Factory repository
+DK Results uses its own standard checkout, created the same way. Install
+`relomy-factory` on DK Results and set the `relomy/factory_ops` repository
 variables `FACTORY_APP_CLIENT_ID`, `FACTORY_APP_SLUG` and `FACTORY_APP_KEY_FILE`
 to the App's client ID, slug and absolute private key path on the runner.
 The receiver mints a token scoped to DK Results to fetch main, check the request
@@ -298,14 +309,15 @@ permissions in the table. A missing installation or `.factory.json` refuses the 
 request before any GitHub write, as above.
 The DK Results sender is the [forwarder](#forwarder). DK Results has no
 browser target, so its Review runs without the browser.
-Provision the separate Software Factory Actions write credential in the DK
+Provision the separate `relomy/factory_ops` Actions write credential in the DK
 Results Actions secret `FACTORY_DISPATCH_TOKEN`. Check the runner has `uv`,
 the [private setup grant](coordinator/private-git-setup.md) for the locked
 `dfs-common` dependency, and the required
 [activity labels](coordinator/issue-activity.md#what-the-label-means) in DK Results.
 
 An existing label generates no event when the forwarder goes live. To request
-an operation on an already labeled issue or pull request, the owner can manually dispatch on
+an operation on an already labeled issue or pull request, the owner can manually
+dispatch the receiver on
 `main` with the `operation`, `target_repo=relomy/dk_results` and the
 issue or pull request number. The receiver checks that the latest request label event came
 from the owner before it consumes the label. To exercise automatic
@@ -331,8 +343,9 @@ request is not forwarded. The forwarder runs only when the sender is the
 repository owner, and for `pull_request_target` only from a same-repository head:
 GitHub gives fork pull requests no secrets, and the forwarder never checks out
 or runs pull request code. It has no `GITHUB_TOKEN` permissions. It dispatches
-`factory.yml` on `main` with the `FACTORY_DISPATCH_TOKEN` secret and the inputs
-above: `target_repo` is the repository it runs in, read from the workflow
+`factory.yml` on `main` in `relomy/factory_ops` with the
+`FACTORY_DISPATCH_TOKEN` secret and the inputs above: `target_repo` is the
+repository it runs in, read from the workflow
 context, so the template names no repository.
 
 The forwarder uses `pull_request_target` so that a label on a conflicted pull
@@ -395,8 +408,9 @@ forwarder identical to the template. Each
 piece is present, missing or blocked, with a fix hint. A missing installation or
 `.factory.json` stops the check before anything else is read, and so does a
 read that fails, which blocks the piece it was for. The command reads
-the App settings from the `FACTORY_APP_*` variables above with the operator's
-`gh`, looks up the installation through the writer's App token minting, and
+the App settings from `relomy/software_factory`'s `FACTORY_APP_*` repository
+variables with the operator's `gh`, looks up the installation through the
+writer's App token minting, and
 exits non-zero when anything is missing or blocked. `--json` prints the report as
 JSON for scripts.
 
@@ -436,16 +450,16 @@ it blocked, as it does a missing installation, and exits non-zero.
 
 Every source repository's `FACTORY_DISPATCH_TOKEN` holds the same value: one
 fine-grained owner token whose only access is Actions write on
-`relomy/software_factory`, so per-repository tokens would have identical scope
+`relomy/factory_ops`, so per-repository tokens would have identical scope
 (ADR 0013 keeps this secret an owner token). It lives in
 `~/.config/software-factory/dispatch-token` with mode 0600.
 
 To create it, open
 <https://github.com/settings/personal-access-tokens/new>, choose resource owner
 `relomy`, repository access "Only select repositories" with
-`relomy/software_factory`, and repository permission Actions: read and write.
+`relomy/factory_ops`, and repository permission Actions: read and write.
 Choose **No expiration**: a fine-grained owner token on a personal account may
-be non-expiring, and its only access is starting this repository's workflows.
+be non-expiring, and its only access is starting that repository's workflows.
 Generate the token, then save it without echoing it to the terminal or shell
 history, for example:
 
