@@ -10,6 +10,7 @@ import test from "node:test";
 import type { TestContext } from "node:test";
 import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
+import { linkedContext } from "./explore-fixtures.ts";
 import { exploreFixture, publishArgs } from "./explore-publish-fixtures.ts";
 import { report } from "./fixtures/explore.mjs";
 import { fakeGithubApp, type FakeGithubAppOptions } from "./github-app-fake.ts";
@@ -29,7 +30,16 @@ const postedBody = (call: GhCall) =>
 function fakeExploreGh(
   repo: string,
   login: string,
-  { failPosts = 0, body = "Why?" } = {}
+  {
+    failPosts = 0,
+    body = "Why?",
+    refuse = {},
+  }: {
+    failPosts?: number;
+    body?: string;
+    // The HTTP status a read of each endpoint fails with, as `gh api` fails.
+    refuse?: Record<string, number>;
+  } = {}
 ) {
   const calls: GhCall[] = [];
   const gh = async (
@@ -38,6 +48,21 @@ function fakeExploreGh(
   ) => {
     calls.push({ args, env: options.env, input: options.input });
     if (args[1] === "user") return login;
+    const refused = refuse[args[1]!];
+    if (refused !== undefined)
+      throw Object.assign(new Error(`HTTP ${refused}`), {
+        status: refused,
+        exitCode: 1,
+      });
+    if (/^repos\/owner\/project\/issues\/1[01]$/u.test(args[1] ?? ""))
+      return JSON.stringify({
+        number: Number(args[1]?.split("/").at(-1)),
+        title: "Linked",
+        body: "Linked text",
+        comments: 0,
+        user: { login: "operator" },
+        author_association: "OWNER",
+      });
     if (args.includes("POST")) {
       if (failPosts-- > 0) return "{}";
       if (args[3] === `repos/${repo}/issues`)
@@ -283,3 +308,45 @@ test("an Explore on a repository without the App installed fails closed before a
   assert.deepEqual(f.gh.calls, []);
   assert.deepEqual(f.sandbox, []);
 });
+
+const linkedBody =
+  "See https://github.com/owner/project/issues/10 and https://github.com/owner/project/issues/11";
+
+for (const status of [403, 404, 410])
+  test(`an unattended Explore whose first linked reference read gets HTTP ${status} publishes, lists it inaccessible and still reads the second`, async (t) => {
+    const gh = fakeExploreGh("owner/project", "not-the-writer", {
+      body: linkedBody,
+      refuse: { "repos/owner/project/issues/10": status },
+    });
+    const f = await appExplore(t, undefined, gh);
+    assert.equal(await main([...f.args, ...f.appArgs], f.dependencies), 0);
+    const saved = await f.saved();
+    assert.equal(saved.publication.status, "published");
+    assert.deepEqual(
+      linkedContext(saved.linkedContext).references.map(
+        (reference) => reference.status
+      ),
+      ["inaccessible", "read"]
+    );
+    assert.ok(
+      gh.calls.some((call) => call.args[1] === "repos/owner/project/issues/11")
+    );
+    const posted = gh.calls.find((call) => call.args.includes("POST"))!;
+    assert.match(postedBody(posted), /issues\/10: inaccessible/u);
+    assert.deepEqual(f.app.violations, []);
+  });
+
+for (const status of [401, 500])
+  test(`an unattended Explore whose linked reference read gets HTTP ${status} stops with nothing published`, async (t) => {
+    const gh = fakeExploreGh("owner/project", "not-the-writer", {
+      body: linkedBody,
+      refuse: { "repos/owner/project/issues/10": status },
+    });
+    const f = await appExplore(t, undefined, gh);
+    assert.notEqual(await main([...f.args, ...f.appArgs], f.dependencies), 0);
+    assert.ok(!gh.calls.some((call) => call.args.includes("POST")));
+    assert.ok(
+      !gh.calls.some((call) => call.args[1] === "repos/owner/project/issues/11")
+    );
+    assert.notEqual((await f.saved()).publication?.status, "published");
+  });

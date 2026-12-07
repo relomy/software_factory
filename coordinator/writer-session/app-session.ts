@@ -9,6 +9,7 @@ import { hostGit, repositorySlug } from "../host-git.ts";
 import {
   isMissingActivityLabel,
   isRefusedConversationLock,
+  isRefusedReferenceRead,
   refusedConversationLockError,
   type WriterFailureInput,
   missingActivityLabelError,
@@ -275,7 +276,8 @@ export async function openAppSession({
           throw missingActivityLabelError();
         if (
           !options.signal?.aborted &&
-          isRefusedConversationLock(error as WriterFailureInput, operation)
+          (isRefusedConversationLock(error as WriterFailureInput, operation) ||
+            isRefusedReferenceRead(error as WriterFailureInput, operation))
         )
           throw refusedConversationLockError(error as WriterFailureInput);
         throw reject(

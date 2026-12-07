@@ -14,6 +14,7 @@ interface SavedExploreRun {
   report: string;
   writerIdentity: ActiveWriterIdentity;
   executionConfig?: unknown;
+  linkedContext?: unknown;
   cleanupError: string;
   terminationReason: string;
   investigationOutcome: string | null;

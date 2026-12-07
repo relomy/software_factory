@@ -27,6 +27,9 @@ const API_OPERATION_LABELS = [
 // GitHub refusing the lock itself: no permission, a gone or archived conversation, or a conversation it cannot lock.
 // The credential still works, so the run goes on; any other status (401, 5xx, a transport failure) still stops it.
 const REFUSED_LOCK_STATUSES = [403, 404, 410, 422];
+// GitHub refusing a linked-reference read (a pull request the token cannot read, a gone or private target). The
+// reference is then recorded as inaccessible and the run goes on; 401, 5xx and transport failures still stop it.
+const REFUSED_REFERENCE_STATUSES = [403, 404, 410];
 // What a failure's classifier reads from a runner error: every field may be absent or of another type at runtime.
 export interface WriterFailure {
   exitCode?: number;
@@ -62,6 +65,15 @@ export function isRefusedConversationLock(
     (Object.values(CONVERSATION_LOCK_OPERATIONS) as string[]).includes(
       operation
     ) && REFUSED_LOCK_STATUSES.includes(error?.status as number)
+  );
+}
+export function isRefusedReferenceRead(
+  error: WriterFailureInput,
+  operation: string
+) {
+  return (
+    operation === "explore reference read" &&
+    REFUSED_REFERENCE_STATUSES.includes(error?.status as number)
   );
 }
 export function refusedConversationLockError(error: WriterFailureInput) {
