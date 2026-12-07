@@ -199,7 +199,7 @@ for (const [name, issueBody, reason] of [
   [
     "a duplicate entry",
     "Model: `codex/gpt-6-luna` · Model: `codex/gpt-6-luna`",
-    "Duplicate Model: entry in the provenance footer.",
+    "Duplicate Model: entry in the provenance footer; the footer is malformed.",
   ],
   [
     "a malformed entry",

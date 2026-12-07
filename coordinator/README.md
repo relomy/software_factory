@@ -110,8 +110,8 @@ through unchanged. With neither flag, `run --issue` and `explore` read the
 and `run --issue`, `explore` and `review --pr` otherwise take the operation's
 default (`model-allowlist.ts` holds both; `review --pr` reads no footer). An
 unlisted, duplicate or malformed entry refuses the request before model work,
-with no fallback; `run --issue` also comments on the issue. Task-file runs
-without `--review-pr` have no default and require `--model`.
+with no fallback; `run --issue` and `explore` also comment on the issue.
+Task-file runs without `--review-pr` have no default and require `--model`.
 
 The chosen provider's credential is required: `--codex-home` for Codex,
 `--claude-token-file <private file>` for Claude. Both may be passed; beside an
