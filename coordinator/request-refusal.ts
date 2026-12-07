@@ -22,6 +22,8 @@ export const REQUEST_NEXT_ACTION: Record<string, string> = {
   "not-retryable": "Inspect the saved outcome on the factory host.",
   "publication-recovery":
     "Inspect the saved publication outcome on the factory host.",
+  "model-not-allowed":
+    "Fix or remove the `Model:` entry on the issue body's last line, then request again.",
 };
 
 /** The code a summary or comment may name: a refusal outside the closed set reads as `not-retryable`. */
@@ -57,7 +59,10 @@ function refusalMarker({ taskId, runId, code }: RequestRefusalFacts) {
   return `<!-- ${REFUSAL_MARKER_PREFIX}${taskId}:${run}:${closedRefusalCode(code)} -->`;
 }
 
-/** Closed text only: the code, its closed explanation and next action, never an error string or a path. */
+/**
+ * Closed text only: the code, its closed explanation and next action, never an error string or a path. The one request
+ * value an explanation may repeat is a `Model:` entry of plain `provider/model` shape (`request-model.ts`).
+ */
 export function renderRefusalComment(facts: RequestRefusalFacts): string {
   const code = closedRefusalCode(facts.code);
   return [

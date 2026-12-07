@@ -103,17 +103,28 @@ The overview lists human handoffs and uncertain ownership first, then potentiall
 
 The task deadline defaults to 15 minutes for `run` (`--deadline-minutes`). The per-command limit for setup and checks is `COMMAND_TIMEOUT_MS` in `sandcastle-runner/runner-settings.ts`.
 
-Model actions accept `--provider codex` (the omitted-provider default) and require
-an explicit `--model`. Aliases pass through unchanged; there is no model catalog,
-model default or fallback. For Claude, use `--provider claude --model <alias>
---claude-token-file <private file>` in place of Codex auth on any model command,
-including task runs and standalone PR-head reviews. Do not combine Claude auth
-with `--codex-home`; auth input is invocation-local and is never saved as identity.
+`--provider` and `--model` name the model, with `codex` as the provider when
+only `--model` is given. Explicit flags win and skip the allowlist; aliases pass
+through unchanged. With neither flag, `run --issue` and `explore` read the
+`Model:` entry of the request issue's provenance footer, after its author check,
+and `run --issue`, `explore` and `review --pr` otherwise take the operation's
+default (`model-allowlist.ts` holds both; `review --pr` reads no footer). An
+unlisted, duplicate or malformed entry refuses the request before model work,
+with no fallback; `run --issue` also comments on the issue. Task-file runs
+without `--review-pr` have no default and require `--model`.
+
+The chosen provider's credential is required: `--codex-home` for Codex,
+`--claude-token-file <private file>` for Claude. Both may be passed; beside an
+explicit `--provider` the unused one is refused. Auth input is invocation-local
+and is never saved as identity.
 See [Claude provisioning and limitations](../docs/coordinator/claude.md). The fixture runner
 is a testing adapter and cannot select a provider.
 
 New run and Explore records save `executionConfig.modelSelection` with the
-requested provider and model before model work. Every phase and the single native
+requested provider and model before model work, and
+`executionConfig.modelSelectionSource` (`request footer` or `default for
+<operation>`) when the flags named no model. The run and Explore reports show
+both. Every phase and the single native
 same-session result repair retain it. A fresh run, Explore or PR-head review
 selects independently. On supported recovery, omitted provider/model flags use
 the saved pair; matching flags are accepted and conflicting flags refuse before

@@ -20,6 +20,9 @@ export interface ExploreRunRepository {
 export interface ExploreRunOptions {
   issue: number;
   repositoryPath: string;
+  runner: string;
+  codexHome?: string;
+  claudeTokenFile?: string;
   branch?: string;
   runRepository?: ExploreRunRepository;
   modelSelection?: { provider: string; model: string } | null;

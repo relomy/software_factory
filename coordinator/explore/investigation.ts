@@ -9,7 +9,9 @@ import {
 } from "../explore-context.ts";
 import { hostGit } from "../host-git.ts";
 import { writePrivate } from "../private-files.ts";
+import { selectedModelOptions } from "../model-selection.ts";
 import { lockRequestConversation } from "../request-lock.ts";
+import { chooseRequestModel } from "../request-model.ts";
 import { resultShapeError } from "../result-shape.ts";
 import { initializeRunRepository } from "../run-repository.ts";
 import {
@@ -115,6 +117,22 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   const trust = trustPolicyOf(progress.github.identity);
   const source = `issue #${options.issue}`;
   assertTrustedRequestAuthor(source, restAuthor(issue), trust);
+  // The author is trusted, so the issue's footer may choose the model. Settled and saved once; a refusal ends the run
+  // before the conversation is locked or any runner exists.
+  if (options.runner === "sandcastle" && !options.modelSelection) {
+    const chosen = chooseRequestModel(
+      options,
+      "explore",
+      typeof issue.body === "string" ? issue.body : undefined
+    );
+    Object.assign(
+      options,
+      chosen,
+      selectedModelOptions(options, chosen.modelSelection)
+    );
+    state.executionConfig = { ...options, claudeTokenFile: undefined };
+    save();
+  }
   // The author check has passed: lock the conversation before reading its comments.
   await bounded(() =>
     lockRequestConversation(progress.github!, {

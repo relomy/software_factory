@@ -8,15 +8,20 @@ import type {
   RunDependencies,
 } from "../cli-dependencies.ts";
 import { diffBaseOfSavedRun } from "../diff-base.ts";
-import { resolveExecutionInputs } from "../execution-inputs.ts";
+import { readSavedState, resolveExecutionInputs } from "../execution-inputs.ts";
+import { executionRun } from "../execution-run.ts";
 import {
   createRunWriters,
   prepareReview,
   resolveReviewPullRequest,
   writeReviewRefusalSummary,
 } from "../review-admission.ts";
-import { reportRequestRefusal } from "../request-refusal.ts";
+import {
+  reportRequestRefusal,
+  type RequestRefusalFacts,
+} from "../request-refusal.ts";
 import { lockRequestConversation } from "../request-lock.ts";
+import { ModelRefusal } from "../request-model.ts";
 import { admitRun } from "../run-admission.ts";
 import { executeAdmittedRun } from "../run-execution.ts";
 
@@ -60,25 +65,29 @@ async function executeRun(
 ) {
   const { hostAccess } = execution;
   validateRunOptions(options, { hasRequest: Boolean(request) });
+  // The writer session is opened in `main` before admission; a refusal builds the run's writers from it on demand, so
+  // its comment goes through the same session and no other.
+  const reportRefusal = ({
+    stateDirectory,
+    ...refusal
+  }: RequestRefusalFacts & { stateDirectory: string }) =>
+    reportRequestRefusal(
+      refusal,
+      async () =>
+        (
+          await createRunWriters({
+            options,
+            request,
+            task: { id: refusal.taskId, input: {} },
+            stateDirectory,
+            createWriters,
+          })
+        )?.tracker
+    );
   const admitted = await admitRun(options, request, {
     fetchIssue,
     ...execution,
-    // The writer session is opened in `main` before admission; a routing refusal builds the run's writers from it on
-    // demand, so its comment goes through the same session and no other.
-    reportRefusal: ({ stateDirectory, ...refusal }) =>
-      reportRequestRefusal(
-        refusal,
-        async () =>
-          (
-            await createRunWriters({
-              options,
-              request,
-              task: { id: refusal.taskId, input: {} },
-              stateDirectory,
-              createWriters,
-            })
-          )?.tracker
-      ),
+    reportRefusal,
   });
   const { stateDirectory } = admitted;
 
@@ -88,7 +97,30 @@ async function executeRun(
       options,
       hostAccess,
     }
-  );
+  ).catch(async (error: unknown) => {
+    // Only an implementation request reads a footer, so a model refusal always has an issue.
+    if (!(error instanceof ModelRefusal) || options.issue === undefined)
+      throw error;
+    execution.setRequestSummary({ route: "refuse", code: error.code });
+    if (!options.noWriters) {
+      const taskId = admitted.task.id;
+      await reportRefusal({
+        code: error.code,
+        message: error.message,
+        taskId,
+        // A retry is refused against the saved run it would have replaced.
+        runId: await readSavedState(stateDirectory, taskId)
+          .then(
+            (record: Parameters<typeof executionRun>[0] | undefined) =>
+              executionRun(record ?? {}, taskId).runId
+          )
+          .catch(() => null),
+        issue: options.issue,
+        stateDirectory,
+      });
+    }
+    throw error;
+  });
 
   const writers = await createRunWriters({
     options,

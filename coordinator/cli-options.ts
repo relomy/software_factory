@@ -16,6 +16,8 @@ export interface CliOptions {
   model?: string;
   provider?: string;
   modelSelection?: ModelSelection | null;
+  // `request footer` or `default for <operation>`; absent when the flags named the model.
+  modelSelectionSource?: string | undefined;
   codexHome?: string;
   claudeTokenFile?: string;
   resumeChecks?: boolean;

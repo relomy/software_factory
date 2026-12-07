@@ -46,6 +46,7 @@ interface ExploreReportState {
 
 interface ExploreReportOptions {
   modelSelection?: { provider: string; model: string } | null;
+  modelSelectionSource?: string;
 }
 
 interface ExploreReportInputs {
@@ -118,7 +119,7 @@ export function createExploreReports({
   const renderReport = (output: ExploreOutput, heading: string) =>
     `<!-- software-factory-explore:${id} -->\n## Explore: ${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
     (options.modelSelection
-      ? `Requested model: ${options.modelSelection.provider} / ${options.modelSelection.model}\nResolved model observations: ${JSON.stringify(state.modelObservations?.length ? state.modelObservations : "unknown")}\n\n`
+      ? `Requested model: ${options.modelSelection.provider} / ${options.modelSelection.model}${options.modelSelectionSource ? ` (${options.modelSelectionSource})` : ""}\nResolved model observations: ${JSON.stringify(state.modelObservations?.length ? state.modelObservations : "unknown")}\n\n`
       : "") +
     Object.entries(EXPLORE_SECTIONS)
       .map(

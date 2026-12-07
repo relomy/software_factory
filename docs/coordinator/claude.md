@@ -11,7 +11,8 @@ probe and the remaining real acceptance gates.
 ## Factory requests
 
 The [Factory dispatch workflow](../ci.md#factory-requests) runs `implement` and
-`review` on Claude. The token lives in a private file on the runner, provisioned
+`review` on Claude by default, and any request whose footer names a Claude model.
+The token lives in a private file on the runner, provisioned
 as below, and the repository variable `FACTORY_CLAUDE_TOKEN_FILE` holds its
 absolute path. Until the workflow runner moves to the factory user
 (relomy/factory_ops#99), the runner is the operator's account and the variable

@@ -149,10 +149,10 @@ jobs:
         if: >-
           (github.event_name == 'workflow_dispatch' && inputs.target_repo == '') ||
           steps.consume.outputs.consumed == 'true' || steps.forwarded.outputs.consumed == 'true'
-        # The runner is a constant; provider, model and auth are chosen per
-        # operation in the case below (implement and review use Claude, explore
-        # Codex). Changing any of them is a reviewed commit. Inputs reach the
-        # shell only through env.
+        # The runner is a constant. The coordinator chooses the provider and
+        # model (the request issue's footer or the operation's default,
+        # coordinator/model-allowlist.ts) and uses that provider's credential,
+        # so the step passes both. Inputs reach the shell only through env.
         env:
           # The App's key file path, client ID and slug: configuration, not
           # credentials. The key stays in its private file on the runner.
@@ -166,17 +166,13 @@ jobs:
           FACTORY_ACTIONS_SUMMARY: "1"
         run: |
           case "$OPERATION" in
-            implement) command=run; target=--issue; provider=claude; model=claude-sonnet-5-5 ;;
-            explore) command=explore; target=--issue; provider=codex; model=gpt-6-luna ;;
-            review) command=review; target=--pr; provider=claude; model=claude-sonnet-5-5 ;;
+            implement) command=run; target=--issue ;;
+            explore) command=explore; target=--issue ;;
+            review) command=review; target=--pr ;;
           esac
-          if [ "$provider" = codex ]; then
-            auth_args=(--codex-home "$HOME/.local/share/software-factory/codex-home")
-          elif [ -n "$CLAUDE_TOKEN_FILE" ]; then
-            auth_args=(--claude-token-file "$CLAUDE_TOKEN_FILE")
-          else
-            echo "Set the repository variable FACTORY_CLAUDE_TOKEN_FILE to the Claude token file's path on the runner." >&2
-            exit 1
+          auth_args=(--codex-home "$HOME/.local/share/software-factory/codex-home")
+          if [ -n "$CLAUDE_TOKEN_FILE" ]; then
+            auth_args+=(--claude-token-file "$CLAUDE_TOKEN_FILE")
           fi
           writer_args=()
           repo="$GITHUB_WORKSPACE"
@@ -198,7 +194,7 @@ jobs:
           fi
           set +e
           "${langfuse_prefix[@]}" node coordinator/cli.ts "$command" "$target" "$NUMBER" --repo "$repo" \
-            --runner sandcastle --provider "$provider" --model "$model" \
+            --runner sandcastle \
             --deadline-minutes 30 \
             "${auth_args[@]}" \
             "${writer_args[@]}"

@@ -1,12 +1,24 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "../coordinator/test-git-env.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { main } from "../coordinator/cli.ts";
+import { defaultStateDirectory } from "../coordinator/engine.ts";
+import { issueTaskId } from "../coordinator/issue-task.ts";
+import {
+  forwardedRequest,
+  results,
+  validFactoryJson,
+} from "./forwarded-app-request-fixture.ts";
 
-// The provider, model and credential are chosen per operation in the "Run the
-// coordinator" step of factory.yml (docs/ci.md, Factory requests). These tests
-// pin that mapping so a later edit cannot silently change who runs a request.
+// The "Run the coordinator" step of factory.yml chooses no model: the
+// coordinator does (docs/ci.md, Factory requests). These tests pin that, so a
+// later edit cannot take the choice back into the workflow.
 const workflow = readFileSync(
   fileURLToPath(new URL("../.github/workflows/factory.yml", import.meta.url)),
   "utf8"
@@ -68,41 +80,26 @@ function modelFlags(operation: string, env: NodeJS.ProcessEnv = {}) {
   );
 }
 
-test("implement and review run on Claude Sonnet 5.5 with the token file", () => {
-  for (const operation of ["implement", "review"])
+const credentialFlags = [
+  "--codex-home",
+  "/runner home/.local/share/software-factory/codex-home",
+  "--claude-token-file",
+  "/private dir/token",
+];
+
+test("the coordinator command names no model and passes both credentials, whatever the operation", () => {
+  for (const operation of ["implement", "explore", "review"])
     assert.deepEqual(
       modelFlags(operation, { CLAUDE_TOKEN_FILE: "/private dir/token" }),
-      [
-        "--provider",
-        "claude",
-        "--model",
-        "claude-sonnet-5-5",
-        "--claude-token-file",
-        "/private dir/token",
-      ]
+      credentialFlags
     );
 });
 
-test("explore stays on gpt-6-luna with the Codex home, token file or not", () => {
-  for (const env of [{}, { CLAUDE_TOKEN_FILE: "/private dir/token" }])
-    assert.deepEqual(modelFlags("explore", env), [
-      "--provider",
-      "codex",
-      "--model",
-      "gpt-6-luna",
-      "--codex-home",
-      "/runner home/.local/share/software-factory/codex-home",
-    ]);
-});
-
-test("a Claude operation without the token file variable stops before the coordinator", () => {
-  for (const operation of ["implement", "review"])
-    for (const env of [{}, { CLAUDE_TOKEN_FILE: "" }]) {
-      const { status, stdout, stderr } = runCoordinatorStep(operation, env);
-      assert.equal(status, 1);
-      assert.equal(stdout, "");
-      assert.match(stderr, /FACTORY_CLAUDE_TOKEN_FILE/u);
-    }
+test("without the token file variable the command passes only the Codex home", () => {
+  // The coordinator, not the workflow, refuses a Claude selection that has no token file.
+  for (const operation of ["implement", "explore", "review"])
+    for (const env of [{}, { CLAUDE_TOKEN_FILE: "" }])
+      assert.deepEqual(modelFlags(operation, env), credentialFlags.slice(0, 2));
 });
 
 test("the coordinator step takes the Claude token file path from the repository variable", () => {
@@ -257,3 +254,75 @@ test("only label-triggered Review turns eligibility refusal into job success", (
   assert.match(script, /exit 0/);
   assert.match(script, /exit "\$status"/);
 });
+
+// A forwarded request: the receiver prepares the checkout, then the coordinator step's own command runs against it,
+// with the production issue reader and its author check.
+for (const [association, trusted] of [
+  ["OWNER", true],
+  ["NONE", false],
+] as const)
+  test(`a forwarded request's ${trusted ? "trusted" : "untrusted"} author ${trusted ? "selects the model in the footer" : "selects nothing"}`, async (t) => {
+    const {
+      app: github,
+      keyFile,
+      run,
+      checkout,
+      home,
+      endpoint,
+    } = await forwardedRequest(t, {
+      operation: "implement",
+      origin: null,
+      upstream: { factoryJson: validFactoryJson },
+    });
+    assert.equal(await run(), true);
+    const step = runCoordinatorStep("implement", {
+      HOME: home,
+      NUMBER: "5",
+      TARGET_REPO: results,
+      FORWARDED_CHECKOUT: checkout,
+      CLAUDE_TOKEN_FILE: join(home, "claude-token"),
+      APP_KEY_FILE: keyFile,
+      APP_CLIENT_ID: github.clientId,
+      APP_SLUG: github.slug,
+    });
+    assert.equal(step.status, 0, step.stderr);
+    const [cli, ...args] = step.stdout.trimEnd().split("\n");
+    assert.equal(cli, "coordinator/cli.ts");
+
+    const selections: unknown[] = [];
+    t.mock.method(console, "log", () => {});
+    const request = main(args, {
+      fetch: github.fetch,
+      gh: async (argv) => {
+        if (argv.length === 2 && argv[1] === endpoint)
+          return JSON.stringify({
+            title: "Task",
+            body: "Model: `codex/gpt-6.1-terra`",
+            html_url: `https://github.com/${results}/issues/5`,
+            user: { login: "someone" },
+            author_association: association,
+          });
+        if (argv.includes("POST")) return JSON.stringify({ id: 11 });
+        return "[[]]";
+      },
+      createPhaseRunner: async (options) => {
+        selections.push(options.modelSelection);
+        return {
+          run: async () => ({ result: "question", questions: ["Proceed?"] }),
+        };
+      },
+    });
+    if (!trusted) {
+      await assert.rejects(request, /not an owner, a collaborator/u);
+      assert.deepEqual(selections, []);
+      return;
+    }
+    assert.equal(await request, 3);
+    const selection = { provider: "codex", model: "gpt-6.1-terra" };
+    assert.deepEqual(selections, [selection]);
+    const record = `${issueTaskId(results.replace("/", "-"), 5)}.json`;
+    const saved = JSON.parse(
+      await readFile(join(defaultStateDirectory(), record), "utf8")
+    ) as { executionConfig: Record<string, unknown> };
+    assert.equal(saved.executionConfig.modelSelectionSource, "request footer");
+  });
