@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { selectExplorePrompt } from "./explore-prompt-selection.ts";
 
 // The task a prompt is built for, and the phase context it reads: only the fields the templates use.
 interface PromptTask {
@@ -120,7 +121,9 @@ export async function buildPhasePrompt(
     // Empty unless the runner opted this review into browser validation (browser-review-runner.ts).
     browserValidation: context.browserValidation ?? "",
   };
-  const promptFile = join(PROMPT_DIRECTORY, `${phase}.md`);
+  const promptName =
+    phase === "exploration" ? selectExplorePrompt(task.input.issue) : phase;
+  const promptFile = join(PROMPT_DIRECTORY, `${promptName}.md`);
   const template = await readFile(promptFile, "utf8");
   const referenced = new Set(
     [...template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((match) => match[1]!)
