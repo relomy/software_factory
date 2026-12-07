@@ -1,6 +1,6 @@
 # 0018: A repository variable chooses the forwarder's runner
 
-Status: Proposed (2026-12-06). Amends [ADR 0016](0016-factory-runs-execute-as-the-factory-user.md)'s "`cirunner` keeps none" and [ADR 0009](0009-github-requests-operations-coordinator-decides.md)'s 2026-12-06 note that a forwarder runs on a GitHub-hosted runner. Revisit before `factory_ops` becomes public or gains another writer, before another repository sets the variable, before the forwarder gains a checkout, a `GITHUB_TOKEN` permission or a further secret, before the dispatch token gains access, or when private repositories have hosted minutes again.
+Status: Proposed (2026-12-06, [#932](https://github.com/relomy/software_factory/issues/932)); amends [ADR 0009](0009-github-requests-operations-coordinator-decides.md) and [ADR 0016](0016-factory-runs-execute-as-the-factory-user.md).
 
 ## Context
 
@@ -20,7 +20,7 @@ The forwarder holds a secret, `FACTORY_DISPATCH_TOKEN`. Two decisions assumed th
 
 ### The trust tradeoff
 
-The dispatch token is a fine-grained token for `relomy/factory_ops` only, with Actions read and write. While a forwarder job runs, it is present in the shared `cirunner` account, where processes of the same user can read it. In practice that means CI jobs from the private repositories `factory_ops`, `software_factory` and `capture_workflow`. The operator accepts this, with the worst case being that someone starts or reruns `factory_ops` workflows. Recovery is to revoke and rotate the token.
+The dispatch token is a fine-grained token for `relomy/factory_ops` only, with Actions read and write. While a forwarder job runs, it is present in the shared `cirunner` account, where processes of the same user can read it. In practice that means CI jobs from the private repositories `factory_ops`, `software_factory` and `capture_workflow`. On 2026-12-06 the operator accepted this tradeoff in the planning discussion for [factory_ops#100](https://github.com/relomy/factory_ops/issues/100). The worst case considered is that someone starts or reruns `factory_ops` workflows. Recovery is to revoke and rotate the token.
 
 It is the one exception to a credential-free `cirunner`: the secret is passed to the job at run time, nothing provisions it onto the account, and the model logins and App key stay with the factory user.
 
@@ -52,3 +52,13 @@ These protect what the forwarder runs, not the account it runs in.
 - A request from `factory_ops` waits behind its CI, and isn't forwarded while the Mac or runner is down.
 - A private repository that doesn't set the variable still needs hosted minutes to forward.
 - `factory_ops` ADR 0002's decision stands with this one secret added; its other terms are unchanged.
+
+## Revisit triggers
+
+Revisit this decision:
+
+- before `factory_ops` becomes public or gains another writer;
+- before another repository sets the variable;
+- before the forwarder gains a checkout, a `GITHUB_TOKEN` permission or a further secret;
+- before the dispatch token gains access;
+- when private repositories have hosted minutes again.

@@ -113,4 +113,4 @@ The receiver, the one workflow of the Decision above, is moving from this reposi
 
 ## Amending note 2026-12-06 ([#932](https://github.com/relomy/software_factory/issues/932))
 
-[ADR 0018](0018-a-repository-variable-chooses-the-forwarders-runner.md) (proposed): a repository variable chooses a forwarder's runner, hosted by default. `factory_ops`' forwarder runs on its CI runner, where its job uses `FACTORY_DISPATCH_TOKEN`. Factory runs still never run on `cirunner`.
+A private repository that sets `FACTORY_FORWARDER_RUNS_ON` runs its forwarder on its CI runner; see [ADR 0018](0018-a-repository-variable-chooses-the-forwarders-runner.md).
