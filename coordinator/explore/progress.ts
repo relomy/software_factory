@@ -66,6 +66,8 @@ export interface ExploreRunState {
   architectureReview?: boolean;
   /** The candidates being filed and their issue numbers, once the report is published. */
   candidateIssues?: CandidateIssue[];
+  /** Why candidates are still unfiled and what to do next; absent once every one is filed. */
+  candidateFilingError?: string;
   modelObservations?: unknown[];
   evidence?: string[];
   continuations?: unknown[];

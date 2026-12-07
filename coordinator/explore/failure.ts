@@ -63,6 +63,9 @@ export async function handleExploreFailure(
       new Error("Publication aborted; termination is unconfirmed")
     );
     state.cleanupError = lease.cleanupError;
+    // The retained lock and `cleanupError` refuse the publish the filing error names, so it must say what clears them.
+    if (state.candidateFilingError)
+      state.candidateFilingError = `${state.candidateFilingError} Before publishing, verify the previous execution and all its children stopped, then clear \`cleanupError\` from the saved record and remove \`active-task.lock\` (docs/coordinator/issue-activity.md#stranded-lock).`;
   }
   if (deadlineExpired && progress.stage !== "publication") {
     let deadlineDraft: ExploreOutput | undefined;
