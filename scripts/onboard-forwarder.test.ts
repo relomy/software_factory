@@ -86,6 +86,9 @@ test("fix commits the template to a branch with the operator's gh, and the App o
   assert.equal(pull?.path, `repos/${repository}/pulls`);
   assert.equal(pull?.body.head, BRANCH);
   assert.equal(pull?.body.base, "main");
+  assert.equal(commit?.body.message, "ci: add the factory dispatch forwarder");
+  assert.equal(pull?.body.title, "ci: add the factory dispatch forwarder");
+  assert.match(pull?.body.body ?? "", /^Adds `\.github\/workflows\//u);
   assert.ok(
     fixture.app.tokens.includes(pull?.appToken ?? ""),
     "the App opens the pull request, its token only in gh's env"
@@ -111,9 +114,19 @@ test("fix replaces a stale forwarder on the branch, naming the blob it replaces"
 
   assert.equal(forwarderPiece(report)?.status, "fixed");
   assert.equal(fixture.forwarder.files.get(BRANCH), TEMPLATE);
+  const commit = writes(fixture).find(({ method }) => method === "PUT");
+  const pull = writes(fixture).find(({ path }) => path?.endsWith("/pulls"));
+  const title =
+    "ci: update the factory dispatch forwarder to the current template";
+  assert.equal(commit?.body.message, title);
+  assert.equal(pull?.body.title, title);
   assert.match(
-    writes(fixture).find(({ method }) => method === "PUT")?.body.message ?? "",
-    /factory dispatch forwarder/u
+    pull?.body.body ?? "",
+    /^Replaces the existing `\.github\/workflows\/factory-dispatch\.yml` with the current template/u
+  );
+  assert.match(
+    pull?.body.body ?? "",
+    /FACTORY_DISPATCH_TOKEN.*#935.*merge promptly/su
   );
   assertAppNeverWritesWorkflows(fixture);
 });

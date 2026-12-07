@@ -106,7 +106,12 @@ const post = (
 
 // The onboarding branch holds the template after this: made from the assessed commit, or, when an earlier run left
 // it, given a commit only if it lacks the template. No author or committer is sent, so GitHub records the operator.
-async function pushBranch(repository: string, state: ForwarderState, gh: Gh) {
+async function pushBranch(
+  repository: string,
+  state: ForwarderState,
+  gh: Gh,
+  message: string
+) {
   const text = await template();
   let blob = state.blob;
   try {
@@ -131,7 +136,7 @@ async function pushBranch(repository: string, state: ForwarderState, gh: Gh) {
     ],
     {
       input: JSON.stringify({
-        message: "ci: add the factory dispatch forwarder",
+        message,
         content: Buffer.from(text).toString("base64"),
         branch: BRANCH,
         ...(blob ? { sha: blob } : {}),
@@ -142,13 +147,20 @@ async function pushBranch(repository: string, state: ForwarderState, gh: Gh) {
 
 const PULL_BODY = `Adds \`${FORWARDER_PATH}\`, the forwarder from relomy/software_factory's canonical template (\`scripts/onboard/factory-dispatch.yml\`), opened by \`npm run onboard\`. Once merged, an owner's \`agent:*\` request label here requests a factory operation.`;
 
+const ADD_TITLE = "ci: add the factory dispatch forwarder";
+const REPLACE_TITLE =
+  "ci: update the factory dispatch forwarder to the current template";
+const REPLACE_BODY = `Replaces the existing \`${FORWARDER_PATH}\` with the current template (\`scripts/onboard/factory-dispatch.yml\`), opened by \`npm run onboard\`. The same run re-sets this repository's \`FACTORY_DISPATCH_TOKEN\` (#935), so merge promptly.`;
+
 export async function openForwarderPullRequest(
   repository: string,
   state: ForwarderState,
   { gh, mint }: { gh: Gh; mint: Mint }
 ): Promise<Piece> {
+  const replacing = state.blob !== undefined;
+  const title = replacing ? REPLACE_TITLE : ADD_TITLE;
   try {
-    await pushBranch(repository, state, gh);
+    await pushBranch(repository, state, gh, title);
   } catch (error) {
     // gh's errors name the call and GitHub's answer, never a credential.
     return blocked(
@@ -168,10 +180,10 @@ export async function openForwarderPullRequest(
         gh,
         `repos/${repository}/pulls`,
         {
-          title: "ci: add the factory dispatch forwarder",
+          title,
           head: BRANCH,
           base,
-          body: PULL_BODY,
+          body: replacing ? REPLACE_BODY : PULL_BODY,
         },
         { GH_TOKEN: token }
       )
