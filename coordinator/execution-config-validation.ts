@@ -69,6 +69,7 @@ export function parseExecutionConfig(
       ...present(config, "provider", text),
       ...present(config, "model", textOrNull),
       ...present(config, "modelSelection", nullable(modelSelection)),
+      ...present(config, "modelSelectionSource", text),
       ...present(config, "readinessOnly", flag),
       ...present(config, "checkCommands", anything),
       ...present(config, "setupCommands", anything),

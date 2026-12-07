@@ -57,6 +57,7 @@ interface ReportFields {
   } | null;
   executionConfig?: {
     modelSelection?: { provider: string; model: string };
+    modelSelectionSource?: string;
   } | null;
   history?: ReportEntry[];
   sourceGitChanges?: string[];
@@ -157,7 +158,7 @@ function renderRunReport(state: RunReportState, marker: string) {
     "",
     ...(state.executionConfig?.modelSelection
       ? [
-          `Requested model: ${state.executionConfig.modelSelection.provider} / ${state.executionConfig.modelSelection.model}`,
+          `Requested model: ${state.executionConfig.modelSelection.provider} / ${state.executionConfig.modelSelection.model}${state.executionConfig.modelSelectionSource ? ` (${state.executionConfig.modelSelectionSource})` : ""}`,
           `Resolved model observations: ${JSON.stringify((state.history ?? []).some((entry) => entry.modelObservations?.length) ? state.history!.flatMap((entry) => entry.modelObservations ?? []) : "unknown")}`,
           "",
         ]

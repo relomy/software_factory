@@ -15,14 +15,18 @@ import { gitChildEnv } from "./git-env.ts";
 import { gitFailureReason } from "./push-output.ts";
 import {
   assertModelSelection,
+  namesModel,
   resolveModelSelection,
+  selectedModelOptions,
 } from "./model-selection.ts";
+import { chooseRequestModel } from "./request-model.ts";
 
 export interface ExecutionConfig {
   runner?: string;
   provider?: string;
   model?: string | null;
   modelSelection?: ModelSelection | null;
+  modelSelectionSource?: string;
   readinessOnly?: boolean;
   checkCommands?: unknown;
   setupCommands?: unknown;
@@ -241,7 +245,20 @@ export const loadConfig = async (repositoryPath: string, commit: string) => ({
   commit,
 });
 
-// Mutates `options` (modelSelection, model); returning an immutable result instead is design debt.
+// The operation whose footer or default chooses the model of a new run, when no flag names it. A task-file run is not a
+// request: it has no default and keeps requiring --model.
+function requestOperation(
+  kind: "run" | "publication-recovery" | "review",
+  options: CliOptions
+) {
+  if (options.runner !== "sandcastle" || namesModel(options)) return undefined;
+  if (kind === "review") return "review";
+  return kind === "run" && options.issue !== undefined
+    ? "implement"
+    : undefined;
+}
+
+// Mutates `options` (modelSelection, its source, model, credentials); returning an immutable result instead is design debt.
 // Ordinary runs have a head; reviews and publication recovery may not. Recovery uses saved commands.
 export async function resolveExecutionInputs({
   kind,
@@ -258,7 +275,10 @@ export async function resolveExecutionInputs({
   stateDirectory: string;
   hostAccess?: HostAccess;
 } & (
-  | { kind: "run"; task: { id: string; input: { head: string } } }
+  | {
+      kind: "run";
+      task: { id: string; request?: string; input: { head: string } };
+    }
   | {
       kind: "publication-recovery";
       task: { id: string; input: { head?: string } };
@@ -272,17 +292,34 @@ export async function resolveExecutionInputs({
       ? await readSavedState(stateDirectory, task.id)
       : undefined);
   const savedExecution = parseExecutionConfig(savedState?.executionConfig);
-  options.modelSelection = resumePublication
-    ? (savedExecution!.modelSelection ?? null)
-    : resolveModelSelection(options, {
-        saved: savedExecution,
-        recovery: Boolean(options.resumeChecks),
-        historicalSelection: historicalCodexSelection(savedState),
-        // resolveModelSelection is untyped; its inferred second parameter has no `saved` and types `historicalSelection` as null.
-      } as Parameters<typeof resolveModelSelection>[1]);
+  const operation = requestOperation(kind, options);
+  if (operation)
+    // Only an implementation request's own issue is read for a footer; a review takes its default.
+    Object.assign(
+      options,
+      chooseRequestModel(
+        options,
+        operation,
+        kind === "run" ? task.request : undefined
+      )
+    );
+  else {
+    options.modelSelectionSource = savedExecution?.modelSelectionSource;
+    options.modelSelection = resumePublication
+      ? (savedExecution!.modelSelection ?? null)
+      : resolveModelSelection(options, {
+          saved: savedExecution,
+          recovery: Boolean(options.resumeChecks),
+          historicalSelection: historicalCodexSelection(savedState),
+          // resolveModelSelection is untyped; its inferred second parameter has no `saved` and types `historicalSelection` as null.
+        } as Parameters<typeof resolveModelSelection>[1]);
+  }
   if (options.modelSelection) {
     assertModelSelection(options.modelSelection);
-    options.model = options.modelSelection.model;
+    Object.assign(
+      options,
+      selectedModelOptions(options, options.modelSelection)
+    );
   } else if (options.resumeChecks || resumePublication)
     options.model = savedExecution?.model ?? undefined;
   if (options.resumeChecks || resumePublication)

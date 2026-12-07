@@ -15,6 +15,7 @@ interface ExplorePersistenceState {
 
 interface ExplorePersistenceOptions {
   modelSelection?: { provider: string; model: string } | null;
+  modelSelectionSource?: string;
 }
 
 interface ExplorePersistenceInputs {

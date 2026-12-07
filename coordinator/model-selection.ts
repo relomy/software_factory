@@ -52,13 +52,17 @@ export function resolveModelSelection(
       };
   if (selection) {
     assertModelSelection(selection);
-    if (
-      options.claudeTokenFile !== undefined &&
-      selection.provider !== "claude"
-    )
-      throw new Error("--claude-token-file requires the claude provider");
-    if (options.codexHome !== undefined && selection.provider !== "codex")
-      throw new Error("--codex-home requires the codex provider");
+    // An unused credential flag is refused only beside an explicit --provider: the factory workflow passes both,
+    // whatever the request's model turns out to be.
+    if (options.provider !== undefined) {
+      if (
+        options.claudeTokenFile !== undefined &&
+        selection.provider !== "claude"
+      )
+        throw new Error("--claude-token-file requires the claude provider");
+      if (options.codexHome !== undefined && selection.provider !== "codex")
+        throw new Error("--codex-home requires the codex provider");
+    }
     for (const key of ["provider", "model"] as const)
       if (options[key] !== undefined && options[key] !== selection[key])
         throw new Error(
@@ -73,6 +77,24 @@ export function resolveModelSelection(
     );
   }
   return selection;
+}
+
+/** Whether the command line names the model, which then wins over any request footer or default. */
+export function namesModel(options: Selection): boolean {
+  return options.provider !== undefined || options.model != null;
+}
+
+/** The options a run holds once its model is settled: the selection and only its provider's credential. */
+export function selectedModelOptions(
+  options: { codexHome?: string; claudeTokenFile?: string },
+  selection: { provider: string; model: string }
+) {
+  const codex = selection.provider === "codex";
+  return {
+    model: selection.model,
+    codexHome: codex ? options.codexHome : undefined,
+    claudeTokenFile: codex ? undefined : options.claudeTokenFile,
+  };
 }
 
 export function assertModelSelection(

@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-// The provider, model and credential are chosen per operation in the "Run the
-// coordinator" step of factory.yml (docs/ci.md, Factory requests). These tests
-// pin that mapping so a later edit cannot silently change who runs a request.
+// The "Run the coordinator" step of factory.yml chooses no model: the
+// coordinator does (docs/ci.md, Factory requests). These tests pin that, so a
+// later edit cannot take the choice back into the workflow.
 const workflow = readFileSync(
   fileURLToPath(new URL("../.github/workflows/factory.yml", import.meta.url)),
   "utf8"
@@ -68,41 +68,26 @@ function modelFlags(operation: string, env: NodeJS.ProcessEnv = {}) {
   );
 }
 
-test("implement and review run on Claude Sonnet 5.5 with the token file", () => {
-  for (const operation of ["implement", "review"])
+const credentialFlags = [
+  "--codex-home",
+  "/runner home/.local/share/software-factory/codex-home",
+  "--claude-token-file",
+  "/private dir/token",
+];
+
+test("the coordinator command names no model and passes both credentials, whatever the operation", () => {
+  for (const operation of ["implement", "explore", "review"])
     assert.deepEqual(
       modelFlags(operation, { CLAUDE_TOKEN_FILE: "/private dir/token" }),
-      [
-        "--provider",
-        "claude",
-        "--model",
-        "claude-sonnet-5-5",
-        "--claude-token-file",
-        "/private dir/token",
-      ]
+      credentialFlags
     );
 });
 
-test("explore stays on gpt-6-luna with the Codex home, token file or not", () => {
-  for (const env of [{}, { CLAUDE_TOKEN_FILE: "/private dir/token" }])
-    assert.deepEqual(modelFlags("explore", env), [
-      "--provider",
-      "codex",
-      "--model",
-      "gpt-6-luna",
-      "--codex-home",
-      "/runner home/.local/share/software-factory/codex-home",
-    ]);
-});
-
-test("a Claude operation without the token file variable stops before the coordinator", () => {
-  for (const operation of ["implement", "review"])
-    for (const env of [{}, { CLAUDE_TOKEN_FILE: "" }]) {
-      const { status, stdout, stderr } = runCoordinatorStep(operation, env);
-      assert.equal(status, 1);
-      assert.equal(stdout, "");
-      assert.match(stderr, /FACTORY_CLAUDE_TOKEN_FILE/u);
-    }
+test("without the token file variable the command passes only the Codex home", () => {
+  // The coordinator, not the workflow, refuses a Claude selection that has no token file.
+  for (const operation of ["implement", "explore", "review"])
+    for (const env of [{}, { CLAUDE_TOKEN_FILE: "" }])
+      assert.deepEqual(modelFlags(operation, env), credentialFlags.slice(0, 2));
 });
 
 test("the coordinator step takes the Claude token file path from the repository variable", () => {

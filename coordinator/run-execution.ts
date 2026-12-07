@@ -214,6 +214,9 @@ export async function executeAdmittedRun(
             Object.hasOwn(savedExecution ?? {}, "modelSelection")
               ? { modelSelection: options.modelSelection }
               : {}),
+            ...(options.modelSelectionSource
+              ? { modelSelectionSource: options.modelSelectionSource }
+              : {}),
             model: options.runner === "sandcastle" ? options.model : null,
             authDirectory:
               options.runner === "sandcastle" && options.codexHome

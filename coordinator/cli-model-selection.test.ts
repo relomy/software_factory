@@ -38,6 +38,8 @@ test("model commands reject unknown providers, omitted models and fixture provid
         [
           "--runner",
           "sandcastle",
+          "--provider",
+          "codex",
           "--model",
           "alias",
           "--claude-token-file",

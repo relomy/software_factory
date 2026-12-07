@@ -177,6 +177,50 @@ for (const provider of ["codex", "claude"])
       );
     }));
 
+test("recovery keeps the saved selection and its source when the workflow passes both credential flags", () =>
+  withRoot(async (environment) => {
+    const { args, statePath } = await checksFailedRun(environment);
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    saved.executionConfig.runner = "sandcastle";
+    saved.executionConfig.model = "gpt-6.1-terra";
+    saved.executionConfig.modelSelection = {
+      provider: "codex",
+      model: "gpt-6.1-terra",
+    };
+    saved.executionConfig.modelSelectionSource = "request footer";
+    saved.executionConfig.authDirectory = "/private/codex-home";
+    await writeFile(statePath, JSON.stringify(saved));
+    let given: RunnerArguments[0] | undefined;
+    const code = await runCli(
+      [
+        ...args,
+        "--runner",
+        "sandcastle",
+        "--resume-checks",
+        "--codex-home",
+        "/private/codex-home",
+        "--claude-token-file",
+        "/private/token",
+      ],
+      {
+        createPhaseRunner: async (options: RunnerArguments[0]) => {
+          given = options;
+          return {
+            run: async () => ({ result: "failed", findings: ["red"] }),
+          };
+        },
+      }
+    );
+    assert.equal(code, 2);
+    assert.equal(given?.claudeTokenFile, undefined);
+    const after = JSON.parse(await readFile(statePath, "utf8"));
+    assert.deepEqual(
+      after.executionConfig.modelSelection,
+      saved.executionConfig.modelSelection
+    );
+    assert.equal(after.executionConfig.modelSelectionSource, "request footer");
+  }));
+
 test("--resume-checks uses the saved commands and does not re-read .factory.json", () =>
   withRoot(async (environment) => {
     const { args, statePath } = await checksFailedRun(environment);

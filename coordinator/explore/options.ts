@@ -2,6 +2,7 @@
 // the checks. Private to `coordinator/explore.ts`.
 import { resolve } from "node:path";
 import { repositorySlug } from "../host-git.ts";
+import { namesModel } from "../model-selection.ts";
 
 export interface ExploreOptions {
   [name: string]: unknown;
@@ -26,6 +27,7 @@ export interface ParsedExploreOptions extends ExploreOptions {
   branch?: string;
   exploration?: boolean;
   modelSelection?: { provider: string; model: string } | null;
+  modelSelectionSource?: string;
 }
 
 export function parseExploreOptions(args: string[]) {
@@ -70,6 +72,7 @@ export function parseExploreOptions(args: string[]) {
   if (
     !publishing &&
     options.runner === "sandcastle" &&
+    namesModel(options) &&
     (!options.model || (options.provider !== "claude" && !options.codexHome))
   )
     throw new Error(

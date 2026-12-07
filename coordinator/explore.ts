@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import {
   resolveModelSelection,
   assertModelSelection,
+  namesModel,
+  selectedModelOptions,
 } from "./model-selection.ts";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
@@ -54,9 +56,19 @@ export async function runExploreCommand(
 ) {
   const { publishing, options, repo } = parseExploreOptions(args);
   if (publishing) return publishExploreRun(options, repo, createGithub);
-  options.modelSelection = resolveModelSelection(options) as
-    ModelSelection | undefined;
-  if (options.modelSelection) assertModelSelection(options.modelSelection);
+  // With no model flag the issue's footer or the Explore default decides, once the investigation has checked the
+  // issue's author.
+  if (options.runner !== "sandcastle" || namesModel(options)) {
+    options.modelSelection = resolveModelSelection(options) as
+      ModelSelection | undefined;
+    if (options.modelSelection) {
+      assertModelSelection(options.modelSelection);
+      Object.assign(
+        options,
+        selectedModelOptions(options, options.modelSelection)
+      );
+    }
+  }
   const head =
     options.startingCommit ??
     hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
