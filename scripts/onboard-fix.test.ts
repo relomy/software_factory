@@ -85,7 +85,8 @@ test("fix explains how to create a missing dispatch token file and stops, with n
   );
   assert.match(secret?.hint ?? "", /fine-grained/u);
   assert.match(secret?.hint ?? "", /Actions: read and write/u);
-  assert.match(secret?.hint ?? "", /relomy\/software_factory/u);
+  assert.match(secret?.hint ?? "", /only relomy\/factory_ops,/u);
+  assert.doesNotMatch(secret?.hint ?? "", /relomy\/software_factory/u);
   assert.match(secret?.hint ?? "", /chmod 600/u);
   assert.equal(reportPasses(report), false);
   assert.ok(

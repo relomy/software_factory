@@ -30,9 +30,11 @@ function forwardedRows() {
     .toSorted();
 }
 
-function forwarderSection() {
-  const section = ciDoc.split(/^#### Forwarder$/mu)[1]?.split(/^#{2,4} /mu)[0];
-  assert.ok(section, "docs/ci.md has no Forwarder section");
+function docSection(heading: string) {
+  const section = ciDoc
+    .split(new RegExp(`^#{3,4} ${heading}$`, "mu"))[1]
+    ?.split(/^#{2,4} /mu)[0];
+  assert.ok(section, `docs/ci.md has no ${heading} section`);
   return section;
 }
 
@@ -56,8 +58,14 @@ test("the template forwards on pull_request_target, for this repository", () => 
   ]);
 });
 
+test("the template dispatches factory_ops' factory.yml, the receiver", () => {
+  assert.deepEqual(template.match(/https:\/\/api\.github\.com\/[^']+/gu), [
+    "https://api.github.com/repos/relomy/factory_ops/actions/workflows/factory.yml/dispatches",
+  ]);
+});
+
 test("docs/ci.md's forwarder description agrees with the template", () => {
-  const section = forwarderSection();
+  const section = docSection("Forwarder");
   const rows = section
     .split("\n")
     .map((line) => /^\| `(\w+)`\s+\| `([\w:-]+)`\s+\| `(\w+)`\s+\|/u.exec(line))
@@ -104,4 +112,16 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
     prose.includes("same-repository head"),
     "the head check is described exactly when the template has it"
   );
+});
+
+test("docs/ci.md names the repository the template dispatches", () => {
+  const repository = /api\.github\.com\/repos\/([\w-]+\/[\w-]+)\//u.exec(
+    template
+  )?.[1];
+  assert.ok(repository);
+  for (const heading of ["Forwarded requests", "Forwarder", "Dispatch token"])
+    assert.ok(
+      docSection(heading).includes(`\`${repository}\``),
+      `${heading} names ${repository}`
+    );
 });
