@@ -3,7 +3,7 @@ How the `explore` command investigates an existing issue, bounds its context, sa
 ## Invocation
 
 ```sh
-node coordinator/cli.ts explore --repo /path/to/checkout --issue 133 --model gpt-6.1 --codex-home /path/to/task-owned-auth --state-dir /path/to/private-state
+node coordinator/cli.ts explore --repo /path/to/checkout --issue 133 --codex-home /path/to/task-owned-auth --claude-token-file /path/to/private-token --state-dir /path/to/private-state
 ```
 
 Explore starts only on explicit invocation. It pins the checkout's current HEAD (or an explicit full SHA from `--starting-commit`) in an independent run repository (see [sandbox-boundaries.md](sandbox-boundaries.md#repositories-and-sandboxes)), uses the native Sandcastle sandbox for investigation, and posts a self-contained issue comment automatically. Each invocation has a fresh run ID and comment. The repository is a local checkout with a GitHub `origin`; the target must be an existing issue, not a pull request.

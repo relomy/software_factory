@@ -1,8 +1,20 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "../coordinator/test-git-env.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { main } from "../coordinator/cli.ts";
+import { defaultStateDirectory } from "../coordinator/engine.ts";
+import { issueTaskId } from "../coordinator/issue-task.ts";
+import {
+  forwardedRequest,
+  results,
+  validFactoryJson,
+} from "./forwarded-app-request-fixture.ts";
 
 // The "Run the coordinator" step of factory.yml chooses no model: the
 // coordinator does (docs/ci.md, Factory requests). These tests pin that, so a
@@ -242,3 +254,75 @@ test("only label-triggered Review turns eligibility refusal into job success", (
   assert.match(script, /exit 0/);
   assert.match(script, /exit "\$status"/);
 });
+
+// A forwarded request: the receiver prepares the checkout, then the coordinator step's own command runs against it,
+// with the production issue reader and its author check.
+for (const [association, trusted] of [
+  ["OWNER", true],
+  ["NONE", false],
+] as const)
+  test(`a forwarded request's ${trusted ? "trusted" : "untrusted"} author ${trusted ? "selects the model in the footer" : "selects nothing"}`, async (t) => {
+    const {
+      app: github,
+      keyFile,
+      run,
+      checkout,
+      home,
+      endpoint,
+    } = await forwardedRequest(t, {
+      operation: "implement",
+      origin: null,
+      upstream: { factoryJson: validFactoryJson },
+    });
+    assert.equal(await run(), true);
+    const step = runCoordinatorStep("implement", {
+      HOME: home,
+      NUMBER: "5",
+      TARGET_REPO: results,
+      FORWARDED_CHECKOUT: checkout,
+      CLAUDE_TOKEN_FILE: join(home, "claude-token"),
+      APP_KEY_FILE: keyFile,
+      APP_CLIENT_ID: github.clientId,
+      APP_SLUG: github.slug,
+    });
+    assert.equal(step.status, 0, step.stderr);
+    const [cli, ...args] = step.stdout.trimEnd().split("\n");
+    assert.equal(cli, "coordinator/cli.ts");
+
+    const selections: unknown[] = [];
+    t.mock.method(console, "log", () => {});
+    const request = main(args, {
+      fetch: github.fetch,
+      gh: async (argv) => {
+        if (argv.length === 2 && argv[1] === endpoint)
+          return JSON.stringify({
+            title: "Task",
+            body: "Model: `codex/gpt-6.1-terra`",
+            html_url: `https://github.com/${results}/issues/5`,
+            user: { login: "someone" },
+            author_association: association,
+          });
+        if (argv.includes("POST")) return JSON.stringify({ id: 11 });
+        return "[[]]";
+      },
+      createPhaseRunner: async (options) => {
+        selections.push(options.modelSelection);
+        return {
+          run: async () => ({ result: "question", questions: ["Proceed?"] }),
+        };
+      },
+    });
+    if (!trusted) {
+      await assert.rejects(request, /not an owner, a collaborator/u);
+      assert.deepEqual(selections, []);
+      return;
+    }
+    assert.equal(await request, 3);
+    const selection = { provider: "codex", model: "gpt-6.1-terra" };
+    assert.deepEqual(selections, [selection]);
+    const record = `${issueTaskId(results.replace("/", "-"), 5)}.json`;
+    const saved = JSON.parse(
+      await readFile(join(defaultStateDirectory(), record), "utf8")
+    ) as { executionConfig: Record<string, unknown> };
+    assert.equal(saved.executionConfig.modelSelectionSource, "request footer");
+  });
