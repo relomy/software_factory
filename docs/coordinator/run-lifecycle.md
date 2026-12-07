@@ -460,7 +460,7 @@ holds the basis.
 
 ### `--resume-checks`
 
-`--resume-checks` is the recovery path after a checks failure or interruption.
+`--resume-checks` is the recovery path after a checks failure or interruption of a task-file run (`run --task`). `--issue` implies `--implement-from-main`, which refuses it; those runs recover by [Retry](#retry) or publication recovery.
 
 Requirements, all matching the saved run: task id, starting commit, task content (title and request), coordinator commit and dirty digest, and execution configuration. A supplied source issue that differs from the saved one is refused first, before anything is reopened; a resume that supplies none inherits the saved one ([issue-activity.md](issue-activity.md#supported-resumes)); the association is not part of the execution configuration.
 

@@ -108,10 +108,14 @@ only `--model` is given. Explicit flags win and skip the allowlist; aliases pass
 through unchanged. With neither flag, `run --issue` and `explore` read the
 `Model:` entry of the request issue's provenance footer, after its author check,
 and `run --issue`, `explore` and `review --pr` otherwise take the operation's
-default (`model-allowlist.ts` holds both; `review --pr` reads no footer). An
+default (`model-allowlist.ts` holds the allowlist and the defaults; `review --pr`
+reads no footer). The footer is the issue body's last non-blank line, with entries
+separated by a middle dot with a space on each side; the model entry is exactly
+``Model: `provider/model` ``. An
 unlisted, duplicate or malformed entry refuses the request before model work,
-with no fallback; `run --issue` and `explore` also comment on the issue.
-Task-file runs without `--review-pr` have no default and require `--model`.
+with no fallback; `run --issue` and `explore` with writers also comment on the
+issue. Task-file runs without `--review-pr` have no default and require `--model`.
+See [ADR 0017](../docs/adr/0017-a-request-chooses-its-model-from-a-reviewed-allowlist.md).
 
 The chosen provider's credential is required: `--codex-home` for Codex,
 `--claude-token-file <private file>` for Claude. Both may be passed; beside an
@@ -124,11 +128,12 @@ New run and Explore records save `executionConfig.modelSelection` with the
 requested provider and model before model work, and
 `executionConfig.modelSelectionSource` (`request footer` or `default for
 <operation>`) when the flags named no model. The run and Explore reports show
-both. Every phase and the single native
-same-session result repair retain it. A fresh run, Explore or PR-head review
-selects independently. On supported recovery, omitted provider/model flags use
-the saved pair; matching flags are accepted and conflicting flags refuse before
-runner creation. Other recovery identity/configuration gates still apply.
+both as `Requested model: <provider> / <model> (<source>)`. Every phase and the
+single native same-session result repair retain it. A fresh run, a retry,
+Explore or PR-head review selects afresh and inherits no earlier run's
+selection. On supported recovery, omitted provider/model flags use the saved
+pair; matching flags are accepted and conflicting flags refuse before runner
+creation. Other recovery identity/configuration gates still apply.
 
 Resolved identity is optional metadata, separate from the requested alias.
 Codex native session turn-context records can supply a model with session/path
@@ -264,14 +269,16 @@ If label reconciliation fails, the Actions summary names the stale labels:
 after `status` shows the execution ended, or after `abandon`, correct them by
 hand in GitHub ([Removing a stale activity label](#removing-a-stale-activity-label)).
 
-| Situation                                                        | Command                                         | Notes                                                                                                                                      |
-| ---------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Run ended `checks-failed`, or was interrupted after implementing | the original `run` flags plus `--resume-checks` | Same task identity and configuration. Skips implementation; reconciles the ended-run report on completion.                                 |
-| Explore result not yet on GitHub                                 | `explore publish`                               | Reconciles by marker; never reruns the model.                                                                                              |
-| Failed `--review-pr` run                                         | a fresh `--review-pr` run                       | Not resumable; use a new `--branch` and task id.                                                                                           |
-| Stale `active-task.lock`                                         | remove by hand, only when safe                  | See above, [the stranded-lock steps](../docs/coordinator/issue-activity.md#stranded-lock) and [Abandon](#abandoning-a-stranded-execution). |
-| Stranded execution that cannot or should not be recovered        | `abandon`                                       | Local only; see [Abandoning a stranded execution](#abandoning-a-stranded-execution).                                                       |
-| Stale `agent:in-progress` or `agent:needs-attention` label       | edit the labels in GitHub                       | After `status` shows the end, or after `abandon`; see [Removing a stale activity label](#removing-a-stale-activity-label).                 |
+| Situation                                                         | Command                                         | Notes                                                                                                                                      |
+| ----------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `run --task` ended `checks-failed`, or stopped after implementing | the original `run` flags plus `--resume-checks` | Same task identity and configuration. Skips implementation; reconciles the ended-run report on completion.                                 |
+| `run --issue` ended `checks-failed`                               | reapply `agent:implement`                       | A [Retry](../docs/coordinator/run-lifecycle.md#retry): a new run, not a resume. `--issue` runs refuse `--resume-checks`.                   |
+| `run --issue` interrupted before publication                      | `abandon`, then reapply `agent:implement`       | Also a retry: the interrupted run's work is retained but not continued.                                                                    |
+| Explore result not yet on GitHub                                  | `explore publish`                               | Reconciles by marker; never reruns the model.                                                                                              |
+| Failed `--review-pr` run                                          | a fresh `--review-pr` run                       | Not resumable; use a new `--branch` and task id.                                                                                           |
+| Stale `active-task.lock`                                          | remove by hand, only when safe                  | See above, [the stranded-lock steps](../docs/coordinator/issue-activity.md#stranded-lock) and [Abandon](#abandoning-a-stranded-execution). |
+| Stranded execution that cannot or should not be recovered         | `abandon`                                       | Local only; see [Abandoning a stranded execution](#abandoning-a-stranded-execution).                                                       |
+| Stale `agent:in-progress` or `agent:needs-attention` label        | edit the labels in GitHub                       | After `status` shows the end, or after `abandon`; see [Removing a stale activity label](#removing-a-stale-activity-label).                 |
 
 A run that was abandoned is never recovered: `--resume-checks` refuses it before anything is reopened. A reapplied `agent:implement` can retry it as a new run of the same task, judged by its saved outcome ([Retry](../docs/coordinator/run-lifecycle.md#retry)).
 

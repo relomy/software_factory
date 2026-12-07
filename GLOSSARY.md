@@ -71,6 +71,14 @@ The coordinator-owned `agent:in-progress` label on an explicitly associated sour
 An operator-applied label asking the factory to perform one operation: `agent:implement` or `agent:explore` on an issue, `agent:review` on any open same-repository pull request. The factory consumes the request when it starts handling it, and saved run state determines eligibility. Reapplying `agent:implement` is routed by saved state to a first run, publication recovery, retry or refusal. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
 _Avoid_: trigger label, queue label
 
+**Model selection**:
+The provider and model a run requests, saved as `executionConfig.modelSelection` before model work. An Implement or Explore request may choose it with a `Model:` entry in its **Provenance footer**, and only a value on the coordinator's allowlist is accepted; with no entry the operation's default applies. The allowlist and the defaults live in one coordinator file that changes by reviewed commit, and explicit command-line flags override both. See [ADR 0017](docs/adr/0017-a-request-chooses-its-model-from-a-reviewed-allowlist.md).
+_Avoid_: model choice, agent, model alias
+
+**Provenance footer**:
+The last non-blank line of a request issue's body: visible entries separated by a middle dot with a space on each side (for example ``Model: `codex/gpt-6.1-terra` ``) that say where the request came from and how to run it. The coordinator reads it only after the trusted-author check, and today acts only on `Model:`.
+_Avoid_: signature, metadata block, hidden marker
+
 **Receiver**:
 The factory workflow that takes forwarded requests and has the coordinator run them on the factory's runner. The repository that holds it need not be the one a request is about.
 _Avoid_: Factory dispatch (a workflow name the forwarder shares), central workflow
