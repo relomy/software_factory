@@ -109,3 +109,4 @@ The receiver, the one workflow of the Decision above, is moving from this reposi
 - The receiver is `factory.yml` in `factory_ops`, on the factory user's runner, and takes only `workflow_dispatch`.
 - This repository's request labels reach it through a forwarder, like any other served repository's. A forwarder runs on a GitHub-hosted runner and only dispatches. The receiver still never runs on one, and neither checks out pull request code.
 - Default-branch-only execution holds: the receiver runs the coordinator from `main` of the factory user's own `software_factory` checkout.
+- Once the receiver is dispatch-only, a manual dispatch for this repository needs the request label present (`scripts/forwarded-request.ts`). A labelled Review that is refused as ineligible fails the run instead of succeeding with an explanation (`.github/workflows/factory.yml`), so the earlier text about that stops being true after cutover.

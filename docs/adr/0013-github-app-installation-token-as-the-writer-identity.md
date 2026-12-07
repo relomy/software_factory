@@ -62,7 +62,7 @@ The "`writerAccess` stays the single seam" decision now reads: the single seam i
 
 ## Amending note 2026-12-06 ([#900](https://github.com/relomy/software_factory/issues/900))
 
-`factory.yml` is moving from this repository to the private `factory_ops` ([spec](https://github.com/relomy/factory_ops/issues/93)). The move is staged, and until a repository is moved over, its requests still run from the workflow here. The owner actor gate and the latest-label-actor check move with the workflow unchanged. For a moved repository:
+`factory.yml` is moving from this repository to the private `factory_ops` ([spec](https://github.com/relomy/factory_ops/issues/93)). The move is staged, and until a repository is moved over, its requests still run from the workflow here. The owner actor gate moves with the workflow; the latest-label-actor check stays in `scripts/forwarded-request.ts`. Both are unchanged. For a moved repository:
 
 - `FACTORY_DISPATCH_TOKEN` is still an owner PAT, but a new one scoped to `factory_ops`. The old one stays valid for rollback until the move's cleanup revokes it.
 - The App settings are repository variables of `factory_ops`. The private key stays an owner-only file on the host, never an Actions secret.
