@@ -11,7 +11,8 @@ import { hostGit } from "../host-git.ts";
 import { writePrivate } from "../private-files.ts";
 import { selectedModelOptions } from "../model-selection.ts";
 import { lockRequestConversation } from "../request-lock.ts";
-import { chooseRequestModel } from "../request-model.ts";
+import { chooseRequestModel, ModelRefusal } from "../request-model.ts";
+import { reportRequestRefusal } from "../request-refusal.ts";
 import { resultShapeError } from "../result-shape.ts";
 import { initializeRunRepository } from "../run-repository.ts";
 import {
@@ -120,11 +121,30 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   // The author is trusted, so the issue's footer may choose the model. Settled and saved once; a refusal ends the run
   // before the conversation is locked or any runner exists.
   if (options.runner === "sandcastle" && !options.modelSelection) {
-    const chosen = chooseRequestModel(
-      options,
-      "explore",
-      typeof issue.body === "string" ? issue.body : undefined
-    );
+    let chosen;
+    try {
+      chosen = chooseRequestModel(
+        options,
+        "explore",
+        typeof issue.body === "string" ? issue.body : undefined
+      );
+    } catch (error) {
+      if (error instanceof ModelRefusal)
+        await bounded(() =>
+          reportRequestRefusal(
+            {
+              code: error.code,
+              message: error.message,
+              // Every Explore run has a new id, so the comment is known by its issue: a repeat does not stack it.
+              taskId: `explore-issue-${options.issue}`,
+              runId: null,
+              issue: options.issue,
+            },
+            async () => progress.github
+          )
+        );
+      throw error;
+    }
     Object.assign(
       options,
       chosen,

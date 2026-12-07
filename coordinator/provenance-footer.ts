@@ -22,7 +22,9 @@ export function readProvenanceFooter(body: string | null | undefined): {
     .filter((part) => part.trimStart().startsWith("Model:"));
   if (entry === undefined) return { model: undefined };
   if (others.length > 0)
-    throw new Error("Duplicate Model: entry in the provenance footer");
+    throw new Error(
+      "Duplicate Model: entry in the provenance footer; the footer is malformed"
+    );
   const model = /^Model: `([^`]+)`$/u.exec(entry)?.[1];
   if (model === undefined)
     throw new Error(

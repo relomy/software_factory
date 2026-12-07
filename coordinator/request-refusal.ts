@@ -1,7 +1,7 @@
-// A refused Implement request, as the operator reads it: the closed next action per refusal code (shared with the
-// Actions summary) and one factory-marked issue comment per refused request (ADR 0009, "Amendment (a routing refusal
-// leaves one issue comment)"). The comment is the only GitHub write a refusal makes and goes through the run's own
-// writer session; when that cannot post, the refusal stays in the failed run's step summary.
+// A refused request, as the operator reads it: the closed next action per refusal code (shared with the Actions
+// summary) and one factory-marked issue comment per refused Implement request (ADR 0009, "Amendment (a routing refusal
+// leaves one issue comment)") or Explore model refusal. The comment is the only GitHub write a refusal makes and goes
+// through the run's own writer session; when that cannot post, the refusal stays in the failed run.
 import { RUN_UUID } from "./execution-run.ts";
 import { findByMarker } from "./markers.ts";
 
@@ -70,7 +70,7 @@ export function renderRefusalComment(facts: RequestRefusalFacts): string {
     "",
     "## Factory request refused",
     "",
-    "The factory did not start a run for this `agent:implement` request. A refused request is not retried: request again (label or dispatch) after the next action.",
+    "The factory did not start a run for this request. A refused request is not retried: request again (label or dispatch) after the next action.",
     "",
     `Refusal: \`${code}\``,
     ...(facts.message === undefined ? [] : [`Reason: ${facts.message}`]),

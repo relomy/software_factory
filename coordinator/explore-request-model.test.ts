@@ -88,27 +88,41 @@ for (const [name, body, selection, source] of [
     );
   });
 
-for (const [name, body, refusal] of [
+const ALLOWED =
+  "Allowed entries: `codex/gpt-6-luna`, `codex/gpt-6.1-terra`, `claude/claude-sonnet-5-5`.";
+
+for (const [name, body, reason] of [
   [
     "an unlisted model",
     "Model: `codex/gpt-nope`",
-    /^Model `codex\/gpt-nope` is not allowed\. Allowed entries: /u,
+    /^Reason: Model `codex\/gpt-nope` is not allowed\. /mu,
   ],
   [
     "a duplicate entry",
-    "Model: `codex/gpt-6-luna` · Model: `codex/gpt-6.1-terra`",
-    /^Duplicate Model: entry/u,
+    "Model: `codex/gpt-dupe` · Model: `codex/gpt-dupe`",
+    /^Reason: Duplicate Model: entry .*malformed/mu,
   ],
-  ["a malformed entry", "Model: sonnet", /^Malformed Model: entry/u],
+  ["a malformed entry", "Model: gpt-bare", /^Reason: Malformed Model: entry/mu],
+  [
+    "a value outside the plain shape",
+    "Model: `codex/gpt nope`",
+    /^Reason: The `Model:` value is malformed\. /mu,
+  ],
 ] as const)
-  test(`explore refuses ${name} before model work and posts nothing`, async (t) => {
+  test(`explore refuses ${name} before model work, with one issue comment`, async (t) => {
     const f = await requestFixture(t, body);
+    // A repeated request does not stack the comment.
     assert.equal(await main(f.args, f.dependencies), 1);
-    assert.match(String((await f.saved()).error), refusal);
+    assert.equal(await main(f.args, f.dependencies), 1);
     assert.equal(f.runners.length, 0);
-    assert.equal(f.published.length, 0);
     // A refused request is not accepted, so its conversation is left alone.
     assert.deepEqual(f.locked, []);
+    assert.equal(f.published.length, 1);
+    const comment = f.published[0]!;
+    assert.match(comment, /^<!-- software-factory-request-refusal:/u);
+    assert.match(comment, reason);
+    assert.ok(comment.includes(ALLOWED), comment);
+    assert.doesNotMatch(comment, /gpt-dupe|gpt-bare|gpt nope|agent:implement/u);
   });
 
 test("explore refuses an untrusted author's issue for its author, whatever its footer says", async (t) => {
@@ -125,6 +139,7 @@ test("explore refuses an untrusted author's issue for its author, whatever its f
     /issue #9 was written by mallory/u
   );
   assert.equal(f.runners.length, 0);
+  assert.equal(f.published.length, 0);
 });
 
 test("explore refuses a chosen model whose credential is missing, before model work", async (t) => {
@@ -133,6 +148,8 @@ test("explore refuses a chosen model whose credential is missing, before model w
   assert.equal(await main(f.args, f.dependencies), 1);
   assert.match(String((await f.saved()).error), /requires --codex-home/u);
   assert.equal(f.runners.length, 0);
+  // Only a model refusal comments on the issue.
+  assert.equal(f.published.length, 0);
 });
 
 test("explicit Explore flags skip the footer and the allowlist", async (t) => {
