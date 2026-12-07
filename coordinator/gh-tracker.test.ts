@@ -58,6 +58,24 @@ test("tracker issues: create posts title, body and labels as stdin and returns t
   assert.deepEqual(JSON.parse(gh.calls[0]!.input!), issue);
 });
 
+test("tracker issues: one author's issues are listed in every state and page, without pull requests", async () => {
+  const gh = fakeGh({
+    "repos/o/r/issues?creator=factory%5Bbot%5D&state=all&per_page=100 --paginate":
+      [
+        [{ number: 3, title: "closed one", body: "b3", state: "closed" }],
+        [
+          { number: 4, title: "a pull request", body: "b4", pull_request: {} },
+          { number: 5, title: "bodiless", body: null },
+        ],
+      ],
+  });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  assert.deepEqual(await tracker.listIssuesCreatedBy("factory[bot]"), [
+    { number: 3, title: "closed one", body: "b3" },
+    { number: 5, title: "bodiless", body: null },
+  ]);
+});
+
 test("tracker PRs: create draft, find by marker, comment deduped by marker, mark ready", async () => {
   const marker = runMarker("t1");
   const gh = fakeGh({

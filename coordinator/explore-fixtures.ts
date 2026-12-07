@@ -17,6 +17,7 @@ export interface FixtureGithub {
   listComments: (issue: number) => Promise<unknown[]>;
   createComment: (issue: number, body: string) => Promise<unknown>;
   createIssue: (issue: FiledIssue) => Promise<unknown>;
+  listIssuesCreatedBy: (login: string) => Promise<unknown[]>;
   getReference?: (url: string) => Promise<unknown>;
   lockConversation: (request: {
     number: number;
@@ -57,6 +58,8 @@ export interface SavedExploreRun {
   publication: { status: string; error: string };
   linkedContext: unknown;
   error?: unknown;
+  candidateIssues?: { title: string; number: number | null }[];
+  candidateFilingError?: string;
 }
 
 interface FixtureTask {

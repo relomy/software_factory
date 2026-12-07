@@ -5,49 +5,16 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { main } from "./cli.ts";
-import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
-
-const REVIEW_FOOTER =
-  "Filed by factory_ops job `weekly-review` · Explore prompt: `architecture-review`";
-
-const CANDIDATE = {
-  title: "Deepen config loading",
-  problemAndEvidence: "Three callers repeat the defaults (`src/config.ts`).",
-  options: [
-    { option: "Merge the loaders", tradeOffs: "One larger module" },
-    { option: "Move defaults into the schema", tradeOffs: "A schema change" },
-  ],
-  openQuestions: "Who owns the environment overrides?",
-};
-const SECOND = { ...CANDIDATE, title: "Give the parser one seam" };
-const REVIEW = {
-  ...report,
-  candidates: [CANDIDATE, SECOND],
-  areasExamined: ["Parser"],
-};
-
-// The Explore fixture over an issue with the given body, whose model returns `result`.
-async function requestFixture(
-  t: TestContext,
-  body: string,
-  result: Record<string, unknown>
-) {
-  const f = await exploreFixture(t);
-  const getIssue = f.github.getIssue;
-  f.github.getIssue = async () => ({
-    ...((await getIssue(9)) as object),
-    body,
-  });
-  f.dependencies.createPhaseRunner = async () => ({
-    async run() {
-      return structuredClone(result);
-    },
-  });
-  return f;
-}
+import {
+  CANDIDATE,
+  requestFixture,
+  REVIEW,
+  REVIEW_FOOTER,
+  SECOND,
+} from "./explore-candidate-fixtures.ts";
+import type { PhaseContext } from "./explore-fixtures.ts";
 
 const brief = (runId: string) => `**Problem and evidence**
 

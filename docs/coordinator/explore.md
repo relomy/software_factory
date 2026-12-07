@@ -24,7 +24,11 @@ After a review's report is published on a normal end (`complete` or `inconclusiv
 Proposed by Explore run <run-id> from architecture review #<issue>
 ```
 
-The format is fixed: searches and counts rely on it. No candidate, an unpublished report, a failed run and a deadline run (its partial draft included) file nothing. A filing that fails, or returns no issue number, stops the filing: the report stays `published`, `terminationReason` stays `normal` unless the deadline or an interrupt stopped it, the record's `error` names the failure and the run exits 1. `explore publish` does not file candidates.
+The format is fixed: searches and counts rely on it. No candidate, an unpublished report, a failed run and a deadline run (its partial draft included) file nothing.
+
+The record's `candidateIssues` lists each candidate's `title` and issue `number` (null until filed), and `status` shows them. Each number is saved as soon as its issue exists. Before creating an issue the host reads the issues, open and closed, that the run's saved writer login created in the repository: one with the candidate's title and a line equal to this run's footer is recorded instead of created. Nothing hidden is written to identify them, so an issue retitled or stripped of its footer before its number was saved is filed again.
+
+A filing that fails, or returns no issue number, stops the filing: the report stays `published`, `terminationReason` stays `normal` unless the deadline or an interrupt stopped it, and the run exits 1. `candidateFilingError`, also printed to stderr, says what is not filed, why, and the remaining step, which is [`explore publish`](#retry-publication). It is removed once every candidate is filed.
 
 ## Deadline and context
 
@@ -76,6 +80,8 @@ At the deadline, investigation is aborted and its sandbox closed. The latest usa
 node coordinator/cli.ts explore publish --repo /path/to/checkout --issue 133 --run-id explore-<saved-uuid> --state-dir /path/to/private-state
 ```
 
+The command also files an architecture review's remaining [candidate issues](#candidate-issues), once the report is confirmed published, for a run that ended `normal` or one whose filing the deadline or an interrupt cut off. A new issue needs the saved writer identity, as a new comment does. Filing shares the retry's window.
+
 Use the `runId` from the saved JSON and the same repository, issue and state directory. No model, runner or auth directory is needed, and the retained report is published verbatim. The command loads all comment pages and reconciles the stable run marker before attempting a write, including when an earlier write was accepted but its response was lost. A matching comment is confirmed without another write. Duplicate markers, a changed body, or a removed previously confirmed comment produce an explicit `conflict`; comments are never updated or overwritten. An edited earlier run does not block a fresh Explore invocation and its separate comment.
 
-Writer identity is retained. A new write requires the same recorded credential mode and login; restore that identity if the command reports an identity change. Credentials stay host-side under the writer policy in [writer-identity.md](writer-identity.md). Reconciling an existing comment can use the current reader identity. Publication intent and attempt count are saved before each write. A retry has a 30-second host-side publication window and reuses the lease. Failures retain the report, identity and known comment ID. Investigation outcome and termination reason are preserved: publishing a deadline report still exits 1, while a normally completed investigation with confirmed publication exits 0.
+Writer identity is retained. A new write requires the same recorded credential mode and login; restore that identity if the command reports an identity change. Credentials stay host-side under the writer policy in [writer-identity.md](writer-identity.md). Reconciling an existing comment can use the current reader identity. Publication intent and attempt count are saved before each write. A retry has a 30-second host-side publication window and reuses the lease. Failures retain the report, identity and known comment ID. Investigation outcome and termination reason are preserved: publishing a deadline report still exits 1, while a normally completed investigation with confirmed publication and every candidate filed exits 0.

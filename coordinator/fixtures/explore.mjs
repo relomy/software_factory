@@ -91,6 +91,15 @@ export async function exploreFixture(t) {
       writes.push("issue");
       return { number: 9 + filed.length };
     },
+    // Every issue the fixture creates is the operator's.
+    async listIssuesCreatedBy(login) {
+      if (login !== "operator") return [];
+      return filed.map(({ title, body }, at) => ({
+        number: 10 + at,
+        title,
+        body,
+      }));
+    },
   };
   // The fake adapter has no `getReference` or label methods, so only this annotation lets a typed test pass the dependencies to `main`.
   /** @type {import("../cli-dependencies.ts").MainDependencies} */

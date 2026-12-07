@@ -97,6 +97,7 @@ Operator decisions of 2026-12-06 on [#891](https://github.com/relomy/software_fa
 - After the report is published on a normal end, the host files each proposed candidate (at most two) as its own top-level issue under the run's writer identity, labelled `needs-triage`. The agent never touches GitHub.
 - No candidate is labelled `agent:implement`: filing starts no work. The operator discusses each one and takes any further step.
 - Each issue ends with a footer the host builds from run facts ([explore.md](../coordinator/explore.md#candidate-issues)).
+- A filing that stops short is completed only by the operator's `explore publish` ([#897](https://github.com/relomy/software_factory/issues/897)).
 - Ordinary Explore creates no issue. A deadline, failed or unpublished run files nothing.
 
 "Follow-ups are deliberate operator actions" otherwise stands.

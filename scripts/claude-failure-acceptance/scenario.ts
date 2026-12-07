@@ -242,6 +242,9 @@ export async function runFailureScenario({
               createIssue: () => {
                 throw new Error("an ordinary Explore creates no issue");
               },
+              listIssuesCreatedBy: () => {
+                throw new Error("an ordinary Explore creates no issue");
+              },
               createComment: async () => {
                 assert.equal(
                   result.close,

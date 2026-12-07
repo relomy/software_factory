@@ -174,6 +174,12 @@ function printHuman(result) {
       console.log(
         `    State: ${task.statePath}\n    Inspect: ${task.drilldown}`
       );
+      const { candidateIssues, candidateFilingError } = task.saved;
+      if (candidateIssues)
+        console.log(
+          `    Candidate issues: ${candidateIssues.map(({ number, title }) => `${number ? `#${number}` : "not filed"} "${title}"`).join(", ")}`
+        );
+      if (candidateFilingError) console.log(`    ${candidateFilingError}`);
       if (task.suggestedAbandon)
         console.log(
           `    Inspect and stop the coordinator, its descendants and sandbox work first.\n    Abandon: ${task.suggestedAbandon.command}`

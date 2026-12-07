@@ -28,6 +28,13 @@ interface GhIssueComment {
   body?: string;
 }
 
+/** An existing issue, as far as the tracker lists it (unvalidated JSON). */
+export interface ListedIssue {
+  number: number;
+  title: string;
+  body?: string | null;
+}
+
 /** A top-level issue to create. */
 export interface NewIssue {
   title: string;
@@ -107,6 +114,16 @@ export function createGhTracker({
     return { number: created?.number ?? null };
   }
 
+  // Open and closed alike. GitHub lists pull requests as issues; they are left out.
+  async function listIssuesCreatedBy(login: string): Promise<ListedIssue[]> {
+    const listed = await pages<ListedIssue & { pull_request?: unknown }>(
+      `repos/${repo}/issues?creator=${encodeURIComponent(login)}&state=all&per_page=100`
+    );
+    return listed
+      .filter((issue) => !issue.pull_request)
+      .map(({ number, title, body }) => ({ number, title, body }));
+  }
+
   const { lockConversation } = conversationLock({ repo, secrets, call });
   const { readIssueLabels, addIssueLabel, removeIssueLabel } =
     issueLabelOperations({ repo, secrets, call });
@@ -131,6 +148,7 @@ export function createGhTracker({
     updateComment: async (issue: number, id: number, body: string) =>
       updateComment(issue, id, body),
     createIssue,
+    listIssuesCreatedBy,
     readIssueLabels,
     addIssueLabel,
     removeIssueLabel,
