@@ -36,7 +36,9 @@ test("every phase prompt's result example is accepted through the real runner an
   const context = { currentHead: "1".repeat(40), findings: ["f"] };
   // The review prompt renders differently for a `--review-pr` run, which also hands it the existing PR text.
   // An Explore variant prompt is reached through the exploration phase, from the request issue's footer.
-  const issue = { body: "Explore prompt: `architecture-review`" };
+  const issue = {
+    body: "Filed by factory_ops job `review` · Explore prompt: `architecture-review`",
+  };
   const variants = phases.flatMap((file) => {
     if (file === "architecture-review")
       return [{ phase: "exploration", name: file, context, issue }];

@@ -124,8 +124,8 @@ implementation result shape.
 
 The architecture-review variant of Explore has no upstream Sandcastle counterpart; it is a deviation from the upstream
 templates and from `exploration.md` (#894). `explore-prompt-selection.ts` chooses it only for a request issue whose
-provenance footer carries ``Explore prompt: `architecture-review` ``. Any other `Explore prompt:` entry, including a
-repeated or malformed one, runs `exploration.md` and the published report carries a note saying so.
+provenance footer carries both ``Filed by factory_ops job `<name>` `` and ``Explore prompt: `architecture-review` ``. Any
+other `Explore prompt:` entry, including a repeated or malformed one or that entry without the `Filed by` entry, runs `exploration.md` and the published report carries a note saying so.
 
 It differs from `exploration.md` as follows:
 

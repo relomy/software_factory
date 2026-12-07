@@ -9,7 +9,9 @@
  * - A second `Model:` entry, or one not in that form, throws. The message never quotes the body.
  * - An Explore prompt entry is exactly ``Explore prompt: `<name>` ``, read by `readExplorePromptEntry`, which never
  *   throws: prompt selection must not fail on a bad `Model:` entry, whose refusal belongs to `request-model.ts`.
- * - Every other entry (`Filed by ...`) is left uninterpreted. A reader of another entry has its own rule for bad
+ * - A Filed by entry is exactly ``Filed by factory_ops job `<name>` ``, read by `hasFiledByEntry`, which never throws.
+ *   Only that question is asked of it: the name is not returned.
+ * - Every other entry is left uninterpreted. A reader of another entry has its own rule for bad
  *   input and leaves the others unchanged.
  *
  * The caller checks the issue's author first: this reads whatever body it is given.
@@ -43,6 +45,16 @@ export function readExplorePromptEntry(
   if (entry === undefined) return undefined;
   if (others.length > 0) return null;
   return /^Explore prompt: `([^`]+)`$/u.exec(entry)?.[1] ?? null;
+}
+
+/**
+ * Whether the footer carries a ``Filed by factory_ops job `<name>` `` entry, exactly in that form. Like
+ * `readExplorePromptEntry` it never throws.
+ */
+export function hasFiledByEntry(body: string | null | undefined): boolean {
+  return footerEntries(body, "Filed by").some((entry) =>
+    /^Filed by factory_ops job `[^`]+`$/u.test(entry)
+  );
 }
 
 // The footer line's entries that start with `label`.

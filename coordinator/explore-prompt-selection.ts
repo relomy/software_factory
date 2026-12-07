@@ -1,6 +1,9 @@
 // Which Explore prompt applies to a request issue: the one seam a variant prompt plugs into. A variant is chosen only
-// by the `Explore prompt:` entry of the issue's provenance footer; the caller has checked the issue's author.
-import { readExplorePromptEntry } from "./provenance-footer.ts";
+// by the issue's provenance footer carrying both a `Filed by factory_ops job` entry and an `Explore prompt:` entry; the caller has checked the issue's author.
+import {
+  hasFiledByEntry,
+  readExplorePromptEntry,
+} from "./provenance-footer.ts";
 
 export interface ExplorePromptSelection {
   prompt: "exploration" | "architecture-review";
@@ -12,12 +15,13 @@ export interface ExplorePromptSelection {
 const QUOTABLE = /^[a-z0-9-]{1,64}$/u;
 
 export function selectExplorePrompt(issue: unknown): ExplorePromptSelection {
-  const body = (issue as { body?: unknown } | null | undefined)?.body;
-  const name = readExplorePromptEntry(
-    typeof body === "string" ? body : undefined
-  );
+  const rawBody = (issue as { body?: unknown } | null | undefined)?.body;
+  const body = typeof rawBody === "string" ? rawBody : undefined;
+  const name = readExplorePromptEntry(body);
   if (name === undefined) return { prompt: "exploration" };
-  if (name === "architecture-review") return { prompt: name };
+  // Without the Filed by entry the name is treated as unknown, as a hand-typed entry is not a factory_ops review.
+  if (name === "architecture-review" && hasFiledByEntry(body))
+    return { prompt: name };
   let problem = "is malformed or repeated";
   if (name !== null)
     problem = QUOTABLE.test(name)
