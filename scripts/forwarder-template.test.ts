@@ -64,6 +64,17 @@ test("the template dispatches factory_ops' factory.yml, the receiver", () => {
   assert.equal(dispatchTarget(template), "relomy/factory_ops");
 });
 
+test("the template's runner comes from a repository variable, hosted when unset", () => {
+  assert.deepEqual(template.match(/^ *runs-on:.*$/gmu), [
+    "    runs-on: ${{ fromJSON(vars.FACTORY_FORWARDER_RUNS_ON || '[\"ubuntu-latest\"]') }}",
+  ]);
+});
+
+// Every copy is identical, a public repository's included, so the template itself must name no runner of ours.
+test("the template names no self-hosted label and no CI_RUNNER_MODE", () => {
+  assert.doesNotMatch(template, /self-hosted|CI_RUNNER_MODE/iu);
+});
+
 test("docs/ci.md's forwarder description agrees with the template", () => {
   const section = docSection("#### Forwarder");
   const rows = section
@@ -97,6 +108,9 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
     ),
     "says to scope the Actions policy to the forwarder"
   );
+  const runnerVariable = /runs-on: .*vars\.(\w+)/u.exec(template)?.[1];
+  assert.ok(runnerVariable, "the template's runner reads a variable");
+  assert.ok(prose.includes(`\`${runnerVariable}\``), `names ${runnerVariable}`);
   assert.ok(prose.includes(`\`${secret}\``), `names ${secret}`);
   assert.ok(prose.includes(`\`${dispatch}\``), `names ${dispatch}`);
   assert.ok(prose.includes(`\`${ref}\``), `names the ref ${ref}`);

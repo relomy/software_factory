@@ -348,6 +348,19 @@ or runs pull request code. It has no `GITHUB_TOKEN` permissions. It dispatches
 repository it runs in, read from the workflow
 context, so the template names no repository.
 
+The repository variable `FACTORY_FORWARDER_RUNS_ON` chooses the forwarder's
+runner ([ADR 0018](adr/0018-a-repository-variable-chooses-the-forwarders-runner.md),
+proposed). It holds a JSON list of runner labels, such as
+`["ubuntu-latest"]`. Unset means that GitHub-hosted default.
+
+- **Order:** set the variable only after the runner it names is registered to
+  that repository. Otherwise forwarder jobs sit queued and nothing is forwarded.
+- A public repository has no self-hosted runner registered
+  ([relomy/factory_ops#93](https://github.com/relomy/factory_ops/issues/93)), so
+  leave the variable unset there.
+- The runner choice is a repository setting and doesn't show in diffs.
+  `gh variable list -R <owner/repo>` shows it.
+
 The forwarder uses `pull_request_target` so that a label on a conflicted pull
 request still forwards: GitHub does not run `pull_request` workflows on a pull
 request with a merge conflict. It is safe on this trigger: it checks out
