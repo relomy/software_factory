@@ -43,3 +43,7 @@ The factory receiver (`factory.yml`) and the product runner are moving from `sof
 
 - The factory user's runner is registered once, on `factory_ops`, and never first on `software_factory`. That registration is cutover step 3 ("move the runner"), tracked by [relomy/factory_ops#99](https://github.com/relomy/factory_ops/issues/99), which replaces [#802](https://github.com/relomy/software_factory/issues/802) for the split. Provisioning and the manual live gate ([#801](https://github.com/relomy/software_factory/issues/801)) still come first.
 - The operator's old runner and the old `factory.yml` stay on `software_factory` until the move's cleanup. The operator's old runner stays loaded until `software_factory`'s own forwarder passes its live gate, then is unloaded and disabled. Rolling back before then also means pointing the forwarders back at `software_factory`. Rollback is not supported after that cleanup.
+
+## Amending note 2026-12-06 ([#932](https://github.com/relomy/software_factory/issues/932))
+
+A private repository that sets `FACTORY_FORWARDER_RUNS_ON` runs its forwarder on its CI runner; see [ADR 0018](0018-a-repository-variable-chooses-the-forwarders-runner.md).

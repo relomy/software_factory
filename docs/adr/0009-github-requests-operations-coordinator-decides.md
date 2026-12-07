@@ -110,3 +110,7 @@ The receiver, the one workflow of the Decision above, is moving from this reposi
 - This repository's request labels reach it through a forwarder, like any other served repository's. A forwarder runs on a GitHub-hosted runner and only dispatches. The receiver still never runs on one, and neither checks out pull request code.
 - Default-branch-only execution holds: the receiver runs the coordinator from `main` of the factory user's own `software_factory` checkout.
 - Once the receiver is dispatch-only, a manual dispatch for this repository needs the request label present (`scripts/forwarded-request.ts`). A labelled Review that is refused as ineligible fails the run instead of succeeding with an explanation (`.github/workflows/factory.yml`), so the earlier text about that stops being true after cutover.
+
+## Amending note 2026-12-06 ([#932](https://github.com/relomy/software_factory/issues/932))
+
+A private repository that sets `FACTORY_FORWARDER_RUNS_ON` runs its forwarder on its CI runner; see [ADR 0018](0018-a-repository-variable-chooses-the-forwarders-runner.md).
