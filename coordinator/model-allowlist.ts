@@ -1,10 +1,10 @@
 // Which models request text may choose, and each operation's default. Entries are exact pinned `provider/model`
 // strings with no aliases, and the list changes only by reviewed commit: it limits what a request can spend.
-const ALLOWLIST = [
+export const ALLOWLIST = [
   "codex/gpt-6-luna",
   "codex/gpt-6.1-terra",
   "claude/claude-sonnet-5-5",
-] as const;
+] as const satisfies readonly `${"codex" | "claude"}/${string}`[];
 
 export const DEFAULT_MODELS: Readonly<
   Record<"implement" | "explore" | "review", (typeof ALLOWLIST)[number]>
@@ -15,7 +15,7 @@ export const DEFAULT_MODELS: Readonly<
 };
 
 export function allowedModelSelection(value: string): {
-  provider: string;
+  provider: "codex" | "claude";
   model: string;
 } {
   if (!(ALLOWLIST as readonly string[]).includes(value))
@@ -24,5 +24,7 @@ export function allowedModelSelection(value: string): {
       `Model ${JSON.stringify(value)} is not allowed; allowed entries: ${ALLOWLIST.join(", ")}`
     );
   const slash = value.indexOf("/");
-  return { provider: value.slice(0, slash), model: value.slice(slash + 1) };
+  // Safe: every allowlisted entry satisfies `${"codex" | "claude"}/${string}` above.
+  const provider = value.slice(0, slash) as "codex" | "claude";
+  return { provider, model: value.slice(slash + 1) };
 }
