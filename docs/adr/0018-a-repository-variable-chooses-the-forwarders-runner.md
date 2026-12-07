@@ -1,6 +1,6 @@
 # 0018: A repository variable chooses the forwarder's runner
 
-Status: Proposed (2026-12-06, [#932](https://github.com/relomy/software_factory/issues/932)); amends [ADR 0009](0009-github-requests-operations-coordinator-decides.md) and [ADR 0016](0016-factory-runs-execute-as-the-factory-user.md).
+Status: accepted 2026-12-06 (operator, [#932](https://github.com/relomy/software_factory/issues/932)). Amends [ADR 0009](0009-github-requests-operations-coordinator-decides.md) and [ADR 0016](0016-factory-runs-execute-as-the-factory-user.md).
 
 ## Context
 

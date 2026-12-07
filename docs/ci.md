@@ -368,8 +368,7 @@ the owner and `relomy-factory[bot]`, because App-sent label events otherwise
 fail (ADR 0013, item 8). Onboarding checks this but cannot create the policy yet.
 
 The repository variable `FACTORY_FORWARDER_RUNS_ON` chooses the forwarder's
-runner ([ADR 0018](adr/0018-a-repository-variable-chooses-the-forwarders-runner.md),
-proposed). Its value must be a JSON list of runner labels, such as
+runner ([ADR 0018](adr/0018-a-repository-variable-chooses-the-forwarders-runner.md)). Its value must be a JSON list of runner labels, such as
 `["ubuntu-latest"]`. Unset means that GitHub-hosted default. To go back to
 hosted, delete the variable
 (`gh variable delete FACTORY_FORWARDER_RUNS_ON -R <owner/repo>`); don't set it
