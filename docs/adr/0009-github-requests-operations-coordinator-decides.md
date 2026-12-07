@@ -101,3 +101,12 @@ Review may push fixes only with its expected-SHA guard. For human- and delegate-
 ## Note 2026-12-05 (#799)
 
 [ADR 0016](0016-factory-runs-execute-as-the-factory-user.md) supersedes this ADR's choice of account: factory runs execute as the factory user, not the operator account. The "operator-account self-hosted runner" and "operator account's full access" wording above is history.
+
+## Amending note 2026-12-06 ([#900](https://github.com/relomy/software_factory/issues/900))
+
+The receiver, the one workflow of the Decision above, is moving from this repository to the private `factory_ops`, so that `software_factory` can become public with no self-hosted runner registered to it ([spec](https://github.com/relomy/factory_ops/issues/93)). The move is staged. Until a repository is moved over, its requests are still handled by `factory.yml` here, and this repository's own request labels start that workflow directly. After the move:
+
+- The receiver is `factory.yml` in `factory_ops`, on the factory user's runner, and takes only `workflow_dispatch`.
+- This repository's request labels reach it through a forwarder, like any other served repository's. A forwarder runs on a GitHub-hosted runner and only dispatches. The receiver still never runs on one, and neither checks out pull request code.
+- Default-branch-only execution holds: the receiver runs the coordinator from `main` of the factory user's own `software_factory` checkout.
+- Once the receiver is dispatch-only, a manual dispatch for this repository needs the request label present (`scripts/forwarded-request.ts`). A labelled Review that is refused as ineligible fails the run instead of succeeding with an explanation (`.github/workflows/factory.yml`), so the earlier text about that stops being true after cutover.

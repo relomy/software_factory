@@ -27,3 +27,7 @@ Status: accepted 2026-12-04 (spec [#672](https://github.com/relomy/software_fact
 - Deletion test: the allowlist is replaced by the existing App mint; the operation lists are gone; the writer token-file mode went in [#660](https://github.com/relomy/software_factory/issues/660); the checkout path derives from the repository name (`~/.local/share/software-factory/checkouts/<owner>/<repo>`).
 - A refused request leaves its label in place, and the run is red, as for any preparation failure.
 - The first request for a repository creates its standard checkout locally before the mint, so a request for a repository the App is not installed on can leave an empty checkout directory behind. It holds no credential and is reused if the repository is later served.
+
+## Amending note 2026-12-06 ([#900](https://github.com/relomy/software_factory/issues/900))
+
+The receiver, the `factory.yml` workflow that served repositories forward to, is moving from this repository to the private `factory_ops` ([spec](https://github.com/relomy/factory_ops/issues/93)). The move is staged: forwarders are retargeted one repository at a time, and each still reaches the workflow here until its turn. `software_factory` gets a forwarder of its own and is then reached through it like any other served repository. The receiver in `factory_ops` has no source repository of its own, so it refuses a request with no `target_repo`. Which repositories are served, and the gate that decides it, are unchanged.

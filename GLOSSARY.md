@@ -71,6 +71,18 @@ The coordinator-owned `agent:in-progress` label on an explicitly associated sour
 An operator-applied label asking the factory to perform one operation: `agent:implement` or `agent:explore` on an issue, `agent:review` on any open same-repository pull request. The factory consumes the request when it starts handling it, and saved run state determines eligibility. Reapplying `agent:implement` is routed by saved state to a first run, publication recovery, retry or refusal. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
 _Avoid_: trigger label, queue label
 
+**Receiver**:
+The factory workflow that takes forwarded requests and has the coordinator run them on the factory's runner. The repository that holds it need not be the one a request is about.
+_Avoid_: Factory dispatch (a workflow name the forwarder shares), central workflow
+
+**Forwarder**:
+A served repository's workflow that turns the operator's request label into a forwarded request to the receiver. It runs no factory code and checks out nothing.
+_Avoid_: sender, relay
+
+**Forwarded request**:
+A request for one operation that reaches the receiver naming the served repository it is for, sent by that repository's forwarder or dispatched by the operator by hand. It stands for a request label there, which the receiver confirms the operator applied before consuming it.
+_Avoid_: dispatch (unqualified), remote request
+
 **Source association**:
 The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only explicit input supplies it (direct `--issue`, a manual task's `input.sourceIssue`, `--source-issue`, or a saved association for resumes); a task name, text, PR number or report destination never does.
 
