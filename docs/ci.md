@@ -180,10 +180,10 @@ Factory dispatch workflow, `factory.yml`, in `relomy/factory_ops`
 ([its doc](https://github.com/relomy/factory_ops/blob/main/docs/factory-receiver.md)).
 It is not the `factory.yml` above, which still handles Software Factory's own
 request labels. Every served repository may forward every operation: `implement`
-and
-`explore` with the label on an issue, `review` with the label on a pull request,
-each as `agent:<operation>`. A served repository is one the `relomy-factory`
-App is installed on whose default branch holds a valid `.factory.json`
+and `explore` with the label on an issue, `review` with the label on a pull
+request, each as `agent:<operation>`. A served repository is one the
+`relomy-factory` App is installed on whose default branch holds a valid
+`.factory.json`
 ([ADR 0015](adr/0015-served-repositories-are-opted-in-by-app-installation-and-factory-json.md)).
 There is no list of repositories or operations: a repository opts in by
 installing the App and committing `.factory.json`, and opts out by removing its
@@ -194,8 +194,8 @@ that its `FACTORY_CLAUDE_TOKEN_FILE` variable is set. The receiver then
 fast-forwards the factory user's `software_factory` checkout
 (`scripts/factory-checkout-refresh.ts`) and runs all code from it. There, the
 "Prepare the forwarded request" step (`scripts/forwarded-request.ts`) refuses a
-`target_repo` that is not a
-well-formed `<owner>/<repo>` or an unknown operation. It takes the App settings
+`target_repo` that is not a well-formed `<owner>/<repo>` or an unknown
+operation. It takes the App settings
 from the `FACTORY_APP_*` repository variables, as the coordinator step does.
 Whether the repository is served is decided by checks the receiver already
 makes, both before any GitHub write: the writer's App token mint fails where
@@ -232,8 +232,11 @@ and no others:
 | `number`         | yes      | The issue number, or for `review` the pull request number, in `target_repo`                                 |
 | `label_event_id` | no       | The ID of the `labeled` [issue event](https://docs.github.com/en/rest/issues/events) for exactly that label |
 
-The dispatching actor must be the owner of `relomy/factory_ops`, and the latest
-addition or removal of the request label must be an addition by `relomy`.
+The receiver's job runs only on `refs/heads/main`, and only when `github.actor`
+equals `github.repository_owner`, the owner of `relomy/factory_ops`
+([`factory.yml` line 42](https://github.com/relomy/factory_ops/blob/80b19a5019ba164e1789a051cede23dbb9abaedc/.github/workflows/factory.yml#L42));
+otherwise GitHub skips it. The latest addition or removal of the request label
+must also be an addition by `relomy`.
 The receiver verifies that the App exchange returned a token for exactly the
 source repository and uses that token to consume the label. The receiver
 confirms the target is open and is the kind its operation takes: an issue for
