@@ -1,7 +1,8 @@
 // The onboarding command's fix mode: it creates missing request labels with the App and sets the dispatch secret
 // with the operator's gh, driven over the gh fake and the GitHub App fake.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import test from "node:test";
 import {
   assertNoWrites,
@@ -9,6 +10,8 @@ import {
   forgetCalls,
   repository,
   served,
+  servedAccount,
+  TEMPLATE,
   writeDispatchToken,
 } from "./onboard-fixture.ts";
 import { onboard, reportPasses } from "./onboard.ts";
@@ -237,6 +240,179 @@ test("fix without the dispatch token file makes no write at all: no label, no pu
   assert.equal(reportPasses(report), false);
   assertNoWrites(fixture);
   assert.deepEqual(fixture.forwarder.pulls, [], "no pull request opened");
+});
+
+// A forwarder that differs from the template: it dispatches the old receiver, so the secret is re-set with the PR.
+const STALE = TEMPLATE.replace("  pull_request_target:\n", "  pull_request:\n");
+const BRANCH = "factory/onboard-forwarder";
+const secretSets = ({ gh }: Pick<Awaited<ReturnType<typeof served>>, "gh">) =>
+  gh.calls.filter(({ args }) => args[0] === "secret");
+const piece = (report: Awaited<ReturnType<typeof onboard>>, name: string) =>
+  report.pieces.find(({ piece: found }) => found === name);
+
+test("fix replacing a differing forwarder re-sets the present secret once, after the pull request, the value on stdin", async (t) => {
+  const fixture = await served(t, { forwarder: STALE });
+  const token = await writeDispatchToken(fixture.dispatchTokenFile);
+
+  const report = await onboard(repository, "fix", fixture);
+
+  assert.equal(piece(report, "forwarder-workflow")?.status, "fixed");
+  const secret = piece(report, "dispatch-secret");
+  assert.equal(secret?.status, "fixed");
+  assert.match(secret?.detail ?? "", /re-set.*replac/u);
+  assert.deepEqual(
+    secretSets(fixture).map(({ args, env, input }) => ({ args, env, input })),
+    [
+      {
+        args: ["secret", "set", "FACTORY_DISPATCH_TOKEN", "--repo", repository],
+        env: undefined,
+        input: token,
+      },
+    ]
+  );
+  const calls = fixture.gh.calls.map(({ args }) => args.join(" "));
+  assert.ok(
+    calls.findIndex((call) =>
+      call.includes("--method POST repos/relomy/served/pulls")
+    ) < calls.findIndex((call) => call.startsWith("secret set")),
+    "the pull request first, the secret after"
+  );
+  assert.equal(reportPasses(report), true);
+});
+
+for (const { name, options, tokenWritten } of [
+  { name: "the forwarder matches", options: {}, tokenWritten: false },
+  {
+    name: "the forwarder is absent and the secret present",
+    options: { forwarder: undefined },
+    tokenWritten: false,
+  },
+  {
+    name: "an onboarding pull request is open",
+    options: { forwarder: STALE, pulls: [BRANCH] },
+    tokenWritten: false,
+  },
+  {
+    name: "the secret is missing and the forwarder matches",
+    options: { secrets: [] },
+    tokenWritten: true,
+  },
+]) {
+  test(`fix makes ${tokenWritten ? "today's single" : "no"} secret write when ${name}`, async (t) => {
+    const fixture = await served(t, options);
+    await writeDispatchToken(fixture.dispatchTokenFile);
+
+    await onboard(repository, "fix", fixture);
+
+    assert.equal(secretSets(fixture).length, tokenWritten ? 1 : 0);
+  });
+}
+
+test("fix with a differing forwarder and a missing secret makes one secret write", async (t) => {
+  const fixture = await served(t, { forwarder: STALE, secrets: [] });
+  await writeDispatchToken(fixture.dispatchTokenFile);
+
+  const report = await onboard(repository, "fix", fixture);
+
+  assert.equal(piece(report, "dispatch-secret")?.status, "fixed");
+  assert.equal(piece(report, "forwarder-workflow")?.status, "fixed");
+  assert.equal(secretSets(fixture).length, 1);
+});
+
+test("fix sets no secret when the pull request push fails", async (t) => {
+  const fixture = await served(t, {
+    forwarder: STALE,
+    fail: ["--method PUT"],
+  });
+  await writeDispatchToken(fixture.dispatchTokenFile);
+
+  const report = await onboard(repository, "fix", fixture);
+
+  assert.equal(piece(report, "forwarder-workflow")?.status, "blocked");
+  assert.equal(secretSets(fixture).length, 0);
+  assert.equal(reportPasses(report), false);
+});
+
+for (const [name, write] of [
+  ["absent", async () => {}],
+  [
+    "readable by others",
+    (file: string) => writeDispatchToken(file, 0o644).then(() => {}),
+  ],
+  [
+    "empty",
+    async (file: string) => {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, "", { mode: 0o600 });
+    },
+  ],
+] as const) {
+  test(`fix with a differing forwarder and a token file ${name} writes nothing, no pull request either`, async (t) => {
+    const fixture = await served(t, { forwarder: STALE });
+    await write(fixture.dispatchTokenFile);
+
+    const report = await onboard(repository, "fix", fixture);
+
+    assert.equal(piece(report, "dispatch-secret")?.status, "blocked");
+    assert.equal(report.stopped, true);
+    assert.equal(reportPasses(report), false);
+    assertNoWrites(fixture);
+    assert.deepEqual(fixture.forwarder.pulls, []);
+  });
+}
+
+test("a refused secret set after the pull request opened blocks the secret and leaves the forwarder fixed", async (t) => {
+  const fixture = await served(t, {
+    forwarder: STALE,
+    fail: ["secret set"],
+  });
+  await writeDispatchToken(fixture.dispatchTokenFile);
+
+  const report = await onboard(repository, "fix", fixture);
+
+  assert.equal(piece(report, "forwarder-workflow")?.status, "fixed");
+  assert.equal(piece(report, "dispatch-secret")?.status, "blocked");
+  assert.equal(reportPasses(report), false);
+  assert.equal(fixture.forwarder.pulls.length, 1);
+});
+
+test("the dispatch token never reaches the report, gh argv or env when a differing forwarder is replaced", async (t) => {
+  const fixture = await served(t, { forwarder: STALE });
+  const token = await writeDispatchToken(fixture.dispatchTokenFile);
+
+  const report = await onboard(repository, "fix", fixture);
+
+  assert.equal(piece(report, "dispatch-secret")?.status, "fixed");
+  assert.ok(!JSON.stringify(report).includes(token), "not in the report");
+  for (const { args, env } of fixture.gh.calls) {
+    assert.ok(!args.join(" ").includes(token), "not in gh argv");
+    assert.ok(!JSON.stringify(env ?? {}).includes(token), "not in gh env");
+  }
+  assert.ok(!JSON.stringify(fixture.app.requests).includes(token));
+});
+
+test("fix on one of two repositories sets the secret on that repository only", async (t) => {
+  const fixture = await servedAccount(t, {
+    "relomy/alpha": { forwarder: STALE },
+    "relomy/bravo": { forwarder: STALE },
+  });
+  await writeDispatchToken(fixture.dispatchTokenFile);
+
+  await onboard("relomy/alpha", "fix", fixture);
+
+  assert.deepEqual(
+    secretSets(fixture).map(({ args }) => args),
+    [["secret", "set", "FACTORY_DISPATCH_TOKEN", "--repo", "relomy/alpha"]]
+  );
+  assert.deepEqual(fixture.forwarders["relomy/bravo"]?.pulls, []);
+});
+
+test("--check reads no token and makes no write for a differing forwarder", async (t) => {
+  const fixture = await served(t, { forwarder: STALE });
+
+  await onboard(repository, "check", fixture);
+
+  assertNoWrites(fixture);
 });
 
 for (const { name, options, hint } of [
