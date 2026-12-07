@@ -3,10 +3,20 @@
 Run (including standalone PR-head review) and Explore accept `--provider claude --model <explicit model or alias>` with
 `--claude-token-file <absolute private file>`. These commands use the shared phase runner
 and native Sandcastle `claudeCode()` helper. One task keeps the selected pair
-through implementation, every correction and review. Final authenticated acceptance is #167; fixture
-success does not validate account/model availability or real model-issued tools.
+through implementation, every correction and review. Fixture success does not
+validate account/model availability or real model-issued tools.
 See [provider acceptance](provider-acceptance.md) for the opt-in bounded runner
 probe and the remaining real acceptance gates.
+
+## Factory requests
+
+The [Factory dispatch workflow](../ci.md#factory-requests) runs `implement` and
+`review` on Claude. The token lives in a private file on the runner, provisioned
+as below, and the repository variable `FACTORY_CLAUDE_TOKEN_FILE` holds its
+absolute path. Until the workflow runner moves to the factory user
+(relomy/factory_ops#99), the runner is the operator's account and the variable
+names the operator's token file. The move changes the variable to the factory
+user's token, `/Users/factory/.factory-claude-auth/token`, without a PR.
 
 ## Private provisioning
 
@@ -15,7 +25,9 @@ login. Do not paste its output into chat, a shell command, repository, dotenv,
 prompt or environment export. Keep the generated token private. The factory
 does not discover personal Claude logins or mount personal `.claude` storage.
 
-Create an operator-owned directory outside all repositories, factory runtime,
+For the factory user, the factory user provisioning wizard in relomy/factory_ops
+(stage 3) does this and writes `/Users/factory/.factory-claude-auth/token`.
+By hand, create a directory owned by the account that runs the coordinator, outside all repositories, factory runtime,
 cache, diagnostics and host temporary directories. Mode must be 0700; the
 regular token file must be 0600 with no symlink. For example, in a private
 terminal, start `python3` and enter the following Python statements. The token
