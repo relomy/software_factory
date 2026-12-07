@@ -1,6 +1,6 @@
 // The guarded region of an agent phase: the first model turn, the one resumed turn when its result was unreadable, the
 // acceptance of the result and the failure handling, inside the source git guard. Private to `sandcastle-runner.ts`.
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { codex } from "@ai-hero/sandcastle";
 import {
   invalidResultPrompt,
@@ -132,9 +132,7 @@ export async function runAgentTurns(
   let finalEvidence: Evidence | undefined;
   let agentTempDirectory: string | undefined;
   // An architecture-review turn's result is held to that prompt's members too.
-  const shape = {
-    architectureReview: basename(built.promptFile) === "architecture-review.md",
-  };
+  const shape = { architectureReview: built.architectureReview };
   // What the provider holds the model's final result to; see `result-schema.ts`.
   const resultSchema = phaseResultSchema(phase);
   // Codex reads its schema from a file, written once for both turns; Claude takes it inline.

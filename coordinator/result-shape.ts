@@ -54,15 +54,18 @@ export type ResultValue =
 // The error text for `value` as `phase`'s result, or undefined when it fits. `allowedResults` widens the `result`
 // values for a caller that accepts more than the model is asked for, or that checks a phase the model does not run.
 // `architectureReview` marks an exploration run of the architecture-review prompt, whose own members are then checked.
+// `areasOptional` lets a deadline draft omit `areasExamined`; a final result never may.
 export function resultShapeError(
   phase: string,
   value: ResultValue,
   {
     allowedResults = modelResults(phase),
     architectureReview = false,
+    areasOptional = false,
   }: {
     allowedResults?: readonly unknown[];
     architectureReview?: boolean;
+    areasOptional?: boolean;
   } = {}
 ) {
   if (!allowedResults) return `Unknown task phase: ${phase}`;
@@ -93,7 +96,7 @@ export function resultShapeError(
         return "exploration experiment requires an artifacts array of relative paths";
     }
     if (architectureReview) {
-      const error = architectureReviewError(value);
+      const error = architectureReviewError(value, { areasOptional });
       if (error) return error;
     }
   }

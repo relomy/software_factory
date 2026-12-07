@@ -111,7 +111,7 @@ Give your result as your final output, in its `report` member, as exactly one JS
 - reproduction: under `#### Hot spots`, the areas history pointed you to, with the commands you ran and the commits or counts behind each
 - findings: under `#### Strong candidates`, one line for each candidate with its title (the brief itself goes in `candidates`, so do not repeat it); if there are none, say so in one sentence
 - candidates: the array of grilling briefs described above, at most two; `[]` when none met the bar
-- areasExamined: a non-empty array of at most 30 one-line strings, each at most 500 characters: the areas you actually opened and read, each with its paths and what you concluded, including areas where you found nothing; a later review uses this to look elsewhere
+- areasExamined: a non-empty array of at most 30 one-line strings, each at most 500 characters: the areas you actually opened and read, each with its paths and what you concluded, including areas where you found nothing; a later review uses this to look elsewhere. A milestone draft may leave it out until you have examined areas; the final result may not
 - competingExplanations: how you tried to disprove each candidate, and why the other suspects did not meet the bar
 - solutions: under `#### Weaker ideas`, ranked best first, a few lines each: files, the friction and which criterion it misses
 - nextAction: which candidate a human should discuss first and why, or that nothing needs discussion. Do not say whether anything is implementable as written

@@ -85,14 +85,20 @@ function candidateError(value: unknown) {
   return options.map(optionError).find(Boolean);
 }
 
-/** The error in an architecture review's members of an exploration result, or undefined when they fit. */
-export function architectureReviewError({
-  candidates,
-  areasExamined,
-}: {
-  candidates?: unknown;
-  areasExamined?: unknown;
-}) {
+/**
+ * The error in an architecture review's members of an exploration result, or undefined when they fit. A deadline draft
+ * (`areasOptional`) may still lack `areasExamined`, which only a final result must carry; what it has must fit.
+ */
+export function architectureReviewError(
+  {
+    candidates,
+    areasExamined,
+  }: {
+    candidates?: unknown;
+    areasExamined?: unknown;
+  },
+  { areasOptional = false }: { areasOptional?: boolean } = {}
+) {
   if (candidates !== undefined) {
     if (!Array.isArray(candidates))
       return "exploration candidates must be an array";
@@ -101,6 +107,7 @@ export function architectureReviewError({
     const error = candidates.map(candidateError).find(Boolean);
     if (error) return error;
   }
+  if (areasOptional && areasExamined === undefined) return undefined;
   if (!Array.isArray(areasExamined) || areasExamined.length === 0)
     return "exploration architecture review requires a non-empty areasExamined list";
   if (areasExamined.length > REVIEW_LIMITS.areas)

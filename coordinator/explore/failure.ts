@@ -78,7 +78,12 @@ export async function handleExploreFailure(
           if (!stat.isFile() || stat.size > 60_000) continue;
           const draft = JSON.parse(readFileSync(path, "utf8")) as ExploreOutput;
           const { architectureReview } = state;
-          if (resultShapeError("exploration", draft, { architectureReview }))
+          if (
+            resultShapeError("exploration", draft, {
+              architectureReview,
+              areasOptional: true,
+            })
+          )
             continue;
           if (!architectureReview) dropReviewFields(draft);
           retainExperiments(draft);

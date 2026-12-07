@@ -232,7 +232,7 @@ test("an oversized review report is rejected, not truncated", async (t) => {
   assert.equal(f.published.length, 0);
 });
 
-test("the deadline report takes the latest draft whose review fields fit", async (t) => {
+test("the deadline report takes the latest draft whose candidates fit", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const f = await requestFixture(t, REVIEW_FOOTER, report);
   let entered: () => void;
@@ -243,8 +243,8 @@ test("the deadline report takes the latest draft whose review fields fit", async
     async run(_phase, context: PhaseContext) {
       for (const [name, draft] of [
         ["0001", { ...report, ...FIELDS }],
-        // A later draft without Areas examined is not a usable review draft.
-        ["0002", report],
+        // A later draft whose candidate breaks the bounds is not a usable review draft.
+        ["0002", { ...report, candidates: [{ ...CANDIDATE, title: " " }] }],
       ] as const)
         // oxlint-disable-next-line eslint/no-await-in-loop -- Write the drafts in their numbered order.
         await writeFile(
@@ -261,4 +261,30 @@ test("the deadline report takes the latest draft whose review fields fit", async
   assert.equal(await running, 1);
   assert.match(f.published[0]!, /PARTIAL — deadline-terminated/u);
   assert.ok(f.published[0]!.includes(CANDIDATE_SECTIONS));
+});
+
+test("the deadline report publishes a draft that has no Areas examined yet", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = await requestFixture(t, REVIEW_FOOTER, report);
+  let entered: () => void;
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  f.dependencies.createPhaseRunner = async () => ({
+    async run(_phase, context: PhaseContext) {
+      await writeFile(
+        join(context.draftDirectory, "0001.json"),
+        JSON.stringify(report)
+      );
+      entered();
+      return new Promise(() => {});
+    },
+  });
+  const running = main(f.args, f.dependencies);
+  await started;
+  t.mock.timers.tick(30 * 60_000);
+  assert.equal(await running, 1);
+  assert.match(f.published[0]!, /PARTIAL — deadline-terminated/u);
+  assert.doesNotMatch(f.published[0]!, /No usable partial report/u);
+  assert.doesNotMatch(f.published[0]!, /### Areas examined/u);
 });

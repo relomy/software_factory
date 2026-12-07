@@ -134,7 +134,7 @@ It differs from `exploration.md` as follows:
 - Earlier proposals and recently examined areas come from the review issue body each time; the prompt lists none.
 - The repository is read-only: no experiments, tests, package installs or network.
 - The result adds two members to Explore's (#895, `architecture-review-result.ts`): `candidates`, the grilling briefs
-  of the strong candidates, and `areasExamined`, which a review result must fill. `findings` only names the candidates,
+  of the strong candidates, and `areasExamined`, which a review result must fill (a deadline draft may omit it; its candidates are still checked). `findings` only names the candidates,
   weaker ideas stay in `solutions`, and `nextAction` gives no implementability verdict. The provider schema of every
   exploration carries both members as nullable; `exploration.md` does not mention them, and an ordinary run drops them.
 
