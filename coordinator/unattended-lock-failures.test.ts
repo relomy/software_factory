@@ -69,3 +69,55 @@ test("a conversation lock rejected for its credential (HTTP 401) still stops una
     assert.equal(session.gitAccess.signal.aborted, true);
     await assert.rejects(session.gh(["api", "later call"]), /stopped/u);
   }));
+
+for (const [status, stops] of [
+  [403, false],
+  [404, false],
+  [410, false],
+  [401, true],
+  [500, true],
+] satisfies [number, boolean][])
+  test(`an explore reference read refused with HTTP ${status} ${stops ? "stops" : "leaves open"} unattended access`, () =>
+    fixture(async ({ fetch, args, state }) => {
+      const session = await unattendedWriterAccess(args, {
+        stateDirectory: state,
+        fetch,
+        gh: async () => {
+          throw Object.assign(new Error(`HTTP ${status}`), {
+            status,
+            exitCode: 1,
+          });
+        },
+      });
+      await assert.rejects(
+        session.gh(["api", "repos/o/r/issues/500"], {
+          operation: "explore reference read",
+        }),
+        new RegExp(`HTTP status ${status}`, "u")
+      );
+      assert.equal(session.gitAccess.signal.aborted, stops);
+    }));
+
+for (const operation of [
+  "explore issue read",
+  "add issue comment",
+  "activity label add",
+])
+  test(`a 403 on ${operation} still stops unattended access`, () =>
+    fixture(async ({ fetch, args, state }) => {
+      const session = await unattendedWriterAccess(args, {
+        stateDirectory: state,
+        fetch,
+        gh: async () => {
+          throw Object.assign(new Error("HTTP 403"), {
+            status: 403,
+            exitCode: 1,
+          });
+        },
+      });
+      await assert.rejects(
+        session.gh(["api", "repos/o/r/issues/7"], { operation }),
+        /HTTP status 403/u
+      );
+      assert.equal(session.gitAccess.signal.aborted, true);
+    }));
