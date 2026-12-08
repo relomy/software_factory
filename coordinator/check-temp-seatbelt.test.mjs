@@ -120,12 +120,18 @@ test(
   }
 );
 
-async function xdgFixture(root, { pnpm }) {
+async function xdgFixture(root, { pnpm, dotnet = false }) {
   const source = join(root, "app");
   const codexHome = join(root, "codex-home");
   createScratchRepo(source);
   await writeFile(join(source, ".gitignore"), ".sandcastle/\nnode_modules/\n");
   if (pnpm) writeFileDependencyProject(source);
+  if (dotnet) {
+    await writeFile(
+      join(source, "app.csproj"),
+      '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>\n'
+    );
+  }
   git(source, "add", ".");
   git(source, "commit", "--quiet", "-m", "fixture");
   const head = git(source, "rev-parse", "main");
@@ -217,6 +223,54 @@ test(
       const listing = await runner.sandbox.exec("ls /tmp");
       assert.notEqual(listing.exitCode, 0);
       assert.match(listing.stderr, /Operation not permitted/);
+    } finally {
+      if (runner) await runner.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+);
+
+function dotnetAvailable() {
+  try {
+    execFileSync("dotnet", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// A restore with no package references needs no network; if it still stalls, the cause is not the home paths.
+test(
+  "a dotnet restore runs in the model sandbox with its home and NuGet caches under the task cache directory",
+  {
+    skip: skipReason() || (dotnetAvailable() ? false : "dotnet unavailable"),
+    timeout: 120_000,
+  },
+  async () => {
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "factory-dotnet-seatbelt-test-"))
+    );
+    let runner;
+    try {
+      const { source, codexHome, head } = await xdgFixture(root, {
+        pnpm: false,
+        dotnet: true,
+      });
+      runner = new SandcastlePhaseRunner({
+        task: { id: "dotnet-home", request: "x", input: { head } },
+        repositoryPath: source,
+        branch: "factory/dotnet-home",
+        model: "none",
+        codexHome,
+        setup: ["dotnet restore app.csproj"],
+        checks: ["dotnet restore app.csproj"],
+        diagnosticsDirectory: join(root, "diagnostics"),
+        cacheDirectory: join(root, "cache"),
+        runtimeDirectory: join(root, "runtime"),
+      });
+      const result = await runner.run("checks", { currentHead: head });
+      assert.equal(result.result, "passed", JSON.stringify(result.findings));
+      assert.ok((await stat(join(root, "cache", "dotnet"))).isDirectory());
     } finally {
       if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });

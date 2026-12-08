@@ -76,6 +76,7 @@ Every setup and check command in a sandbox (model, checks, baseline and review),
 A source repository may use any package manager; its `setup` is its own command and the factory does not read its lockfile.
 
 - A pnpm 12 source repository needs nothing extra in sandboxes: `XDG_RUNTIME_DIR` is set for every sandbox ([sandbox-boundaries.md](sandbox-boundaries.md#temporary-directories)), and publication setup exports `pnpm_config_ignore_scripts` ([ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md)).
+- A .NET source repository needs nothing extra in sandboxes: `DOTNET_CLI_HOME` and the NuGet cache paths are task-owned under the task cache directory ([sandbox-boundaries.md](sandbox-boundaries.md#environment-mounts-and-auth)). The NuGet cache starts empty in each task, so the first restore downloads every package.
 - The host's standalone pnpm is the one sandboxes run. Pin the repository's pnpm exactly to the host version or set `pmOnFail: error`, so a mismatch fails at once instead of downloading another pnpm in every sandbox.
 - A stale host pnpm shows as `ERR_PNPM_BAD_PM_VERSION` in a setup failure. The model-sandbox report for it says main is red and to fix main, so read the setup output before fixing main. Check the host as in [the pnpm pin](../../coordinator/README.md#the-pnpm-pin).
 

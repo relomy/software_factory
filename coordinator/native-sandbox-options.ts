@@ -62,6 +62,22 @@ export function xdgRuntimeDirectory(runtimeDirectory: string) {
   return join(runtimeDirectory, "xdg-runtime");
 }
 
+// dotnet and NuGet default to paths under the denied home directory and stall there, so they get task-owned
+// paths inside the writable task cache directory, with the task uv cache's lifetime.
+// See docs/coordinator/sandbox-boundaries.md.
+function dotnetEnv(cacheDirectory: string) {
+  const root = join(cacheDirectory, "dotnet");
+  return {
+    DOTNET_CLI_HOME: join(root, "home"),
+    NUGET_PACKAGES: join(root, "nuget", "packages"),
+    NUGET_HTTP_CACHE_PATH: join(root, "nuget", "http-cache"),
+    NUGET_PLUGINS_CACHE_PATH: join(root, "nuget", "plugins-cache"),
+    DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1",
+    DOTNET_NOLOGO: "1",
+    DOTNET_CLI_TELEMETRY_OPTOUT: "1",
+  };
+}
+
 export function nativeSandboxOptions({
   codexHome,
   cacheDirectory,
@@ -86,6 +102,7 @@ export function nativeSandboxOptions({
       ...diffBaseEnv(diffBase),
       ...(codexHome ? { CODEX_HOME: codexHome } : {}),
       UV_CACHE_DIR: cacheDirectory,
+      ...dotnetEnv(cacheDirectory),
       XDG_RUNTIME_DIR: xdgRuntimeDirectory(runtimeDirectory),
     },
     mounts: [
