@@ -90,6 +90,9 @@ The model keeps the existing Seatbelt boundary, with no host `/tmp` grant.
 `CLAUDE_CODE_TMPDIR`, `TMPDIR` and `TMPPREFIX` point at existing task-owned
 temporary storage. Native unattended execution explicitly uses
 `permissionMode: bypassPermissions`; Seatbelt remains the outer boundary.
+Agent commits are authored and committed as the `relomy-factory[bot]` GitHub App identity
+(`coordinator/factory-commit-identity.ts`) with no AI co-author trailer: the Claude command carries
+`--settings` with blank `attribution`.
 The runner passes `CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB=0`; its effect is
 not established. The documented `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` can force
 default permissions and break unattended tools. Do not rely on subprocess

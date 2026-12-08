@@ -1,6 +1,10 @@
 // The Claude agent of a phase turn. Private to `coordinator/sandcastle-runner.ts`.
 import { claudeCode } from "@ai-hero/sandcastle";
 import type { ResultSchema } from "../result-schema.ts";
+import {
+  FACTORY_COMMIT_ENV,
+  NO_AI_ATTRIBUTION_SETTINGS,
+} from "../factory-commit-identity.ts";
 import { agentTempEnvironment } from "./agent-phase-preflight.ts";
 
 // The Claude agent every phase turn runs: unattended under Seatbelt, with the task-owned temporary directory and the
@@ -14,14 +18,17 @@ export function factoryClaudeAgent(
   resultSchema?: ResultSchema
 ) {
   return claudeCode(model, {
-    ...(resultSchema
-      ? { extraArgs: ["--json-schema", JSON.stringify(resultSchema)] }
-      : {}),
+    extraArgs: [
+      "--settings",
+      NO_AI_ATTRIBUTION_SETTINGS,
+      ...(resultSchema ? ["--json-schema", JSON.stringify(resultSchema)] : []),
+    ],
     captureSessions: true,
     sessionStorage,
     permissionMode: "bypassPermissions",
     env: {
       ...agentTempEnvironment(agentTempDirectory),
+      ...FACTORY_COMMIT_ENV,
       CLAUDE_CODE_TMPDIR: agentTempDirectory,
       CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
       CLAUDE_CODE_OAUTH_TOKEN: token,

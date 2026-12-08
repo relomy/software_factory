@@ -6,6 +6,7 @@ import {
   invalidResultPrompt,
   readAgentResult,
 } from "../agent-result-reading.ts";
+import { FACTORY_COMMIT_ENV } from "../factory-commit-identity.ts";
 import { observeCodexTurn } from "../phase-observations.mjs";
 import { writePrivate } from "../private-files.ts";
 import { phaseResultSchema } from "../result-schema.ts";
@@ -237,9 +238,12 @@ export async function runAgentTurns(
                         ...(codexSchemaPath
                           ? { extraArgs: ["--output-schema", codexSchemaPath] }
                           : {}),
-                        ...(agentTempDirectory
-                          ? { env: agentTempEnvironment(agentTempDirectory) }
-                          : {}),
+                        env: {
+                          ...(agentTempDirectory
+                            ? agentTempEnvironment(agentTempDirectory)
+                            : {}),
+                          ...FACTORY_COMMIT_ENV,
+                        },
                       }),
                 promptFile: built.promptFile,
                 promptArgs: built.arguments,

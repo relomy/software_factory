@@ -23,14 +23,18 @@ test("the factory's Claude print command reads the prompt from stdin, without -p
   const { command, stdin } = build();
   assert.equal(
     command,
-    "claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'sonnet'"
+    'claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model \'sonnet\' \'--settings\' \'{"attribution":{"commit":"","pr":""}}\''
   );
   assert.equal(stdin, "PROMPT");
   assert.doesNotMatch(command, /(?:^|\s)-p(?:\s|$)/u);
 });
 
 test("a resumed factory Claude turn adds only --resume with the captured session id", () => {
-  assert.equal(build("sess-1").command, `${build().command} --resume 'sess-1'`);
+  const settings = ` '--settings' '{"attribution":{"commit":"","pr":""}}'`;
+  assert.equal(
+    build("sess-1").command,
+    `${build().command.replace(settings, "")} --resume 'sess-1'${settings}`
+  );
 });
 
 test("the factory's Claude agent captures sessions and carries the task temp directory and token only as provider env", () => {
@@ -41,6 +45,11 @@ test("the factory's Claude agent captures sessions and carries the task temp dir
     CLAUDE_CODE_TMPDIR: "/task/tmp",
     CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
     CLAUDE_CODE_OAUTH_TOKEN: TOKEN,
+    GIT_AUTHOR_NAME: "relomy-factory[bot]",
+    GIT_AUTHOR_EMAIL: "364615882+relomy-factory[bot]@users.noreply.github.com",
+    GIT_COMMITTER_NAME: "relomy-factory[bot]",
+    GIT_COMMITTER_EMAIL:
+      "364615882+relomy-factory[bot]@users.noreply.github.com",
   });
 });
 
@@ -66,4 +75,13 @@ test("an agent given a result schema passes it inline as --json-schema on the fi
     resumeSession: "sess-1",
   });
   assert.equal(resumed.command, `${build("sess-1").command}${flag}`);
+});
+
+test("the commit identity is the App's bot, from the shared module", async () => {
+  const { FACTORY_COMMIT_ENV } = await import("./factory-commit-identity.ts");
+  assert.equal(FACTORY_COMMIT_ENV.GIT_AUTHOR_NAME, "relomy-factory[bot]");
+  assert.equal(
+    FACTORY_COMMIT_ENV.GIT_COMMITTER_EMAIL,
+    "364615882+relomy-factory[bot]@users.noreply.github.com"
+  );
 });
