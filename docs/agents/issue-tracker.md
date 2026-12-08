@@ -52,3 +52,5 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 ## This repo
 
 When writing issue or ticket text, cite code by symbol name (function, test title, constant), not line number; lines drift when other PRs merge.
+
+Issue, PR and comment text is public: it holds no `~/`, home-directory or other local machine paths, and no private notes. Cite repo files or commits instead.
