@@ -65,7 +65,7 @@ Fall back to hosted: `gh variable delete CI_RUNNER_MODE`, after [checking hosted
 
 - The Mac runs as the shared `cirunner` account, which is not a security boundary. Run trusted code only.
 - One runner serves every workflow, so CI queues behind other jobs.
-- Copy `runs-on` from `ci.yml` or use self-hosted labels; a hard-coded `ubuntu-latest` bypasses the switch and `scripts/workflow-runner.test.ts` fails it.
+- Copy `runs-on` from `ci.yml` or use self-hosted labels; a hard-coded `ubuntu-latest` bypasses the switch and `scripts/workflow-runner.test.ts` fails it. The one exception is the [forwarder](#forwarder), which `CI_RUNNER_MODE` does not move.
 - A run keeps the runner label it was queued with. After a switch, cancel runs queued before it.
 
 ### Check hosted CI before switching back
@@ -88,7 +88,7 @@ gh run watch RUN_ID --repo relomy/software_factory --exit-status
 
 ### Precondition: fork code must not reach the Mac
 
-Nothing in the workflows stops a fork PR from running on the Mac. The protection is repository settings: the repository is private and fork PR workflows are disabled (`run_workflows_from_fork_pull_requests: false`). If either changes, for example the repository goes public, set `CI_RUNNER_MODE` to `hosted` or delete it first.
+Nothing in the workflows stops a fork PR from running on the Mac. The protection is repository settings: the repository is private and fork PR workflows are disabled (`run_workflows_from_fork_pull_requests: false`). If either changes, for example the repository goes public, set `CI_RUNNER_MODE` to `hosted` or delete it first, and delete `FACTORY_FORWARDER_RUNS_ON` ([Forwarder](#forwarder)).
 
 ## Pipelines in workflow steps
 
@@ -151,7 +151,7 @@ A cancelled conclusion alone does not prove cleanup. Confirm the printed child p
 
 ## Factory requests
 
-Workflow: `.github/workflows/factory.yml`. Dispatch **Factory dispatch** on `main` or apply the matching request label to an issue or open same-repository pull request. The outcome is visible in Actions ([ADR 0009](adr/0009-github-requests-operations-coordinator-decides.md)). It is transport and display: the coordinator still owns admission, the lease, cleanup, publication and reporting.
+Workflow: `.github/workflows/factory.yml`. This workflow starts only when you dispatch **Factory dispatch** on `main`, and is kept for rollback until [#904](https://github.com/relomy/software_factory/issues/904) deletes it. A request label on this repository does not start it: the [forwarder](#forwarder) sends the label to the receiver, like any served repository's ([Forwarded requests](#forwarded-requests)). The outcome is visible in Actions ([ADR 0009](adr/0009-github-requests-operations-coordinator-decides.md)). It is transport and display: the coordinator still owns admission, the lease, cleanup, publication and reporting.
 
 ```sh
 gh workflow run factory.yml --repo relomy/software_factory --ref main -f operation=implement -f number=123
@@ -163,13 +163,13 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 - **What it runs:** `node coordinator/cli.ts run --issue N`, `explore --issue N` or `review --pr N` against a checkout of `main` with `--runner sandcastle`. The workflow passes no `--provider` or `--model`: the coordinator takes the ``Model: `provider/model` `` entry of the request issue's provenance footer, its body's last non-blank line (`implement` and `explore`), or otherwise the operation's default, both from `coordinator/model-allowlist.ts` ([coordinator README](../coordinator/README.md), [ADR 0017](adr/0017-a-request-chooses-its-model-from-a-reviewed-allowlist.md)). The run and Explore reports name the source after the requested model, `request footer` or `default for <operation>`. The step passes both credentials, the persistent `--codex-home` (`~/.local/share/software-factory/codex-home`) and, when the `FACTORY_CLAUDE_TOKEN_FILE` repository variable is set, `--claude-token-file`; a request for a model whose credential is missing fails before model work. The runner is a constant in the workflow. The coordinator step decides success or failure. The job summary uses bounded outcome facts and recovery instructions. Detailed diagnostics remain in the coordinator log.
 - **Runner and account:** the self-hosted runner `software-factory-mac-mini` (labels `self-hosted, macOS, ARM64, software-factory`), which runs as the factory user ([ADR 0016](adr/0016-factory-runs-execute-as-the-factory-user.md)) and holds the factory's model auth and canonical state directory. Until the runner moves, it still runs on the operator's account; see the ADR's staged cutover. Never the credential-free `software-factory-ci` runner, never GitHub-hosted runners. The job runs only on `refs/heads/main` and only for the repository owner.
 - **Trust:** workflow code on the default branch runs with the factory user's full access ([ADR 0016](adr/0016-factory-runs-execute-as-the-factory-user.md)). This rests on a single trusted operator and key ([ADR 0013](adr/0013-github-app-installation-token-as-the-writer-identity.md)): only the operator dispatches and applies request labels, and only the operator's App key mints the writer's tokens. Reassess it if the repository gains another operator or key.
-- **Token scoping:** the local label consumption step gets the Actions token through `GH_TOKEN`. It uses the job's `issues: write` and `pull-requests: write` permissions for issue and pull request requests. The checkout uses `persist-credentials: false` and the coordinator receives no Actions token. Every request runs unattended as the GitHub App, including a local manual dispatch, so the runner needs no `gh` login. Manual runs from the operator's shell go through the [factory-user wrapper](../coordinator/README.md#run-as-the-factory-user). The coordinator step passes the repository variables `FACTORY_APP_KEY_FILE`, `FACTORY_APP_CLIENT_ID` and `FACTORY_APP_SLUG` (the key's absolute path on the runner and the App's public identifiers), and the coordinator mints a token scoped to Software Factory. Install `relomy-factory` on Software Factory. Missing or invalid configuration causes refusal. These runs record `github-app`. See the [writer identity rule](coordinator/writer-identity.md).
+- **Token scoping:** the checkout uses `persist-credentials: false` and the coordinator receives no Actions token. Every request runs unattended as the GitHub App, including a local manual dispatch, so the runner needs no `gh` login. Manual runs from the operator's shell go through the [factory-user wrapper](../coordinator/README.md#run-as-the-factory-user). The coordinator step passes the repository variables `FACTORY_APP_KEY_FILE`, `FACTORY_APP_CLIENT_ID` and `FACTORY_APP_SLUG` (the key's absolute path on the runner and the App's public identifiers), and the coordinator mints a token scoped to Software Factory. Install `relomy-factory` on Software Factory. Missing or invalid configuration causes refusal. These runs record `github-app`. See the [writer identity rule](coordinator/writer-identity.md).
 - **Claude auth:** the repository variable `FACTORY_CLAUDE_TOKEN_FILE`, read by the "Run the coordinator" step only, holds the token file's absolute path on the runner (a path, not a secret). When it is empty, a request whose model is a Claude model (the `implement` and `review` default) is refused by the coordinator before model work; the request label is already consumed, so reapply it after setting the variable. See [Claude subscription execution](coordinator/claude.md#factory-requests).
 - **Telemetry (optional):** the repository variable `FACTORY_LANGFUSE_ENV_FILE`, read by the "Run the coordinator" step only, names a private key file. With it unset nothing changes. The file, its modes and the loader are described in [Langfuse observations](coordinator/observations.md#factory-requests).
 - **Review:** `review --pr N` is a thin request for the existing PR review path ([README](../coordinator/README.md#review-a-factory-pull-request)). The workflow reads no saved state; the coordinator verifies any factory marker against its saved publication before taking the lease. A repeated Review is a new review, not a refusal.
-- **Queueing:** the `factory` job (not the workflow) sets `concurrency: { group: factory, queue: max }`, which queues requests first-in-first-out instead of replacing a pending one (up to 100 pending runs). It is job level so that a run whose job `if:` is false, such as one for an unrelated label or the coordinator's own `agent:in-progress` label, is skipped without entering the group and queueing behind a real run. The coordinator's lease still decides whether a run may start. Do not add `cancel-in-progress`; it is invalid with `queue: max`.
+- **Queueing:** the `factory` job (not the workflow) sets `concurrency: { group: factory, queue: max }`, which queues requests first-in-first-out instead of replacing a pending one (up to 100 pending runs). It is job level so that a run whose job `if:` is false is skipped without entering the group and queueing behind a real run. The coordinator's lease still decides whether a run may start. Do not add `cancel-in-progress`; it is invalid with `queue: max`.
 - **Deadline:** the job timeout is 60 minutes, above the 30-minute deadline the workflow passes to every operation plus cleanup. The coordinator's deadline, not the job timeout, should end runs.
-- **Refusals:** label-triggered Review eligibility refusals succeed with an explanation; manual Review refusals and operational failures fail the job. Other requests fail on refusal, for example a retry with no new input; a routing refusal of an Implement request also leaves one comment on the issue (ADR 0009), and if the App cannot post it the step summary is the only record. An implementation dispatch routes by saved state just like `agent:implement`; it does not refuse merely because a record exists. Inspect the coordinator step for the specific refusal.
+- **Refusals:** a refused request fails the job, for example a retry with no new input; a routing refusal of an Implement request also leaves one comment on the issue (ADR 0009), and if the App cannot post it the step summary is the only record. An implementation dispatch routes by saved state just like `agent:implement`; it does not refuse merely because a record exists. Inspect the coordinator step for the specific refusal.
 - **Dispatch needs the file on the default branch:** `workflow_dispatch` only triggers a workflow whose file exists on the default branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)), and the job refuses other refs.
 - **Lint:** actionlint 1.7.12 does not know the `queue` key of `concurrency` and reports it; GitHub documents it ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)). Run `actionlint -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/factory.yml` until actionlint supports it. The pattern matches only that message; do not widen it.
 
@@ -178,9 +178,8 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 A served repository forwards a request label by calling the receiver: the
 Factory dispatch workflow, `factory.yml`, in `relomy/factory_ops`
 ([its doc](https://github.com/relomy/factory_ops/blob/main/docs/factory-receiver.md)).
-It is not the `factory.yml` above, which still handles Software Factory's own
-request labels. Every served repository may forward every operation: `implement`
-and `explore` with the label on an issue, `review` with the label on a pull
+It is not the `factory.yml` above, which only takes manual dispatches. Every
+served repository may forward every operation: `implement` and `explore` with the label on an issue, `review` with the label on a pull
 request, each as `agent:<operation>`. A served repository is one the
 `relomy-factory` App is installed on whose default branch holds a valid
 `.factory.json`
@@ -374,6 +373,8 @@ hosted, delete the variable
 (`gh variable delete FACTORY_FORWARDER_RUNS_ON -R <owner/repo>`); don't set it
 to blank or whitespace.
 
+- This repository sets it to its CI runner, `software-factory-ci`, so its
+  request labels wait behind its CI.
 - **Order:** set the variable only after the runner it names is registered to
   that repository. Otherwise forwarder jobs sit queued and nothing is forwarded.
 - A public repository has no self-hosted runner registered
@@ -550,11 +551,11 @@ non-zero when anything is blocked; `--json` prints the report as JSON.
 
 ### Request labels
 
-Apply `agent:implement` or `agent:explore` to an issue to request Implement or Explore. The workflow checks the request label because the operator and the writer credential can share an actor. Coordinator writes to `agent:in-progress` never match these requests.
+Apply `agent:implement` or `agent:explore` to an issue to request Implement or Explore. The [forwarder](#forwarder) checks the request label because the operator and the writer credential can share an actor. Coordinator writes to `agent:in-progress` never match these requests.
 
-Apply `agent:review` to an open same-repository pull request to request Review. GitHub delivers pull request labels through `pull_request_target`, and issue labels through `issues`. Applying `agent:implement` or `agent:explore` to a pull request starts no factory operation. The Review workflow runs from the default branch, checks out `main`, and passes only the pull request number to the coordinator as event data. The coordinator verifies any factory marker before starting Review. See [GitHub's workflow events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target).
+Apply `agent:review` to an open same-repository pull request to request Review. GitHub delivers pull request labels through `pull_request_target`, and issue labels through `issues`. Applying `agent:implement` or `agent:explore` to a pull request starts no factory operation. The forwarder runs from the default branch and sends the receiver only the repository, operation and number. The coordinator verifies any factory marker before starting Review. See [GitHub's workflow events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target).
 
-After validation, checkout and setup, the workflow reads the issue or pull request's current labels immediately before calling the coordinator. An absent request label produces a successful no-op. A failed read or removal fails the job before the coordinator starts.
+The receiver checks and consumes the label before it calls the coordinator ([Forwarded requests](#forwarded-requests)).
 
 Each consumed label is handled at most once. Reapplying `agent:implement` and
 manually dispatching `implement` both route by saved state: first run,
@@ -566,7 +567,7 @@ Actions summary gives the refusal code and next action. The operator removes a
 stale activity label by hand in GitHub. Requests that expire in the queue keep their label. To
 re-request, remove the label if present and add it again.
 
-Queued jobs use current label presence. Reapplying a label while the first job is still queued collapses into that job. If an earlier job already consumed the label, a still-queued event can consume the reapplied label, and the event for the reapplication then finds it absent.
+Queued jobs use current label presence. Reapplying a label while the first job is still queued collapses into that job. If an earlier job already consumed the label, a still-queued request can consume the reapplied label, and the request for the reapplication then finds it absent.
 
 ### Cancellation
 

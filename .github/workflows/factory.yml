@@ -1,15 +1,13 @@
 name: Factory dispatch
 
-# Requests one factory operation: Implement or Explore on an issue, Review on a
-# factory pull request. Transport and display only: the coordinator owns
+# Manual dispatch only, kept for rollback (#903): request labels here go through
+# factory-dispatch.yml to the receiver in factory_ops. The label branches below
+# are unreachable until #904 deletes this file.
+# Transport and display only: the coordinator owns
 # admission, the lease, cleanup, publication and reporting (docs/ci.md "Factory
 # requests", ADR 0009). Runs on the operator-account runner, never on the
 # credential-free CI runner.
 on:
-  issues:
-    types: [labeled]
-  pull_request_target:
-    types: [labeled]
   workflow_dispatch:
     inputs:
       operation:

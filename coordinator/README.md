@@ -91,7 +91,7 @@ node coordinator/cli.ts explore --repo /path/to/project --issue 133 --model <mod
   --codex-home <codex-home>
 ```
 
-Start Implement, Explore or Review from GitHub instead of a terminal with the **Factory dispatch** workflow; it runs these same commands on the operator's runner. See [docs/ci.md](../docs/ci.md#factory-requests), including how to recover after cancelling a run from Actions.
+Start Implement, Explore or Review from GitHub instead of a terminal with a request label; the receiver runs these same commands ([docs/ci.md](../docs/ci.md#forwarded-requests)). This repository's own **Factory dispatch** workflow still takes a manual dispatch ([docs/ci.md](../docs/ci.md#factory-requests), including how to recover after cancelling a run from Actions).
 
 Inspect local state (read-only: no lease, no GitHub, no recovery):
 

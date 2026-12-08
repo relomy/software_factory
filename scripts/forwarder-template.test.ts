@@ -63,6 +63,10 @@ test("the template forwards on pull_request_target, for this repository", () => 
   ]);
 });
 
+test("this repository's own forwarder is a byte copy of the template", () => {
+  assert.equal(read("../.github/workflows/factory-dispatch.yml"), template);
+});
+
 test("the template dispatches factory_ops' factory.yml, the receiver", () => {
   assert.equal(dispatchTarget(template), "relomy/factory_ops");
 });
@@ -133,8 +137,6 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
 
 // Mentions of Software Factory in those sections that do not name it as the destination or the receiver.
 const NOT_THE_RECEIVER = [
-  // This repository's own workflow, which still takes its own request labels.
-  "which still handles Software Factory's own request labels",
   // The code the receiver runs, which the `refresh` token fetches.
   "the factory user's `software_factory` checkout",
 ];
