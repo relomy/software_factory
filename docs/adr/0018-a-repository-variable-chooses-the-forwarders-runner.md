@@ -63,29 +63,37 @@ Revisit this decision:
 - before the dispatch token gains access;
 - when private repositories have hosted minutes again.
 
-## Amending note 2026-12-08 (`mystop_notifier`)
+## Amending note 2026-12-08 ([#948](https://github.com/relomy/software_factory/pull/948))
 
-This is the "another repository sets the variable" trigger above. GitHub-hosted Actions are blocked for the account by a billing problem, so private repositories can't forward on `ubuntu-latest`. The operator set `FACTORY_FORWARDER_RUNS_ON` on `relomy/mystop_notifier` to `["self-hosted","macOS","ARM64","mystop-notifier-ci"]`.
+"Only `factory_ops` sets it" fell behind practice. GitHub-hosted Actions are blocked for the account by a billing problem, so a private served repository can forward only on the Mac. `capture_workflow` set the variable on 2026-12-07 and `mystop_notifier` on 2026-12-08, and nothing recorded either. The amending notes on ADR 0009 and ADR 0016, and `docs/ci.md`, already describe the variable as any private repository's. This note makes ADR 0018 match.
 
 ### Decision
 
-"Only `factory_ops` sets it" now reads: `factory_ops` and `mystop_notifier` may set it, each to its own CI runner's repository-scoped label. No repository sets another repository's label, and none sets the factory user's `software-factory`.
+The Decision's second bullet now reads: any private served repository that meets the conditions below may set the variable, to the label of its own CI runner. No repository names another repository's runner or the factory user's `software-factory`. `factory_ops` hosts both `factory-ops-ci` and `software-factory`, so "its own CI runner" means the one runner the variable names, not every runner on the repository.
 
 ### Conditions
 
-Checked on 2026-12-08 against `relomy/mystop_notifier`, not assumed:
+If any of these stops being true for a repository, delete its variable. Nothing checks them automatically: onboarding compares only the workflow file.
 
 - The repository is private, with `relomy` as its only collaborator.
-- Workflows from fork pull requests are off (`run_workflows_from_fork_pull_requests: false`), and the default `GITHUB_TOKEN` is read-only.
-- The runner `mystop-notifier-ci` is registered to that repository only and online, one runner for the repository, as `cirunner` per `factory_ops` ADR 0003 ([one `cirunner` account hosts a runner per repository](https://github.com/relomy/factory_ops/blob/main/docs/adr/0003-one-cirunner-account-hosts-a-runner-per-repository.md)). It is the Mac's `cirunner` account, so the "not a security boundary" consequence above applies unchanged.
+- Workflows from fork pull requests are off, and the default `GITHUB_TOKEN` is read-only.
+- The runner the variable names is that repository's CI runner, registered to it only, and runs as `cirunner` ([`factory_ops` ADR 0003](https://github.com/relomy/factory_ops/blob/4ea29bc/docs/adr/0003-one-cirunner-account-hosts-a-runner-per-repository.md)).
 - Its `factory-dispatch.yml` is byte-identical to `scripts/onboard/factory-dispatch.yml`, so the protections under "What keeps pull request content out of the forwarder job" hold.
 
-If any of these stops being true, delete the variable.
+On 2026-12-08, through the GitHub API, all three repositories that set the variable met the first, second and fourth conditions, and each named runner was online and registered to its repository:
 
-### The secret
+| Repository         | Variable names        | Set        |
+| ------------------ | --------------------- | ---------- |
+| `factory_ops`      | `factory-ops-ci`      | 2026-12-07 |
+| `capture_workflow` | `capture-workflow-ci` | 2026-12-07 |
+| `mystop_notifier`  | `mystop-notifier-ci`  | 2026-12-08 |
 
-`factory_ops` ADR 0002's "no repository secrets" covers jobs that run pull request code, and this decision keeps that true: the CI job in `mystop_notifier` still gets none. `FACTORY_DISPATCH_TOKEN` is reachable only by the forwarder job. That job runs no pull request or issue content (no checkout, no interpolation, `permissions: {}`), starts only when the repository owner applies `agent:implement`, `agent:explore` or `agent:review` (the last only on a same-repository pull request), and runs the default branch's copy of the workflow. The token's power is unchanged: Actions read and write on `relomy/factory_ops` only, and the receiver still admits only requests that pass its own checks. The residual exposure is the one this ADR already accepted: while that job runs, the token sits in the shared `cirunner` account, where a concurrent CI job of the same user could read it. `mystop_notifier`'s CI already runs as `cirunner` (`CI_RUNNER_MODE=self-hosted`) and runs pull request code, written by the sole collaborator. So the set of CI code that can see the token doesn't grow: the account already ran that code. The token now also reaches the account through a second repository's forwarder. The operator set the variable on 2026-12-08, accepting this tradeoff for the second repository.
+That each runner runs as `cirunner` is as documented, not re-checked on the host.
+
+### Exposure
+
+The trust tradeoff's list of CI jobs that share `cirunner` with the token now includes `mystop_notifier`'s. The risk is the one already accepted there, not a new kind: each repository's CI already ran as `cirunner`, so the forwarders add more moments when the token sits in the account, not more code that can read it. `factory_ops` ADR 0002 still holds for jobs that run pull request code: no CI job gets a secret, and only the forwarder job can reach `FACTORY_DISPATCH_TOKEN`.
 
 ### Revisit
 
-Before a third repository sets the variable, replace the list of repositories with one rule: any private repository whose runner is registered to it alone, with the conditions above, may set it to that runner's label. Revisit the rest as the triggers above say, and also if `mystop_notifier` gains a collaborator or a workflow that uses a secret.
+The trigger "before another repository sets the variable" now reads: before a repository that doesn't meet the conditions sets it. The other triggers stand.
