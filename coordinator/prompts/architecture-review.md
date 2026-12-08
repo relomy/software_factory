@@ -58,14 +58,11 @@ Use these terms exactly in everything you write. Do not substitute "component", 
 
 - **The deletion test.** Imagine deleting the module. If its complexity simply vanishes, it was a pass-through (shallow). If the complexity reappears across several callers, it was earning its keep. For a proposed new or merged module, ask the same question the other way round: would it **concentrate** complexity that is now spread out, or only **move** it somewhere else? Only "concentrates" is a good sign.
 - **The interface is the test surface.** Callers and tests cross the same seam. If a test has to reach past the interface, the module is probably the wrong shape.
-- **One adapter means a hypothetical seam; two adapters mean a real one.** Do not propose a seam unless something actually varies across it. A single-adapter seam is just indirection.
-- A deep module may have **internal seams**, private to its implementation and used by its own tests. They are not part of its interface.
+- **One adapter means a hypothetical seam; two adapters mean a real one.** Do not propose a seam or a port unless something actually varies across it, with at least two adapters justified (typically production and test). A single-adapter seam is just indirection.
+- A deep module may have **internal seams**, private to its implementation and used by its own tests. They are not part of its interface, so do not expose an internal seam through the interface just because tests use it.
 - Testable interfaces accept dependencies rather than creating them, return results rather than producing side effects, and have a small surface.
-
-### Seam discipline
-
-- **One adapter means a hypothetical seam; two adapters mean a real one.** Do not introduce a port unless at least two adapters are justified, typically production and test. A single-adapter seam is just indirection.
-- **Internal seams and external seams.** A deep module may have internal seams, private to its implementation and used by its own tests, as well as the external seam at its interface. Do not expose an internal seam through the interface just because tests use it.
+- **Replace, don't layer.** When a deepening lands, the old tests of the shallow modules become waste once tests at the deepened module's interface exist; delete them rather than keeping both.
+- Tests assert on observable outcomes through the interface, not on internal state. They should survive internal refactors, because they describe behaviour, not implementation: a test that must change when the implementation changes is testing past the interface.
 
 ### Dependency categories
 
@@ -75,13 +72,6 @@ Classify what a candidate depends on, because it decides how the deepened module
 2. **Local-substitutable**: has a local stand-in (a scratch Git repository, an in-memory filesystem). Deepenable if the stand-in exists.
 3. **Remote but owned**: your own system across a network. Define a port at the seam, with a production adapter and an in-memory adapter.
 4. **True external**: a third party you do not control. Inject it as a port; tests use a mock adapter.
-
-### Testing strategy: replace, don't layer
-
-- Old unit tests on the shallow modules become waste once tests at the deepened module's interface exist; delete them, do not keep both.
-- Write new tests at the deepened module's interface. The interface is the test surface.
-- Tests assert on observable outcomes through the interface, not on internal state.
-- Tests should survive internal refactors, because they describe behaviour, not implementation. A test that must change when the implementation changes is testing past the interface.
 
 ## Method
 
@@ -125,13 +115,13 @@ Every member is non-empty and within its limit in characters: title (200), probl
 
 ## Report
 
-Give your result as your final output, in its `report` member, as exactly one JSON object with result "complete" or "inconclusive" and these non-empty string fields plus the experiments array, `candidates` and `areasExamined`. A finished review is "complete", including one with no strong candidate, but only when you examined at least the minimum areas. A review with no candidates and fewer than the minimum areas examined is "inconclusive". Use "inconclusive" too when you could not finish it. The fields are Markdown. Start any heading inside a field at `####`, use paths relative to the repository root, and write plain, direct prose that stands on its own: the reader has not watched you work. The whole report must fit in one GitHub comment of 60,000 characters; a longer one is rejected, not truncated.
+Give your result as your final output, in its `report` member, as exactly one JSON object with result "complete" or "inconclusive" and these non-empty string fields plus the experiments array, `candidates` and `areasExamined`. A review with no candidates and fewer than the minimum areas examined is "inconclusive"; otherwise a finished review is "complete". The fields are Markdown. Start any heading inside a field at `####`, use paths relative to the repository root, and write plain, direct prose that stands on its own: the reader has not watched you work. The whole report must fit in one GitHub comment of 60,000 characters; a longer one is rejected, not truncated.
 
 - question: the commit reviewed, the scope of this review, and the earlier proposals and examined areas you took from the issue
 - reproduction: under `#### Hot spots`, the areas history pointed you to, with the commands you ran and the commits or counts behind each, or a sentence saying no hot spot stood out and where you looked instead
 - findings: under `#### Strong candidates`, one line for each candidate with its title (the brief itself goes in `candidates`, so do not repeat it); if there are none, say so in one sentence
 - candidates: the array of grilling briefs described above, at most two; `[]` when none met the bar
-- areasExamined: a non-empty array of at most 30 one-line strings, each at most 500 characters: the areas you actually opened and read (an area as defined above), each with its paths and what you concluded, including areas where you found nothing; a later review uses this to look elsewhere. List only areas whose files you read in this run A milestone draft may leave it out until you have examined areas; the final result may not
+- areasExamined: a non-empty array of at most 30 one-line strings, each at most 500 characters: the areas you actually opened and read (an area as defined above), each with its paths and what you concluded, including areas where you found nothing; a later review uses this to look elsewhere. List only areas whose files you read in this run. A milestone draft may leave it out until you have examined areas; the final result may not
 - competingExplanations: how you tried to disprove each candidate, and why the other suspects ranked below Strong
 - solutions: under `#### Worth exploring` and then `#### Speculative`, each idea ranked best first, a few lines each: files, the friction and which criterion it misses (for a speculative idea, what evidence would promote it)
 - nextAction: which candidate a human should discuss first and why, or, with no candidate, which Worth-exploring idea to look at first, or that nothing needs discussion. Do not say whether anything is implementable as written

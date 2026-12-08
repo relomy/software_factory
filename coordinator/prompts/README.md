@@ -125,20 +125,25 @@ implementation result shape.
 The architecture-review variant of Explore has no upstream Sandcastle counterpart; it is a deviation from the upstream
 templates and from `exploration.md` (#894). `explore-prompt-selection.ts` chooses it only for a request issue whose
 provenance footer carries both ``Filed by factory_ops job `<name>` `` and ``Explore prompt: `architecture-review` ``. Any
-other `Explore prompt:` entry, including a repeated or malformed one or that entry without the `Filed by` entry, runs `exploration.md` and the published report carries a note saying so.
+other `Explore prompt:` entry, including a repeated or malformed one or that entry without the `Filed by` entry, runs
+`exploration.md` and the published report carries a note saying so.
 
 It differs from `exploration.md` as follows:
 
-- The task is a repository-wide search for deepening opportunities. It embeds the codebase-design vocabulary (with a provenance line giving the copy date), because
-  the sandbox cannot load skills, and the bar for a strong candidate: evidence of cost (behavioural churn or friction seen in the code), the deletion test and a named payoff. It sets a reading floor of five areas, three tiers (Strong, Worth exploring, Speculative) and a limit of two strong candidates; a review with no candidate and fewer areas than the floor is `inconclusive` (#943).
+- The task is a repository-wide search for deepening opportunities. It embeds the codebase-design vocabulary (with a
+  provenance line giving the copy date), because the sandbox cannot load skills, and the bar for a strong candidate:
+  evidence of cost (behavioural churn or friction seen in the code), the deletion test and a named payoff. It sets a
+  reading floor, three tiers (Strong, Worth exploring, Speculative) and a limit of two strong candidates. The floor and
+  the `inconclusive` rule are defined under **Areas examined** in [GLOSSARY.md](../../GLOSSARY.md) (#943).
 - Earlier proposals and recently examined areas come from the review issue body each time; the prompt lists none.
 - The repository is read-only: no experiments, tests, package installs or network.
 - The delivery rule does not forbid tickets outright: the agent still creates none, and is told the host files each
   entry of `candidates` as its own issue (#896). `exploration.md` keeps "no new tickets".
 - The result adds two members to Explore's (#895, `architecture-review-result.ts`): `candidates`, the grilling briefs
-  of the strong candidates, and `areasExamined`, which a review result must fill (a deadline draft may omit it; its candidates are still checked). `findings` only names the candidates,
-  ideas ranked Worth exploring or Speculative stay in `solutions`, and `nextAction` gives no implementability verdict. The provider schema of every
-  exploration carries both members as nullable; `exploration.md` does not mention them, and an ordinary run drops them.
+  of the strong candidates, and `areasExamined`, which a review result must fill (a deadline draft may omit it; its
+  candidates are still checked). `findings` only names the candidates, ideas ranked Worth exploring or Speculative stay
+  in `solutions`, and `nextAction` gives no implementability verdict. The provider schema of every exploration carries
+  both members as nullable; `exploration.md` does not mention them, and an ordinary run drops them.
 
 The input blocks and the linked-context, evidence and draft paragraphs are `exploration.md`'s word for word
 (`explore-architecture-review.test.ts` holds them equal). The deadline, context envelope, linked-context loading and

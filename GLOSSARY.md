@@ -88,8 +88,12 @@ One strong deepening opportunity an architecture review proposes: a title, the p
 _Avoid_: finding (any observation in an **Explore** report), recommendation
 
 **Worth exploring**:
-An architecture-review idea that misses the strong bar but is worth a look. The report ranks it under that tier in its weaker ideas; the host never files it.
+The middle tier of an architecture review's ranking: an idea that misses the strong bar but is worth a look. The report ranks it under that tier and the host never files it.
 _Avoid_: weak candidate, minor finding
+
+**Speculative**:
+The lowest tier of an architecture review's ranking: a hunch with little evidence yet. The report ranks it and says what evidence would promote it; the host never files it.
+_Avoid_: hypothesis, low priority
 
 **Areas examined**:
 The section of an architecture review's report that lists the areas the agent says it read, so a later review can look elsewhere. An **area** is a module- or directory-sized part of the repository whose main files were read closely enough to judge its interface, its callers and its tests; listing a file or seeing it in `git log` does not count. A review that finds no candidate and examined fewer than five areas (all of them, if the repository has fewer) ends `inconclusive`. The list is self-reported and the coordinator does not verify it.

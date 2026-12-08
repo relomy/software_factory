@@ -231,13 +231,13 @@ test("the review prompt carries its vocabulary, bar and memory instructions itse
     /No other skill, tool or document is needed/u,
     // Provenance, and the seam and testing disciplines copied with the vocabulary.
     /copied from the operator's `codebase-design` skill \(copied \d{4}-\d{2}-\d{2}\)/u,
-    /### Seam discipline/u,
-    /### Testing strategy: replace, don't layer/u,
+    /\*\*Replace, don't layer\.\*\*/u,
+    /do not expose an internal seam through the interface just because tests use it/u,
     // The reading floor and the tiers.
     /at least \*\*5 areas\*\*, or all of them if the repository has fewer/u,
     /An \*\*area\*\* is a module- or directory-sized part of the repository/u,
     /Do not stop merely because the first explanation seems plausible/u,
-    /fewer than the minimum areas examined is "inconclusive"/u,
+    /A review with no candidates and fewer than the minimum areas examined is "inconclusive"; otherwise a finished review is "complete"\./u,
     /- \*\*Strong\*\*: all three of these hold\./u,
     /- \*\*Worth exploring\*\*: /u,
     /- \*\*Speculative\*\*: /u,
@@ -260,5 +260,6 @@ test("the review prompt carries its vocabulary, bar and memory instructions itse
   // Nothing sends the agent to a skill or to a file outside the sandbox. The skill is named once, in the provenance line.
   assert.doesNotMatch(prompt, /SKILL\.md|~\/|\.claude|\.agents\//u);
   assert.equal(prompt.match(/codebase-design/gu)?.length, 1);
+  assert.equal(prompt.match(/is "inconclusive"/gu)?.length, 1);
   assert.doesNotMatch(prompt, /Hot-spot evidence|Zero is a normal/u);
 });
