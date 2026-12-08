@@ -62,3 +62,30 @@ Revisit this decision:
 - before the forwarder gains a checkout, a `GITHUB_TOKEN` permission or a further secret;
 - before the dispatch token gains access;
 - when private repositories have hosted minutes again.
+
+## Amending note 2026-12-08 (`mystop_notifier`)
+
+This is the "another repository sets the variable" trigger above. GitHub-hosted Actions are blocked for the account by a billing problem, so private repositories can't forward on `ubuntu-latest`. The operator set `FACTORY_FORWARDER_RUNS_ON` on `relomy/mystop_notifier` to `["self-hosted","macOS","ARM64","mystop-notifier-ci"]`.
+
+### Decision
+
+"Only `factory_ops` sets it" now reads: `factory_ops` and `mystop_notifier` may set it, each to its own CI runner's repository-scoped label. No repository sets another repository's label, and none sets the factory user's `software-factory`.
+
+### Conditions
+
+Checked on 2026-12-08 against `relomy/mystop_notifier`, not assumed:
+
+- The repository is private, with `relomy` as its only collaborator.
+- Workflows from fork pull requests are off (`run_workflows_from_fork_pull_requests: false`), and the default `GITHUB_TOKEN` is read-only.
+- The runner `mystop-notifier-ci` is registered to that repository only and online, one runner for the repository, as `cirunner` per the `factory_ops` runner provisioning. It is the Mac's `cirunner` account, so the "not a security boundary" consequence above applies unchanged.
+- Its `factory-dispatch.yml` is byte-identical to `scripts/onboard/factory-dispatch.yml`, so the protections under "What keeps pull request content out of the forwarder job" hold.
+
+If any of these stops being true, delete the variable.
+
+### The secret
+
+`factory_ops` ADR 0002's "no repository secrets" covers jobs that run pull request code, and this decision keeps that true: the CI job in `mystop_notifier` still gets none. `FACTORY_DISPATCH_TOKEN` is reachable only by the forwarder job. That job runs no pull request or issue content (no checkout, no interpolation, `permissions: {}`), starts only when the repository owner applies `agent:implement`, `agent:explore` or `agent:review` (the last only on a same-repository pull request), and runs the default branch's copy of the workflow. The token's power is unchanged: Actions read and write on `relomy/factory_ops` only, and the receiver still admits only requests that pass its own checks. The residual exposure is the one this ADR already accepted: while that job runs, the token sits in the shared `cirunner` account, where a concurrent CI job of the same user could read it. `mystop_notifier`'s CI already runs as `cirunner` (`CI_RUNNER_MODE=self-hosted`) and runs pull request code, written by the sole collaborator. So the set of CI code that can see the token doesn't grow: the account already ran that code. The token now also reaches the account through a second repository's forwarder. The operator set the variable on 2026-12-08, accepting this tradeoff for the second repository.
+
+### Revisit
+
+Before a third repository sets the variable, replace the list of repositories with one rule: any private repository whose runner is registered to it alone, with the conditions above, may set it to that runner's label. Revisit the rest as the triggers above say, and also if `mystop_notifier` gains a collaborator or a workflow that uses a secret.
