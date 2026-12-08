@@ -87,8 +87,12 @@ _Avoid_: review request (`agent:review` is a pull request review)
 One strong deepening opportunity an architecture review proposes: a title, the problem and its evidence, two or three options with trade-offs, and open questions, with no verdict. A report holds at most two, in their own section. After the report is published the host files each as its own `needs-triage` issue, ending with a host-built footer ([explore.md](docs/coordinator/explore.md#candidate-issues)).
 _Avoid_: finding (any observation in an **Explore** report), recommendation
 
+**Worth exploring**:
+An architecture-review idea that misses the strong bar but is worth a look. The report ranks it under that tier in its weaker ideas; the host never files it.
+_Avoid_: weak candidate, minor finding
+
 **Areas examined**:
-The section of an architecture review's report that lists the parts of the repository the agent says it read, so a later review can look elsewhere. It is self-reported and the coordinator does not verify it.
+The section of an architecture review's report that lists the areas the agent says it read, so a later review can look elsewhere. An **area** is a module- or directory-sized part of the repository whose main files were read closely enough to judge its interface, its callers and its tests; listing a file or seeing it in `git log` does not count. A review that finds no candidate and examined fewer than five areas (all of them, if the repository has fewer) ends `inconclusive`. The list is self-reported and the coordinator does not verify it.
 _Avoid_: coverage, audit trail
 
 **Receiver**:

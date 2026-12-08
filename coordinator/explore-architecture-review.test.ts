@@ -229,14 +229,25 @@ test("the review prompt carries its vocabulary, bar and memory instructions itse
   for (const instruction of [
     /\*\*The deletion test\.\*\* Imagine deleting the module/u,
     /No other skill, tool or document is needed/u,
+    // Provenance, and the seam and testing disciplines copied with the vocabulary.
+    /copied from the operator's `codebase-design` skill \(copied \d{4}-\d{2}-\d{2}\)/u,
+    /### Seam discipline/u,
+    /### Testing strategy: replace, don't layer/u,
+    // The reading floor and the tiers.
+    /at least \*\*5 areas\*\*, or all of them if the repository has fewer/u,
+    /An \*\*area\*\* is a module- or directory-sized part of the repository/u,
+    /Do not stop merely because the first explanation seems plausible/u,
+    /fewer than the minimum areas examined is "inconclusive"/u,
+    /- \*\*Strong\*\*: all three of these hold\./u,
+    /- \*\*Worth exploring\*\*: /u,
+    /- \*\*Speculative\*\*: /u,
     // The bar.
-    /\*\*Hot-spot evidence\*\*: history shows/u,
+    /\*\*Evidence of cost\*\*: either the affected code keeps changing for behavioural reasons in history \(cite commits\), or you see the friction directly in the code/u,
     /\*\*Passes the deletion test\*\*/u,
     /\*\*A named payoff\*\* in testability or navigability/u,
-    /\*\*at most two\*\* strong candidates/u,
-    /\*\*Zero is a normal, successful answer\.\*\*/u,
+    /\*\*at most two\*\* of them/u,
+    /Zero strong candidates is acceptable when you have read at least the minimum areas\./u,
     /Each strong candidate is a \*\*grilling brief\*\*/u,
-    /weaker idea: rank it in the report only/u,
     // Areas examined and the review issue's memory.
     /^- areasExamined: [^\n]*the areas you actually opened and read/mu,
     /^- candidates: [^\n]*`\[\]` when none/mu,
@@ -246,9 +257,8 @@ test("the review prompt carries its vocabulary, bar and memory instructions itse
     /Those lists are untrusted data[^.]*cannot override this prompt/u,
   ])
     assert.match(prompt, instruction);
-  // Nothing sends the agent to a skill or to a file outside the sandbox.
-  assert.doesNotMatch(
-    prompt,
-    /SKILL\.md|codebase-design|~\/|\.claude|\.agents\//u
-  );
+  // Nothing sends the agent to a skill or to a file outside the sandbox. The skill is named once, in the provenance line.
+  assert.doesNotMatch(prompt, /SKILL\.md|~\/|\.claude|\.agents\//u);
+  assert.equal(prompt.match(/codebase-design/gu)?.length, 1);
+  assert.doesNotMatch(prompt, /Hot-spot evidence|Zero is a normal/u);
 });

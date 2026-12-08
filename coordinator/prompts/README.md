@@ -129,15 +129,15 @@ other `Explore prompt:` entry, including a repeated or malformed one or that ent
 
 It differs from `exploration.md` as follows:
 
-- The task is a repository-wide search for deepening opportunities. It embeds the codebase-design vocabulary, because
-  the sandbox cannot load skills, and the bar for a strong candidate. The bar and the limit of two are changed here.
+- The task is a repository-wide search for deepening opportunities. It embeds the codebase-design vocabulary (with a provenance line giving the copy date), because
+  the sandbox cannot load skills, and the bar for a strong candidate: evidence of cost (behavioural churn or friction seen in the code), the deletion test and a named payoff. It sets a reading floor of five areas, three tiers (Strong, Worth exploring, Speculative) and a limit of two strong candidates; a review with no candidate and fewer areas than the floor is `inconclusive` (#943).
 - Earlier proposals and recently examined areas come from the review issue body each time; the prompt lists none.
 - The repository is read-only: no experiments, tests, package installs or network.
 - The delivery rule does not forbid tickets outright: the agent still creates none, and is told the host files each
   entry of `candidates` as its own issue (#896). `exploration.md` keeps "no new tickets".
 - The result adds two members to Explore's (#895, `architecture-review-result.ts`): `candidates`, the grilling briefs
   of the strong candidates, and `areasExamined`, which a review result must fill (a deadline draft may omit it; its candidates are still checked). `findings` only names the candidates,
-  weaker ideas stay in `solutions`, and `nextAction` gives no implementability verdict. The provider schema of every
+  ideas ranked Worth exploring or Speculative stay in `solutions`, and `nextAction` gives no implementability verdict. The provider schema of every
   exploration carries both members as nullable; `exploration.md` does not mention them, and an ordinary run drops them.
 
 The input blocks and the linked-context, evidence and draft paragraphs are `exploration.md`'s word for word
