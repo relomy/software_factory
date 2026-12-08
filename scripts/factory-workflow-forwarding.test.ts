@@ -75,7 +75,16 @@ test("the validation step checks the shape of a forwarded request, not the repos
   assert.ok(!accepts("relomy/dk_dashboard", "abandon"));
 });
 
-// The forwarder's own events (`issues`, `pull_request`) and the workflow's own label trigger (`pull_request_target`).
+// A label here goes through factory-dispatch.yml to the receiver; starting this workflow too would handle it twice.
+test("the workflow starts only by manual dispatch, never from a label", () => {
+  const on = /^on:\n((?:(?: .*)?\n)+)/mu.exec(workflow)?.[1] ?? "";
+  const events = [...on.matchAll(/^ {2}([\w-]+):/gmu)].map(
+    ([, event]) => event
+  );
+  assert.deepEqual(events, ["workflow_dispatch"]);
+});
+
+// The forwarder's events: `issues` and `pull_request_target`, and the `pull_request` it deliberately avoids.
 test("the workflow takes forwarded requests only from workflow dispatch", () => {
   for (const [repository, operation] of forwarded)
     for (const event of ["issues", "pull_request", "pull_request_target"])
