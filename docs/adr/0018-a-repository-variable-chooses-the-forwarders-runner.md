@@ -77,7 +77,7 @@ Checked on 2026-12-08 against `relomy/mystop_notifier`, not assumed:
 
 - The repository is private, with `relomy` as its only collaborator.
 - Workflows from fork pull requests are off (`run_workflows_from_fork_pull_requests: false`), and the default `GITHUB_TOKEN` is read-only.
-- The runner `mystop-notifier-ci` is registered to that repository only and online, one runner for the repository, as `cirunner` per the `factory_ops` runner provisioning. It is the Mac's `cirunner` account, so the "not a security boundary" consequence above applies unchanged.
+- The runner `mystop-notifier-ci` is registered to that repository only and online, one runner for the repository, as `cirunner` per `factory_ops` ADR 0003 ([one `cirunner` account hosts a runner per repository](https://github.com/relomy/factory_ops/blob/main/docs/adr/0003-one-cirunner-account-hosts-a-runner-per-repository.md)). It is the Mac's `cirunner` account, so the "not a security boundary" consequence above applies unchanged.
 - Its `factory-dispatch.yml` is byte-identical to `scripts/onboard/factory-dispatch.yml`, so the protections under "What keeps pull request content out of the forwarder job" hold.
 
 If any of these stops being true, delete the variable.
