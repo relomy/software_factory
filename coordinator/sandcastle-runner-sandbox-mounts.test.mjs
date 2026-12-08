@@ -21,6 +21,13 @@ test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets
   assert.equal(options.env.UV_CACHE_DIR, "/task/cache");
   assert.deepEqual(Object.keys(options.env).sort(), [
     "CODEX_HOME",
+    "DOTNET_CLI_HOME",
+    "DOTNET_CLI_TELEMETRY_OPTOUT",
+    "DOTNET_NOLOGO",
+    "DOTNET_SKIP_FIRST_TIME_EXPERIENCE",
+    "NUGET_HTTP_CACHE_PATH",
+    "NUGET_PACKAGES",
+    "NUGET_PLUGINS_CACHE_PATH",
     "UV_CACHE_DIR",
     "XDG_RUNTIME_DIR",
   ]);
@@ -32,6 +39,32 @@ test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets
   assert.ok(
     !options.mounts.some((mount) => mount.hostPath === "/tmp"),
     "the model sandbox has no host /tmp"
+  );
+});
+
+test("fixture: dotnet and NuGet get task-owned paths inside the writable cache directory, with first-run noise off", () => {
+  const { env, mounts } = nativeSandboxOptions({
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+  });
+  assert.equal(env.DOTNET_CLI_HOME, "/task/cache/dotnet/cli-home");
+  assert.equal(env.NUGET_PACKAGES, "/task/cache/dotnet/nuget-packages");
+  assert.equal(
+    env.NUGET_HTTP_CACHE_PATH,
+    "/task/cache/dotnet/nuget-http-cache"
+  );
+  assert.equal(
+    env.NUGET_PLUGINS_CACHE_PATH,
+    "/task/cache/dotnet/nuget-plugins-cache"
+  );
+  for (const name of [
+    "DOTNET_SKIP_FIRST_TIME_EXPERIENCE",
+    "DOTNET_NOLOGO",
+    "DOTNET_CLI_TELEMETRY_OPTOUT",
+  ])
+    assert.equal(env[name], "1");
+  assert.ok(
+    mounts.some((mount) => mount.hostPath === "/task/cache" && !mount.readonly)
   );
 });
 

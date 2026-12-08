@@ -27,18 +27,20 @@ The task workspace is a Sandcastle named-branch worktree of the run repository. 
 - baseline (`withBaselineChecks`): a checks sandbox on its own throwaway worktree at the starting commit.
 - `review` (`withReviewSandbox`): opened only for an opted-in review, standalone or inside an implementation run, and closed after it, or by the host when the run's deadline passes. It is the one sandbox with an added Seatbelt rule, for Chromium's Mach rendezvous names ([browser-validation.md](browser-validation.md)).
 
+dotnet and NuGet default to writable paths under the home directory, which is denied. Every sandbox sets `DOTNET_CLI_HOME`, `NUGET_PACKAGES`, `NUGET_HTTP_CACHE_PATH` and `NUGET_PLUGINS_CACHE_PATH` to `<task cache>/dotnet/{cli-home,nuget-packages,nuget-http-cache,nuget-plugins-cache}`, inside the already-writable task cache directory (no mount added, same per-task lifetime as the uv cache), and `DOTNET_SKIP_FIRST_TIME_EXPERIENCE`, `DOTNET_NOLOGO` and `DOTNET_CLI_TELEMETRY_OPTOUT` to `1`. Each task's first restore downloads its packages again; a cache shared across runs is [#953](https://github.com/relomy/software_factory/issues/953). `coordinator/check-temp-seatbelt.test.mjs` (macOS, needs dotnet) restores a package-free project with the home denied and checks the CLI home was written; it does not exercise package download, so the NuGet packages and http-cache paths and the network are not covered.
+
 Setup commands run in each sandbox when it opens; see [target-repos.md](target-repos.md#setup-semantics).
 
 ## Environment, mounts and auth
 
 Mounts are Sandcastle's native `mounts` option for Seatbelt (`nativeSandboxOptions` in `coordinator/native-sandbox-options.ts`):
 
-- Writable: the task-owned runtime directory, the task uv cache and the task-owned Codex home.
+- Writable: the task-owned runtime directory, the task uv cache (which also holds the dotnet paths below) and the task-owned Codex home.
 - Read-only: the run repository root's `pyproject.toml` (uv's ancestor workspace discovery reads it from the nested worktree), the host's `xcrun_db` cache file when it exists, and the git files listed under "Source git guard".
 - Checks sandbox only: the host `/tmp`, writable.
 - Review sandbox only: the provisioned browser tooling, read-only, with `PLAYWRIGHT_BROWSERS_PATH`. Its Mach grant reaches Seatbelt through Sandcastle's native `machServices` option ([ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md)); it holds sandbox-wide for matching Mach names.
 
-The sandbox environment holds `CODEX_HOME`, `UV_CACHE_DIR`, `XDG_RUNTIME_DIR`, the run's `FACTORY_DIFF_BASE` when it has one ([target-repos.md](target-repos.md#the-diff-base-factory_diff_base); the model's agent sees it too) and the git gc settings below, plus whatever Sandcastle loads from the repository's `.sandcastle/.env`. The coordinator rejects a `.sandcastle/.env` that names a provider key or override (`OPENAI_API_KEY`, `CODEX_API_KEY`, `ANTHROPIC_API_KEY`, `AZURE_OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_BASE`), but other entries in that file still reach the sandboxes, so keep unrelated secrets out of it. The coordinator does not fall back to another provider or model.
+The sandbox environment holds `CODEX_HOME`, `UV_CACHE_DIR`, `XDG_RUNTIME_DIR`, the dotnet variables below, the run's `FACTORY_DIFF_BASE` when it has one ([target-repos.md](target-repos.md#the-diff-base-factory_diff_base); the model's agent sees it too) and the git gc settings below, plus whatever Sandcastle loads from the repository's `.sandcastle/.env`. The coordinator rejects a `.sandcastle/.env` that names a provider key or override (`OPENAI_API_KEY`, `CODEX_API_KEY`, `ANTHROPIC_API_KEY`, `AZURE_OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_BASE`), but other entries in that file still reach the sandboxes, so keep unrelated secrets out of it. The coordinator does not fall back to another provider or model.
 
 The Codex home must be task-owned: the directory and its `auth.json` are owned by the executing user and owner-only, and the personal `~/.codex` directory and a symlinked auth file are rejected. See [ADR 0003](../adr/0003-task-owned-codex-home-for-auth.md).
 
