@@ -97,3 +97,14 @@ The trust tradeoff's list of CI jobs that share `cirunner` with the token now in
 ### Revisit
 
 The trigger "before another repository sets the variable" now reads: before a repository that doesn't meet the conditions sets it. The other triggers stand.
+
+## Amending note 2026-12-08 ([#903](https://github.com/relomy/software_factory/issues/903))
+
+`software_factory` is to forward its own requests like any served repository. It is private and GitHub-hosted Actions are blocked for the account, so the operator decided on 2026-12-08 that it sets the variable to `["self-hosted","macOS","ARM64","software-factory-ci"]`, as the rule in the note above allows. It must be set before the forwarder merges, because a job queued with the hosted default does not start. The operator set it at 22:23 UTC that day.
+
+Checked through the GitHub API on 2026-12-08: the repository is private with `relomy` as its only collaborator, fork pull request workflows are off, the default `GITHUB_TOKEN` is read-only, and `software-factory-ci` is online and registered to it. That the runner runs as `cirunner` is as documented, not re-checked on the host. The byte-identical condition applies once the forwarder is added.
+
+- **Two runners.** The operator's old runner, labelled `software-factory`, is also registered to this repository until the move's cleanup ([ADR 0016](0016-factory-runs-execute-as-the-factory-user.md)). As for `factory_ops`, "its own CI runner" means the one the variable names. It never names `software-factory`.
+- **Exposure.** Unchanged: the trust tradeoff already lists `software_factory`'s CI jobs among those that share `cirunner` with the token.
+- **Queueing.** A request from `software_factory` waits behind its CI, and isn't forwarded while the Mac or runner is down.
+- **Going public.** Delete the variable before the repository becomes public ([#907](https://github.com/relomy/software_factory/issues/907)); it then fails the first condition.
