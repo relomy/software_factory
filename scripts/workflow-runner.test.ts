@@ -14,6 +14,9 @@ const RUNNER_MODE_WITH_DISPATCH_INPUT =
   '${{ fromJSON((inputs.runner || vars.CI_RUNNER_MODE) == \'self-hosted\' && \'["self-hosted","macOS","ARM64","software-factory-ci"]\' || \'["ubuntu-latest"]\') }}';
 const RUNNER_MODES = [RUNNER_MODE, RUNNER_MODE_WITH_DISPATCH_INPUT];
 const SELF_HOSTED = /^\[\s*self-hosted\b[^\]]*\]$/;
+// The forwarder's runner comes from its own variable (ADR 0018), in the forwarder only.
+const FORWARDER_RUNS_ON =
+  "${{ fromJSON(vars.FACTORY_FORWARDER_RUNS_ON || '[\"ubuntu-latest\"]') }}";
 
 // The `runs-on` value of each job: inline, or a block list joined as `[a, b]`.
 function runsOnValues(workflow: string) {
@@ -37,9 +40,13 @@ function runsOnValues(workflow: string) {
   return values;
 }
 
-function invalidRunsOn(workflow: string) {
+function invalidRunsOn(workflow: string, name?: string) {
+  const allowed =
+    name === "factory-dispatch.yml"
+      ? [...RUNNER_MODES, FORWARDER_RUNS_ON]
+      : RUNNER_MODES;
   return runsOnValues(workflow).filter(
-    (value) => !RUNNER_MODES.includes(value) && !SELF_HOSTED.test(value)
+    (value) => !allowed.includes(value) && !SELF_HOSTED.test(value)
   );
 }
 
@@ -93,6 +100,12 @@ test("accepts only the exact CI_RUNNER_MODE expression and self-hosted label arr
   assert.deepEqual(invalidRunsOn(`runs-on: ${looseInput}`), [looseInput]);
 });
 
+test("accepts the forwarder's runner expression in the forwarder only", () => {
+  const workflow = `runs-on: ${FORWARDER_RUNS_ON}`;
+  assert.deepEqual(invalidRunsOn(workflow, "factory-dispatch.yml"), []);
+  assert.deepEqual(invalidRunsOn(workflow, "ci.yml"), [FORWARDER_RUNS_ON]);
+});
+
 test("every workflow job selects its runner through CI_RUNNER_MODE or self-hosted labels", () => {
   const directory = fileURLToPath(
     new URL("../.github/workflows", import.meta.url)
@@ -102,7 +115,7 @@ test("every workflow job selects its runner through CI_RUNNER_MODE or self-hoste
   for (const name of files) {
     const workflow = readFileSync(`${directory}/${name}`, "utf8");
     assert.deepEqual(
-      invalidRunsOn(workflow),
+      invalidRunsOn(workflow, name),
       [],
       `${name}: copy runs-on from ci.yml or use self-hosted labels (docs/ci.md)`
     );
@@ -115,6 +128,7 @@ test("every workflow job selects its runner through CI_RUNNER_MODE or self-hoste
 const WORKFLOW_INVENTORY = {
   "ci.yml": ["test"],
   "cirunner-smoke.yml": ["smoke"],
+  "factory-dispatch.yml": ["dispatch"],
   "factory.yml": ["factory"],
   "manual-product-ci.yml": ["product"],
   "mutation.yml": ["mutation"],

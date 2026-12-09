@@ -62,3 +62,49 @@ Revisit this decision:
 - before the forwarder gains a checkout, a `GITHUB_TOKEN` permission or a further secret;
 - before the dispatch token gains access;
 - when private repositories have hosted minutes again.
+
+## Amending note 2026-12-08 ([#948](https://github.com/relomy/software_factory/pull/948))
+
+"Only `factory_ops` sets it" fell behind practice. GitHub-hosted Actions are blocked for the account by a billing problem, so a private served repository can forward only on the Mac. `capture_workflow` set the variable on 2026-12-07 and `mystop_notifier` on 2026-12-08, and nothing recorded either. The amending notes on ADR 0009 and ADR 0016, and `docs/ci.md`, already describe the variable as any private repository's. This note makes ADR 0018 match.
+
+### Decision
+
+The Decision's second bullet now reads: any private served repository that meets the conditions below may set the variable, to the label of its own CI runner. No repository names another repository's runner or the factory user's `software-factory`. `factory_ops` hosts both `factory-ops-ci` and `software-factory`, so "its own CI runner" means the one runner the variable names, not every runner on the repository.
+
+### Conditions
+
+If any of these stops being true for a repository, delete its variable. Nothing checks them automatically: onboarding compares only the workflow file.
+
+- The repository is private, with `relomy` as its only collaborator.
+- Workflows from fork pull requests are off, and the default `GITHUB_TOKEN` is read-only.
+- The runner the variable names is that repository's CI runner, registered to it only, and runs as `cirunner` ([`factory_ops` ADR 0003](https://github.com/relomy/factory_ops/blob/4ea29bc/docs/adr/0003-one-cirunner-account-hosts-a-runner-per-repository.md)).
+- Its `factory-dispatch.yml` is byte-identical to `scripts/onboard/factory-dispatch.yml`, so the protections under "What keeps pull request content out of the forwarder job" hold.
+
+On 2026-12-08, through the GitHub API, all three repositories that set the variable met the first, second and fourth conditions, and each named runner was online and registered to its repository:
+
+| Repository         | Variable names        | Set        |
+| ------------------ | --------------------- | ---------- |
+| `factory_ops`      | `factory-ops-ci`      | 2026-12-07 |
+| `capture_workflow` | `capture-workflow-ci` | 2026-12-07 |
+| `mystop_notifier`  | `mystop-notifier-ci`  | 2026-12-08 |
+
+That each runner runs as `cirunner` is as documented, not re-checked on the host.
+
+### Exposure
+
+The trust tradeoff's list of CI jobs that share `cirunner` with the token now includes `mystop_notifier`'s. The risk is the one already accepted there, not a new kind: each repository's CI already ran as `cirunner`, so the forwarders add more moments when the token sits in the account, not more code that can read it. `factory_ops` ADR 0002 still holds for jobs that run pull request code: no CI job gets a secret, and only the forwarder job can reach `FACTORY_DISPATCH_TOKEN`.
+
+### Revisit
+
+The trigger "before another repository sets the variable" now reads: before a repository that doesn't meet the conditions sets it. The other triggers stand.
+
+## Amending note 2026-12-08 ([#903](https://github.com/relomy/software_factory/issues/903))
+
+`software_factory` is to forward its own requests like any served repository. It is private and GitHub-hosted Actions are blocked for the account, so the operator decided on 2026-12-08 that it sets the variable to `["self-hosted","macOS","ARM64","software-factory-ci"]`, as the rule in the note above allows. It must be set before the forwarder merges, because a job queued with the hosted default does not start. The operator set it at 22:23 UTC that day.
+
+Checked through the GitHub API on 2026-12-08: the repository is private with `relomy` as its only collaborator, fork pull request workflows are off, the default `GITHUB_TOKEN` is read-only, and `software-factory-ci` is online and registered to it. That the runner runs as `cirunner` is as documented, not re-checked on the host. The byte-identical condition applies once the forwarder is added.
+
+- **Two runners.** The operator's old runner, labelled `software-factory`, is also registered to this repository until the move's cleanup ([ADR 0016](0016-factory-runs-execute-as-the-factory-user.md)). As for `factory_ops`, "its own CI runner" means the one the variable names. It never names `software-factory`.
+- **Exposure.** Unchanged: the trust tradeoff already lists `software_factory`'s CI jobs among those that share `cirunner` with the token.
+- **Queueing.** A request from `software_factory` waits behind its CI, and isn't forwarded while the Mac or runner is down.
+- **Going public.** Delete the variable before the repository becomes public ([#907](https://github.com/relomy/software_factory/issues/907)); it then fails the first condition.
