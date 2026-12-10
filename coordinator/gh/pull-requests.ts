@@ -87,8 +87,8 @@ export function pullRequestOperations({
     const stateOf = (entry: GhPullRequestEntry) =>
       String(entry.state ?? "open").toLowerCase();
     const isSuperseded = (entry: GhPullRequestEntry) =>
-      stateOf(entry) === "closed" && Boolean(findByMarker([entry], marker));
-    // A closed, unmerged pull request of this run is superseded by the new one; the rest must be unambiguous.
+      stateOf(entry) === "closed";
+    // A closed, unmerged pull request is superseded by the new one, marked or hand-opened; the rest must be unambiguous.
     const contested = list.filter((entry) => !isSuperseded(entry));
     if (
       recovery &&
@@ -100,16 +100,15 @@ export function pullRequestOperations({
       );
     const marked = list.filter((entry) => findByMarker([entry], marker));
     // A merged pull request blocks whatever else is on the branch; an open one keeps its behaviour.
+    const closed = list.filter(isSuperseded);
     const found =
       marked.find((entry) => stateOf(entry) === "merged") ??
       marked.find((entry) => stateOf(entry) !== "closed") ??
-      marked[0];
+      closed[0];
     if (!found) return null;
     const superseded =
       stateOf(found) === "closed"
-        ? marked
-            .filter(isSuperseded)
-            .map(({ number, url }) => ({ number, url }))
+        ? closed.map(({ number, url }) => ({ number, url }))
         : undefined;
     return {
       number: found.number,
