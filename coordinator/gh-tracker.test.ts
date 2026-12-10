@@ -208,6 +208,29 @@ test("tracker PRs: closed-unmerged pull requests are returned as superseded, mer
       assert.equal(merged?.state, "merged");
     })
   );
+  const handOpened = entry(962, "CLOSED", "opened by hand");
+  await Promise.all(
+    [false, true].map(async (recovery) => {
+      const mixed = await find([entry(956, "CLOSED"), handOpened], recovery);
+      assert.deepEqual(mixed?.superseded, [
+        { number: 956, url: "u956" },
+        { number: 962, url: "u962" },
+      ]);
+      const unmarkedOnly = await find([handOpened], recovery);
+      assert.equal(unmarkedOnly?.state, "closed");
+      assert.deepEqual(unmarkedOnly?.superseded, [
+        { number: 962, url: "u962" },
+      ]);
+    })
+  );
+  await assert.rejects(
+    find([entry(956, "CLOSED"), handOpened, entry(3, "MERGED", "other")], true),
+    /conflicting pull request/
+  );
+  await assert.rejects(
+    find([handOpened, entry(3, "OPEN", "other")], true),
+    /conflicting pull request/
+  );
   const open = await find([...two, entry(9, "OPEN")]);
   assert.equal(open?.number, 9);
   assert.equal(open?.state, "open");
