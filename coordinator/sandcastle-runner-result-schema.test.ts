@@ -196,7 +196,10 @@ for (const phase of ["implementation", "review", "correction"] as const) {
     assert.equal(commands.length, 2);
     for (const found of files)
       assert.deepEqual(found.schema, phaseResultSchema(phase));
-    assert.match(commands[1]!, / --resume 'sess-1' '--json-schema' /u);
+    assert.match(
+      commands[1]!,
+      / --resume 'sess-1' '--settings' '[^']*' '--json-schema' /u
+    );
     assert.equal(result.result, report.result);
   });
 }
