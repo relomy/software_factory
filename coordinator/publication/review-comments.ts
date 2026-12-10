@@ -8,6 +8,7 @@ import {
 } from "./pull-request.ts";
 import type { Publication, PublishState, PullRequest } from "./pull-request.ts";
 import { buildReviewCommentBody } from "../review-comment-body.ts";
+import { errorMessageText } from "../error-output.ts";
 
 interface ReviewComment {
   id?: number | string | null;
@@ -111,7 +112,7 @@ export async function notifyFinalChecksFailed<Recorded extends PullRequest>({
   } catch (error) {
     return {
       status: "failed",
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessageText(error),
     };
   }
 }
@@ -169,7 +170,7 @@ export async function postUnparsedReview<Recorded extends PullRequest>({
   } catch (caught) {
     return {
       status: "failed",
-      error: caught instanceof Error ? caught.message : String(caught),
+      error: errorMessageText(caught),
     };
   }
 }

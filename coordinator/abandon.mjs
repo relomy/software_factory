@@ -12,6 +12,7 @@ import {
   recordKind,
 } from "./execution-run.ts";
 import { saveRecordAtomically } from "./save-record.ts";
+import { errorMessageText } from "./error-output.ts";
 
 const SHA256 = /^[a-f0-9]{64}$/u;
 const ATTESTATION =
@@ -258,9 +259,7 @@ export async function runAbandonCommand(args, dependencies = {}) {
     );
     return 0;
   } catch (error) {
-    console.error(
-      `Abandonment not recorded: ${error instanceof Error ? error.message : String(error)}`
-    );
+    console.error(`Abandonment not recorded: ${errorMessageText(error)}`);
     return 1;
   }
 }

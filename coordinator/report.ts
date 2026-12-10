@@ -20,6 +20,7 @@ import {
 } from "./report/issue-reporter.ts";
 import { appendStatusExplanation } from "./report/status-explanation.ts";
 import { appendVerifiedFacts } from "./report/verified-facts.ts";
+import { errorMessageText } from "./error-output.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
 
@@ -126,7 +127,7 @@ export async function reportRun({
   } catch (error) {
     return {
       status: "failed",
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessageText(error),
       at: new Date().toISOString(),
     };
   }

@@ -87,7 +87,7 @@ export async function executeAdmittedRun(
   } catch (error) {
     lifecycle.record("cli-error", {
       name: error instanceof Error ? error.name : "Error",
-      message: error instanceof Error ? error.message : String(error),
+      message: errorMessageText(error),
     });
     throw error;
   }
@@ -275,7 +275,7 @@ export async function executeAdmittedRun(
     if (!state) {
       lifecycle.record("cli-error", {
         name: error instanceof Error ? error.name : "Error",
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessageText(error),
       });
       if (summarizeInActions)
         await writePublicationSummary({
@@ -310,9 +310,7 @@ export async function executeAdmittedRun(
   if (state.report?.status === "not-published")
     console.log(`\n--- Run report (not published) ---\n\n${state.report.body}`);
   if (runError) {
-    console.error(
-      runError instanceof Error ? runError.message : String(runError)
-    );
+    console.error(errorMessageText(runError));
   }
   if (summarizeInActions)
     await writePublicationSummary({

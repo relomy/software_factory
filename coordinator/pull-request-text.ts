@@ -1,3 +1,4 @@
+import { errorMessageText } from "./error-output.ts";
 // Pull request text the coordinator renders instead of detects. The model writes a title and three plain strings, one
 // per template heading (`prSummary`, `prEvidence`, `prMergeDanger`); the coordinator writes the headings, in order,
 // and normalizes what it safely can (a multi-line title keeps its first line, a leftover issue-closing directive
@@ -139,6 +140,6 @@ function renderingError(output: PullRequestTextFields, title: boolean) {
     renderPullRequestText(output, { title });
     return undefined;
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return errorMessageText(error);
   }
 }

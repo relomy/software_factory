@@ -6,6 +6,7 @@
 import { invalidResultPrompt } from "../agent-result-reading.ts";
 import { pullRequestTextProblem } from "../pull-request-text.ts";
 import type { Evidence, ResultRead } from "./turn-evidence.ts";
+import { errorMessageText } from "../error-output.ts";
 
 // Set once the phase spent its correction turn.
 export interface Correction {
@@ -59,7 +60,7 @@ export function correctionFailure(
   problem: CorrectionProblem,
   priorEvidence?: Evidence
 ) {
-  const reason = error instanceof Error ? error.message : String(error);
+  const reason = errorMessageText(error);
   return new Error(
     `Resuming the model for a correction turn failed: ${reason} (previous turn raw output: ${priorEvidence?.absolutePath}; it needed correction: ${problem.reason})`
   );

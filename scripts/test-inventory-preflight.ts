@@ -21,6 +21,7 @@ import { parseSource, type ParsedSource } from "./test-inventory-source.ts";
 import { prepareHead } from "./test-inventory-type-strip.ts";
 import { git } from "./test-inventory-worktree.ts";
 import { realpathSync } from "node:fs";
+import { errorMessageText } from "../coordinator/error-output.ts";
 
 type Checked = { name: string; shape: string; lines: number; problem?: string };
 
@@ -30,10 +31,7 @@ const linesOf = (tokens: Token[]): number => {
   return first && last ? last.endLine - first.line + 1 : 0;
 };
 const message = (error: unknown) =>
-  (error instanceof Error ? error.message : String(error)).replaceAll(
-    /\s*\n\s*/g,
-    "; "
-  );
+  errorMessageText(error).replaceAll(/\s*\n\s*/g, "; ");
 
 function attempt(name: string, check: () => Omit<Checked, "name">): Checked {
   try {

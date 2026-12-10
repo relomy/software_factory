@@ -20,6 +20,7 @@ import {
   runChecksAndAttribute,
 } from "./check-attribution.mjs";
 import type { checkCommitHooks } from "./hook-gate.ts";
+import { errorMessageText } from "./error-output.ts";
 
 export const MAX_CORRECTION_CYCLES = 2;
 
@@ -98,7 +99,7 @@ export function makeCheckCorrection({
       } catch (error) {
         state.baselineChecks = {
           commit,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessageText(error),
         };
         throw error;
       } finally {

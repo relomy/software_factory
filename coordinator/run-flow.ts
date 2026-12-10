@@ -15,6 +15,7 @@ import {
   WORKFLOW_FILES_NEED_HUMAN,
   WorkflowFilesNeedHuman,
 } from "./workflow-files-need-human.ts";
+import { errorMessageText } from "./error-output.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
 
@@ -242,7 +243,7 @@ export async function runFlow({
         })
       );
     }
-    state.error = error instanceof Error ? error.message : String(error);
+    state.error = errorMessageText(error);
     // A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is
     // run evidence, and the state and report keep a short preview with a pointer to it.
     const changes = sourceGitChangesFrom(error);

@@ -1,3 +1,4 @@
+import { errorMessageText } from "./error-output.ts";
 // Reuse Explore's existing 30-second cleanup/publication window. Cleanup gets its own
 // window after cancellation, never the already-aborted execution signal. Expiry is
 // uncertainty, not evidence of exit. Cache the outcome: a later no-op close cannot
@@ -52,5 +53,5 @@ export function retainExecutionLease(
   lock: { cleanupError?: string },
   error: unknown
 ): void {
-  lock.cleanupError = `${error instanceof Error ? error.message : String(error)}. Lease retained: verify the previous execution and all its children stopped before manually removing active-task.lock; keep work and evidence.`;
+  lock.cleanupError = `${errorMessageText(error)}. Lease retained: verify the previous execution and all its children stopped before manually removing active-task.lock; keep work and evidence.`;
 }

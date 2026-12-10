@@ -12,6 +12,7 @@ import type { Finding } from "./test-inventory-finding.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
 import { castParentheses } from "./test-inventory-normalize.ts";
 import type { MoveComparison } from "./test-inventory-move.ts";
+import { errorMessageText } from "../coordinator/error-output.ts";
 
 const TYPESCRIPT = /\.[cm]?ts$/;
 // A `!` after one of these words is the logical not of what follows.
@@ -66,7 +67,7 @@ export function prepareHead(
     };
   } catch (error) {
     const code = (error as { code?: string }).code;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessageText(error);
     const reason = message.split(/\r?\n/)[0]?.trim() ?? message;
     return {
       text,

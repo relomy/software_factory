@@ -23,6 +23,7 @@ import { run, runAgentPhase } from "./sandcastle-runner/phase-execution.ts";
 import { readClaudeToken } from "./provider-credentials.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
+import { errorMessageText } from "./error-output.ts";
 
 // The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn,
 // `worktreePath` for the worktree the sandbox operates in and `close`, which `task-sandboxes.mjs` calls on close.
@@ -202,7 +203,7 @@ export class SandcastlePhaseRunner {
       throw signal.reason ?? new Error("Claude invocation aborted");
     await this.writeDiagnostic(
       this.#diagnostics.nativeError(phase, count),
-      error instanceof Error ? error.message : String(error)
+      errorMessageText(error)
     );
     // Sandcastle can include launcher text and raw provider output in exceptions.
     // Its parser does not establish auth/quota/reset/transport classifications.

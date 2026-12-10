@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { appendPrivate } from "./private-files.ts";
+import { errorMessageText } from "./error-output.ts";
 
 export interface ProcessDiagnosticsOptions {
   diagnosticsDirectory: string;
@@ -42,7 +43,7 @@ export function createProcessDiagnostics({
   now = () => new Date().toISOString(),
   onError = (error: unknown) =>
     console.error(
-      `Could not record process diagnostics: ${error instanceof Error ? error.message : String(error)}`
+      `Could not record process diagnostics: ${errorMessageText(error)}`
     ),
   append = appendPrivate,
 }: ProcessDiagnosticsOptions): ProcessDiagnostics {
@@ -84,7 +85,7 @@ export function installProcessReporters(
     record("uncaught-exception", {
       origin,
       name: error instanceof Error ? error.name : "Error",
-      message: error instanceof Error ? error.message : String(error),
+      message: errorMessageText(error),
     });
   };
   processLike.on("uncaughtExceptionMonitor", onUncaughtException);

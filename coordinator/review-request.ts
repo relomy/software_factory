@@ -5,6 +5,7 @@ import { normalizeSourceIssue } from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
 import { UntrustedAuthorError, type TrustPolicy } from "./trusted-text.ts";
 import { publicationBranch, resolveFactoryPullRequest } from "./publication.ts";
+import { errorMessageText } from "./error-output.ts";
 
 export const REVIEW_USAGE =
   "Usage: node coordinator/cli.ts review --pr <number> --repo <checkout> [--provider codex|claude --model <model>] [--codex-home <auth directory>] [--claude-token-file <private file>] [--runner sandcastle] [--state-dir <path>] [--deadline-minutes <n>]";
@@ -291,7 +292,7 @@ async function readSavedRecord(
         { cause: error }
       );
     throw new Error(
-      `The saved run record for task ${taskId} cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+      `The saved run record for task ${taskId} cannot be read: ${errorMessageText(error)}`,
       { cause: error }
     );
   }
