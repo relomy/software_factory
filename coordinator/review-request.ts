@@ -6,6 +6,7 @@ import { TASK_ID } from "./execution-run.ts";
 import { UntrustedAuthorError, type TrustPolicy } from "./trusted-text.ts";
 import { publicationBranch, resolveFactoryPullRequest } from "./publication.ts";
 import { errorMessageText } from "./error-output.ts";
+import { isMissing } from "./missing-file.ts";
 
 export const REVIEW_USAGE =
   "Usage: node coordinator/cli.ts review --pr <number> --repo <checkout> [--provider codex|claude --model <model>] [--codex-home <auth directory>] [--claude-token-file <private file>] [--runner sandcastle] [--state-dir <path>] [--deadline-minutes <n>]";
@@ -146,7 +147,7 @@ export async function prepareReviewRequest({
   } catch (error) {
     if (
       !(error as SavedRecordError).cause ||
-      (error as SavedRecordError).cause?.code === "ENOENT" ||
+      isMissing((error as SavedRecordError).cause) ||
       (error as SavedRecordError).cause instanceof SyntaxError
     )
       throw new ReviewRefusal(
@@ -286,7 +287,7 @@ async function readSavedRecord(
       await readFile(join(stateDirectory, `${taskId}.json`), "utf8")
     ) as SavedRecord | undefined;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT")
+    if (isMissing(error))
       throw new Error(
         `There is no saved run record for task ${taskId} in ${stateDirectory}; only a run the factory published can be reviewed`,
         { cause: error }

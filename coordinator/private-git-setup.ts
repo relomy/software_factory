@@ -10,6 +10,7 @@ import {
   writeSetupGitConfig,
 } from "./locked-git-origins.ts";
 import { isSandboxReadable } from "./writer-session.ts";
+import { isMissing } from "./missing-file.ts";
 
 const slug = new RegExp(`^${githubSlugPattern}$`);
 const consumerOrigin = new RegExp(
@@ -108,7 +109,7 @@ export function privateGitSetup({
       );
     } catch (error) {
       if (error instanceof PrivateGitSetupError) throw error;
-      if (record(error) && error.code === "ENOENT") return;
+      if (isMissing(error)) return;
       throw setupError("could not read the operator's setup-git/grants.json");
     }
     if (!record(settings)) throw setupError("invalid grants.json");

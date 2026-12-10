@@ -28,6 +28,7 @@ import {
 } from "./push-output.ts";
 import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.mjs";
 import { runSetupCommand } from "./sandbox-setup.ts";
+import { isMissing } from "./missing-file.ts";
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const mount = (path: string, readonly = false) => ({
@@ -141,7 +142,7 @@ export async function validatePublication({
       const hasMetadata = await lstat(checkoutMetadata).then(
         (entry) => entry.isFile(),
         (error: NodeJS.ErrnoException) => {
-          if (error.code === "ENOENT") return false;
+          if (isMissing(error)) return false;
           throw error;
         }
       );

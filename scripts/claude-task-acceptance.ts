@@ -15,6 +15,7 @@ import {
   taskConfiguration,
   verifyTask,
 } from "./claude-task-acceptance/task-run.ts";
+import { isMissing } from "../coordinator/missing-file.ts";
 
 export {
   describeCleanup,
@@ -219,7 +220,7 @@ async function main() {
     ).then(
       () => true,
       (error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return false;
+        if (isMissing(error)) return false;
         throw error;
       }
     );

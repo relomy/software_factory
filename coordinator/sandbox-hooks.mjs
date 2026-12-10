@@ -19,6 +19,7 @@ import { existsSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { resolveHooksDirectory } from "./hook-gate.ts";
 import { errorMessageText } from "./error-output.ts";
+import { isMissing } from "./missing-file.ts";
 
 // -> { outcome: "copied", directory, files }
 //  | { outcome: "present", directory, location: "worktree" | "git-directory" }
@@ -128,7 +129,7 @@ async function destinationProblem(worktreePath, destination) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Resolve each parent before checking the next directory.
       entry = await lstat(current);
     } catch (error) {
-      if (error?.code === "ENOENT") break;
+      if (isMissing(error)) break;
       throw error;
     }
     if (entry.isSymbolicLink())
@@ -196,7 +197,7 @@ async function listFiles(directory) {
       .filter((entry) => !entry.isDirectory())
       .map((entry) => join(entry.parentPath, entry.name));
   } catch (error) {
-    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return [];
+    if (isMissing(error, { notADirectory: true })) return [];
     throw error;
   }
 }

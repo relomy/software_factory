@@ -17,6 +17,7 @@ import {
   publicationIntent,
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
+import { readIfPresent } from "./missing-file.ts";
 
 type SourceIssueArgument = Parameters<
   typeof assertSourceAssociation
@@ -304,11 +305,5 @@ function resumeExecutionConfig(saved: { readinessOnly?: boolean } | undefined) {
 }
 
 async function exists(path: string) {
-  try {
-    await readFile(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return false;
-    throw error;
-  }
+  return (await readIfPresent(path)) !== undefined;
 }

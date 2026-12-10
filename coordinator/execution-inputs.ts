@@ -20,6 +20,7 @@ import {
   selectedModelOptions,
 } from "./model-selection.ts";
 import { chooseRequestModel } from "./request-model.ts";
+import { isMissing } from "./missing-file.ts";
 
 export interface ExecutionConfig {
   runner?: string;
@@ -122,7 +123,7 @@ export async function readSavedState(stateDirectory: string, taskId: string) {
       await readFile(resolve(stateDirectory, `${taskId}.json`), "utf8")
     );
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return undefined;
+    if (isMissing(error)) return undefined;
     throw error;
   }
 }

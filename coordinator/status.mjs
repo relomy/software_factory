@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
 import { contentDigest } from "./abandon.mjs";
 import { inspect } from "./status-inspection.mjs";
+import { isMissing } from "./missing-file.ts";
 
 export async function runStatusCommand(args, dependencies = {}) {
   let options;
@@ -20,7 +21,7 @@ export async function runStatusCommand(args, dependencies = {}) {
   try {
     names = await readdir(directory);
   } catch (error) {
-    if (error?.code !== "ENOENT")
+    if (!isMissing(error))
       errors.push({
         scope: "state directory",
         path: directory,
@@ -127,7 +128,7 @@ async function readJson(path, errors, scope, digests) {
       throw new Error();
     return value;
   } catch (error) {
-    if (error?.code !== "ENOENT")
+    if (!isMissing(error))
       errors.push({
         scope,
         path,

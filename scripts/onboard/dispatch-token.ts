@@ -5,6 +5,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Gh, Piece } from "../onboard.ts";
+import { isMissing } from "../../coordinator/missing-file.ts";
 
 export const DISPATCH_SECRET = "FACTORY_DISPATCH_TOKEN";
 
@@ -27,7 +28,7 @@ export async function readDispatchToken(
   try {
     mode = (await stat(file)).mode & 0o777;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (!isMissing(error)) throw error;
     return blocked(`${file} does not exist`, createToken(file));
   }
   if (mode & 0o077)
