@@ -18,6 +18,7 @@ export interface PullRequest {
   crossRepository?: boolean;
   draft?: boolean;
   body?: string;
+  superseded?: { number: number; url: string }[];
 }
 
 interface PublicationTracker {
@@ -86,6 +87,15 @@ export interface PublishState extends SavedDiffBaseInputs {
   executionConfig?: { setupCommands?: string[] } & Record<string, unknown>;
   prTitle?: unknown;
   prBody?: unknown;
+}
+
+// A closed, unmerged pull request of an earlier run, which a new one replaces; a saved pull request of this run
+// that was closed is not an earlier run's and keeps refusing.
+function isSuperseded(
+  pullRequest: PullRequest | null | undefined,
+  saved: PullRequest | null | undefined
+) {
+  return pullRequest?.state === "closed" && !saved;
 }
 
 export function publicationBranch(taskId: string) {
@@ -176,8 +186,10 @@ export async function publishDraftPullRequest({
     });
     if (
       recoveredPullRequest &&
+      !isSuperseded(recoveredPullRequest, prior?.pullRequest) &&
       (!remoteSha ||
-        ["closed", "merged"].includes(recoveredPullRequest.state as string) ||
+        recoveredPullRequest.state === "merged" ||
+        (recoveredPullRequest.state === "closed" && prior?.pullRequest) ||
         recoveredPullRequest.crossRepository ||
         (recoveredPullRequest.head && recoveredPullRequest.head !== commit) ||
         (recoveredPullRequest.baseBranch &&
@@ -248,7 +260,11 @@ export async function publishDraftPullRequest({
     ? recoveredPullRequest
     : (prior?.pullRequest ??
       (await tracker.findPullRequest({ branch, marker })));
-  if (
+  let supersedes: { number: number }[] = [];
+  if (isSuperseded(pullRequest, prior?.pullRequest)) {
+    supersedes = pullRequest!.superseded ?? [];
+    pullRequest = undefined;
+  } else if (
     pullRequest &&
     ["closed", "merged"].includes(pullRequest.state as string)
   ) {
@@ -274,6 +290,7 @@ export async function publishDraftPullRequest({
         closes,
         startingCommit: state.startingCommit,
         commit,
+        supersedes,
       }),
     });
   }

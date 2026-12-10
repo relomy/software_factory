@@ -260,7 +260,11 @@ destination. A validated run repository can recover a deleted task branch
 from that ref at the exact saved commit. If the recorded repository or task
 workspace is missing or changed, inspect the saved record and restore its
 exact storage before retrying. The coordinator refuses conflicting branch or
-pull request state.
+pull request state, with two exceptions: a pull request closed unmerged on the
+publication branch is superseded (the branch is force-pushed, a new draft pull
+request opens and its body lists every superseded pull request under
+`Supersedes:`), and an open pull request keeps its behaviour. A merged pull
+request on the branch always refuses, naming it.
 
 For a failed publication that needs operator action, the coordinator clears
 `agent:in-progress` and sets `agent:needs-attention` when its writer can still
