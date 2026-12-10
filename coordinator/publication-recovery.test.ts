@@ -128,11 +128,11 @@ test("a recorded publication is not trusted when the remote branch no longer hol
     assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), moved);
   }));
 
-test("a closed or merged pull request ends in a visible failure and never gets a duplicate", () =>
+test("a merged pull request ends in a visible failure and never gets a duplicate", () =>
   environment(async ({ remote, work }) => {
     const main = git(work, "rev-parse", "main");
     const head = await commitChange(work, "two\n");
-    for (const state of ["closed", "merged"]) {
+    for (const state of ["merged"]) {
       const calls: Call[] = [];
       const tracker = fakeTracker(calls, {
         number: 3,
@@ -160,4 +160,36 @@ test("a closed or merged pull request ends in a visible failure and never gets a
       );
     }
     assert.ok(remote);
+  }));
+
+test("closed-unmerged pull requests are superseded: a new pull request links each one", () =>
+  environment(async ({ remote, work }) => {
+    const main = git(work, "rev-parse", "main");
+    const head = await commitChange(work, "two\n");
+    const calls: Call[] = [];
+    const tracker = fakeTracker(calls, {
+      number: 956,
+      url: "https://example.invalid/pull/956",
+      draft: false,
+      state: "closed",
+      superseded: [
+        { number: 956, url: "https://example.invalid/pull/956" },
+        { number: 962, url: "https://example.invalid/pull/962" },
+      ],
+    });
+    const published = await publishDraftPullRequest({
+      publication: {
+        git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+        tracker,
+      },
+      ...reviewable(head, { startingCommit: main }),
+    });
+    assert.equal(published?.pullRequest?.number, 7);
+    const create = calls.find(([kind]) => kind === "create")![1];
+    const body = String(create.body);
+    assert.match(body, /Supersedes: .*#956.*#962/u);
+    assert.ok(
+      body.indexOf("Supersedes") < body.indexOf("software-factory-run:")
+    );
+    assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), head);
   }));

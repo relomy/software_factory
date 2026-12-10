@@ -166,6 +166,58 @@ test("tracker PRs: create draft, find by marker, comment deduped by marker, mark
   assert.ok(gh.calls.at(-1)!.args.join(" ").startsWith("pr ready 12"));
 });
 
+test("tracker PRs: closed-unmerged pull requests are returned as superseded, merged blocks, open wins", async () => {
+  const marker = runMarker("t1");
+  const entry = (number: number, state: string, body = `${marker}\nx`) => ({
+    number,
+    url: `u${number}`,
+    isDraft: false,
+    body,
+    state,
+    headRefOid: "h",
+    baseRefName: "main",
+    isCrossRepository: false,
+  });
+  const find = async (prs: ReturnType<typeof entry>[], recovery?: boolean) => {
+    const tracker = createGhTracker({
+      secrets: () => [],
+      repo: "o/r",
+      gh: fakeGh({ "pr list": prs }),
+    });
+    return tracker.findPullRequest({
+      branch: "factory/t1",
+      marker,
+      ...(recovery ? { recovery } : {}),
+    });
+  };
+  const two = [entry(956, "CLOSED"), entry(962, "CLOSED")];
+  await Promise.all(
+    [false, true].map(async (recovery) => {
+      assert.deepEqual(
+        (await find([entry(956, "CLOSED")], recovery))?.superseded,
+        [{ number: 956, url: "u956" }]
+      );
+      const multiple = await find(two, recovery);
+      assert.equal(multiple?.state, "closed");
+      assert.deepEqual(multiple?.superseded, [
+        { number: 956, url: "u956" },
+        { number: 962, url: "u962" },
+      ]);
+      const merged = await find([...two, entry(7, "MERGED")], recovery);
+      assert.equal(merged?.number, 7);
+      assert.equal(merged?.state, "merged");
+    })
+  );
+  const open = await find([...two, entry(9, "OPEN")]);
+  assert.equal(open?.number, 9);
+  assert.equal(open?.state, "open");
+  assert.equal(open?.superseded, undefined);
+  await assert.rejects(
+    find([entry(956, "CLOSED"), entry(3, "OPEN", "other")], true),
+    /conflicting pull request/
+  );
+});
+
 test("tracker edits only the PR body through gh pr edit", async () => {
   const gh = fakeGh({ "pr edit": "" });
   const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });

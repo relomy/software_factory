@@ -16,16 +16,21 @@ export function pullRequestBody({
   closes,
   startingCommit,
   commit,
+  supersedes = [],
 }: {
   prBody: string;
   task: PublishTask;
   closes: string | undefined;
   startingCommit: string;
   commit: string;
+  supersedes?: { number: number }[];
 }) {
   const marker = runMarker(task.id);
   const closesLine = closes ? `Closes ${closes}\n` : "";
-  return `${prBody.trimEnd()}\n\n${marker}\n${closesLine}Starting commit: ${startingCommit}\nHead: ${commit}\n`;
+  const supersedesLine = supersedes.length
+    ? `Supersedes: ${supersedes.map(({ number }) => `#${number}`).join(", ")} (closed unmerged)\n\n`
+    : "";
+  return `${prBody.trimEnd()}\n\n${supersedesLine}${marker}\n${closesLine}Starting commit: ${startingCommit}\nHead: ${commit}\n`;
 }
 
 // Use a qualified closing reference when the issue lives in another repository.

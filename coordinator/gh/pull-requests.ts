@@ -84,29 +84,47 @@ export function pullRequestOperations({
         ? "number,url,isDraft,body,state,headRefOid,baseRefName,isCrossRepository"
         : "number,url,isDraft,body,state",
     ]);
+    const stateOf = (entry: GhPullRequestEntry) =>
+      String(entry.state ?? "open").toLowerCase();
+    const isSuperseded = (entry: GhPullRequestEntry) =>
+      stateOf(entry) === "closed" && Boolean(findByMarker([entry], marker));
+    // A closed, unmerged pull request of this run is superseded by the new one; the rest must be unambiguous.
+    const contested = list.filter((entry) => !isSuperseded(entry));
     if (
       recovery &&
-      (list.length > 1 || (list.length === 1 && !findByMarker(list, marker)))
+      (contested.length > 1 ||
+        (contested.length === 1 && !findByMarker(contested, marker)))
     )
       throw new Error(
         "A conflicting pull request uses the publication branch; inspect it before retrying"
       );
-    const found = findByMarker(list, marker);
-    return found
-      ? {
-          number: found.number,
-          url: found.url,
-          draft: Boolean(found.isDraft),
-          state: String(found.state ?? "open").toLowerCase(),
-          ...(recovery
-            ? {
-                head: found.headRefOid,
-                baseBranch: found.baseRefName,
-                crossRepository: found.isCrossRepository,
-              }
-            : {}),
-        }
-      : null;
+    const marked = list.filter((entry) => findByMarker([entry], marker));
+    // A merged pull request blocks whatever else is on the branch; an open one keeps its behaviour.
+    const found =
+      marked.find((entry) => stateOf(entry) === "merged") ??
+      marked.find((entry) => stateOf(entry) !== "closed") ??
+      marked[0];
+    if (!found) return null;
+    const superseded =
+      stateOf(found) === "closed"
+        ? marked
+            .filter(isSuperseded)
+            .map(({ number, url }) => ({ number, url }))
+        : undefined;
+    return {
+      number: found.number,
+      url: found.url,
+      draft: Boolean(found.isDraft),
+      state: stateOf(found),
+      ...(superseded ? { superseded } : {}),
+      ...(recovery
+        ? {
+            head: found.headRefOid,
+            baseBranch: found.baseRefName,
+            crossRepository: found.isCrossRepository,
+          }
+        : {}),
+    };
   }
 
   async function getPullRequest({ number }: PullRequestReference) {

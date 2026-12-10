@@ -434,6 +434,12 @@ publication recovery, not retry); unconfirmed cleanup; and every
 `unavailable-record` check. A retry starts a new run repository and leaves the
 old one untouched, which is why a `sourceGitDiff` alone does not refuse it.
 
+A pull request closed unmerged on the publication branch does not block a new
+run for the same task. Publication force-pushes the branch, opens a new draft
+pull request and lists every closed pull request under `Supersedes:` in its
+body. A merged pull request on the branch still refuses, naming it, even when
+closed ones are also present.
+
 A task has at most three total runs. A retried run that ends `failed` counts
 toward the cap and is itself retryable until the cap is reached, at which point
 the refusal is `cap-reached`. Recovery for a run is otherwise through the host

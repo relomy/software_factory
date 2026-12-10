@@ -18,6 +18,7 @@ export interface FixturePullRequest {
   url?: string;
   draft?: boolean;
   state?: string;
+  superseded?: { number: number; url: string }[];
 }
 
 // What a fake tracker was asked, as the request object it received.
