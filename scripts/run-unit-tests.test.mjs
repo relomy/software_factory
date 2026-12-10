@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { psAvailable } from "../coordinator/test-capabilities.ts";
 
 import { hostLimits } from "./run-unit-tests.mjs";
@@ -364,3 +365,24 @@ function isRunning(pid) {
   const state = result.stdout.trim();
   return state.length > 0 && !state.startsWith("Z");
 }
+
+test("the test child gets no provider credentials or overrides from the parent", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const probe = join(root, "provider-env.test.mjs");
+  writeFileSync(
+    probe,
+    `import assert from "node:assert/strict";
+import { test } from "node:test";
+
+const names = ${JSON.stringify(DISALLOWED_PROVIDER_ENV)};
+test("provider variables are absent", () => {
+  assert.deepEqual(names.filter((name) => name in process.env), []);
+});
+`
+  );
+  const env = { ...process.env };
+  for (const name of DISALLOWED_PROVIDER_ENV) env[name] = "0";
+  const result = runRunner([probe], { env });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});

@@ -11,6 +11,7 @@ import { availableParallelism, tmpdir, userInfo } from "node:os";
 import { join, relative, sep } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
+import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 
 const reporter = fileURLToPath(
   new URL("./test-summary-reporter.ts", import.meta.url)
@@ -61,6 +62,8 @@ export async function runUnitTests(
       gitConfig,
       "[user]\n\tname = Factory Unit Tests\n\temail = unit-tests@example.invalid\n"
     );
+    const childEnv = { ...process.env };
+    for (const name of DISALLOWED_PROVIDER_ENV) delete childEnv[name];
     const runner = spawn(
       process.execPath,
       [
@@ -73,7 +76,7 @@ export async function runUnitTests(
       ],
       {
         env: {
-          ...process.env,
+          ...childEnv,
           GIT_CONFIG_GLOBAL: gitConfig,
           HOME: home,
           NODE_OPTIONS: [
