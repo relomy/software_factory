@@ -1,8 +1,9 @@
 // Resumes a saved run at checks or publication recovery, or starts a fresh saved run, once the retry archive (if any) is in place.
+// `runTask` calls it under its lease.
 import { readFile } from "node:fs/promises";
 import { assertSourceAssociation } from "./activity.ts";
 import { sameIdentity, taskContentIdentity } from "./coordinator-identity.ts";
-import type { archiveRetryCandidate } from "./retry-archive.ts";
+import { archiveRetryCandidate } from "./retry-archive.ts";
 import { RetryRefusal } from "./retry.ts";
 import { persist } from "./run-persistence.ts";
 import { linkDiagnostics, reportRecoveries } from "./run-outcome.ts";
@@ -28,6 +29,7 @@ export type { SavedRun };
 export interface ResumeRequest {
   task: { id: string; input: { head?: string } };
   statePath: string;
+  stateDirectory: string;
   resumeChecks: boolean;
   coordinatorIdentity: unknown;
   executionConfig: unknown;
@@ -42,13 +44,12 @@ export interface ResumeRequest {
   resumePublication: boolean;
   retryEnded: boolean;
   diagnosticsRunId: string | undefined;
-  hasSavedState: boolean;
-  retryMetadata: Awaited<ReturnType<typeof archiveRetryCandidate>> | undefined;
 }
 
 export async function resumeOrStartRun({
   task,
   statePath,
+  stateDirectory,
   resumeChecks,
   coordinatorIdentity,
   executionConfig,
@@ -58,9 +59,19 @@ export async function resumeOrStartRun({
   resumePublication,
   retryEnded,
   diagnosticsRunId,
-  hasSavedState,
-  retryMetadata,
 }: ResumeRequest) {
+  const hasSavedState = await exists(statePath);
+  const retryMetadata =
+    hasSavedState && retryEnded
+      ? await archiveRetryCandidate({
+          statePath,
+          stateDirectory,
+          taskId: task.id,
+          suppliedSource,
+          diagnosticsRunId,
+          task,
+        })
+      : undefined;
   if (hasSavedState && !retryEnded) {
     if (!resumeChecks && !resumePublication)
       throw new Error(
@@ -290,4 +301,14 @@ function resumeExecutionConfig(saved: { readinessOnly?: boolean } | undefined) {
   if (saved?.readinessOnly !== false) return saved;
   const { readinessOnly: _readinessOnly, ...configuration } = saved;
   return configuration;
+}
+
+async function exists(path: string) {
+  try {
+    await readFile(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+    throw error;
+  }
 }

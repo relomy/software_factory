@@ -8,7 +8,6 @@ import { captureCoordinatorIdentity } from "./coordinator-identity.ts";
 import { persist } from "./run-persistence.ts";
 import { cleanUpRun } from "./run-cleanup.ts";
 import { driveRun } from "./drive-run.ts";
-import { loadOrStartState } from "./load-run-state.ts";
 import { seedRun } from "./run-start.ts";
 import { acquireLease } from "./lease.ts";
 import { requireHead, validateTask } from "./task-validation.ts";
@@ -17,6 +16,7 @@ import {
   assertRunModes,
   resolveExecutionConfig,
 } from "./run-task-preparation.ts";
+import { resumeOrStartRun } from "./saved-run-resume.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import type {
   PhaseRunner,
@@ -159,20 +159,20 @@ export async function runTask(
       }
       task = { ...task, input: { ...task.input, head: startingCommit } };
     }
-    state = await loadOrStartState(
+    state = await resumeOrStartRun({
       task,
       statePath,
+      stateDirectory,
       resumeChecks,
       coordinatorIdentity,
       executionConfig,
       intervention,
       reopenRunRepository,
-      activityRequest?.source,
+      suppliedSource: activityRequest?.source,
       resumePublication,
       retryEnded,
-      stateDirectory,
-      diagnosticsRunId
-    );
+      diagnosticsRunId,
+    });
     await seedRun(
       state,
       statePath,
