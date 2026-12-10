@@ -22,6 +22,7 @@
 // each finding; other findings are identified by their full text). A check that fails differently on both commits is
 // labelled pre-existing.
 import { sourceGitChangesFrom } from "./source-git-guard.ts";
+import { errorMessageText } from "./error-output.ts";
 
 export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
   const checks = await runner.head(head);
@@ -54,7 +55,7 @@ async function baselineOutcome({ head, baseCommit, runner }) {
         reason: "baseline-error",
         evidence: {
           commit: baseCommit,
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessageText(error),
         },
       },
     };

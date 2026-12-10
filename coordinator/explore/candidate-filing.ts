@@ -8,6 +8,7 @@ import type { ListedIssue, NewIssue } from "../gh.ts";
 import type { ActiveWriterIdentity } from "../writer-session.ts";
 import type { ExploreGithub, ExploreRun } from "./progress.ts";
 import { candidateBrief, issueTitle } from "./report.ts";
+import { errorMessageText } from "../error-output.ts";
 
 // Never `agent:implement`: every candidate is grilled by the operator first.
 const CANDIDATE_LABELS = ["needs-triage"];
@@ -33,8 +34,7 @@ export interface CandidateRun {
   reviewCloseError?: string;
 }
 
-const reasonOf = (cause: unknown) =>
-  cause instanceof Error ? cause.message : String(cause);
+const reasonOf = (cause: unknown) => errorMessageText(cause);
 
 const remainingStep = (run: CandidateRun) =>
   `Remaining step: run \`explore publish --issue ${run.issue} --run-id ${run.runId}\` with the same --repo and --state-dir.`;

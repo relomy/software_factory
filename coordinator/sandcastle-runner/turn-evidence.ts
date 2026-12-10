@@ -9,6 +9,7 @@ import {
   unavailablePromptEvidence,
 } from "../prompts.ts";
 import { observeResolvedModel } from "../resolved-model-observation.ts";
+import { errorMessageText } from "../error-output.ts";
 
 // The runner members each function reads; the runner class satisfies these structurally.
 interface InvalidResultRunner {
@@ -168,7 +169,7 @@ export function resumeFailure(
   firstRead: ResultRead,
   firstEvidence?: Evidence
 ) {
-  const reason = error instanceof Error ? error.message : String(error);
+  const reason = errorMessageText(error);
   return new Error(
     `Resuming the model after a turn with no valid result failed: ${reason} (first turn raw output: ${firstEvidence?.absolutePath})`,
     { cause: readFailure(firstRead, firstEvidence?.absolutePath) }

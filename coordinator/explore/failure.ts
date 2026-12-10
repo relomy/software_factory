@@ -8,6 +8,7 @@ import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
 import { resultShapeError } from "../result-shape.ts";
 import { validateExploreTarget } from "./github.ts";
 import type { ExploreOutput, ExploreRun } from "./progress.ts";
+import { errorMessageText } from "../error-output.ts";
 
 // `deadlineExpired` is passed by value: it is only read before the first `await`, after the last write to it.
 type FailureRun = Pick<
@@ -45,7 +46,7 @@ export async function handleExploreFailure(
     renderReport,
     renderDeadlineReport,
   } = run;
-  state.error = error instanceof Error ? error.message : String(error);
+  state.error = errorMessageText(error);
   if (progress.stage !== "publication")
     state.terminationReason = `${progress.stage}-failure`;
   // A candidate filing fails after the report is published, which it stays.

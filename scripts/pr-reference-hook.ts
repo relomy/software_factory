@@ -17,6 +17,7 @@ import {
   createIsPullRequest,
   unmarkedReferenceMessage,
 } from "./pr-issue-references.mjs";
+import { errorMessageText } from "../coordinator/error-output.ts";
 
 export interface HookDependencies {
   readFile: (path: string) => string;
@@ -33,8 +34,7 @@ export interface HookDecision {
   warnings: string[];
 }
 
-const describe = (failure: unknown): string =>
-  (failure instanceof Error ? failure.message : String(failure)).trim();
+const describe = (failure: unknown): string => errorMessageText(failure).trim();
 
 // The bodies to check for one command: its own text for create and edit, the
 // pull request's current body for merge.

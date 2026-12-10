@@ -21,6 +21,7 @@ import type {
   PhaseContext,
   PhaseExecutionScope,
 } from "./phase-execution-types.ts";
+import { errorMessageText } from "./error-output.ts";
 
 export function makePhaseExecution({
   state,
@@ -180,7 +181,7 @@ export function makePhaseExecution({
           state.events ??= [];
           state.events.push({
             type: "discussion-read-failed",
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessageText(error),
             at: new Date().toISOString(),
           });
         }
@@ -321,8 +322,7 @@ export function makePhaseExecution({
       historyEntry.evidence.push(evidenceRef);
       const invalidResult = isInvalidResultEnd(error);
       historyEntry.status = invalidResult ? "invalid-result" : "failed";
-      historyEntry.error =
-        error instanceof Error ? error.message : String(error);
+      historyEntry.error = errorMessageText(error);
       if (invalidResult) {
         // The raw text is evidence only: the coordinator acts on nothing in it.
         // The commits the sandbox recorded for the phase, from git: kept beside `modelWork.head`.

@@ -14,6 +14,7 @@ import { runExploreCommand } from "./explore.ts";
 import { report } from "./fixtures/explore.mjs";
 import { createFileBarrier } from "./file-barrier.ts";
 import { saveRecordAtomically } from "./save-record.ts";
+import { errorMessageText } from "./error-output.ts";
 
 const shared = process.env.ACTIVITY_SHARED;
 const name = process.env.ACTIVITY_NAME;
@@ -115,7 +116,7 @@ command.then(
     process.exitCode = code;
   },
   (error) => {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(errorMessageText(error));
     process.exitCode = 1;
   }
 );

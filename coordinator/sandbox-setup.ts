@@ -1,4 +1,5 @@
 import { ungrantedUvGitFetchHint } from "./uv-git-fetch-failure.ts";
+import { errorMessageText } from "./error-output.ts";
 
 const OUTPUT_TAIL_LIMIT = 4000;
 
@@ -136,7 +137,7 @@ export async function runSetupCommand(
       if (!diagnosticErrorReported) {
         diagnosticErrorReported = true;
         console.error(
-          `Could not record setup diagnostics: ${error instanceof Error ? error.message : String(error)}`
+          `Could not record setup diagnostics: ${errorMessageText(error)}`
         );
       }
     }
@@ -191,7 +192,7 @@ export async function runSetupCommand(
           .join("\n"),
       });
   } catch (error) {
-    failureReason = error instanceof Error ? error.message : String(error);
+    failureReason = errorMessageText(error);
     throw error;
   } finally {
     clearTimeout(timer);

@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { gitChildEnv } from "../coordinator/git-env.ts";
 import { runIndependentAcceptance } from "../coordinator/independent-acceptance.mjs";
 import { createGitPublisher } from "../coordinator/publication.ts";
+import { errorMessageText } from "../coordinator/error-output.ts";
 
 const args = process.argv.slice(2);
 const keep = args.includes("--keep");
@@ -50,7 +51,7 @@ try {
 } catch (error) {
   failed = true;
   console.error(
-    `Independent run acceptance FAILED: ${error instanceof Error ? error.message : String(error)}`
+    `Independent run acceptance FAILED: ${errorMessageText(error)}`
   );
 } finally {
   if (keep) console.error(`Kept disposable remote and storage: ${root}`);

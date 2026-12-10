@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectExplorePrompt } from "./explore-prompt-selection.ts";
+import { errorMessageText } from "./error-output.ts";
 
 // The task a prompt is built for, and the phase context it reads: only the fields the templates use.
 interface PromptTask {
@@ -199,9 +200,7 @@ export async function capturePromptEvidence({
   try {
     found = (await findSession(sessionId)) as typeof found;
   } catch (error) {
-    return fallback(
-      `native session lookup failed: ${error instanceof Error ? error.message : String(error)}`
-    );
+    return fallback(`native session lookup failed: ${errorMessageText(error)}`);
   }
   if (!found?.path)
     return fallback(`native session ${sessionId} was not found`);
@@ -210,7 +209,7 @@ export async function capturePromptEvidence({
     text = await readFile(found.path, "utf8");
   } catch (error) {
     return fallback(
-      `native session record was unreadable: ${error instanceof Error ? error.message : String(error)}`
+      `native session record was unreadable: ${errorMessageText(error)}`
     );
   }
   const request = built.arguments.request;

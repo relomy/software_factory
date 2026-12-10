@@ -15,6 +15,7 @@ import {
 } from "./pull-request-text.ts";
 import type { RunnerResult } from "./runner-result-validation.ts";
 import { requireHead } from "./task-validation.ts";
+import { errorMessageText } from "./error-output.ts";
 
 /** The phases a run executes and normalizes a result for. */
 export type PhaseName = "implementation" | "correction" | "review" | "checks";
@@ -247,7 +248,7 @@ function normalizeChange(
     return {
       result: "invalid-pr-text",
       head,
-      prTextError: error instanceof Error ? error.message : String(error),
+      prTextError: errorMessageText(error),
       ...narrative,
     };
   }
@@ -341,7 +342,7 @@ function optionalReviewBody(value: Record<string, unknown>) {
     };
   } catch (error) {
     return {
-      prTextError: error instanceof Error ? error.message : String(error),
+      prTextError: errorMessageText(error),
     };
   }
 }

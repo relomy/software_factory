@@ -18,6 +18,7 @@ import { cp, lstat, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { resolveHooksDirectory } from "./hook-gate.ts";
+import { errorMessageText } from "./error-output.ts";
 
 // -> { outcome: "copied", directory, files }
 //  | { outcome: "present", directory, location: "worktree" | "git-directory" }
@@ -33,7 +34,7 @@ export async function provisionSandboxHooks({ sourcePath, worktreePath, git }) {
   } catch (error) {
     return {
       outcome: "unavailable",
-      reason: `the hooks could not be checked (${error instanceof Error ? error.message : String(error)})`,
+      reason: `the hooks could not be checked (${errorMessageText(error)})`,
     };
   }
 }

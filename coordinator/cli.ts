@@ -36,6 +36,7 @@ import {
   writeReviewRefusalSummary,
 } from "./review-admission.ts";
 import { runWithOptions } from "./cli/run-path.ts";
+import { errorMessageText } from "./error-output.ts";
 
 // The checkout refresh's session (`scripts/factory-checkout-refresh.ts`), the only caller: the App token's permissions
 // are Contents read only. It is not a coordinator command, so `main` and the forwarded receiver can never select it.
@@ -265,7 +266,7 @@ if (
       if (exitCode !== undefined) process.exitCode = exitCode;
     },
     (error) => {
-      console.error(error instanceof Error ? error.message : String(error));
+      console.error(errorMessageText(error));
       process.exitCode = 1;
     }
   );

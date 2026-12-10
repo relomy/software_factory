@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { observeOperation, observeSetup } from "../phase-observations.mjs";
 import { setupFinding } from "../sandbox-setup.ts";
 import type { Diagnostics } from "./diagnostics.ts";
+import { errorMessageText } from "../error-output.ts";
 
 export const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
@@ -271,8 +272,7 @@ export async function execWithDeadline(
     try {
       await runner.close();
     } catch (closeError) {
-      failure.closeError =
-        closeError instanceof Error ? closeError.message : String(closeError);
+      failure.closeError = errorMessageText(closeError);
     }
     throw failure;
   } finally {

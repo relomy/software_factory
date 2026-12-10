@@ -9,6 +9,7 @@ import {
   ensurePrivateDirectory,
   writePrivate,
 } from "../coordinator/private-files.ts";
+import { errorMessageText } from "../coordinator/error-output.ts";
 
 // The run a supervisor starts; the JSON config of the command-line entry point.
 export interface SupervisedRun {
@@ -188,7 +189,7 @@ if (
         process.exitCode = signalNumber ? 128 + signalNumber : 1;
       } else process.exitCode = result.exitCode ?? 1;
     } catch (error) {
-      console.error(error instanceof Error ? error.message : String(error));
+      console.error(errorMessageText(error));
       process.exitCode = 1;
     }
   }

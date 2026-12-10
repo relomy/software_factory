@@ -5,6 +5,7 @@ import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { captureRepositorySnapshot } from "../host-git-tool.ts";
 import { makeTreePrivate } from "../private-files.ts";
 import type { Diagnostics } from "./diagnostics.ts";
+import { errorMessageText } from "../error-output.ts";
 
 // The runner members the cleanup reads; the runner class satisfies this structurally.
 interface CleanupRunner {
@@ -63,7 +64,7 @@ export async function cleanupAgentPhase(
     };
   } catch (error) {
     boundary.taskWorktreeAfter = {
-      unavailable: error instanceof Error ? error.message : String(error),
+      unavailable: errorMessageText(error),
     };
   }
   await runner.diagnostics.write(

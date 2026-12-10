@@ -68,9 +68,10 @@ import type { PairSpec } from "./test-inventory-pairs.ts";
 import { runPreflight } from "./test-inventory-preflight.ts";
 import { runTestInventory } from "./test-inventory-run.ts";
 import { USAGE } from "./test-inventory-usage.ts";
+import { errorMessageText } from "../coordinator/error-output.ts";
 
 function oneLineMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessageText(error);
   return message
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -174,7 +175,7 @@ function main(argv: string[]): number {
     });
     pairs = collectPairs(parsed.tokens);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessageText(error);
     console.error(
       `${message}\n${USAGE}\nRESULT: ERROR (exit 2): ${oneLineMessage(error)}`
     );
@@ -208,7 +209,7 @@ function main(argv: string[]): number {
     process.stdout.write(output);
     return exitCode;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessageText(error);
     console.error(
       `test-inventory: ${message}\nRESULT: ERROR (exit 2): ${oneLineMessage(error)}`
     );
