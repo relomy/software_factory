@@ -3,10 +3,7 @@
 // Sandcastle's command shows up here, not in a live run.
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  NO_AI_ATTRIBUTION_SETTINGS,
-  factoryClaudeAgent,
-} from "./sandcastle-runner/claude-agent.ts";
+import { factoryClaudeAgent } from "./sandcastle-runner/claude-agent.ts";
 
 const TOKEN = "not-a-real-token";
 const agent = factoryClaudeAgent(
@@ -33,10 +30,9 @@ test("the factory's Claude print command reads the prompt from stdin, without -p
 });
 
 test("a resumed factory Claude turn adds only --resume with the captured session id", () => {
-  const settings = ` '--settings' '{"attribution":{"commit":"","pr":""}}'`;
   assert.equal(
     build("sess-1").command,
-    `${build().command.replace(settings, "")} --resume 'sess-1'${settings}`
+    'claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model \'sonnet\' --resume \'sess-1\' \'--settings\' \'{"attribution":{"commit":"","pr":""}}\''
   );
 });
 
@@ -61,22 +57,22 @@ const enforcedAgent = factoryClaudeAgent(
 );
 
 test("an agent given a result schema passes it inline as --json-schema on the first turn and on the resumed one", () => {
-  const flag = ` '--json-schema' '${JSON.stringify(SCHEMA)}'`;
+  const flag = ` '--json-schema' '{"type":"object","properties":{"report":{"type":"object"}}}'`;
   const first = enforcedAgent.buildPrintCommand({
     prompt: "PROMPT",
     dangerouslySkipPermissions: true,
   });
-  assert.equal(first.command, `${build().command}${flag}`);
+  assert.equal(
+    first.command,
+    `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'sonnet' '--settings' '{"attribution":{"commit":"","pr":""}}'${flag}`
+  );
   const resumed = enforcedAgent.buildPrintCommand({
     prompt: "AGAIN",
     dangerouslySkipPermissions: true,
     resumeSession: "sess-1",
   });
-  assert.equal(resumed.command, `${build("sess-1").command}${flag}`);
-});
-
-test("the factory's Claude settings blank the commit and pull request attribution", () => {
-  assert.deepEqual(JSON.parse(NO_AI_ATTRIBUTION_SETTINGS), {
-    attribution: { commit: "", pr: "" },
-  });
+  assert.equal(
+    resumed.command,
+    `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'sonnet' --resume 'sess-1' '--settings' '{"attribution":{"commit":"","pr":""}}'${flag}`
+  );
 });
