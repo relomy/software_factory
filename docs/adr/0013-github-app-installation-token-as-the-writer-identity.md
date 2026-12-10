@@ -67,3 +67,13 @@ The "`writerAccess` stays the single seam" decision now reads: the single seam i
 - `FACTORY_DISPATCH_TOKEN` is still an owner PAT, but a new one scoped to `factory_ops`. The old one stays valid for rollback until the move's cleanup revokes it.
 - The App settings are repository variables of `factory_ops`. The private key stays an owner-only file on the host, never an Actions secret.
 - "Default-branch code" in Consequences covers both the workflow from `factory_ops` and the coordinator from `main` of `software_factory`.
+
+## Amending note 2026-12-09 ([#950](https://github.com/relomy/software_factory/pull/950))
+
+Open item 2 stands: the coordinator sets no author or committer, so factory commits are operator-authored. On 2026-12-08 they were authored `Software Factory <factory@minibot.local>` instead. Runs had moved to the `factory` account ([ADR 0016](0016-factory-runs-execute-as-the-factory-user.md)), which had no git identity, so git derived one from the user and host name. The decision did not change; the host did.
+
+The fix is host-side. On 2026-12-09 the operator set the `factory` account's global git config to the operator's `user.name` and `user.email` (not recorded in this repository), and set `user.useConfigOnly true`, so a lost identity fails the commit instead of mis-attributing it.
+
+The Claude Code `Co-Authored-By` trailer is disabled in the coordinator: the factory's Claude command passes `--settings` with blank commit and pull request `attribution`.
+
+Unverified: whether the run sandbox reads the `factory` account's `~/.gitconfig`. The next served-repository run confirms it; if the sandbox cannot read it, `useConfigOnly` makes the commit fail visibly.

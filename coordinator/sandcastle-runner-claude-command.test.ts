@@ -3,7 +3,10 @@
 // Sandcastle's command shows up here, not in a live run.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { factoryClaudeAgent } from "./sandcastle-runner/claude-agent.ts";
+import {
+  NO_AI_ATTRIBUTION_SETTINGS,
+  factoryClaudeAgent,
+} from "./sandcastle-runner/claude-agent.ts";
 
 const TOKEN = "not-a-real-token";
 const agent = factoryClaudeAgent(
@@ -45,11 +48,6 @@ test("the factory's Claude agent captures sessions and carries the task temp dir
     CLAUDE_CODE_TMPDIR: "/task/tmp",
     CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
     CLAUDE_CODE_OAUTH_TOKEN: TOKEN,
-    GIT_AUTHOR_NAME: "relomy-factory[bot]",
-    GIT_AUTHOR_EMAIL: "364615882+relomy-factory[bot]@users.noreply.github.com",
-    GIT_COMMITTER_NAME: "relomy-factory[bot]",
-    GIT_COMMITTER_EMAIL:
-      "364615882+relomy-factory[bot]@users.noreply.github.com",
   });
 });
 
@@ -77,11 +75,8 @@ test("an agent given a result schema passes it inline as --json-schema on the fi
   assert.equal(resumed.command, `${build("sess-1").command}${flag}`);
 });
 
-test("the commit identity is the App's bot, from the shared module", async () => {
-  const { FACTORY_COMMIT_ENV } = await import("./factory-commit-identity.ts");
-  assert.equal(FACTORY_COMMIT_ENV.GIT_AUTHOR_NAME, "relomy-factory[bot]");
-  assert.equal(
-    FACTORY_COMMIT_ENV.GIT_COMMITTER_EMAIL,
-    "364615882+relomy-factory[bot]@users.noreply.github.com"
-  );
+test("the factory's Claude settings blank the commit and pull request attribution", () => {
+  assert.deepEqual(JSON.parse(NO_AI_ATTRIBUTION_SETTINGS), {
+    attribution: { commit: "", pr: "" },
+  });
 });
