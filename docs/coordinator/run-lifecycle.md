@@ -309,6 +309,7 @@ Policy lives in [writer-identity.md](writer-identity.md). Mechanics:
 - With `--no-writers` the report is stored in the state (`report.status: "not-published"`, with `report.body`) and printed after the JSON summary.
 - The adapters live in `coordinator/gh.ts` and its folder `coordinator/gh/` (the command runner in `command-runner.ts`, the tracker in `tracker.ts`) and take an injected command runner. Tests use a fake `gh` and never touch GitHub.
 - A discussion reader gives the reviewer the issue and pull request discussion in addition to `input.comments`. A read failure is recorded as a `discussion-read-failed` event and does not fail the run.
+- In the implement flow the review prompt's pull request title and body are rebuilt from the run's `prTitle`, `prBody`, starting commit and published commit. When one of them is missing the prompt shows them empty and the run records a `review-pull-request-text-unavailable` event naming what was missing; it does not fail the run.
 
 ## Publication
 

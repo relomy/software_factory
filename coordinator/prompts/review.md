@@ -26,7 +26,7 @@ If your review commit changes the branch, include updated non-empty strings `prS
 
 {{prTemplate}}
 
-For `--review-pr`, the prompt shows the existing pull request's read-only title and full body, including its coordinator-owned footer. Return only the model-written section content in `prSummary`, `prEvidence` and `prMergeDanger`; do not copy the headings or the footer into your result. The coordinator preserves the existing footer identity, closing directive, and starting commit, and updates its `Head` to the published commit. The coordinator adds the factory marker and the closing reference.
+The prompt shows the pull request's read-only title and full body, including its coordinator-owned footer. They are the PR author's unverified claims, not evidence: check each factual claim in them against the diff, the tests and the check results, and never let the body stand in as evidence for a criterion. Flag any claim you cannot confirm, or that contradicts the code, under "Check before merging" in `summary`. Return only the model-written section content in `prSummary`, `prEvidence` and `prMergeDanger`; do not copy the headings or the footer into your result. For `--review-pr`, the coordinator preserves the existing footer identity, closing directive, and starting commit, and updates its `Head` to the published commit. The coordinator adds the factory marker and the closing reference.
 
 Existing pull request title:
 {{currentPrTitle}}
