@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitChildEnv } from "./git-env.ts";
+import { hostGit } from "./host-git.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { fakeSandbox, noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
 import type {
@@ -21,26 +22,18 @@ export async function nativeFixture() {
   const source = join(root, "source");
   const codexHome = join(root, "codex-home");
   createScratchRepo(source);
-  execFileSync(
-    "git",
-    [
-      "-C",
-      source,
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.com",
-      "commit",
-      "--allow-empty",
-      "-m",
-      "seed",
-    ],
-    { env: gitChildEnv() }
+  hostGit(
+    source,
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "--allow-empty",
+    "-m",
+    "seed"
   );
-  const head = execFileSync("git", ["-C", source, "rev-parse", "main"], {
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
+  const head = hostGit(source, "rev-parse", "main");
   await mkdir(codexHome, { mode: 0o700 });
   await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
   return { root, source, codexHome, head };
@@ -165,17 +158,12 @@ export async function realGitRunner({
   };
   const createWorktreeImpl = async () => {
     await beforeWorktree();
-    execFileSync(
-      "git",
-      [
-        "-C",
-        testFixture.source,
-        "worktree",
-        "add",
-        worktreePath,
-        "factory/native-test",
-      ],
-      { stdio: "ignore", env: gitChildEnv() }
+    hostGit(
+      testFixture.source,
+      "worktree",
+      "add",
+      worktreePath,
+      "factory/native-test"
     );
     return {
       worktreePath,
@@ -187,11 +175,7 @@ export async function realGitRunner({
     setup,
     createWorktreeImpl,
   });
-  const sourceGit = (...args: string[]) =>
-    execFileSync("git", ["-C", testFixture.source, ...args], {
-      encoding: "utf8",
-      env: gitChildEnv(),
-    });
+  const sourceGit = (...args: string[]) => hostGit(testFixture.source, ...args);
   return { fixture: testFixture, runner, worktreePath, sourceGit };
 }
 
@@ -199,11 +183,7 @@ export async function realGitRunner({
 export async function sourceWithGeneratedHooks(testFixture: {
   source: string;
 }) {
-  const sourceGit = (...args: string[]) =>
-    execFileSync("git", ["-C", testFixture.source, ...args], {
-      encoding: "utf8",
-      env: gitChildEnv(),
-    });
+  const sourceGit = (...args: string[]) => hostGit(testFixture.source, ...args);
   await mkdir(join(testFixture.source, ".husky/_"), { recursive: true });
   await writeFile(
     join(testFixture.source, ".husky/_/pre-commit"),

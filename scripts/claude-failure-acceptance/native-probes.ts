@@ -2,7 +2,6 @@
 // may print, the native worktree observation, the acceptance verdict and the disposable source repository.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import {
   lstat,
   mkdir,
@@ -14,7 +13,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
-import { gitChildEnv } from "../../coordinator/git-env.ts";
+import { hostGit } from "../../coordinator/host-git.ts";
 import type { Fields } from "../../coordinator/shape-parsers.ts";
 
 // A stream event as the observation reads it: Sandcastle's public `AgentStreamEvent`, or anything else a runner emits.
@@ -244,23 +243,14 @@ export async function createSource(root: string) {
   const source = join(root, "source");
   await mkdir(source);
   const git = (...args: string[]) =>
-    execFileSync(
-      "git",
-      [
-        "-C",
-        source,
-        "-c",
-        "user.name=Acceptance",
-        "-c",
-        "user.email=acceptance@example.invalid",
-        ...args,
-      ],
-      {
-        encoding: "utf8",
-        env: gitChildEnv(),
-        stdio: ["ignore", "pipe", "pipe"],
-      }
-    ).trim();
+    hostGit(
+      source,
+      "-c",
+      "user.name=Acceptance",
+      "-c",
+      "user.email=acceptance@example.invalid",
+      ...args
+    );
   git("init", "--quiet", "--initial-branch=main");
   await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
   await writeFile(

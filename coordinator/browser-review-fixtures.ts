@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { sandcastleRunner } from "./browser-review-runner.ts";
 import type { BrowserTools } from "./browser-tools.ts";
 import { gitChildEnv } from "./git-env.ts";
+import { hostGit } from "./host-git.ts";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
 
 export const DASHBOARD_ORIGIN = "https://github.com/relomy/dk_dashboard.git";
@@ -136,11 +137,7 @@ async function openHarness({
     head: string;
   };
   const root = await realpath(fixture.root);
-  execFileSync(
-    "git",
-    ["-C", fixture.source, "remote", "add", "origin", origin],
-    { env: gitChildEnv() }
-  );
+  hostGit(fixture.source, "remote", "add", "origin", origin);
   const sandboxes: FakeSandbox[] = [];
   const createSandbox = async ({
     sandbox: provider,
