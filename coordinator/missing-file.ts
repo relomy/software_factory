@@ -13,15 +13,11 @@ export function isMissing(
   );
 }
 
-export async function readIfPresent(
-  path: string,
-  encoding: BufferEncoding = "utf8",
-  options: { notADirectory?: boolean } = {}
-): Promise<string | undefined> {
+export async function readIfPresent(path: string): Promise<string | undefined> {
   try {
-    return await readFile(path, encoding);
+    return await readFile(path, "utf8");
   } catch (error) {
-    if (isMissing(error, options)) return undefined;
+    if (isMissing(error)) return undefined;
     throw error;
   }
 }

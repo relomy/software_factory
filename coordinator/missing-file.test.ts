@@ -38,8 +38,4 @@ test("readIfPresent reads a file, returns undefined when it is missing and rethr
   await assert.rejects(readIfPresent(join(file, "child")), {
     code: "ENOTDIR",
   });
-  assert.equal(
-    await readIfPresent(join(file, "child"), "utf8", { notADirectory: true }),
-    undefined
-  );
 });
