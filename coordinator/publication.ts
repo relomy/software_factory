@@ -9,6 +9,7 @@ import {
 } from "./publication/pull-request.ts";
 import {
   closingReference,
+  pullRequestBody,
   runMarker,
 } from "./publication/pull-request-body.ts";
 
@@ -16,6 +17,7 @@ export {
   closingReference,
   publicationBranch,
   publishDraftPullRequest,
+  pullRequestBody,
   resolveFactoryPullRequest,
   runMarker,
 };

@@ -22,6 +22,51 @@ import type {
   PhaseExecutionScope,
 } from "./phase-execution-types.ts";
 import { errorMessageText } from "./error-output.ts";
+import { pullRequestBody } from "./publication.ts";
+
+function closesOf(publication: unknown) {
+  const closes = (publication as { closes?: unknown } | undefined)?.closes;
+  return typeof closes === "string" ? closes : undefined;
+}
+
+// The pull request as the review prompt shows it. A draft pull request fresh from `createDraftPullRequest` carries
+// no title or body, so the implementation's own text is rendered with the footer publication wrote. A pull request
+// that already has a body (`--review-pr`) is shown as read.
+export function reviewPullRequest(
+  state: {
+    prTitle?: unknown;
+    prBody?: unknown;
+    startingCommit?: string;
+    publication?: {
+      commit?: string;
+      pullRequest?: { number?: number; title?: string; body?: string } | null;
+    };
+  },
+  task: { id: string },
+  closes: string | undefined
+) {
+  const pullRequest = state.publication?.pullRequest ?? undefined;
+  if (
+    !pullRequest ||
+    pullRequest.body !== undefined ||
+    typeof state.prTitle !== "string" ||
+    typeof state.prBody !== "string" ||
+    !state.startingCommit ||
+    !state.publication?.commit
+  )
+    return pullRequest;
+  return {
+    ...pullRequest,
+    title: state.prTitle,
+    body: pullRequestBody({
+      prBody: state.prBody,
+      task,
+      closes,
+      startingCommit: state.startingCommit,
+      commit: state.publication.commit,
+    }),
+  };
+}
 
 export function makePhaseExecution({
   state,
@@ -199,7 +244,10 @@ export function makePhaseExecution({
         currentHead: state.currentHead,
         startingCommit: state.startingCommit,
         reviewBase: state.pullRequestReview?.mergeBase,
-        pullRequest: state.publication?.pullRequest,
+        pullRequest:
+          name === "review"
+            ? reviewPullRequest(state, task, closesOf(publication))
+            : state.publication?.pullRequest,
         coordinatorIdentity: state.coordinatorIdentity,
         correctionCycles: state.correctionCycles,
         phaseAttempt: historyEntry.attempt,

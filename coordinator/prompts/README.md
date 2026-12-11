@@ -52,6 +52,7 @@ conditional prose.
 - "Run tests and type checking" replaced by the `{{checks}}` from the source repository's `.factory.json`.
 - No push or pull-request changes; no uncommitted changes; may ask a question or report a blocker.
 - `<promise>COMPLETE</promise>` replaced by one result in the final output's `report` member (`reviewed`, `question` or `blocked`).
+- The review prompt shows the pull request's title and body in both flows (`--review-pr` as read; the implement flow from the implementation's `prTitle` and `prBody` with the footer rendered as published, `reviewPullRequest` in `phase-execution.ts`), framed as the implementation's unverified claims, not evidence: the reviewer checks each against the diff, tests and check results and flags unconfirmed ones under "Check before merging".
 - A reviewer commit includes updated `prSummary`, `prEvidence` and `prMergeDanger` (all three or none), rendered into the body by the coordinator. The implementation owns the read-only PR title, and the reviewer flags a wrong title under "Check before merging" in `summary`. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Reviewer text that is still invalid after the correction turn, with a commit, ends `failed` (`invalid-pr-text`, a factory fault) before publication.
 - Single-pass restructure (experiment context #44): the Sandcastle process (understand,
   improve, check correctness, balance, standards, preserve) is reordered into stages in one model call and one
