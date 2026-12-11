@@ -273,3 +273,46 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(body.STANDARDS, /name the smell from the baseline/u, mode);
   }
 });
+
+test("review prompt closes a material inferred criterion instead of noting it, in both review modes", async () => {
+  for (const modeContext of [
+    context,
+    {
+      ...context,
+      reviewBase: "4".repeat(40),
+      pullRequest: { title: "feat: existing", body: "Existing body" },
+    },
+  ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
+    const { template } = await buildPhasePrompt(
+      "review",
+      task,
+      modeContext,
+      []
+    );
+    const body = stageBodies(reviewStages(template));
+    // Known-untested is a missing-test finding, not doubt.
+    assert.match(
+      body.SPEC,
+      /material criterion[^.]*`inferred`[^.]*missing-test finding/u
+    );
+    assert.match(template, /known to be untested[^.]*not uncertain/u);
+    // Stage 5 closes it with a test seen failing, or names the barrier.
+    assert.match(
+      body["FIX AND VERIFY"],
+      /through the module's interface[^.]*fail[^.]*without the change/u
+    );
+    assert.match(body["FIX AND VERIFY"], /names the specific barrier/u);
+    // The note-only exit is gone for known-untested behavior; doubt keeps it.
+    assert.doesNotMatch(template, /no red test exercises the boundary/u);
+    assert.doesNotMatch(
+      template,
+      /including any material criterion marked `inferred`/u
+    );
+    assert.match(template, /A bare "no test covers this" does not qualify/u);
+    assert.match(
+      template,
+      /unsure whether something is a real problem[^.]*"Check before merging"/u
+    );
+  }
+});

@@ -86,7 +86,7 @@ test("every phase prompt's result example is accepted through the real runner an
       );
       assert.match(
         rendered,
-        /including any material criterion marked `inferred` or `partial`/u,
+        /including any material criterion marked `partial`, and any material `inferred` criterion no test can reach/u,
         name
       );
       assert.match(
