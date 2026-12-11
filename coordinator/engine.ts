@@ -1,9 +1,8 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
 import { admitActivity } from "./activity.ts";
-import { gitChildEnv } from "./git-env.ts";
+import { hostGit } from "./host-git.ts";
 import { captureCoordinatorIdentity } from "./coordinator-identity.ts";
 import { persist } from "./run-persistence.ts";
 import { cleanUpRun } from "./run-cleanup.ts";
@@ -45,16 +44,13 @@ export function resolveMainTip({ repositoryPath }: { repositoryPath: string }) {
   const ref = "main"; // No arbitrary baseline selector.
   try {
     return requireHead(
-      execFileSync(
-        "git",
-        ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`],
-        {
-          cwd: repositoryPath,
-          encoding: "utf8",
-          env: gitChildEnv(),
-          stdio: ["ignore", "pipe", "pipe"],
-        }
-      ).trim(),
+      hostGit(
+        repositoryPath,
+        "rev-parse",
+        "--verify",
+        "--end-of-options",
+        `${ref}^{commit}`
+      ),
       "main tip"
     );
   } catch (error) {

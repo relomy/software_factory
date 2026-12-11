@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { access, lstat, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
-import { gitChildEnv } from "../coordinator/git-env.ts";
+import { hostGit } from "../coordinator/host-git.ts";
 import { fields, type Fields } from "../coordinator/shape-parsers.ts";
 import {
   describeCleanup,
@@ -79,19 +78,14 @@ async function main() {
   const source = join(root, "source");
   await mkdir(source);
   const git = (...args: string[]) =>
-    execFileSync(
-      "git",
-      [
-        "-C",
-        source,
-        "-c",
-        "user.name=Acceptance",
-        "-c",
-        "user.email=acceptance@example.invalid",
-        ...args,
-      ],
-      { encoding: "utf8", env: gitChildEnv() }
-    ).trim();
+    hostGit(
+      source,
+      "-c",
+      "user.name=Acceptance",
+      "-c",
+      "user.email=acceptance@example.invalid",
+      ...args
+    );
   git("init", "--quiet", "--initial-branch=main");
   await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
   await writeFile(
@@ -134,15 +128,10 @@ async function main() {
     summary.correctionCycles = state.correctionCycles;
     verifyTask(state, wrapped.calls);
     assert.ok(state.runRepository, "the run recorded its run repository");
-    const correctedFile = execFileSync(
-      "git",
-      [
-        "-C",
-        state.runRepository.repositoryPath,
-        "show",
-        `${state.currentHead}:correction.txt`,
-      ],
-      { encoding: "utf8", env: gitChildEnv() }
+    const correctedFile = hostGit(
+      state.runRepository.repositoryPath,
+      "show",
+      `${state.currentHead}:correction.txt`
     );
     assert.equal(correctedFile.trim(), "corrected");
     let shellWitness = false;

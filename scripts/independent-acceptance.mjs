@@ -10,6 +10,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gitChildEnv } from "../coordinator/git-env.ts";
+import { hostGit } from "../coordinator/host-git.ts";
 import { runIndependentAcceptance } from "../coordinator/independent-acceptance.mjs";
 import { createGitPublisher } from "../coordinator/publication.ts";
 import { errorMessageText } from "../coordinator/error-output.ts";
@@ -25,7 +26,7 @@ const run = (cwd, command, ...rest) =>
     env: gitChildEnv(),
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
-const git = (cwd, ...rest) => run(cwd, "git", ...rest);
+const git = hostGit;
 
 const root = await mkdtemp(join(tmpdir(), "factory-acceptance-"));
 const remote = join(root, "remote.git");

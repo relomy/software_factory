@@ -1,6 +1,6 @@
 // Credential-free, bounded counterexample to treating native close as tree-exit
 // evidence. Run explicitly: node coordinator/termination-seatbelt-probe.ts.
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,29 +8,24 @@ import assert from "node:assert/strict";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { acquireLease } from "./lease.ts";
-import { gitChildEnv } from "./git-env.ts";
+import { hostGitPassthroughStderr } from "./host-git.ts";
 
 const directory = await mkdtemp(join(tmpdir(), "termination-probe-"));
 let worktree;
 let sandbox;
 let child: number | undefined;
 try {
-  execFileSync("git", ["init", "--quiet", directory], { env: gitChildEnv() });
-  execFileSync(
-    "git",
-    [
-      "-C",
-      directory,
-      "-c",
-      "user.name=Probe",
-      "-c",
-      "user.email=probe@example.invalid",
-      "commit",
-      "--allow-empty",
-      "-m",
-      "probe",
-    ],
-    { env: gitChildEnv() }
+  hostGitPassthroughStderr(directory, "init", "--quiet", directory);
+  hostGitPassthroughStderr(
+    directory,
+    "-c",
+    "user.name=Probe",
+    "-c",
+    "user.email=probe@example.invalid",
+    "commit",
+    "--allow-empty",
+    "-m",
+    "probe"
   );
   worktree = await createWorktree({
     cwd: directory,

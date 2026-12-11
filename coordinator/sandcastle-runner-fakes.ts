@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { gitChildEnv } from "./git-env.ts";
+import { hostGit as runHostGit } from "./host-git.ts";
 import type {
   SandcastlePhaseRunner,
   WorktreeSandbox,
@@ -212,17 +213,8 @@ export interface RunnerRoot {
 export async function runnerRoot(): Promise<RunnerRoot> {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-runner-")));
   const source = createScratchRepo(join(root, "source"));
-  execFileSync(
-    "git",
-    ["-C", source, "commit", "--allow-empty", "-q", "-m", "seed"],
-    {
-      env: gitChildEnv(),
-    }
-  );
-  const head = execFileSync("git", ["-C", source, "rev-parse", "HEAD"], {
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
+  runHostGit(source, "commit", "--allow-empty", "-q", "-m", "seed");
+  const head = runHostGit(source, "rev-parse", "HEAD");
   const codexHome = join(root, "codex-home");
   await mkdir(codexHome, { mode: 0o700 });
   await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });

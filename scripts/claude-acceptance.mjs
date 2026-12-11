@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { closeExecution } from "../coordinator/execution-cleanup.ts";
-import { gitChildEnv } from "../coordinator/git-env.ts";
+import { hostGit } from "../coordinator/host-git.ts";
 
 export function induceMissingFirstResult(sandbox) {
   const run = sandbox.run.bind(sandbox);
@@ -95,19 +95,14 @@ async function main() {
   const source = join(root, "source");
   await mkdir(source);
   const git = (...args) =>
-    execFileSync(
-      "git",
-      [
-        "-C",
-        source,
-        "-c",
-        "user.name=Acceptance",
-        "-c",
-        "user.email=acceptance@example.invalid",
-        ...args,
-      ],
-      { encoding: "utf8", env: gitChildEnv() }
-    ).trim();
+    hostGit(
+      source,
+      "-c",
+      "user.name=Acceptance",
+      "-c",
+      "user.email=acceptance@example.invalid",
+      ...args
+    );
   git("init", "--quiet", "--initial-branch=main");
   await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
   await writeFile(
@@ -159,13 +154,9 @@ async function main() {
       scenario === "explore" ? "induced missing result" : "none",
     modelSelection: selection,
     resolvedModel: null,
-    factoryHead: execFileSync("git", ["rev-parse", "HEAD"], {
-      encoding: "utf8",
-    }).trim(),
+    factoryHead: hostGit(process.cwd(), "rev-parse", "HEAD"),
     factoryDirty: Boolean(
-      execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
-        encoding: "utf8",
-      }).trim()
+      hostGit(process.cwd(), "status", "--porcelain", "--untracked-files=all")
     ),
     node: process.version,
     claude: execFileSync("claude", ["--version"], { encoding: "utf8" }).trim(),

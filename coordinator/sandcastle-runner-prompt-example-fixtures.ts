@@ -1,11 +1,10 @@
-import { execFileSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { runTask } from "./engine.ts";
 import { runExploreCommand } from "./explore.ts";
-import { gitChildEnv } from "./git-env.ts";
+import { hostGit } from "./host-git.ts";
 import type { PhaseContext, RunTaskOptions } from "./run-task-types.ts";
 import { prTextFields } from "./pull-request-text-fixtures.ts";
 import { coordinatorIdentity } from "./sandcastle-runner-fixtures.ts";
@@ -172,17 +171,12 @@ export async function runWithRealRunner(
   try {
     if (phaseUnderTest === "exploration") {
       const repo = harness.runner.sourceRepositoryPath;
-      execFileSync(
-        "git",
-        [
-          "-C",
-          repo,
-          "remote",
-          "add",
-          "origin",
-          "https://github.com/owner/project.git",
-        ],
-        { env: gitChildEnv() }
+      hostGit(
+        repo,
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/owner/project.git"
       );
       const exitCode = await runExploreCommand(
         [

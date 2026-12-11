@@ -17,7 +17,7 @@ import {
   type Worktree,
 } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import { gitChildEnv } from "./git-env.ts";
+import { hostGit } from "./host-git.ts";
 
 export const VECTOR_TIMEOUT_SECONDS = 10;
 const TOKEN_ENVIRONMENT_NAMES = [
@@ -161,18 +161,13 @@ export async function runProbe() {
   let sandbox: Sandbox | undefined;
   try {
     const git = (...args: string[]) =>
-      execFileSync(
-        "git",
-        [
-          "-C",
-          root,
-          "-c",
-          "user.name=Probe",
-          "-c",
-          "user.email=probe@example.invalid",
-          ...args,
-        ],
-        { env: gitChildEnv(), stdio: "ignore" }
+      hostGit(
+        root,
+        "-c",
+        "user.name=Probe",
+        "-c",
+        "user.email=probe@example.invalid",
+        ...args
       );
     git("init", "--quiet", "--initial-branch=main");
     git("commit", "--quiet", "--allow-empty", "-m", "probe");

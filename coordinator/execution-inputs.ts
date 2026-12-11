@@ -12,6 +12,7 @@ import type { SeedOptions } from "./run-start.ts";
 import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
 import { parseExecutionConfig } from "./execution-config-validation.ts";
 import { gitChildEnv } from "./git-env.ts";
+import { hostGit } from "./host-git.ts";
 import { gitFailureReason } from "./push-output.ts";
 import {
   assertModelSelection,
@@ -141,20 +142,12 @@ export function historicalCodexSelection(state?: SavedState) {
   )
     return null;
   try {
-    const blob = execFileSync(
-      "git",
-      [
-        "rev-parse",
-        "--verify",
-        `${state.coordinatorIdentity.commit}:coordinator/sandcastle-runner.mjs`,
-      ],
-      {
-        cwd: fileURLToPath(new URL("..", import.meta.url)),
-        env: gitChildEnv(),
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }
-    ).trim();
+    const blob = hostGit(
+      fileURLToPath(new URL("..", import.meta.url)),
+      "rev-parse",
+      "--verify",
+      `${state.coordinatorIdentity.commit}:coordinator/sandcastle-runner.mjs`
+    );
     // Codex-only runner shipped at the #163 integration baseline.
     return blob === "bd5b0a8c01b071076765c0398393a7d2a9f75003"
       ? { provider: "codex", model: state.executionConfig.model }
@@ -199,11 +192,7 @@ export function ensureCommitAvailable(
   access?: HostAccess
 ) {
   try {
-    execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], {
-      cwd: repositoryPath,
-      env: gitChildEnv(),
-      stdio: "ignore",
-    });
+    hostGit(repositoryPath, "cat-file", "-e", `${commit}^{commit}`);
   } catch {
     try {
       access?.assertActive(repositoryPath);

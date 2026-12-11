@@ -2,7 +2,6 @@
 // Model-free integration check: real Sandcastle createSandbox + real Seatbelt, native named-branch worktree.
 // No model, no network writes, no credentials (a dummy task-owned auth.json satisfies the runner's preflight).
 // Not part of `node --test coordinator/*.test.mjs`; run: node coordinator/native-worktree-check.ts [--output <dir>]
-import { execFileSync } from "node:child_process";
 import {
   chmod,
   mkdir,
@@ -14,7 +13,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { gitChildEnv } from "./git-env.ts";
+import { hostGit } from "./host-git.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 
 type PhaseContext = Parameters<SandcastlePhaseRunner["run"]>[1];
@@ -25,19 +24,14 @@ const outputPath =
   outputIndex >= 0 ? resolve(argv[outputIndex + 1]!) : undefined;
 const keep = argv.includes("--keep");
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    [
-      "-C",
-      cwd,
-      "-c",
-      "user.name=Check",
-      "-c",
-      "user.email=check@example.com",
-      ...args,
-    ],
-    { encoding: "utf8", env: gitChildEnv() }
-  ).trim();
+  hostGit(
+    cwd,
+    "-c",
+    "user.name=Check",
+    "-c",
+    "user.email=check@example.com",
+    ...args
+  );
 
 interface StepEvidence {
   name: string;
