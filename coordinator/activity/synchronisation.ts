@@ -2,6 +2,7 @@
 // Reporting is ancillary: every failure here is contained and never changes how an execution ends.
 import { stat } from "node:fs/promises";
 import type { WriterIdentity } from "../writer-session.ts";
+import { isMissing } from "../missing-file.ts";
 
 export const ACTIVITY_LABEL = "agent:in-progress";
 export const ATTENTION_LABEL = "agent:needs-attention";
@@ -219,10 +220,7 @@ export async function resolveActivityScope({
   try {
     canonical = await stat(canonicalDirectory, { bigint: true });
   } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException)?.code === "ENOENT" ||
-      (error as NodeJS.ErrnoException)?.code === "ENOTDIR"
-    )
+    if (isMissing(error, { notADirectory: true }))
       return { managed: false, reason: "alternate-state-directory" };
     return { managed: false, reason: "scope-unverifiable" };
   }

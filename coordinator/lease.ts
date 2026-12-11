@@ -2,6 +2,7 @@ import { open, readFile, rm, writeFile } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { isMissing } from "./missing-file.ts";
 
 export interface Lease {
   path: string;
@@ -70,6 +71,6 @@ export async function releaseLease(lock: Lease, taskId: string) {
       await rm(lock.path);
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+    if (!isMissing(error)) throw error;
   }
 }

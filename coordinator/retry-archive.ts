@@ -8,6 +8,7 @@ import { retryProblem, RetryRefusal } from "./retry.ts";
 import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
 import type { BigIntStats } from "node:fs";
 import type { RetryCandidate, RetryTask } from "./retry.ts";
+import { isMissing } from "./missing-file.ts";
 
 /** The fields of a saved or archived record that name the run ids it has used. */
 interface RunIdRecord {
@@ -63,7 +64,7 @@ async function privateArchiveDirectory(path: string, create: boolean) {
 }
 
 function ignoreMissing(error: NodeJS.ErrnoException): undefined {
-  if (error.code !== "ENOENT") throw error;
+  if (!isMissing(error)) throw error;
 }
 
 async function finishStaging(path: string, info: BigIntStats) {

@@ -17,6 +17,7 @@ import {
   publicationIntent,
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
+import { isMissing } from "./missing-file.ts";
 
 type SourceIssueArgument = Parameters<
   typeof assertSourceAssociation
@@ -308,7 +309,7 @@ async function exists(path: string) {
     await readFile(path);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+    if (isMissing(error)) return false;
     throw error;
   }
 }

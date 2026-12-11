@@ -2,6 +2,7 @@ import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { chmod, readdir } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { dirname, join } from "node:path";
+import { isMissing } from "./missing-file.ts";
 
 export function ensurePrivateDirectory(directory: string) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -26,11 +27,7 @@ export async function makeTreePrivate(root: string) {
   try {
     entries = await readdir(root, { withFileTypes: true });
   } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException)?.code === "ENOENT" ||
-      (error as NodeJS.ErrnoException)?.code === "ENOTDIR"
-    )
-      return;
+    if (isMissing(error, { notADirectory: true })) return;
     throw error;
   }
   await chmod(root, 0o700);

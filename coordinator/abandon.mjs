@@ -13,6 +13,7 @@ import {
 } from "./execution-run.ts";
 import { saveRecordAtomically } from "./save-record.ts";
 import { errorMessageText } from "./error-output.ts";
+import { isMissing } from "./missing-file.ts";
 
 const SHA256 = /^[a-f0-9]{64}$/u;
 const ATTESTATION =
@@ -80,7 +81,7 @@ export async function abandonExecution({
   try {
     lock = await acquireLease(directory, owner);
   } catch (error) {
-    if (error?.code === "ENOENT")
+    if (isMissing(error))
       throw new Error(`State directory ${directory} does not exist`, {
         cause: error,
       });
@@ -92,7 +93,7 @@ export async function abandonExecution({
     try {
       raw = await readFile(statePath, "utf8");
     } catch (error) {
-      if (error?.code === "ENOENT")
+      if (isMissing(error))
         throw new Error(`No saved state record exists for task ${taskId}`, {
           cause: error,
         });

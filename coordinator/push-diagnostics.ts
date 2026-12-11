@@ -21,6 +21,7 @@ import {
   writePrivateOutputTail,
   writeHookOutputTail,
 } from "./push-output.ts";
+import { isMissing } from "./missing-file.ts";
 
 const execFileAsync = promisify(execFile);
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -79,9 +80,8 @@ export async function runObservedPush({
         return (await stat(path)).isFile();
       } catch (error) {
         if (
-          ["ENOENT", "ENOTDIR", "EACCES"].includes(
-            (error as NodeJS.ErrnoException).code!
-          )
+          isMissing(error, { notADirectory: true }) ||
+          (error as NodeJS.ErrnoException).code === "EACCES"
         )
           return false;
         throw error;

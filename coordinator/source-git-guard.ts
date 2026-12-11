@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { isMissing } from "./missing-file.ts";
 
 // Protects the source checkout's git data from a sandboxed phase (model or checks), in two layers that need no
 // cooperation from the model. Prevention: `readOnlyMounts` are for the sandbox provider's native `mounts`, so the
@@ -127,7 +128,7 @@ async function readOrNull(path: string) {
   try {
     return await readFile(path, "utf8");
   } catch (error) {
-    if ((error as GitFailure)?.code === "ENOENT") return null;
+    if (isMissing(error)) return null;
     throw error;
   }
 }

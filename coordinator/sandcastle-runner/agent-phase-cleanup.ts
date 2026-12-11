@@ -6,6 +6,7 @@ import { captureRepositorySnapshot } from "../host-git-tool.ts";
 import { makeTreePrivate } from "../private-files.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 import { errorMessageText } from "../error-output.ts";
+import { isMissing } from "../missing-file.ts";
 
 // The runner members the cleanup reads; the runner class satisfies this structurally.
 interface CleanupRunner {
@@ -107,7 +108,7 @@ export async function cleanupAgentPhase(
     } catch (error) {
       // oxlint-disable-next-line eslint/no-unsafe-finally -- An unexpected diagnostic-write failure must fail the phase instead of returning an accepted result.
       if (
-        (error as NodeJS.ErrnoException).code !== "ENOENT" &&
+        !isMissing(error) &&
         (error as NodeJS.ErrnoException).code !== "EACCES"
       )
         throw error;
@@ -128,7 +129,6 @@ async function chmodIfPresent(path: string) {
   try {
     await chmod(path, 0o600);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT")
-      throw error;
+    if (!isMissing(error)) throw error;
   }
 }

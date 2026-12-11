@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { lstat, open, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { containsPath } from "./run-repository.ts";
+import { isMissing } from "./missing-file.ts";
 
 export const DISALLOWED_PROVIDER_ENV = [
   "OPENAI_API_KEY",
@@ -33,7 +34,7 @@ export async function assertNoApiKeysInSandcastleEnv(
   try {
     contents = await readFile(envFile, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return;
+    if (isMissing(error)) return;
     throw error;
   }
   const keys = new Set(
@@ -129,7 +130,7 @@ export async function realpathOrOriginal(path: string): Promise<string> {
   try {
     return await realpath(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return path;
+    if (isMissing(error)) return path;
     throw error;
   }
 }

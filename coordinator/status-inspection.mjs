@@ -12,6 +12,7 @@ import { recordResolved } from "./activity.ts";
 import { quote } from "./ended-run-text.ts";
 import { assessOwnership } from "./status-ownership.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
+import { isMissing } from "./missing-file.ts";
 
 export async function inspect({
   state,
@@ -56,7 +57,7 @@ export async function inspect({
       }
     }
   } catch (error) {
-    if (error?.code !== "ENOENT")
+    if (!isMissing(error))
       errors.push({
         scope: "diagnostics",
         path: lifecyclePath,
@@ -100,7 +101,7 @@ export async function inspect({
             "Presence does not establish integrity or recovery eligibility",
         });
       } catch (error) {
-        if (error?.code !== "ENOENT")
+        if (!isMissing(error))
           errors.push({
             scope: "evidence",
             path: candidate,
