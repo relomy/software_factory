@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-
 // The one rule for "the file is missing": ENOENT is missing. ENOTDIR (a path under a regular file) is
 // missing only when the caller opts in. Every other code, such as EACCES, is a real error.
 export function isMissing(
@@ -11,13 +9,4 @@ export function isMissing(
   return (
     code === "ENOENT" || (options.notADirectory === true && code === "ENOTDIR")
   );
-}
-
-export async function readIfPresent(path: string): Promise<string | undefined> {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if (isMissing(error)) return undefined;
-    throw error;
-  }
 }

@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
-import { isMissing, readIfPresent } from "./missing-file.ts";
+import { isMissing } from "./missing-file.ts";
 
 const coded = (code: string) => Object.assign(new Error(code), { code });
 
@@ -26,16 +23,4 @@ test("isMissing is false for a non-object and for an error with no code", () => 
   assert.equal(isMissing(null), false);
   assert.equal(isMissing(undefined), false);
   assert.equal(isMissing(new Error("no code")), false);
-});
-
-test("readIfPresent reads a file, returns undefined when it is missing and rethrows other errors", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "missing-file-"));
-  const file = join(directory, "a.txt");
-  await writeFile(file, "hello");
-  assert.equal(await readIfPresent(file), "hello");
-  assert.equal(await readIfPresent(join(directory, "none.txt")), undefined);
-  await assert.rejects(readIfPresent(directory), { code: "EISDIR" });
-  await assert.rejects(readIfPresent(join(file, "child")), {
-    code: "ENOTDIR",
-  });
 });

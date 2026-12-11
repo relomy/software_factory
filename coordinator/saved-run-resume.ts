@@ -17,7 +17,7 @@ import {
   publicationIntent,
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
-import { readIfPresent } from "./missing-file.ts";
+import { isMissing } from "./missing-file.ts";
 
 type SourceIssueArgument = Parameters<
   typeof assertSourceAssociation
@@ -305,5 +305,11 @@ function resumeExecutionConfig(saved: { readinessOnly?: boolean } | undefined) {
 }
 
 async function exists(path: string) {
-  return (await readIfPresent(path)) !== undefined;
+  try {
+    await readFile(path);
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
 }
