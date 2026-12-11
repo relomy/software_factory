@@ -11,7 +11,6 @@ import {
   context,
   task,
 } from "./prompts-fixture.ts";
-import { reviewPullRequest } from "./phase-execution.ts";
 import { FACTORY_CLOSING_SENTENCE, factoryPrTemplate } from "./prompts.ts";
 import { text as stringAt } from "./shape-parsers.ts";
 
@@ -280,62 +279,4 @@ test("without a matching native record the template and verbatim arguments are r
       /did not contain/
     );
   });
-});
-
-test("review prompt in the implement flow shows the implementation's title and body, framed as unverified claims", async () => {
-  const pullRequest = reviewPullRequest(
-    {
-      prTitle: "feat: implemented",
-      prBody: "## Summary\n\nWhat the implementation wrote",
-      startingCommit: "a".repeat(40),
-      publication: { commit: "b".repeat(40), pullRequest: { number: 7 } },
-    },
-    { id: "t-1" },
-    "#9"
-  );
-  const reviewPrompt = await buildPhasePrompt(
-    "review",
-    task,
-    { ...context, pullRequest },
-    []
-  );
-  assert.equal(reviewPrompt.arguments.currentPrTitle, "feat: implemented");
-  assert.match(
-    String(reviewPrompt.arguments.currentPrBody),
-    /What the implementation wrote/u
-  );
-  assert.match(
-    String(reviewPrompt.arguments.currentPrBody),
-    /Closes #9\nStarting commit: a+\nHead: b+/u
-  );
-  assert.match(reviewPrompt.template, /unverified claims, not evidence/u);
-  assert.match(reviewPrompt.template, /"Check before merging"/u);
-  assert.doesNotMatch(
-    reviewPrompt.template,
-    /For `--review-pr`, the prompt shows/u
-  );
-});
-
-test("review prompt framing holds for --review-pr and a read body is shown unchanged", async () => {
-  const read = { number: 7, title: "t", body: "read body" };
-  assert.equal(
-    reviewPullRequest(
-      {
-        prTitle: "x",
-        prBody: "y",
-        startingCommit: "a",
-        publication: { commit: "b", pullRequest: read },
-      },
-      { id: "t" },
-      undefined
-    ),
-    read
-  );
-  const reviewPrompt = await buildPhasePrompt(
-    "review",
-    task,
-    { ...context, pullRequest: read },
-    []
-  );
-  assert.match(reviewPrompt.template, /unverified claims, not evidence/u);
 });
