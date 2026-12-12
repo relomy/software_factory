@@ -57,7 +57,7 @@ for (const [name, body, selection, source] of [
   [
     "no footer",
     "Look.",
-    { provider: "codex", model: "gpt-6-luna" },
+    { provider: "claude", model: "claude-sonnet-5-5" },
     "default for explore",
   ],
 ] as const)
@@ -144,9 +144,12 @@ test("explore refuses an untrusted author's issue for its author, whatever its f
 
 test("explore refuses a chosen model whose credential is missing, before model work", async (t) => {
   const f = await requestFixture(t, "Look.");
-  f.args.splice(f.args.indexOf("--codex-home"), 2);
+  f.args.splice(f.args.indexOf("--claude-token-file"), 2);
   assert.equal(await main(f.args, f.dependencies), 1);
-  assert.match(String((await f.saved()).error), /requires --codex-home/u);
+  assert.match(
+    String((await f.saved()).error),
+    /requires --claude-token-file/u
+  );
   assert.equal(f.runners.length, 0);
   // Only a model refusal comments on the issue.
   assert.equal(f.published.length, 0);
