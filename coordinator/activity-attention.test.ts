@@ -32,3 +32,18 @@ test("a stopped publication needs attention whatever the saved end", () => {
     );
   assert.equal(issueNeedsAttention(null), false);
 });
+
+test("a review needs attention only when it ends failed or needs-human", () => {
+  const review = (status: string, publicationNeedsAttention = false) =>
+    issueNeedsAttention({
+      status,
+      publicationNeedsAttention,
+      activity: { managesAttention: true },
+      activityTarget: { repo: "o/r", number: 99, kind: "pull-request" },
+    });
+  assert.equal(review("failed"), true);
+  assert.equal(review("needs-human"), true);
+  assert.equal(review("checks-failed"), false);
+  assert.equal(review("human-review"), false);
+  assert.equal(review("human-review", true), false);
+});

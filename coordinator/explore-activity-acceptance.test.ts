@@ -72,6 +72,14 @@ test("an accepted canonical investigation adds the label after durable acceptanc
     // Accepted lifecycle, association, attempt correlation and policy are durable before the add.
     const accepted = seen.add.record;
     assert.deepEqual(accepted.sourceAssociation, EXPLORE_SOURCE);
+    assert.deepEqual(
+      (accepted as { activityTarget?: unknown }).activityTarget,
+      {
+        repo: EXPLORE_SOURCE.repo,
+        number: EXPLORE_SOURCE.issue,
+        kind: "issue",
+      }
+    );
     assert.equal(accepted.terminationReason, null);
     assert.equal(accepted.activity!.policy, "enabled");
     assert.equal(accepted.events!.at(-1)!.type, "activity-attempt-started");

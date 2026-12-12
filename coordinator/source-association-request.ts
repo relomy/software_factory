@@ -8,6 +8,9 @@ import {
   parseSourceIssueFlag,
   sameSourceIssue,
   taskSourceIssue,
+  effectiveTarget,
+  pullRequestTarget,
+  type ActivityTarget,
 } from "./activity.ts";
 import type { CliOptions } from "./cli-options.ts";
 
@@ -18,6 +21,7 @@ interface SourceIssue {
 
 interface ActivityTrackerRequest {
   source?: SourceIssue;
+  target?: ActivityTarget;
 }
 
 export function resolveSourceIssue({
@@ -64,6 +68,11 @@ export function issueActivity({
   sourceIssue: SourceIssue | undefined;
   createActivityTracker: (target: SourceIssue) => unknown;
 }) {
+  // A Review labels the pull request it reviews (a hand-opened one included); every other run labels its source issue.
+  const review = options.reviewPullRequest !== undefined;
+  const reviewed = review
+    ? reviewTarget(options.repositoryPath, options.reviewPullRequest!)
+    : undefined;
   const skipReason = options.noWriters
     ? "no-writers"
     : options.runner === "fixture"
@@ -72,12 +81,22 @@ export function issueActivity({
   let built: Promise<unknown> | undefined;
   return {
     ...(source ? { source } : {}),
-    ...(options.issue !== undefined ? { clearAttention: true } : {}),
+    ...(review ? { review } : {}),
+    ...(reviewed ? { target: reviewed } : {}),
+    ...(options.issue !== undefined || reviewed
+      ? { clearAttention: true }
+      : {}),
     ...(skipReason ? { skipReason } : {}),
     // One transport serves the add and the removal; a failed construction is never cached.
     createTracker: async (effective?: ActivityTrackerRequest) => {
       built ??= Promise.resolve(
-        buildTracker(effective?.source ?? source)
+        buildTracker(
+          effectiveTarget({
+            review,
+            supplied: effective?.target ?? reviewed,
+            source: effective?.source ?? source,
+          })
+        )
       ).catch((error) => {
         built = undefined;
         throw error;
@@ -87,7 +106,7 @@ export function issueActivity({
     canonicalDirectory: defaultStateDirectory(),
     warn: (message: string) => console.error(message),
   };
-  function buildTracker(target: SourceIssue | undefined) {
+  function buildTracker(target: { repo: string; number: number } | undefined) {
     // The writers' tracker is bound to the checkout's repository; any other source repository needs its own.
     if (writers?.tracker && target && options.repositoryPath) {
       let checkout;
@@ -98,6 +117,20 @@ export function issueActivity({
       }
       if (checkout?.toLowerCase() === target.repo) return writers.tracker;
     }
-    return createActivityTracker({ repo: target!.repo, issue: target!.issue });
+    return createActivityTracker({
+      repo: target!.repo,
+      issue: target!.number,
+    });
+  }
+}
+
+// The reviewed pull request is in the checkout's repository (only same-repository pull requests are reviewed).
+function reviewTarget(repositoryPath: string | undefined, number: number) {
+  if (!repositoryPath) return undefined;
+  try {
+    const repo = repositorySlug(resolve(repositoryPath));
+    return repo ? pullRequestTarget(repo, number) : undefined;
+  } catch {
+    return undefined;
   }
 }

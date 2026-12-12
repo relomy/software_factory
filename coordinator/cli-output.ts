@@ -1,6 +1,7 @@
 // Operator-facing summary of an ended run: what happened, where the evidence is, and how to clean up.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { savedActivityTarget } from "./activity.ts";
 import {
   quote,
   savedCommitCommands,
@@ -56,6 +57,7 @@ export interface EndedRecord {
     attentionSync?: unknown;
   };
   sourceAssociation?: unknown;
+  activityTarget?: unknown;
   publication?: { commit?: string; pullRequest?: unknown };
   /** The run's independent repository, which holds its task branch and worktree; absent from a legacy record. */
   runRepository?: { repositoryPath?: string; taskWorkspace?: string };
@@ -175,6 +177,7 @@ function describeActivity(state: EndedRecord) {
     policy,
     ...(skipReason ? { skipReason } : {}),
     source: state.sourceAssociation ?? null,
+    target: savedActivityTarget(state) ?? null,
     attempt,
     sync: sync ?? null,
     ...(attentionSync ? { attentionSync } : {}),
