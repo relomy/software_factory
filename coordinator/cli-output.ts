@@ -6,6 +6,7 @@ import {
   savedCommitCommands,
   unreadableReviewNote,
 } from "./ended-run-text.ts";
+import type { RecordedCheckAttempt } from "./phase-execution-types.ts";
 import { describeCheckTimeout } from "./check-timeout.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
@@ -44,7 +45,7 @@ export interface EndedRecord {
   implementationReport?: { blocker?: string | null } | null;
   unreadableReview?: { error?: string; comment?: unknown };
   history?: HistoryEntry[];
-  checkAttempts?: { result?: string; diagnostic?: unknown }[];
+  checkAttempts?: RecordedCheckAttempt[];
   sandboxHooks?: { outcome?: string };
   sandcastleIgnore?: { outcome?: string };
   writerIdentity?: unknown;

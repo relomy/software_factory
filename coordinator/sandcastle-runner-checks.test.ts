@@ -138,7 +138,7 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
           "check-attempt-002-check-01.stdout",
           "check-attempt-002-check-01.error.json",
         ]);
-        assert.match((error as CheckError).message, /5-minute limit/);
+        assert.match((error as CheckError).message, /exceeded its 5 ms limit/);
         return true;
       }
     );
@@ -154,8 +154,11 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
         head: "b".repeat(40),
         attempt: 2,
         check: "check-01",
-        reason: "Deterministic check exceeded its 5-minute limit",
+        reason: "Deterministic check exceeded its 5 ms limit",
         timedOut: true,
+        limitMs: 5,
+        command: "npm test",
+        skippedChecks: [],
         partialOutput: {
           stdout: "captured",
           stderr: "unavailable",

@@ -2,6 +2,7 @@
 // and ignore outcomes, the publication, the last check attempt with its attribution and the last completed review,
 // each read from the run record, never from the model's text. Private to `coordinator/report.ts`.
 import { describeCheckTimeout } from "../check-timeout.ts";
+import type { RecordedCheckAttempt } from "../phase-execution-types.ts";
 import { describeSandboxHooks } from "../sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "../sandcastle-ignore.ts";
 import {
@@ -39,12 +40,11 @@ interface AttributedFailure {
 }
 
 /** One coordinator check run, as the engine recorded it. */
-interface CheckAttempt {
+interface CheckAttempt extends RecordedCheckAttempt {
   attempt: number;
   head: string;
   result: string;
   attribution?: AttributedFailure[];
-  diagnostic?: unknown;
 }
 
 /** The fields of the ended run this section reads. */

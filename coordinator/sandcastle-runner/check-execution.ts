@@ -1,6 +1,7 @@
 // How the deterministic checks run: each attempt in a sandbox of its own, each command under a deadline and with a
 // task-owned temp directory, and the diagnostics a failed or timed-out check leaves. Private to
 // `coordinator/sandcastle-runner.ts`.
+import { describeLimit } from "../check-timeout.ts";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { observeOperation, observeSetup } from "../phase-observations.mjs";
@@ -46,6 +47,7 @@ interface CheckFailure extends Error {
   diagnostics?: string[];
   checkDiagnostic?: unknown;
   timedOut?: boolean;
+  limitMs?: number;
 }
 
 type AroundChecks = ((work: () => Promise<unknown>) => unknown) | undefined;
@@ -182,7 +184,19 @@ export async function runChecksIn(
           attempt,
           check: name,
           reason: failure.message,
-          ...(failure.timedOut ? { timedOut: true } : {}),
+          ...(failure.timedOut
+            ? {
+                timedOut: true,
+                limitMs: failure.limitMs,
+                command,
+                skippedChecks: runner.checks
+                  .slice(index + 1)
+                  .map(
+                    (_, later) =>
+                      `check-${String(index + later + 2).padStart(2, "0")}`
+                  ),
+              }
+            : {}),
           partialOutput: {
             stdout: failure.partialStdoutAvailable ? "captured" : "unavailable",
             stderr: "unavailable",
@@ -256,9 +270,10 @@ export async function execWithDeadline(
   const interrupted = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       const timeout: CheckFailure = new Error(
-        "Deterministic check exceeded its 5-minute limit"
+        `Deterministic check exceeded its ${describeLimit(milliseconds)} limit`
       );
       timeout.timedOut = true;
+      timeout.limitMs = milliseconds;
       reject(timeout);
     }, milliseconds);
     abortHandler = () => reject(signal!.reason ?? new Error("Run aborted"));
