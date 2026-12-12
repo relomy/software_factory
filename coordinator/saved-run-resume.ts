@@ -2,9 +2,8 @@
 // `runTask` calls it under its lease.
 import { readFile } from "node:fs/promises";
 import {
-  assertActivityTarget,
+  assertSavedActivityTarget,
   assertSourceAssociation,
-  savedActivityTarget,
   type ActivityTarget,
 } from "./activity.ts";
 import { sameIdentity, taskContentIdentity } from "./coordinator-identity.ts";
@@ -114,15 +113,7 @@ export async function resumeOrStartRun({
       taskId: task.id,
       retained,
     });
-    assertActivityTarget({
-      saved: savedActivityTarget({
-        activityTarget: (state as { activityTarget?: unknown }).activityTarget,
-        sourceAssociation: state.sourceAssociation,
-      }),
-      supplied: suppliedTarget,
-      taskId: task.id,
-      retained,
-    });
+    assertSavedActivityTarget(state, suppliedTarget, task.id, retained);
     const identityMatches = sameIdentity(
       state.inputIdentity,
       taskContentIdentity(task)

@@ -9,7 +9,7 @@ import {
   type ExecutionRecord,
 } from "../execution-run.ts";
 import { outcomeFacts, readRunOutcome } from "../run-outcome-read.ts";
-import { savedActivityTarget } from "./activity-target.ts";
+import { isReviewTarget, savedActivityTarget } from "./activity-target.ts";
 import type { SourceIssue } from "./source-association.ts";
 
 /** An operator abandonment event, as far as `abandonmentEvidence` reads it. */
@@ -63,8 +63,8 @@ type AbandonmentEvidence =
 
 export function issueNeedsAttention(state?: AttentionState | null) {
   const outcome = readRunOutcome(state);
-  // A Review, the only run that labels a pull request, needs attention when it ends `failed` or `needs-human` alone.
-  if (savedActivityTarget(state)?.kind === "pull-request")
+  // A Review needs attention when it ends `failed` or `needs-human` alone.
+  if (isReviewTarget(savedActivityTarget(state)))
     return outcome.status === "failed" || outcome.status === "needs-human";
   return (
     state?.publicationNeedsAttention === true ||

@@ -56,6 +56,10 @@ export function savedActivityTarget(
     : undefined;
 }
 
+/** Only a Review labels a pull request, so a pull request target marks a Review's run. */
+export const isReviewTarget = (target: ActivityTarget | undefined) =>
+  target?.kind === "pull-request";
+
 /**
  * The item a run's labels go to: the target supplied, else the one saved, else the source issue. A Review labels only
  * the pull request supplied for it: its source issue is never the fallback.
@@ -84,18 +88,14 @@ const sameActivityTarget = (left: ActivityTarget, right: ActivityTarget) =>
   left.number === right.number &&
   left.kind === right.kind;
 
-/** Refuses a supplied target that differs from the saved one, as a changed source is refused: before anything reopens. */
-export function assertActivityTarget({
-  saved,
-  supplied,
-  taskId,
-  retained,
-}: {
-  saved?: ActivityTarget | null;
-  supplied?: ActivityTarget | null;
-  taskId: string;
-  retained?: string;
-}) {
+/** Refuses a supplied target that differs from the record's, as a changed source is refused: before anything reopens. */
+export function assertSavedActivityTarget(
+  record: TargetRecord | Record<string, unknown>,
+  supplied: ActivityTarget | undefined,
+  taskId: string,
+  retained?: string
+) {
+  const saved = savedActivityTarget(record);
   if (!saved || !supplied || sameActivityTarget(saved, supplied)) return;
   throw new Error(
     `Task ${taskId} is saved with activity target ${describeActivityTarget(saved)} but ${describeActivityTarget(supplied)} was supplied; a resume never retargets saved work${retained ? `; the ${retained}` : ""}`

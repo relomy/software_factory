@@ -4,9 +4,8 @@ import * as fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { executionRun, TASK_ID } from "./execution-run.ts";
 import {
-  assertActivityTarget,
+  assertSavedActivityTarget,
   assertSourceAssociation,
-  savedActivityTarget,
   type ActivityTarget,
 } from "./activity.ts";
 import { retryProblem, RetryRefusal } from "./retry.ts";
@@ -178,11 +177,7 @@ export async function archiveRetryCandidate({
     supplied: suppliedSource as SourceIssueArgument,
     taskId,
   });
-  assertActivityTarget({
-    saved: savedActivityTarget(saved),
-    supplied: suppliedTarget,
-    taskId,
-  });
+  assertSavedActivityTarget(saved, suppliedTarget, taskId);
   if (typeof diagnosticsRunId !== "string" || !UUID.test(diagnosticsRunId))
     throw new Error("Retry requires a valid diagnostics run id");
   if (saved.taskId !== taskId)

@@ -45,7 +45,7 @@ export {
   taskSourceIssue,
 } from "./activity/source-association.ts";
 export {
-  assertActivityTarget,
+  assertSavedActivityTarget,
   describeActivityTarget,
   effectiveTarget,
   pullRequestTarget,
@@ -266,11 +266,7 @@ export async function admitActivity({
     if (outcome.status === "failed" || outcome.status === "unknown") {
       // Labels never gate execution (ADR 0007): fix them by hand; a clear at admission depends on the final outcome.
       const atAdmission = label === ATTENTION_LABEL && !ended;
-      // A Review's warning names the pull request; an issue run's wording is the same as ever.
-      const onPullRequest =
-        target?.kind === "pull-request"
-          ? ` on ${describeActivityTarget(target)}`
-          : "";
+      const onTarget = target ? ` on ${describeActivityTarget(target)}` : "";
       const operation = `${want === "present" ? "add" : "removal"}${atAdmission ? " at admission" : ""}`;
       const correction = atAdmission
         ? `keep the ${label} label in GitHub only if the final saved outcome needs attention, and remove it otherwise`
@@ -280,7 +276,7 @@ export async function admitActivity({
           ? `; after \`status\` shows the execution ended (or after \`abandon\`), ${correction}`
           : "";
       warn(
-        `Activity label ${label}${onPullRequest} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`
+        `Activity label ${label}${onTarget} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`
       );
     }
     return outcome;
