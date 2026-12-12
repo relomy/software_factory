@@ -9,13 +9,13 @@ import type {
   ReviewResult,
 } from "./phase-result.ts";
 
-/** What a phase may be given besides its name: the head to work on, and for a correction the findings to fix. */
 /** What every reader of a run's `checkAttempts` needs from one entry; the engine writes the entries. */
 export interface RecordedCheckAttempt {
   result?: string;
   diagnostic?: unknown;
 }
 
+/** What a phase may be given besides its name: the head to work on, and for a correction the findings to fix. */
 export interface PhaseContext {
   head?: string;
   findings?: string[];
