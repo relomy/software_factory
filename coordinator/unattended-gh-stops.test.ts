@@ -242,3 +242,85 @@ test("an unattended Explore reference to another repository issues no gh call an
       })
     );
   }));
+
+const TOKEN_SHAPED = "ghs_0123456789abcdefghijklmnopqrstuvwxyzAB";
+
+test("a 403 on the review-comment POST names its operation, endpoint and GitHub's reason, and still stops access", () =>
+  fixture(async ({ fetch, args, state }) => {
+    const session = await unattendedWriterAccess(args, {
+      stateDirectory: state,
+      fetch,
+      gh: async (commandArgs) => {
+        if (commandArgs.includes("--paginate")) return "[[]]";
+        throw Object.assign(
+          new Error(
+            `gh api failed (exit 1): ${TOKEN_SHAPED} Resource not accessible (HTTP 403)`
+          ),
+          {
+            exitCode: 1,
+            status: 403,
+            githubMessage: `Resource not accessible by integration ${TOKEN_SHAPED}`,
+            documentationUrl: "https://docs.github.com/rest/issues/comments",
+          }
+        );
+      },
+    });
+    const tracker = createGhTracker({
+      secrets: session.secrets,
+      repo: "o/r",
+      gh: session.gh,
+    });
+    await assert.rejects(
+      tracker.postReviewComment({
+        pullRequest: { number: 986 },
+        marker: "<!-- m -->",
+        body: "b",
+      }),
+      (error: Error) => {
+        assert.match(error.message, /HTTP status 403/u);
+        assert.match(error.message, /issue comment post/u);
+        assert.match(error.message, /POST repos\/o\/r\/issues\/986\/comments/u);
+        assert.match(error.message, /Resource not accessible by integration/u);
+        assert.match(
+          error.message,
+          /docs\.github\.com\/rest\/issues\/comments/u
+        );
+        assert.doesNotMatch(error.message, new RegExp(TOKEN_SHAPED));
+        assert.doesNotMatch(error.message, /ghs_/u);
+        return true;
+      }
+    );
+    assert.equal(session.gitAccess.signal.aborted, true);
+    await assert.rejects(session.gh(["api", "later call"]), (error: Error) => {
+      assert.match(error.message, /stopped/u);
+      assert.match(error.message, /Resource not accessible/u);
+      return true;
+    });
+  }));
+
+test("a 403 on the review-comment list names its operation", () =>
+  fixture(async ({ fetch, args, state }) => {
+    const session = await unattendedWriterAccess(args, {
+      stateDirectory: state,
+      fetch,
+      gh: async () => {
+        throw Object.assign(new Error("gh api failed"), {
+          exitCode: 1,
+          status: 403,
+        });
+      },
+    });
+    const tracker = createGhTracker({
+      secrets: session.secrets,
+      repo: "o/r",
+      gh: session.gh,
+    });
+    await assert.rejects(
+      tracker.postReviewComment({
+        pullRequest: { number: 986 },
+        marker: "m",
+        body: "b",
+      }),
+      /HTTP status 403; gh issue comment list; GET repos\/o\/r\/issues\/986\/comments/u
+    );
+  }));

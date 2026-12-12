@@ -14,6 +14,7 @@ import {
   type WriterFailureInput,
   missingActivityLabelError,
   safeWriterFailureReason,
+  forbiddenDetail,
   safeApiOperation,
 } from "../writer-failure.ts";
 import { isSandboxReadable } from "./sandbox-read-roots.ts";
@@ -280,9 +281,16 @@ export async function openAppSession({
             isRefusedReferenceRead(error as WriterFailureInput, operation))
         )
           throw refusedConversationLockError(error as WriterFailureInput);
-        throw reject(
-          safeWriterFailureReason(error as WriterFailureInput, operation)
+        const reason = safeWriterFailureReason(
+          error as WriterFailureInput,
+          operation
         );
+        const forbidden = forbiddenDetail(
+          error as WriterFailureInput,
+          commandArgs,
+          secretsOf(token)
+        );
+        throw reject(forbidden ? `${reason}; ${forbidden}` : reason);
       }
     },
   };

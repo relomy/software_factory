@@ -5,7 +5,7 @@ import { restAuthor, type RestEntry } from "../trusted-text.ts";
 import type { GhCall } from "./issue-labels.ts";
 
 /** `gh` with JSON output: resolves with the parsed stdout, unvalidated; `T` is the shape the caller reads. */
-export type GhJson = <T>(args: string[]) => Promise<T>;
+export type GhJson = <T>(args: string[], operation?: string) => Promise<T>;
 
 /** An issue or pull request comment, as far as it is read here (unvalidated JSON). */
 interface GhComment {

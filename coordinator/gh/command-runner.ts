@@ -16,6 +16,27 @@ function lastResponseRequestId(stderr: string) {
   );
 }
 
+// gh prints a failed `gh api` response's JSON body on stdout: GitHub's `message` and `documentation_url`, the reason
+// for a refusal. Only those two strings are read.
+function errorBody(stdout: string) {
+  try {
+    const parsed = JSON.parse(stdout) as {
+      message?: unknown;
+      documentation_url?: unknown;
+    } | null;
+    return {
+      ...(typeof parsed?.message === "string"
+        ? { githubMessage: parsed.message }
+        : {}),
+      ...(typeof parsed?.documentation_url === "string"
+        ? { documentationUrl: parsed.documentation_url }
+        : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
 /** The command to run (`gh` by default) and the environment every call adds. */
 interface GhRunnerSettings {
   command?: string;
@@ -73,6 +94,7 @@ export function createGhRunner({
           const parsedStatus = /\(HTTP (\d{3})\)\s*$/u.exec(message)?.[1];
           const status = Number(parsedStatus);
           const requestId = lastResponseRequestId(stderr);
+          const body = errorBody(stdout);
           reject(
             Object.assign(new Error(message), {
               exitCode: code,
@@ -80,6 +102,7 @@ export function createGhRunner({
                 ? { status }
                 : {}),
               ...(requestId ? { requestId } : {}),
+              ...(status === 403 ? body : {}),
             })
           );
         }
