@@ -331,7 +331,6 @@ test("review --pr takes its own default and ignores the source issue's footer", 
     );
     assert.equal(out.thrown, undefined);
     const selection = { provider: "codex", model: "gpt-6.1-terra" };
-
     assert.deepEqual(given[0]?.modelSelection, selection);
     const [name] = await reviewRecords(canonical);
     const saved = await savedRun(join(canonical, name!));
