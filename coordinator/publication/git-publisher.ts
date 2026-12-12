@@ -9,6 +9,10 @@ import { privateGitSetup } from "../private-git-setup.ts";
 import { validatePublication } from "../publication-validation.ts";
 import { workflowPaths } from "../workflow-files-need-human.ts";
 import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
+import {
+  publishScreenshots,
+  type ScreenshotFile,
+} from "./screenshot-publisher.ts";
 
 function assertPublicationDestination(destination: string) {
   if (!destination.includes("://")) return;
@@ -39,6 +43,7 @@ export function createGitPublisher({
   createSetupPreparer = privateGitSetup,
   access,
   diagnosticsDirectory,
+  beforeScreenshotPush,
 }: {
   repositoryPath: string;
   remote?: string;
@@ -48,6 +53,8 @@ export function createGitPublisher({
   createSetupPreparer?: typeof privateGitSetup;
   access?: GitAccess;
   diagnosticsDirectory?: string;
+  // A test seam: runs before each attempt to push the screenshot branch.
+  beforeScreenshotPush?: () => void | Promise<void>;
 }) {
   const run = createGuardedGit({
     repositoryPath,
@@ -143,6 +150,26 @@ export function createGitPublisher({
       if (existing.stdout.trim() !== commit)
         await run(["update-ref", ref, commit, ""], home);
       return ref;
+    },
+    async publishScreenshots({
+      pullNumber,
+      files,
+    }: {
+      pullNumber: number | undefined;
+      files: ScreenshotFile[];
+    }) {
+      const destination = (
+        await run(["remote", "get-url", "--push", remote])
+      ).stdout.trim();
+      assertPublicationDestination(destination);
+      return publishScreenshots({
+        run,
+        destination,
+        repo,
+        pullNumber,
+        files,
+        beforePush: beforeScreenshotPush,
+      });
     },
     async remoteBranchSha({
       branch,

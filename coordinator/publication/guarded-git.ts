@@ -52,11 +52,11 @@ export function createGuardedGit({
       transport = "ordinary",
     }: { transport?: "ordinary" | "validated-push" } = {}
   ): Promise<GitResult> => {
-    const network = ["push", "ls-remote"].includes(args[0]);
+    const network = ["push", "ls-remote", "fetch"].includes(args[0]);
     if (network) {
       access?.assertActive(cwd);
       if (access) {
-        const destinationIndex = args[0] === "ls-remote" ? 1 : args.length - 2;
+        const destinationIndex = args[0] === "push" ? args.length - 2 : 1;
         const destination = args[destinationIndex] as string;
         const url =
           destination === remote

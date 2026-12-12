@@ -166,6 +166,9 @@ export function makeFinalReview({
       task,
       state: state as CompleteArgs["state"],
       onPush: () => clearUnpushedReviewCommit(statePath, state),
+      screenshots:
+        (state.reviewScreenshots as
+          { name: string; path: string }[] | undefined) ?? [],
       onPost: async () => {
         state.reviewCommentPosted = true;
         await persist(statePath, state);
