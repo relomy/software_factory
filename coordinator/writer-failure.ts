@@ -1,4 +1,5 @@
 import { githubRequestId } from "./github-request-id.ts";
+import { TOKEN_PATTERN } from "./push-output.ts";
 
 /** The operation labels of a request's conversation lock (`request-lock.ts`), as `gh/conversation-lock.ts` attaches them. */
 export const CONVERSATION_LOCK_OPERATIONS = {
@@ -133,16 +134,17 @@ export function safeApiOperation(
   const operation = `${commandArgs[0]} ${commandArgs[1]}`;
   if (COMMAND_OPERATIONS.includes(operation)) return operation;
   if (commandArgs[0] !== "api") return "command";
-  // A call site's constant label, never the endpoint or any runtime input.
+  // A call site's constant label, never the endpoint or any runtime input: a 403 alone adds those (`forbiddenDetail`).
   return API_OPERATION_LABELS.includes(label as string)
     ? (label as string)
     : "api request";
 }
 
-const MAX_REASON_LENGTH = 300;
-// Token-shaped values (GitHub token prefixes, JWTs, bearer credentials) and any exact session secret.
-const TOKEN_SHAPES =
-  /\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|\bey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*|\b(?:Bearer|Basic|token)\s+\S+/giu;
+const MAX_DETAIL_LENGTH = 500;
+// Credentials besides GitHub's own tokens (`TOKEN_PATTERN`) and exact session secrets: JWTs, and a `Bearer`, `Basic`
+// or `token` word followed by a value long enough to be a credential, so "access token is expired" survives.
+const OTHER_CREDENTIALS =
+  /\bey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*|\b(?:Bearer|Basic|token)\s+[A-Za-z0-9._~+/=-]{20,}/giu;
 
 function scrub(text: string, secrets: readonly string[]) {
   let out = text;
@@ -150,16 +152,26 @@ function scrub(text: string, secrets: readonly string[]) {
     if (secret) out = out.replaceAll(secret, "[redacted]");
   return (
     out
-      .replace(TOKEN_SHAPES, "[redacted]")
+      .replace(TOKEN_PATTERN, "[redacted]")
+      .replace(OTHER_CREDENTIALS, "[redacted]")
       // oxlint-disable-next-line no-control-regex -- Control characters must not reach a report.
       .replace(/[\u0000-\u001f\u007f]+/gu, " ")
       .replace(/;\s/gu, ", ")
       .trim()
-      .slice(0, MAX_REASON_LENGTH)
   );
 }
 
-// `METHOD endpoint` of a `gh api` call; only the request line, never headers, input or other flags.
+// The request a 403 refused: `METHOD endpoint` of a `gh api` call, or the subcommand and pull request number of a
+// `gh pr` call. Never headers, input or other flags.
+function requestLine(commandArgs: string[]) {
+  if (commandArgs[0] === "pr") {
+    const [, subcommand, number = ""] = commandArgs;
+    if (!COMMAND_OPERATIONS.includes(`pr ${subcommand}`)) return undefined;
+    return `pr ${subcommand}${/^\d+$/u.test(number) ? ` ${number}` : ""}`;
+  }
+  return apiRequestLine(commandArgs);
+}
+
 function apiRequestLine(commandArgs: string[]) {
   if (commandArgs[0] !== "api") return undefined;
   let method: string | undefined;
@@ -184,7 +196,7 @@ function apiRequestLine(commandArgs: string[]) {
 
 /**
  * What a 403 adds to the closed reason so it explains itself: the request line and GitHub's own `message` and
- * `documentation_url`, scrubbed of credentials and bounded. Empty for any other status.
+ * `documentation_url`, scrubbed of credentials and bounded as a whole. Empty for any other status.
  */
 export function forbiddenDetail(
   error: WriterFailureInput,
@@ -193,13 +205,13 @@ export function forbiddenDetail(
 ) {
   if (error?.status !== 403) return "";
   const parts: string[] = [];
-  const request = apiRequestLine(commandArgs);
+  const request = requestLine(commandArgs);
   if (request) parts.push(scrub(request, secrets));
   if (typeof error.githubMessage === "string" && error.githubMessage)
     parts.push(`message: ${scrub(error.githubMessage, secrets)}`);
   if (typeof error.documentationUrl === "string" && error.documentationUrl)
     parts.push(`documentation: ${scrub(error.documentationUrl, secrets)}`);
-  return parts.join("; ");
+  return parts.join("; ").slice(0, MAX_DETAIL_LENGTH);
 }
 
 // Extract only a closed reason category from a GitHub command failure.

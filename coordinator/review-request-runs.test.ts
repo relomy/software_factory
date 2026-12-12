@@ -1,6 +1,6 @@
 // `review --pr` runs: the saved association reaches the review path, admission refuses beside another unresolved
-// record, repeated requests mint new review tasks and leave existing records untouched, and the writers keep a
-// rejected push's hook output under the review task's diagnostics directory.
+// record, repeated requests mint new review tasks and leave existing records untouched, the writers keep a rejected
+// push's hook output under the review task's diagnostics directory, and a 403 on the review comment is explained.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createImplementationWriters } from "./gh.ts";
+import { createGhTracker, createImplementationWriters } from "./gh.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
 import {
   reviewRecords,
@@ -19,6 +19,7 @@ import {
   withReviewRequest,
 } from "./review-request-fixture.ts";
 import type { CreateWriters } from "./review-admission.ts";
+import type { Writers } from "./execution-inputs.ts";
 import type { WithSession } from "./cli-dependencies.ts";
 import { UntrustedAuthorError } from "./trusted-text.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
@@ -391,6 +392,139 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
       } finally {
         process.env.PATH = previous;
         await rm(tokenDirectory, { recursive: true, force: true });
+      }
+    }
+  ));
+
+const REFUSAL =
+  "gh issue comment post; POST repos/o/r/issues/7/comments; message: Resource not accessible by integration; documentation: https://docs.github.com/rest/issues/comments";
+
+const ACTIONS_ENV = [
+  "FACTORY_ACTIONS_SUMMARY",
+  "GITHUB_ACTIONS",
+  "GITHUB_STEP_SUMMARY",
+] as const;
+
+test("a 403 on the review comment reaches the run error, the ended-run report and the Actions summary", () =>
+  withReviewRequest(
+    {},
+    async ({ root, repository, remote, prHead, deps, args }) => {
+      git(
+        repository,
+        "remote",
+        "set-url",
+        "origin",
+        "https://github.com/o/r.git"
+      );
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      await writeFile(join(bin, "git"), gitStandIn(remote), { mode: 0o700 });
+      // openWriterSession refuses an App key under a temporary directory, so it lives in the operator's real home.
+      const keyDirectory = await mkdtemp(
+        join(operatorHome, ".factory-review-key-test-")
+      );
+      const summaryPath = join(root, "summary.md");
+      const saved = ACTIONS_ENV.map(
+        (name) => [name, process.env[name]] as const
+      );
+      const previousPath = process.env.PATH;
+      process.env.PATH = `${bin}:${previousPath}`;
+      try {
+        const app = fakeGithubApp({
+          installedOn: ["o/r"],
+          token: "synthetic-writer-canary",
+        });
+        const keyFile = await app.writeKey(keyDirectory);
+        process.env.FACTORY_ACTIONS_SUMMARY = "1";
+        process.env.GITHUB_ACTIONS = "true";
+        process.env.GITHUB_STEP_SUMMARY = summaryPath;
+        const out = await runCli(
+          args(
+            "--unattended",
+            ...["--writer-app-key-file", keyFile],
+            ...["--writer-app-client-id", app.clientId],
+            ...["--writer-app-slug", app.slug]
+          ),
+          {
+            ...deps,
+            fetch: app.fetch,
+            gh: async (ghArgs: string[]) => {
+              if (ghArgs.includes("POST"))
+                throw Object.assign(new Error("gh api failed"), {
+                  exitCode: 1,
+                  status: 403,
+                  githubMessage: "Resource not accessible by integration",
+                  documentationUrl:
+                    "https://docs.github.com/rest/issues/comments",
+                });
+              return JSON.stringify(
+                ghArgs.includes("--paginate")
+                  ? [[]]
+                  : {
+                      title: "Source issue",
+                      body: "Source request",
+                      user: { login: "operator" },
+                      author_association: "OWNER",
+                    }
+              );
+            },
+            createWriters: async (
+              options: WithSession<Parameters<CreateWriters>[0]>
+            ) => {
+              const writers = await deps.createWriters();
+              const real = createGhTracker({
+                repo: "o/r",
+                gh: options.session.gh,
+                secrets: options.session.secrets,
+              });
+              const tracker = {
+                ...(writers.tracker as Writers["tracker"]),
+                postReviewComment: real.postReviewComment,
+              };
+              return {
+                ...writers,
+                tracker,
+                publication: {
+                  tracker,
+                  git: {
+                    ...writers.publication?.git,
+                    workflowFilesChanged: async () => [],
+                    remoteBranchSha: async () => prHead,
+                  },
+                },
+              };
+            },
+            createPhaseRunner: async () => ({
+              async run(phase: string) {
+                return phase === "checks"
+                  ? { result: "passed" }
+                  : { result: "reviewed", summary: "ok", reviewedHead: prHead };
+              },
+            }),
+          }
+        );
+        assert.equal(
+          out.code,
+          1,
+          `${String(out.thrown)}\n${out.err.join("\n")}`
+        );
+        const [summaryJson, report] = out.out
+          .join("\n")
+          .split("--- Run report");
+        assert.ok(summaryJson?.includes(REFUSAL), "run error");
+        assert.ok(report?.includes(REFUSAL), "ended-run report");
+        assert.ok(
+          (await readFile(summaryPath, "utf8")).includes(
+            `GitHub refused (HTTP 403): \`${REFUSAL}\``
+          ),
+          "Actions summary"
+        );
+      } finally {
+        process.env.PATH = previousPath;
+        for (const [name, value] of saved)
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        await rm(keyDirectory, { recursive: true, force: true });
       }
     }
   ));

@@ -17,24 +17,37 @@ function lastResponseRequestId(stderr: string) {
 }
 
 // gh prints a failed `gh api` response's JSON body on stdout: GitHub's `message` and `documentation_url`, the reason
-// for a refusal. Only those two strings are read.
+// for a refusal. With `--slurp` the body is the last entry of the page array. Only those two strings are read.
 function errorBody(stdout: string) {
   try {
-    const parsed = JSON.parse(stdout) as {
+    const parsed: unknown = JSON.parse(stdout);
+    const body = (Array.isArray(parsed) ? parsed.at(-1) : parsed) as {
       message?: unknown;
       documentation_url?: unknown;
     } | null;
     return {
-      ...(typeof parsed?.message === "string"
-        ? { githubMessage: parsed.message }
+      ...(typeof body?.message === "string"
+        ? { githubMessage: body.message }
         : {}),
-      ...(typeof parsed?.documentation_url === "string"
-        ? { documentationUrl: parsed.documentation_url }
+      ...(typeof body?.documentation_url === "string"
+        ? { documentationUrl: body.documentation_url }
         : {}),
     };
   } catch {
     return {};
   }
+}
+
+// A 403 on stderr: the `pr` subcommands print `HTTP 403: <message> (<url>)` and no body, so no status marker ends the
+// text; `gh api` prints `gh: <message> (HTTP 403)`.
+const STDERR_REFUSAL =
+  /^(?:[a-z ]+: )?HTTP 403(?:: (.*?))?(?: \(https:\/\/\S+\))?$|^gh: (.*) \(HTTP 403\)$/gmu;
+
+function stderrRefusal(stderr: string) {
+  const match = [...stderr.trim().matchAll(STDERR_REFUSAL)].at(-1);
+  if (!match) return undefined;
+  const message = match[1] ?? match[2];
+  return message ? { githubMessage: message } : {};
 }
 
 /** The command to run (`gh` by default) and the environment every call adds. */
@@ -92,9 +105,10 @@ export function createGhRunner({
         else {
           const message = `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`;
           const parsedStatus = /\(HTTP (\d{3})\)\s*$/u.exec(message)?.[1];
-          const status = Number(parsedStatus);
+          const refusal = stderrRefusal(stderr);
+          const status = Number(parsedStatus ?? (refusal ? 403 : undefined));
           const requestId = lastResponseRequestId(stderr);
-          const body = errorBody(stdout);
+          const body = { ...refusal, ...errorBody(stdout) };
           reject(
             Object.assign(new Error(message), {
               exitCode: code,

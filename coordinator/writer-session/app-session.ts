@@ -264,7 +264,9 @@ export async function openAppSession({
         });
       } catch (error) {
         // Only allowlisted metadata crosses this boundary: no raw error, output,
-        // endpoint, argument, credential or path is retained, even as a cause.
+        // header, credential or path is retained, even as a cause. A 403 alone
+        // also keeps its request line and GitHub's own reason, scrubbed and
+        // capped (`forbiddenDetail`).
         const operation = safeApiOperation(commandArgs, label);
         if (
           !options.signal?.aborted &&
@@ -290,7 +292,13 @@ export async function openAppSession({
           commandArgs,
           secretsOf(token)
         );
-        throw reject(forbidden ? `${reason}; ${forbidden}` : reason);
+        const rejected = reject(forbidden ? `${reason}; ${forbidden}` : reason);
+        // The Actions summary takes a 403's detail from this field of the access signal's reason, never from error text.
+        if (forbidden)
+          Object.assign(rejected, {
+            githubRefusal: `gh ${operation}; ${forbidden}`,
+          });
+        throw rejected;
       }
     },
   };
