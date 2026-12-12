@@ -28,3 +28,7 @@ The workflow picked the model in shell (`case` in `factory.yml`), and the coordi
 - A footer a person types counts the same as one factory_ops writes, because both pass the trusted-author check. The allowlist, not the footer's author, is what limits cost.
 - Adding a model is a reviewed commit. The list holds Codex and Claude entries; Claude was verified on the factory runner in [#892](https://github.com/relomy/software_factory/issues/892).
 - `review --pr` reads no footer and keeps its own operation default; whether it inherits the source issue's selection is a separate decision.
+
+## Note, 2026-12-12: review's default is a different model family
+
+`DEFAULT_MODELS.review` changed from `claude/claude-sonnet-5-5` to `codex/gpt-6.1-terra`. Both `implement` and `review` defaulted to Sonnet 5.5, so a standalone review was the same model checking its own work; the 2026-11-20 case that motivated per-stage models was the same model reviewing itself and missing four blocking defects. This supersedes the review half of the 2026-12-06 default decision, which recorded no reason for Sonnet on review. `review --pr` still reads no footer and inherits no run's selection (a hand-opened PR has neither). `implement` stays on Sonnet 5.5 and `explore` on Luna. The in-run review phase of an implement run still uses the implement run's model.

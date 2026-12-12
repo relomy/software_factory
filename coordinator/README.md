@@ -109,7 +109,7 @@ through unchanged. With neither flag, `run --issue` and `explore` read the
 `Model:` entry of the request issue's provenance footer, after its author check,
 and `run --issue`, `explore` and `review --pr` otherwise take the operation's
 default (`model-allowlist.ts` holds the allowlist and the defaults; `review --pr`
-reads no footer). The footer is the issue body's last non-blank line, with entries
+reads no footer and inherits neither the implement run's selection nor the source issue's footer, since a hand-opened PR has neither). The defaults are `claude/claude-sonnet-5-5` for `run --issue`, `codex/gpt-6-luna` for `explore` and `codex/gpt-6.1-terra` for `review --pr`; review defaults to a different model family so a standalone review is a second opinion. The footer is the issue body's last non-blank line, with entries
 separated by a middle dot with a space on each side; the model entry is exactly
 ``Model: `provider/model` ``. An
 unlisted, duplicate or malformed entry refuses the request before model work,

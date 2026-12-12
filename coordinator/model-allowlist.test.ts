@@ -22,7 +22,7 @@ test("holds one allowlisted default per operation", () => {
   assert.deepEqual(DEFAULT_MODELS, {
     implement: "claude/claude-sonnet-5-5",
     explore: "codex/gpt-6-luna",
-    review: "claude/claude-sonnet-5-5",
+    review: "codex/gpt-6.1-terra",
   });
   for (const value of Object.values(DEFAULT_MODELS))
     assert.doesNotThrow(() => allowedModelSelection(value));

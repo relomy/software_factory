@@ -11,7 +11,7 @@ export const DEFAULT_MODELS: Readonly<
 > = {
   implement: "claude/claude-sonnet-5-5",
   explore: "codex/gpt-6-luna",
-  review: "claude/claude-sonnet-5-5",
+  review: "codex/gpt-6.1-terra",
 };
 
 export function allowedModelSelection(value: string): {
