@@ -317,6 +317,7 @@ export async function executeAdmittedRun(
       taskId: task.id,
       state,
       ...publicationSummary(state),
+      stopReason: hostAccess?.signal.reason,
     });
   const outcomeExit = exitCodeOf(readRunOutcome(state));
   const exitCode = runError

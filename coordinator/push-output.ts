@@ -50,7 +50,8 @@ export const OUTPUT_LIMIT = 8192;
 // Redaction runs on a window wider than the retained bound, so a secret near the retained edge is whole when it is replaced.
 const CAPTURE_LIMIT = OUTPUT_LIMIT * 8;
 const REDACTED = "[REDACTED]";
-const TOKEN_PATTERN =
+// GitHub's own token shapes; the 403 detail of `writer-failure.ts` redacts with the same one.
+export const TOKEN_PATTERN =
   /(?:gh[pousr]_|github_pat_)(?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9_-])){20,}/giu;
 // Base64 of `x-access-token:` at the start of an encoded credential.
 const BASIC_CREDENTIAL_PREFIX = "eC1hY2Nlc3MtdG9rZW46";

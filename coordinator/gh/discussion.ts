@@ -11,7 +11,7 @@ import type { GhJson } from "./pull-requests.ts";
 const FACTORY_MARKER = "<!-- software-factory-";
 
 /** `gh api --paginate --slurp` of a list endpoint: every page's entries, unvalidated; `T` is one entry's shape. */
-export type GhPages = <T>(path: string) => Promise<T[]>;
+export type GhPages = <T>(path: string, operation?: string) => Promise<T[]>;
 
 /** An issue, comment or review, as far as the discussion reads it (unvalidated JSON). */
 interface GhDiscussionEntry extends RestEntry {

@@ -164,7 +164,7 @@ test("failing label calls change neither the investigation outcome, the publicat
     assert.equal(state.publication!.status, "published");
     assert.match(
       out.err.join("\n"),
-      /Activity label agent:in-progress add (failed|unknown)/u
+      /Activity label agent:in-progress on issue owner\/project#9 add (failed|unknown)/u
     );
     assert.equal(exploreFinalEnded(state), true);
   }));
