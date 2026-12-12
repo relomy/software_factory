@@ -17,6 +17,12 @@ import {
   type SourceIssue,
 } from "./activity/source-association.ts";
 import {
+  describeActivityTarget,
+  issueTarget,
+  savedActivityTarget,
+  type ActivityTarget,
+} from "./activity/activity-target.ts";
+import {
   ACTIVITY_LABEL,
   ATTENTION_LABEL,
   SYNC_BUDGET_MS,
@@ -39,6 +45,15 @@ export {
   taskSourceIssue,
 } from "./activity/source-association.ts";
 export {
+  assertActivityTarget,
+  describeActivityTarget,
+  issueTarget,
+  pullRequestTarget,
+  sameActivityTarget,
+  savedActivityTarget,
+  type ActivityTarget,
+} from "./activity/activity-target.ts";
+export {
   abandonmentEvidence,
   assertCanonicalAdmission,
   exploreFinalEnded,
@@ -59,8 +74,13 @@ export {
 /** The injected activity request: the explicit source, the label transport and the reporting hooks. */
 export interface ActivityRequest {
   source?: SourceIssue | null;
+  /** The item the labels are written to; absent, the source issue is the target. */
+  target?: ActivityTarget | null;
   skipReason?: string;
-  createTracker: (request: { source?: SourceIssue }) => unknown;
+  createTracker: (request: {
+    source?: SourceIssue;
+    target?: ActivityTarget;
+  }) => unknown;
   canonicalDirectory: string;
   warn?: (message: string) => void;
   budgetMs?: number;
@@ -85,6 +105,7 @@ interface ActivityRunState {
   status?: string;
   publicationNeedsAttention?: unknown;
   sourceAssociation?: SourceIssue | null;
+  activityTarget?: ActivityTarget | null;
   activity?: ActivityAttempt | null;
   activityHistory?: unknown[];
   events?: unknown[];
@@ -100,8 +121,23 @@ const SKIP_EXPLANATIONS: Record<string, string> = {
     "the state directory's scope could not be verified, so it is treated as unmanaged",
   "no-writers": "--no-writers makes no GitHub writes",
   fixture: "the fixture runner makes no GitHub writes",
-  "missing-association": "no explicit source issue is associated with this run",
+  "missing-association":
+    "no explicit source issue or pull request is associated with this run",
 };
+
+// The target saved with this run's own record, or undefined for a new record. A legacy record reads as its issue.
+async function savedTarget(statePath: string, taskId: string) {
+  try {
+    const saved = JSON.parse(await readFile(statePath, "utf8")) as {
+      taskId?: unknown;
+      activityTarget?: unknown;
+      sourceAssociation?: unknown;
+    };
+    return saved?.taskId === taskId ? savedActivityTarget(saved) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Decides this execution's policy under the lease and returns its lifecycle controller. Throws only for an
@@ -127,7 +163,12 @@ export async function admitActivity({
   // inherits it). A legacy record with none saved is never inferred from: without one the run skips visibly.
   const source =
     activity.source ?? (await savedSourceAssociation(statePath, taskId));
-  let skipReason = source ? activity.skipReason : "missing-association";
+  // The target is the item the labels go to: the one supplied, else the one saved, else the source issue.
+  const target =
+    activity.target ??
+    (await savedTarget(statePath, taskId)) ??
+    (source ? issueTarget(source) : undefined);
+  let skipReason = target ? activity.skipReason : "missing-association";
   if (!skipReason) {
     const scope = await resolveActivityScope({
       stateDirectory,
@@ -151,14 +192,18 @@ export async function admitActivity({
         return null;
       }
       if (saved.activity?.attempt !== attempt) return null;
-      if (!saved.sourceAssociation) return null;
+      const labelled = savedActivityTarget(saved);
+      if (!labelled) return null;
       // An Explore record has no engine status: it ends when its final-end evidence is saved.
       const ended = recordEnded(saved);
       const running =
         recordKind(saved) === "explore" ? !ended : saved.status === "running";
       // The saved attempt must own the requested running or terminal projection.
       if (requiresEnd ? !ended : !running) return null;
-      return { source: saved.sourceAssociation, desired: want };
+      return {
+        source: { repo: labelled.repo, issue: labelled.number },
+        desired: want,
+      };
     };
 
   const record = async (
@@ -195,7 +240,7 @@ export async function admitActivity({
   const createTracker = async ({ signal }: { signal?: AbortSignal } = {}) => {
     const { tracker, identity } =
       normalizeCreatedTracker(
-        (await activity.createTracker({ source })) as MadeTracker
+        (await activity.createTracker({ source, target })) as MadeTracker
       ) ?? {};
     if (identity && !signal?.aborted) builtIdentity = identity;
     return tracker;
@@ -219,16 +264,17 @@ export async function admitActivity({
     if (outcome.status === "failed" || outcome.status === "unknown") {
       // Labels never gate execution (ADR 0007): fix them by hand; a clear at admission depends on the final outcome.
       const atAdmission = label === ATTENTION_LABEL && !ended;
+      const named = target ? describeActivityTarget(target) : "the item";
       const operation = `${want === "present" ? "add" : "removal"}${atAdmission ? " at admission" : ""}`;
       const correction = atAdmission
-        ? `keep the ${label} label in GitHub only if the final saved outcome needs attention, and remove it otherwise`
-        : `${want === "present" ? "add the" : "remove the stale"} ${label} label in GitHub`;
+        ? `keep the ${label} label on ${named} only if the final saved outcome needs attention, and remove it otherwise`
+        : `${want === "present" ? "add the" : "remove the stale"} ${label} label ${want === "present" ? "to" : "from"} ${named} in GitHub`;
       const repair =
         ended || atAdmission
           ? `; after \`status\` shows the execution ended (or after \`abandon\`), ${correction}`
           : "";
       warn(
-        `Activity label ${label} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`
+        `Activity label ${label} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected (target: ${named})${repair}`
       );
     }
     return outcome;
@@ -247,6 +293,7 @@ export async function admitActivity({
       }
       attempt = randomUUID();
       if (supplied && !saved) state.sourceAssociation = { ...supplied };
+      if (target && !state.activityTarget) state.activityTarget = { ...target };
       state.activity = {
         label: ACTIVITY_LABEL,
         policy: reason ? "skipped" : "enabled",

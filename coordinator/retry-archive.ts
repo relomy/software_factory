@@ -3,7 +3,12 @@ import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { executionRun, TASK_ID } from "./execution-run.ts";
-import { assertSourceAssociation } from "./activity.ts";
+import {
+  assertActivityTarget,
+  assertSourceAssociation,
+  savedActivityTarget,
+  type ActivityTarget,
+} from "./activity.ts";
 import { retryProblem, RetryRefusal } from "./retry.ts";
 import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
 import type { BigIntStats } from "node:fs";
@@ -150,6 +155,7 @@ export async function archiveRetryCandidate({
   stateDirectory,
   taskId,
   suppliedSource,
+  suppliedTarget,
   diagnosticsRunId,
   task,
 }: {
@@ -157,6 +163,7 @@ export async function archiveRetryCandidate({
   stateDirectory: string;
   taskId: string;
   suppliedSource?: unknown;
+  suppliedTarget?: ActivityTarget;
   diagnosticsRunId: string | undefined;
   task: RetryTask;
 }) {
@@ -169,6 +176,11 @@ export async function archiveRetryCandidate({
     // cast.
     saved: saved.sourceAssociation as SourceIssueArgument,
     supplied: suppliedSource as SourceIssueArgument,
+    taskId,
+  });
+  assertActivityTarget({
+    saved: savedActivityTarget(saved),
+    supplied: suppliedTarget,
     taskId,
   });
   if (typeof diagnosticsRunId !== "string" || !UUID.test(diagnosticsRunId))

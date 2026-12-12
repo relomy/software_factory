@@ -166,7 +166,7 @@ async function runCli(args, deps) {
 const savedReview = async (canonical) =>
   JSON.parse(await readFile(join(canonical, "review-7.json"), "utf8"));
 
-test("a PR review with an explicit --source-issue reports activity for that issue, not for the pull request", () =>
+test("a PR review with an explicit --source-issue labels the pull request and keeps the issue as its association", () =>
   withReview(async ({ tracker, created, deps, canonical, args }) => {
     const out = await runCli(args("--source-issue", "o/r#12"), deps);
     assert.equal(out.thrown, undefined);
@@ -176,23 +176,60 @@ test("a PR review with an explicit --source-issue reports activity for that issu
     assert.equal(saved.activity.policy, "enabled");
     assert.equal(saved.activity.sync.status, "confirmed");
     assert.deepEqual(created, []);
+    assert.deepEqual(saved.activityTarget, {
+      repo: "o/r",
+      number: 7,
+      kind: "pull-request",
+    });
     assert.deepEqual(
       [...new Set(tracker.calls.map((call) => call.issue))],
-      [12]
+      [7]
     );
-    assert.deepEqual(tracker.labels, ["bug"]);
+    assert.deepEqual(tracker.labels, ["bug", "agent:needs-attention"]);
   }));
 
-test("a PR review without a source issue runs with a visible skip: the PR number is never an association", () =>
+test("a PR review without a source issue labels the pull request: it is not skipped", () =>
   withReview(async ({ tracker, created, deps, canonical, args }) => {
     const out = await runCli(args(), deps);
     assert.equal(out.thrown, undefined);
-    assert.match(out.err.join("\n"), /skipped \(missing-association/);
+    assert.doesNotMatch(out.err.join("\n"), /missing-association/);
     const saved = await savedReview(canonical);
     assert.equal(saved.sourceAssociation, undefined);
-    assert.equal(saved.activity.skipReason, "missing-association");
+    assert.equal(saved.activity.policy, "enabled");
+    assert.deepEqual(saved.activityTarget, {
+      repo: "o/r",
+      number: 7,
+      kind: "pull-request",
+    });
     assert.deepEqual(created, []);
+    assert.deepEqual(
+      [...new Set(tracker.calls.map((call) => call.issue))],
+      [7]
+    );
+    const summary = JSON.parse(out.out[0]);
+    assert.deepEqual(summary.activity.target, {
+      repo: "o/r",
+      number: 7,
+      kind: "pull-request",
+    });
+  }));
+
+test("a PR review of a hand-opened pull request is refused at admission by an unresolved canonical record and saves nothing", () =>
+  withReview(async ({ tracker, deps, canonical, args }) => {
+    await mkdir(canonical, { recursive: true });
+    await writeFile(
+      join(canonical, "older.json"),
+      JSON.stringify({
+        taskId: "older",
+        status: "running",
+        history: [],
+        events: [],
+      })
+    );
+    const out = await runCli(args(), deps);
+    assert.match(String(out.thrown), /unresolved running execution/);
     assert.deepEqual(tracker.calls, []);
+    await assert.rejects(readFile(join(canonical, "review-7.json"), "utf8"));
   }));
 
 test("a PR review locks the pull request's conversation once it is accepted", () =>

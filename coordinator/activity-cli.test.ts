@@ -71,6 +71,10 @@ test("a direct issue run in the canonical directory reports activity, saved asso
     const summary = runSummary(out.out[0]);
     assert.equal(summary.activity?.policy, "enabled");
     assert.equal(summary.activity?.sync?.status, "confirmed");
+    assert.deepEqual(
+      (summary.activity as { target?: unknown } | undefined)?.target,
+      { repo: "o/r", number: 7, kind: "issue" }
+    );
     assert.deepEqual(summary.writerIdentity, {
       mode: "gh-fallback",
       login: "operator",

@@ -1,7 +1,12 @@
 // Resumes a saved run at checks or publication recovery, or starts a fresh saved run, once the retry archive (if any) is in place.
 // `runTask` calls it under its lease.
 import { readFile } from "node:fs/promises";
-import { assertSourceAssociation } from "./activity.ts";
+import {
+  assertActivityTarget,
+  assertSourceAssociation,
+  savedActivityTarget,
+  type ActivityTarget,
+} from "./activity.ts";
 import { sameIdentity, taskContentIdentity } from "./coordinator-identity.ts";
 import { archiveRetryCandidate } from "./retry-archive.ts";
 import { RetryRefusal } from "./retry.ts";
@@ -42,6 +47,7 @@ export interface ResumeRequest {
       ) => { currentHead: string })
     | undefined;
   suppliedSource: unknown;
+  suppliedTarget?: ActivityTarget;
   resumePublication: boolean;
   retryEnded: boolean;
   diagnosticsRunId: string | undefined;
@@ -57,6 +63,7 @@ export async function resumeOrStartRun({
   intervention,
   reopenRunRepository,
   suppliedSource,
+  suppliedTarget,
   resumePublication,
   retryEnded,
   diagnosticsRunId,
@@ -69,6 +76,7 @@ export async function resumeOrStartRun({
           stateDirectory,
           taskId: task.id,
           suppliedSource,
+          suppliedTarget,
           diagnosticsRunId,
           task,
         })
@@ -103,6 +111,15 @@ export async function resumeOrStartRun({
     assertSourceAssociation({
       saved: state.sourceAssociation as SourceIssueArgument,
       supplied: suppliedSource as SourceIssueArgument,
+      taskId: task.id,
+      retained,
+    });
+    assertActivityTarget({
+      saved: savedActivityTarget({
+        activityTarget: (state as { activityTarget?: unknown }).activityTarget,
+        sourceAssociation: state.sourceAssociation,
+      }),
+      supplied: suppliedTarget,
       taskId: task.id,
       retained,
     });

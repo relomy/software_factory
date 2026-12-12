@@ -68,18 +68,31 @@ test("a review request passes the saved association to the review path, so admis
     const writes = tracker.calls
       .filter((call) => call.operation !== "read")
       .map(({ signal: _signal, ...call }) => call);
+    // The labels go to the reviewed pull request; the source issue is never touched. The review ended
+    // checks-failed, so the pull request keeps the attention label.
     assert.deepEqual(writes, [
-      { operation: "add", repo: "o/r", issue: 12, label: "agent:in-progress" },
+      { operation: "add", repo: "o/r", issue: 7, label: "agent:in-progress" },
       {
         operation: "remove",
         repo: "o/r",
-        issue: 12,
+        issue: 7,
         label: "agent:in-progress",
       },
+      {
+        operation: "add",
+        repo: "o/r",
+        issue: 7,
+        label: "agent:needs-attention",
+      },
     ]);
+    assert.deepEqual((saved as { activityTarget?: unknown }).activityTarget, {
+      repo: "o/r",
+      number: 7,
+      kind: "pull-request",
+    });
     assert.deepEqual(
       [...new Set(tracker.calls.map((call) => call.issue))],
-      [12]
+      [7]
     );
     assert.equal(saved.publication.pullRequest.number, 7);
     assert.equal(saved.publication.branch, `factory/${SAVED_ID}`);

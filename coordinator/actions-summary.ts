@@ -1,5 +1,9 @@
 import { appendFile } from "node:fs/promises";
-import { issueNeedsAttention } from "./activity.ts";
+import {
+  describeActivityTarget,
+  issueNeedsAttention,
+  savedActivityTarget,
+} from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
 import { closedRefusalCode, REQUEST_NEXT_ACTION } from "./request-refusal.ts";
 import { closedRetryFacts } from "./retry-text.ts";
@@ -15,6 +19,8 @@ interface PublicationSummaryState {
   publicationNeedsAttention?: unknown;
   status?: string;
   cleanupError?: unknown;
+  sourceAssociation?: unknown;
+  activityTarget?: unknown;
   activity?: {
     managesAttention?: unknown;
     policy?: string;
@@ -73,9 +79,11 @@ export async function writePublicationSummary({
       : attention
         ? " and any stale `agent:needs-attention` label"
         : "";
+    const target = savedActivityTarget(state);
+    const where = target ? ` on ${describeActivityTarget(target)}` : "";
     lines.push(
       "",
-      `After \`status\` shows execution \`${taskId}\` ended (or after \`abandon\`), remove its stale \`agent:in-progress\` label in GitHub${attentionLabel}.`
+      `After \`status\` shows execution \`${taskId}\` ended (or after \`abandon\`), remove its stale \`agent:in-progress\` label${where} in GitHub${attentionLabel}.`
     );
   }
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>
