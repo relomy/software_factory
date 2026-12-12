@@ -69,7 +69,7 @@ test("a review request passes the saved association to the review path, so admis
       .filter((call) => call.operation !== "read")
       .map(({ signal: _signal, ...call }) => call);
     // The labels go to the reviewed pull request; the source issue is never touched. The review ended
-    // checks-failed, so the pull request keeps the attention label.
+    // checks-failed, which adds no attention label.
     assert.deepEqual(writes, [
       { operation: "add", repo: "o/r", issue: 7, label: "agent:in-progress" },
       {
@@ -77,12 +77,6 @@ test("a review request passes the saved association to the review path, so admis
         repo: "o/r",
         issue: 7,
         label: "agent:in-progress",
-      },
-      {
-        operation: "add",
-        repo: "o/r",
-        issue: 7,
-        label: "agent:needs-attention",
       },
     ]);
     assert.deepEqual((saved as { activityTarget?: unknown }).activityTarget, {
@@ -100,8 +94,8 @@ test("a review request passes the saved association to the review path, so admis
     assert.match(out.out.join("\n"), new RegExp(`"taskId": "${id}"`, "u"));
   }));
 
-test("a review request supplies source issue text to the phase task", () =>
-  withReviewRequest({}, async ({ deps, args }) => {
+test("a review request supplies source issue text to the phase task while labelling only the pull request", () =>
+  withReviewRequest({}, async ({ tracker, deps, args }) => {
     let seen: { title?: string; request?: string } | undefined;
     let discussionSource: unknown;
     const withIssue = {
@@ -135,6 +129,10 @@ test("a review request supplies source issue text to the phase task", () =>
       assert.equal(seen?.title, "Original request");
       assert.equal(seen?.request, "Acceptance criteria");
       assert.deepEqual(discussionSource, { repo: "o/r", issue: 12 });
+      assert.deepEqual(
+        [...new Set(tracker.calls.map((call) => call.issue))],
+        [7]
+      );
     });
   }));
 

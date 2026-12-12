@@ -9,6 +9,7 @@ import {
   type ExecutionRecord,
 } from "../execution-run.ts";
 import { outcomeFacts, readRunOutcome } from "../run-outcome-read.ts";
+import { savedActivityTarget } from "./activity-target.ts";
 import type { SourceIssue } from "./source-association.ts";
 
 /** An operator abandonment event, as far as `abandonmentEvidence` reads it. */
@@ -50,6 +51,8 @@ interface AttentionState {
   publicationNeedsAttention?: unknown;
   status?: string;
   activity?: { managesAttention?: unknown } | null;
+  activityTarget?: unknown;
+  sourceAssociation?: unknown;
 }
 
 /** The result of `abandonmentEvidence`. */
@@ -59,10 +62,14 @@ type AbandonmentEvidence =
   | { present: true; problem: string; event?: undefined };
 
 export function issueNeedsAttention(state?: AttentionState | null) {
+  const outcome = readRunOutcome(state);
+  // A Review, the only run that labels a pull request, needs attention when it ends `failed` or `needs-human` alone.
+  if (savedActivityTarget(state)?.kind === "pull-request")
+    return outcome.status === "failed" || outcome.status === "needs-human";
   return (
     state?.publicationNeedsAttention === true ||
     (state?.activity?.managesAttention === true &&
-      outcomeFacts(readRunOutcome(state)).needsOperatorAction)
+      outcomeFacts(outcome).needsOperatorAction)
   );
 }
 

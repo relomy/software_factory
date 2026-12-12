@@ -8,6 +8,7 @@ import {
   parseSourceIssueFlag,
   sameSourceIssue,
   taskSourceIssue,
+  effectiveTarget,
   pullRequestTarget,
   type ActivityTarget,
 } from "./activity.ts";
@@ -68,10 +69,10 @@ export function issueActivity({
   createActivityTracker: (target: SourceIssue) => unknown;
 }) {
   // A Review labels the pull request it reviews (a hand-opened one included); every other run labels its source issue.
-  const reviewed =
-    options.reviewPullRequest !== undefined
-      ? reviewTarget(options.repositoryPath, options.reviewPullRequest)
-      : undefined;
+  const review = options.reviewPullRequest !== undefined;
+  const reviewed = review
+    ? reviewTarget(options.repositoryPath, options.reviewPullRequest!)
+    : undefined;
   const skipReason = options.noWriters
     ? "no-writers"
     : options.runner === "fixture"
@@ -80,6 +81,7 @@ export function issueActivity({
   let built: Promise<unknown> | undefined;
   return {
     ...(source ? { source } : {}),
+    ...(review ? { review } : {}),
     ...(reviewed ? { target: reviewed } : {}),
     ...(options.issue !== undefined || reviewed
       ? { clearAttention: true }
@@ -89,9 +91,11 @@ export function issueActivity({
     createTracker: async (effective?: ActivityTrackerRequest) => {
       built ??= Promise.resolve(
         buildTracker(
-          effective?.target ??
-            reviewed ??
-            sourceTarget(effective?.source ?? source)
+          effectiveTarget({
+            review,
+            supplied: effective?.target ?? reviewed,
+            source: effective?.source ?? source,
+          })
         )
       ).catch((error) => {
         built = undefined;
@@ -119,9 +123,6 @@ export function issueActivity({
     });
   }
 }
-
-const sourceTarget = (source: SourceIssue | undefined) =>
-  source ? { repo: source.repo, number: source.issue } : undefined;
 
 // The reviewed pull request is in the checkout's repository (only same-repository pull requests are reviewed).
 function reviewTarget(repositoryPath: string | undefined, number: number) {

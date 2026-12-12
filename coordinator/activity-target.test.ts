@@ -9,8 +9,11 @@ import test from "node:test";
 import { activityFor, run, withDirectories } from "./activity-run-fixture.ts";
 import { fakeTracker } from "./activity-typed-fixtures.ts";
 import { savedRecord } from "./activity-record-fixtures.ts";
-import { SOURCE } from "./activity-fixtures.ts";
-import { savedActivityTarget } from "./activity.ts";
+import { outcomeOf, SOURCE } from "./activity-fixtures.ts";
+// A namespace import, so a missing export fails the test that needs it rather than the whole file.
+import * as activityModule from "./activity.ts";
+import type { CliOptions } from "./cli-options.ts";
+import { issueActivity } from "./source-association-request.ts";
 
 const ATTENTION = "agent:needs-attention";
 const PR = { repo: "o/r", number: 99, kind: "pull-request" } as const;
@@ -22,6 +25,7 @@ const reviewActivity = (
   activityFor(state, tracker, {
     source: { repo: "o/r", issue: 12 },
     target: PR,
+    review: true,
     clearAttention: true,
     ...extra,
   } as never);
@@ -72,7 +76,55 @@ for (const status of ["needs-human", "failed"]) {
     }));
 }
 
-test("other review ends leave no attention label, and a stale one is cleared at start", () =>
+test("a review whose pull request cannot be resolved skips as missing-association and never falls back to its source issue", () =>
+  withDirectories(async ({ state }) => {
+    const tracker = fakeTracker({ labels: ["bug"] });
+    // No repository path, so the checkout's slug, and with it the pull request target, cannot be resolved.
+    const request = issueActivity({
+      options: { reviewPullRequest: 99, runner: "sandcastle" } as CliOptions,
+      writers: { tracker },
+      sourceIssue: SOURCE,
+      createActivityTracker: () => tracker,
+    });
+    const warnings: string[] = [];
+    await run("failed", state, {
+      activity: {
+        ...request,
+        canonicalDirectory: state,
+        warn: (message: string) => warnings.push(message),
+      },
+    });
+    assert.deepEqual(tracker.calls, []);
+    assert.match(warnings.join("\n"), /skipped \(missing-association/);
+    const saved = await savedRecord(state, "activity-task");
+    assert.equal(saved.activity?.skipReason, "missing-association");
+    assert.deepEqual(saved.sourceAssociation, SOURCE);
+    assert.equal(
+      activityModule.savedActivityTarget(
+        saved as { sourceAssociation?: unknown }
+      ),
+      undefined
+    );
+  }));
+
+for (const status of ["checks-failed", "human-review"]) {
+  test(`a review ending ${status} leaves no attention label`, () =>
+    withDirectories(async ({ state }) => {
+      const tracker = fakeTracker({ labels: ["bug"] });
+      const { activity } = reviewActivity(state, tracker);
+      const { result } = await run(status, state, { activity });
+      assert.equal(result.status, status);
+      assert.deepEqual(tracker.labels, ["bug"]);
+      assert.equal(
+        tracker.calls.some(
+          (c) => c.operation === "add" && c.label === ATTENTION
+        ),
+        false
+      );
+    }));
+}
+
+test("a stale attention label on the pull request is cleared at start", () =>
   withDirectories(async ({ state }) => {
     const labels = ["bug", ATTENTION];
     const tracker = fakeTracker({
@@ -82,7 +134,12 @@ test("other review ends leave no attention label, and a stale one is cleared at 
     const { result } = await run("human-review", state, { activity });
     assert.equal(result.status, "human-review");
     assert.deepEqual(labels, ["bug"]);
-    assert.ok(tracker.calls.some((c) => c.label === ATTENTION));
+    assert.deepEqual(
+      tracker.calls
+        .filter((c) => c.operation === "remove" && c.label === ATTENTION)
+        .map((c) => c.issue),
+      [99]
+    );
   }));
 
 test("a failed label write on the pull request leaves the outcome unchanged and the warning names it", () =>
@@ -102,7 +159,35 @@ test("a failed label write on the pull request leaves the outcome unchanged and 
     const { activity, warnings } = reviewActivity(state, tracker);
     const { result } = await run("human-review", state, { activity });
     assert.equal(result.status, control);
-    assert.match(warnings.join("\n"), /pull request o\/r#99/);
+    assert.match(
+      warnings.join("\n"),
+      /agent:in-progress on pull request o\/r#99 add/
+    );
+  }));
+
+test("a failed label removal on the pull request leaves the outcome and report unchanged and the warning names it", () =>
+  withDirectories(async ({ root, state }) => {
+    const control = await run("human-review", join(root, "control"), {
+      activity: undefined,
+    });
+    const tracker = fakeTracker({
+      labels: ["bug"],
+      hooks: {
+        remove: () => {
+          throw new Error("boom");
+        },
+      },
+    });
+    const { activity, warnings } = reviewActivity(state, tracker);
+    const { result } = await run("human-review", state, { activity });
+    assert.deepEqual(
+      outcomeOf(result as never),
+      outcomeOf(control.result as never)
+    );
+    assert.match(
+      warnings.join("\n"),
+      /agent:in-progress on pull request o\/r#99 removal .*remove the stale agent:in-progress label/
+    );
   }));
 
 test("an implementation keeps labelling its source issue as an issue target", () =>
@@ -121,13 +206,44 @@ test("an implementation keeps labelling its source issue as an issue target", ()
   }));
 
 test("a record saved before targets existed reads as an issue target equal to its source association", () => {
-  assert.deepEqual(savedActivityTarget({ sourceAssociation: SOURCE }), {
-    repo: "o/r",
-    number: 7,
-    kind: "issue",
-  });
-  assert.equal(savedActivityTarget({}), undefined);
+  assert.deepEqual(
+    activityModule.savedActivityTarget({ sourceAssociation: SOURCE }),
+    { repo: "o/r", number: 7, kind: "issue" }
+  );
+  assert.equal(activityModule.savedActivityTarget({}), undefined);
 });
+
+test("resuming a record saved without a target labels and unlabels its source issue", () =>
+  withDirectories(async ({ state }) => {
+    await run("checks-failed", state, {
+      activity: activityFor(state, fakeTracker()).activity,
+    });
+    const path = join(state, "activity-task.json");
+    const { activityTarget: _, ...legacy } = JSON.parse(
+      await readFile(path, "utf8")
+    ) as Record<string, unknown>;
+    await writeFile(path, JSON.stringify(legacy));
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const { activity, warnings } = activityFor(state, tracker, {
+      source: undefined,
+    });
+    const { result } = await run("human-review", state, {
+      activity,
+      resumeChecks: true,
+    });
+    assert.equal(result.status, "human-review");
+    assert.deepEqual(
+      tracker.calls
+        .filter((c) => c.operation !== "read")
+        .map((c) => [c.operation, c.issue, c.label]),
+      [
+        ["add", 7, "agent:in-progress"],
+        ["remove", 7, "agent:in-progress"],
+      ]
+    );
+    assert.deepEqual(tracker.labels, ["bug"]);
+    assert.deepEqual(warnings, []);
+  }));
 
 test("a resume that supplies a different target is refused before anything changes", () =>
   withDirectories(async ({ state }) => {

@@ -18,7 +18,7 @@ import {
 } from "./activity/source-association.ts";
 import {
   describeActivityTarget,
-  issueTarget,
+  effectiveTarget,
   savedActivityTarget,
   type ActivityTarget,
 } from "./activity/activity-target.ts";
@@ -47,9 +47,8 @@ export {
 export {
   assertActivityTarget,
   describeActivityTarget,
-  issueTarget,
+  effectiveTarget,
   pullRequestTarget,
-  sameActivityTarget,
   savedActivityTarget,
   type ActivityTarget,
 } from "./activity/activity-target.ts";
@@ -76,6 +75,8 @@ export interface ActivityRequest {
   source?: SourceIssue | null;
   /** The item the labels are written to; absent, the source issue is the target. */
   target?: ActivityTarget | null;
+  /** The run is a Review: with no target it has none, never the source issue. */
+  review?: boolean;
   skipReason?: string;
   createTracker: (request: {
     source?: SourceIssue;
@@ -163,11 +164,12 @@ export async function admitActivity({
   // inherits it). A legacy record with none saved is never inferred from: without one the run skips visibly.
   const source =
     activity.source ?? (await savedSourceAssociation(statePath, taskId));
-  // The target is the item the labels go to: the one supplied, else the one saved, else the source issue.
-  const target =
-    activity.target ??
-    (await savedTarget(statePath, taskId)) ??
-    (source ? issueTarget(source) : undefined);
+  const target = effectiveTarget({
+    review: activity.review,
+    supplied: activity.target,
+    saved: await savedTarget(statePath, taskId),
+    source,
+  });
   let skipReason = target ? activity.skipReason : "missing-association";
   if (!skipReason) {
     const scope = await resolveActivityScope({
@@ -264,17 +266,21 @@ export async function admitActivity({
     if (outcome.status === "failed" || outcome.status === "unknown") {
       // Labels never gate execution (ADR 0007): fix them by hand; a clear at admission depends on the final outcome.
       const atAdmission = label === ATTENTION_LABEL && !ended;
-      const named = target ? describeActivityTarget(target) : "the item";
+      // A Review's warning names the pull request; an issue run's wording is the same as ever.
+      const onPullRequest =
+        target?.kind === "pull-request"
+          ? ` on ${describeActivityTarget(target)}`
+          : "";
       const operation = `${want === "present" ? "add" : "removal"}${atAdmission ? " at admission" : ""}`;
       const correction = atAdmission
-        ? `keep the ${label} label on ${named} only if the final saved outcome needs attention, and remove it otherwise`
-        : `${want === "present" ? "add the" : "remove the stale"} ${label} label ${want === "present" ? "to" : "from"} ${named} in GitHub`;
+        ? `keep the ${label} label in GitHub only if the final saved outcome needs attention, and remove it otherwise`
+        : `${want === "present" ? "add the" : "remove the stale"} ${label} label in GitHub`;
       const repair =
         ended || atAdmission
           ? `; after \`status\` shows the execution ended (or after \`abandon\`), ${correction}`
           : "";
       warn(
-        `Activity label ${label} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected (target: ${named})${repair}`
+        `Activity label ${label}${onPullRequest} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`
       );
     }
     return outcome;
@@ -293,7 +299,9 @@ export async function admitActivity({
       }
       attempt = randomUUID();
       if (supplied && !saved) state.sourceAssociation = { ...supplied };
-      if (target && !state.activityTarget) state.activityTarget = { ...target };
+      // A Review with no target saves `null`, so its source association never reads as one.
+      if (!state.activityTarget && (target || activity.review))
+        state.activityTarget = target ? { ...target } : null;
       state.activity = {
         label: ACTIVITY_LABEL,
         policy: reason ? "skipped" : "enabled",

@@ -16,7 +16,7 @@ interface TargetRecord {
   sourceAssociation?: unknown;
 }
 
-export const issueTarget = (source: SourceIssue): ActivityTarget => ({
+const issueTarget = (source: SourceIssue): ActivityTarget => ({
   repo: source.repo,
   number: source.issue,
   kind: "issue",
@@ -44,24 +44,42 @@ const isTarget = (value: unknown): value is ActivityTarget => {
 
 /**
  * The target a saved record carries. A record saved before targets existed reads as an issue target equal to its
- * source association; one with neither has none.
+ * source association; one with neither has none. A saved `null` says a Review had none.
  */
 export function savedActivityTarget(
   record: TargetRecord | null | undefined
 ): ActivityTarget | undefined {
+  if (record?.activityTarget === null) return undefined;
   if (isTarget(record?.activityTarget)) return { ...record.activityTarget };
   return isSourceAssociation(record?.sourceAssociation)
     ? issueTarget(record.sourceAssociation)
     : undefined;
 }
 
+/**
+ * The item a run's labels go to: the target supplied, else the one saved, else the source issue. A Review labels only
+ * the pull request supplied for it: its source issue is never the fallback.
+ */
+export function effectiveTarget({
+  review,
+  supplied,
+  saved,
+  source,
+}: {
+  review?: boolean;
+  supplied?: ActivityTarget | null;
+  saved?: ActivityTarget;
+  source?: SourceIssue | null;
+}): ActivityTarget | undefined {
+  if (supplied) return supplied;
+  if (review) return undefined;
+  return saved ?? (source ? issueTarget(source) : undefined);
+}
+
 export const describeActivityTarget = (target: ActivityTarget) =>
   `${target.kind === "issue" ? "issue" : "pull request"} ${target.repo}#${target.number}`;
 
-export const sameActivityTarget = (
-  left: ActivityTarget,
-  right: ActivityTarget
-) =>
+const sameActivityTarget = (left: ActivityTarget, right: ActivityTarget) =>
   left.repo.toLowerCase() === right.repo.toLowerCase() &&
   left.number === right.number &&
   left.kind === right.kind;

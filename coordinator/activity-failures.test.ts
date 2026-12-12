@@ -241,7 +241,7 @@ test("a failed removal tells the operator to remove the stale label in GitHub, w
     const warning = warnings.join("\n");
     assert.match(
       warning,
-      /after `status` shows the execution ended \(or after `abandon`\), remove the stale agent:in-progress label from issue o\/r#7 in GitHub/u
+      /after `status` shows the execution ended \(or after `abandon`\), remove the stale agent:in-progress label in GitHub/u
     );
     assert.doesNotMatch(warning, /coordinator\/cli\.ts|--unattended|--writer/u);
   }));
@@ -277,7 +277,7 @@ test("a failed attention clear at admission defers the correction to the final o
     const warning = warnings.join("\n");
     assert.match(
       warning,
-      /^Activity label agent:needs-attention removal at admission failed: .*; execution is unaffected \(target: issue o\/r#7\); after `status` shows the execution ended \(or after `abandon`\), keep the agent:needs-attention label on issue o\/r#7 only if the final saved outcome needs attention, and remove it otherwise$/u
+      /^Activity label agent:needs-attention removal at admission failed: .*; execution is unaffected; after `status` shows the execution ended \(or after `abandon`\), keep the agent:needs-attention label in GitHub only if the final saved outcome needs attention, and remove it otherwise$/u
     );
     assert.doesNotMatch(warning, /remove the stale/u);
   }));

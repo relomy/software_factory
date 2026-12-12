@@ -28,10 +28,6 @@ A direct `run --issue` execution, a manual task, an explicitly associated PR rev
   If another writer failure stops access, correct the labels by hand in GitHub
   after `status` shows the execution ended ([manual label repair](#manual-label-repair)).
 
-## Activity target
-
-The label is written to the run's **activity target**, saved as `activityTarget` (`{ repo, number, kind }`, kind `issue` or `pull-request`). It is separate from the source association. Implement and Explore target their source issue (kind `issue`). A Review targets the pull request it reviews, a hand-opened one included: it adds `agent:in-progress` once real work can start and removes it at the end, adds `agent:needs-attention` on the pull request when it ends `failed`, `checks-failed` or `needs-human`, and clears a stale attention label at start. A Review never changes its source issue's labels; the source association still supplies its context. A record saved before targets existed reads as an issue target equal to its source association, and a resume that supplies a different target is refused as a changed source is. `status`, the activity summary, the Actions summary repair text and the coordinator warnings name the target and its kind.
-
 ## Direct invocation
 
 ```sh
@@ -55,7 +51,7 @@ A run that does not report activity says so on stderr, saves `activity.policy: "
 | `scope-unverifiable`        | the directories' identity could not be inspected; nothing is guessed |
 | `no-writers`                | `--no-writers`: no GitHub writes, scope and publication unchanged    |
 | `fixture`                   | the fixture runner                                                   |
-| `missing-association`       | no source issue or reviewed pull request is associated (see below)   |
+| `missing-association`       | no explicit source issue was supplied (see the entry paths below)    |
 
 An absent canonical directory is not created just to skip an alternate run.
 
