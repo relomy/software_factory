@@ -14,6 +14,7 @@ import {
   type WriterFailureInput,
   missingActivityLabelError,
   safeWriterFailureReason,
+  forbiddenDetail,
   safeApiOperation,
 } from "../writer-failure.ts";
 import { isSandboxReadable } from "./sandbox-read-roots.ts";
@@ -263,7 +264,9 @@ export async function openAppSession({
         });
       } catch (error) {
         // Only allowlisted metadata crosses this boundary: no raw error, output,
-        // endpoint, argument, credential or path is retained, even as a cause.
+        // header, credential or path is retained, even as a cause. A 403 alone
+        // also keeps its request line and GitHub's own reason, scrubbed and
+        // capped (`forbiddenDetail`).
         const operation = safeApiOperation(commandArgs, label);
         if (
           !options.signal?.aborted &&
@@ -280,9 +283,22 @@ export async function openAppSession({
             isRefusedReferenceRead(error as WriterFailureInput, operation))
         )
           throw refusedConversationLockError(error as WriterFailureInput);
-        throw reject(
-          safeWriterFailureReason(error as WriterFailureInput, operation)
+        const reason = safeWriterFailureReason(
+          error as WriterFailureInput,
+          operation
         );
+        const forbidden = forbiddenDetail(
+          error as WriterFailureInput,
+          commandArgs,
+          secretsOf(token)
+        );
+        const rejected = reject(forbidden ? `${reason}; ${forbidden}` : reason);
+        // The Actions summary takes a 403's detail from this field of the access signal's reason, never from error text.
+        if (forbidden)
+          Object.assign(rejected, {
+            githubRefusal: `gh ${operation}; ${forbidden}`,
+          });
+        throw rejected;
       }
     },
   };

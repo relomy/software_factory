@@ -1,4 +1,5 @@
 import { githubRequestId } from "./github-request-id.ts";
+import { TOKEN_PATTERN } from "./push-output.ts";
 
 /** The operation labels of a request's conversation lock (`request-lock.ts`), as `gh/conversation-lock.ts` attaches them. */
 export const CONVERSATION_LOCK_OPERATIONS = {
@@ -15,6 +16,9 @@ const ACTIVITY_LABEL_OPERATIONS = [
 const API_OPERATION_LABELS = [
   "explore issue read",
   "explore reference read",
+  // The tracker's issue and pull request comment calls (`gh/tracker.ts`), a review comment's among them.
+  "issue comment list",
+  "issue comment post",
   ...ACTIVITY_LABEL_OPERATIONS,
   // The forwarded-request receiver's calls (`scripts/forwarded-request.ts`).
   "read issue",
@@ -37,6 +41,8 @@ export interface WriterFailure {
   status?: number;
   message?: string;
   requestId?: unknown;
+  githubMessage?: unknown;
+  documentationUrl?: unknown;
 }
 export type WriterFailureInput = WriterFailure | null | undefined;
 
@@ -128,10 +134,84 @@ export function safeApiOperation(
   const operation = `${commandArgs[0]} ${commandArgs[1]}`;
   if (COMMAND_OPERATIONS.includes(operation)) return operation;
   if (commandArgs[0] !== "api") return "command";
-  // A call site's constant label, never the endpoint or any runtime input.
+  // A call site's constant label, never the endpoint or any runtime input: a 403 alone adds those (`forbiddenDetail`).
   return API_OPERATION_LABELS.includes(label as string)
     ? (label as string)
     : "api request";
+}
+
+const MAX_DETAIL_LENGTH = 500;
+// Credentials besides GitHub's own tokens (`TOKEN_PATTERN`) and exact session secrets: JWTs, and a `Bearer`, `Basic`
+// or `token` word followed by a value long enough to be a credential, so "access token is expired" survives.
+const OTHER_CREDENTIALS =
+  /\bey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*|\b(?:Bearer|Basic|token)\s+[A-Za-z0-9._~+/=-]{20,}/giu;
+
+function scrub(text: string, secrets: readonly string[]) {
+  let out = text;
+  for (const secret of [...secrets].sort((a, b) => b.length - a.length))
+    if (secret) out = out.replaceAll(secret, "[redacted]");
+  return (
+    out
+      .replace(TOKEN_PATTERN, "[redacted]")
+      .replace(OTHER_CREDENTIALS, "[redacted]")
+      // oxlint-disable-next-line no-control-regex -- Control characters must not reach a report.
+      .replace(/[\u0000-\u001f\u007f]+/gu, " ")
+      .replace(/;\s/gu, ", ")
+      .trim()
+  );
+}
+
+// The request a 403 refused: `METHOD endpoint` of a `gh api` call, or the subcommand and pull request number of a
+// `gh pr` call. Never headers, input or other flags.
+function requestLine(commandArgs: string[]) {
+  if (commandArgs[0] === "pr") {
+    const [, subcommand, number = ""] = commandArgs;
+    if (!COMMAND_OPERATIONS.includes(`pr ${subcommand}`)) return undefined;
+    return `pr ${subcommand}${/^\d+$/u.test(number) ? ` ${number}` : ""}`;
+  }
+  return apiRequestLine(commandArgs);
+}
+
+function apiRequestLine(commandArgs: string[]) {
+  if (commandArgs[0] !== "api") return undefined;
+  let method: string | undefined;
+  let endpoint: string | undefined;
+  for (let index = 1; index < commandArgs.length; index += 1) {
+    const arg = commandArgs[index]!;
+    if (arg === "--method" || arg === "-X") method = commandArgs[(index += 1)];
+    else if (arg.startsWith("--method=")) method = arg.slice(9);
+    else if (/^--?[A-Za-z]/u.test(arg)) {
+      // Flags that take a value (headers, input, fields, jq) never name the endpoint.
+      if (
+        /^(?:--(?:header|input|field|raw-field|jq|template|cache|hostname)|-[HFfq])$/u.test(
+          arg
+        )
+      )
+        index += 1;
+    } else endpoint ??= arg;
+  }
+  if (!endpoint) return undefined;
+  return `${(method ?? "GET").toUpperCase()} ${endpoint}`;
+}
+
+/**
+ * What a 403 adds to the closed reason so it explains itself: the request line and GitHub's own `message` and
+ * `documentation_url`, scrubbed of credentials and bounded as a whole. Empty for any other status.
+ */
+export function forbiddenDetail(
+  error: WriterFailureInput,
+  commandArgs: string[],
+  secrets: readonly string[]
+) {
+  if (error?.status !== 403) return "";
+  const parts: string[] = [];
+  const request = requestLine(commandArgs);
+  if (request) parts.push(scrub(request, secrets));
+  if (typeof error.githubMessage === "string" && error.githubMessage)
+    parts.push(`message: ${scrub(error.githubMessage, secrets)}`);
+  if (typeof error.documentationUrl === "string" && error.documentationUrl)
+    parts.push(`documentation: ${scrub(error.documentationUrl, secrets)}`);
+  return parts.join("; ").slice(0, MAX_DETAIL_LENGTH);
 }
 
 // Extract only a closed reason category from a GitHub command failure.

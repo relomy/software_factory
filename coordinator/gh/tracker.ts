@@ -55,20 +55,23 @@ export function createGhTracker({
       ...(signal ? { signal } : {}),
       ...(operation ? { operation, activityLabel } : {}),
     });
-  const json: GhJson = async <T>(args: string[]) =>
-    JSON.parse((await call(args)) || "null") as T;
-  const pages: GhPages = async <T>(path: string) => {
-    const data = await json<T[][] | null>([
-      "api",
-      path,
-      "--paginate",
-      "--slurp",
-    ]);
+  const json: GhJson = async <T>(args: string[], operation?: string) =>
+    JSON.parse(
+      (await call(args, undefined, undefined, operation)) || "null"
+    ) as T;
+  const pages: GhPages = async <T>(path: string, operation?: string) => {
+    const data = await json<T[][] | null>(
+      ["api", path, "--paginate", "--slurp"],
+      operation
+    );
     return (data ?? []).flat();
   };
 
   const listComments = async (issue: number) =>
-    pages<GhIssueComment>(`repos/${repo}/issues/${issue}/comments`);
+    pages<GhIssueComment>(
+      `repos/${repo}/issues/${issue}/comments`,
+      "issue comment list"
+    );
 
   async function postComment(issue: number, body: string) {
     const created = JSON.parse(
@@ -81,7 +84,9 @@ export function createGhTracker({
           "--input",
           "-",
         ],
-        JSON.stringify({ body })
+        JSON.stringify({ body }),
+        undefined,
+        "issue comment post"
       )) || "null"
     ) as GhIssueComment | null;
     return { id: created?.id ?? null };

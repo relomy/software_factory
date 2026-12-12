@@ -38,6 +38,7 @@ if (operation !== failAt) {
 }
 if (process.env.GH_DEBUG === "api")
   process.stderr.write(\`> GET /\${path} HTTP/1.1\\n> Authorization: token \${process.env.GH_TOKEN}\\n\\n< HTTP/1.1 403 Forbidden\\n\${requestId ? \`< X-Github-Request-Id: \${requestId}\\n\` : ""}\\n{"message":"Resource not accessible by integration"}\\n\\n\`);
+process.stdout.write('{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest"}');
 process.stderr.write("gh: Resource not accessible by integration (HTTP 403)\\n");
 process.exit(1);
 `;
@@ -137,9 +138,13 @@ for (const { name: path, repository, operation, failures } of paths)
         requestId,
       });
       await assert.rejects(run, (error: Error) => {
-        assert.equal(
+        const method = failAt === "delete label" ? "DELETE" : "GET";
+        assert.match(
           error.message,
-          `Unattended GitHub access failed (HTTP status 403; gh ${failAt}; request-id=${requestId}); no further GitHub calls permitted`
+          new RegExp(
+            `^Unattended GitHub access failed \\(HTTP status 403; gh ${failAt}; request-id=${requestId}; ${method} repos/${repository}/[^;]+; message: Resource not accessible by integration; documentation: https://docs\\.github\\.com/rest\\); no further GitHub calls permitted$`,
+            "u"
+          )
         );
         for (const secret of secrets())
           assert.ok(!`${error.stack}${JSON.stringify(error)}`.includes(secret));
@@ -147,7 +152,7 @@ for (const { name: path, repository, operation, failures } of paths)
       });
     });
 
-test("a failed receiver call without a GitHub request ID names its operation and status only", async (t) => {
+test("a failed receiver call without a GitHub request ID names its operation, status and GitHub's reason", async (t) => {
   const { run } = await failingRequest(t, {
     repository: "relomy/dk_results",
     operation: "review",
@@ -155,6 +160,6 @@ test("a failed receiver call without a GitHub request ID names its operation and
   });
   await assert.rejects(
     run,
-    /^Error: Unattended GitHub access failed \(HTTP status 403; gh read pull request\); no further GitHub calls permitted$/u
+    /^Error: Unattended GitHub access failed \(HTTP status 403; gh read pull request; GET repos\/relomy\/dk_results\/pulls\/5; message: Resource not accessible by integration; documentation: https:\/\/docs\.github\.com\/rest\); no further GitHub calls permitted$/u
   );
 });

@@ -153,6 +153,70 @@ test("real runner exposes GitHub's request ID of the failed request from gh's AP
   }
 });
 
+const FORBIDDEN = "Resource not accessible by integration";
+const DOCS = "https://docs.github.com/rest";
+const BODY = JSON.stringify({ message: FORBIDDEN, documentation_url: DOCS });
+
+// What the installed `gh` prints for a 403: `gh api` puts the response body on stdout (wrapped in an array with
+// `--slurp`) and `gh: … (HTTP 403)` on stderr; the `pr` subcommands print `HTTP 403: … (<url>)` and no body.
+for (const { name, args, stdout, stderr, documentationUrl } of [
+  {
+    name: "a pr subcommand's HTTP 403 line",
+    args: ["pr", "ready"],
+    stdout: "",
+    stderr: `* Request took 1ms\nHTTP 403: ${FORBIDDEN} (https://api.github.com/graphql)`,
+    documentationUrl: undefined,
+  },
+  {
+    name: "a gh: line with no response body",
+    args: ["pr", "edit"],
+    stdout: "",
+    stderr: `gh: ${FORBIDDEN} (HTTP 403)`,
+    documentationUrl: undefined,
+  },
+  {
+    name: "a paginated, slurped api body",
+    args: ["api"],
+    stdout: `[${BODY}]`,
+    stderr: `gh: ${FORBIDDEN} (HTTP 403)`,
+    documentationUrl: DOCS,
+  },
+  {
+    name: "a slurped api body after a good page",
+    args: ["api"],
+    stdout: `[[{"id":1}],${BODY}]`,
+    stderr: `gh: ${FORBIDDEN} (HTTP 403)`,
+    documentationUrl: DOCS,
+  },
+])
+  test(`real runner reads GitHub's 403 reason from ${name}`, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "fake-gh-forbidden-"));
+    try {
+      const failing = join(dir, "bad");
+      await writeFile(
+        failing,
+        `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(stdout)});\nprocess.stderr.write(${JSON.stringify(`${stderr}\n`)});\nprocess.exitCode = 1;\n`
+      );
+      await chmod(failing, 0o755);
+      await assert.rejects(
+        createGhRunner({ command: failing })(args),
+        (
+          error: GhFailure & {
+            githubMessage?: string;
+            documentationUrl?: string;
+          }
+        ) => {
+          assert.equal(error.status, 403);
+          assert.equal(error.githubMessage, FORBIDDEN);
+          assert.equal(error.documentationUrl, documentationUrl);
+          return true;
+        }
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
 test("real runner parses only a trailing bounded HTTP marker", async () => {
   const dir = await mkdtemp(join(tmpdir(), "fake-gh-status-trailing-"));
   try {
