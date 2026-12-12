@@ -155,6 +155,7 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
         attempt: 2,
         check: "check-01",
         reason: "Deterministic check exceeded its 5-minute limit",
+        timedOut: true,
         partialOutput: {
           stdout: "captured",
           stderr: "unavailable",

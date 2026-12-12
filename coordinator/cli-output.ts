@@ -6,6 +6,7 @@ import {
   savedCommitCommands,
   unreadableReviewNote,
 } from "./ended-run-text.ts";
+import { describeCheckTimeout } from "./check-timeout.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { blockerOf } from "./reason-kind.ts";
@@ -43,6 +44,7 @@ export interface EndedRecord {
   implementationReport?: { blocker?: string | null } | null;
   unreadableReview?: { error?: string; comment?: unknown };
   history?: HistoryEntry[];
+  checkAttempts?: { result?: string; diagnostic?: unknown }[];
   sandboxHooks?: { outcome?: string };
   sandcastleIgnore?: { outcome?: string };
   writerIdentity?: unknown;
@@ -118,6 +120,7 @@ export function describeEndedRun({
       (ended ? (state.reason ?? ended.invalidResult?.error) : null) ??
       null,
     note: unreadableReviewNote(state),
+    checkTimeout: describeCheckTimeout(state),
     // Each automatic retry of a transient fault inside the run (ADR 0009), empty for a run that had none.
     automaticRetries: (state.automaticRetries ?? []).map(
       ({ phase, attempt, cause }) => ({ phase, attempt, cause })

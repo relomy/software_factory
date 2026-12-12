@@ -45,6 +45,7 @@ interface CheckFailure extends Error {
   closeError?: string;
   diagnostics?: string[];
   checkDiagnostic?: unknown;
+  timedOut?: boolean;
 }
 
 type AroundChecks = ((work: () => Promise<unknown>) => unknown) | undefined;
@@ -181,6 +182,7 @@ export async function runChecksIn(
           attempt,
           check: name,
           reason: failure.message,
+          ...(failure.timedOut ? { timedOut: true } : {}),
           partialOutput: {
             stdout: failure.partialStdoutAvailable ? "captured" : "unavailable",
             stderr: "unavailable",
@@ -252,11 +254,13 @@ export async function execWithDeadline(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abortHandler: (() => void) | undefined;
   const interrupted = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () =>
-        reject(new Error("Deterministic check exceeded its 5-minute limit")),
-      milliseconds
-    );
+    timer = setTimeout(() => {
+      const timeout: CheckFailure = new Error(
+        "Deterministic check exceeded its 5-minute limit"
+      );
+      timeout.timedOut = true;
+      reject(timeout);
+    }, milliseconds);
     abortHandler = () => reject(signal!.reason ?? new Error("Run aborted"));
     signal?.addEventListener("abort", abortHandler, { once: true });
     if (signal?.aborted) abortHandler();
