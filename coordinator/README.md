@@ -111,9 +111,8 @@ and `run --issue`, `explore` and `review --pr` otherwise take the operation's
 default (`model-allowlist.ts` holds the allowlist and the defaults; `review --pr`
 reads no footer and inherits neither the implement run's selection nor the source
 issue's footer). The defaults are `claude/claude-sonnet-5-5` for `run --issue`,
-`codex/gpt-6-luna` for `explore` and `codex/gpt-6.1-terra` for `review --pr`
-([why review differs](../docs/adr/0017-a-request-chooses-its-model-from-a-reviewed-allowlist.md#amending-note-2026-12-12-915)).
-The footer is the issue body's last non-blank line, with entries
+`codex/gpt-6-luna` for `explore` and `claude/claude-sonnet-5-5` for
+`review --pr`. The footer is the issue body's last non-blank line, with entries
 separated by a middle dot with a space on each side; the model entry is exactly
 ``Model: `provider/model` ``. An
 unlisted, duplicate or malformed entry refuses the request before model work,
