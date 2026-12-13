@@ -413,6 +413,36 @@ test("tracker lock: an unlocked conversation is locked with no reason, and a loc
   );
 });
 
+test("tracker lock: a pull request is refused, whatever its lock state, and never locked", async () => {
+  const gh = fakeGh({
+    "--method PUT": "",
+    "repos/o/r/issues/12": {
+      number: 12,
+      locked: false,
+      pull_request: { url: "https://api.github.com/repos/o/r/pulls/12" },
+    },
+    "repos/o/r/issues/13": {
+      number: 13,
+      locked: true,
+      pull_request: { url: "https://api.github.com/repos/o/r/pulls/13" },
+    },
+  });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  for (const number of [12, 13])
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially.
+    await assert.rejects(
+      tracker.lockConversation({ number }),
+      new RegExp(
+        `#${number} is a pull request; the factory never locks one`,
+        "u"
+      )
+    );
+  assert.equal(
+    gh.calls.some((call) => call.args.includes("PUT")),
+    false
+  );
+});
+
 test("tracker lock: a failed lock throws, naming no secret", async () => {
   const gh = fakeGh({
     "--method PUT": new Error("HTTP 403 token-secret"),
