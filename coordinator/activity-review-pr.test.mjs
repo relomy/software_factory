@@ -298,10 +298,10 @@ esac
     await assert.rejects(readFile(join(canonical, "review-7.json"), "utf8"));
   }));
 
-test("a PR review locks the pull request's conversation once it is accepted", () =>
+test("a PR review does not lock the pull request's conversation", () =>
   withReview(async ({ locked, deps, args }) => {
     await runCli(args(), deps);
-    assert.deepEqual(locked, [7]);
+    assert.deepEqual(locked, []);
   }));
 
 test("a PR review of a pull request written by an untrusted author is refused and its conversation is not locked", () =>

@@ -20,15 +20,12 @@ import {
   ReviewRefusal,
   reviewTask,
 } from "./review-request.ts";
-import {
-  lockRequestConversation,
-  type ConversationLocker,
-} from "./request-lock.ts";
+import type { ConversationLocker } from "./request-lock.ts";
 import { trustPolicyOf, UntrustedAuthorError } from "./trusted-text.ts";
 
 type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
 
-// The writers' tracker is typed by what every run needs of it (locking); a review also reads the pull request.
+// The writers' tracker is typed by what every run needs of it (a locker); a review also reads the pull request.
 const reviewTracker = (writers: Writers) =>
   writers.tracker as ConversationLocker &
     Parameters<typeof prepareReviewRequest>[0]["tracker"];
@@ -106,12 +103,8 @@ export async function prepareReview(
       request: "No source issue is available for this pull request.",
     };
   }
-  // The author checks have passed (the pull request's author and its source issue's), so lock the pull request's
-  // conversation. Managed admission (`assertCanonicalAdmission`) runs later and may still refuse the owner's request.
-  await lockRequestConversation(writers.tracker, {
-    kind: "pull request",
-    number: pullRequest,
-  });
+  // A review does not lock the pull request: GitHub refuses the App's own review comment on a locked pull request
+  // (HTTP 403), so the trusted-text guard alone covers what the model reads.
   return {
     options,
     request: { task, writers, provenance },

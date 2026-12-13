@@ -196,39 +196,10 @@ test("a review whose source issue was written by an untrusted author is refused"
     assert.deepEqual(locked, []);
   }));
 
-test("an accepted review request locks the pull request's conversation", () =>
+test("an accepted review request does not lock the pull request's conversation", () =>
   withReviewRequest({}, async ({ deps, args, locked }) => {
     await runCli(args(), deps);
-    assert.deepEqual(locked, [7]);
-  }));
-
-test("a review request goes on when the lock fails, and the failure is reported", () =>
-  withReviewRequest({}, async ({ deps, args, phases }) => {
-    const out = await runCli(args(), {
-      ...deps,
-      createWriters: async (
-        ...input: Parameters<typeof deps.createWriters>
-      ) => {
-        const writers = await deps.createWriters(...input);
-        return {
-          ...writers,
-          tracker: {
-            ...(writers.tracker as object),
-            lockConversation: async () => {
-              throw new Error("GitHub returned HTTP status 403");
-            },
-          },
-        };
-      },
-    });
-    assert.equal(out.thrown, undefined);
-    assert.ok(phases.length > 0);
-    assert.ok(
-      out.err.includes(
-        "Could not lock the conversation of pull request #7 (GitHub returned HTTP status 403); the run continues, and only trusted authors' text reaches the model"
-      ),
-      out.err.join("\n")
-    );
+    assert.deepEqual(locked, []);
   }));
 
 test("an unmarked PR review says no source issue is available", () =>
@@ -270,9 +241,7 @@ test("a review request is refused by admission while another unresolved record e
       assert.deepEqual(out.out, []);
       assert.deepEqual(phases, []);
       assert.deepEqual(created, []);
-      // The lock follows the author checks and precedes managed admission: the owner's own request is refused after
-      // its pull request was locked.
-      assert.deepEqual(locked, [7]);
+      assert.deepEqual(locked, []);
       assert.deepEqual(await reviewRecords(canonical), []);
     }
   ));

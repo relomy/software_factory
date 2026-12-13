@@ -290,11 +290,9 @@ test("an expired App token while fetching the Review comparison stops before sta
   assert.deepEqual(
     calls.map((call) => call.split(" ").slice(0, 2).join(" ")),
     [
-      // The pull request and its author, then the accepted request's lock (a read and a write).
+      // The pull request and its author; a Review does not lock the pull request.
       "pr view",
       "api repos/example/fixture/issues/7",
-      "api repos/example/fixture/issues/7",
-      "api --method",
     ]
   );
 });

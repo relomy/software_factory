@@ -138,16 +138,14 @@ async function executeRun(
     stateDirectory,
     hostAccess,
   });
-  // The author checks have passed (the issue's author at admission, a pull request's in `resolveReviewPullRequest`), so
-  // lock the conversation the request was made on (a prepared review locked its pull request already). Managed
-  // admission (`assertCanonicalAdmission`) runs later and may still refuse the owner's request.
-  if (writers && !request) {
-    const number = options.reviewPullRequest ?? options.issue;
-    if (number !== undefined)
+  // The author checks have passed (the issue's author at admission), so lock the issue's conversation. Managed
+  // admission (`assertCanonicalAdmission`) runs later and may still refuse the owner's request. A review does not lock
+  // its pull request: GitHub refuses the App's own review comment on a locked pull request (HTTP 403).
+  if (writers && !request && options.reviewPullRequest === undefined) {
+    if (options.issue !== undefined)
       await lockRequestConversation(writers.tracker, {
-        kind:
-          options.reviewPullRequest === undefined ? "issue" : "pull request",
-        number,
+        kind: "issue",
+        number: options.issue,
       });
   }
   return executeAdmittedRun(
