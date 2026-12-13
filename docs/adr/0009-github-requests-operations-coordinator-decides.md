@@ -127,3 +127,10 @@ The receiver, the one workflow of the Decision above, is moving from this reposi
 ## Amending note 2026-12-06 ([#932](https://github.com/relomy/software_factory/issues/932))
 
 A private repository that sets `FACTORY_FORWARDER_RUNS_ON` runs its forwarder on its CI runner; see [ADR 0018](0018-a-repository-variable-chooses-the-forwarders-runner.md).
+
+## Superseding decision 2026-12-12 (#729)
+
+Operator decisions on [#729](https://github.com/relomy/software_factory/issues/729), built by [#989](https://github.com/relomy/software_factory/issues/989). This supersedes the part of "Review any open same-repository pull request" that kept a Review's activity off the pull request.
+
+- **A Review labels the reviewed pull request and is always managed.** Its saved activity target is the pull request (see [ADR 0007](0007-canonical-only-activity-admission-refusal-and-local-abandonment.md#superseding-decision-2026-12-12-729)), so it takes managed admission and writes `agent:in-progress` and, when it ends `failed` or `needs-human`, `agent:needs-attention` on that pull request. This holds for a human- or delegate-opened pull request too. The source association still comes only from explicit input or a verified saved one, and never from pull request text, but a Review no longer needs one to be managed.
+- **`missing-association` stays only for task runs with no target.** A `run --task` with neither `input.sourceIssue`, `--source-issue` nor a review target still executes with a visible skip. A Review with no resolvable pull request target is the only other case.
