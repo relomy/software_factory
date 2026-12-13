@@ -136,6 +136,11 @@ export function pullRequestOperations({
       "--json",
       "number,url,isDraft,state,headRefName,headRefOid,baseRefName,isCrossRepository,title,body",
     ]);
+    // `gh pr view` has no association for the author or lock; the REST issue endpoint serves pull requests too.
+    const issue = await json<(RestEntry & { locked?: unknown }) | null>([
+      "api",
+      `repos/${repo}/issues/${number}`,
+    ]);
     return {
       number: pr.number,
       url: pr.url,
@@ -147,10 +152,8 @@ export function pullRequestOperations({
       crossRepository: pr.isCrossRepository,
       title: pr.title,
       body: pr.body ?? "",
-      // `gh pr view` has no association for the author; the REST issue endpoint serves pull requests too.
-      author: restAuthor(
-        await json<RestEntry>(["api", `repos/${repo}/issues/${number}`])
-      ),
+      author: restAuthor(issue),
+      locked: issue?.locked === true,
     };
   }
 

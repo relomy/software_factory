@@ -261,7 +261,7 @@ test("the CLI entry point exits 1 when an unresolved canonical record refuses a 
       body: "Human authored",
     });
     const issue = JSON.stringify({
-      locked: true,
+      locked: false,
       user: { login: "operator" },
       author_association: "OWNER",
     });

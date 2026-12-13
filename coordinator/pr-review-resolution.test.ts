@@ -7,14 +7,17 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { createGhTracker } from "./gh.ts";
 import { resolveFactoryPullRequest, runMarker } from "./publication.ts";
+import { resolveReviewPullRequest } from "./review-admission.ts";
+import { ReviewRefusal } from "./review-request.ts";
 
-// `gh pr view` serves the pull request; the REST issue endpoint serves who wrote it and their association.
+// `gh pr view` serves the pull request; the REST issue endpoint serves who wrote it, their association and the lock.
 function fakeGh(
   pr: unknown,
   author: { login: string; association: string } = {
     login: "operator",
     association: "OWNER",
-  }
+  },
+  locked = false
 ) {
   return async (args: string[]) => {
     if (args[0] === "pr" && args[1] === "view") return JSON.stringify(pr);
@@ -25,6 +28,7 @@ function fakeGh(
           type: author.login.endsWith("[bot]") ? "Bot" : "User",
         },
         author_association: author.association,
+        locked,
       });
     throw new Error(`unexpected gh call: ${args.join(" ")}`);
   };
@@ -32,13 +36,14 @@ function fakeGh(
 
 const resolve = (
   pr: unknown,
-  author?: { login: string; association: string }
+  author?: { login: string; association: string },
+  locked?: boolean
 ) =>
   resolveFactoryPullRequest({
     tracker: createGhTracker({
       secrets: () => [],
       repo: "o/r",
-      gh: fakeGh(pr, author),
+      gh: fakeGh(pr, author, locked),
     }),
     number: 7,
     trust: { appLogin: "relomy-factory[bot]" },
@@ -90,6 +95,51 @@ test("only open same-repository pull requests can be reviewed, resolved at their
       })
     ).branch,
     "feature/y"
+  );
+});
+
+test("a locked pull request is refused as locked before a PR-head run resolves its head, config or model run", async () => {
+  const pr = {
+    number: 7,
+    url: "u",
+    isDraft: false,
+    state: "OPEN",
+    headRefName: "factory/x",
+    headRefOid: "9".repeat(40),
+    baseRefName: "main",
+    isCrossRepository: false,
+    title: "feat: review me",
+    body: "body",
+  };
+  await assert.rejects(
+    resolve(pr, undefined, true),
+    /Pull request #7's conversation is locked/u
+  );
+  const tracker = createGhTracker({
+    secrets: () => [],
+    repo: "o/r",
+    gh: fakeGh(pr, undefined, true),
+  });
+  await assert.rejects(
+    resolveReviewPullRequest({
+      options: {
+        reviewPullRequest: 7,
+        repositoryPath: "/nonexistent",
+      } as never,
+      task: { id: "review-7-abcd1234", input: {} },
+      commands: {} as never,
+      writers: {
+        tracker,
+        identity: { mode: "github-app", login: "relomy-factory[bot]" },
+      } as never,
+      stateDirectory: "/nonexistent-state",
+    }),
+    (error: Error & { code?: string }) => {
+      assert.ok(error instanceof ReviewRefusal);
+      assert.equal(error.code, "locked");
+      assert.match(error.message, /Pull request #7's conversation is locked/u);
+      return true;
+    }
   );
 });
 

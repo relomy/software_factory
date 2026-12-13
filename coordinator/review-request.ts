@@ -131,6 +131,8 @@ export async function prepareReviewRequest({
       )
     )
       throw new ReviewRefusal("cross-repository", (error as Error).message);
+    if (/conversation is locked/u.test((error as Error).message))
+      throw new ReviewRefusal("locked", (error as Error).message);
     throw error;
   }
   const savedTaskId = markedTaskId(pr.body, number);

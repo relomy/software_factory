@@ -17,6 +17,8 @@ interface FactoryPullRequest {
   head: string;
   baseBranch: string;
   crossRepository: boolean;
+  /** Whether the conversation is locked: GitHub then refuses the App's review comment (HTTP 403). */
+  locked?: boolean;
   /** Who wrote the pull request, and GitHub's association with the repository; absent means untrusted. */
   author?: TextAuthor;
 }
@@ -46,6 +48,11 @@ export async function resolveFactoryPullRequest({
   if (pr.crossRepository !== false)
     throw new Error(
       `Pull request #${number} head is in a different repository or its repository could not be confirmed; only same-repository pull requests can be reviewed`
+    );
+  // Factory runs locked their pull requests before #1002; such a lock stays until someone removes it.
+  if (pr.locked)
+    throw new Error(
+      `Pull request #${number}'s conversation is locked; GitHub refuses the review comment on a locked pull request (HTTP 403), so no review is run. Unlock it, then request the review again`
     );
   assertTrustedRequestAuthor(`pull request #${number}`, pr.author ?? {}, trust);
   return {

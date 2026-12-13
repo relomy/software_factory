@@ -172,6 +172,12 @@ const refusals: Refusal[] = [
     reason: /repository x\/y, not o\/r/u,
   },
   {
+    // GitHub refuses the App's review comment on a locked pull request (HTTP 403), so no model run is spent on it.
+    name: "a locked pull request",
+    options: { pr: { locked: true } },
+    reason: /Pull request #7's conversation is locked/u,
+  },
+  {
     name: "a pull request head in a different repository (a fork)",
     options: { pr: { crossRepository: true } },
     reason: /head is in a different repository/u,
