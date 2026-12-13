@@ -10,7 +10,7 @@ export const DEFAULT_MODELS: Readonly<
   Record<"implement" | "explore" | "review", (typeof ALLOWLIST)[number]>
 > = {
   implement: "claude/claude-sonnet-5-5",
-  explore: "codex/gpt-6-luna",
+  explore: "claude/claude-sonnet-5-5",
   review: "claude/claude-sonnet-5-5",
 };
 
