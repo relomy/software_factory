@@ -7,10 +7,15 @@ export const CONVERSATION_LOCK_OPERATIONS = {
   lock: "lock conversation",
 } as const;
 const ACTIVITY_LABEL_OPERATIONS = [
+  "activity label read",
   "activity label existence read",
   "activity label add",
   "activity label remove",
 ];
+const ACTIVITY_LABELS = ["agent:in-progress", "agent:needs-attention"];
+// The stops after which the credential still works: GitHub refused one request (403, an `issue is locked` comment
+// among them) or failed it (5xx). A 401, a credential rejection, an expired token or a hook failure is not one.
+const CLEANUP_STOPS = /^HTTP status (?:403|5\d\d)$/u;
 // Constant labels a call site may attach to an `api` call so a failure names its operation.
 // Only these exact strings are reported; anything else falls back to `api request`.
 const API_OPERATION_LABELS = [
@@ -54,7 +59,24 @@ export function isMissingActivityLabel(
   return (
     writerFailureReason(error) === "HTTP status 404" &&
     ACTIVITY_LABEL_OPERATIONS.includes(operation) &&
-    ["agent:in-progress", "agent:needs-attention"].includes(label as string)
+    ACTIVITY_LABELS.includes(label as string)
+  );
+}
+/**
+ * Whether a stopped session may still make this call: one of the run's activity label calls, on `agent:in-progress`
+ * or `agent:needs-attention` (a label list read names none), after a stop that left the credential working. A run
+ * that stopped on such a failure can then still remove `agent:in-progress` and add `agent:needs-attention` (#972).
+ */
+export function isLabelCleanupAfterStop(
+  stop: string | undefined,
+  operation: string,
+  label: string | undefined
+) {
+  return (
+    CLEANUP_STOPS.test(stop ?? "") &&
+    ACTIVITY_LABEL_OPERATIONS.includes(operation) &&
+    (operation === "activity label read" ||
+      ACTIVITY_LABELS.includes(label as string))
   );
 }
 export function missingActivityLabelError() {

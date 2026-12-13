@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import type { Gh } from "../cli-dependencies.ts";
 import { hostGit, repositorySlug } from "../host-git.ts";
 import {
+  isLabelCleanupAfterStop,
   isMissingActivityLabel,
   isRefusedConversationLock,
   isRefusedReferenceRead,
@@ -255,8 +256,12 @@ export async function openAppSession({
       commandArgs,
       { operation: label, activityLabel, ...options } = {},
     ) => {
-      assertActive();
       const operation = safeApiOperation(commandArgs, label);
+      // A stop that left the credential working still lets the run correct its activity labels (#972).
+      const cleanup =
+        stopped &&
+        isLabelCleanupAfterStop(rejection?.category, operation, activityLabel);
+      if (!cleanup) assertActive();
       try {
         // A GitHub 5xx on an idempotent call is retried before this session decides whether to stop (#972).
         return await retryServerErrors(
@@ -304,6 +309,12 @@ export async function openAppSession({
           error as WriterFailureInput,
           operation,
         );
+        // Access is already stopped, and its first reason stays the one later calls name.
+        if (cleanup)
+          // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
+          throw new Error(
+            `Unattended GitHub label cleanup failed (${reason}); access stays stopped`
+          );
         const forbidden = forbiddenDetail(
           error as WriterFailureInput,
           commandArgs,

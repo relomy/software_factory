@@ -25,8 +25,13 @@ A direct `run --issue` execution, a manual task, a supported engine resume and a
   gh label create agent:needs-attention --repo owner/name
   ```
 
-  If another writer failure stops access, correct the labels by hand in GitHub
-  after `status` shows the execution ended ([manual label repair](#manual-label-repair)).
+  A writer failure that stops access on a GitHub 403 or 5xx leaves the
+  credential working, so the run's end still removes `agent:in-progress` and
+  sets `agent:needs-attention` through the stopped session, which permits only
+  those label calls ([writer identity](writer-identity.md)). If another writer
+  failure stops access (a 401, a credential rejection, an expired token, a hook
+  failure), or that cleanup fails, correct the labels by hand in GitHub after
+  `status` shows the execution ended ([manual label repair](#manual-label-repair)).
 
 ## Direct invocation
 
