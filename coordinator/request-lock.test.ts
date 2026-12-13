@@ -12,7 +12,7 @@ test("an accepted request's conversation is locked, and nothing is reported", as
         return "locked";
       },
     },
-    { kind: "issue", number: 7 },
+    { number: 7 },
     (line) => reported.push(line)
   );
   assert.deepEqual(locked, [7]);
@@ -23,7 +23,7 @@ test("a conversation that is already locked is carried on without a report", asy
   const reported: string[] = [];
   await lockRequestConversation(
     { lockConversation: async () => "already-locked" },
-    { kind: "pull request", number: 12 },
+    { number: 12 },
     (line) => reported.push(line)
   );
   assert.deepEqual(reported, []);
@@ -37,7 +37,7 @@ test("a failed lock is reported and does not stop the request", async () => {
         throw new Error("GitHub returned HTTP status 403");
       },
     },
-    { kind: "issue", number: 7 },
+    { number: 7 },
     (line) => reported.push(line)
   );
   assert.deepEqual(reported, [
