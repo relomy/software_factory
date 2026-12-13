@@ -2,7 +2,7 @@
 
 For a stranded execution, inspect and stop the work, copy the `status` suggestion, replace its reason placeholder and run it. An evidence reference is optional; see the [operator procedure](../../coordinator/README.md#abandoning-a-stranded-execution).
 
-A direct `run --issue` execution, a manual task, an explicitly associated PR review, a supported engine resume and an `explore` investigation each add the coordinator-owned `agent:in-progress` label to their explicit source issue once the agent can start real work (the execution is accepted after all pre-work and just before its first model turn), and remove it during finalization from saved end facts (a saved terminal outcome, or an Explore record's final-end evidence). This page is the reference for what that label does and does not mean; [ADR 0007](../adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md) records why it is canonical-only, why admission refuses unresolved records and why abandonment is local. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
+A direct `run --issue` execution, a manual task, a supported engine resume and an `explore` investigation each add the coordinator-owned `agent:in-progress` label to their explicit source issue. A PR review adds it to the pull request it reviews (the [activity target](#entry-paths-and-the-activity-target)). Each adds the label once the agent can start real work (the execution is accepted after all pre-work and just before its first model turn), and removes it during finalization from saved end facts (a saved terminal outcome, or an Explore record's final-end evidence). This page is the reference for what that label does and does not mean; [ADR 0007](../adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md) records why it is canonical-only, why admission refuses unresolved records and why abandonment is local. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
 
 ## What the label means
 
@@ -12,10 +12,10 @@ A direct `run --issue` execution, a manual task, an explicitly associated PR rev
 - **Absence proves nothing.** It does not show that no work exists, that the process or its descendants stopped, or that another host or unmanaged run is idle.
 - **Unmanaged overlap is allowed.** An unmanaged run for the same issue may execute at the same time and keep running after the canonical label is removed. The label never restricts execution.
 - **Coordinator-owned labels.** The factory owns `agent:in-progress` and
-  `agent:needs-attention`. On a safely ended implementation attempt
+  `agent:needs-attention`, which means a factory run on this item needs you. On a safely ended implementation attempt
   that needs operator action, it removes `agent:in-progress` and sets
-  `agent:needs-attention` under the same lease. Accepting an implementation or
-  publication recovery clears attention. It adds and removes labels by name,
+  `agent:needs-attention` on the source issue under the same lease. A Review that ends `failed` or `needs-human` sets it on the reviewed pull request; any other Review end, `checks-failed` included, does not set it and clears it. Accepting an implementation or
+  publication recovery, or starting a Review, clears attention. It adds and removes labels by name,
   preserves unrelated labels, and expects both labels to be provisioned once
   on the repository. A missing label produces a best-effort warning and does
   not stop unattended GitHub access. Create the labels once in the repository:
@@ -35,7 +35,7 @@ node coordinator/cli.ts run --issue 123 --repo /path/to/project --runner sandcas
   --model <model> --codex-home <codex-home>
 ```
 
-The normalized source repository and issue (`sourceAssociation` in run state) come only from `--issue`; task names, titles, text, report destinations and pull request numbers never supply it. It is saved independently of where reports go, so a different report destination does not change which issue is labeled.
+In a direct run, the normalized source repository and issue (`sourceAssociation` in run state) come only from `--issue`; task names, titles, text, report destinations and pull request numbers never supply it. It is saved independently of where reports go, so a different report destination does not change which item is labeled.
 
 Writers follow the established rule ([docs/coordinator/writer-identity.md](writer-identity.md)): the GitHub App for every factory run; for an attended run outside the factory user, `FACTORY_WRITER_TOKEN` when supplied, otherwise the operator's `gh` login. The writer mode and resolvable login are recorded in run state and the ended-run report. The label is changed host-side; the credential never enters a model environment, a shell expansion or a saved diagnostic.
 
@@ -45,13 +45,13 @@ The GitHub operations are: list the issue's labels (all pages), check that the r
 
 A run that does not report activity says so on stderr, saves `activity.policy: "skipped"` with a `skipReason`, and shows it in the JSON summary. Execution, resume and publication proceed exactly as without the feature, and no label credential is looked up for the skip.
 
-| `skipReason`                | When                                                                 |
-| --------------------------- | -------------------------------------------------------------------- |
-| `alternate-state-directory` | `--state-dir` names a directory other than the canonical one         |
-| `scope-unverifiable`        | the directories' identity could not be inspected; nothing is guessed |
-| `no-writers`                | `--no-writers`: no GitHub writes, scope and publication unchanged    |
-| `fixture`                   | the fixture runner                                                   |
-| `missing-association`       | no explicit source issue was supplied (see the entry paths below)    |
+| `skipReason`                | When                                                                                                                                            |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alternate-state-directory` | `--state-dir` names a directory other than the canonical one                                                                                    |
+| `scope-unverifiable`        | the directories' identity could not be inspected; nothing is guessed                                                                            |
+| `no-writers`                | `--no-writers`: no GitHub writes, scope and publication unchanged                                                                               |
+| `fixture`                   | the fixture runner                                                                                                                              |
+| `missing-association`       | no activity target: a task run that names no source issue, or a Review whose pull request target cannot be resolved (see the entry paths below) |
 
 An absent canonical directory is not created just to skip an alternate run.
 
@@ -66,22 +66,24 @@ An absent canonical directory is not created just to skip an alternate run.
 
 An accepted engine resume (`--resume-checks`) is a fresh attempt: its correlation is new, `activity.sync` starts empty, and the earlier attempt's activity (with its end and removal evidence) moves to `activityHistory` and the events. An old terminal or confirmed-removal checkpoint therefore never counts for the resumed attempt.
 
-## Entry paths and explicit source association
+## Entry paths and the activity target
 
-The source association is the one normalized `{ repo, issue }` (repository lower-cased) saved as `sourceAssociation` in run state before any label write. Only an explicit operator or author input supplies it; a task name or id, title, text, report destination, pull request number or legacy naming never does, and an unassociated run executes normally with a printed and saved `missing-association` skip.
+The activity target is the item the labels are written to: the repository, number and kind (issue or pull request) saved as `activityTarget` in run state. Implement, a manual task and Explore target their source issue. A Review targets the pull request it reviews, so it needs no source issue to be managed, a hand-opened pull request included; the other [visible skips](#visible-skips) still apply. A Review whose pull request target cannot be resolved (the checkout's `origin` yields no GitHub repository) skips with `missing-association` and never falls back to the source issue (`effectiveTarget`). A pull request number is the label target of a Review and of nothing else. A record saved before targets read as an issue target equal to its source association.
+
+The source association is the one normalized `{ repo, issue }` (repository lower-cased) saved as `sourceAssociation` in run state before any label write. Only an explicit operator or author input supplies it; a task name or id, title, text, report destination, pull request number or legacy naming never does. A task run with no target executes normally with a printed and saved `missing-association` skip; a Review does not need an association, because its target is the pull request.
 
 | Path                         | Where the association comes from                                                                                                                                                                        |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `run --issue`                | the issue itself, in the checkout's repository                                                                                                                                                          |
 | `run --task` (manual task)   | one optional `input.sourceIssue: { "repo": "owner/name", "issue": 123 }` in the task file                                                                                                               |
-| `run --task ... --review-pr` | the same two inputs; the PR number is never the association                                                                                                                                             |
+| `run --task ... --review-pr` | the same two inputs supply the source association; the label target is the reviewed pull request, never the association                                                                                 |
 | any `run --task`             | `--source-issue <number>` (in the `--repo` checkout's repository) or `--source-issue <owner>/<name>#<number>`; when both it and `input.sourceIssue` are given they must agree. Not valid with `--issue` |
 
 Plain `run --task` runs have no report writers, so their label transport is built only when an eligible run actually needs it, with the same credential rule as the writers (recorded as `writerIdentity`). A skipped run never looks up a credential.
 
 ### Supported resumes
 
-`--resume-checks` compare the saved association with the supplied one before the retained work is reopened or changed, separately from the exact execution-configuration comparison. A different repository or issue is refused (`saved with source issue o/r#7 but o/r#8 was supplied`) even when the report configuration matches; the run record and the retained run repository stay untouched. A resume that supplies no association inherits the saved one: it is enabled for the saved repository and issue and the label is added and removed as for any attempt (the transport is built for the saved association). A legacy record with no saved association takes a validated explicit one, or runs with a visible `missing-association` skip; nothing is inferred. Resume is not offered for PR review (a failed review is re-run) and there is no general resume mode.
+`--resume-checks` compare the saved association and activity target with the supplied ones before the retained work is reopened or changed, separately from the exact execution-configuration comparison. A different repository or issue is refused (`saved with source issue o/r#7 but o/r#8 was supplied`), and so is a different activity target (`a resume never retargets saved work`) even when the report configuration matches; the run record and the retained run repository stay untouched. A [retry](#retry-archives) refuses both changes too. A resume that supplies no association inherits the saved one: it is enabled for the saved repository and issue and the label is added and removed as for any attempt (the transport is built for the saved association). A legacy record with no saved association takes a validated explicit one, or runs with a visible `missing-association` skip; nothing is inferred. Resume is not offered for PR review (a failed review is re-run) and there is no general resume mode.
 
 ## Synchronization
 
@@ -157,9 +159,13 @@ These steps are separate; none of them proves a process stopped.
 
 ## Manual label repair
 
-There is no repair command ([ADR 0007](../adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md#superseding-decision-2026-12-04-660)): the label never gates execution, so the operator corrects a stale one by hand. After `node coordinator/cli.ts status` shows the execution ended (a saved terminal engine outcome, or an Explore record with `finalEndedAt`), or after you `abandon` it, remove the stale `agent:in-progress` label from its source issue in GitHub, and add or remove `agent:needs-attention` to match the outcome. The coordinator's warning and the Actions summary name the label to correct.
+There is no repair command ([ADR 0007](../adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md#superseding-decision-2026-12-04-660)): the label never gates execution, so the operator corrects a stale one by hand. After `node coordinator/cli.ts status` shows the execution ended (a saved terminal engine outcome, or an Explore record with `finalEndedAt`), or after you `abandon` it, remove the stale `agent:in-progress` label from its saved activity target in GitHub (the source issue, or for a Review the reviewed pull request), and add or remove `agent:needs-attention` to match the outcome. The coordinator's warning and the Actions summary name the label and the target to correct. The warning names the target as `on issue o/r#N` or `on pull request o/r#N`, for example:
 
-- **One label per issue.** One `agent:in-progress` label per issue means removing it for one execution also removes it for any other managed execution on the same issue, so first check with `status` that no other execution of that issue is running.
+```text
+Activity label agent:in-progress on pull request o/r#8 removal failed: <detail>; execution is unaffected; after `status` shows the execution ended (or after `abandon`), remove the stale agent:in-progress label in GitHub
+```
+
+- **One label per item.** One `agent:in-progress` label per issue or pull request means removing it for one execution also removes it for any other managed execution on the same item, so first check with `status` that no other execution of that issue or pull request is running.
 - **No fencing.** A request GitHub has already accepted can still land after your edit: a delayed old add can re-add the label. Check the label again once effects settle.
 - **Old records.** Records saved before this change may carry `activity-repair` events and `activity.sync` diagnostics with `source: "repair"`. Nothing reads them, and they are not migrated.
 
@@ -180,6 +186,8 @@ Old readiness side files are inert and are neither migrated nor deleted. Saved r
 A retry replaces the task's live saved record after preserving the ended record
 under `archive/<task id>/<run id>.json`. The archived record and its run
 repository remain evidence; `archive/` is not scanned for managed admission or
-as an unresolved live task. Refused retries leave the live record and archive
-untouched. Retry run storage uses a sibling runtime directory keyed by the new
+as an unresolved live task. Before anything is archived, a retry refuses a
+changed source issue and, like a resume, a changed activity target
+(`assertSavedActivityTarget` in `coordinator/retry-archive.ts`). Refused
+retries leave the live record and archive untouched. Retry run storage uses a sibling runtime directory keyed by the new
 run id, so its writable runtime mount does not contain the old run repository.

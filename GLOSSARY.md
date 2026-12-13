@@ -65,7 +65,10 @@ The local directory holding saved run state, evidence and the lease (default `~/
 The single-active-task lock (`active-task.lock` in the state directory) that lets one task run at a time per state directory. A crash leaves it in place on purpose; an operator clears a stale one.
 
 **Activity label**:
-The coordinator-owned `agent:in-progress` label on an explicitly associated source issue. It reports managed executions (those in the canonical state directory) only; presence may be stale and absence proves nothing about other runs. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
+The coordinator-owned `agent:in-progress` label on a run's **Activity target**, with `agent:needs-attention` meaning a factory run on that item needs you. It reports managed executions (those in the canonical state directory) only; presence may be stale and absence proves nothing about other runs. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
+
+**Activity target**:
+The item a run's activity labels are written to (`activityTarget` in run state: repository, number, issue or pull request). Implement, a manual task and Explore target their source issue; a Review targets the pull request it reviews. Distinct from the **Source association**. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
 
 **Request label**:
 An operator-applied label asking the factory to perform one operation: `agent:implement` or `agent:explore` on an issue, `agent:review` on any open same-repository pull request. The factory consumes the request when it starts handling it, and saved run state determines eligibility. Reapplying `agent:implement` is routed by saved state to a first run, publication recovery, retry or refusal. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
@@ -112,7 +115,7 @@ A request for one operation that reaches the receiver naming the served reposito
 _Avoid_: dispatch (unqualified), remote request
 
 **Source association**:
-The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only explicit input supplies it (direct `--issue`, a manual task's `input.sourceIssue`, `--source-issue`, or a saved association for resumes); a task name, text, PR number or report destination never does.
+The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only explicit input supplies it (direct `--issue`, a manual task's `input.sourceIssue`, `--source-issue`, or a saved association for resumes); a task name, text, PR number or report destination never does. It is not the label target of a Review: that is its **Activity target**.
 
 **Operator abandonment**:
 An operator's local, audited decision that a stranded execution is retired (`abandon`, saved as an `operator-abandoned` event). It keeps the existing outcome, makes a running engine record `failed` and a null Explore termination `interrupted`, and blocks execution recovery of that attempt. Managed admission treats a record with trustworthy abandonment evidence as resolved, while other unresolved records keep blocking. It is not proof that processes or cleanup stopped, and it touches no label or report: the operator removes a stale activity label in GitHub.
