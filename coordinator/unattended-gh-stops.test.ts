@@ -85,6 +85,8 @@ for (const status of [403, 500])
             exitCode: 1,
           });
         },
+        // A 500 on this read is retried first (`unattended-gh-retry.test.ts`); no real pause.
+        wait: async () => {},
       });
       const tracker = createGhTracker({
         secrets: session.secrets,

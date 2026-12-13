@@ -17,6 +17,11 @@ import {
   forbiddenDetail,
   safeApiOperation,
 } from "../writer-failure.ts";
+import {
+  isIdempotentCall,
+  retryServerErrors,
+  type Wait,
+} from "./github-retry.ts";
 import { isSandboxReadable } from "./sandbox-read-roots.ts";
 import {
   mintInstallationToken,
@@ -115,6 +120,8 @@ export interface AppSessionInput {
   gh: Gh;
   fetch: Fetch;
   stateDirectory: string;
+  /** The pause before a retry of a GitHub 5xx; a real timer when absent. */
+  wait?: Wait | undefined;
 }
 
 export async function openAppSession({
@@ -125,6 +132,7 @@ export async function openAppSession({
   gh,
   fetch,
   stateDirectory,
+  wait,
 }: AppSessionInput): Promise<WriterSession> {
   if (!refresh && !["run", "review", "explore"].includes(args[0]!))
     throw new Error(
@@ -248,26 +256,35 @@ export async function openAppSession({
       { operation: label, activityLabel, ...options } = {}
     ) => {
       assertActive();
+      const operation = safeApiOperation(commandArgs, label);
       try {
-        return await gh(commandArgs, {
-          ...options,
-          env: {
-            ...options.env,
-            // gh logs each API request and response to stderr (its token redacted). This boundary discards that
-            // text; the runner keeps only GitHub's request ID from it, for the failure reason.
-            GH_DEBUG: "api",
-            GH_TOKEN: token,
-            GITHUB_TOKEN: "",
-            GH_ENTERPRISE_TOKEN: "",
-            GITHUB_ENTERPRISE_TOKEN: "",
-          },
-        });
+        // A GitHub 5xx on an idempotent call is retried before this session decides whether to stop (#972).
+        return await retryServerErrors(
+          () =>
+            gh(commandArgs, {
+              ...options,
+              env: {
+                ...options.env,
+                // gh logs each API request and response to stderr (its token redacted). This boundary discards that
+                // text; the runner keeps only GitHub's request ID from it, for the failure reason.
+                GH_DEBUG: "api",
+                GH_TOKEN: token,
+                GITHUB_TOKEN: "",
+                GH_ENTERPRISE_TOKEN: "",
+                GITHUB_ENTERPRISE_TOKEN: "",
+              },
+            }),
+          {
+            idempotent: isIdempotentCall(commandArgs, operation),
+            signal: options.signal,
+            wait,
+          }
+        );
       } catch (error) {
         // Only allowlisted metadata crosses this boundary: no raw error, output,
         // header, credential or path is retained, even as a cause. A 403 alone
         // also keeps its request line and GitHub's own reason, scrubbed and
         // capped (`forbiddenDetail`).
-        const operation = safeApiOperation(commandArgs, label);
         if (
           !options.signal?.aborted &&
           isMissingActivityLabel(
