@@ -75,7 +75,7 @@ test("a check runs under the command time limit the runner was built with", asyn
     );
     await assert.rejects(
       runner.run("checks", phaseContext(root.head, { checkAttempt: 1 })),
-      /Deterministic check exceeded its 5-minute limit/
+      /Deterministic check exceeded its 5 ms limit/
     );
   } finally {
     await root.cleanup();

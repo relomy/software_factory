@@ -1,6 +1,8 @@
 // The ended-run report's "Verified facts" section: the writer identity, the commits and branches, the sandbox hook
 // and ignore outcomes, the publication, the last check attempt with its attribution and the last completed review,
 // each read from the run record, never from the model's text. Private to `coordinator/report.ts`.
+import { describeCheckTimeout } from "../check-timeout.ts";
+import type { RecordedCheckAttempt } from "../phase-execution-types.ts";
 import { describeSandboxHooks } from "../sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "../sandcastle-ignore.ts";
 import {
@@ -38,7 +40,7 @@ interface AttributedFailure {
 }
 
 /** One coordinator check run, as the engine recorded it. */
-interface CheckAttempt {
+interface CheckAttempt extends RecordedCheckAttempt {
   attempt: number;
   head: string;
   result: string;
@@ -106,6 +108,8 @@ export function appendVerifiedFacts(
       `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head} (${checkAttemptNote(state, check)})`
     );
   else lines.push("- Checks were not run.");
+  const timeout = describeCheckTimeout(state);
+  if (timeout) lines.push(`- ${timeout.message}`);
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
   for (const attempt of state.checkAttempts ?? [])
     for (const {
