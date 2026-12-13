@@ -98,7 +98,8 @@ export function issueLabelOperations({
         "--slurp",
       ],
       undefined,
-      signal
+      signal,
+      "activity label read"
     );
     const pagesOfLabels = JSON.parse(out || "null") as GhLabel[][] | null;
     const labels = Array.isArray(pagesOfLabels) ? pagesOfLabels.flat() : null;
