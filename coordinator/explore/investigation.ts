@@ -165,10 +165,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   }
   // The author check has passed: lock the conversation before reading its comments.
   await bounded(() =>
-    lockRequestConversation(progress.github!, {
-      kind: "issue",
-      number: options.issue,
-    })
+    lockRequestConversation(progress.github!, { number: options.issue })
   );
   const everyComment = await bounded(() =>
     progress.github!.listComments(options.issue)

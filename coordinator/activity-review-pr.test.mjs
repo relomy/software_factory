@@ -298,9 +298,33 @@ esac
     await assert.rejects(readFile(join(canonical, "review-7.json"), "utf8"));
   }));
 
-test("a PR review does not lock the pull request's conversation", () =>
-  withReview(async ({ locked, deps, args }) => {
-    await runCli(args(), deps);
+test("an issue run locks its issue's conversation and a PR review locks none, through the same tracker", () =>
+  withReview(async ({ root, locked, deps, args }) => {
+    await runCli(
+      [
+        "run",
+        "--implement-from-main",
+        "--issue",
+        "12",
+        "--repo",
+        join(root, "repo"),
+        "--state-dir",
+        join(root, "issue-state"),
+        "--runner",
+        "sandcastle",
+        "--model",
+        "m",
+        "--codex-home",
+        join(root, "codex-home"),
+      ],
+      {
+        ...deps,
+        fetchIssue: async () => ({ title: "Issue title", body: "Work" }),
+      }
+    );
+    assert.deepEqual(locked.splice(0), [12]);
+    const review = await runCli(args(), deps);
+    assert.equal(review.thrown, undefined);
     assert.deepEqual(locked, []);
   }));
 
