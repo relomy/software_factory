@@ -203,6 +203,7 @@ export function makePhaseExecution({
       delete state.reviewSummary;
       delete state.reviewDetails;
       delete state.reviewCommentPosted;
+      delete state.reviewScreenshots;
     }
     const historyEntry: HistoryEntry = {
       phase: name,
@@ -257,7 +258,22 @@ export function makePhaseExecution({
         phaseAttempt: historyEntry.attempt,
         checkAttempt:
           name === "checks" ? state.checkAttempts.length + 1 : undefined,
-        captureEvidence: async (evidence: { resolvedModel?: unknown }) => {
+        captureEvidence: async (evidence: {
+          resolvedModel?: unknown;
+          browserValidation?: {
+            status?: string;
+            screenshots?: { name: string; path: string }[];
+          };
+        }) => {
+          // The final review publishes the screenshots the host retained for this review attempt.
+          if (name === "review" && evidence.browserValidation?.screenshots)
+            state.reviewScreenshots =
+              evidence.browserValidation.screenshots.map(
+                ({ name: file, path }) => ({
+                  name: file,
+                  path: resolve(stateDirectory, path),
+                })
+              );
           if (evidence.resolvedModel)
             (historyEntry.modelObservations ??= []).push(
               evidence.resolvedModel

@@ -69,6 +69,19 @@ test("the review within an implementation run drives the browser at the implemen
     assert.deepEqual(await readFile(retained), PNG);
     assert.equal((await stat(retained)).mode & 0o777, 0o600);
     assert.ok(run.comments.at(-1)!.includes(CITATION), run.comments.at(-1));
+    // The same file reaches the pull request's screenshot branch, and the comment embeds it.
+    assert.deepEqual(
+      run.screenshots.map(({ pullNumber, files }) => [pullNumber, files]),
+      [[7, [{ name: "header-after-click.png", bytes: PNG }]]]
+    );
+    assert.ok(
+      run.comments
+        .at(-1)!
+        .includes(
+          "![header-after-click.png](https://example.invalid/pr-7/header-after-click.png)"
+        ),
+      run.comments.at(-1)
+    );
   }));
 
 const grantOf = ({ options }: FileSandbox, tools: string) => ({

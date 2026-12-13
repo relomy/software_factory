@@ -197,12 +197,15 @@ export async function completeReview({
   state,
   onPost,
   onPush = undefined as (() => Promise<void>) | undefined,
+  screenshots = [],
 }: {
   publication: Publication & { tracker: ReviewTracker };
   task: { id: string };
   state: ReviewState;
   onPost?: () => Promise<void> | void;
   onPush?: () => Promise<void>;
+  // The review's retained screenshots, published to the pull request when the publication can.
+  screenshots?: { name: string; path: string }[];
 }) {
   const { tracker } = publication;
   const priorPublication = state.publication;
@@ -239,7 +242,9 @@ export async function completeReview({
     });
   }
   const marker = reviewMarker(task.id);
-  const body = buildReviewCommentBody({ marker, state, published, task });
+  const body =
+    buildReviewCommentBody({ marker, state, published, task }) +
+    (await screenshotSection(publication, published.pullRequest, screenshots));
   const comment = await tracker.postReviewComment({
     pullRequest: published.pullRequest,
     marker,
@@ -258,4 +263,33 @@ export async function completeReview({
       readyAt: new Date().toISOString(),
     },
   };
+}
+
+// The images of a review, embedded as links to the screenshot branch, or why there are none. Publishing is best-effort:
+// the review's outcome never depends on it, and the failure shows only as a fixed sentence (no git output).
+async function screenshotSection(
+  publication: { git?: object },
+  pullRequest: PullRequest,
+  screenshots: { name: string; path: string }[]
+) {
+  if (screenshots.length === 0) return "";
+  const { publishScreenshots } = publication.git as {
+    publishScreenshots?: (request: {
+      pullNumber: number | undefined;
+      files: { name: string; path: string }[];
+    }) => Promise<{ urls: string[] }>;
+  };
+  if (!publishScreenshots) return "";
+  try {
+    const { urls } = await publishScreenshots({
+      pullNumber: pullRequest.number,
+      files: screenshots,
+    });
+    const images = screenshots.map(
+      ({ name }, index) => `![${name}](${urls[index]})`
+    );
+    return `\n### Browser validation screenshots\n\n${images.join("\n\n")}\n`;
+  } catch {
+    return "\nThe browser validation screenshots could not be published; they stay in the run's evidence on the factory host.\n";
+  }
 }

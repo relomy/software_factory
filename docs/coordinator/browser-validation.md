@@ -39,7 +39,19 @@ A setup command that fails in the review sandbox ends the run as any setup failu
 
 ## Evidence
 
-After the review sandbox closes, also when the review failed, the host copies screenshots into `<state-dir>/evidence/<task-id>/screenshots/review-attempt-<number>-<uuid>/` (directory `0700`, files `0600`). The reviewer, and any code of the head it runs, can write anything into the source directory, so the host keeps only regular files with one hard link, a plain `.png` name, a PNG signature and at most 5 MB, at most 12 of them, follows no link, and refuses a directory that is no longer the one it created. What it cannot read or copy is recorded as rejected and never changes the review's outcome. The phase evidence records `browserValidation` with the status, the retained files (name, path under the state directory, bytes) and the rejected names with a reason. The review report cites the same file names. Nothing is published to GitHub.
+After the review sandbox closes, also when the review failed, the host copies screenshots into `<state-dir>/evidence/<task-id>/screenshots/review-attempt-<number>-<uuid>/` (directory `0700`, files `0600`). The reviewer, and any code of the head it runs, can write anything into the source directory, so the host keeps only regular files with one hard link, a plain `.png` name, a PNG signature and at most 5 MB, at most 12 of them, follows no link, and refuses a directory that is no longer the one it created. What it cannot read or copy is recorded as rejected and never changes the review's outcome. The phase evidence records `browserValidation` with the status, the retained files (name, path under the state directory, bytes) and the rejected names with a reason. The review report cites the same file names.
+
+## Publication to the pull request
+
+The final review publishes the retained screenshots of its latest review attempt without a manual step. Settled limits:
+
+- **Opt-in:** the browser allowlist is the opt-in. Only a repository whose target names a fixture-only server has screenshots, so publication needs no switch of its own. A review without retained screenshots publishes nothing.
+- **Public repositories:** the images are as visible as the repository. The allowlist admits mock fixtures only, and the host publishes no other screenshot. There is no operator approval step.
+- **Where:** one long-lived orphan branch, `pr-screenshots`, with one `pr-<number>/` folder per pull request, written by the host (`coordinator/publication/screenshot-publisher.ts`) from a temporary repository. A rejected push is retried on the new tip, at most four attempts, and is never forced. The host then reads the pushed tree back and compares each file's blob. The review comment embeds `![name](https://github.com/<owner>/<repo>/blob/pr-screenshots/pr-<n>/<name>.png?raw=true)`.
+- **After the sandbox closes:** the host publishes and posts; the sandbox never gets a GitHub credential.
+- **Failure:** the review comment says the screenshots could not be published and the review completes. The files stay in the run's evidence.
+- **Private repositories:** the images render on github.com; the GitHub mobile app shows a link instead.
+- **Cleanup:** none. The branch is not pruned; old `pr-<n>/` folders can be removed by hand.
 
 ## Deadlines and cleanup
 

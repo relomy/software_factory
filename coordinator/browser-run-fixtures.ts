@@ -278,6 +278,7 @@ async function runCoordinator(
     sandboxes,
     stderr,
     comments: github.comments,
+    screenshots: github.screenshots,
     // The `browserValidation` records of the review phase's evidence files.
     async browserEvidence() {
       const records = await Promise.all(
