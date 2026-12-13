@@ -54,9 +54,10 @@ export function resolveSourceIssue({
   return fromFlag;
 }
 
-// The issue-activity request for the engine. Labels are enabled only for a run with an explicit source issue, writers
-// (or a transport built for the source repository) and a real runner; every other run saves and prints a visible
-// skip. The tracker is built lazily, so a skipped run never looks up a credential for it.
+// The activity request for the engine. An issue run labels its source issue; a Review labels its pull request. Labels
+// are enabled only for a run with such an activity target, writers (or a transport built for the target's repository)
+// and a real runner; every other run saves and prints a visible skip. The tracker is built lazily, so a skipped run
+// never looks up a credential for it.
 export function issueActivity({
   options,
   writers,

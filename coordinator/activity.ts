@@ -1,4 +1,5 @@
-// Issue activity: the coordinator-owned `agent:in-progress` label on an explicitly associated source issue.
+// Activity: the coordinator-owned `agent:in-progress` label on a run's activity target. An issue run labels its
+// source issue; a Review labels the pull request it reviews.
 //
 // The label describes managed executions only: runs whose state directory is the canonical one (by physical
 // identity), so it is never a claim about unmanaged runs, other hosts or global inactivity. Reporting is
