@@ -5,7 +5,8 @@ import type { RecordedCheckAttempt } from "./phase-execution-types.ts";
 /** The diagnostic written for a check that hit the per-check limit; the run record and both ended-run outputs read it. */
 export interface CheckTimeoutDiagnostic {
   result: "error";
-  head: string;
+  // The head the attempt checked; absent when neither the attempt nor the task names one.
+  head?: string;
   attempt: number;
   check: string;
   reason: string;
