@@ -9,9 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
 import {
   compareSpawnCounts,
   formatSpawnReport,
+  isDirtyTree,
   readSpawnCounts,
   reportSpawns,
   updatedAllowance,
@@ -213,4 +215,40 @@ test("a corrupt allowance file is reported as such and does not throw", (t) => {
     allowancePath,
   });
   assert.match(report, /^spawn allowance unreadable: /u);
+});
+
+test("on a dirty tree the files over allowance are labelled not comparable, not as growth", () => {
+  const comparison = compareSpawnCounts(
+    { "over.test.ts": 12 },
+    { "over.test.ts": 10 },
+    ["over.test.ts"],
+  );
+  assert.equal(
+    formatSpawnReport(comparison, { dirty: true }),
+    [
+      "spawns: 12 from 1 files · allowance 10 · over 1 (dirty tree) · under 0 · no entry 0",
+      "over allowance (not comparable, dirty tree):",
+      "  over.test.ts 12 (allowed 10)",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("a tree is dirty with a modified, staged or untracked file, and clean otherwise", (t) => {
+  const repo = createScratchRepo(join(scratch(t), "repo"));
+  writeFileSync(join(repo, "a.txt"), "a\n");
+  git(repo, "add", "a.txt");
+  git(repo, "commit", "-q", "-m", "a");
+  assert.equal(isDirtyTree(repo), false);
+  writeFileSync(join(repo, "untracked.txt"), "x\n");
+  assert.equal(isDirtyTree(repo), true);
+  rmSync(join(repo, "untracked.txt"));
+  writeFileSync(join(repo, "a.txt"), "changed\n");
+  assert.equal(isDirtyTree(repo), true);
+  git(repo, "add", "a.txt");
+  assert.equal(isDirtyTree(repo), true);
+});
+
+test("a directory that is not a repository is not called dirty", (t) => {
+  assert.equal(isDirtyTree(scratch(t)), false);
 });

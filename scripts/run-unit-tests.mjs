@@ -17,7 +17,11 @@ import { fileURLToPath } from "node:url";
 import { resolveCommandLineToolsGit } from "../coordinator/host-git-tool.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { owningTestFileName } from "./run-unit-tests/owning-test-file.ts";
-import { reportSpawns, SPAWN_ALLOWANCE_PATH } from "./spawn-report.ts";
+import {
+  isDirtyTree,
+  reportSpawns,
+  SPAWN_ALLOWANCE_PATH,
+} from "./spawn-report.ts";
 
 const reporter = fileURLToPath(
   new URL("./test-summary-reporter.ts", import.meta.url),
@@ -103,6 +107,8 @@ export async function runUnitTests(
     spawnLogDir = undefined,
   } = {},
 ) {
+  // Read before any test runs, so what tests create does not count.
+  const dirty = countSpawns && isDirtyTree(process.cwd());
   const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
   const temporary = join(root, "tmp");
   const home = join(root, "home");
@@ -235,6 +241,7 @@ export async function runUnitTests(
               }),
               allowancePath: spawnAllowancePath,
               update: updateSpawnAllowance,
+              dirty,
             }).trimEnd(),
           );
         } catch (error) {
