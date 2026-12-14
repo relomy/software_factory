@@ -79,6 +79,23 @@ test("a reviewer commit makes the end full-review, for the reviewer's head", asy
   });
 });
 
+test("a resumed run is tiered by the rules saved with it", async () => {
+  const handoff = { lineLimit: 4, lintConfigPaths: [], sensitivePaths: [] };
+  const { saved, status } = await runReview(reviewed, {
+    mode: "implementation",
+    changedFiles: small,
+    executionConfig: { runner: "fixture", checkCommands: [], handoff },
+    failChecks: "every-head",
+    resume: reviewed,
+  });
+  assert.equal(status, "human-review");
+  assert.deepEqual(handoffOf(saved), {
+    tier: "full-review",
+    reasons: ["4 changed lines, not under the limit of 4"],
+    head: implemented,
+  });
+});
+
 test("--no-writers publishes nothing, so the changed files are unknown and the end is full-review", async () => {
   const { report, status } = await runReview(reviewed, { mode: "local" });
   assert.equal(status, "human-review");
@@ -269,6 +286,18 @@ const record = {
 
 test("a saved run's facts give the tier for its head", () => {
   assert.deepEqual(runHandoff(record), { ...FAST_LANE, head });
+});
+
+test("the rules saved with a run apply to its facts", () => {
+  const handoff = {
+    lineLimit: 50,
+    lintConfigPaths: [],
+    sensitivePaths: ["coordinator/**"],
+  };
+  assert.deepEqual(
+    runHandoff({ ...record, executionConfig: { handoff } }).reasons,
+    ["sensitive path changed: coordinator/cli.ts"]
+  );
 });
 
 test("a commit a review phase left before it failed counts as a reviewer commit", () => {

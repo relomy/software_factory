@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
 import type { SavedDiffBaseInputs } from "./diff-base.ts";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.ts";
+import type { HandoffConfig } from "./handoff-tier.ts";
 import type { ConversationLocker } from "./request-lock.ts";
 import type { RunRepositoryMetadata } from "./run-repository.ts";
 import type { SeedOptions } from "./run-start.ts";
@@ -33,6 +34,7 @@ export interface ExecutionConfig {
   checkCommands?: unknown;
   setupCommands?: unknown;
   factoryConfigCommit?: string | null;
+  handoff?: HandoffConfig;
   authDirectory?: string | null;
   repositoryPath?: string | null;
   branch?: string | null;
@@ -56,6 +58,8 @@ export interface Commands {
   setup: unknown[];
   checks: unknown;
   commit: string | null;
+  /** The handoff tier rules; absent where no .factory.json was read, or a saved run predates them. */
+  handoff?: HandoffConfig;
 }
 
 export interface Writers {
@@ -166,7 +170,7 @@ export function savedCommands(saved: SavedState | undefined, taskId: string) {
     throw new Error(
       "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution"
     );
-  const { checkCommands, setupCommands, factoryConfigCommit } =
+  const { checkCommands, setupCommands, factoryConfigCommit, handoff } =
     saved.executionConfig ?? {};
   if (!Array.isArray(setupCommands))
     throw new Error(
@@ -180,6 +184,8 @@ export function savedCommands(saved: SavedState | undefined, taskId: string) {
     setup: setupCommands,
     checks: checkCommands,
     commit: factoryConfigCommit ?? null,
+    // Left out, not undefined: a resume must equal the saved execution configuration key for key.
+    ...(handoff ? { handoff } : {}),
   };
 }
 
@@ -220,8 +226,8 @@ export function ensureCommitAvailable(
   }
 }
 
-// The check and setup commands come from .factory.json at the run's starting commit, validated before any
-// writer, worktree or sandbox exists. A resume uses the commands saved with the run; runs using
+// The check and setup commands and the handoff rules come from .factory.json at the run's starting commit, validated
+// before any writer, worktree or sandbox exists. A resume uses what was saved with the run; runs using
 // the fixture runner without --repo use none.
 export const loadConfig = async (repositoryPath: string, commit: string) => ({
   ...(await loadFactoryConfig(

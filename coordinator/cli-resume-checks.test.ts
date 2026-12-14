@@ -16,19 +16,22 @@ import {
 import type { RunnerArguments } from "./cli-config-fixtures.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 
-async function checksFailedRun({
-  root,
-  repository,
-  stateDir,
-}: {
-  root: string;
-  repository: string;
-  stateDir: string;
-}) {
+async function checksFailedRun(
+  {
+    root,
+    repository,
+    stateDir,
+  }: {
+    root: string;
+    repository: string;
+    stateDir: string;
+  },
+  { handoff }: { handoff?: unknown } = {}
+) {
   const head = await commitFile(
     repository,
     ".factory.json",
-    factoryJson({ setup: ["make deps"], checks: ["from-file"] }),
+    factoryJson({ setup: ["make deps"], checks: ["from-file"], handoff }),
     "seed"
   );
   const taskPath = await writeTask(root, {
@@ -243,6 +246,54 @@ test("--resume-checks uses the saved commands and does not re-read .factory.json
     assert.equal(code, 0);
     assert.deepEqual(resumed.created, [{ checks: ["from-saved-state"] }]);
     assert.deepEqual(resumed.setups, [["make deps"]]);
+  }));
+
+const approving = () =>
+  recordingRunners({
+    review: (context) => ({
+      result: "approved",
+      reviewedHead: context.currentHead,
+    }),
+  });
+
+test("the handoff rules are read at the starting commit, saved with the run and kept on resume", () =>
+  withRoot(async (environment) => {
+    const { args, statePath } = await checksFailedRun(environment, {
+      handoff: { lineLimit: 7, sensitivePaths: [".github/**"] },
+    });
+    const rules = {
+      lineLimit: 7,
+      lintConfigPaths: [],
+      sensitivePaths: [".github/**"],
+    };
+    const savedRules = async (): Promise<unknown> =>
+      JSON.parse(await readFile(statePath, "utf8")).executionConfig.handoff;
+    assert.deepEqual(await savedRules(), rules);
+    await commitFile(
+      environment.repository,
+      ".factory.json",
+      factoryJson({ checks: ["later"], handoff: { lineLimit: 999 } }),
+      "widen the fast lane"
+    );
+
+    const code = await runCli([...args, "--resume-checks"], {
+      createPhaseRunner: approving().createPhaseRunner,
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(await savedRules(), rules);
+  }));
+
+test("--resume-checks still accepts a state saved before the handoff rules were recorded", () =>
+  withRoot(async (environment) => {
+    const { args, statePath } = await checksFailedRun(environment);
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    delete saved.executionConfig.handoff;
+    await writeFile(statePath, JSON.stringify(saved));
+
+    const code = await runCli([...args, "--resume-checks"], {
+      createPhaseRunner: approving().createPhaseRunner,
+    });
+    assert.equal(code, 0);
   }));
 
 test("--resume-checks on a saved independent run reopens its recorded repository and never falls back to the source", () =>

@@ -78,3 +78,21 @@ test("parseExecutionConfig refuses a field of the wrong type, naming it", () => 
     /executionConfig\.readinessOnly must be a boolean/
   );
 });
+
+test("parseExecutionConfig reads the saved handoff rules and refuses a wrong one, naming it", () => {
+  const handoff = {
+    lineLimit: 7,
+    lintConfigPaths: ["lint/**"],
+    sensitivePaths: [],
+  };
+  assert.deepEqual(parseExecutionConfig({ handoff })?.handoff, handoff);
+  assert.throws(
+    () => parseExecutionConfig({ handoff: { ...handoff, lineLimit: "7" } }),
+    /executionConfig\.handoff\.lineLimit must be a non-negative integer/
+  );
+  assert.throws(
+    () =>
+      parseExecutionConfig({ handoff: { ...handoff, sensitivePaths: [1] } }),
+    /executionConfig\.handoff\.sensitivePaths\[0\] must be a string/
+  );
+});

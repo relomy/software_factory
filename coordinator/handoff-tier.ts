@@ -1,6 +1,7 @@
 // The handoff tier of an implement run's `human-review` end (GLOSSARY.md): how closely the operator needs to read its
 // pull request. `handoffTier` holds every rule; `runHandoff` reads the facts from the saved run. Both are pure.
 // Checks results and findings are not inputs: every `human-review` end already has passing checks.
+import { matchesGlob } from "node:path";
 import { neutralizeMarkers } from "./markers.ts";
 import type { ChangedFile } from "./publication.ts";
 
@@ -14,34 +15,40 @@ export interface HandoffFacts {
 export interface HandoffConfig {
   /** A change of this many added plus deleted lines, or more, is `full-review`. */
   lineLimit: number;
+  /** A change touching only paths these globs match is not held to the line limit. Empty turns that off. */
+  lintConfigPaths: string[];
+  /** Globs the repository adds to the built-in sensitive paths. */
+  sensitivePaths: string[];
 }
 
-export const DEFAULT_HANDOFF_CONFIG: HandoffConfig = { lineLimit: 50 };
+export const DEFAULT_HANDOFF_CONFIG: HandoffConfig = {
+  lineLimit: 50,
+  lintConfigPaths: [],
+  sensitivePaths: [],
+};
 
 export interface Handoff {
   tier: "fast-lane" | "full-review";
   reasons: string[];
 }
 
-// A repository cannot remove one. A trailing `/**` is everything below the folder, dot files included, which
-// `path.matchesGlob` would skip.
+// A repository adds to these and cannot remove one.
 const SENSITIVE_PATHS = [
   ".github/workflows/**",
   "coordinator/prompts/**",
   "docs/adr/**",
   "GLOSSARY.md",
-  "AGENTS.md",
-  "CLAUDE.md",
+  // Nested agent instructions steer agents too.
+  "**/AGENTS.md",
+  "**/CLAUDE.md",
   ".factory.json",
 ];
 
-function isSensitive(path: string) {
-  return SENSITIVE_PATHS.some((pattern) =>
-    pattern.endsWith("/**")
-      ? path.startsWith(pattern.slice(0, -2))
-      : path === pattern
-  );
-}
+// A glob matches a whole repository path, and its `*` and `**` match dot files too, which `path.matchesGlob` alone
+// would skip: a dot is only ever literal in a glob, so both sides swap it for a character with no special treatment.
+const undotted = (value: string) => value.replaceAll(".", "\u{E000}");
+const matchesAny = (path: string, patterns: readonly string[]) =>
+  patterns.some((pattern) => matchesGlob(undotted(path), undotted(pattern)));
 
 // A path comes from the model's commits and reaches the report: one line, and no factory marker.
 const shown = (files: readonly ChangedFile[]) =>
@@ -49,11 +56,10 @@ const shown = (files: readonly ChangedFile[]) =>
     files.map(({ path }) => path.replaceAll(/\p{Cc}/gu, " ")).join(", ")
   );
 
-function blockers({
-  verdictReadable,
-  reviewerCommitted,
-  changedFiles,
-}: HandoffFacts) {
+function blockers(
+  { verdictReadable, reviewerCommitted, changedFiles }: HandoffFacts,
+  sensitivePaths: readonly string[]
+) {
   const reasons: string[] = [];
   if (verdictReadable === undefined)
     reasons.push("whether the review verdict is readable is unknown");
@@ -65,7 +71,9 @@ function blockers({
   if (!changedFiles) return [...reasons, "the changed files are unknown"];
   const binary = changedFiles.filter((file) => "binary" in file);
   if (binary.length > 0) reasons.push(`binary change: ${shown(binary)}`);
-  const sensitive = changedFiles.filter(({ path }) => isSensitive(path));
+  const sensitive = changedFiles.filter(({ path }) =>
+    matchesAny(path, [...SENSITIVE_PATHS, ...sensitivePaths])
+  );
   if (sensitive.length > 0)
     reasons.push(`sensitive path changed: ${shown(sensitive)}`);
   return reasons;
@@ -73,16 +81,21 @@ function blockers({
 
 export function handoffTier(
   facts: HandoffFacts,
-  { lineLimit }: HandoffConfig
+  { lineLimit, lintConfigPaths, sensitivePaths }: HandoffConfig
 ): Handoff {
-  const reasons = blockers(facts);
+  const reasons = blockers(facts, sensitivePaths);
   if (reasons.length > 0) return { tier: "full-review", reasons };
   const lines = facts.changedFiles!.reduce(
     (total, file) =>
       "binary" in file ? total : total + file.added + file.deleted,
     0
   );
-  if (lines >= lineLimit)
+  const underLimit = lines < lineLimit;
+  // The lint/config exception waives only the limit, and only when every changed path matches.
+  const lintOnly = facts.changedFiles!.every(({ path }) =>
+    matchesAny(path, lintConfigPaths)
+  );
+  if (!underLimit && !lintOnly)
     return {
       tier: "full-review",
       reasons: [`${lines} changed lines, not under the limit of ${lineLimit}`],
@@ -93,7 +106,9 @@ export function handoffTier(
       "the review verdict is readable",
       "the reviewer committed nothing",
       "no changed path is sensitive or binary",
-      `${lines} changed lines, under the limit of ${lineLimit}`,
+      underLimit
+        ? `${lines} changed lines, under the limit of ${lineLimit}`
+        : `${lines} changed lines, but every changed path is lint/config-only`,
     ],
   };
 }
@@ -106,6 +121,9 @@ export interface HandoffRun {
   events: { type: string }[];
   unreadableReview?: unknown;
   publishedChanges?: unknown;
+  // The rules saved when the run started (checked where a saved run is read back). A run that saved none, having
+  // read no .factory.json or predating them, has the defaults.
+  executionConfig?: object;
 }
 
 // A review's commit is recorded on the reviewed head, or on the phase's entry when the phase then failed. After an
@@ -147,6 +165,9 @@ function publishedFiles({ publishedChanges, currentHead }: HandoffRun) {
     : undefined;
 }
 
+const savedRules = ({ executionConfig }: HandoffRun) =>
+  (executionConfig as { handoff?: HandoffConfig } | undefined)?.handoff;
+
 /** The handoff to save for an implement run that ends `human-review`, with the head it was computed for. */
 export function runHandoff(run: HandoffRun) {
   return {
@@ -156,7 +177,7 @@ export function runHandoff(run: HandoffRun) {
         reviewerCommitted: reviewerCommitOf(run),
         changedFiles: publishedFiles(run),
       },
-      DEFAULT_HANDOFF_CONFIG
+      savedRules(run) ?? DEFAULT_HANDOFF_CONFIG
     ),
     head: run.currentHead,
   };

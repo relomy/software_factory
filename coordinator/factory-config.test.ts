@@ -17,6 +17,7 @@ import {
 } from "../scripts/test-support/scratch-git-repo.ts";
 
 const commit = "0123456789abcdef0123456789abcdef01234567";
+const NO_RULES = { lineLimit: 50, lintConfigPaths: [], sensitivePaths: [] };
 
 function load(contents?: string) {
   return loadFactoryConfig(
@@ -35,6 +36,23 @@ test("a minimal config has checks and no setup", async () => {
   assert.deepEqual(await load(JSON.stringify({ checks: ["npm test"] })), {
     setup: [],
     checks: ["npm test"],
+    handoff: NO_RULES,
+  });
+});
+
+test("a handoff section is returned, with defaults for what it leaves out", async () => {
+  const handoffOf = async (handoff: unknown) =>
+    (await load(JSON.stringify({ checks: ["a"], handoff }))).handoff;
+  const whole = {
+    lineLimit: 120,
+    lintConfigPaths: [".oxlintrc.json", "lint/**"],
+    sensitivePaths: [".github/**"],
+  };
+  assert.deepEqual(await handoffOf(whole), whole);
+  assert.deepEqual(await handoffOf({}), NO_RULES);
+  assert.deepEqual(await handoffOf({ lineLimit: 10 }), {
+    ...NO_RULES,
+    lineLimit: 10,
   });
 });
 
@@ -43,7 +61,7 @@ test("a config with setup keeps both lists in order", async () => {
     await load(
       JSON.stringify({ setup: ["npm ci", "make"], checks: ["a", "b"] })
     ),
-    { setup: ["npm ci", "make"], checks: ["a", "b"] }
+    { setup: ["npm ci", "make"], checks: ["a", "b"], handoff: NO_RULES }
   );
 });
 
@@ -75,6 +93,38 @@ const rejected: [string, string | undefined, RegExp][] = [
     "a blank setup command",
     '{"checks":["a"],"setup":[""]}',
     /"setup\[0\]".*non-blank string/,
+  ],
+  [
+    "a non-object handoff",
+    '{"checks":["a"],"handoff":[]}',
+    /"handoff" must be a JSON object/,
+  ],
+  [
+    "a null handoff",
+    '{"checks":["a"],"handoff":null}',
+    /"handoff" must be a JSON object/,
+  ],
+  [
+    "a misspelt handoff key",
+    '{"checks":["a"],"handoff":{"sensitivePath":[]}}',
+    /unknown field "handoff\.sensitivePath"/,
+  ],
+  ...["0", "-1", "1.5", '"50"', "null"].map(
+    (limit): [string, string, RegExp] => [
+      `a line limit of ${limit}`,
+      `{"checks":["a"],"handoff":{"lineLimit":${limit}}}`,
+      /"handoff\.lineLimit" must be a positive whole number/,
+    ]
+  ),
+  [
+    "non-array lint paths",
+    '{"checks":["a"],"handoff":{"lintConfigPaths":".oxlintrc.json"}}',
+    /"handoff\.lintConfigPaths".*array of non-blank strings/,
+  ],
+  [
+    "a blank sensitive path",
+    '{"checks":["a"],"handoff":{"sensitivePaths":["a"," "]}}',
+    /"handoff\.sensitivePaths\[1\]".*non-blank string/,
   ],
 ];
 
@@ -120,7 +170,7 @@ test("the git adapter reads the starting commit's blob, ignoring later commits a
         { commit: startingCommit },
         { readFileAtCommit: gitFileReader({ repositoryPath: repository }) }
       ),
-      { setup: ["npm ci"], checks: ["npm test"] }
+      { setup: ["npm ci"], checks: ["npm test"], handoff: NO_RULES }
     );
   }));
 

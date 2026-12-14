@@ -482,7 +482,7 @@ Sequence, complete when the run reaches an end status:
 - The engine checks that the run record is self-consistent (the repository's recorded head equals the run's head).
 - It reopens the recorded run repository and its task workspace (never the source repository, never a guessed location) and verifies ownership, independent objects and the exact recorded head.
 - Only then does it change the saved state and resume, skipping implementation.
-- It uses the saved setup and check commands and does not re-read `.factory.json`.
+- It uses the saved setup and check commands and handoff tier rules and does not re-read `.factory.json`.
 - The runner reopens the preserved task workspace at that head. If that workspace holds uncommitted or untracked work, the open stops with that work untouched.
 - A task head ahead of the saved head (a model commit made before the state was saved) is adopted only when it descends from the recorded head, and is recorded as a `head-reconciled` event.
 - Publication records a `publication-started` event before the push.
