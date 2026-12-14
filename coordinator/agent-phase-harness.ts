@@ -30,6 +30,7 @@ export interface HarnessContext {
   recordContinuation?: (record: unknown) => Promise<unknown>;
   recordCorrectionTurn?: (record: unknown) => Promise<unknown>;
   requirePullRequestText?: boolean;
+  extraCorrection?: (output: unknown) => { prompt: string } | undefined;
 }
 
 const task = {

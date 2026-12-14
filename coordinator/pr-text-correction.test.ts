@@ -228,3 +228,25 @@ test("the report says a phase was corrected and what the coordinator normalized"
     /normalized the pull request text: prTitle: kept its first line only/u
   );
 });
+
+test("the report does not call a result unusable when the phase asked for an extra correction", () => {
+  const report = buildRunReport({
+    taskId: "t",
+    status: "human-review",
+    events: [],
+    history: [
+      {
+        phase: "implementation",
+        status: "completed",
+        correctionTurn: {
+          kind: "extra",
+          reason: "the phase asked for a follow-up",
+        },
+      },
+    ],
+  });
+  assert.match(
+    report,
+    /resumed once more to correct its result \(the phase asked for a follow-up\)/u
+  );
+});
