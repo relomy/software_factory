@@ -216,24 +216,42 @@ export async function runUnitTests(
           .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
         console.log(`slowest files: ${slowest.join(" · ")}`);
       }
+      // Counting and reporting never decide the result: a failure here is one
+      // warning line, and the suite's status stands.
       if (countSpawns && !stopped) {
-        console.log(
-          reportSpawns({
-            dir: spawnCounts,
-            // The same name the preload gives the file: both sides resolved.
-            files: files.map((file) =>
-              relative(
-                realpathSync(process.cwd()),
-                realpathSync(resolve(file)),
-              ),
-            ),
-            allowancePath: spawnAllowancePath,
-            update: updateSpawnAllowance,
-          }).trimEnd(),
-        );
+        try {
+          console.log(
+            reportSpawns({
+              dir: spawnCounts,
+              // The same name the preload gives the file: both sides resolved.
+              // A file that cannot be resolved is left out of the report.
+              files: files.flatMap((file) => {
+                try {
+                  return [
+                    relative(
+                      realpathSync(process.cwd()),
+                      realpathSync(resolve(file)),
+                    ),
+                  ];
+                } catch {
+                  return [];
+                }
+              }),
+              allowancePath: spawnAllowancePath,
+              update: updateSpawnAllowance,
+            }).trimEnd(),
+          );
+        } catch (error) {
+          console.error(`spawn report skipped: ${error.message}`);
+        }
       }
-      if (spawnLogDir !== undefined)
-        cpSync(spawnCounts, spawnLogDir, { recursive: true });
+      if (spawnLogDir !== undefined) {
+        try {
+          cpSync(spawnCounts, spawnLogDir, { recursive: true });
+        } catch (error) {
+          console.error(`spawn records not copied: ${error.message}`);
+        }
+      }
       return stopped ? 1 : (status ?? 1);
     } finally {
       process.removeListener("SIGINT", stop);

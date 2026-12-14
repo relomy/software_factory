@@ -170,3 +170,52 @@ test("starts one process", () => { spawnSync(process.execPath, ["-e", "0"]); });
     /spawns: 1 from 1 files · allowance 1 · over 0 · under 0 · no entry 0\n/u,
   );
 });
+
+// Counting and reporting never decide the result: a passing suite stays passing
+// when the report cannot be built.
+function runWithOptions(file: string, options: string) {
+  return spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `import { runUnitTests } from ${JSON.stringify(runner.href)};
+       process.exitCode = await runUnitTests(process.argv.slice(1), ${options});`,
+      file,
+    ],
+    { env: childEnv(), encoding: "utf8", timeout: 60_000 },
+  );
+}
+
+test("a test file that is gone when the report is built does not fail a passing run", (t) => {
+  const root = scratch(t);
+  const vanishing = join(root, "vanishing.test.mjs");
+  writeFileSync(
+    vanishing,
+    `import { rmSync } from "node:fs";
+import { test } from "node:test";
+test("passes, then removes its own file", () => { rmSync(new URL(import.meta.url)); });
+`,
+  );
+  const result = runWithOptions(vanishing, "{}");
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
+test("a copy of the records that cannot be written does not fail a passing run", (t) => {
+  const root = scratch(t);
+  const quiet = join(root, "quiet.test.mjs");
+  writeFileSync(
+    quiet,
+    'import { test } from "node:test";\ntest("passes", () => {});\n',
+  );
+  const blocker = join(root, "blocker");
+  writeFileSync(blocker, "a file where a directory is needed");
+  const result = runWithOptions(
+    quiet,
+    `{ spawnLogDir: ${JSON.stringify(join(blocker, "records"))} }`,
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stderr, /^spawn records not copied: .+\n$/mu);
+});
