@@ -119,7 +119,7 @@ export function treeState(cwd: string, git = "git"): TreeState {
   }
 }
 
-const NOT_COMPARABLE: Record<Exclude<TreeState, "clean">, string> = {
+export const NOT_COMPARABLE: Record<Exclude<TreeState, "clean">, string> = {
   dirty: "dirty tree",
   unknown: "tree state unknown",
 };

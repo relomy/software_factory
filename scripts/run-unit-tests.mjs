@@ -18,6 +18,7 @@ import { resolveCommandLineToolsGit } from "../coordinator/host-git-tool.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { owningTestFileName } from "./run-unit-tests/owning-test-file.ts";
 import {
+  NOT_COMPARABLE,
   reportSpawns,
   SPAWN_ALLOWANCE_PATH,
   treeState,
@@ -125,7 +126,7 @@ export async function runUnitTests(
   // The allowance is the clean-tree baseline: never rewrite it from anything else.
   if (updateSpawnAllowance && tree !== "clean") {
     console.error(
-      `Refusing --update-spawn-allowance: the checkout is not known to be clean (${tree === "dirty" ? "dirty tree" : "tree state unknown"}). Run it from a full run on a clean tree.`,
+      `Refusing --update-spawn-allowance: the checkout is not known to be clean (${NOT_COMPARABLE[tree]}). Run it from a full run on a clean tree.`,
     );
     return 1;
   }
