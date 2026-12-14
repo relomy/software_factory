@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -218,4 +219,22 @@ test("a copy of the records that cannot be written does not fail a passing run",
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.match(result.stderr, /^spawn records not copied: .+\n$/mu);
+});
+
+test("an unknown flag fails at once, naming it, before any test runs", (t) => {
+  const root = scratch(t);
+  const marker = join(root, "ran");
+  const probe = join(root, "marker.test.mjs");
+  writeFileSync(
+    probe,
+    `import { writeFileSync } from "node:fs";
+import { test } from "node:test";
+test("leaves a marker", () => { writeFileSync(${JSON.stringify(marker)}, "ran"); });
+`,
+  );
+  const result = runRunner(["--no-spawn-cont", probe]);
+  assert.ifError(result.error);
+  assert.notEqual(result.status, 0, result.stdout);
+  assert.match(result.stderr, /unknown option --no-spawn-cont/iu);
+  assert.ok(!existsSync(marker), "a test ran");
 });

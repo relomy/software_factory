@@ -352,15 +352,31 @@ function killGroup(group) {
   }
 }
 
+const KNOWN_FLAGS = new Set(["--no-spawn-count", "--update-spawn-allowance"]);
+
+// Only the flags above are accepted: any other `--*` argument would otherwise be
+// dropped silently, where it used to reach node --test as a missing file.
+export function parseArguments(argv) {
+  const unknown = argv.find(
+    (argument) => argument.startsWith("--") && !KNOWN_FLAGS.has(argument),
+  );
+  if (unknown !== undefined) throw new Error(`Unknown option ${unknown}`);
+  return {
+    files: argv.filter((argument) => !argument.startsWith("--")),
+    flags: new Set(argv.filter((argument) => argument.startsWith("--"))),
+  };
+}
+
 if (import.meta.main) {
-  const flags = new Set(
-    process.argv.slice(2).filter((argument) => argument.startsWith("--")),
-  );
-  process.exitCode = await runUnitTests(
-    process.argv.slice(2).filter((argument) => !argument.startsWith("--")),
-    {
-      countSpawns: !flags.has("--no-spawn-count"),
-      updateSpawnAllowance: flags.has("--update-spawn-allowance"),
-    },
-  );
+  let parsed;
+  try {
+    parsed = parseArguments(process.argv.slice(2));
+  } catch (error) {
+    console.error(`${error.message} (known: ${[...KNOWN_FLAGS].join(", ")})`);
+    process.exit(2);
+  }
+  process.exitCode = await runUnitTests(parsed.files, {
+    countSpawns: !parsed.flags.has("--no-spawn-count"),
+    updateSpawnAllowance: parsed.flags.has("--update-spawn-allowance"),
+  });
 }
