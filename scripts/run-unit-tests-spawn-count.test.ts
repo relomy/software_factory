@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+// The runner's spawn counting (docs/TESTING.md#unit-runner); the report itself is
+// proved in spawn-report.test.ts and the counter in spawn-counter.test.ts.
+const runner = new URL("./run-unit-tests.mjs", import.meta.url);
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// A copy of the environment without the outer runner's test context.
+function childEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  { dropNodeOptions = false }: { dropNodeOptions?: boolean } = {},
+): NodeJS.ProcessEnv {
+  const copy = { ...env };
+  delete copy.NODE_TEST_CONTEXT;
+  if (dropNodeOptions) delete copy.NODE_OPTIONS;
+  return copy;
+}
+
+function runRunner(
+  files: string[],
+  {
+    env = process.env,
+    dropNodeOptions = false,
+  }: { env?: NodeJS.ProcessEnv; dropNodeOptions?: boolean } = {},
+) {
+  return spawnSync(process.execPath, [fileURLToPath(runner), ...files], {
+    env: childEnv(env, { dropNodeOptions }),
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+}
+
+function scratch(t: test.TestContext): string {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+test("a run reports the processes each test file started, against an allowance", (t) => {
+  const root = scratch(t);
+  const spawner = join(root, "spawner.test.mjs");
+  writeFileSync(
+    spawner,
+    `import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+test("starts two processes, one of them a node that starts one more", () => {
+  spawnSync(process.execPath, ["-e", "require('node:child_process').spawnSync(process.execPath, ['-e', '0'])"]);
+  spawnSync(process.execPath, ["-e", "0"]);
+});
+`,
+  );
+  const quiet = join(root, "quiet.test.mjs");
+  writeFileSync(
+    quiet,
+    'import { test } from "node:test";\ntest("passes", () => {});\n',
+  );
+  const result = runRunner([spawner, quiet]);
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const name = relative(realpathSync(process.cwd()), realpathSync(spawner));
+  assert.match(
+    result.stdout,
+    new RegExp(
+      `\\nspawns: 3 from 2 files · allowance 0 · over 0 · under 0 · no entry 1\\nno allowance entry:\\n  ${escapeRegExp(name)} 3\\n$`,
+    ),
+    result.stdout,
+  );
+});
+
+test("--no-spawn-count runs without the counter and prints no report", (t) => {
+  const root = scratch(t);
+  const probe = join(root, "off.test.mjs");
+  writeFileSync(
+    probe,
+    `import assert from "node:assert/strict";
+import { test } from "node:test";
+test("the counter is not loaded", () => {
+  assert.ok(!process.env.NODE_OPTIONS.includes("spawn-count"), process.env.NODE_OPTIONS);
+  assert.equal(process.env.FACTORY_SPAWN_COUNT_DIR, undefined);
+});
+`,
+  );
+  const result = runRunner(["--no-spawn-count", probe], {
+    dropNodeOptions: true,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.ok(!result.stdout.includes("spawns:"), result.stdout);
+});
+
+test("a run records under its isolated root and a nested run counts on its own", (t) => {
+  const root = scratch(t);
+  const probe = join(root, "where.test.mjs");
+  writeFileSync(
+    probe,
+    `import assert from "node:assert/strict";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+test("records inside the isolated root", () => {
+  assert.equal(process.env.FACTORY_SPAWN_COUNT_DIR, join(dirname(process.env.TMPDIR), "spawn-counts"));
+  assert.ok(process.env.FACTORY_SPAWN_COUNT_FILE.endsWith("where.test.mjs"));
+});
+`,
+  );
+  // A runner started by a counted test file must not inherit that file's name or directory.
+  const outer = {
+    ...process.env,
+    FACTORY_SPAWN_COUNT_DIR: "/nonexistent/outer",
+    FACTORY_SPAWN_COUNT_FILE: "outer.test.ts",
+  };
+  const result = runRunner([probe], { env: outer });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
+test("the runner can write the spawn allowance from a run and keep a copy of the records", (t) => {
+  const root = scratch(t);
+  const spawner = join(root, "spawner.test.mjs");
+  writeFileSync(
+    spawner,
+    `import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+test("starts one process", () => { spawnSync(process.execPath, ["-e", "0"]); });
+`,
+  );
+  const allowancePath = join(root, "allowance.json");
+  const logDir = join(root, "records");
+  const file = relative(realpathSync(process.cwd()), realpathSync(spawner));
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `import { runUnitTests } from ${JSON.stringify(runner.href)};
+       process.exitCode = await runUnitTests(process.argv.slice(1), {
+         updateSpawnAllowance: true,
+         spawnAllowancePath: ${JSON.stringify(allowancePath)},
+         spawnLogDir: ${JSON.stringify(logDir)},
+       });`,
+      file,
+    ],
+    { env: childEnv(), encoding: "utf8", timeout: 60_000 },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(allowancePath, "utf8")), {
+    [file]: 1,
+  });
+  assert.equal(
+    readFileSync(join(logDir, encodeURIComponent(file)), "utf8"),
+    "spawnSync\tnode\n",
+  );
+  assert.match(
+    result.stdout,
+    /spawns: 1 from 1 files · allowance 1 · over 0 · under 0 · no entry 0\n/u,
+  );
+});
