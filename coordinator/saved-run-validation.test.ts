@@ -154,6 +154,8 @@ const damages: [Record_, string][] = [
     { hookBypass: { detected: "yes" } },
     "hookBypass.detected must be a boolean",
   ],
+  // The coordinator's own line at the top of the review comment.
+  [{ unmetVisualEvidenceNote: 1 }, "unmetVisualEvidenceNote must be a string"],
 ];
 
 for (const [damage, problem] of damages) {

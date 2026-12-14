@@ -23,6 +23,8 @@ export interface CorrectionProblem {
   kind: Correction["kind"];
   reason: string;
   prompt: string;
+  // Only an `extra` problem has one: its reply may be unusable without costing the phase its result.
+  onUnusableReply?: () => void;
 }
 
 // The text the model sees for pull request text it must fix. `reason` is coordinator-owned wording that names fields
@@ -68,6 +70,7 @@ export async function extraCorrectionProblem(
       kind: "extra",
       reason: "the phase asked for a follow-up",
       prompt: extra.prompt,
+      onUnusableReply: extra.onUnusableReply,
     }
   );
 }

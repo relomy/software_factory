@@ -109,6 +109,7 @@ async function dashboardRun(origin: string, setup: string[]) {
     review: (signal?: AbortSignal) =>
       runner.run("review", {
         currentHead: head,
+        startingCommit: head,
         signal,
         captureEvidence: async (item: Evidence) => {
           evidence.push(item);

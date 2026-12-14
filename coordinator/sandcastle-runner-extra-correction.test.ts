@@ -4,6 +4,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { reviewPrTextFields } from "./pull-request-text-fixtures.ts";
 import {
   block,
   continuationHarness,
@@ -157,3 +158,53 @@ test("a turn that cannot be resumed is not offered to the hook", async () => {
     await harness.cleanup();
   }
 });
+
+// The extra correction only asks more of a result that was already usable, so a reply that cannot be used costs nothing.
+for (const [reply, stdout] of [
+  ["cannot be parsed", block('{"result":"reviewed"')],
+  ["has no result block", "no result"],
+  ["drops the pull request text after a reviewer commit", reviewed("second")],
+] as const)
+  test(`a reply that ${reply} leaves the result the hook was asked about`, async () => {
+    const harness = await continuationHarness({
+      first: ({ moveHead, committed }) => {
+        moveHead();
+        return {
+          stdout: block(
+            JSON.stringify({
+              result: "reviewed",
+              summary: "first",
+              ...reviewPrTextFields,
+            })
+          ),
+          commits: [{ sha: committed }],
+        };
+      },
+      resumed: () => ({ stdout }),
+    });
+    harness.context.requirePullRequestText = true;
+    let unusable = 0;
+    harness.context.extraCorrection = () => ({
+      prompt: PROMPT,
+      onUnusableReply: () => {
+        unusable += 1;
+      },
+    });
+    try {
+      const result = await run(harness);
+      assert.equal(result.summary, "first");
+      assert.equal(result.prSummary, reviewPrTextFields.prSummary);
+      assert.equal(unusable, 1);
+      assert.deepEqual(harness.corrections.at(-1), {
+        kind: "extra",
+        reason:
+          "the phase asked for a follow-up; its reply could not be used, so the earlier result stands",
+        evidence: [
+          "evidence/check-retention-test/implementation-attempt-001-1.json",
+          "evidence/check-retention-test/implementation-attempt-001-2.json",
+        ],
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });

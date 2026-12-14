@@ -244,3 +244,20 @@ test("a setup failure in the review sandbox names the commit it set up, not the 
       assert.equal(harness.sandboxes[1]!.closed, true);
     }
   ));
+
+// An unlisted change is not a change that requires nothing.
+test("a change whose paths cannot be listed fails the review before the reviewer starts, naming the diff", () =>
+  withBrowserRunner(
+    {
+      script: {
+        diff: () => ({ exitCode: 128, stdout: "", stderr: "bad revision" }),
+      },
+    },
+    async (harness) => {
+      await assert.rejects(
+        harness.review(),
+        /Cannot tell whether screenshots are required: `git diff --name-only --no-renames -z [a-f0-9]{40}\.\.\.HEAD` failed/u
+      );
+      assert.deepEqual(harness.agentSandboxes(), []);
+    }
+  ));

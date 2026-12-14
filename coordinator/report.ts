@@ -250,9 +250,12 @@ function continuationCause(kind: string) {
 
 // What the correction turn was for: pull request text that broke a rule, a result still invalid after the Continuation,
 // or a usable result the phase's caller sent back (`extra`).
+const CORRECTION_CAUSES: Partial<Record<string, string>> = {
+  "pr-text": "its pull request text",
+  "invalid-result": "its <factory-result> block, which was still unusable",
+  extra: "its result",
+};
+
 function correctionCause(kind: string) {
-  if (kind === "extra") return "its result";
-  return kind === "pr-text"
-    ? "its pull request text"
-    : "its <factory-result> block, which was still unusable";
+  return CORRECTION_CAUSES[kind] ?? CORRECTION_CAUSES["invalid-result"];
 }

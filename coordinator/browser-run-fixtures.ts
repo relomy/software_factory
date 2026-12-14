@@ -85,6 +85,7 @@ export interface SavedState {
   blocker?: string | null;
   correctionCycles: number;
   publication: { commit: string };
+  unmetVisualEvidenceNote?: string;
   history: { phase: string; evidence?: { path: string }[] }[];
 }
 
@@ -94,6 +95,7 @@ export interface BrowserEvidence {
   error?: string;
   diagnostic?: string;
   screenshots?: { name: string; path: string; bytes: number }[];
+  unmetNote?: string;
 }
 
 type Dashboard = Awaited<ReturnType<typeof openDashboard>>;

@@ -181,6 +181,15 @@ function savedRunRecord(value: unknown) {
     ...(run.currentPhase === undefined
       ? {}
       : { currentPhase: text(run.currentPhase, "currentPhase") }),
+    // The line a review that owes screenshots puts at the top of its comment (visual-evidence.ts).
+    ...(run.unmetVisualEvidenceNote === undefined
+      ? {}
+      : {
+          unmetVisualEvidenceNote: text(
+            run.unmetVisualEvidenceNote,
+            "unmetVisualEvidenceNote"
+          ),
+        }),
     ...(run.publication === undefined
       ? {}
       : { publication: publicationRecord(run.publication, "publication") }),

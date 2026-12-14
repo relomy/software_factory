@@ -33,12 +33,14 @@ export interface PhaseRunner extends ClosableExecution {
 // an invalid result claims the turn. A single-adapter seam, against CODING_STANDARDS.md, on purpose (#1008): only the
 // browser review runner needs it, and a browser-specific kind in the generic correction union would carry screenshot,
 // retention and allowlist knowledge into every other review and implementation path. A second caller would make it a
-// real seam; if none appears it is cheap to inline.
+// real seam; if none appears it is cheap to inline. The result it was asked about stays the phase's result when the
+// reply cannot be used, and `onUnusableReply` tells the caller so.
 export type ExtraCorrection = (
   output: unknown
 ) => ExtraCorrectionAnswer | Promise<ExtraCorrectionAnswer>;
 
-type ExtraCorrectionAnswer = { prompt: string } | undefined;
+type ExtraCorrectionAnswer =
+  { prompt: string; onUnusableReply?: () => void } | undefined;
 
 // The context the engine passes to `run`, as a phase runner reads it: phase-execution.ts builds it for a phase, and
 // check-correction.ts for a baseline checks run (`baseline`, with `head` the starting commit). The engine passes more

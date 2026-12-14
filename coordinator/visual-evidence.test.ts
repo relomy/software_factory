@@ -42,7 +42,7 @@ test("an entry without `uiPaths`, or a diff with no match, requires nothing", ()
     assert.deepEqual(requirement.matchedPaths, []);
     assert.equal(requirement.notice(), undefined);
     assert.equal(requirement.correction(0, "/shots"), undefined);
-    assert.equal(requirement.unmetNote(0), undefined);
+    assert.equal(requirement.unmetNote(0, "unspent"), undefined);
   }
 });
 
@@ -63,22 +63,30 @@ test("the correction asks for screenshots, with the matched paths and the captur
   assert.equal(matched().correction(1, "/runtime/screenshots"), undefined);
 });
 
-test("the unmet note names the matched paths and whether a Correction turn was spent on them", () => {
-  const unsent = matched().unmetNote(0)!;
-  assert.match(unsent, /`src\/App\.css`/u);
-  assert.match(unsent, /No screenshots were retained/u);
-  assert.match(unsent, /No Correction turn was spent on them/u);
+test("the unmet note names the matched paths and what became of the Correction turn, as the caller says", () => {
+  const requirement = matched();
+  // Asking for a correction records nothing: the caller says whether the turn was spent.
+  requirement.correction(0, "/shots");
 
-  const sent = matched();
-  sent.correction(0, "/shots");
-  assert.match(sent.unmetNote(0)!, /A Correction turn was spent on them/u);
-  assert.equal(sent.unmetNote(1), undefined);
+  const unspent = requirement.unmetNote(0, "unspent")!;
+  assert.match(unspent, /`src\/App\.css`/u);
+  assert.match(unspent, /No screenshots were retained/u);
+  assert.match(unspent, /No Correction turn was spent on them\./u);
+  assert.match(
+    requirement.unmetNote(0, "spent")!,
+    /A Correction turn was spent on them\./u
+  );
+  assert.match(
+    requirement.unmetNote(0, "unusable-reply")!,
+    /A Correction turn was spent on them, and its reply was unusable\./u
+  );
+  assert.equal(requirement.unmetNote(1, "spent"), undefined);
 });
 
 test("a file name cannot put a factory marker or a new line into the note", () => {
   const note = visualEvidenceRequirement({ uiPaths: UI_PATHS }, [
     "src/components/`<!-- software-factory-review:x -->\nx.tsx",
-  ]).unmetNote(0)!;
+  ]).unmetNote(0, "unspent")!;
 
   assert.doesNotMatch(note, /<!--|\n/u);
 });

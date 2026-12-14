@@ -59,6 +59,8 @@ export interface Script {
   setup?: (position: number) => ExecResult;
   // The browser startup probe; ready unless a test says otherwise.
   startup?: () => Promise<ExecResult>;
+  // The listing of the change's paths; empty unless a test says otherwise.
+  diff?: () => ExecResult;
   // The agent turn; a completed review unless a test says otherwise. `closed` settles when its sandbox is closed.
   agent?: (run: AgentRun, closed: Promise<void>) => Promise<unknown>;
 }
@@ -166,6 +168,8 @@ async function openHarness({
             script.startup ?? (async () => ok("FACTORY_BROWSER_READY\n"))
           )();
         if (command === "npm ci") return script.setup?.(position) ?? ok();
+        if (command.startsWith("git diff --name-only"))
+          return script.diff?.() ?? ok();
         if (command === "git rev-parse HEAD") return ok(`${fixture.head}\n`);
         if (command.includes("zsh -c")) return ok("factory-heredoc-probe\n");
         if (command.startsWith("node -e")) return ok("[]");
@@ -234,6 +238,7 @@ async function openHarness({
   const evidence: Record<string, unknown>[] = [];
   const context = (extra: ContextExtra = {}) => ({
     currentHead: fixture.head,
+    startingCommit: fixture.head,
     captureEvidence: async (item: Record<string, unknown>) => {
       evidence.push(item);
       return { path: `evidence-${evidence.length}`, absolutePath: "unused" };

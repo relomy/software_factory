@@ -209,7 +209,7 @@ The reviewer's own short, unverified account of a review's outcome in any kind o
 _Avoid_: summary (unqualified).
 
 **Unmet visual evidence note**:
-The coordinator-written line at the top of the review comment, above the **Review summary**, naming the matched paths when a required screenshot set is still empty after the **Correction turn**. It is written too when that turn went to another problem or the browser could not start, and says whether a turn was spent on the screenshots. The **Review summary** stays the reviewer's own text.
+The coordinator-written line at the top of the review comment, above the **Review summary**, naming the matched paths when a required screenshot set is still empty after the **Correction turn**. Only a `reviewed` result gets it. It is written too when that turn went to another problem, its reply was unusable or the browser could not start, and says which. The **Review summary** stays the reviewer's own text.
 
 **Review details**:
 The reviewer's full unverified account behind the review summary, covering its findings, their evidence and what was checked.

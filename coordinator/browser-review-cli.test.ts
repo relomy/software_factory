@@ -100,7 +100,10 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
         },
       }),
     });
-    await runner.run("review", { currentHead: fixture.head });
+    await runner.run("review", {
+      currentHead: fixture.head,
+      startingCommit: fixture.head,
+    });
     await runner.close();
     return {
       tools,

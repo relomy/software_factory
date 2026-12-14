@@ -22,6 +22,7 @@ import {
   unavailableGuidance,
 } from "./browser-guidance.ts";
 import {
+  countScreenshots,
   createScreenshotDirectory,
   MAX_SCREENSHOT_BYTES,
   MAX_SCREENSHOTS,
@@ -36,7 +37,9 @@ import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import type { ExtraCorrection } from "./run-task-types.ts";
+import type { ReviewResult } from "./phase-result.ts";
 import {
+  type CorrectionTurn,
   visualEvidenceRequirement,
   type VisualEvidenceRequirement,
 } from "./visual-evidence.ts";
@@ -63,25 +66,29 @@ type ReviewOutcome =
   | { startup: Extract<BrowserStartup, { ready: false }>; review?: undefined }
   | { review: unknown; startup?: undefined };
 
-// Sends a `reviewed` result that still owes screenshots back once. The sandbox is still open and nothing is retained
-// yet, so this counts what retention would keep. A `blocked` or `question` result is the reviewer's to give.
-const screenshotCorrection =
-  (evidence: VisualEvidenceRequirement, directory: string): ExtraCorrection =>
-  async (output) => {
-    if ((output as { result?: unknown }).result !== "reviewed")
-      return undefined;
-    const { retained } = await retainScreenshots(directory);
-    return evidence.correction(retained.length, directory);
-  };
+// Only a `reviewed` result owes screenshots: a `blocked` or `question` result is the reviewer's to give, and goes to a
+// human as it is. Takes the model's result or the phase's, and nothing for a review that failed.
+const isReviewed = (result: unknown) =>
+  (result as ReviewResult | undefined)?.result === "reviewed";
 
-// The unmet visual evidence note, in the evidence record only when there is one.
-function noteEvidence(
-  requirement: VisualEvidenceRequirement,
-  retained: number
-) {
-  const unmetNote = requirement.unmetNote(retained);
-  return unmetNote ? { unmetNote } : {};
-}
+// Sends a `reviewed` result that still owes screenshots back once, and tells `record` what became of the turn. The
+// sandbox is still open and nothing is retained yet, so this counts what retention would keep.
+const screenshotCorrection =
+  (
+    evidence: VisualEvidenceRequirement,
+    directory: string,
+    record: (correctionTurn: CorrectionTurn) => void
+  ): ExtraCorrection =>
+  async (output) => {
+    if (!isReviewed(output)) return undefined;
+    const asked = evidence.correction(
+      await countScreenshots(directory),
+      directory
+    );
+    if (!asked) return undefined;
+    record("spent");
+    return { ...asked, onUnusableReply: () => record("unusable-reply") };
+  };
 
 class BrowserReviewRunner extends SandcastlePhaseRunner {
   private settings: BrowserReviewSettings;
@@ -130,7 +137,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     if (!taskSandboxes) throw new Error("The review runner has no open task");
     const guard: SourceGitGuard = await this.sourceGitGuard();
     let reviewed = false;
-    let outcome: ReviewOutcome;
+    let correctionTurn: CorrectionTurn = "unspent";
+    let outcome: ReviewOutcome | undefined;
     // The runner opens the model sandbox with its Git first on PATH, and Seatbelt takes a sandbox's PATH from the
     // host's when it opens: the reviewer must commit with the same toolchain.
     const hostPath = process.env.PATH;
@@ -152,7 +160,11 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                 review: await this.reviewIn(sandbox, {
                   ...context,
                   browserValidation: guidance,
-                  extraCorrection: screenshotCorrection(evidence, screenshots),
+                  extraCorrection: screenshotCorrection(
+                    evidence,
+                    screenshots,
+                    (turn) => (correctionTurn = turn)
+                  ),
                 }),
               };
             },
@@ -173,6 +185,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           playwright: tools.version,
           directory: screenshots,
           evidence,
+          correctionTurn,
+          result: outcome?.review,
         });
     }
     if (outcome.startup)
@@ -181,14 +195,20 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
   }
 
   // What the reviewer's own `git diff {{baseCommit}}...HEAD` covers. Without rename detection a moved file is listed
-  // under both paths, and `-z` keeps each name as it is rather than quoted.
+  // under both paths, and `-z` keeps each name as it is rather than quoted. A failed listing fails the review: it is
+  // not a change that requires no screenshots.
   private async changedPaths(context: PhaseContext) {
-    const base =
-      context.reviewBase ?? context.startingCommit ?? this.task.input.head;
-    const { stdout } = await this.exec(
-      `git diff --name-only --no-renames -z ${base}...HEAD`
-    );
-    return stdout.split("\0").filter(Boolean);
+    const base = context.reviewBase ?? context.startingCommit;
+    const command = `git diff --name-only --no-renames -z ${base}...HEAD`;
+    try {
+      const { stdout } = await this.exec(command);
+      return stdout.split("\0").filter(Boolean);
+    } catch (error) {
+      throw new Error(
+        `Cannot tell whether screenshots are required: \`${command}\` failed: ${errorMessageText(error)}`,
+        { cause: error }
+      );
+    }
   }
 
   private async recordScreenshots(
@@ -197,10 +217,14 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       playwright,
       directory,
       evidence,
+      correctionTurn,
+      result,
     }: {
       playwright: string;
       directory: string;
       evidence: VisualEvidenceRequirement;
+      correctionTurn: CorrectionTurn;
+      result: unknown;
     }
   ) {
     const destination = join(
@@ -214,6 +238,9 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       directory,
       destination
     );
+    const unmetNote = isReviewed(result)
+      ? evidence.unmetNote(retained.length, correctionTurn)
+      : undefined;
     await context.captureEvidence?.({
       browserValidation: {
         status: "ready",
@@ -225,7 +252,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           bytes,
         })),
         rejected,
-        ...noteEvidence(evidence, retained.length),
+        ...(unmetNote ? { unmetNote } : {}),
       },
     });
   }
@@ -256,21 +283,30 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       diagnostic = `${this.task.id}-review-${context.phaseAttempt ?? 1}-browser-startup.log`;
       await this.writeDiagnostic(diagnostic, output);
     }
-    await context.captureEvidence?.({
-      browserValidation: {
-        status: "unavailable",
-        repository: this.settings.target.repository,
-        error,
-        ...(diagnostic ? { diagnostic } : {}),
-        // No browser, so no screenshots and nothing to send back.
-        ...noteEvidence(evidence, 0),
-      },
-    });
     const unavailable: PhaseContext = {
       ...context,
       browserValidation: await unavailableGuidance(error),
     };
-    return super.runAgentPhase("review", unavailable);
+    let result: unknown;
+    try {
+      result = await super.runAgentPhase("review", unavailable);
+      return result;
+    } finally {
+      // After the review, because only its result says whether screenshots are owed. A failed review keeps the record.
+      // No browser, so no screenshots and nothing to send back.
+      const unmetNote = isReviewed(result)
+        ? evidence.unmetNote(0, "unspent")
+        : undefined;
+      await context.captureEvidence?.({
+        browserValidation: {
+          status: "unavailable",
+          repository: this.settings.target.repository,
+          error,
+          ...(diagnostic ? { diagnostic } : {}),
+          ...(unmetNote ? { unmetNote } : {}),
+        },
+      });
+    }
   }
 }
 

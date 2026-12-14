@@ -114,19 +114,35 @@ test("explaining why the browser was not used does not waive the requirement", (
     assert.match(run.comments.at(-1)!, NOTE_ON_TOP);
   }));
 
-test("a `blocked` result is not sent back", () =>
-  withDashboard(async (dashboard) => {
-    const run = await dashboard.implement({
-      ...TOUCHES_UI,
-      review: async () => ({
-        result: "blocked",
-        blocker: "The fixture server does not start.",
-      }),
-    });
+// A `blocked` or `question` result goes to a human as it is: nothing is sent back, and no note is recorded.
+const NO_LAUNCH = () => ({
+  exitCode: 1,
+  stdout: "",
+  stderr: "Error: no launch",
+});
+for (const stop of [
+  { result: "blocked", blocker: "The fixture server does not start." },
+  { result: "question", questions: ["Which header is meant?"] },
+])
+  for (const [browser, startup] of [
+    ["a ready browser", undefined],
+    ["a browser that could not start", NO_LAUNCH],
+  ] as const)
+    test(`a \`${stop.result}\` result with ${browser} is not sent back and records no unmet note`, () =>
+      withDashboard(async (dashboard) => {
+        const run = await dashboard.implement({
+          ...TOUCHES_UI,
+          startup,
+          review: async () => stop,
+        });
 
-    assert.equal(run.state.status, "needs-human", run.state.error);
-    assert.deepEqual(run.resumePrompts, []);
-  }));
+        assert.equal(run.state.status, "needs-human", run.state.error);
+        assert.deepEqual(run.resumePrompts, []);
+        assert.equal(run.state.unmetVisualEvidenceNote, undefined);
+        const evidence = await run.browserEvidence();
+        assert.equal(evidence.length, 1);
+        assert.equal(evidence[0]!.unmetNote, undefined);
+      }));
 
 test("a diff with no match is accepted without screenshots", () =>
   withDashboard(async (dashboard) => {
@@ -211,4 +227,40 @@ test("a matched diff whose browser could not start gets the unmet note and no Co
     const comment = run.comments.at(-1)!;
     assert.match(comment, NOTE_ON_TOP);
     assert.match(comment, /No Correction turn was spent on them/u);
+  }));
+
+// The Correction turn's reply replaces the first result only when it can be used.
+const SPENT_UNUSABLE =
+  /A Correction turn was spent on them, and its reply was unusable/u;
+
+test("an unusable reply in the Correction turn keeps the first review and ends `human-review` with the note", () =>
+  withDashboard(async (dashboard) => {
+    const run = await dashboard.implement({
+      ...TOUCHES_UI,
+      review: async () => reviewed,
+      resume: async () => ({ result: "nonsense" }),
+    });
+
+    assert.equal(run.state.status, "human-review", run.state.error);
+    assert.equal(run.resumePrompts.length, 1);
+    const comment = run.comments.at(-1)!;
+    assert.match(comment, NOTE_ON_TOP);
+    assert.match(comment, SPENT_UNUSABLE);
+    assert.ok(comment.includes(`\n${SUMMARY}\n`), comment);
+  }));
+
+test("a Correction turn that drops the pull request text after a reviewer commit keeps the first review", () =>
+  withDashboard(async (dashboard) => {
+    const run = await dashboard.implement({
+      ...TOUCHES_UI,
+      review: committing(reviewPrTextFields),
+      resume: async () => ({ result: "reviewed", summary: "Dropped." }),
+    });
+
+    assert.equal(run.state.status, "human-review", run.state.error);
+    const comment = run.comments.at(-1)!;
+    assert.match(comment, NOTE_ON_TOP);
+    assert.match(comment, SPENT_UNUSABLE);
+    assert.ok(comment.includes(`\n${SUMMARY}\n`), comment);
+    assert.doesNotMatch(comment, /Dropped\./u);
   }));
