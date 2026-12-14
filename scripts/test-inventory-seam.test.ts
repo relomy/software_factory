@@ -85,7 +85,7 @@ test("a seam whose remainder is untouched passes, with the import back listed", 
 test("the remainder must import a moved symbol from its paired module", (t) => {
   const { exitCode, output } = seam(
     t,
-    REMAINDER.replace("./cli-options.ts", "./unpaired.ts")
+    REMAINDER.replace("./cli-options.ts", "./unpaired.ts"),
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /\[import specifier edit\].*unpaired/);
@@ -141,7 +141,7 @@ const PLANTED: [string, (text: string) => string, RegExp][] = [
     (s) =>
       s.replace(
         /function prepareReview\(\) \{\n {2}return render\(\);\n\}\n\n/,
-        ""
+        "",
       ),
     /- cli\.mjs:\d+: function prepareReview\(\) \{/,
   ],
@@ -234,7 +234,7 @@ test("a loop of tests left in no head file is reported", (t) => {
   const { exitCode, output } = split(
     t,
     KEPT,
-    MOVED.replace(/for [^]*?\n}\n\n/, "")
+    MOVED.replace(/for [^]*?\n}\n\n/, ""),
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /\$\{provider\}: resolves the alias/);
@@ -250,7 +250,7 @@ test("a deleted assert in the remainder of a split test file is reported", (t) =
   const { exitCode, output } = split(
     t,
     KEPT.replace("  assert.ok(2);\n", ""),
-    MOVED
+    MOVED,
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /- all\.test\.mjs:\d+: {3}assert\.ok\(2\);/);

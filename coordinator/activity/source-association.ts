@@ -10,7 +10,9 @@ export interface SourceIssue {
 
 /** An unvalidated source issue as an operator, task file or saved record supplies it. */
 type SourceIssueCandidate =
-  { repo?: unknown; issue?: unknown } | null | undefined;
+  | { repo?: unknown; issue?: unknown }
+  | null
+  | undefined;
 
 /** The part of a saved run record that carries its association. */
 interface SavedRecord {
@@ -26,7 +28,7 @@ const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
  */
 export function normalizeSourceIssue(
   value: SourceIssueCandidate,
-  label = "source issue"
+  label = "source issue",
 ): SourceIssue {
   const valid =
     value &&
@@ -38,7 +40,7 @@ export function normalizeSourceIssue(
     (value.issue as number) > 0;
   if (!valid)
     throw new Error(
-      `Invalid ${label}: expected { "repo": "owner/name", "issue": <positive integer> }`
+      `Invalid ${label}: expected { "repo": "owner/name", "issue": <positive integer> }`,
     );
   return {
     repo: (value.repo as string).toLowerCase(),
@@ -50,7 +52,7 @@ export function normalizeSourceIssue(
  * The explicit association a manual task file carries in `input.sourceIssue`, or undefined.
  */
 export function taskSourceIssue(
-  task: { input?: { sourceIssue?: SourceIssueCandidate } } | null | undefined
+  task: { input?: { sourceIssue?: SourceIssueCandidate } } | null | undefined,
 ): SourceIssue | undefined {
   const value = task?.input?.sourceIssue;
   if (value === undefined || value === null) return undefined;
@@ -63,13 +65,13 @@ export function taskSourceIssue(
  */
 export function parseSourceIssueFlag(
   text: string,
-  defaultRepo: string | (() => string | undefined) | undefined
+  defaultRepo: string | (() => string | undefined) | undefined,
 ): SourceIssue {
   const full = /^([^#\s]+)#(\d+)$/.exec(text);
   const bare = /^(\d+)$/.exec(text);
   if (!full && !bare)
     throw new Error(
-      "--source-issue requires <number> or <owner>/<name>#<number>"
+      "--source-issue requires <number> or <owner>/<name>#<number>",
     );
   const repo = full
     ? full[1]
@@ -78,11 +80,11 @@ export function parseSourceIssueFlag(
       : defaultRepo;
   if (!repo)
     throw new Error(
-      "--source-issue <number> needs --repo to name its repository; otherwise use <owner>/<name>#<number>"
+      "--source-issue <number> needs --repo to name its repository; otherwise use <owner>/<name>#<number>",
     );
   return normalizeSourceIssue(
     { repo, issue: Number(full ? full[2] : bare![1]) },
-    "--source-issue"
+    "--source-issue",
   );
 }
 
@@ -127,14 +129,14 @@ export function assertSourceAssociation({
 }) {
   if (!saved || !supplied || sameSourceIssue(saved, supplied)) return;
   throw new Error(
-    `Task ${taskId} is saved with source issue ${describeSourceIssue(saved)} but ${describeSourceIssue(supplied)} was supplied; a resume never retargets saved work${retained ? `; the ${retained}` : ""}`
+    `Task ${taskId} is saved with source issue ${describeSourceIssue(saved)} but ${describeSourceIssue(supplied)} was supplied; a resume never retargets saved work${retained ? `; the ${retained}` : ""}`,
   );
 }
 
 // The association saved with this run's own record, or undefined for a new or legacy record. The caller holds the lease.
 export async function savedSourceAssociation(
   statePath: string,
-  taskId: string
+  taskId: string,
 ) {
   let saved: SavedRecord | undefined;
   try {

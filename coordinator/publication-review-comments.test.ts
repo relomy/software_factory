@@ -110,7 +110,7 @@ const rawReview = [
 ].join("\n");
 const unparsedArgs = (
   comments: Comment[],
-  overrides: Partial<UnparsedArgs> = {}
+  overrides: Partial<UnparsedArgs> = {},
 ): UnparsedArgs => ({
   publication: { tracker: dedupingTracker(comments) },
   task: { id: "issue-8" },
@@ -142,8 +142,8 @@ test("the unparsed review comment carries the label, the fenced raw text, the er
   assert.match(body, /unparsed model output/i);
   assert.ok(
     body.includes(
-      "Unexpected non-whitespace character after JSON at position 12"
-    )
+      "Unexpected non-whitespace character after JSON at position 12",
+    ),
   );
   assert.match(body, /o\/r#3/);
   assert.ok(body.includes("+new"));
@@ -171,7 +171,7 @@ test("neutralizeMarkers output never contains a comment opener, for any input bu
   let layer = [""];
   for (let length = 1; length <= 4; length += 1) {
     layer = layer.flatMap((prefix) =>
-      fragments.map((fragment) => prefix + fragment)
+      fragments.map((fragment) => prefix + fragment),
     );
     inputs.push(...layer);
   }
@@ -179,7 +179,7 @@ test("neutralizeMarkers output never contains a comment opener, for any input bu
     assert.doesNotMatch(
       neutralizeMarkers(input),
       /<!--/u,
-      JSON.stringify(input)
+      JSON.stringify(input),
     );
 });
 
@@ -189,19 +189,19 @@ test("raw text holding factory markers reaches the unparsed review comment with 
     unparsedArgs(comments, {
       task: { id: "other" },
       raw: `${runMarker("pilot-task")}\n${reportMarker("pilot-task")}\n<!<!----\n<!--software-factory-run:x-->`,
-    })
+    }),
   );
   assert.ok(comments[0]!.body.startsWith(unparsedReviewMarker("other")));
   assert.doesNotMatch(
     comments[0]!.body.split("\n").slice(1).join("\n"),
-    /<!--/
+    /<!--/,
   );
   assert.equal(
     findByMarker(comments, unparsedReviewMarker("pilot-task")),
-    undefined
+    undefined,
   );
   assert.ok(
-    comments[0]!.body.includes("software-factory-run-report:pilot-task")
+    comments[0]!.body.includes("software-factory-run-report:pilot-task"),
   );
 });
 
@@ -219,13 +219,13 @@ test("the fence is longer than any backtick run in the raw text", async () => {
     const open = lines.findIndex((line) => /^`{3,}[^`]*$/u.test(line));
     const fence = lines[open]!.match(/^`+/u)![0];
     const close = lines.findIndex(
-      (line, index) => index > open && line === fence
+      (line, index) => index > open && line === fence,
     );
     assert.ok(close > open, raw);
     assert.equal(lines.slice(open + 1, close).join("\n"), raw);
     const longest = Math.max(
       0,
-      ...(raw.match(/`+/gu) ?? []).map((r) => r.length)
+      ...(raw.match(/`+/gu) ?? []).map((r) => r.length),
     );
     assert.ok(fence.length > longest, raw);
   }
@@ -254,7 +254,7 @@ test("a failed write of the unparsed review comes back as a failed outcome", asy
           },
         },
       },
-    })
+    }),
   );
   assert.deepEqual(outcome, { status: "failed", error: "boom" });
 });

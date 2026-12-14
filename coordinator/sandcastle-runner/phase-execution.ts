@@ -14,7 +14,7 @@ type FinishedPhase = Parameters<typeof finishPhase>[1];
 type Guard = {
   around: <T>(
     work: () => Promise<T>,
-    options: { onInformational: (lines: string[]) => unknown }
+    options: { onInformational: (lines: string[]) => unknown },
   ) => Promise<T>;
 };
 
@@ -28,7 +28,7 @@ interface RunRunner {
   open: (
     signal: AbortSignal | undefined,
     expectedHead: string | undefined,
-    recorders: WorkspaceRecorders
+    recorders: WorkspaceRecorders,
   ) => Promise<void>;
   sourceGitGuard: () => Promise<Guard>;
   runAgentPhase: (phase: string, context: PhaseContext) => Promise<unknown>;
@@ -44,7 +44,7 @@ type AgentRunner = Parameters<typeof prepareAgentPhase>[0] &
 export async function run(
   runner: RunRunner & Parameters<typeof runChecks>[0],
   phase: string,
-  context: PhaseContext
+  context: PhaseContext,
 ) {
   const observation =
     runner.modelSelection?.provider === "codex"
@@ -58,7 +58,7 @@ export async function run(
         context.modelSelection?.model !== runner.modelSelection!.model)
     )
       throw new Error(
-        "Phase selection does not match the runner's saved requested identity"
+        "Phase selection does not match the runner's saved requested identity",
       );
   }
   if (runner.exploration && phase !== "exploration")
@@ -81,7 +81,7 @@ export async function run(
     return context.baseline
       ? await runChecks(runner, context, aroundChecks, observation)
       : await aroundChecks(() =>
-          runChecks(runner, context, undefined, observation)
+          runChecks(runner, context, undefined, observation),
         );
   }
   if (
@@ -95,7 +95,7 @@ export async function run(
 export async function runAgentPhase(
   runner: AgentRunner,
   phase: string,
-  context: PhaseContext
+  context: PhaseContext,
 ): Promise<unknown> {
   const {
     beforeHead,
@@ -135,7 +135,7 @@ export async function runAgentPhase(
         readWorkingTreeStatus: () => runner.readWorkingTreeStatus(),
         summarizeUncommittedChanges: (status: string) =>
           summarizeUncommittedChanges(runner, status),
-      }
+      },
     );
   } catch (error) {
     await attachModelWork(error, phase, output, beforeHead, {
@@ -147,7 +147,7 @@ export async function runAgentPhase(
 
 async function summarizeUncommittedChanges(
   runner: Pick<AgentRunner, "exec">,
-  status: string
+  status: string,
 ) {
   const diffStat = (await runner.exec("git diff --stat HEAD")).stdout.trim();
   const untracked = status.split("\n").filter((line) => line.startsWith("??"));

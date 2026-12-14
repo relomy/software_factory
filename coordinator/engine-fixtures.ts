@@ -15,7 +15,7 @@ export const coordinatorIdentity = {
 };
 export const implemented = (
   head: string,
-  extra: Record<string, unknown> = {}
+  extra: Record<string, unknown> = {},
 ) => ({
   result: "implemented",
   head,

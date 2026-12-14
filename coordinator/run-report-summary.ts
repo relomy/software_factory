@@ -22,12 +22,12 @@ export function appendRunReportSummary(
     reviewDetails?: string | null;
     reviewCommentPosted?: boolean;
     unpushedReviewCommit?: string;
-  }
+  },
 ) {
   const summaries: string[] = [];
   if (model.summary) {
     summaries.push(
-      `Implementation summary (model-reported, unverified)\n\n${neutralizeMarkers(model.summary)}`
+      `Implementation summary (model-reported, unverified)\n\n${neutralizeMarkers(model.summary)}`,
     );
   }
   if (state.reviewSummary)
@@ -41,13 +41,13 @@ export function appendRunReportSummary(
     summaries.push(
       endedOnInvalidResult(readRunOutcome(state))
         ? "No summary is available: the model's result report was unusable."
-        : "No summary was provided by the run."
+        : "No summary was provided by the run.",
     );
   }
   lines.push("", "### Summary", "", summaries.join("\n\n"));
   if (state.unpushedReviewCommit)
     lines.push(
       "",
-      `Reviewer commit ${state.unpushedReviewCommit} was not pushed.`
+      `Reviewer commit ${state.unpushedReviewCommit} was not pushed.`,
     );
 }

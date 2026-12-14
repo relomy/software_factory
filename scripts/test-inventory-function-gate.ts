@@ -82,7 +82,7 @@ function movedSpans(statements: Statement[], head?: ParsedSource): Span[] {
   return statements.filter(isFunction).flatMap((statement) => {
     const declarations =
       head?.statements.filter((candidate) =>
-        candidate.symbols.some((name) => statement.symbols.includes(name))
+        candidate.symbols.some((name) => statement.symbols.includes(name)),
       ) ?? [];
     return [statement, ...declarations].flatMap((s) => {
       const span = spanOf(s.code);
@@ -98,7 +98,7 @@ function movedSpans(statements: Statement[], head?: ParsedSource): Span[] {
 export function functionGates(
   result: MoveComparison,
   statements: Statement[],
-  head?: ParsedSource
+  head?: ParsedSource,
 ): Finding[] {
   return failingInside(result, movedSpans(statements, head));
 }

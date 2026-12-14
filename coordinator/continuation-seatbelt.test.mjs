@@ -39,7 +39,7 @@ function seatbeltAvailable() {
     execFileSync(
       "/usr/bin/sandbox-exec",
       ["-p", "(version 1)(allow default)", "/usr/bin/true"],
-      { stdio: "ignore" }
+      { stdio: "ignore" },
     );
     execFileSync("python3", ["--version"], { stdio: "ignore" });
     return true;
@@ -95,7 +95,7 @@ test(
   { skip: skipReason() },
   async () => {
     const root = await realpath(
-      await mkdtemp(join(tmpdir(), "factory-continuation-test-"))
+      await mkdtemp(join(tmpdir(), "factory-continuation-test-")),
     );
     const originalPath = process.env.PATH;
     let runner;
@@ -147,25 +147,25 @@ test(
       assert.notEqual(result.head, head);
       assert.equal(
         git(source, "rev-parse", "factory/continuation"),
-        result.head
+        result.head,
       );
       // The resumed turn got the follow-up prompt and the same agent TMPDIR as the first.
       assert.match(
         result.summary,
-        /You ended without a result\. Finish the task and give exactly one result as your final output, in its `report` member\. in .*\/runtime\/tmp\/agent-/
+        /You ended without a result\. Finish the task and give exactly one result as your final output, in its `report` member\. in .*\/runtime\/tmp\/agent-/,
       );
       assert.equal(continuations.at(-1).evidence.length, 2);
       assert.match(
         continuations.at(-1).reason,
-        /contained no <factory-result> block/
+        /contained no <factory-result> block/,
       );
       // The session was copied to the host, where Sandcastle's resume check looks for it.
       const session = await readFile(
         join(
           codexHome,
-          "sessions/2026/11/11/rollout-2026-11-11T00-00-00-00000000-0000-4000-8000-000000000001.jsonl"
+          "sessions/2026/11/11/rollout-2026-11-11T00-00-00-00000000-0000-4000-8000-000000000001.jsonl",
         ),
-        "utf8"
+        "utf8",
       );
       assert.match(session, /first turn/);
     } finally {
@@ -173,5 +173,5 @@ test(
       if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
     }
-  }
+  },
 );

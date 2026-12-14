@@ -66,7 +66,7 @@ export function resultShapeError(
     allowedResults?: readonly unknown[];
     architectureReview?: boolean;
     areasOptional?: boolean;
-  } = {}
+  } = {},
 ) {
   if (!allowedResults) return `Unknown task phase: ${phase}`;
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -90,7 +90,7 @@ export function resultShapeError(
       if (
         !Array.isArray(experiment.artifacts) ||
         experiment.artifacts.some(
-          (path) => typeof path !== "string" || !path.trim()
+          (path) => typeof path !== "string" || !path.trim(),
         )
       )
         return "exploration experiment requires an artifacts array of relative paths";
@@ -128,7 +128,7 @@ export type HumanStopResult =
 // output) and the engine's `normalizeResult` parse through here.
 export function humanStopOf(
   phase: string,
-  value: { result?: unknown; questions?: unknown; blocker?: unknown }
+  value: { result?: unknown; questions?: unknown; blocker?: unknown },
 ): HumanStopResult | undefined {
   const read = readHumanStop(phase, value);
   if (read && "error" in read) throw new Error(read.error);
@@ -139,7 +139,7 @@ export function humanStopOf(
 // with it; `humanStopOf` throws it.
 function readHumanStop(
   phase: string,
-  value: { result?: unknown; questions?: unknown; blocker?: unknown }
+  value: { result?: unknown; questions?: unknown; blocker?: unknown },
 ): { stop: HumanStopResult } | { error: string } | undefined {
   const { questions, blocker } = value;
   if (value.result === "question") {

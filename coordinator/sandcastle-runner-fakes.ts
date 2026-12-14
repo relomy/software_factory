@@ -41,7 +41,7 @@ export interface ExecOptions {
 // Answers a command the fake does not answer itself; `undefined` falls back to a successful empty result.
 export type Answer = (
   command: string,
-  options: ExecOptions
+  options: ExecOptions,
 ) => CommandResult | Promise<CommandResult> | undefined;
 // The model turn: what `sandbox.run` returns for Sandcastle's run options.
 export type ModelTurn = (options: {
@@ -153,7 +153,7 @@ export function fakeWorktrees(
   {
     events = [],
     worktreePath,
-  }: { events?: string[]; worktreePath?: string } = {}
+  }: { events?: string[]; worktreePath?: string } = {},
 ) {
   const created: WorktreeCall[] = [];
   const opened: OpenedSandbox[] = [];
@@ -234,7 +234,7 @@ export const TASK_ID = "runner-test";
 export function runnerOptions(
   root: RunnerRoot,
   createWorktreeImpl: CreateWorktreeImpl,
-  extra: Partial<RunnerOptions> = {}
+  extra: Partial<RunnerOptions> = {},
 ): RunnerOptions {
   return {
     task: { id: TASK_ID, request: "Do the task.", input: { head: root.head } },
@@ -256,7 +256,7 @@ export function runnerOptions(
 // A phase context with what every phase reads; `extra` adds the rest.
 export function phaseContext<Extra extends object>(
   head: string,
-  extra: Extra & Partial<PhaseContext>
+  extra: Extra & Partial<PhaseContext>,
 ): PhaseContext & Extra {
   return {
     head,

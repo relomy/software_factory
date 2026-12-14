@@ -55,7 +55,7 @@ test("a failing worktree preparation closes the worktree and opens no sandbox", 
         throw new Error("cannot prepare");
       },
     }),
-    /cannot prepare/
+    /cannot prepare/,
   );
   assert.deepEqual(events.slice(1), ["close worktree"]);
 });
@@ -114,7 +114,7 @@ test("setup cleanup failure is reported even before the sandbox handle is return
         cleanupFailure = error;
       },
     }),
-    /close failed/
+    /close failed/,
   );
   assert.match(cleanupFailure.message, /close failed/);
   assert.ok(!events.includes("close worktree"));

@@ -45,7 +45,7 @@ export async function loadExploreReferences({
     ...comments.map((comment) => comment.body),
   ]) {
     for (const match of text.matchAll(
-      /https?:\/\/[^\s<>"\x60]+|(?<![\w/])(?:[\w.-]+\/[\w.-]+)?#\d+\b|\]\(([^\s)]+)\)/gu
+      /https?:\/\/[^\s<>"\x60]+|(?<![\w/])(?:[\w.-]+\/[\w.-]+)?#\d+\b|\]\(([^\s)]+)\)/gu,
     )) {
       const raw = (match[1] ?? match[0]).replace(/[).,;]+$/u, "");
       let url = raw;
@@ -84,14 +84,14 @@ export async function loadExploreReferences({
     }
     if (
       !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues\/\d+|blob\/[^?#]+)$/u.test(
-        url
+        url,
       )
     )
       continue;
     // The writer credential is scoped to the run's own repository. A read elsewhere fails, and an
     // unattended failure stops all further GitHub access, so such references are never fetched.
     const [, owner, name] = url.match(
-      /^https:\/\/github\.com\/([^/]+)\/([^/]+)\//u
+      /^https:\/\/github\.com\/([^/]+)\/([^/]+)\//u,
     )!;
     if (`${owner}/${name}`.toLowerCase() !== repo.toLowerCase()) {
       reference.status = "out-of-scope";
@@ -126,10 +126,10 @@ export async function loadExploreReferences({
         // The reference's URL comes from issue text, so only its `owner/repo#n` is echoed.
         const ref =
           /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/u.exec(
-            url
+            url,
           );
         console.error(
-          `Dropped linked reference ${ref ? `${ref[1]}#${ref[2]}` : "(issue)"}: ${error.message}`
+          `Dropped linked reference ${ref ? `${ref[1]}#${ref[2]}` : "(issue)"}: ${error.message}`,
         );
         reference.status = "omitted";
         reference.reason =
@@ -148,7 +148,7 @@ export function exploreContextReport(context: ExploreContext) {
     (context.references
       .map(
         (reference) =>
-          `- ${reference.url}: ${reference.status} — ${reference.reason}`
+          `- ${reference.url}: ${reference.status} — ${reference.reason}`,
       )
       .join("\n") ||
       "No linked references were found in the originating discussion.") +

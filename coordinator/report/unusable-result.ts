@@ -73,7 +73,7 @@ function rawResultLines({ error, blocks, turns }: RawResult) {
       "",
       fence,
       block,
-      fence
+      fence,
     );
   });
   lines.push(
@@ -84,9 +84,9 @@ function rawResultLines({ error, blocks, turns }: RawResult) {
       .filter(({ turn }) => turn.evidence)
       .map(
         ({ turn, index }) =>
-          `- ${turnLabel(index, turns.length)}: ${turn.evidence}`
+          `- ${turnLabel(index, turns.length)}: ${turn.evidence}`,
       ),
-    ""
+    "",
   );
   return lines;
 }
@@ -113,7 +113,7 @@ export function invalidResultLines(state: UnusableResultState) {
   const head = entry.modelWork?.head;
   if (!head) {
     lines.push(
-      "The model's head did not move, so there is nothing to check or preserve."
+      "The model's head did not move, so there is nothing to check or preserve.",
     );
     return lines;
   }
@@ -122,12 +122,12 @@ export function invalidResultLines(state: UnusableResultState) {
       ? `The reviewer left commit ${head} on the local task branch. No final checks ran on it, and nothing was pushed or published.`
       : entry.checksError
         ? `The model left commit ${head} on the local task branch. The configured checks could not complete on it (${neutralizeMarkers(entry.checksError)}), so nothing is known about whether it passes. Nothing was pushed or published.`
-        : `The model left commit ${head} on the local task branch. The configured checks ran on it, once, with no correction. Nothing was pushed or published.`
+        : `The model left commit ${head} on the local task branch. The configured checks ran on it, once, with no correction. Nothing was pushed or published.`,
   );
   if (entry.commits?.length)
     lines.push(
       "",
-      `The ${entry.phase} phase made ${entry.commits.length} ${entry.commits.length === 1 ? "commit" : "commits"}: ${entry.commits.map(({ sha }) => sha).join(", ")}.`
+      `The ${entry.phase} phase made ${entry.commits.length} ${entry.commits.length === 1 ? "commit" : "commits"}: ${entry.commits.map(({ sha }) => sha).join(", ")}.`,
     );
   if (entry.phase === "review") lines.push(...reviewEndLines(state));
   const { repositoryPath, branch, runner } = state.executionConfig ?? {};
@@ -143,7 +143,7 @@ export function invalidResultLines(state: UnusableResultState) {
     if (!commands) {
       lines.push(
         "",
-        "The saved run has no run repository, so no command is printed: the commit is not in the source checkout."
+        "The saved run has no run repository, so no command is printed: the commit is not in the source checkout.",
       );
       return lines;
     }
@@ -159,7 +159,7 @@ export function invalidResultLines(state: UnusableResultState) {
       "",
       "```",
       commands.push,
-      "```"
+      "```",
     );
   }
   return lines;

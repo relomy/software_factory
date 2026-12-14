@@ -32,14 +32,14 @@ test("retry requires a usable saved report, publication status and writer identi
       const damaged = { ...saved, [field]: field === "report" ? "" : {} };
       await writeFile(
         join(f.args[2]!, "state", `${saved.runId}.json`),
-        JSON.stringify(damaged)
+        JSON.stringify(damaged),
       );
       f.dependencies.createExploreGithub = async () => {
         assert.fail("No GitHub access expected");
       };
       await assert.rejects(
         main(publishArgs(f, saved), f.dependencies),
-        /no usable report, publication status or writer identity/
+        /no usable report, publication status or writer identity/,
       );
       assert.equal(f.tasks.length, 1);
       assert.equal(f.published.length, 1);
@@ -65,7 +65,7 @@ test("publication intent is durable before both the original write and a retry",
   assert.equal((await f.saved()).publication.attempts, 2);
   assert.match(
     (await f.saved()).publication.error,
-    /Uncertain transport failure/
+    /Uncertain transport failure/,
   );
 });
 
@@ -105,7 +105,7 @@ test("edited published comments conflict even if their marker was removed, while
       assert.match(conflicted.publication.error, /edited|changed/);
       assert.equal(
         conflicted.publication.comment.id,
-        saved.publication.comment.id
+        saved.publication.comment.id,
       );
       assert.equal(f.published.length, 1);
       assert.equal(await main(f.args, f.dependencies), 0);

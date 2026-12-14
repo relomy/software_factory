@@ -110,7 +110,7 @@ function proveParts(
   module: string,
   blocks: Omit<BlockSpec, "symbol">[],
   renames: { from: string; to: string }[] = [],
-  base = source(kind)
+  base = source(kind),
 ) {
   const f = fixture(t, { "cli.mjs": base });
   f.write({ "cli.mjs": head, "m.mjs": module });
@@ -132,14 +132,14 @@ for (const kind of ["function", "method"] as const) {
         source(kind, { [name]: p.call }, p.import),
         p.module,
         [p.spec],
-        p.renames
+        p.renames,
       );
       passes(output, exitCode, p.renames.length);
       assert.match(
         output,
         new RegExp(
-          `block ${SYMBOL[kind].replace(".", "\\.")} > ${p.path.replaceAll("[", "\\[").replaceAll("]", "\\]")}: `
-        )
+          `block ${SYMBOL[kind].replace(".", "\\.")} > ${p.path.replaceAll("[", "\\[").replaceAll("]", "\\]")}: `,
+        ),
       );
       assert.match(output, /\[added call site\]/);
     });
@@ -153,7 +153,7 @@ for (const kind of ["function", "method"] as const) {
       // `done` moved from the first try's catch instead: not the selected block.
       source(kind, { failed: p.call }, p.import),
       p.module,
-      [p.spec]
+      [p.spec],
     );
     assert.equal(wrong.exitCode, 1, wrong.output);
     const changed = proveParts(
@@ -161,7 +161,7 @@ for (const kind of ["function", "method"] as const) {
       kind,
       source(kind, { done: p.call }, p.import),
       p.module.replace('"done"', '"finished"'),
-      [p.spec]
+      [p.spec],
     );
     assert.equal(changed.exitCode, 1, changed.output);
     const fewer = proveParts(
@@ -169,10 +169,10 @@ for (const kind of ["function", "method"] as const) {
       kind,
       source(kind, { done: p.call }, p.import).replace(
         /(\n\s*try \{\n\s*log\("start"\);\n\s*\} catch \(error\) \{\n\s*log\("failed", error\);\n\s*throw error;\n\s*\})/,
-        ""
+        "",
       ),
       p.module,
-      [p.spec]
+      [p.spec],
     );
     assert.equal(fewer.exitCode, 1, fewer.output);
   });
@@ -187,8 +187,8 @@ for (const kind of ["function", "method"] as const) {
       assert.throws(
         () => proveParts(t, kind, base, "", [path]),
         new RegExp(
-          `has 2 try statements; a nested --block needs a body with one \\(try statements at lines ${at}; select one with \`try\\[N\\]\`, N from 1 to 2\\)`
-        )
+          `has 2 try statements; a nested --block needs a body with one \\(try statements at lines ${at}; select one with \`try\\[N\\]\`, N from 1 to 2\\)`,
+        ),
       );
     named({ within: "try", first: 'log("start"', last: 'log("start"' });
     named({ within: "finally", first: 'log("done"', last: 'log("done"' });
@@ -197,7 +197,7 @@ for (const kind of ["function", "method"] as const) {
         proveParts(t, kind, base, "", [
           { within: "try", index: 3, first: "x", last: "x" },
         ]),
-      /has 2 try statements \(lines \d+, \d+\); try\[3\] selects none of them/
+      /has 2 try statements \(lines \d+, \d+\); try\[3\] selects none of them/,
     );
   });
 }
@@ -222,13 +222,13 @@ test("try[1] on a body with one try is the try the unindexed path names; try[2] 
         },
       ],
       [],
-      base
+      base,
     );
   passes(run(undefined).output, 0);
   passes(run(1).output, 0);
   assert.throws(
     () => run(2),
-    /has 1 try statement \(line 2\); try\[2\] selects none of them/
+    /has 1 try statement \(line 2\); try\[2\] selects none of them/,
   );
 });
 
@@ -240,7 +240,7 @@ test("the paths of try[N] are try[N], try[N] > catch and try[N] > finally, from 
         fileURLToPath(new URL("./test-inventory.ts", import.meta.url)),
         ...["--pair", "a=b", "--block", `runJob > ${path}: x`],
       ],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
   for (const path of [
     "try[0]",
@@ -251,7 +251,7 @@ test("the paths of try[N] are try[N], try[N] > catch and try[N] > finally, from 
     assert.match(
       run(path).stderr,
       /is not a statement list; the paths are .*`runJob > try\[N\]`, `runJob > try\[N\] > catch` and `runJob > try\[N\] > finally` select the Nth of several try statements/,
-      path
+      path,
     );
   }
   // A top-level function takes the indexed `catch`, but still not a bare one.
@@ -265,7 +265,7 @@ test("blocks of two different try statements of one function are refused", (t) =
   assert.throws(
     () =>
       proveParts(t, "function", source("function"), f.module, [f.spec, g.spec]),
-    /take different try statements \(try\[1\] and try\[2\]\)/
+    /take different try statements \(try\[1\] and try\[2\]\)/,
   );
 });
 
@@ -284,7 +284,7 @@ test("the command line takes try[N]", (t) => {
       ...["--block", 'Job.run > try[2]: log("finish"'],
       ...["--rename", "this=runner"],
     ],
-    { cwd: f.root, encoding: "utf8" }
+    { cwd: f.root, encoding: "utf8" },
   );
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(lastLine(result.stdout), "RESULT: PASS (1 advisory)");

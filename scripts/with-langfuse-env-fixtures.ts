@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 // Shared by the with-langfuse-env tests. Synthetic values only.
 
 export const wrapper = fileURLToPath(
-  new URL("./with-langfuse-env.mjs", import.meta.url)
+  new URL("./with-langfuse-env.mjs", import.meta.url),
 );
 
 // The child checks the values and exits 0 or 1 without printing, so a leaking
@@ -70,13 +70,13 @@ export function writePrivate(file: string, text: string, mode = 0o600) {
 export function run(
   file: string,
   childArgs: string[],
-  inherited: Record<string, string> = {}
+  inherited: Record<string, string> = {},
 ) {
   const env = { PATH: process.env.PATH, ...inherited };
   return spawnSync(
     process.execPath,
     [wrapper, file, "--", process.execPath, ...childArgs],
-    { encoding: "utf8", env }
+    { encoding: "utf8", env },
   );
 }
 

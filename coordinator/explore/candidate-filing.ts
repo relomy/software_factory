@@ -62,7 +62,8 @@ const holds = (issue: ListedIssue, title: string, footer: string) =>
 // The issues of the saved result, in the report's order. Only a review that ended normally saved a result.
 function candidateIssuesOf(run: CandidateRun, footer: string): NewIssue[] {
   const saved = run.history?.at(-1) as
-    { result?: ArchitectureReviewFields } | undefined;
+    | { result?: ArchitectureReviewFields }
+    | undefined;
   return (saved?.result?.candidates ?? []).map((candidate) => ({
     title: issueTitle(candidate.title),
     body: `${candidateBrief(candidate)}\n\n${footer}`,
@@ -89,7 +90,7 @@ export async function fileCandidates({
     "identity" | "createIssue" | "listIssuesCreatedBy" | "closeIssue"
   > & {
     getIssue: (
-      issue: number
+      issue: number,
     ) => Promise<{ state?: unknown } | null | undefined>;
   };
   bounded: ExploreRun["bounded"];
@@ -112,7 +113,7 @@ export async function fileCandidates({
       github.identity.login !== writer.login
     )
       throw new Error(
-        `Explore publication writer identity changed (saved ${writer.mode} ${writer.login}, current ${github.identity?.mode} ${github.identity?.login}); restore the saved writer identity before retrying`
+        `Explore publication writer identity changed (saved ${writer.mode} ${writer.login}, current ${github.identity?.mode} ${github.identity?.login}); restore the saved writer identity before retrying`,
       );
   };
   const record = (at: number, number: number) => {
@@ -122,7 +123,7 @@ export async function fileCandidates({
   const fileMissing = async () => {
     if (records.every(({ number }) => number)) return;
     const existing = await bounded(() =>
-      github.listIssuesCreatedBy(writer.login!)
+      github.listIssuesCreatedBy(writer.login!),
     );
     for (const [at, issue] of issues.entries()) {
       if (records[at]!.number) continue;
@@ -130,7 +131,7 @@ export async function fileCandidates({
       const found = existing.find(
         (listed) =>
           holds(listed, issue.title, footer) &&
-          !records.some(({ number }) => number === listed.number)
+          !records.some(({ number }) => number === listed.number),
       );
       if (found) {
         record(at, found.number);
@@ -141,7 +142,7 @@ export async function fileCandidates({
       const created = await bounded(() => github.createIssue(issue));
       if (typeof created?.number !== "number")
         throw new Error(
-          `GitHub returned no issue number for "${issue.title}"; its filing is unconfirmed`
+          `GitHub returned no issue number for "${issue.title}"; its filing is unconfirmed`,
         );
       record(at, created.number);
     }

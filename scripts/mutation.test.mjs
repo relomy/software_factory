@@ -40,23 +40,23 @@ test("snapshot rejects symlinks and reports cannot write into the source through
   const selection = selectSnapshot(root, { mode: "staged" });
   await assert.rejects(
     exportSnapshot(root, selection, join(root, "export")),
-    /Unsupported snapshot entry/
+    /Unsupported snapshot entry/,
   );
   await assert.rejects(
     runMutation({ root, selection, output: join(root, "report") }),
-    /outside/
+    /outside/,
   );
   const alias = mkdtempSync(join(tmpdir(), "mutation-alias-"));
   t.after(() => rmSync(alias, { recursive: true, force: true }));
   symlinkSync(root, join(alias, "source"));
   await assert.rejects(
     runMutation({ root, selection, output: join(alias, "source/report") }),
-    /outside/
+    /outside/,
   );
   writeFileSync(join(alias, "existing"), "retain me");
   await assert.rejects(
     runMutation({ root, selection, output: alias }),
-    /empty/
+    /empty/,
   );
   assert.equal(readFileSync(join(alias, "existing"), "utf8"), "retain me");
 });
@@ -74,16 +74,16 @@ test(
         scripts: {
           "test:unit": "node --test --test-reporter=tap scripts/*.test.mjs",
         },
-      })
+      }),
     );
     writeFileSync(
       join(root, "scripts/value.mjs"),
-      "export const positive = (n) => n > 0;\n"
+      "export const positive = (n) => n > 0;\n",
     );
     const testPath = join(root, "scripts/value.test.mjs");
     writeFileSync(
       testPath,
-      'import { positive } from "./value.mjs";\nimport { test } from "node:test";\ntest("weak", () => { positive(1); });\n'
+      'import { positive } from "./value.mjs";\nimport { test } from "node:test";\ntest("weak", () => { positive(1); });\n',
     );
     git("add", ".");
     const before = git("diff", "--cached");
@@ -91,7 +91,7 @@ test(
     writeFileSync(testPath, "unstaged test must not execute\n");
     writeFileSync(
       join(root, "scripts/untracked.test.mjs"),
-      "untracked test must not execute\n"
+      "untracked test must not execute\n",
     );
     const weak = await runMutation({
       root,
@@ -108,7 +108,7 @@ test(
     rmSync(join(root, "scripts/untracked.test.mjs"));
     writeFileSync(
       testPath,
-      'import { positive } from "./value.mjs";\nimport { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("strong", () => { assert.equal(positive(0), false); assert.equal(positive(-1), false); assert.equal(positive(1), true); });\n'
+      'import { positive } from "./value.mjs";\nimport { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("strong", () => { assert.equal(positive(0), false); assert.equal(positive(-1), false); assert.equal(positive(1), true); });\n',
     );
     git("add", ".");
     const strong = await runMutation({
@@ -133,13 +133,13 @@ test(
     assert.deepEqual(diff.files, ["scripts/value.mjs"]);
     assert.deepEqual(
       JSON.parse(readFileSync(join(output, "diff/summary.json"), "utf8")),
-      diff
+      diff,
     );
     assert.equal(git("diff", "--cached"), "");
     writeFileSync(testPath, git("show", "HEAD:scripts/value.test.mjs"));
     writeFileSync(
       join(root, "scripts/value.mjs"),
-      "export const positive = (n) => n > 0;\nexport const unused = (n) => n === 7;\n"
+      "export const positive = (n) => n > 0;\nexport const unused = (n) => n === 7;\n",
     );
     git("add", ".");
     const uncovered = await runMutation({
@@ -151,7 +151,7 @@ test(
     assert.ok(uncovered.uncovered > 0);
     writeFileSync(
       testPath,
-      'import { test } from "node:test";\ntest("broken", () => { throw new Error("original failure"); });\n'
+      'import { test } from "node:test";\ntest("broken", () => { throw new Error("original failure"); });\n',
     );
     git("add", ".");
     const failed = await runMutation({
@@ -163,7 +163,7 @@ test(
     assert.match(failed.message, /Clean test baseline failed/);
     assert.equal(
       existsSync(join(output, "baseline-failure", "mutation.log")),
-      false
+      false,
     );
     for (const body of [
       'import { test } from "node:test"; test.skip("all skipped", () => {});',
@@ -176,7 +176,7 @@ test(
           scripts: {
             "test:unit": "node --test-reporter=tap scripts/value.test.mjs",
           },
-        })
+        }),
       );
       writeFileSync(testPath, body);
       git("add", ".");
@@ -189,7 +189,7 @@ test(
       assert.equal(result.status, "error", JSON.stringify(result));
       assert.match(result.message, /Clean test baseline failed/);
     }
-  }
+  },
 );
 
 test("empty production selection reports no targets without running a baseline", async (t) => {
@@ -207,7 +207,7 @@ test("empty production selection reports no targets without running a baseline",
   assert.equal(result.baselineMs, undefined);
   assert.match(
     readFileSync(join(output, "summary.md"), "utf8"),
-    /No production mutation targets/
+    /No production mutation targets/,
   );
 });
 
@@ -219,7 +219,7 @@ test(
     const filename = "scripts/odd [x]*?\nfile.mjs";
     writeFileSync(
       join(root, filename),
-      "export const positive = (n) => n > 0;\n"
+      "export const positive = (n) => n > 0;\n",
     );
     writeFileSync(
       join(root, "package.json"),
@@ -227,11 +227,11 @@ test(
         scripts: {
           "test:unit": "node --test --test-reporter=tap scripts/*.test.mjs",
         },
-      })
+      }),
     );
     writeFileSync(
       join(root, "scripts/odd.test.mjs"),
-      `import { positive } from ${JSON.stringify("./" + encodeURIComponent(filename.slice(8)))};\nimport { test } from "node:test";\ntest("weak", () => { positive(1); });\n`
+      `import { positive } from ${JSON.stringify("./" + encodeURIComponent(filename.slice(8)))};\nimport { test } from "node:test";\ntest("weak", () => { positive(1); });\n`,
     );
     git("add", ".");
     const output = mkdtempSync(join(tmpdir(), "mutation-filename-"));
@@ -245,9 +245,9 @@ test(
     assert.ok(result.survived > 0);
     assert.deepEqual(
       Object.keys(
-        JSON.parse(readFileSync(join(output, "mutations.json"), "utf8")).files
+        JSON.parse(readFileSync(join(output, "mutations.json"), "utf8")).files,
       ),
-      [filename]
+      [filename],
     );
-  }
+  },
 );

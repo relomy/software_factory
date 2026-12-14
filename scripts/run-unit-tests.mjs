@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 
 const reporter = fileURLToPath(
-  new URL("./test-summary-reporter.ts", import.meta.url)
+  new URL("./test-summary-reporter.ts", import.meta.url),
 );
 const fetchGuard = new URL("./run-unit-tests/fetch-guard.ts", import.meta.url);
 
@@ -43,7 +43,7 @@ export async function runUnitTests(
     suiteTimeoutMs = hostLimits().suiteTimeoutMs,
     testConcurrency = hostLimits().testConcurrency,
     listProcesses = listProcessTable,
-  } = {}
+  } = {},
 ) {
   const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
   const temporary = join(root, "tmp");
@@ -60,7 +60,7 @@ export async function runUnitTests(
     const gitConfig = join(root, "gitconfig");
     writeFileSync(
       gitConfig,
-      "[user]\n\tname = Factory Unit Tests\n\temail = unit-tests@example.invalid\n"
+      "[user]\n\tname = Factory Unit Tests\n\temail = unit-tests@example.invalid\n",
     );
     const childEnv = { ...process.env };
     for (const name of DISALLOWED_PROVIDER_ENV) delete childEnv[name];
@@ -91,7 +91,7 @@ export async function runUnitTests(
         },
         detached: true,
         stdio: ["inherit", "inherit", "inherit", "ipc"],
-      }
+      },
     );
     const startedAt = new Map();
     const fileDurations = [];
@@ -122,18 +122,18 @@ export async function runUnitTests(
       const now = performance.now();
       const running = [...startedAt]
         .map(
-          ([file, start]) => `${displayPath(file)} (${seconds(now - start)})`
+          ([file, start]) => `${displayPath(file)} (${seconds(now - start)})`,
         )
         .sort();
       const durations = slowestFirst(fileDurations).map(
-        ({ file, ms }) => `  ${seconds(ms)}  ${displayPath(file)}`
+        ({ file, ms }) => `  ${seconds(ms)}  ${displayPath(file)}`,
       );
       const header =
         durations.length > 0
           ? `Finished files, slowest first:\n${durations.join("\n")}\n`
           : "";
       console.error(
-        `\n${header}Unit suite exceeded ${suiteTimeoutMs} ms. Still running: ${running.join(", ") || "(no test files reported)"}`
+        `\n${header}Unit suite exceeded ${suiteTimeoutMs} ms. Still running: ${running.join(", ") || "(no test files reported)"}`,
       );
       stop();
     }, suiteTimeoutMs);
@@ -192,7 +192,7 @@ function isolatedRootParent() {
     }
   });
   return rejected.some(
-    (path) => temporaryRoot === path || temporaryRoot.startsWith(path + sep)
+    (path) => temporaryRoot === path || temporaryRoot.startsWith(path + sep),
   )
     ? userInfo().homedir
     : tmpdir();
@@ -215,7 +215,7 @@ function killTestTree(pid, listProcesses) {
       output = listProcesses();
     } catch (error) {
       console.error(
-        `Unit suite process tree walk skipped: ${error.message.trim().split("\n")[0]}`
+        `Unit suite process tree walk skipped: ${error.message.trim().split("\n")[0]}`,
       );
       return;
     }

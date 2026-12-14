@@ -20,13 +20,14 @@ function assertPublicationDestination(destination: string) {
   const url = new URL(destination);
   if (url.password || url.search || (url.username && url.protocol !== "ssh:"))
     throw new Error(
-      "Publication validation requires a destination URL without embedded credentials or query parameters"
+      "Publication validation requires a destination URL without embedded credentials or query parameters",
     );
 }
 
 /** A path the run's commits touched, with its net line counts from the merge-base to the published head. */
 export type ChangedFile = { path: string } & (
-  { added: number; deleted: number } | { binary: true }
+  | { added: number; deleted: number }
+  | { binary: true }
 );
 
 interface GitRunRepository {
@@ -70,7 +71,7 @@ export function createGitPublisher({
   });
   const intended = async (
     runRepository: GitRunRepository,
-    recovery: boolean
+    recovery: boolean,
   ) => {
     // Resolve the actual push URL, including pushurl and pushInsteadOf.
     const configured = (
@@ -89,11 +90,11 @@ export function createGitPublisher({
     if (recovery && repo) {
       const target =
         /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/iu.exec(
-          configured
+          configured,
         )?.[1];
       if (target?.replace(/\.git$/iu, "").toLowerCase() !== repo.toLowerCase())
         throw new Error(
-          "The Git publication destination does not match the saved GitHub repository; inspect origin and its push URL"
+          "The Git publication destination does not match the saved GitHub repository; inspect origin and its push URL",
         );
     }
     const destination =
@@ -111,7 +112,7 @@ export function createGitPublisher({
     const candidates = await Promise.all(own.map((path) => realpath(path)));
     if (candidates.some((path) => real === path || real === join(path, ".git")))
       throw new Error(
-        `Publication remote ${remote} resolves to a run's own repository (${destination}); refusing to publish to it`
+        `Publication remote ${remote} resolves to a run's own repository (${destination}); refusing to publish to it`,
       );
     return destination;
   };
@@ -137,7 +138,7 @@ export function createGitPublisher({
         "--name-only",
         "--no-renames",
         "-z",
-        `${startingCommit}..${commit}`
+        `${startingCommit}..${commit}`,
       );
       const net = new Map(
         records(
@@ -145,7 +146,7 @@ export function createGitPublisher({
           "--numstat",
           "--no-renames",
           "-z",
-          `${startingCommit}...${commit}`
+          `${startingCommit}...${commit}`,
         ).map((record) => {
           const [added, deleted, ...rest] = record.split("\t");
           const path = rest.join("\t");
@@ -155,13 +156,14 @@ export function createGitPublisher({
               ? { path, binary: true }
               : { path, added: Number(added), deleted: Number(deleted) };
           return [path, file];
-        })
+        }),
       );
       // A path whose changes cancel out has no net record; it stays listed.
       return [...new Set(touched)]
         .sort()
         .map(
-          (path): ChangedFile => net.get(path) ?? { path, added: 0, deleted: 0 }
+          (path): ChangedFile =>
+            net.get(path) ?? { path, added: 0, deleted: 0 },
         );
     },
     async retainCommit({
@@ -175,7 +177,7 @@ export function createGitPublisher({
       const home = (runRepository as GitRunRepository).repositoryPath;
       const existing = await run(
         ["for-each-ref", "--format=%(objectname)", ref],
-        home
+        home,
       );
       if (existing.stdout.trim() !== commit)
         await run(["update-ref", ref, commit, ""], home);
@@ -217,7 +219,7 @@ export function createGitPublisher({
               await intended(runRepository, recovery),
               `refs/heads/${branch}`,
             ],
-            runRepository.repositoryPath
+            runRepository.repositoryPath,
           )
         : await run(["ls-remote", remote, `refs/heads/${branch}`]);
       return stdout.trim().split(/\s+/u)[0] || null;
@@ -247,17 +249,17 @@ export function createGitPublisher({
     }) {
       if (!startingCommit)
         throw new Error(
-          "Publication requires the run's recorded starting commit"
+          "Publication requires the run's recorded starting commit",
         );
       const home = runRepository?.repositoryPath ?? repositoryPath;
       try {
         await run(
           ["merge-base", "--is-ancestor", startingCommit, commit],
-          home
+          home,
         );
       } catch {
         throw new Error(
-          `Commit ${commit} does not descend from the recorded starting commit ${startingCommit}`
+          `Commit ${commit} does not descend from the recorded starting commit ${startingCommit}`,
         );
       }
       const ref = `refs/heads/${branch}`;
@@ -280,7 +282,7 @@ export function createGitPublisher({
       const expected = expectedRemoteSha ?? (requireAbsent ? null : observed);
       if (expected !== observed)
         throw new Error(
-          `Publication destination changed for ${ref}; expected ${expected ?? "absence"}, observed ${observed ?? "absence"}`
+          `Publication destination changed for ${ref}; expected ${expected ?? "absence"}, observed ${observed ?? "absence"}`,
         );
       const prePushHook = await validatePublication({
         sourcePath: repositoryPath,
@@ -309,14 +311,14 @@ export function createGitPublisher({
           `${commit}:${ref}`,
         ],
         home,
-        { transport: "validated-push" }
+        { transport: "validated-push" },
       );
       if (
         expected !== commit &&
         result.stdout.split("\n").some((line) => line.startsWith("=\t"))
       )
         throw new Error(
-          `Publication destination changed for ${ref}; the approved commit arrived during validation`
+          `Publication destination changed for ${ref}; the approved commit arrived during validation`,
         );
       return { branch, commit, ...(prePushHook ? { prePushHook } : {}) };
     },

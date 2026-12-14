@@ -56,12 +56,12 @@ test("unfinished engine attempts stay invisible and shutdown flush cannot delay 
           return new Promise(() => {});
         },
       },
-    }
+    },
   );
   await phaseEntered;
   assert.deepEqual(observations, []);
   const unfinished: unknown = JSON.parse(
-    await readFile(join(directory, "deadline.json"), "utf8")
+    await readFile(join(directory, "deadline.json"), "utf8"),
   );
   assert.ok(isSavedRun(unfinished));
   assert.equal(unfinished.history[0].status, "started");
@@ -105,7 +105,7 @@ test("engine recovery emits only new attempts and distinguishes repair and corre
       observer: observer(),
       diagnosticsRunId: facts.runId,
       coordinatorIdentity: identity,
-    }
+    },
   );
   assert.equal(first.status, "checks-failed");
   const oldCount = first.history.length;
@@ -134,17 +134,17 @@ test("engine recovery emits only new attempts and distinguishes repair and corre
       diagnosticsRunId: facts.invocationId,
       coordinatorIdentity: identity,
       resumeChecks: true,
-    }
+    },
   );
   assert.equal(recovered.status, "human-review");
   const newSpans = spansIn(bodies);
   assert.equal(newSpans.length, recovered.history.length - oldCount + 1);
   assert.ok(newSpans.every((span) => span.traceId === firstSpan.traceId));
   assert.ok(
-    newSpans.every((span) => metadata(span).invocation_kind === "recovery")
+    newSpans.every((span) => metadata(span).invocation_kind === "recovery"),
   );
   const correction = newSpans.find(
-    (span) => metadata(span).phase === "correction"
+    (span) => metadata(span).phase === "correction",
   );
   assert.ok(correction);
   assert.equal(metadata(correction).correction, "yes");
@@ -173,7 +173,7 @@ test("observer failures leave persisted execution and cleanup unchanged", async 
   ]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const directory = await mkdtemp(
-      join(tmpdir(), "factory-observer-failure-")
+      join(tmpdir(), "factory-observer-failure-"),
     );
     t.after(() => rm(directory, { recursive: true, force: true }));
     let closed = false;
@@ -194,13 +194,13 @@ test("observer failures leave persisted execution and cleanup unchanged", async 
           observer,
           diagnosticsRunId: facts.runId,
           coordinatorIdentity: { commit: "a".repeat(40), dirty: false },
-        }
+        },
       ),
-      /runner failure/
+      /runner failure/,
     );
     const saved: unknown = JSON.parse(
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-      await readFile(join(directory, "failure.json"), "utf8")
+      await readFile(join(directory, "failure.json"), "utf8"),
     );
     assert.ok(isSavedRun(saved));
     assert.equal(saved.status, "failed");
@@ -240,14 +240,14 @@ test("engine observes persisted attempts and flushes after cleanup and lease rel
       observer,
       diagnosticsRunId: "11111111-1111-4111-8111-111111111111",
       coordinatorIdentity: { commit: "a".repeat(40), dirty: false },
-    }
+    },
   );
   const saved: unknown = JSON.parse(
-    await readFile(join(directory, "private-task.json"), "utf8")
+    await readFile(join(directory, "private-task.json"), "utf8"),
   );
   assert.ok(isSavedRun(saved));
   const spans = sent.flatMap(
-    (body) => body.resourceSpans[0].scopeSpans[0].spans
+    (body) => body.resourceSpans[0].scopeSpans[0].spans,
   );
   assert.equal(spans.length, 2);
   assert.ok(spans[0] && spans[1]);
@@ -255,15 +255,15 @@ test("engine observes persisted attempts and flushes after cleanup and lease rel
   assert.ok(typeof state.finishedAt === "string");
   assert.equal(
     spans[0].startTimeUnixNano,
-    String(BigInt(Date.parse(saved.history[0].at)) * 1000000n)
+    String(BigInt(Date.parse(saved.history[0].at)) * 1000000n),
   );
   assert.equal(
     spans[0].endTimeUnixNano,
-    String(BigInt(Date.parse(saved.history[0].completedAt)) * 1000000n)
+    String(BigInt(Date.parse(saved.history[0].completedAt)) * 1000000n),
   );
   assert.equal(
     spans[1].endTimeUnixNano,
-    String(BigInt(Date.parse(state.finishedAt)) * 1000000n)
+    String(BigInt(Date.parse(state.finishedAt)) * 1000000n),
   );
   assert.ok(!JSON.stringify(sent).includes("PRIVATE"));
 });

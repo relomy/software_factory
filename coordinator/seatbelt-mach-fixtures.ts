@@ -49,7 +49,7 @@ export function machResults(probes: string[]): MachResults {
   return parseMachResults(
     execFileSync("python3", ["-c", MACH_PROBE, ...probes], {
       encoding: "utf8",
-    })
+    }),
   );
 }
 
@@ -57,13 +57,13 @@ export async function withSeatbeltSandbox(
   options: Parameters<typeof seatbelt>[0],
   use: (sandbox: {
     exec: (
-      command: string
+      command: string,
     ) => Promise<{ exitCode: number; stdout: string; stderr: string }>;
     mach: (probes: string[]) => Promise<MachResults>;
-  }) => Promise<void>
+  }) => Promise<void>,
 ) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-mach-rules-"))
+    await mkdtemp(join(tmpdir(), "factory-mach-rules-")),
   );
   const repository = createScratchRepo(join(root, "repo"));
   await writeFile(join(repository, "seed"), "seed\n");
@@ -76,7 +76,7 @@ export async function withSeatbeltSandbox(
     "user.email=t@example.invalid",
     "commit",
     "-qm",
-    "seed"
+    "seed",
   );
   const worktree = await createWorktree({
     cwd: repository,

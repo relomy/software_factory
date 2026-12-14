@@ -32,7 +32,7 @@ test("--review-pr takes its commands from the base branch tip on origin, and che
       const checks = runners.phases.find(({ phase }) => phase === "checks")!;
       assert.equal(checks.context.currentHead, prHead);
       const saved = JSON.parse(
-        await readFile(join(stateDir, "review-7.json"), "utf8")
+        await readFile(join(stateDir, "review-7.json"), "utf8"),
       );
       assert.deepEqual(saved.executionConfig.checkCommands, ["base-check"]);
       assert.equal(saved.executionConfig.factoryConfigCommit, baseTip);
@@ -52,12 +52,12 @@ test("--review-pr takes its commands from the base branch tip on origin, and che
           mergeBase: branchPoint,
           head: prHead,
           diffEmpty: false,
-        }
+        },
       );
       assert.equal(checks.context.reviewBase, branchPoint);
       assert.deepEqual(writes, []);
     },
-    { baseConfig: factoryJson({ checks: ["base-check"] }) }
+    { baseConfig: factoryJson({ checks: ["base-check"] }) },
   ));
 
 test("--review-pr with an invalid config at the base tip makes no GitHub write and no state", () =>
@@ -69,13 +69,13 @@ test("--review-pr with an invalid config at the base tip makes no GitHub write a
           createWriters,
           createPhaseRunner: runners.createPhaseRunner,
         }),
-        /\.factory\.json at .{7}: not valid JSON/
+        /\.factory\.json at .{7}: not valid JSON/,
       );
       assert.deepEqual(runners.created, []);
       assert.deepEqual(writes, []);
       assert.equal(await exists(stateDir), false);
     },
-    { baseConfig: "{ nope" }
+    { baseConfig: "{ nope" },
   ));
 
 test("--review-pr whose pull request head is neither local nor fetchable from origin fails with a clear message before any state or runner", () => {
@@ -89,8 +89,8 @@ test("--review-pr whose pull request head is neither local nor fetchable from or
           createPhaseRunner: runners.createPhaseRunner,
         }),
         new RegExp(
-          `Pull request head ${missingHead} is not available in .* and could not be fetched from origin`
-        )
+          `Pull request head ${missingHead} is not available in .* and could not be fetched from origin`,
+        ),
       );
       assert.deepEqual(runners.created, []);
       assert.deepEqual(writes, []);
@@ -99,6 +99,6 @@ test("--review-pr whose pull request head is neither local nor fetchable from or
     {
       baseConfig: factoryJson({ checks: ["base-check"] }),
       reportedPrHead: missingHead,
-    }
+    },
   );
 });

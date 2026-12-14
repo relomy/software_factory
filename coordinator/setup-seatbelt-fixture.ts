@@ -31,7 +31,7 @@ export function skipReason() {
     execFileSync(
       "/usr/bin/sandbox-exec",
       ["-p", "(version 1)(allow default)", "/usr/bin/true"],
-      { stdio: "ignore" }
+      { stdio: "ignore" },
     );
   } catch {
     return "Seatbelt unavailable";
@@ -47,10 +47,10 @@ export function skipReason() {
 // Setup output must be gitignored, as a real repo's `node_modules` or `.venv` is.
 export async function withRunner(
   setup: string[],
-  body: (fixture: RunnerFixture) => Promise<void>
+  body: (fixture: RunnerFixture) => Promise<void>,
 ) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-setup-seatbelt-test-"))
+    await mkdtemp(join(tmpdir(), "factory-setup-seatbelt-test-")),
   );
   let runner: SandcastlePhaseRunner | undefined;
   try {
@@ -60,7 +60,7 @@ export async function withRunner(
     createScratchRepo(source);
     await writeFile(
       join(source, ".gitignore"),
-      ".sandcastle/\norder.log\nsetup.marker\n"
+      ".sandcastle/\norder.log\nsetup.marker\n",
     );
     git(source, "add", ".");
     git(source, "commit", "--quiet", "-m", "fixture");

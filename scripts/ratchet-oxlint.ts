@@ -36,7 +36,7 @@ export function parseOxlintJson(output: string, root?: string): Violation[] {
       typeof message !== "string"
     ) {
       throw new Error(
-        `oxlint diagnostic lacks a filename, code or message: ${JSON.stringify(diagnostic)}`
+        `oxlint diagnostic lacks a filename, code or message: ${JSON.stringify(diagnostic)}`,
       );
     }
     const file =
@@ -61,7 +61,7 @@ export function oxlintSource(options: {
     const targets = files === undefined ? ["."] : [...files];
     return parseOxlintJson(
       options.run(["--format", "json", ...targets]),
-      options.root
+      options.root,
     );
   };
 }

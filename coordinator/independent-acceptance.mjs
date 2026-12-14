@@ -73,7 +73,7 @@ export async function runIndependentAcceptance({
   });
   if (git(sourcePath, "status", "--porcelain", "--untracked-files=all") !== "")
     throw new Error(
-      `Source checkout ${sourcePath} is not clean; acceptance runs from a pinned, committed state`
+      `Source checkout ${sourcePath} is not clean; acceptance runs from a pinned, committed state`,
     );
   const sourceCommit = git(sourcePath, "rev-parse", "HEAD");
   const before = sourceState();
@@ -83,7 +83,7 @@ export async function runIndependentAcceptance({
   const diagnosticsDirectory = join(directory, runId);
   const hookOutputPath = join(
     diagnosticsDirectory,
-    "push-hook-output-tail.log"
+    "push-hook-output-tail.log",
   );
 
   let started = Date.now();
@@ -136,11 +136,11 @@ export async function runIndependentAcceptance({
   const hook = approved.hook;
   if (!hook)
     throw new Error(
-      "The pre-push hook did not run the fixture tests in the validation checkout"
+      "The pre-push hook did not run the fixture tests in the validation checkout",
     );
   if (hook.exitCode !== 0)
     throw new Error(
-      `The fixture tests exited with ${hook.exitCode} in ${hook.checkout}`
+      `The fixture tests exited with ${hook.exitCode} in ${hook.checkout}`,
     );
   const remoteHead = await approved.publisher.remoteBranchSha({
     branch,
@@ -148,7 +148,7 @@ export async function runIndependentAcceptance({
   });
   if (remoteHead !== approvedCommit)
     throw new Error(
-      `Remote branch ${branch} is at ${remoteHead ?? "nothing"} after publishing, expected ${approvedCommit}`
+      `Remote branch ${branch} is at ${remoteHead ?? "nothing"} after publishing, expected ${approvedCommit}`,
     );
 
   const rejected = await publish("rejected", rejectedCommit);
@@ -158,19 +158,19 @@ export async function runIndependentAcceptance({
   });
   if (!rejected.error || rejectedRemote !== null)
     throw new Error(
-      `The rejected candidate was published: ${rejectedRemote ?? "the push succeeded"} at ${rejectedBranch}`
+      `The rejected candidate was published: ${rejectedRemote ?? "the push succeeded"} at ${rejectedBranch}`,
     );
   const rejectedRun = rejected.error.prePushHook;
   if (rejectedRun?.exitCode !== 1)
     throw new Error(
-      "The rejected candidate did not report a pre-push hook exit code of 1"
+      "The rejected candidate did not report a pre-push hook exit code of 1",
     );
   if (
     rejected.error.message !==
     `Publication pre-push hook exited with code 1. Hook output at ${hookOutputPath}`
   )
     throw new Error(
-      "The rejected candidate did not report a sanitized hook error"
+      "The rejected candidate did not report a sanitized hook error",
     );
   const hookOutput = await readFile(hookOutputPath, "utf8");
   if (
@@ -180,7 +180,7 @@ export async function runIndependentAcceptance({
     ((await stat(hookOutputPath)).mode & 0o777) !== 0o600
   )
     throw new Error(
-      "The fixture failure is missing from a private, redacted hook log"
+      "The fixture failure is missing from a private, redacted hook log",
     );
   const remoteHeadAfterRejection = await rejected.publisher.remoteBranchSha({
     branch,
@@ -188,14 +188,14 @@ export async function runIndependentAcceptance({
   });
   if (remoteHeadAfterRejection !== approvedCommit)
     throw new Error(
-      "The approved remote branch changed after fixture rejection"
+      "The approved remote branch changed after fixture rejection",
     );
 
   const after = sourceState();
   for (const key of Object.keys(before))
     if (after[key] !== before[key])
       throw new Error(
-        `The source checkout's ${key} changed during acceptance:\n--- before\n${before[key]}\n--- after\n${after[key]}`
+        `The source checkout's ${key} changed during acceptance:\n--- before\n${before[key]}\n--- after\n${after[key]}`,
       );
 
   return {
@@ -245,7 +245,7 @@ async function commitWithFiles(git, repo, parent, { subject, files }) {
         "update-index",
         "--add",
         "--cacheinfo",
-        `${mode},${blob},${path}`
+        `${mode},${blob},${path}`,
       );
     }
     const tree = git(repo, "write-tree");
@@ -257,7 +257,7 @@ async function commitWithFiles(git, repo, parent, { subject, files }) {
       "-p",
       parent,
       "-m",
-      subject
+      subject,
     );
   } finally {
     git(repo, "read-tree", "HEAD");

@@ -37,7 +37,7 @@ for (const isolated of [true, false])
       });
       await symlink(
         new URL("./node_modules", import.meta.url).pathname,
-        join(coordinator, "node_modules")
+        join(coordinator, "node_modules"),
       );
       await writeFile(join(host, ".gitignore"), "node_modules/\n");
       createScratchRepo(host);
@@ -50,7 +50,7 @@ for (const isolated of [true, false])
       const taskPath = join(root, "task.json");
       await writeFile(
         taskPath,
-        JSON.stringify({ id: "recovery", input: { head: "b".repeat(40) } })
+        JSON.stringify({ id: "recovery", input: { head: "b".repeat(40) } }),
       );
       const args = ["run", "--task", taskPath, "--state-dir", stateDir];
       const deps = {
@@ -80,7 +80,7 @@ for (const isolated of [true, false])
         assert.equal(await main([...args, "--resume-checks"], deps), 2);
         assert.deepEqual(
           JSON.parse(await readFile(statePath, "utf8")).coordinatorIdentity,
-          coordinatorIdentity
+          coordinatorIdentity,
         );
         const saved = await readFile(statePath, "utf8");
         await assert.rejects(
@@ -91,15 +91,15 @@ for (const isolated of [true, false])
               commit: "c".repeat(40),
             },
           }),
-          /matching task identity/
+          /matching task identity/,
         );
         assert.equal(await readFile(statePath, "utf8"), saved);
       } else {
         await assert.rejects(
           main([...args, "--resume-checks"], deps),
-          /matching task identity/
+          /matching task identity/,
         );
         assert.equal(await readFile(statePath, "utf8"), before);
       }
-    }
+    },
   );

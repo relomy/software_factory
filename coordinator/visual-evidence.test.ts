@@ -29,7 +29,7 @@ test("the notice says screenshots are required and names each matched path", () 
   assert.match(notice, /screenshots are required/iu);
   assert.match(
     notice,
-    /^- `src\/components\/Header\.tsx`\n- `src\/App\.css`$/mu
+    /^- `src\/components\/Header\.tsx`\n- `src\/App\.css`$/mu,
   );
   assert.doesNotMatch(notice, /README/u);
 });
@@ -58,7 +58,7 @@ test("the correction asks for screenshots, with the matched paths and the captur
   // The corrected turn's result replaces the first one, so it has to be whole.
   assert.match(
     prompt,
-    /complete result.*`summary`.*`prSummary`, `prEvidence` and `prMergeDanger`/su
+    /complete result.*`summary`.*`prSummary`, `prEvidence` and `prMergeDanger`/su,
   );
   assert.equal(matched().correction(1, "/runtime/screenshots"), undefined);
 });
@@ -74,11 +74,11 @@ test("the unmet note names the matched paths and what became of the Correction t
   assert.match(unspent, /No Correction turn was spent on them\./u);
   assert.match(
     requirement.unmetNote(0, "spent")!,
-    /A Correction turn was spent on them\./u
+    /A Correction turn was spent on them\./u,
   );
   assert.match(
     requirement.unmetNote(0, "unusable-reply")!,
-    /A Correction turn was spent on them, and its reply was unusable\./u
+    /A Correction turn was spent on them, and its reply was unusable\./u,
   );
   assert.equal(requirement.unmetNote(1, "spent"), undefined);
 });

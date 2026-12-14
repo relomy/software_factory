@@ -52,7 +52,7 @@ export function fillPlaceholders(value: unknown, key?: string): unknown {
       Object.entries(value).map(([name, item]) => [
         name,
         fillPlaceholders(item, name),
-      ])
+      ]),
     );
   return value;
 }
@@ -73,7 +73,7 @@ export async function runWithRealRunner(
   phaseUnderTest: string,
   reply: (context: PhaseContext) => ModelReply,
   // The body of the issue an Explore run is asked about; its footer selects the prompt.
-  { issueBody = "Investigate startup" } = {}
+  { issueBody = "Investigate startup" } = {},
 ) {
   let advances = 1;
   const nextHead = () => String(advances++).repeat(40);
@@ -176,7 +176,7 @@ export async function runWithRealRunner(
         "remote",
         "add",
         "origin",
-        "https://github.com/owner/project.git"
+        "https://github.com/owner/project.git",
       );
       const exitCode = await runExploreCommand(
         [
@@ -229,14 +229,14 @@ export async function runWithRealRunner(
             real.sandbox.head = current;
             return phaseRunner;
           },
-        }
+        },
       );
       const file = (await readdir(stateDirectory)).find((candidateFile) =>
-        candidateFile.endsWith(".json")
+        candidateFile.endsWith(".json"),
       );
       return {
         state: JSON.parse(
-          await readFile(join(stateDirectory, file!), "utf8")
+          await readFile(join(stateDirectory, file!), "utf8"),
         ) as Record<string, unknown>,
         calls,
         exitCode,
@@ -251,7 +251,7 @@ export async function runWithRealRunner(
       },
       phaseRunner,
       stateDirectory,
-      { coordinatorIdentity, publication }
+      { coordinatorIdentity, publication },
     );
     return { state, calls };
   } finally {

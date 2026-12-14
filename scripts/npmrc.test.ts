@@ -40,7 +40,7 @@ test("npm writes no package-lock.json in the pnpm-only root and coordinator proj
     const result = spawnSync(
       command,
       [...prefix, "config", "get", "package-lock"],
-      { cwd: resolve(repositoryRoot, directory), encoding: "utf8", env }
+      { cwd: resolve(repositoryRoot, directory), encoding: "utf8", env },
     );
 
     assert.equal(result.status, 0, result.stderr);

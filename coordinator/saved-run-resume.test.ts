@@ -35,11 +35,11 @@ test("resumeOrStartRun archives the ended record before starting the retry run",
     await readFile(
       join(
         stateDirectory,
-        (state.retryOf as { archivePath: string }).archivePath
+        (state.retryOf as { archivePath: string }).archivePath,
       ),
-      "utf8"
+      "utf8",
     ),
-    bytes
+    bytes,
   );
   assert.equal(state.events.at(1)?.type, "retry");
 });
@@ -62,6 +62,6 @@ test("resumeOrStartRun refuses a retry when no saved run exists", async (t) => {
       retryEnded: true,
       diagnosticsRunId: undefined,
     }),
-    /No saved ended run exists/
+    /No saved ended run exists/,
   );
 });

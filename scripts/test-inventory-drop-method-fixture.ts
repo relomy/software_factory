@@ -36,7 +36,7 @@ export class Runner {
 
 /** The parent after the move: `capture` is a wrapper, `describe` is gone. */
 export const classHead = (
-  members = ""
+  members = "",
 ) => `import { capture } from "./methods.mjs";
 
 export class Runner {
@@ -56,7 +56,7 @@ ${members}
 
 /** `describe` as the function the method became. */
 export const describeFn = (
-  log = "log(runner.name, prefix);"
+  log = "log(runner.name, prefix);",
 ) => `export function describe(runner, prefix, suffix = "!") {
   ${log}
   return \`\${prefix}\${runner.name}\${suffix}\`;
@@ -65,7 +65,7 @@ export const describeFn = (
 
 /** `capture` as a function; its call of `describe` is the direct call. */
 export const captureFn = (
-  call = "describe(runner, built, extra)"
+  call = "describe(runner, built, extra)",
 ) => `export async function capture(runner, turn, { built, extra = 1 } = {}) {
   const label = runner.name;
   log(label, turn);
@@ -76,7 +76,7 @@ export const captureFn = (
 export const methods = (
   describe = describeFn(),
   capture = captureFn(),
-  imports = IMPORTS
+  imports = IMPORTS,
 ) => `${imports}${describe}
 ${capture}`;
 
@@ -90,7 +90,7 @@ export function movedAndDeleted(
   t: test.TestContext,
   head: Record<string, string> = {},
   extra: Parameters<typeof prove>[3] = {},
-  options: { base?: string; symbols?: string[]; drops?: string[] } = {}
+  options: { base?: string; symbols?: string[]; drops?: string[] } = {},
 ) {
   const f = fixture(t, { ...FILES, "cli.mjs": options.base ?? classBase() });
   f.write({ "cli.mjs": classHead(), "methods.mjs": methods(), ...head });
@@ -106,6 +106,6 @@ export function movedAndDeleted(
       }),
     ],
     [],
-    extra
+    extra,
   );
 }

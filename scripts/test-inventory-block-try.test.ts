@@ -38,14 +38,14 @@ for (const [path, selected, moved, file] of selectors) {
         t,
         { "cli.mjs": head([moved]), [file]: FILES[file] },
         [selected],
-        { stripTypes }
+        { stripTypes },
       );
       passes(output, exitCode, 1);
       assert.match(output, new RegExp(`block runJob ${path}: `));
       assert.match(output, /\[added call site\]/);
       assert.match(
         output,
-        /\[applied rename\] stage -> progress\.stage \(1 occurrence\)/
+        /\[applied rename\] stage -> progress\.stage \(1 occurrence\)/,
       );
     });
   }
@@ -55,7 +55,7 @@ test("the three inner clauses move together, each rename one advisory", (t) => {
   const { exitCode, output } = proveTry(
     t,
     { "cli.mjs": head(["body", "catch", "finally"]), ...FILES },
-    ALL_PAIRS
+    ALL_PAIRS,
   );
   passes(output, exitCode, 3);
 });
@@ -78,7 +78,7 @@ test("a dotted rename whose head reads another property fails", (t) => {
       "cli.mjs": head(["body"]),
       "step.ts": STEP.replace("progress.stage", "progress.phase"),
     },
-    [BODY_PAIR]
+    [BODY_PAIR],
   );
   assert.equal(exitCode, 1, output);
   assert.match(lastLine(output) ?? "", /^RESULT: FAIL/);
@@ -114,7 +114,7 @@ for (const [clause, file, edited, named] of bodyEdits) {
         ...FILES,
         [file]: edited,
       },
-      [selected]
+      [selected],
     );
     assert.equal(exitCode, 1, output);
     assert.match(lastLine(output) ?? "", /^RESULT: FAIL/);
@@ -154,7 +154,7 @@ for (const [title, source, named] of sources) {
     const { exitCode, output } = proveTry(
       t,
       { "cli.mjs": source, "step.ts": STEP },
-      [BODY_PAIR]
+      [BODY_PAIR],
     );
     assert.equal(exitCode, 1, output);
     assert.match(output, named);
@@ -169,33 +169,33 @@ test("a path that names a clause the try lacks, or a try the body lacks, is an e
   const noCatch = BASE.replace(/ {4}\} catch[\s\S]*?(?= {4}\} finally)/, "");
   assert.throws(
     run(noCatch),
-    /block path `runJob > try > catch`: the try block of runJob in cli\.mjs has no catch clause/
+    /block path `runJob > try > catch`: the try block of runJob in cli\.mjs has no catch clause/,
   );
   const noFinally = BASE.replace(
     / {4}\} finally \{[\s\S]*?\n {4}\}\n/,
-    "    }\n"
+    "    }\n",
   );
   assert.throws(
     run(noFinally, FINALLY_PAIR),
-    /block path `runJob > try > finally`: the try block of runJob in cli\.mjs has no finally clause/
+    /block path `runJob > try > finally`: the try block of runJob in cli\.mjs has no finally clause/,
   );
   const flat =
     "export function runJob(log) {\n  try {\n    log();\n  } finally {\n    log();\n  }\n}\n";
   assert.throws(
     run(flat, BODY_PAIR),
-    /block path `runJob > try > try`: the try block of runJob in cli\.mjs has no try statement/
+    /block path `runJob > try > try`: the try block of runJob in cli\.mjs has no try statement/,
   );
   assert.throws(
     run("export function runJob(log) {\n  log();\n}\n", BODY_PAIR),
-    /block path `runJob > try > try`: the body of runJob in cli\.mjs has no try statement/
+    /block path `runJob > try > try`: the body of runJob in cli\.mjs has no try statement/,
   );
   const twice = BASE.replace(
     '    log("start");\n',
-    "    try {\n      log();\n    } catch (e) {\n      log(e);\n    }\n"
+    "    try {\n      log();\n    } catch (e) {\n      log(e);\n    }\n",
   );
   assert.throws(
     run(twice, BODY_PAIR),
-    /the try block of runJob in cli\.mjs has 2 try statements/
+    /the try block of runJob in cli\.mjs has 2 try statements/,
   );
 });
 
@@ -214,7 +214,7 @@ test("a block of the function's try and a deeper block select one list each", (t
   const files = {
     "cli.mjs": head(["body"]).replace(
       '    log("start");\n',
-      "    announce(log);\n"
+      "    announce(log);\n",
     ),
     "step.ts": STEP,
     "announce.ts": module,
@@ -224,7 +224,7 @@ test("a block of the function's try and a deeper block select one list each", (t
   const edited = proveTry(
     t,
     { ...files, "cli.mjs": files["cli.mjs"].replace('"outer done"', '"done"') },
-    [announce, BODY_PAIR]
+    [announce, BODY_PAIR],
   );
   assert.equal(edited.exitCode, 1, edited.output);
 });
@@ -240,9 +240,9 @@ test("a deeper block may not lie in a run that selects the whole inner try", (t)
       proveTry(
         t,
         { "cli.mjs": head(["body"]), "step.ts": STEP, "whole.ts": "" },
-        [whole, BODY_PAIR]
+        [whole, BODY_PAIR],
       ),
-    /overlapping --block selections in runJob in cli\.mjs/
+    /overlapping --block selections in runJob in cli\.mjs/,
   );
 });
 
@@ -259,7 +259,7 @@ test("the command line takes the nested paths and a dotted --rename", (t) => {
         ...["--block", 'runJob > try > catch: log("failed" .. throw error;'],
         ...extra,
       ],
-      { cwd: f.root, encoding: "utf8" }
+      { cwd: f.root, encoding: "utf8" },
     );
   const ok = run("--rename", "stage=progress.stage");
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);

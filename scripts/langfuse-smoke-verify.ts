@@ -19,7 +19,7 @@ const field = (observation: MaybeObservation, key: string) => {
 };
 
 export function verifySmokeTrace(
-  observations: MaybeObservation[] | null | undefined
+  observations: MaybeObservation[] | null | undefined,
 ) {
   const list = Array.isArray(observations) ? observations : [];
   const named = (name: string) => list.filter((item) => item?.name === name);

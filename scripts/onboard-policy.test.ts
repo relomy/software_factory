@@ -27,13 +27,13 @@ for (const mode of ["check", "fix"] as const) {
     assert.match(row?.detail ?? "", /policy 20712/u);
     assert.match(
       row?.detail ?? "",
-      /does not allow the event pull_request_target\b/u
+      /does not allow the event pull_request_target\b/u,
     );
     assert.doesNotMatch(row?.detail ?? "", /event issues/u);
     assert.match(row?.hint ?? "", /events \(issues, pull_request_target\)/u);
     assert.match(
       row?.hint ?? "",
-      /https:\/\/github\.com\/relomy\/served\/settings\/actions\/rules\/20712/u
+      /https:\/\/github\.com\/relomy\/served\/settings\/actions\/rules\/20712/u,
     );
     assert.equal(reportPasses(report), false);
     assertNoWrites(fixture);
@@ -53,7 +53,7 @@ test("the policy row reads with the operator's gh and no token, and no token rea
 
   assert.ok(fixture.app.tokens.length > 0);
   const reads = fixture.gh.calls.filter(({ args }) =>
-    /actions\/policies|^api user$/u.test(args.join(" "))
+    /actions\/policies|^api user$/u.test(args.join(" ")),
   );
   assert.deepEqual(
     reads.map(({ args }) => args.join(" ")),
@@ -61,7 +61,7 @@ test("the policy row reads with the operator's gh and no token, and no token rea
       "api repos/relomy/served/actions/policies --paginate --slurp",
       "api repos/relomy/served/actions/policies/20712",
       "api user",
-    ]
+    ],
   );
   for (const { env, input } of reads)
     assert.deepEqual({ env, input }, { env: undefined, input: undefined });
@@ -137,17 +137,17 @@ for (const { name, include, rules } of [
     assert.equal(row?.status, "present");
     assert.match(
       row?.detail ?? "",
-      /no active Actions policy blocks the forwarder; warning: policy 20712 \(policy 20712\) applies to workflows besides the forwarder/u
+      /no active Actions policy blocks the forwarder; warning: policy 20712 \(policy 20712\) applies to workflows besides the forwarder/u,
     );
     assert.match(
       row?.detail ?? "",
       include.length
         ? /\(workflow paths: \.github\/workflows\/\*\.yml\)/u
-        : /\(workflow paths: every workflow\)/u
+        : /\(workflow paths: every workflow\)/u,
     );
     assert.match(
       row?.hint ?? "",
-      /^Scope the policy's workflow path to \.github\/workflows\/factory-dispatch\.yml alone, in the browser, so its rules stop restricting other workflows: https:\/\/github\.com\/relomy\/served\/settings\/actions\/rules\/20712$/u
+      /^Scope the policy's workflow path to \.github\/workflows\/factory-dispatch\.yml alone, in the browser, so its rules stop restricting other workflows: https:\/\/github\.com\/relomy\/served\/settings\/actions\/rules\/20712$/u,
     );
     assert.equal(reportPasses(report), true);
     assertNoWrites(fixture);
@@ -164,11 +164,11 @@ test("check adds the scope warning to a blocked row for a policy that also appli
   assert.equal(row?.status, "blocked");
   assert.match(
     row?.detail ?? "",
-    /does not allow the event pull_request_target; warning: policy 20712 .*applies to workflows besides the forwarder/u
+    /does not allow the event pull_request_target; warning: policy 20712 .*applies to workflows besides the forwarder/u,
   );
   assert.match(
     row?.hint ?? "",
-    /Scope the policy's workflow path to \.github\/workflows\/factory-dispatch\.yml alone/u
+    /Scope the policy's workflow path to \.github\/workflows\/factory-dispatch\.yml alone/u,
   );
 });
 
@@ -185,7 +185,7 @@ test("check reports a policies read GitHub refuses as blocked, with the Actions 
   assert.match(row?.detail ?? "", /reading the Actions policies: .*HTTP 403/u);
   assert.match(
     row?.hint ?? "",
-    /https:\/\/github\.com\/relomy\/served\/settings, then Actions, then Policies/u
+    /https:\/\/github\.com\/relomy\/served\/settings, then Actions, then Policies/u,
   );
   assertNoWrites(fixture);
 });

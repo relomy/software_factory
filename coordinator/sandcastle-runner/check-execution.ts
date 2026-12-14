@@ -22,7 +22,7 @@ interface CommandResult {
 interface CheckSandbox {
   exec: (
     command: string,
-    options?: { onLine?: (line: string) => void }
+    options?: { onLine?: (line: string) => void },
   ) => Promise<CommandResult>;
 }
 
@@ -73,11 +73,11 @@ interface ChecksRunner extends ChecksInRunner {
           head: string | undefined,
           run: (sandbox: CheckSandbox) => Promise<unknown>,
           aroundBaselineChecks: AroundChecks,
-          setup: (record: unknown) => void
+          setup: (record: unknown) => void,
         ) => Promise<unknown>;
         withChecks: (
           run: (sandbox: CheckSandbox) => Promise<unknown>,
-          setup: (record: unknown) => void
+          setup: (record: unknown) => void,
         ) => Promise<unknown>;
       }
     | undefined;
@@ -93,7 +93,7 @@ interface ChecksInRunner {
     command: string,
     milliseconds: number,
     signal: AbortSignal | undefined,
-    checkSandbox: CheckSandbox
+    checkSandbox: CheckSandbox,
   ) => Promise<CommandResult>;
   diagnostics: Pick<Diagnostics, "write" | "checkFiles">;
 }
@@ -114,7 +114,7 @@ export async function runChecks(
   runner: ChecksRunner,
   context: CheckContext,
   aroundBaselineChecks: AroundChecks,
-  observation: unknown
+  observation: unknown,
 ) {
   const scope = context.baseline ? "baseline" : "head";
   const setup = (record: unknown) => observeSetup(observation, scope, record);
@@ -126,7 +126,7 @@ export async function runChecks(
           context.head,
           run,
           aroundBaselineChecks,
-          setup
+          setup,
         )
       : await runner.taskSandboxes!.withChecks(run, setup);
   } catch (error) {
@@ -144,7 +144,7 @@ export async function runChecksIn(
   context: CheckContext,
   sandbox: CheckSandbox,
   observation: unknown,
-  scope: string
+  scope: string,
 ) {
   const checkTempRoot = await runner.prepareCheckEnvironment(sandbox);
   const failures = [];
@@ -174,10 +174,10 @@ export async function runChecksIn(
               `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
               runner.commandTimeoutMs,
               context.signal,
-              sandbox
+              sandbox,
             ),
           (execution: CommandResult) =>
-            execution.exitCode === 0 ? "completed" : "failed"
+            execution.exitCode === 0 ? "completed" : "failed",
         )) as CommandResult;
       } catch (error) {
         const failure: CheckFailure =
@@ -218,7 +218,7 @@ export async function runChecksIn(
         // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
         await runner.diagnostics.write(
           metadataName,
-          `${JSON.stringify(diagnostic, null, 2)}\n`
+          `${JSON.stringify(diagnostic, null, 2)}\n`,
         );
         diagnostics.push(metadataName);
         failure.diagnostics = diagnostics;
@@ -233,7 +233,7 @@ export async function runChecksIn(
       if (result.exitCode !== 0) {
         const output = `${result.stdout}\n${result.stderr}`.trim();
         failures.push(
-          `${name} exited with code ${result.exitCode}${output ? `\n${output.slice(-4000)}` : ""}`
+          `${name} exited with code ${result.exitCode}${output ? `\n${output.slice(-4000)}` : ""}`,
         );
       }
     } finally {
@@ -249,7 +249,7 @@ export async function runChecksIn(
 
 export async function prepareCheckEnvironment(
   runner: PrepareRunner,
-  sandbox: CheckSandbox
+  sandbox: CheckSandbox,
 ) {
   const tempRoot = join(runner.runtimeDirectory, "tmp");
   await runner.exec(`mkdir -p ${shellQuote(tempRoot)}`, sandbox);
@@ -262,7 +262,7 @@ export async function execWithDeadline(
   command: string,
   milliseconds: number,
   signal: AbortSignal | undefined,
-  checkSandbox: CheckSandbox
+  checkSandbox: CheckSandbox,
 ) {
   let partialStdout = "";
   let partialStdoutTruncated = false;
@@ -282,7 +282,7 @@ export async function execWithDeadline(
   const interrupted = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       const timeout: CheckFailure = new Error(
-        `Deterministic check exceeded its ${describeLimit(milliseconds)} limit`
+        `Deterministic check exceeded its ${describeLimit(milliseconds)} limit`,
       );
       timeout.timedOut = true;
       timeout.limitMs = milliseconds;

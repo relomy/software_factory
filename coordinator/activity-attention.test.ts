@@ -9,7 +9,7 @@ const SAVED_STATUSES = [...SAVED_AND_UNRECOGNIZED_STATUSES, undefined];
 
 test("a managed issue needs attention for exactly the ends the operator must act on", () => {
   const attention = SAVED_STATUSES.filter((status) =>
-    issueNeedsAttention({ status, activity: { managesAttention: true } })
+    issueNeedsAttention({ status, activity: { managesAttention: true } }),
   );
   assert.deepEqual(attention, ["needs-human", "checks-failed", "failed"]);
 });
@@ -19,7 +19,7 @@ test("an issue whose activity does not manage attention never needs it for its e
     assert.equal(issueNeedsAttention({ status, activity: null }), false);
     assert.equal(
       issueNeedsAttention({ status, activity: { managesAttention: "yes" } }),
-      false
+      false,
     );
   }
 });
@@ -28,7 +28,7 @@ test("a stopped publication needs attention whatever the saved end", () => {
   for (const status of SAVED_STATUSES)
     assert.equal(
       issueNeedsAttention({ status, publicationNeedsAttention: true }),
-      true
+      true,
     );
   assert.equal(issueNeedsAttention(null), false);
 });

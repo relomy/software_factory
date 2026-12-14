@@ -68,7 +68,7 @@ test("the cheap reopen still rejects drift from the recorded head", async (t) =>
     storage.repositoryPath,
     "config",
     "user.email",
-    "factory@example.invalid"
+    "factory@example.invalid",
   );
   git(storage.repositoryPath, "config", "user.name", "Factory Test");
   git(storage.repositoryPath, "commit", "-q", "--allow-empty", "-m", "drift");
@@ -76,11 +76,11 @@ test("the cheap reopen still rejects drift from the recorded head", async (t) =>
     storage.repositoryPath,
     "update-ref",
     storage.taskRef,
-    git(storage.repositoryPath, "rev-parse", "HEAD")
+    git(storage.repositoryPath, "rev-parse", "HEAD"),
   );
   assert.throws(
     () => reopenRunRepository(storage, { git, full: false }),
-    /recorded task head differs/u
+    /recorded task head differs/u,
   );
 });
 
@@ -121,7 +121,7 @@ test("publication recovery restores only an absent task branch with the matching
     "commit-tree",
     `${currentHead}^{tree}`,
     "-m",
-    "conflict"
+    "conflict",
   );
   git(path, "update-ref", taskRef, conflict);
   assert.throws(recover, /recorded task head differs/u);

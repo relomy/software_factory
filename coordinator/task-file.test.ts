@@ -19,7 +19,7 @@ test("parseTaskFile returns the task typed and keeps the file's other fields", (
       input: { head, comments: ["c"], sourceIssue: { issue: 3 } },
       outcomes: { implementation: { result: "implemented" } },
     },
-    { headOptional: false }
+    { headOptional: false },
   );
   assert.equal(parsed.id, "task-1");
   assert.equal(parsed.title, "Title");
@@ -35,19 +35,19 @@ test("parseTaskFile returns the task typed and keeps the file's other fields", (
 test("parseTaskFile keeps the refusals of validateTask, in the same order", () => {
   assert.throws(
     () => parseTaskFile(null, { headOptional: false }),
-    /^Error: Task must be a JSON object$/
+    /^Error: Task must be a JSON object$/,
   );
   assert.throws(
     () => parseTaskFile({ id: "Bad", input: {} }, { headOptional: false }),
-    /^Error: Task id must contain 1–64 lowercase letters, digits, or hyphens$/
+    /^Error: Task id must contain 1–64 lowercase letters, digits, or hyphens$/,
   );
   assert.throws(
     () => parseTaskFile({ id: "ok" }, { headOptional: false }),
-    /^Error: Task input identity is required$/
+    /^Error: Task input identity is required$/,
   );
   assert.throws(
     () => parseTaskFile({ id: "ok", input: {} }, { headOptional: false }),
-    /^Error: input head must be a full 40- or 64-character lowercase Git object id$/
+    /^Error: input head must be a full 40- or 64-character lowercase Git object id$/,
   );
 });
 
@@ -60,7 +60,7 @@ test("parseTaskFile accepts a task without a head only when the head is optional
 test("parseTaskFile reads a null title or request as absent, and refuses any other non-string", () => {
   const parsed = parseTaskFile(
     { id: "ok", title: null, request: null, input: { head } },
-    { headOptional: false }
+    { headOptional: false },
   );
   assert.equal(parsed.title, undefined);
   assert.equal(parsed.request, undefined);
@@ -68,17 +68,17 @@ test("parseTaskFile reads a null title or request as absent, and refuses any oth
     () =>
       parseTaskFile(
         { id: "ok", title: 5, input: { head } },
-        { headOptional: false }
+        { headOptional: false },
       ),
-    /title must be a string/
+    /title must be a string/,
   );
   assert.throws(
     () =>
       parseTaskFile(
         { id: "ok", request: {}, input: { head } },
-        { headOptional: false }
+        { headOptional: false },
       ),
-    /request must be a string/
+    /request must be a string/,
   );
 });
 
@@ -86,7 +86,7 @@ test("parseTaskFile refuses a head that is present but not a string, even when t
   assert.throws(
     () =>
       parseTaskFile({ id: "ok", input: { head: 5 } }, { headOptional: true }),
-    /input\.head must be a string/
+    /input\.head must be a string/,
   );
 });
 
@@ -100,7 +100,7 @@ test("loadTask reads and checks a task file", async () => {
     await assert.rejects(loadTask(path), /input head must be/);
     assert.equal(
       (await loadTask(path, { headOptional: true })).input.head,
-      undefined
+      undefined,
     );
   } finally {
     await rm(dir, { recursive: true, force: true });

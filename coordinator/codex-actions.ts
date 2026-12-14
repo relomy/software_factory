@@ -63,7 +63,7 @@ export async function readCodexActions(path: string, window: CodexWindow) {
   try {
     file = await open(
       path,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
     );
     const stat = await file.stat();
     if (!stat.isFile()) return null;

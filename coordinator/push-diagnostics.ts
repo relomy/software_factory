@@ -26,7 +26,7 @@ import { isMissing } from "./missing-file.ts";
 const execFileAsync = promisify(execFile);
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const supervisor = fileURLToPath(
-  new URL("./push-hook-supervisor.ts", import.meta.url)
+  new URL("./push-hook-supervisor.ts", import.meta.url),
 );
 const unknown = "hook-exit=unknown; hook-signal=unknown";
 // execFile's default maxBuffer, which bounded push stdout before pushes were observed here.
@@ -71,7 +71,7 @@ export async function runObservedPush({
     const { stdout } = await execFileAsync(
       "git",
       ["rev-parse", "--path-format=absolute", "--git-path", "hooks"],
-      { cwd, env: gitChildEnv(env) }
+      { cwd, env: gitChildEnv(env) },
     );
     const hooks = resolve(cwd, stdout.trim());
     const executable = async (path: string) => {
@@ -164,7 +164,7 @@ export async function runObservedPush({
         wire += chunk.toString("ascii");
       });
       child.on("error", (error) =>
-        resolveResult({ code: (error as NodeJS.ErrnoException).code })
+        resolveResult({ code: (error as NodeJS.ErrnoException).code }),
       );
       child.on("close", (code, signal) => resolveResult({ code, signal }));
     });
@@ -179,7 +179,7 @@ export async function runObservedPush({
       else if (
         !oversized &&
         /^entered\nsignal=(?:terminated|killed|interrupted|other)\n$/u.test(
-          wire
+          wire,
         )
       )
         prePush = `completed; hook-exit=unknown; hook-signal=${wire.slice(15).trim()}`;
@@ -189,7 +189,7 @@ export async function runObservedPush({
     if (failed) {
       const hookFailed =
         /completed; hook-exit=(?:[1-9]\d*|unknown); hook-signal=(?:none|terminated|killed|interrupted|other)/u.test(
-          prePush
+          prePush,
         );
       // Two tails, both redacted before the 8 KiB cap. Git's stderr tail is kept for every failed push (#797), so a
       // transport, authentication or remote rejection keeps its cause. The combined stdout and stderr tail is kept
@@ -197,13 +197,13 @@ export async function runObservedPush({
       const hookOutputPath = hookFailed
         ? await writeHookOutputTail(
             diagnosticsDirectory,
-            outputTail.redacted(secrets)
+            outputTail.redacted(secrets),
           )
         : undefined;
       const stderrOutputPath = await writePrivateOutputTail(
         diagnosticsDirectory,
         PUSH_OUTPUT_TAIL,
-        stderrTail.redacted(secrets)
+        stderrTail.redacted(secrets),
       );
       throw Object.assign(new Error("Git push failed"), {
         code: stdoutOverflow

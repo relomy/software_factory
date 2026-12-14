@@ -21,7 +21,7 @@ const identity = {
 // Initializes a repository at `path` on branch `main` and returns `path`.
 export function createScratchRepo(
   path: string,
-  { bare = false }: ScratchRepoOptions = {}
+  { bare = false }: ScratchRepoOptions = {},
 ): string {
   const initArgs = bare
     ? ["init", "-q", "--bare", "-b", "main", path]

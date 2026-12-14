@@ -24,14 +24,14 @@ for (const [name, writerIdentity] of REFUSED)
     const saved = await f.saved();
     await writeFile(
       join(f.args[2]!, "state", `${saved.runId}.json`),
-      JSON.stringify({ ...saved, writerIdentity })
+      JSON.stringify({ ...saved, writerIdentity }),
     );
     f.dependencies.createExploreGithub = async () => {
       assert.fail("No GitHub access expected");
     };
     await assert.rejects(
       main(publishArgs(f, saved), f.dependencies),
-      /no usable report, publication status or writer identity/
+      /no usable report, publication status or writer identity/,
     );
     assert.equal(f.published.length, 1);
   });

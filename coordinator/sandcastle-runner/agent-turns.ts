@@ -54,7 +54,7 @@ interface ModelTurn extends Turn {
   commits: unknown[];
   resume?: (
     prompt: string,
-    options: { logging: unknown }
+    options: { logging: unknown },
   ) => Promise<ModelTurn>;
 }
 
@@ -81,7 +81,7 @@ type TurnsRunner = Parameters<typeof cleanupAgentPhase>[0] &
     sourceGitGuard: () => Promise<{
       around: <T>(
         work: () => Promise<T>,
-        options: { onInformational: (lines: string[]) => unknown }
+        options: { onInformational: (lines: string[]) => unknown },
       ) => Promise<T>;
     }>;
     readClaudeToken: () => Promise<string | undefined>;
@@ -94,7 +94,7 @@ type ObserveTurn = (
   observe: unknown,
   sequence: number,
   work: () => Promise<unknown>,
-  findSession: unknown
+  findSession: unknown,
 ) => Promise<ModelTurn>;
 
 // The guarded region of `runAgentPhase`. The runner is read where each member is used, because the browser review
@@ -117,7 +117,7 @@ export async function runAgentTurns(
     phase: string;
     context: TurnsContext;
     boundary: Record<string, unknown>;
-  }
+  },
 ) {
   let result!: ModelTurn;
   // The latest model turn and what its output held, read once per turn. Kept even when the guard then rejects the
@@ -162,7 +162,7 @@ export async function runAgentTurns(
       latest,
       built,
       context,
-      priorRead
+      priorRead,
     );
     correction = {
       kind: problem.kind,
@@ -186,10 +186,10 @@ export async function runAgentTurns(
         () =>
           latest.resume!(problem.prompt, {
             logging: modelLogging(
-              correctionLogPath.replace(/\.log$/, ".raw.log")
+              correctionLogPath.replace(/\.log$/, ".raw.log"),
             ),
           }).catch(invocationFailure),
-        runner.findCodexSession
+        runner.findCodexSession,
       );
     } catch (error) {
       if (context.signal?.aborted) throw error;
@@ -226,7 +226,7 @@ export async function runAgentTurns(
     await context.readyForFirstTurn?.();
     await runner.diagnostics.write(
       preflightPath.split("/").at(-1)!,
-      `${JSON.stringify(boundary, null, 2)}\n`
+      `${JSON.stringify(boundary, null, 2)}\n`,
     );
     const guard = await runner.sourceGitGuard();
     if (runner.nativeExecutionStarted) {
@@ -253,7 +253,7 @@ export async function runAgentTurns(
                         runner.claudeSessionStorage,
                         agentTempDirectory!,
                         (await runner.readClaudeToken())!,
-                        resultSchema
+                        resultSchema,
                       )
                     : codex(runner.model, {
                         captureSessions: true,
@@ -275,12 +275,12 @@ export async function runAgentTurns(
                 logging: modelLogging(logPath.replace(/\.log$/, ".raw.log")),
               })
               .catch(invocationFailure),
-          runner.findCodexSession
+          runner.findCodexSession,
         ));
         const firstRead = (read = readAgentResult(
           first.stdout,
           phase,
-          shape
+          shape,
         ) as ResultRead);
         if (firstRead.kind === "valid" || typeof first.resume !== "function")
           return await correctTurn(first);
@@ -289,7 +289,7 @@ export async function runAgentTurns(
           first,
           built,
           context,
-          firstRead
+          firstRead,
         );
         continuation = {
           kind: firstRead.kind,
@@ -315,11 +315,11 @@ export async function runAgentTurns(
                   : CONTINUATION_PROMPT,
                 {
                   logging: modelLogging(
-                    continuationLogPath.replace(/\.log$/, ".raw.log")
+                    continuationLogPath.replace(/\.log$/, ".raw.log"),
                   ),
-                }
+                },
               ).catch(invocationFailure),
-            runner.findCodexSession
+            runner.findCodexSession,
           );
         } catch (error) {
           // An abort ends the phase as it does in the first turn.
@@ -335,14 +335,14 @@ export async function runAgentTurns(
           commits: [...first.commits, ...resumed.commits],
         });
       },
-      { onInformational: context.recordSourceGitNotes }
+      { onInformational: context.recordSourceGitNotes },
     );
     finalEvidence = await captureTurnEvidence(
       runner,
       turn,
       built,
       context,
-      read
+      read,
     );
     // With a correction turn, the turn the Continuation resumed is the one the correction answered.
     if (continuation)
@@ -366,7 +366,7 @@ export async function runAgentTurns(
     if (standing.kind !== "valid") {
       const evidence = rawOutputEvidence(
         continuation?.firstEvidence ?? correction?.priorEvidence,
-        finalEvidence
+        finalEvidence,
       );
       // A block that is present but unusable ends as the typed outcome; a missing one stays a plain failure.
       if (standing.kind === "invalid")

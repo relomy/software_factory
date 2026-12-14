@@ -34,7 +34,7 @@ function servedGh(served: { issue: unknown; comments: unknown[] }) {
 
 const run = async (
   served: { issue: unknown; comments: unknown[] },
-  options: { appLogin?: string } = { appLogin: APP }
+  options: { appLogin?: string } = { appLogin: APP },
 ) => {
   const dropped: string[] = [];
   const { gh, calls } = servedGh(served);
@@ -45,7 +45,7 @@ const run = async (
         trust: async () => options,
         report: (line) => dropped.push(line),
       }),
-    }
+    },
   );
   return { task, dropped, calls };
 };
@@ -91,7 +91,7 @@ test("the factory's own App comments still reach the task", async () => {
 test("a request whose issue was written by an untrusted author is refused, not run with its body dropped", async () => {
   await assert.rejects(
     run({ issue: issue("mallory", "NONE"), comments: [] }),
-    /issue #7 was written by mallory, who is not an owner, a collaborator or the factory's App/u
+    /issue #7 was written by mallory, who is not an owner, a collaborator or the factory's App/u,
   );
 });
 
@@ -104,6 +104,6 @@ test("a pull request number is still refused as an issue", async () => {
       },
       comments: [],
     }),
-    /is a pull request, not an issue/u
+    /is a pull request, not an issue/u,
   );
 });

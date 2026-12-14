@@ -19,7 +19,7 @@ import { errorMessageText } from "./error-output.ts";
 const shared = process.env.ACTIVITY_SHARED;
 const name = process.env.ACTIVITY_NAME;
 const barriers = new Set(
-  (process.env.ACTIVITY_BARRIERS ?? "").split(",").filter(Boolean)
+  (process.env.ACTIVITY_BARRIERS ?? "").split(",").filter(Boolean),
 );
 const labelsPath = join(shared, "labels.json");
 const commentsPath = join(shared, "comments.json");
@@ -45,7 +45,7 @@ const tracker = {
     log("remove");
     writeFileSync(
       labelsPath,
-      JSON.stringify(readJson(labelsPath).filter((item) => item !== label))
+      JSON.stringify(readJson(labelsPath).filter((item) => item !== label)),
     );
   },
 };
@@ -118,5 +118,5 @@ command.then(
   (error) => {
     console.error(errorMessageText(error));
     process.exitCode = 1;
-  }
+  },
 );

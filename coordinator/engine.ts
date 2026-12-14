@@ -29,7 +29,7 @@ export function defaultStateDirectory() {
 
 export async function loadTask(
   taskPath: string,
-  { headOptional = false } = {}
+  { headOptional = false } = {},
 ) {
   return parseTaskFile(JSON.parse(await readFile(taskPath, "utf8")), {
     headOptional,
@@ -49,14 +49,14 @@ export function resolveMainTip({ repositoryPath }: { repositoryPath: string }) {
         "rev-parse",
         "--verify",
         "--end-of-options",
-        `${ref}^{commit}`
+        `${ref}^{commit}`,
       ),
-      "main tip"
+      "main tip",
     );
   } catch (error) {
     // oxlint-disable-next-line eslint/preserve-caught-error -- Retain the existing Git failure summary without attaching raw subprocess output.
     throw new Error(
-      `Cannot resolve ${ref} to a commit in ${repositoryPath}: ${(error as ExecFailure).stderr?.toString().trim() || (error as Error).message}`
+      `Cannot resolve ${ref} to a commit in ${repositoryPath}: ${(error as ExecFailure).stderr?.toString().trim() || (error as Error).message}`,
     );
   }
 }
@@ -66,7 +66,7 @@ export async function runTask(
   task: RunTaskInput,
   phaseRunner: PhaseRunner,
   stateDirectory = defaultStateDirectory(),
-  options: RunTaskOptions = {}
+  options: RunTaskOptions = {},
 ): Promise<SavedRun> {
   const {
     signal,
@@ -117,8 +117,8 @@ export async function runTask(
       (id) =>
         typeof id === "string" &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          id
-        )
+          id,
+        ),
     ),
     invocationId: diagnosticsRunId,
     invocationKind: resumeChecks || resumePublication ? "recovery" : "initial",
@@ -150,7 +150,7 @@ export async function runTask(
       startingCommit = resolveMainTip(startFromMain);
       if (task.input.head !== undefined && task.input.head !== startingCommit) {
         throw new Error(
-          `Task head ${task.input.head} is not the current main tip ${startingCommit}; main moved since it was resolved`
+          `Task head ${task.input.head} is not the current main tip ${startingCommit}; main moved since it was resolved`,
         );
       }
       task = { ...task, input: { ...task.input, head: startingCommit } };
@@ -180,7 +180,7 @@ export async function runTask(
       task,
       startingCommit,
       writerIdentity,
-      options
+      options,
     );
 
     return await driveRun({

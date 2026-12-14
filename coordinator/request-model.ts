@@ -38,7 +38,7 @@ function footerSelection(body: string | null | undefined) {
       QUOTABLE.test(value)
         ? `Model \`${value}\` is not allowed`
         : "The `Model:` value is malformed",
-      error
+      error,
     );
   }
 }
@@ -51,7 +51,7 @@ function footerSelection(body: string | null | undefined) {
 export function chooseRequestModel(
   credentials: { codexHome?: string; claudeTokenFile?: string },
   operation: keyof typeof DEFAULT_MODELS,
-  issueBody?: string | null
+  issueBody?: string | null,
 ) {
   const requested = footerSelection(issueBody);
   const modelSelection =
@@ -66,7 +66,7 @@ export function chooseRequestModel(
       : [credentials.claudeTokenFile, "--claude-token-file"];
   if (credential === undefined)
     throw new Error(
-      `The ${provider} model ${model} (${modelSelectionSource}) requires ${flag}`
+      `The ${provider} model ${model} (${modelSelectionSource}) requires ${flag}`,
     );
   return { modelSelection, modelSelectionSource };
 }

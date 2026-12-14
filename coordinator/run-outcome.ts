@@ -68,7 +68,7 @@ export function humanStop(stop: HumanStopResult): NeedsHumanDetails {
 export function checksFailed(
   state: CheckFacts,
   details: EndDetails,
-  { budgetSpent = false }: { budgetSpent?: boolean } = {}
+  { budgetSpent = false }: { budgetSpent?: boolean } = {},
 ): ChecksFailedDetails {
   return {
     ...details,
@@ -104,7 +104,7 @@ interface TerminalObservation {
 
 export function linkDiagnostics(
   state: DiagnosticsState,
-  runId: string | undefined
+  runId: string | undefined,
 ) {
   state.diagnosticsRunIds ??= [];
   state.diagnosticsRunIds.push(runId);

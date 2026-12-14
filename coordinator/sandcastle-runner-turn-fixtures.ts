@@ -22,7 +22,7 @@ interface Call {
 // A phase that fails after the model ran must keep what the model left on the task branch, whatever the failure.
 // Stands in for a model that committed `committed`: the head reads as moved once the model has run.
 export async function committedModelHarness(
-  runResult: (options: RunOptions, committed: string) => unknown
+  runResult: (options: RunOptions, committed: string) => unknown,
 ) {
   const committed = "9".repeat(40);
   const harness: Harness & { modelHasRun?: boolean } = await agentPhaseHarness(
@@ -30,7 +30,7 @@ export async function committedModelHarness(
       harness.modelHasRun = true;
       harness.sandbox.head = committed;
       return runResult(options, committed);
-    }
+    },
   );
   // The engine's reference names the file by an absolute path; the relative path belongs to the state.
   const evidencePath =
@@ -70,7 +70,7 @@ export async function continuationHarness({
     const tempDirectory = options.agent.env!.TMPDIR!;
     calls.at(-1)!.tempDirectoryExists = await stat(tempDirectory).then(
       () => true,
-      () => false
+      () => false,
     );
     return {
       ...turn(first({ moveHead, committed })),
@@ -78,7 +78,7 @@ export async function continuationHarness({
         calls.push({ kind: "resume", prompt, resumeOptions });
         calls.at(-1)!.tempDirectoryExists = await stat(tempDirectory).then(
           () => true,
-          () => false
+          () => false,
         );
         return {
           ...turn(resumed({ moveHead, committed })),
@@ -86,7 +86,7 @@ export async function continuationHarness({
             ? {
                 resume: async (
                   correctionPrompt: string,
-                  correctionOptions: unknown
+                  correctionOptions: unknown,
                 ) => {
                   calls.push({
                     kind: "resume",
@@ -131,7 +131,7 @@ export async function continuationHarness({
 export const fixture = (name: string) =>
   readFile(
     new URL(`./fixtures/invalid-result/${name}`, import.meta.url),
-    "utf8"
+    "utf8",
   );
 
 // A resumed turn that makes the commit an implementation phase needs, then reports `stdout`.

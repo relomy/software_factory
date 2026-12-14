@@ -39,7 +39,7 @@ case " $* " in
     exit "\${FAKE_REFRESH_STATUS:-0}" ;;
 esac
 `,
-    { mode: 0o755 }
+    { mode: 0o755 },
   );
   try {
     const result = spawnSync("bash", [wrapper, ...args], {

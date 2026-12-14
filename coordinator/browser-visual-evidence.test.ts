@@ -11,7 +11,7 @@ const REQUIRED = "Screenshots are required for this review";
 // The `{{browserValidation}}` text of the one review of a run.
 async function guidanceOf(
   review: (script: RunScript) => Promise<unknown>,
-  script: RunScript
+  script: RunScript,
 ) {
   let guidance = "";
   await review({
@@ -70,7 +70,7 @@ test("a file moved out of a UI directory matches", () =>
       assert.ok(guidance.includes(REQUIRED), guidance);
       assert.deepEqual(listedPaths(guidance), [HEADER]);
     },
-    { seedFiles: [HEADER] }
+    { seedFiles: [HEADER] },
   ));
 
 test("a file deleted under a UI directory matches", () =>
@@ -83,7 +83,7 @@ test("a file deleted under a UI directory matches", () =>
       assert.ok(guidance.includes(REQUIRED), guidance);
       assert.deepEqual(listedPaths(guidance), ["src/routes/live.tsx"]);
     },
-    { seedFiles: ["src/routes/live.tsx"] }
+    { seedFiles: ["src/routes/live.tsx"] },
   ));
 
 test("a standalone pull request review matches the diff from its merge-base", () =>

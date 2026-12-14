@@ -49,7 +49,7 @@ test("bad lines are skipped, the rest is read and the turn is partial", async (t
 test("a file over 4 MiB is read from its tail window instead of being discarded", async (t) => {
   const { path } = await withRollout(t, [
     ...Array.from({ length: 5 }, () =>
-      noise("2026-11-20T11:00:00.000Z", 1024 * 1024)
+      noise("2026-11-20T11:00:00.000Z", 1024 * 1024),
     ),
     ...lineOf(turn()),
   ]);
@@ -62,7 +62,7 @@ test("a file over 4 MiB is read from its tail window instead of being discarded"
 test("a window that reaches back past the 4 MiB tail is partial", async (t) => {
   const { path } = await withRollout(t, [
     ...Array.from({ length: 5 }, () =>
-      noise("2026-11-20T12:00:00.500Z", 1024 * 1024)
+      noise("2026-11-20T12:00:00.500Z", 1024 * 1024),
     ),
     ...lineOf(turn()),
   ]);
@@ -78,7 +78,7 @@ test("a missing file, a directory and a symbolic link yield no actions", async (
       join(directory, "absent.jsonl"),
       directory,
       join(directory, "link.jsonl"),
-    ].map((target) => readCodexActions(target, { start, end }))
+    ].map((target) => readCodexActions(target, { start, end })),
   );
   assert.deepEqual(results, [null, null, null]);
 });

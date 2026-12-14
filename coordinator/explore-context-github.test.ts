@@ -46,22 +46,22 @@ test("production linked reads keep credentials host-side and load complete issue
     }),
   });
   const issue = await github.getReference(
-    "https://github.com/other/repo/issues/12"
+    "https://github.com/other/repo/issues/12",
   );
   assert.equal(issue.comments?.at(-1)?.body, "Last");
   const doc = await github.getReference(
-    "https://github.com/other/repo/blob/main/docs/contract.md"
+    "https://github.com/other/repo/blob/main/docs/contract.md",
   );
   assert.equal(doc.content, "Document text");
   assert.ok(
     calls.some(
       ({ args }) =>
-        args[1] === "repos/other/repo/contents/docs/contract.md?ref=main"
-    )
+        args[1] === "repos/other/repo/contents/docs/contract.md?ref=main",
+    ),
   );
   await assert.rejects(
     github.getReference("https://example.com/private"),
-    /Unsupported/
+    /Unsupported/,
   );
 });
 
@@ -81,7 +81,7 @@ test("incomplete linked issue discussion and binary documents are never presente
             return JSON.stringify({
               encoding: "base64",
               content: Buffer.from(
-                mode === "binary" ? "a\0b" : "short"
+                mode === "binary" ? "a\0b" : "short",
               ).toString("base64"),
               size: 100,
             });
@@ -100,9 +100,9 @@ test("incomplete linked issue discussion and binary documents are never presente
       github.getReference(
         mode === "discussion"
           ? "https://github.com/owner/project/issues/12"
-          : "https://github.com/owner/project/blob/main/docs/spec.md"
+          : "https://github.com/owner/project/blob/main/docs/spec.md",
       ),
-      /Incomplete|binary/
+      /Incomplete|binary/,
     );
   }
 });
@@ -127,6 +127,6 @@ test("a label failure through the Explore adapter keeps the writer token out of 
       label: "agent:exploring",
     }),
     (error: Error) =>
-      /\[redacted\]/u.test(error.message) && !error.message.includes(token)
+      /\[redacted\]/u.test(error.message) && !error.message.includes(token),
   );
 });

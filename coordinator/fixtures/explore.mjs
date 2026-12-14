@@ -43,7 +43,7 @@ export async function exploreFixture(t) {
     "remote",
     "add",
     "origin",
-    "https://github.com/owner/project.git"
+    "https://github.com/owner/project.git",
   );
   git(repositoryPath, "commit", "--allow-empty", "-m", "seed");
   const head = git(repositoryPath, "rev-parse", "HEAD");
@@ -149,10 +149,10 @@ export async function exploreFixture(t) {
     head,
     async saved() {
       const file = (await readdir(join(repositoryPath, "state"))).find((name) =>
-        name.endsWith(".json")
+        name.endsWith(".json"),
       );
       return JSON.parse(
-        await readFile(join(repositoryPath, "state", file), "utf8")
+        await readFile(join(repositoryPath, "state", file), "utf8"),
       );
     },
   };

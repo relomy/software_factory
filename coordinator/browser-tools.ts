@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const MANIFEST_DIRECTORY = fileURLToPath(
-  new URL("browser-tools", import.meta.url)
+  new URL("browser-tools", import.meta.url),
 );
 // One bound for each of the two network steps.
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
@@ -25,7 +25,7 @@ export interface BrowserTools {
 export type Installer = (
   file: string,
   args: string[],
-  options: { cwd: string; env: NodeJS.ProcessEnv }
+  options: { cwd: string; env: NodeJS.ProcessEnv },
 ) => Promise<void>;
 
 export function defaultBrowserToolsRoot(home = homedir()) {
@@ -34,7 +34,7 @@ export function defaultBrowserToolsRoot(home = homedir()) {
 
 function pinnedVersion() {
   const manifest = JSON.parse(
-    readFileSync(join(MANIFEST_DIRECTORY, "package.json"), "utf8")
+    readFileSync(join(MANIFEST_DIRECTORY, "package.json"), "utf8"),
   ) as { dependencies: { playwright: string } };
   return manifest.dependencies.playwright;
 }
@@ -55,7 +55,7 @@ export function locateBrowserTools(root = defaultBrowserToolsRoot()) {
   const tools = toolsIn(root);
   if (!existsSync(tools.playwrightModule) || !existsSync(tools.browsersPath))
     throw new Error(
-      `Browser tooling (Playwright ${tools.version} and its headless Chromium) is not provisioned at ${tools.directory}; run \`node coordinator/browser-tools.ts\` on this host`
+      `Browser tooling (Playwright ${tools.version} and its headless Chromium) is not provisioned at ${tools.directory}; run \`node coordinator/browser-tools.ts\` on this host`,
     );
   return tools;
 }
@@ -71,7 +71,7 @@ const install: Installer = async (file, args, options) => {
 /** Installs the pinned version once. The directory appears only when both downloads succeeded. */
 export async function provisionBrowserTools(
   root = defaultBrowserToolsRoot(),
-  run: Installer = install
+  run: Installer = install,
 ) {
   const tools = toolsIn(root);
   if (existsSync(tools.directory)) return locateBrowserTools(root);
@@ -82,8 +82,8 @@ export async function provisionBrowserTools(
     // hook-fixture-source.ts name the same lockfile and install command.
     await Promise.all(
       ["package.json", "pnpm-lock.yaml"].map((name) =>
-        copyFile(join(MANIFEST_DIRECTORY, name), join(staging, name))
-      )
+        copyFile(join(MANIFEST_DIRECTORY, name), join(staging, name)),
+      ),
     );
     const env = {
       ...process.env,
@@ -96,7 +96,7 @@ export async function provisionBrowserTools(
     await run(
       process.execPath,
       ["node_modules/playwright/cli.js", "install", "--only-shell", "chromium"],
-      { cwd: staging, env }
+      { cwd: staging, env },
     );
     await rename(staging, tools.directory);
   } catch (error) {

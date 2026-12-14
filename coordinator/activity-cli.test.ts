@@ -32,8 +32,8 @@ test("a direct issue run in the canonical directory reports activity, saved asso
         const saved = parseRecord(
           await readFile(
             join(fixture.canonical, "github-o-r-issue-7.json"),
-            "utf8"
-          )
+            "utf8",
+          ),
         );
         seen[operation] = [saved.status, saved.sourceAssociation];
       },
@@ -60,7 +60,7 @@ test("a direct issue run in the canonical directory reports activity, saved asso
           report: { repo: "o/elsewhere", issue: 99, reporter },
           discussionReader: async () => [],
         }),
-      }
+      },
     );
     assert.equal(out.code, 0);
     assert.deepEqual(seen.add, ["running", { repo: "o/r", issue: 7 }]);
@@ -73,7 +73,7 @@ test("a direct issue run in the canonical directory reports activity, saved asso
     assert.equal(summary.activity?.sync?.status, "confirmed");
     assert.deepEqual(
       (summary.activity as { target?: unknown } | undefined)?.target,
-      { repo: "o/r", number: 7, kind: "issue" }
+      { repo: "o/r", number: 7, kind: "issue" },
     );
     assert.deepEqual(summary.writerIdentity, {
       mode: "gh-fallback",
@@ -99,15 +99,15 @@ test("--no-writers skips labels visibly with no writers or credential lookup, an
         createWriters: async () => {
           throw new Error("no credential lookup");
         },
-      }
+      },
     );
     assert.equal(out.code, 0);
     assert.match(out.err.join("\n"), /skipped \(no-writers/);
     const saved = parseRecord(
       await readFile(
         join(fixture.canonical, "github-o-r-issue-7-dry.json"),
-        "utf8"
-      )
+        "utf8",
+      ),
     );
     assert.deepEqual(saved.sourceAssociation, { repo: "o/r", issue: 7 });
     assert.equal(saved.activity?.skipReason, "no-writers");
@@ -148,14 +148,17 @@ test("an alternate state directory keeps execution and publication with a printe
           },
           discussionReader: async () => [],
         }),
-      }
+      },
     );
     assert.equal(out.code, 0);
     assert.deepEqual(tracker.calls, []);
     assert.deepEqual(published, [7]);
     assert.match(out.err.join("\n"), /skipped \(alternate-state-directory/);
     const saved = parseRecord(
-      await readFile(join(fixture.alternate, "github-o-r-issue-7.json"), "utf8")
+      await readFile(
+        join(fixture.alternate, "github-o-r-issue-7.json"),
+        "utf8",
+      ),
     );
     assert.equal(saved.activity?.skipReason, "alternate-state-directory");
     // The absent canonical directory was not created for the skip.
@@ -174,7 +177,7 @@ test("an unassociated task file run continues normally with a visible skip and n
         title: "Fixes #7 in o/r",
         request: "Implements o/r#7",
         input: {},
-      })
+      }),
     );
     const tracker = fakeTracker();
     const out = await runCli(
@@ -193,15 +196,15 @@ test("an unassociated task file run continues normally with a visible skip and n
       {
         createPhaseRunner: phaseRunnerFactory(),
         createWriters: async () => ({ tracker }),
-      }
+      },
     );
     assert.equal(out.code, 0);
     assert.deepEqual(tracker.calls, []);
     const saved = parseRecord(
       await readFile(
         join(fixture.alternate, "github-o-r-issue-7-lookalike.json"),
-        "utf8"
-      )
+        "utf8",
+      ),
     );
     assert.equal(saved.sourceAssociation, undefined);
     assert.equal(saved.activity?.skipReason, "missing-association");

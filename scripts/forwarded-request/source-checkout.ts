@@ -47,7 +47,7 @@ export function createMissingCheckout(repository: string, checkout: string) {
       "remote",
       "add",
       "origin",
-      `https://github.com/${repository}.git`
+      `https://github.com/${repository}.git`,
     );
     renameSync(building, checkout);
   } catch (error) {
@@ -63,7 +63,7 @@ export async function prepareSourceCheckout(
     assertActive: (path: string) => void;
     env: NodeJS.ProcessEnv;
     reject: (reason: string) => Error;
-  }
+  },
 ) {
   const origin = `https://github.com/${repository}.git`;
   if (
@@ -76,7 +76,7 @@ export async function prepareSourceCheckout(
     hostGit(checkout, "status", "--porcelain")
   )
     throw new Error(
-      "Forwarded source must be a clean main checkout with its canonical HTTPS origin"
+      "Forwarded source must be a clean main checkout with its canonical HTTPS origin",
     );
 
   access.assertActive(checkout);
@@ -94,7 +94,7 @@ export async function prepareSourceCheckout(
         cwd: checkout,
         env: { ...gitChildEnv(), ...access.env },
         stdio: "pipe",
-      }
+      },
     );
   } catch (error) {
     const reason = gitFailureReason(error);
@@ -112,7 +112,7 @@ export async function prepareSourceCheckout(
   try {
     await loadFactoryConfig(
       { commit },
-      { readFileAtCommit: gitFileReader({ repositoryPath: checkout }) }
+      { readFileAtCommit: gitFileReader({ repositoryPath: checkout }) },
     );
   } catch (error) {
     if (!(error instanceof FactoryConfigError)) throw error;

@@ -29,7 +29,7 @@ test("repository slug comes from a GitHub origin and rejects other hosts", async
     "remote",
     "set-url",
     "origin",
-    "https://example.com/owner/project.git"
+    "https://example.com/owner/project.git",
   );
   assert.throws(() => repositorySlug(root), /GitHub/i);
 });
@@ -60,7 +60,7 @@ for (const [name, run] of [
     assert.throws(
       () => run(root, "rev-parse", "--verify", "refs/heads/missing"),
       (error: { status: number | null; stderr: string }) =>
-        error.status !== 0 && /fatal|Needed a single/.test(error.stderr)
+        error.status !== 0 && /fatal|Needed a single/.test(error.stderr),
     );
   });
 }

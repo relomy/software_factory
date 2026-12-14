@@ -42,10 +42,10 @@ const task = {
 
 export async function agentPhaseHarness(
   runResult: ModelTurn,
-  extra: Partial<RunnerOptions> = {}
+  extra: Partial<RunnerOptions> = {},
 ) {
   const repositoryPath = await mkdtemp(
-    join(tmpdir(), "factory-evidence-test-")
+    join(tmpdir(), "factory-evidence-test-"),
   );
   git(repositoryPath, "init", "--quiet", "--initial-branch=main");
   git(
@@ -57,11 +57,11 @@ export async function agentPhaseHarness(
     "commit",
     "--allow-empty",
     "-m",
-    "seed"
+    "seed",
   );
   const head = git(repositoryPath, "rev-parse", "HEAD");
   const runtimeDirectory = await mkdtemp(
-    join(tmpdir(), "factory-runtime-test-")
+    join(tmpdir(), "factory-runtime-test-"),
   );
   // The task-owned state the runner checks on the host before it opens: an owner-only Codex home with its auth file.
   const hostState = await mkdtemp(join(tmpdir(), "factory-host-state-"));

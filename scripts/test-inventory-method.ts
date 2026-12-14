@@ -85,7 +85,7 @@ function closing(code: Token[], at: number): number {
 }
 
 function classBody(
-  declaration: Statement
+  declaration: Statement,
 ): { open: number; close: number } | undefined {
   const { code } = declaration;
   let at = 0;
@@ -124,7 +124,7 @@ export function membersOf(declaration: Statement): Member[] {
     const bodyAt =
       open?.text === "("
         ? code.findIndex(
-            (token, i) => i > closing(code, at) && token.text === "{"
+            (token, i) => i > closing(code, at) && token.text === "{",
           )
         : -1;
     if (open?.text === "(" && bodyAt > 0) {
@@ -214,21 +214,21 @@ function methodOf(declaration: Statement, parts: Parts): Method {
 /** Every plain method of every top-level class of the file. */
 export function methodsOf(parsed: ParsedSource): Method[] {
   return parsed.statements.flatMap((statement) =>
-    membersOf(statement).flatMap((member) => member.method ?? [])
+    membersOf(statement).flatMap((member) => member.method ?? []),
   );
 }
 
 /** The constructor with a body of every top-level class of the file. */
 export function constructorsOf(parsed: ParsedSource): Method[] {
   return parsed.statements.flatMap((statement) =>
-    membersOf(statement).flatMap((member) => member.ctor ?? [])
+    membersOf(statement).flatMap((member) => member.ctor ?? []),
   );
 }
 
 /** The names of every member of every top-level class: not imports' shadows. */
 export function memberNames(parsed: ParsedSource): string[] {
   return parsed.statements.flatMap((statement) =>
-    membersOf(statement).map((member) => member.name)
+    membersOf(statement).map((member) => member.name),
   );
 }
 
@@ -238,34 +238,34 @@ const movedTo = (ctor: Method, head: string): Method => ({ ...ctor, head });
 /** The methods a pair selects with `--symbol <Class>.<method>`; each must exist. */
 export function selectMethods(
   parsed: ParsedSource,
-  pair: { base: string; symbols: string[] }
+  pair: { base: string; symbols: string[] },
 ): Method[] {
   return pair.symbols.filter(isMethodSymbol).map((symbol) => {
     const [qualified = "", moved] = symbol.split("=");
     const [className = "", name = ""] = qualified.split(".");
     const declaration = parsed.statements.find(
-      (s) => s.symbols[0] === className && classBody(s) !== undefined
+      (s) => s.symbols[0] === className && classBody(s) !== undefined,
     );
     if (!declaration) {
       throw new Error(
-        `class ${className} is not declared at top level in ${pair.base}`
+        `class ${className} is not declared at top level in ${pair.base}`,
       );
     }
     if (pair.symbols.includes(className)) {
       throw new Error(
-        `method ${qualified}: the whole class is also selected by --symbol`
+        `method ${qualified}: the whole class is also selected by --symbol`,
       );
     }
     const named = membersOf(declaration).filter((m) => m.name === name);
     if (named.length === 0) {
       throw new Error(
-        `method ${qualified} is not a member of class ${className} in ${pair.base}`
+        `method ${qualified} is not a member of class ${className} in ${pair.base}`,
       );
     }
     const [only] = named;
     if (moved !== undefined && name !== "constructor") {
       throw new Error(
-        `${symbol}: only a constructor is selected with =<head function>`
+        `${symbol}: only a constructor is selected with =<head function>`,
       );
     }
     if (moved !== undefined && named.length === 1 && only?.ctor) {
@@ -276,7 +276,7 @@ export function selectMethods(
         `${qualified} is not a plain method in ${pair.base}: an accessor, static or private member, computed name, field or overload cannot be selected` +
           (name === "constructor"
             ? `; a constructor is selected as ${qualified}=<head function>`
-            : "")
+            : ""),
       );
     }
     return only.method;

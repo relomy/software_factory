@@ -25,13 +25,13 @@ test("a request for a repository the App is not installed on is refused before a
   await assert.rejects(
     run,
     (error: Error) =>
-      error.message === `${app.slug} is not installed on ${results}`
+      error.message === `${app.slug} is not installed on ${results}`,
   );
   assert.deepEqual(calls, []);
   // The installation lookup only: no token is exchanged.
   assert.deepEqual(
     app.requests.map(({ method, path }) => `${method} ${path}`),
-    [`GET /repos/${results}/installation`]
+    [`GET /repos/${results}/installation`],
   );
 });
 
@@ -50,9 +50,9 @@ for (const [kind, factoryJson, problem] of [
     await assert.rejects(run, (error: Error) => {
       assert.ok(
         error.message.startsWith(
-          `${results} has no valid .factory.json at ${sha}: ${problem}`
+          `${results} has no valid .factory.json at ${sha}: ${problem}`,
         ),
-        error.message
+        error.message,
       );
       assert.doesNotMatch(error.message, /\n/u);
       return true;
@@ -70,14 +70,14 @@ test("a first request clones the served repository and validates its config; a l
   assert.equal(await run(), true);
   assert.equal(
     git(checkout, "rev-parse", "main"),
-    git(upstream, "rev-parse", "main")
+    git(upstream, "rev-parse", "main"),
   );
   assert.deepEqual(writes(calls), [`DELETE ${endpoint}/labels/agent:explore`]);
   git(upstream, "commit", "--allow-empty", "-qm", "later");
   assert.equal(await run(), true);
   assert.equal(
     git(checkout, "rev-parse", "main"),
-    git(upstream, "rev-parse", "main")
+    git(upstream, "rev-parse", "main"),
   );
 });
 
@@ -120,7 +120,7 @@ test("the workflow step fails a refused request with its one-line reason in the 
   assert.equal(await step(), `${app.slug} is not installed on ${results}`);
   assert.equal(
     readFileSync(summaryFile, "utf8"),
-    `The forwarded request was refused: ${app.slug} is not installed on ${results}\n`
+    `The forwarded request was refused: ${app.slug} is not installed on ${results}\n`,
   );
   assert.ok(!existsSync(outputFile));
   assert.deepEqual(calls, []);
@@ -145,12 +145,13 @@ test("the workflow step puts a refusal whose message spans several lines on one 
       GITHUB_OUTPUT: outputFile,
       GITHUB_STEP_SUMMARY: summaryFile,
     },
-    () => Promise.reject(new Error("first line\n  second line\r\nthird line\n"))
+    () =>
+      Promise.reject(new Error("first line\n  second line\r\nthird line\n")),
   );
   assert.equal(refusal, "first line second line third line");
   assert.equal(
     readFileSync(summaryFile, "utf8"),
-    "The forwarded request was refused: first line second line third line\n"
+    "The forwarded request was refused: first line second line third line\n",
   );
 });
 
@@ -159,7 +160,7 @@ test("the workflow step outputs the consumed request and the standard checkout f
   assert.equal(await step(), undefined);
   assert.equal(
     readFileSync(outputFile, "utf8"),
-    `consumed=true\ncheckout=${checkout}\n`
+    `consumed=true\ncheckout=${checkout}\n`,
   );
   assert.ok(!existsSync(summaryFile));
 });
@@ -172,6 +173,6 @@ test("the workflow step reports a request that is not current, and starts nothin
   assert.match(readFileSync(outputFile, "utf8"), /^consumed=false\n/u);
   assert.equal(
     readFileSync(summaryFile, "utf8"),
-    "The forwarded label request is not current or not eligible. No run started.\n"
+    "The forwarded label request is not current or not eligible. No run started.\n",
   );
 });

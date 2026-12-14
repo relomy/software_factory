@@ -29,17 +29,17 @@ const lies = (token: Token, spans: Span[]): boolean =>
     (span) =>
       token.file === span.file &&
       token.start >= span.start &&
-      token.end <= span.end
+      token.end <= span.end,
   );
 
 /** The spans of the moved methods at base, and of the functions they became at head. */
 function movedSpans(methods: Method[], head?: ParsedSource): Span[] {
   return methods.flatMap((method) => {
     const declaration = head?.statements.find((statement) =>
-      statement.symbols.includes(method.head)
+      statement.symbols.includes(method.head),
     );
     return [spanOf(method.tokens), spanOf(declaration?.code ?? [])].flatMap(
-      (span) => (span ? [span] : [])
+      (span) => (span ? [span] : []),
     );
   });
 }
@@ -52,7 +52,7 @@ function movedSpans(methods: Method[], head?: ParsedSource): Span[] {
 export function bodyGates(
   result: MoveComparison,
   methods: Method[],
-  head?: ParsedSource
+  head?: ParsedSource,
 ): Finding[] {
   return failingInside(result, movedSpans(methods, head));
 }
@@ -64,14 +64,14 @@ export function bodyGates(
  */
 export function failingInside(
   result: MoveComparison,
-  inside: Span[]
+  inside: Span[],
 ): Finding[] {
   return result.findings.filter(
     (finding) =>
       finding.fails &&
       !commentOnly(finding) &&
       [...finding.removed, ...finding.added].some((token) =>
-        lies(token, inside)
-      )
+        lies(token, inside),
+      ),
   );
 }

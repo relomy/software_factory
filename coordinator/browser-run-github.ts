@@ -15,7 +15,7 @@ export function fakeGitHub(reviewed?: FakePullRequest) {
     files: { name: string; bytes: Buffer }[];
   }[] = [];
   const published = new Map<string, string>(
-    reviewed ? [[reviewed.branch, reviewed.head]] : []
+    reviewed ? [[reviewed.branch, reviewed.head]] : [],
   );
   const pullRequest = {
     number: 7,
@@ -57,12 +57,12 @@ export function fakeGitHub(reviewed?: FakePullRequest) {
             files.map(async ({ name, path }) => ({
               name,
               bytes: await readFile(path),
-            }))
+            })),
           ),
         });
         return {
           urls: files.map(
-            ({ name }) => `https://example.invalid/pr-${pullNumber}/${name}`
+            ({ name }) => `https://example.invalid/pr-${pullNumber}/${name}`,
           ),
         };
       },

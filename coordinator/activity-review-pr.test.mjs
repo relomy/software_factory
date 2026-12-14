@@ -33,7 +33,7 @@ async function commitFile(repository, name, contents, message) {
 
 async function withReview(body) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-act-review-"))
+    await mkdtemp(join(tmpdir(), "factory-act-review-")),
   );
   const home = process.env.HOME;
   try {
@@ -48,7 +48,7 @@ async function withReview(body) {
       repository,
       ".factory.json",
       JSON.stringify({ checks: ["base"] }),
-      "base"
+      "base",
     );
     git(repository, "push", "-q", "origin", "main");
     git(repository, "checkout", "-q", "-b", "factory/original");
@@ -66,7 +66,7 @@ async function withReview(body) {
         title: "Review",
         request: "r",
         input: {},
-      })
+      }),
     );
     const tracker = fakeTracker();
     const pullRequest = {
@@ -117,7 +117,7 @@ async function withReview(body) {
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     await body({
       root,
@@ -186,7 +186,7 @@ test("a PR review with an explicit --source-issue labels the pull request and ke
     });
     assert.deepEqual(
       [...new Set(tracker.calls.map((call) => call.issue))],
-      [7]
+      [7],
     );
     assert.deepEqual(tracker.labels, ["bug"]);
   }));
@@ -207,7 +207,7 @@ test("a PR review without a source issue labels the pull request: it is not skip
     assert.deepEqual(created, []);
     assert.deepEqual(
       [...new Set(tracker.calls.map((call) => call.issue))],
-      [7]
+      [7],
     );
     const summary = JSON.parse(out.out[0]);
     assert.deepEqual(summary.activity.target, {
@@ -227,7 +227,7 @@ test("a PR review of a hand-opened pull request is refused at admission by an un
         status: "running",
         history: [],
         events: [],
-      })
+      }),
     );
     const out = await runCli(args(), deps);
     assert.match(String(out.thrown), /unresolved running execution/);
@@ -245,7 +245,7 @@ test("the CLI entry point exits 1 when an unresolved canonical record refuses a 
         status: "running",
         history: [],
         events: [],
-      })
+      }),
     );
     // The reads a review makes before admission; any other `gh` call, a label write included, fails.
     const view = JSON.stringify({
@@ -277,7 +277,7 @@ case "$*" in
 *) echo "unexpected gh call: $*" >&2; exit 2 ;;
 esac
 `,
-      { mode: 0o700 }
+      { mode: 0o700 },
     );
     const env = {
       ...process.env,
@@ -290,7 +290,7 @@ esac
         fileURLToPath(new URL("./cli.ts", import.meta.url)),
         ...args("--branch", "factory/review"),
       ],
-      { encoding: "utf8", env }
+      { encoding: "utf8", env },
     );
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /unresolved running execution/);
@@ -320,7 +320,7 @@ test("an issue run locks its issue's conversation and a PR review locks none, th
       {
         ...deps,
         fetchIssue: async () => ({ title: "Issue title", body: "Work" }),
-      }
+      },
     );
     assert.deepEqual(locked.splice(0), [12]);
     const review = await runCli(args(), deps);

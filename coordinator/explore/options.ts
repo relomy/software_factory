@@ -78,7 +78,7 @@ export function parseExploreOptions(args: string[]) {
     throw new Error(
       options.provider === "claude"
         ? "Claude Explore requires an explicit --model"
-        : "Sandcastle Explore requires --model and --codex-home"
+        : "Sandcastle Explore requires --model and --codex-home",
     );
   options.repositoryPath = resolve(options.repositoryPath);
   const repo = repositorySlug(options.repositoryPath)!;

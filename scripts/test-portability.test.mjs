@@ -148,7 +148,7 @@ test("pre-commit rejects a staged violation obscured by an unstaged edit", (t) =
     "commit",
     "--allow-empty",
     "-qm",
-    "fixture"
+    "fixture",
   );
   const staged =
     'import { execFileSync } from "node:child_process";\nexecFileSync("stat", ["file"]);\n';

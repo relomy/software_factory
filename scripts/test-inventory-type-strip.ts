@@ -53,7 +53,7 @@ export function stripTypes(text: string): string {
 export function prepareHead(
   path: string,
   text: string,
-  enabled: boolean
+  enabled: boolean,
 ): HeadText {
   if (!enabled || !TYPESCRIPT.test(path)) {
     return { text, stripped: false, flags: [] };
@@ -85,7 +85,7 @@ export function prepareHead(
 export function advise(
   result: MoveComparison,
   heads: HeadText[],
-  gated: ReadonlySet<Finding> = new Set()
+  gated: ReadonlySet<Finding> = new Set(),
 ): MoveComparison {
   if (!heads.some((head) => head.stripped)) return result;
   return {
@@ -143,7 +143,7 @@ function erasures(path: string, text: string): Finding[] {
 function erased(
   token: Token,
   before: Token | undefined,
-  after: Token | undefined
+  after: Token | undefined,
 ): string | undefined {
   if (token.kind === "punct" && token.text === "!" && before) {
     const operand =

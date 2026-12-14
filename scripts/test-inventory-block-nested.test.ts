@@ -29,12 +29,12 @@ for (const stripTypes of STRIP) {
       t,
       { "cli.mjs": HEAD, "recorders.ts": MODULE },
       [factoryPair()],
-      { stripTypes }
+      { stripTypes },
     );
     passes(output, exitCode);
     assert.match(
       output,
-      /block runTask > try: const recordStart = \.\. const recordStop =/
+      /block runTask > try: const recordStart = \.\. const recordStop =/,
     );
     assert.match(output, /\[added call site\]/);
   });
@@ -56,7 +56,7 @@ const edits: [string, (module: string) => string, RegExp][] = [
     (m) => {
       const [, start = "", stop = ""] =
         /( {2}const recordStart = [\s\S]*?\};\n)( {2}const recordStop = [\s\S]*?\};\n)/.exec(
-          m
+          m,
         ) ?? [];
       return m.replace(start + stop, stop + start);
     },
@@ -71,7 +71,7 @@ for (const [title, edit, named] of edits) {
         t,
         { "cli.mjs": HEAD, "recorders.ts": edit(MODULE) },
         [factoryPair()],
-        { stripTypes }
+        { stripTypes },
       );
       assert.equal(exitCode, 1, output);
       assert.match(lastLine(output) ?? "", /^RESULT: FAIL/);
@@ -115,7 +115,7 @@ const sources: [string, string, RegExp][] = [
     "a changed statement after the block in the nested list",
     HEAD.replace(
       "return await finish(result);",
-      "return await finish(options);"
+      "return await finish(options);",
     ),
     /\+ cli\.mjs:\d+: +return await finish\(options\);/,
   ],
@@ -126,7 +126,7 @@ for (const [title, head, named] of sources) {
     const { exitCode, output } = nested(
       t,
       { "cli.mjs": head, "recorders.ts": MODULE },
-      [factoryPair()]
+      [factoryPair()],
     );
     assert.equal(exitCode, 1, output);
     assert.match(lastLine(output) ?? "", /^RESULT: FAIL/);
@@ -139,7 +139,7 @@ test("return await as the call site passes where the original return was awaited
     t,
     { "cli.mjs": stepHead(STEP_CALL), "step.ts": STEP_MODULE },
     [pair("cli.mjs", "step.ts", { blocks: [STEP_BLOCK] })],
-    { base: STEP_BASE }
+    { base: STEP_BASE },
   );
   passes(output, exitCode);
   assert.match(output, /\[added call site\]/);
@@ -164,7 +164,7 @@ for (const [title, call] of [
       t,
       { "cli.mjs": stepHead(call), "step.ts": STEP_MODULE },
       [pair("cli.mjs", "step.ts", { blocks: [STEP_BLOCK] })],
-      { base: STEP_BASE }
+      { base: STEP_BASE },
     );
     assert.equal(exitCode, 1, output);
     assert.match(output, /block without call site/);
@@ -176,7 +176,7 @@ test("a call site that returns where the block did not fails: the statements aft
   const { exitCode, output } = nested(
     t,
     { "cli.mjs": head, "recorders.ts": MODULE },
-    [factoryPair()]
+    [factoryPair()],
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /block without call site/);
@@ -199,7 +199,7 @@ export function makeStop(log: Log, label: string) {
 `;
   const head = HEAD.replace(
     CALL,
-    "    const recordStart = makeStart(log);\n    const recordStop = makeStop(log, label);\n"
+    "    const recordStart = makeStart(log);\n    const recordStop = makeStop(log, label);\n",
   ).replace("makeRecorders", "makeStart, makeStop");
   const { exitCode, output } = nested(
     t,
@@ -211,7 +211,7 @@ export function makeStop(log: Log, label: string) {
           { ...BLOCK, first: "const recordStop =" },
         ],
       }),
-    ]
+    ],
   );
   passes(output, exitCode);
   assert.equal(output.match(/\[added call site\]/g)?.length, 2, output);
@@ -229,7 +229,7 @@ test("a nested block and a --symbol pair on one head file pass, in either pair o
       t,
       { "cli.mjs": HEAD, "recorders.ts": `${describe}\n${MODULE}` },
       pairs,
-      { base: `${describe}\n${BASE}` }
+      { base: `${describe}\n${BASE}` },
     );
     passes(output, exitCode);
     assert.match(output, /move proof: 2 pairs, 0 differences/);

@@ -21,7 +21,7 @@ test("run --task fixture exits with its review question and saves no readiness m
         "--state-dir",
         directory,
       ],
-      { cwd: root, encoding: "utf8" }
+      { cwd: root, encoding: "utf8" },
     );
     assert.equal(result.status, 3, result.stderr);
     const summary = JSON.parse(result.stdout);
@@ -30,7 +30,7 @@ test("run --task fixture exits with its review question and saves no readiness m
       "Which of these two fixture behaviors is intended?",
     ]);
     const saved = JSON.parse(
-      await readFile(join(directory, "fixture-human-question.json"), "utf8")
+      await readFile(join(directory, "fixture-human-question.json"), "utf8"),
     );
     assert.equal(saved.history[0].phase, "implementation");
     assert.equal(Object.hasOwn(saved.executionConfig, "readinessOnly"), false);
@@ -44,7 +44,7 @@ test("CLI refuses a saved readiness parent before constructing a runner", async 
     const taskPath = join(dir, "task.json");
     await writeFile(
       taskPath,
-      JSON.stringify({ id: "parent", input: { head: "a".repeat(40) } })
+      JSON.stringify({ id: "parent", input: { head: "a".repeat(40) } }),
     );
     const saved = JSON.stringify({
       taskId: "parent",
@@ -58,7 +58,7 @@ test("CLI refuses a saved readiness parent before constructing a runner", async 
         createPhaseRunner: () =>
           assert.fail("must refuse before creating a runner"),
       }),
-      /readiness.*(new run|abandon)/i
+      /readiness.*(new run|abandon)/i,
     );
     assert.equal(await readFile(statePath, "utf8"), saved);
   } finally {
@@ -69,7 +69,7 @@ test("task fixture begins at implementation and retains the review question", as
   const dir = await mkdtemp(join(tmpdir(), "retirement-"));
   try {
     const task = await loadTask(
-      join(root, "coordinator/fixtures/human-question.json")
+      join(root, "coordinator/fixtures/human-question.json"),
     );
     const state = await runTask(task, new FixturePhaseRunner(), dir, {
       coordinatorIdentity: { commit: "a" },
@@ -137,7 +137,7 @@ for (const mode of ["legacy", "parent", "changed"])
           run(),
           mode === "parent"
             ? /readiness.*(new run|abandon)/i
-            : /matching task identity/
+            : /matching task identity/,
         );
         assert.equal(await readFile(path, "utf8"), before);
       }

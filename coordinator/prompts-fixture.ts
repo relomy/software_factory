@@ -28,13 +28,13 @@ export async function buildPhasePrompt(
   phase: string,
   promptTask: unknown,
   promptContext: unknown,
-  checks: string[]
+  checks: string[],
 ): Promise<BuiltPrompt> {
   return build(
     phase,
     promptTask as Parameters<typeof build>[1],
     promptContext as Parameters<typeof build>[2],
-    checks
+    checks,
   );
 }
 

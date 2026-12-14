@@ -28,7 +28,7 @@ type EvidenceValue =
 // `& object` lets a state that shares no optional field with PersistedState (a weak type) through.
 export async function persist(
   path: string,
-  state: PersistedState & object
+  state: PersistedState & object,
 ): Promise<void> {
   // The recorded repository head follows the run's head, so a saved run can be reopened at it.
   if (state.runRepository && state.currentHead)
@@ -41,7 +41,7 @@ export async function writePhaseEvidence(
   taskId: string,
   phase: string,
   attempt: number,
-  evidence: EvidenceValue
+  evidence: EvidenceValue,
 ): Promise<{ path: string; capturedAt: string }> {
   const directory = join(stateDirectory, "evidence", taskId);
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -55,7 +55,7 @@ export async function writePhaseEvidence(
     {
       mode: 0o600,
       flag: "wx",
-    }
+    },
   );
   return {
     path: `evidence/${taskId}/${filename}`,
@@ -105,7 +105,7 @@ function serializeEvidence(value: EvidenceValue): EvidenceObject {
         if (!(key in fields) && key in item)
           fields[key] = encode(
             (item as Error & Record<string, EvidenceValue>)[key],
-            depth + 1
+            depth + 1,
           );
       }
       return { $type: "Error", reference, fields };

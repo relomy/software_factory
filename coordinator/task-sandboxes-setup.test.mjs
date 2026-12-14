@@ -40,7 +40,7 @@ test("successful setup records stdout and stderr so non-fatal sandbox errors rem
   });
   assert.deepEqual(
     records.map(({ event }) => event),
-    ["started", "finished"]
+    ["started", "finished"],
   );
   assert.equal(records[0].workingDirectory, "/repo");
   assert.equal(records[0].command, "npm run setup");
@@ -49,7 +49,7 @@ test("successful setup records stdout and stderr so non-fatal sandbox errors rem
   assert.equal(records[1].stdout, "installed dependencies");
   assert.equal(
     records[1].stderr,
-    "error: could not write config file: Operation not permitted"
+    "error: could not write config file: Operation not permitted",
   );
   assert.equal(records[1].stderrAvailable, true);
   assert.ok(records[1].durationMs >= 0);
@@ -74,7 +74,7 @@ test("model, head and baseline setup consume prepared inputs for their own revis
   await sandboxes.model.exec("model turn");
   await sandboxes.withChecks((sandbox) => sandbox.exec("exit 1"));
   await sandboxes.withBaselineChecks("base", (sandbox) =>
-    sandbox.exec("check")
+    sandbox.exec("check"),
   );
   assert.deepEqual(
     events.filter((event) => event.startsWith("sandbox")),
@@ -82,7 +82,7 @@ test("model, head and baseline setup consume prepared inputs for their own revis
       "sandbox model:/inputs/abc",
       "sandbox checks:/inputs/HEAD",
       "sandbox checks:/inputs/base",
-    ]
+    ],
   );
   assert.ok(events.includes("exec model:/inputs/abc model turn"));
   assert.ok(events.includes("exec checks:/inputs/HEAD exit 1"));
@@ -91,13 +91,13 @@ test("model, head and baseline setup consume prepared inputs for their own revis
       events.some(
         (event) =>
           event.includes(`GIT_CONFIG_GLOBAL='/inputs/${revision}/gitconfig'`) &&
-          event.includes("uv sync --locked --all-groups")
-      )
+          event.includes("uv sync --locked --all-groups"),
+      ),
     );
   await sandboxes.close();
   assert.deepEqual(
     events.filter((event) =>
-      /^(?:close (?:model|checks)|cleanup)/u.test(event)
+      /^(?:close (?:model|checks)|cleanup)/u.test(event),
     ),
     [
       "close checks:/inputs/HEAD",
@@ -106,7 +106,7 @@ test("model, head and baseline setup consume prepared inputs for their own revis
       "cleanup base",
       "close model:/inputs/abc",
       "cleanup abc",
-    ]
+    ],
   );
 });
 
@@ -128,7 +128,7 @@ test("setup succeeds when writing its final diagnostics fails", async () => {
 test("large setup output is captured once instead of writing one diagnostic event per line", async () => {
   const output = Array.from(
     { length: 10_000 },
-    (_, index) => `line ${index}`
+    (_, index) => `line ${index}`,
   ).join("\n");
   const records = [];
   const { request } = recorder({
@@ -147,7 +147,7 @@ test("large setup output is captured once instead of writing one diagnostic even
 
   assert.deepEqual(
     records.map(({ event }) => event),
-    ["started", "finished"]
+    ["started", "finished"],
   );
   assert.equal(records.at(-1).stdout, output);
 });
@@ -178,7 +178,7 @@ test("setup commands without a time limit are refused before anything is opened"
   const { events, request } = recorder();
   await assert.rejects(
     openTaskSandboxes({ ...request, setupCommands: ["npm ci"] }),
-    /setupTimeoutMs/
+    /setupTimeoutMs/,
   );
   assert.deepEqual(events, []);
 });
@@ -206,7 +206,7 @@ test("a failing setup command stops the rest, closes the sandbox and worktree, a
         output: "building\nboom",
       });
       return true;
-    }
+    },
   );
   assert.deepEqual(events.slice(2), [
     "exec model npm ci",
@@ -238,7 +238,7 @@ test("a diagnostic write failure does not replace the setup failure", async () =
       assert.match(error.message, /exit code 7/);
       assert.doesNotMatch(error.message, /disk full/);
       return true;
-    }
+    },
   );
 });
 
@@ -269,13 +269,13 @@ test("a setup command over the time limit fails the open with the partial output
         output: "installing dependencies\nstill installing",
       });
       return true;
-    }
+    },
   );
   assert.deepEqual(events.slice(-2), ["close model", "close worktree"]);
   assert.ok(!events.includes("exec model never runs"));
   assert.deepEqual(
     records.map(({ event }) => event),
-    ["started", "finished"]
+    ["started", "finished"],
   );
   assert.equal(records.at(-1).stderrAvailable, false);
   assert.equal(records.at(-1).exitCode, null);

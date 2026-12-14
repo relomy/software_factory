@@ -21,7 +21,7 @@ test("the dk_dashboard entry names the UI paths of its screenshot rule", async (
       "remote",
       "add",
       "origin",
-      "https://github.com/relomy/dk_dashboard.git"
+      "https://github.com/relomy/dk_dashboard.git",
     );
 
     assert.deepEqual(browserValidationTarget({ repositoryPath })?.uiPaths, [

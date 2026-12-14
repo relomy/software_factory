@@ -9,7 +9,7 @@ import { setTimeout as pause } from "node:timers/promises";
 // `close`: a well-behaved script. `abandon`: ends with the server and browser still running. `hang`: never ends.
 const mode = readFileSync(join(import.meta.dirname, "mode"), "utf8");
 const machProbe = JSON.parse(
-  readFileSync(join(import.meta.dirname, "mach.json"), "utf8")
+  readFileSync(join(import.meta.dirname, "mach.json"), "utf8"),
 ) as { script: string; probes: string[] };
 
 let prompt = "";
@@ -23,7 +23,7 @@ const found = (pattern: RegExp) => {
 const mach = JSON.parse(
   execFileSync("python3", ["-c", machProbe.script, ...machProbe.probes], {
     encoding: "utf8",
-  })
+  }),
 ) as Record<string, number>;
 
 function reply(summary: string) {
@@ -32,7 +32,7 @@ function reply(summary: string) {
     JSON.stringify({
       type: "item.completed",
       item: { type: "agent_message", text },
-    })
+    }),
   );
 }
 
@@ -56,7 +56,7 @@ const url = await new Promise<string>((resolve, reject) => {
     // Vite colors the port.
     const match = /http:\/\/127\.0\.0\.1:\d+\//u.exec(
       // oxlint-disable-next-line eslint/no-control-regex -- Strips terminal color codes.
-      output.replaceAll(/\u001B\[[0-9;]*m/gu, "")
+      output.replaceAll(/\u001B\[[0-9;]*m/gu, ""),
     );
     if (match) resolve(match[0]);
   });
@@ -78,7 +78,7 @@ interface Page {
   waitForURL(url: string, options: Timeout): Promise<void>;
   getByRole(
     role: string,
-    options: { name: string }
+    options: { name: string },
   ): { click(options: Timeout): Promise<void> };
   screenshot(options: Timeout & { path: string }): Promise<unknown>;
 }
@@ -111,7 +111,7 @@ writeFileSync(
     flow: [startedAt, new URL(page.url()).pathname],
     mach,
     temporaryDirectory: process.env.TMPDIR,
-  })
+  }),
 );
 renameSync(join(session, "observation.tmp"), join(session, "observation.json"));
 if (mode === "hang") await pause(600_000);
@@ -128,6 +128,6 @@ if (mode === "close") {
   await exited;
 }
 reply(
-  "health-to-home.png: fixture Dashboard mock fixtures; flow: open /health, click DK/LIVE; viewport 1024x768"
+  "health-to-home.png: fixture Dashboard mock fixtures; flow: open /health, click DK/LIVE; viewport 1024x768",
 );
 process.exit(0);

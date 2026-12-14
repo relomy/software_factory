@@ -5,7 +5,7 @@ import { detectRenames } from "./test-inventory-renames.ts";
 import { git } from "./test-inventory-worktree.ts";
 
 const BODY = Array.from({ length: 12 }, (_, i) => `const v${i} = ${i};\n`).join(
-  ""
+  "",
 );
 
 function fixture(t: TestContext, base: Record<string, string>): Fixture {
@@ -20,7 +20,7 @@ test("detectRenames maps each renamed head path to its base path", (t) => {
   f.write({ "dir/new.ts": BODY + "const extra = 1;\n" });
   assert.deepEqual(
     [...detectRenames(f.root, "HEAD")],
-    [["dir/new.ts", "old.ts"]]
+    [["dir/new.ts", "old.ts"]],
   );
 });
 

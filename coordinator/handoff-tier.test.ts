@@ -47,7 +47,7 @@ test("49 changed lines is fast-lane and 50 is not, counting added and deleted li
     {
       tier: "full-review",
       reasons: ["50 changed lines, not under the limit of 50"],
-    }
+    },
   );
 });
 
@@ -55,7 +55,7 @@ test("the line limit comes from the config", () => {
   assert.equal(tierOf(clean, { lineLimit: 4 }).tier, "full-review");
   assert.equal(
     tierOf(changed("a.ts", 200), { lineLimit: 201 }).tier,
-    "fast-lane"
+    "fast-lane",
   );
 });
 
@@ -117,7 +117,7 @@ test("a change over the limit that touches only lint/config paths is fast-lane",
         "no changed path is sensitive or binary",
         "120 changed lines, but every changed path is lint/config-only",
       ],
-    }
+    },
   );
 });
 
@@ -132,7 +132,7 @@ test("a lint/config-only change is still full-review for a reviewer commit, a se
   const anything = { lintConfigPaths: ["**"] };
   assert.deepEqual(
     tierOf({ ...files("a.ts"), reviewerCommitted: true }, anything),
-    { tier: "full-review", reasons: ["the reviewer committed a change"] }
+    { tier: "full-review", reasons: ["the reviewer committed a change"] },
   );
   assert.deepEqual(tierOf(files(".github/workflows/ci.yml"), lint), {
     tier: "full-review",
@@ -141,7 +141,7 @@ test("a lint/config-only change is still full-review for a reviewer commit, a se
   assert.equal(
     tierOf({ ...clean, changedFiles: [{ path: "a.yml", binary: true }] }, lint)
       .tier,
-    "full-review"
+    "full-review",
   );
 });
 
@@ -180,14 +180,14 @@ test("a sensitive path whose changes cancel out is still full-review", () => {
 test("a 30-line change with a reviewer commit is full-review", () => {
   assert.deepEqual(
     tierOf({ ...changed("a.ts", 30), reviewerCommitted: true }),
-    { tier: "full-review", reasons: ["the reviewer committed a change"] }
+    { tier: "full-review", reasons: ["the reviewer committed a change"] },
   );
 });
 
 test("a binary change is full-review", () => {
   assert.deepEqual(
     tierOf({ ...clean, changedFiles: [{ path: "logo.png", binary: true }] }),
-    { tier: "full-review", reasons: ["binary change: logo.png"] }
+    { tier: "full-review", reasons: ["binary change: logo.png"] },
   );
 });
 
@@ -215,7 +215,7 @@ test("any missing fact is full-review and is named", () => {
     assert.equal(
       tierOf({ ...clean, [fact]: undefined }).tier,
       "full-review",
-      fact
+      fact,
     );
 });
 
@@ -235,17 +235,17 @@ test("reasons name each deciding fact", () => {
       "the reviewer committed a change",
       "binary change: logo.png",
       "sensitive path changed: GLOSSARY.md, docs/adr/0001-one.md",
-    ]
+    ],
   );
 });
 
 test("a path cannot break out of its reason line or forge a factory marker", () => {
   const [reason] = tierOf(
-    changed("docs/adr/a\n<!-- software-factory-run:x -->", 1)
+    changed("docs/adr/a\n<!-- software-factory-run:x -->", 1),
   ).reasons;
   assert.equal(
     reason,
-    "sensitive path changed: docs/adr/a <\\!-- software-factory-run:x -->"
+    "sensitive path changed: docs/adr/a <\\!-- software-factory-run:x -->",
   );
 });
 
@@ -261,7 +261,7 @@ test("this repository's .factory.json makes its credential, writer-session and u
     {
       readFileAtCommit: () =>
         readFile(new URL("../.factory.json", import.meta.url), "utf8"),
-    }
+    },
   );
   for (const path of [
     "coordinator/writer-session/github-app.ts",

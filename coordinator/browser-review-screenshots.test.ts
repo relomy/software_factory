@@ -33,7 +33,7 @@ interface Retention {
 }
 const retention = (evidence: Record<string, unknown>[]) =>
   evidence.flatMap(
-    (item) => (item.browserValidation as Retention | undefined) ?? []
+    (item) => (item.browserValidation as Retention | undefined) ?? [],
   );
 
 test("selected screenshots are copied into private run evidence and listed with the review", () =>
@@ -60,15 +60,15 @@ test("selected screenshots are copied into private run evidence and listed with 
         [
           { name: "narrow.png", bytes: 11 },
           { name: "nav-after-click.png", bytes: 11 },
-        ]
+        ],
       );
       for (const { name, path } of record!.screenshots) {
         assert.match(
           path,
           new RegExp(
             `^evidence/review-7/screenshots/review-attempt-001-[0-9a-f-]{36}/${name}$`,
-            "u"
-          )
+            "u",
+          ),
         );
         const absolute = join(harness.stateDirectory, path);
         // oxlint-disable-next-line eslint/no-await-in-loop -- Check one retained file at a time.
@@ -78,11 +78,11 @@ test("selected screenshots are copied into private run evidence and listed with 
       }
       assert.deepEqual(
         await readFile(
-          join(harness.stateDirectory, record!.screenshots[0]!.path)
+          join(harness.stateDirectory, record!.screenshots[0]!.path),
         ),
-        png("two")
+        png("two"),
       );
-    }
+    },
   ));
 
 test("links, special files, other content, oversize files and unsafe names are rejected with a reason", () => {
@@ -101,7 +101,7 @@ test("links, special files, other content, oversize files and unsafe names are r
           await writeFile(join(directory, "with space.png"), png("x"));
           await writeFile(
             join(directory, "large.png"),
-            Buffer.concat([SIGNATURE, Buffer.alloc(5 * 1024 * 1024)])
+            Buffer.concat([SIGNATURE, Buffer.alloc(5 * 1024 * 1024)]),
           );
         },
       },
@@ -115,7 +115,7 @@ test("links, special files, other content, oversize files and unsafe names are r
       assert.deepEqual(record!.screenshots, []);
       assert.deepEqual(
         Object.fromEntries(
-          record!.rejected.map(({ name, reason }) => [name, reason])
+          record!.rejected.map(({ name, reason }) => [name, reason]),
         ),
         {
           "folder.png": "not a regular file",
@@ -126,14 +126,14 @@ test("links, special files, other content, oversize files and unsafe names are r
           "pipe.png": "not a regular file",
           "text.png": "not a PNG image",
           "with space.png": "not a .png file with a safe name",
-        }
+        },
       );
       await assert.rejects(
         readdir(join(harness.stateDirectory, "evidence", "review-7")),
         { code: "ENOENT" },
-        "nothing was copied"
+        "nothing was copied",
       );
-    }
+    },
   );
 });
 
@@ -147,9 +147,9 @@ test("at most twelve screenshots are kept", () =>
             Array.from({ length: 14 }, (_, index) =>
               writeFile(
                 join(directory, `shot-${String(index).padStart(2, "0")}.png`),
-                png("x")
-              )
-            )
+                png("x"),
+              ),
+            ),
           );
         },
       },
@@ -163,7 +163,7 @@ test("at most twelve screenshots are kept", () =>
         { name: "shot-12.png", reason: "over the limit of 12 screenshots" },
         { name: "shot-13.png", reason: "over the limit of 12 screenshots" },
       ]);
-    }
+    },
   ));
 
 test("a screenshot directory replaced by a link to a host directory yields nothing", () => {
@@ -192,7 +192,7 @@ test("a screenshot directory replaced by a link to a host directory yields nothi
           reason: "not the directory the coordinator created",
         },
       ]);
-    }
+    },
   );
 });
 
@@ -218,12 +218,12 @@ test("a screenshot directory the host cannot read is recorded, and the review ke
         assert.equal(record!.rejected[0]!.name, "screenshots");
         assert.match(
           record!.rejected[0]!.reason,
-          /could not be kept: .*EACCES/u
+          /could not be kept: .*EACCES/u,
         );
       } finally {
         await chmod(directory, 0o700);
       }
-    }
+    },
   );
 });
 
@@ -234,7 +234,7 @@ test("screenshots saved before a review failed are still retained", () =>
         agent: async (run: AgentRun) => {
           await writeFile(
             join(screenshotDirectory(run), "before-failure.png"),
-            png("x")
+            png("x"),
           );
           throw new Error("agent crashed");
         },
@@ -246,7 +246,7 @@ test("screenshots saved before a review failed are still retained", () =>
       const [record] = retention(harness.evidence);
       assert.deepEqual(
         record!.screenshots.map((screenshot) => screenshot.name),
-        ["before-failure.png"]
+        ["before-failure.png"],
       );
-    }
+    },
   ));

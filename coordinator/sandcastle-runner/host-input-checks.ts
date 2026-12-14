@@ -42,7 +42,7 @@ export async function checkHostInputs(inputs: HostInputs) {
       throw new Error("--codex-home must point to a directory");
     codexHome = await realpath(codexHome);
     const personalCodexHome = await realpathOrOriginal(
-      resolve(homedir(), ".codex")
+      resolve(homedir(), ".codex"),
     );
     const pathFromPersonalHome = relative(personalCodexHome, codexHome);
     if (
@@ -51,7 +51,7 @@ export async function checkHostInputs(inputs: HostInputs) {
         !isAbsolute(pathFromPersonalHome))
     ) {
       throw new Error(
-        "Refusing to mount the personal ~/.codex directory; use task-owned Codex auth state"
+        "Refusing to mount the personal ~/.codex directory; use task-owned Codex auth state",
       );
     }
     const authFile = await lstat(join(codexHome, "auth.json"));
@@ -61,7 +61,7 @@ export async function checkHostInputs(inputs: HostInputs) {
       (process.getuid && authFile.uid !== process.getuid())
     ) {
       throw new Error(
-        "--codex-home must contain the task-owned auth.json file"
+        "--codex-home must contain the task-owned auth.json file",
       );
     }
     if ((codeHomeStat.mode & 0o077) !== 0 || (authFile.mode & 0o077) !== 0) {
@@ -71,7 +71,7 @@ export async function checkHostInputs(inputs: HostInputs) {
   const ambient = DISALLOWED_PROVIDER_ENV.filter((key) => process.env[key]);
   if (inputs.modelSelection?.provider === "claude" && ambient.length)
     throw new Error(
-      `Remove ambient provider credentials/overrides before running: ${ambient.join(", ")}`
+      `Remove ambient provider credentials/overrides before running: ${ambient.join(", ")}`,
     );
   await assertNoApiKeysInSandcastleEnv(inputs.sourceRepositoryPath);
   if (

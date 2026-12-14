@@ -26,7 +26,7 @@ test("it also passes under --strip-types and --summary", (t) => {
   const { exitCode, output } = dropped(
     t,
     {},
-    { stripTypes: true, summary: true }
+    { stripTypes: true, summary: true },
   );
   passes(output, exitCode, 2);
 });
@@ -43,7 +43,7 @@ test("a wrapper that is called outside the moved selections fails", (t) => {
     assert.equal(exitCode, 1, `${read}\n${output}`);
     assert.match(
       output,
-      /\[wrapper still called\] Runner\.describe is read at cli\.mjs:\d+/
+      /\[wrapper still called\] Runner\.describe is read at cli\.mjs:\d+/,
     );
   }
 });
@@ -53,7 +53,7 @@ test("a reference in the moved code that is not a plain call fails", (t) => {
   f.write({
     "cli.mjs": classBase().replace(
       "return await this.describe(built, extra, rest);",
-      "return await this.describe?.(built, extra, rest);"
+      "return await this.describe?.(built, extra, rest);",
     ),
   });
   f.run("git", ["commit", "-am", "optional call"]);
@@ -82,7 +82,7 @@ test("a wrapper that code outside the parent file calls fails", (t) => {
     assert.equal(exitCode, 1, `${file}\n${output}`);
     assert.match(
       output,
-      /Runner\.describe is read at engine\.mjs:\d+, outside the parent file/
+      /Runner\.describe is read at engine\.mjs:\d+, outside the parent file/,
     );
   }
   // The function of the same name, called directly, is not the wrapper.
@@ -122,7 +122,7 @@ test("a member kept at head under the dropped name fails", (t) => {
     assert.equal(exitCode, 1, `${member}\n${output}`);
     assert.match(
       output,
-      /\[dropped wrapper kept\] Runner\.describe is still a member/
+      /\[dropped wrapper kept\] Runner\.describe is still a member/,
     );
   }
 });
@@ -138,7 +138,7 @@ test("a method that is not a one-statement wrapper at the base ref fails", (t) =
   for (const body of bodies) {
     const base = classBase().replace(
       "return describe(this, prefix, suffix);",
-      body
+      body,
     );
     const { exitCode, output } = dropped(t, {}, {}, { base });
     assert.equal(exitCode, 1, `${body}\n${output}`);
@@ -162,7 +162,7 @@ test("the direct call must reach the function the wrapper called", (t) => {
   const other = dropped(t, {
     "methods.mjs": methods(
       undefined,
-      'import { log } from "./log.mjs";\nimport { describe } from "./other.mjs";\n'
+      'import { log } from "./log.mjs";\nimport { describe } from "./other.mjs";\n',
     ),
     "other.mjs": "export const describe = () => 2;\n",
   });
@@ -178,15 +178,15 @@ test("the direct call must reach the function the wrapper called", (t) => {
 test("a drop that names no wrapper, or no selection, is an error", (t) => {
   assert.throws(
     () => dropped(t, {}, {}, { drops: ["Runner.nope"] }),
-    /method Runner\.nope is not a member of class Runner/
+    /method Runner\.nope is not a member of class Runner/,
   );
   assert.throws(
     () => dropped(t, {}, {}, { drops: ["Runner.capture"] }),
-    /also selected by --symbol/
+    /also selected by --symbol/,
   );
   assert.throws(
     () => dropped(t, {}, {}, { drops: ["describe"] }),
-    /takes <Class>\.<method>/
+    /takes <Class>\.<method>/,
   );
   const f = fixture(t, FILES);
   f.write({ "cli.mjs": classHead(), "methods.mjs": methods() });
@@ -195,6 +195,6 @@ test("a drop that names no wrapper, or no selection, is an error", (t) => {
       prove(f, [
         pair("cli.mjs", "methods.mjs", { dropWrappers: ["Runner.describe"] }),
       ]),
-    /needs a --symbol, --test or --block/
+    /needs a --symbol, --test or --block/,
   );
 });

@@ -148,7 +148,7 @@ export function abandonmentEvidence(record: SavedRecord): AbandonmentEvidence {
   // A later attempt supersedes it: the decision is about the execution as it was, never a later one.
   if (
     record.events!.findLastIndex(
-      (e) => e?.type === "activity-attempt-started"
+      (e) => e?.type === "activity-attempt-started",
     ) > record.events!.indexOf(event)
   )
     return problem("it predates the latest attempt");
@@ -220,7 +220,7 @@ export async function assertCanonicalAdmission({
 }) {
   const refuse: (name: string, why: string) => never = (name, why) => {
     throw new Error(
-      `Managed activity refused: ${name} ${why}. Resolve it first (inspect and stop its work, then use a supported resume or explicit abandonment); a missing lock or manually cleared lease does not resolve it`
+      `Managed activity refused: ${name} ${why}. Resolve it first (inspect and stop its work, then use a supported resume or explicit abandonment); a missing lock or manually cleared lease does not resolve it`,
     );
   };
   for (const name of (await readdir(stateDirectory)).sort()) {
@@ -229,7 +229,7 @@ export async function assertCanonicalAdmission({
     try {
       record = JSON.parse(
         // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
-        await readFile(join(stateDirectory, name), "utf8")
+        await readFile(join(stateDirectory, name), "utf8"),
       ) as SavedRecord;
     } catch {
       if (LEGACY_SIDE_FILE.test(name)) continue;
@@ -251,20 +251,20 @@ export async function assertCanonicalAdmission({
         name,
         abandonment.problem
           ? `is an Explore record whose abandonment evidence cannot be trusted (${abandonment.problem})`
-          : "is an Explore record without trustworthy final-end evidence"
+          : "is an Explore record without trustworthy final-end evidence",
       );
     }
     if (TERMINAL_STATUSES.has(record.status as string)) continue;
     if (abandonment.present)
       refuse(
         name,
-        `is not ended and its abandonment evidence cannot be trusted (${abandonment.problem ?? "it is not ended"})`
+        `is not ended and its abandonment evidence cannot be trusted (${abandonment.problem ?? "it is not ended"})`,
       );
     refuse(
       name,
       record.status === "running"
         ? `is an unresolved running execution${record.sourceAssociation ? "" : " (legacy, no source association)"}`
-        : "has an unrecognized status"
+        : "has an unrecognized status",
     );
   }
 }

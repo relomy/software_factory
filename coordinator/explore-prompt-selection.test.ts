@@ -33,7 +33,7 @@ test("the architecture-review entry is selected from the footer, whatever its ot
     assert.deepEqual(
       selectExplorePrompt({ body: `Review.\r\n\r\n${footer}\r\n\r\n` }),
       { prompt: "architecture-review" },
-      footer
+      footer,
     );
 });
 
@@ -55,7 +55,7 @@ test("an Explore prompt entry without a Filed by entry selects the ordinary prom
     assert.equal(
       selection.note,
       "The request footer's `Explore prompt:` entry names `architecture-review`, which is not a known prompt, so this ran as an ordinary Explore.",
-      footer
+      footer,
     );
   }
 });

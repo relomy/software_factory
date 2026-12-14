@@ -34,12 +34,15 @@ test("the fixture runner skips labels visibly without using the tracker", () =>
           report: { local: true },
           discussionReader: async () => [],
         }),
-      }
+      },
     );
     assert.notEqual(out.code, undefined);
     assert.deepEqual(tracker.calls, []);
     const saved = parseRecord(
-      await readFile(join(fixture.canonical, "github-o-r-issue-7.json"), "utf8")
+      await readFile(
+        join(fixture.canonical, "github-o-r-issue-7.json"),
+        "utf8",
+      ),
     );
     assert.equal(saved.activity?.skipReason, "fixture");
     assert.equal(operations(tracker).length, 0);
@@ -71,9 +74,9 @@ test("a direct run on a pull request number is refused before any state, writer 
           createWriters: async () => {
             throw new Error("no writers");
           },
-        }
+        },
       ),
-      /#9 is a pull request, not an issue/
+      /#9 is a pull request, not an issue/,
     );
     await assert.rejects(readdir(fixture.canonical), { code: "ENOENT" });
   }));

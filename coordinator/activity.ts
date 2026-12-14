@@ -211,7 +211,7 @@ export async function admitActivity({
 
   const record = async (
     diagnostic: SavedDiagnostic,
-    field: "sync" | "attentionSync"
+    field: "sync" | "attentionSync",
   ) => {
     if (state.activity.attempt !== attempt)
       throw new Error("a later attempt owns this record");
@@ -227,7 +227,7 @@ export async function admitActivity({
     try {
       // `bookkeeping` is the injected persistence for diagnostics: it gets the save and decides whether it runs.
       await (activity.bookkeeping ?? ((_, save) => save()))(diagnostic, () =>
-        persist(statePath, state)
+        persist(statePath, state),
       );
     } catch (error) {
       state.activity[field] = previous;
@@ -243,7 +243,7 @@ export async function admitActivity({
   const createTracker = async ({ signal }: { signal?: AbortSignal } = {}) => {
     const { tracker, identity } =
       normalizeCreatedTracker(
-        (await activity.createTracker({ source, target })) as MadeTracker
+        (await activity.createTracker({ source, target })) as MadeTracker,
       ) ?? {};
     if (identity && !signal?.aborted) builtIdentity = identity;
     return tracker;
@@ -254,7 +254,7 @@ export async function admitActivity({
     {
       label = ACTIVITY_LABEL,
       ended = want === "absent",
-    }: { label?: string; ended?: boolean } = {}
+    }: { label?: string; ended?: boolean } = {},
   ) => {
     const outcome = await synchronizeActivity({
       createTracker,
@@ -277,7 +277,7 @@ export async function admitActivity({
           ? `; after \`status\` shows the execution ended (or after \`abandon\`), ${correction}`
           : "";
       warn(
-        `Activity label ${label}${onTarget} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`
+        `Activity label ${label}${onTarget} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`,
       );
     }
     return outcome;
@@ -316,7 +316,7 @@ export async function admitActivity({
       });
       if (reason) {
         warn(
-          `Activity label ${ACTIVITY_LABEL} skipped (${reason}: ${SKIP_EXPLANATIONS[reason] ?? "not applicable"}); execution and publication proceed normally`
+          `Activity label ${ACTIVITY_LABEL} skipped (${reason}: ${SKIP_EXPLANATIONS[reason] ?? "not applicable"}); execution and publication proceed normally`,
         );
       }
       try {
@@ -324,7 +324,7 @@ export async function admitActivity({
       } catch (error) {
         // Without durable acceptance there is no label attempt.
         warn(
-          `Activity label ${ACTIVITY_LABEL} not added: acceptance could not be saved (${bounded(error)})`
+          `Activity label ${ACTIVITY_LABEL} not added: acceptance could not be saved (${bounded(error)})`,
         );
         return;
       }
@@ -343,7 +343,7 @@ export async function admitActivity({
       else if (
         state.activity.managesAttention &&
         !["confirmed", "unchanged"].includes(
-          state.activity.attentionSync?.status as string
+          state.activity.attentionSync?.status as string,
         )
       )
         await synchronize("absent", { label: ATTENTION_LABEL, ended: true });

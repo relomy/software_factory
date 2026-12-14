@@ -34,7 +34,7 @@ async function savedRun(stateDirectory: string) {
       },
     },
     stateDirectory,
-    { coordinatorIdentity, signal: aborted.signal }
+    { coordinatorIdentity, signal: aborted.signal },
   );
   const path = join(stateDirectory, `${task.id}.json`);
   const record = JSON.parse(await readFile(path, "utf8")) as SavedFile;
@@ -43,7 +43,7 @@ async function savedRun(stateDirectory: string) {
 
 const refusal = (problem: string) =>
   new RegExp(
-    `^Error: Saved run for task ${task.id} is not a valid run record: ${problem.replace(/[[\]().]/g, "\\$&")}; inspect the saved run, which is left untouched$`
+    `^Error: Saved run for task ${task.id} is not a valid run record: ${problem.replace(/[[\]().]/g, "\\$&")}; inspect the saved run, which is left untouched$`,
   );
 
 // Each case: the damage (a patch merged over the saved record; `undefined` removes a field) and the problem the
@@ -177,7 +177,7 @@ for (const [damage, problem] of damages) {
           resumeChecks: true,
           coordinatorIdentity,
         }),
-        refusal(problem)
+        refusal(problem),
       );
       await assert.rejects(
         runTask(task, phaseRunner, stateDirectory, {
@@ -185,7 +185,7 @@ for (const [damage, problem] of damages) {
           publication: { base: "main", git: {} },
           coordinatorIdentity,
         }),
-        refusal(problem)
+        refusal(problem),
       );
       assert.equal(calls, 0);
       assert.equal(await readFile(path, "utf8"), damaged);
@@ -210,9 +210,9 @@ for (const content of ["null", "[]", '"run"', "7"]) {
             },
           },
           stateDirectory,
-          { resumeChecks: true, coordinatorIdentity }
+          { resumeChecks: true, coordinatorIdentity },
         ),
-        refusal("the record must be an object")
+        refusal("the record must be an object"),
       );
       assert.equal(await readFile(path, "utf8"), content);
     } finally {
@@ -240,7 +240,7 @@ test("a validated saved run keeps the fields the engine does not read", async ()
         },
       },
       stateDirectory,
-      { resumeChecks: true, coordinatorIdentity }
+      { resumeChecks: true, coordinatorIdentity },
     );
     const saved = JSON.parse(await readFile(path, "utf8")) as SavedFile;
     assert.deepEqual(saved.futureField, { nested: ["kept"] });

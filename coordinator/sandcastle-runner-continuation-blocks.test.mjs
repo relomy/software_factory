@@ -39,7 +39,7 @@ for (const [label, stdout, error] of [
     try {
       const result = await harness.runner.run(
         "implementation",
-        harness.context
+        harness.context,
       );
       assert.equal(result.result, "implemented");
       const resumes = resumePrompts(harness);
@@ -72,7 +72,7 @@ test("issue 37's review turn (stray </summary>) is resumed once, and the prompt 
     assert.equal(resumes.length, 1);
     assert.match(
       resumes[0].prompt,
-      /Unexpected non-whitespace character after JSON at position 3308/
+      /Unexpected non-whitespace character after JSON at position 3308/,
     );
     assert.match(resumes[0].prompt, BLOCK_PRESENT_PROMPT);
     assert.doesNotMatch(resumes[0].prompt, /You ended without/);
@@ -132,7 +132,7 @@ test("the first turn's evidence records the error text, the kind and the raw tex
     const { error, ...rest } = firstTurn.resultRead;
     assert.match(
       error,
-      /^Unexpected non-whitespace character after JSON at position 2400/
+      /^Unexpected non-whitespace character after JSON at position 2400/,
     );
     assert.deepEqual(rest, {
       kind: "invalid",
@@ -158,7 +158,7 @@ test("several blocks are recorded as invalid in the evidence, with the count and
     assert.equal(kind, "invalid");
     assert.equal(
       error,
-      "Agent output contained 2 <factory-result> blocks, expected one"
+      "Agent output contained 2 <factory-result> blocks, expected one",
     );
     assert.equal(blocks.length, 2);
   } finally {

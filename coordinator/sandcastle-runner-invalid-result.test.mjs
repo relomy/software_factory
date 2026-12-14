@@ -30,15 +30,15 @@ test("a result still invalid after the resume rejects with the typed error carry
         assert.equal(error.kind, "invalid");
         assert.match(
           error.resultError,
-          /^Unexpected non-whitespace character after JSON at position 3015/
+          /^Unexpected non-whitespace character after JSON at position 3015/,
         );
         assert.deepEqual(
           error.blocks,
           [
             ...resumed.matchAll(
-              /<factory-result>([\s\S]*?)<\/factory-result>/gu
+              /<factory-result>([\s\S]*?)<\/factory-result>/gu,
             ),
-          ].map((match) => match[1])
+          ].map((match) => match[1]),
         );
         assert.equal(error.turns.length, 2);
         assert.match(error.turns[0].error, /position 3308/);
@@ -49,7 +49,7 @@ test("a result still invalid after the resume rejects with the typed error carry
           [
             "/state/evidence/check-retention-test/implementation-attempt-001-1.json",
             "/state/evidence/check-retention-test/implementation-attempt-001-2.json",
-          ]
+          ],
         );
         // Head and commits come from git and the recorded commits, never from the damaged text.
         assert.equal(error.head, harness.committed);
@@ -60,7 +60,7 @@ test("a result still invalid after the resume rejects with the typed error carry
         assert.match(error.message, /implementation-attempt-001-1\.json/);
         assert.match(error.message, /implementation-attempt-001-2\.json/);
         return true;
-      }
+      },
     );
     assert.equal(resumePrompts(harness).length, 1);
   } finally {
@@ -89,7 +89,7 @@ test("a result still invalid after the resume with no commit carries no head, an
           '{"result":"question","questions":["Which behavior?"]}}',
         ]);
         return true;
-      }
+      },
     );
   } finally {
     await harness.cleanup();
@@ -109,7 +109,7 @@ test("a missing block after the resume still rejects as a plain failure, even wh
         assert.equal(error instanceof InvalidResultError, false);
         assert.match(error.message, /contained no <factory-result> block/);
         return true;
-      }
+      },
     );
   } finally {
     await harness.cleanup();
@@ -130,7 +130,7 @@ test("a result block that is absent names the raw-output evidence too, and keeps
         assert.ok(error.message.includes(harness.evidencePath));
         assert.equal(error.modelWork.head, harness.committed);
         return true;
-      }
+      },
     );
   } finally {
     await harness.cleanup();
@@ -157,7 +157,7 @@ test("an invalid result from a turn with no resume function is not resumed and r
         assert.equal(error.turns.length, 1);
         assert.deepEqual(error.blocks, ['{"result":"implemented"']);
         return true;
-      }
+      },
     );
     assert.deepEqual(continuations, []);
   } finally {

@@ -72,7 +72,7 @@ test("a review still without screenshots ends `human-review`, with the unmet not
     assert.match(comment, /A Correction turn was spent on them/u);
     assert.ok(comment.includes(`\n${SUMMARY}\n`), comment);
     assert.ok(
-      comment.indexOf("Unmet visual evidence") < comment.indexOf(SUMMARY)
+      comment.indexOf("Unmet visual evidence") < comment.indexOf(SUMMARY),
     );
   }));
 
@@ -168,7 +168,7 @@ test("screenshots of a diff with no match are still retained and published", () 
     assert.deepEqual(run.resumePrompts, []);
     assert.deepEqual(
       run.screenshots.flatMap(({ files }) => files.map(({ name }) => name)),
-      ["extra.png"]
+      ["extra.png"],
     );
   }));
 
@@ -210,7 +210,7 @@ test("an invalid result takes the Correction turn first, and the run still ends 
     assert.equal(run.state.status, "human-review", run.state.error);
     assert.equal(run.resumePrompts.length, 2);
     assert.ok(
-      run.resumePrompts.every((prompt) => !/Screenshots/u.test(prompt))
+      run.resumePrompts.every((prompt) => !/Screenshots/u.test(prompt)),
     );
     assert.match(run.comments.at(-1)!, /No Correction turn was spent on them/u);
   }));

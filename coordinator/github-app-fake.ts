@@ -72,10 +72,10 @@ export function fakeGithubApp(options: FakeGithubAppOptions = {}) {
       return violations.push("malformed JWT");
     const now = Math.floor(Date.now() / 1000);
     const claims = JSON.parse(
-      Buffer.from(payload, "base64url").toString("utf8")
+      Buffer.from(payload, "base64url").toString("utf8"),
     ) as { iat?: number; exp?: number; iss?: string };
     const { alg } = JSON.parse(
-      Buffer.from(header, "base64url").toString("utf8")
+      Buffer.from(header, "base64url").toString("utf8"),
     ) as { alg?: string };
     if (alg !== "RS256") violations.push(`alg ${alg}`);
     if (
@@ -83,7 +83,7 @@ export function fakeGithubApp(options: FakeGithubAppOptions = {}) {
         "sha256",
         Buffer.from(`${header}.${payload}`),
         publicKey,
-        Buffer.from(signature, "base64url")
+        Buffer.from(signature, "base64url"),
       )
     )
       violations.push("signature");
@@ -125,7 +125,7 @@ export function fakeGithubApp(options: FakeGithubAppOptions = {}) {
     jwts.push(bearer);
     verifyJwt(bearer);
     const lookup = /^\/repos\/([^/]+)\/([^/]+)\/installation$/u.exec(
-      url.pathname
+      url.pathname,
     );
     if (method === "GET" && lookup) {
       if (options.installationStatus)

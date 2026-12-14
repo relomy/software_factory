@@ -47,7 +47,7 @@ async function withFixture(body) {
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     await body({ source, codexHome, canonical });
   } finally {
@@ -106,7 +106,7 @@ async function failedRun(agent, fixture) {
           comments: [],
         }),
         createPhaseRunner: failingRunnerFactory(agent, cleanups),
-      }
+      },
     ).catch(() => {});
   } finally {
     console.log = log;
@@ -116,18 +116,18 @@ async function failedRun(agent, fixture) {
   const state = JSON.parse(
     await readFile(
       join(fixture.canonical, "github-o-r-issue-7-dry.json"),
-      "utf8"
-    )
+      "utf8",
+    ),
   );
   const diagnosticsDirectory = join(
     fixture.canonical,
     "diagnostics",
-    "github-o-r-issue-7-dry"
+    "github-o-r-issue-7-dry",
   );
   const lifecycle = (
     await readFile(
       join(diagnosticsDirectory, "coordinator-lifecycle.jsonl"),
-      "utf8"
+      "utf8",
     )
   )
     .trim()
@@ -160,12 +160,12 @@ test("the usage-limit text reaches the saved error, the report and the run-error
       assert.match(surface, /Reading prompt from stdin/u);
     }
     const file = run.diagnostics.find((name) =>
-      name.endsWith("-model-error.txt")
+      name.endsWith("-model-error.txt"),
     );
     assert.ok(file);
     assert.match(
       await readFile(join(run.diagnosticsDirectory, file), "utf8"),
-      new RegExp(USAGE, "u")
+      new RegExp(USAGE, "u"),
     );
   }));
 
@@ -202,7 +202,7 @@ test("a stderr-only failure keeps its message, stays failed and is retryable exa
     // The text of the error does not decide whether a failed run can be retried.
     assert.deepEqual(
       retryProblem(run.state),
-      retryProblem({ ...run.state, error: "another failure" })
+      retryProblem({ ...run.state, error: "another failure" }),
     );
   }));
 
@@ -227,6 +227,6 @@ test("a failed run's report fences the error, so model text cannot render or men
     !lines
       .slice(close + 1)
       .join("\n")
-      .includes("@octocat")
+      .includes("@octocat"),
   );
 });

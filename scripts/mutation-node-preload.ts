@@ -12,7 +12,7 @@ interface StrykerGlobal {
 if (process.env.MUTATION_COVERAGE_DIRECTORY && process.env.NODE_TEST_CONTEXT) {
   const destination = join(
     process.env.MUTATION_COVERAGE_DIRECTORY,
-    `${process.pid}.json`
+    `${process.pid}.json`,
   );
   process.once("exit", () => {
     writeFileSync(
@@ -22,7 +22,7 @@ if (process.env.MUTATION_COVERAGE_DIRECTORY && process.env.NODE_TEST_CONTEXT) {
         coverage:
           (globalThis as typeof globalThis & StrykerGlobal)["__stryker__"]
             .mutantCoverage?.static ?? {},
-      })
+      }),
     );
   });
 }

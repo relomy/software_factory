@@ -20,10 +20,10 @@ import type { CoverageData, MutantCoverage } from "@stryker-mutator/api/core";
 import { gitChildEnv } from "../coordinator/git-env.ts";
 
 const reporter = fileURLToPath(
-  new URL("./mutation-node-reporter.ts", import.meta.url)
+  new URL("./mutation-node-reporter.ts", import.meta.url),
 );
 const preload = fileURLToPath(
-  new URL("./mutation-node-preload.ts", import.meta.url)
+  new URL("./mutation-node-preload.ts", import.meta.url),
 );
 
 // One line of the reporter: a test file summary, or the run total (no file).
@@ -56,7 +56,7 @@ export class NativeNodeRunner {
   declare spawnProcess: (
     command: string,
     args: string[],
-    options: SpawnOptions
+    options: SpawnOptions,
   ) => ChildProcess;
   // Set by init(), which Stryker calls before any run.
   declare files: string[];
@@ -103,7 +103,7 @@ export class NativeNodeRunner {
   async dryRun() {
     const result = await this.run(this.files);
     this.durations = new Map(
-      (result.tests ?? []).map((test) => [test.fileName, test.timeSpentMs])
+      (result.tests ?? []).map((test) => [test.fileName, test.timeSpentMs]),
     );
     return result;
   }
@@ -117,7 +117,7 @@ export class NativeNodeRunner {
     testFilter?: string[];
   }) {
     const files = [...(testFilter ?? this.files)].sort(
-      (a, b) => (this.durations?.get(a) ?? 0) - (this.durations?.get(b) ?? 0)
+      (a, b) => (this.durations?.get(a) ?? 0) - (this.durations?.get(b) ?? 0),
     );
     const tests: NativeTest[] = [];
     for (const file of files) {
@@ -160,7 +160,7 @@ export class NativeNodeRunner {
           env,
           detached: true,
           stdio: ["ignore", "pipe", "pipe"],
-        }
+        },
       );
       this.child = child;
       let stdout = "";
@@ -177,7 +177,7 @@ export class NativeNodeRunner {
       }>((done, reject) => {
         child.once("error", reject);
         child.once("close", (exitCode, exitSignal) =>
-          done({ code: exitCode, signal: exitSignal })
+          done({ code: exitCode, signal: exitSignal }),
         );
       });
       this.child = undefined;
@@ -206,7 +206,7 @@ export class NativeNodeRunner {
       const coverage: MutantCoverage = { static: {}, perTest: {} };
       for (const filename of readdirSync(storage)) {
         const record: { file: string; coverage: CoverageData } = JSON.parse(
-          readFileSync(join(storage, filename), "utf8")
+          readFileSync(join(storage, filename), "utf8"),
         );
         if (files.includes(record.file))
           coverage.perTest[record.file] = record.coverage;
@@ -248,6 +248,6 @@ export const strykerPlugins = [
   declareFactoryPlugin(
     PluginKind.TestRunner,
     "native-node",
-    createNativeNodeRunner
+    createNativeNodeRunner,
   ),
 ];

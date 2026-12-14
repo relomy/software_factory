@@ -106,16 +106,16 @@ export async function withDashboard(
     repository = "relomy/dk_dashboard",
     diffBaseProbes = false,
     seedFiles = [] as string[],
-  } = {}
+  } = {},
 ) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-browser-run-"))
+    await mkdtemp(join(tmpdir(), "factory-browser-run-")),
   );
   const home = process.env.HOME;
   try {
     process.env.HOME = join(root, "home");
     await body(
-      await openDashboard(root, repository, diffBaseProbes, seedFiles)
+      await openDashboard(root, repository, diffBaseProbes, seedFiles),
     );
   } finally {
     process.env.HOME = home;
@@ -129,11 +129,11 @@ async function openDashboard(
   root: string,
   repository: string,
   probe: boolean,
-  seedFiles: string[]
+  seedFiles: string[],
 ) {
   const tools = join(
     root,
-    "home/.local/share/software-factory/browser-tools/playwright-1.65.1"
+    "home/.local/share/software-factory/browser-tools/playwright-1.65.1",
   );
   await mkdir(join(tools, "node_modules/playwright"), { recursive: true });
   await mkdir(join(tools, "browsers"));
@@ -153,7 +153,7 @@ async function openDashboard(
         "test ! -f feature.txt || test -f fixed.txt",
         ...probes("check"),
       ],
-    })
+    }),
   );
   for (const file of seedFiles)
     // oxlint-disable-next-line eslint/no-await-in-loop -- Files of one commit.
@@ -207,7 +207,7 @@ async function openDashboard(
         paths,
         ["review", "--pr", "7", ...runOptions],
         script,
-        { branch: "factory/original", head }
+        { branch: "factory/original", head },
       );
     },
   };
@@ -221,7 +221,7 @@ async function writeFileAt(root: string, file: string, content: string) {
 // Writes the changes in a worktree; the caller commits them.
 async function applyChanges(
   worktree: string,
-  { add = [], move = [], remove = [] }: Changes = {}
+  { add = [], move = [], remove = [] }: Changes = {},
 ) {
   for (const file of add)
     // oxlint-disable-next-line eslint/no-await-in-loop -- Files of one commit.
@@ -238,7 +238,7 @@ async function runCoordinator(
   paths: { root: string; stateDirectory: string },
   args: string[],
   script: RunScript,
-  pullRequest?: FakePullRequest
+  pullRequest?: FakePullRequest,
 ) {
   const github = fakeGitHub(pullRequest);
   const sandboxes: FileSandbox[] = [];
@@ -248,7 +248,7 @@ async function runCoordinator(
   const reviewTurn = async (
     guidance: string,
     worktree: string,
-    answer: (turn: ReviewTurn) => Promise<FactoryResult>
+    answer: (turn: ReviewTurn) => Promise<FactoryResult>,
   ): Promise<AgentTurn> => {
     const before = git(worktree, "rev-parse", "HEAD");
     const result = await answer({ guidance, worktree, head: before });
@@ -262,12 +262,12 @@ async function runCoordinator(
       stdout: factoryResult(
         script.reviewerBreaksChecks
           ? { ...result, ...reviewPrTextFields }
-          : result
+          : result,
       ),
       resume: async (prompt) => {
         resumePrompts.push(prompt);
         return reviewTurn(guidance, worktree, async (turn) =>
-          script.resume ? script.resume({ ...turn, prompt }) : result
+          script.resume ? script.resume({ ...turn, prompt }) : result,
         );
       },
     };
@@ -294,7 +294,7 @@ async function runCoordinator(
         (await script.review?.(turn)) ?? {
           result: "reviewed",
           summary: "checked",
-        }
+        },
     );
   };
 
@@ -348,7 +348,7 @@ async function runCoordinator(
   const names = await readdir(paths.stateDirectory);
   const [stateName] = names.filter((name) => name.endsWith(".json"));
   const state = await readJson<SavedState>(
-    join(paths.stateDirectory, stateName!)
+    join(paths.stateDirectory, stateName!),
   );
   return {
     code,
@@ -366,9 +366,9 @@ async function runCoordinator(
           .flatMap((entry) => entry.evidence ?? [])
           .map(({ path }) =>
             readJson<{ browserValidation?: BrowserEvidence }>(
-              join(paths.stateDirectory, path)
-            )
-          )
+              join(paths.stateDirectory, path),
+            ),
+          ),
       );
       return records.flatMap((record) => record.browserValidation ?? []);
     },

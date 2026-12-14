@@ -17,7 +17,7 @@ export function writeFileDependencyProject(directory: string): void {
   mkdirSync(join(directory, "vendor/dep"), { recursive: true });
   writeFileSync(
     join(directory, "vendor/dep/package.json"),
-    JSON.stringify({ name: "dep", version: "1.0.0" })
+    JSON.stringify({ name: "dep", version: "1.0.0" }),
   );
   writeFileSync(
     join(directory, "package.json"),
@@ -25,7 +25,7 @@ export function writeFileDependencyProject(directory: string): void {
       name: "app",
       version: "1.0.0",
       dependencies: { dep: "file:vendor/dep" },
-    })
+    }),
   );
   execFileSync("pnpm", ["install", "--lockfile-only"], { cwd: directory });
 }

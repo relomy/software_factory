@@ -50,7 +50,7 @@ if (['push', 'ls-remote'].includes(args[0])) {
 }
 process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 `,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       const previous = process.env.PATH;
       process.env.PATH = `${bin}:${previous}`;
@@ -74,21 +74,21 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         await assert.rejects(invoke(), (error: Error) => {
           assert.equal(
             error.message,
-            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}${operation === "push" ? `; pre-push=absent; hook-exit=unknown; hook-signal=unknown; push-output=${join(diagnosticsDirectory, "push-output-tail.log")}` : ""}); no further GitHub calls permitted`
+            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}${operation === "push" ? `; pre-push=absent; hook-exit=unknown; hook-signal=unknown; push-output=${join(diagnosticsDirectory, "push-output-tail.log")}` : ""}); no further GitHub calls permitted`,
           );
           assert.equal(session.gitAccess.signal.reason, error);
           assert.equal(error.cause, undefined);
           assert.deepEqual<string[]>(Object.keys(error), []);
           assert.doesNotMatch(
             error.stack + JSON.stringify(error),
-            /synthetic|Authorization|Bearer|password|diagnostic-canary|Basic/
+            /synthetic|Authorization|Bearer|password|diagnostic-canary|Basic/,
           );
           return true;
         });
         if (operation === "push") {
           const output = await readFile(
             join(diagnosticsDirectory, "push-output-tail.log"),
-            "utf8"
+            "utf8",
           );
           assert.match(output, /Authorization: \[REDACTED\]/u);
           assert.match(output, /https:\/\/\[REDACTED\]@github\.com/u);
@@ -113,12 +113,12 @@ for (const status of [401, 302])
           status,
           status === 401
             ? { "WWW-Authenticate": 'Basic realm="fixture"' }
-            : { Location: `${local}redirected` }
+            : { Location: `${local}redirected` },
         );
         response.end();
       });
       await new Promise<void>((resolve) =>
-        server.listen(0, "127.0.0.1", resolve)
+        server.listen(0, "127.0.0.1", resolve),
       );
       const address = server.address();
       assert.ok(typeof address === "object" && address !== null);
@@ -128,7 +128,7 @@ for (const status of [401, 302])
       await writeFile(
         helper,
         `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(marker)}, 'called');\nprocess.stdout.write('username=ambient\\npassword=synthetic-ambient\\n');\n`,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       const bin = join(root, "bin");
       await mkdir(bin);
@@ -146,7 +146,7 @@ if (['push', 'ls-remote'].includes(args[0])) {
 }
 process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 `,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       const previous = {
         PATH: process.env.PATH,
@@ -167,19 +167,19 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         });
         await assert.rejects(
           publisher.remoteBranchSha({ branch: "factory/test" }),
-          /GitHub access failed/
+          /GitHub access failed/,
         );
         assert.deepEqual(requests, [
           "Basic " +
             Buffer.from("x-access-token:synthetic-writer-canary").toString(
-              "base64"
+              "base64",
             ),
         ]);
         await assert.rejects(readFile(marker), { code: "ENOENT" });
         await assert.rejects(session.gh(["pr", "view"]), /stopped/);
         await assert.rejects(
           publisher.remoteBranchSha({ branch: "factory/test" }),
-          /stopped/
+          /stopped/,
         );
         assert.equal(requests.length, 1);
       } finally {

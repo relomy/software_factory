@@ -49,11 +49,11 @@ test("Explore reads first-hop references from the full discussion and discloses 
     "exploration",
     f.tasks[0]!,
     {},
-    []
+    [],
   );
   assert.match(
     text(prompt.arguments.linkedContext, "linkedContext"),
-    /Confirmed/
+    /Confirmed/,
   );
   assert.match(prompt.template, /Do not follow further linked references/);
 });
@@ -75,7 +75,7 @@ test("Explore limits linked reads and explicitly reports inaccessible, unsupport
   const refs = linkedContext((await f.saved()).linkedContext).references;
   assert.deepEqual(
     refs.map((ref) => ref.status),
-    ["inaccessible", "omitted", "read", "read", "read", "omitted", "omitted"]
+    ["inaccessible", "omitted", "read", "read", "read", "omitted", "omitted"],
   );
   const [report] = f.published;
   assert.ok(report);
@@ -119,13 +119,13 @@ test("aggregate byte and candidate bounds preserve origin discussion while discl
   assert.equal(reads, 5);
   assert.equal(
     context.references.filter((ref) => ref.status === "read").length,
-    3
+    3,
   );
   assert.equal(context.references.length, 20);
   assert.equal(context.additionalOmissions, 5);
   assert.deepEqual(
     f.tasks[0]?.input.comments.map((comment) => comment.body),
-    f.comments.slice(0, -1).map((comment) => comment.body)
+    f.comments.slice(0, -1).map((comment) => comment.body),
   );
   const [report] = f.published;
   assert.ok(report);
@@ -167,7 +167,7 @@ test("mandatory origin context fails explicitly before any optional linked read 
   assert.equal(f.published.length, 0);
   assert.match(
     text((await f.saved()).error, "error"),
-    /Complete originating discussion exceeds/
+    /Complete originating discussion exceeds/,
   );
 });
 
@@ -190,9 +190,9 @@ test("saved publication retry preserves linked omissions and does not read conte
   assert.equal(
     await main(
       ["explore", "publish", ...f.args.slice(1), "--run-id", state.runId],
-      f.dependencies
+      f.dependencies,
     ),
-    0
+    0,
   );
   assert.equal(f.tasks.length, 1);
   assert.equal(f.published[0], state.report);
@@ -223,7 +223,7 @@ test("Explore never fetches references outside its own repository and reports th
   const refs = linkedContext((await f.saved()).linkedContext).references;
   assert.deepEqual(
     refs.map((ref) => ref.status),
-    ["out-of-scope", "out-of-scope", "out-of-scope", "read", "read"]
+    ["out-of-scope", "out-of-scope", "out-of-scope", "read", "read"],
   );
   const [report] = f.published;
   assert.ok(report);

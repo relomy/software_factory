@@ -52,7 +52,7 @@ export async function runFlow({
     }
     if (resumePublication) {
       const recovery = state.events.findLast(
-        (event: { type?: string } | undefined) => event?.type === "resume"
+        (event: { type?: string } | undefined) => event?.type === "resume",
       );
       await acceptOnce();
       const checks = await phase("checks", { head: state.currentHead });
@@ -66,25 +66,25 @@ export async function runFlow({
           checksFailed(state, {
             failedStage: "publication-recovery-checks",
             findings: rejected?.findings ?? checks.findings ?? [],
-          })
+          }),
         );
       if (!recovery)
         throw new Error(
-          "The saved run records no publication resume; inspect the saved run"
+          "The saved run records no publication resume; inspect the saved run",
         );
       if (recovery.reportOnly) {
         state.currentPhase = "publication";
         const intent = publicationIntent(state)!;
         if (!state.publication)
           throw new Error(
-            "The saved run records no publication to report on; inspect the saved run"
+            "The saved run records no publication to report on; inspect the saved run",
           );
         if (
           intent.branch !== state.publication.branch ||
           intent.base !== (publication?.base ?? "main")
         )
           throw new Error(
-            "The publication branch or base differs from the saved destination; inspect the saved run"
+            "The publication branch or base differs from the saved destination; inspect the saved run",
           );
         await publishDraftPullRequest({
           publication: publication as Parameters<
@@ -119,7 +119,7 @@ export async function runFlow({
           statePath,
           state,
           "needs-human",
-          humanStop(implementation)
+          humanStop(implementation),
         );
       }
       // Both remaining kinds carry the commit `normalizeResult` validated.
@@ -203,7 +203,7 @@ export async function runFlow({
           await persist(statePath, state);
           const unhandled: never = review;
           throw new Error(
-            `Unsupported review result: ${(unhandled as { result: string }).result}`
+            `Unsupported review result: ${(unhandled as { result: string }).result}`,
           );
         }
       }
@@ -240,7 +240,7 @@ export async function runFlow({
               task.input.head,
           },
           findings: [finding],
-        })
+        }),
       );
     }
     state.error = errorMessageText(error);
@@ -254,7 +254,7 @@ export async function runFlow({
         task.id,
         "source-git-diff",
         failed?.attempt ?? 1,
-        { changes }
+        { changes },
       );
       failed?.evidence?.push(evidence);
       state.sourceGitChanges = changes.slice(0, SOURCE_GIT_PREVIEW_LINES);

@@ -28,7 +28,7 @@ export const LABEL = "agent:in-progress";
 
 export async function withCanonical(body) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-abandonment-"))
+    await mkdtemp(join(tmpdir(), "factory-abandonment-")),
   );
   try {
     const home = join(root, "home");
@@ -37,7 +37,7 @@ export async function withCanonical(body) {
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     await mkdir(canonical, { recursive: true });
     await symlink(home, join(root, "home-link"));
@@ -48,7 +48,7 @@ export async function withCanonical(body) {
         ".local",
         "share",
         "software-factory",
-        "coordinator"
+        "coordinator",
       ),
       join(canonical, "..", "coordinator"),
     ];
@@ -82,7 +82,7 @@ export async function crashedRun(
     source = SOURCE,
     tracker = stuckTracker(),
     canonicalDirectory = state,
-  } = {}
+  } = {},
 ) {
   const runId = `run-${id}-${Math.random().toString(16).slice(2)}`;
   const path = join(state, `${id}.json`);
@@ -105,7 +105,7 @@ export async function crashedRun(
         canonicalDirectory,
         warn: () => {},
       },
-    }
+    },
   ).catch((error) => {
     if (!/simulated crash/u.test(error?.message)) throw error;
   });

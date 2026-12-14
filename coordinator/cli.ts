@@ -46,7 +46,7 @@ export function openRefreshSession(
   {
     gh,
     fetch = globalThis.fetch,
-  }: Required<Pick<MainDependencies, "gh">> & Pick<MainDependencies, "fetch">
+  }: Required<Pick<MainDependencies, "gh">> & Pick<MainDependencies, "fetch">,
 ) {
   return openWriterSession(["--unattended", ...args], {
     gh,
@@ -77,7 +77,7 @@ export async function main(
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
     fetch = globalThis.fetch,
-  }: MainDependencies = {}
+  }: MainDependencies = {},
 ) {
   let routedOptions: CliOptions | undefined;
   const session = await openWriterSession(args, {
@@ -103,13 +103,13 @@ export async function main(
         checks,
         setup,
         correlation,
-        session.secrets
+        session.secrets,
       ));
   // Every GitHub factory takes the run's writer session and nothing else writer-related. A `none` session writes
   // nothing, so no run that reaches a factory holds one.
   const withSession =
     <Options extends { session: ActiveWriterSession }, Result>(
-      factory: (options: Options) => Result
+      factory: (options: Options) => Result,
     ) =>
     (options: Omit<Options, "session">): Result => {
       switch (session.mode) {
@@ -122,7 +122,7 @@ export async function main(
         default: {
           const unhandled: never = session;
           throw new Error(
-            `Unhandled writer session: ${JSON.stringify(unhandled)}`
+            `Unhandled writer session: ${JSON.stringify(unhandled)}`,
           );
         }
       }
@@ -147,7 +147,7 @@ export async function main(
       default: {
         const unhandled: never = session;
         throw new Error(
-          `Unhandled writer session: ${JSON.stringify(unhandled)}`
+          `Unhandled writer session: ${JSON.stringify(unhandled)}`,
         );
       }
     }
@@ -191,7 +191,7 @@ export async function main(
   }
   if (args[0] !== "run") {
     throw new Error(
-      `Usage: node coordinator/cli.ts run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> [--provider codex|claude --model <model>] [--codex-home <auth directory>] [--claude-token-file <private file>] [options] | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
+      `Usage: node coordinator/cli.ts run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> [--provider codex|claude --model <model>] [--codex-home <auth directory>] [--claude-token-file <private file>] [options] | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`,
     );
   }
   return runWithOptions(
@@ -205,7 +205,7 @@ export async function main(
       fetchIssue,
       reportProcessLifecycle,
       hostAccess,
-    }
+    },
   );
 }
 
@@ -219,7 +219,7 @@ export async function makePhaseRunner(
   checks: unknown,
   setup: unknown[],
   correlation: PhaseCorrelation = {},
-  secrets?: () => readonly string[]
+  secrets?: () => readonly string[],
 ) {
   if (options.runner === "fixture") return new FixturePhaseRunner();
   if (options.runner !== "sandcastle")
@@ -268,6 +268,6 @@ if (
     (error) => {
       console.error(errorMessageText(error));
       process.exitCode = 1;
-    }
+    },
   );
 }

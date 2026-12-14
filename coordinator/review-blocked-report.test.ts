@@ -20,7 +20,7 @@ for (const [name, blocker, mode] of [
   test(`a reviewer blocked on ${name} ends blocked with it as the blocker`, async () => {
     const { report, status, comments, state } = await runReview(
       { result: "blocked", blocker, head: edited, summary, details },
-      { mode }
+      { mode },
     );
     assert.equal(status, "needs-human");
     assert.ok(state && typeof state === "object");
@@ -30,16 +30,16 @@ for (const [name, blocker, mode] of [
     assert.deepEqual(comments, []);
     assert.ok(
       report.includes(
-        `This run stopped on a blocker it could not resolve: ${blocker}`
+        `This run stopped on a blocker it could not resolve: ${blocker}`,
       ),
-      report
+      report,
     );
     assert.doesNotMatch(report, /product question/iu);
     assert.ok(report.includes(summary), report);
     assert.ok(report.includes(details), report);
     assert.ok(
       report.includes(`Reviewer commit ${edited} was not pushed.`),
-      report
+      report,
     );
   });
 
@@ -47,7 +47,7 @@ test("a reviewer that finds a material requirement ambiguous still ends on a pro
   const question = "Should an expired card be retried or dropped?";
   const { report, status, state } = await runReview(
     { result: "question", questions: [question], summary },
-    { mode: "implementation" }
+    { mode: "implementation" },
   );
   assert.equal(status, "needs-human");
   assert.ok(state && typeof state === "object" && "reasonKind" in state);

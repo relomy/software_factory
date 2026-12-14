@@ -20,7 +20,7 @@ function activityAttempt(value: unknown, at: string) {
     attentionSync: optional(
       attempt.attentionSync,
       `${at}.attentionSync`,
-      fields
+      fields,
     ),
   });
 }
@@ -45,7 +45,7 @@ export function activityRecord(value: unknown) {
     activityHistory: optional(
       record.activityHistory,
       "activityHistory",
-      (history, at) => list(history, at, activityAttempt)
+      (history, at) => list(history, at, activityAttempt),
     ),
     events: list(record.events, "events", fields),
   });
@@ -60,7 +60,7 @@ export const parseRecord = (raw: string) => activityRecord(JSON.parse(raw));
 /** The saved record of task `id` in `stateDirectory`. */
 export async function savedRecord(stateDirectory: string, id: string) {
   return parseRecord(
-    await readFile(join(stateDirectory, `${id}.json`), "utf8")
+    await readFile(join(stateDirectory, `${id}.json`), "utf8"),
   );
 }
 
@@ -70,7 +70,7 @@ export function labelChange(request: unknown) {
   const { signal } = change;
   assert.ok(
     signal instanceof AbortSignal,
-    "the label request carries a signal"
+    "the label request carries a signal",
   );
   return { label: text(change.label, "label"), signal };
 }

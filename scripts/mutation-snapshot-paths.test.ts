@@ -42,12 +42,12 @@ test("paths mode reads HEAD, not the index or the working tree", (t) => {
   git("add", ".");
   assert.throws(
     () => selectSnapshot(root, { mode: "paths", paths: ["scripts/new.mjs"] }),
-    /missing at HEAD/
+    /missing at HEAD/,
   );
   git("rm", "-q", "--cached", "scripts/value.mjs");
   assert.deepEqual(
     selectSnapshot(root, { mode: "paths", paths: ["scripts/value.mjs"] }).files,
-    ["scripts/value.mjs"]
+    ["scripts/value.mjs"],
   );
 });
 
@@ -59,14 +59,14 @@ test("paths mode resolves paths against the working directory", (t) => {
       ...options,
       paths: ["value.mjs", "../coordinator/b.mjs"],
     }).files,
-    ["coordinator/b.mjs", "scripts/value.mjs"]
+    ["coordinator/b.mjs", "scripts/value.mjs"],
   );
   assert.deepEqual(
     selectSnapshot(root, {
       ...options,
       paths: [join(root, "scripts/value.mjs")],
     }).files,
-    ["scripts/value.mjs"]
+    ["scripts/value.mjs"],
   );
 });
 
@@ -76,7 +76,7 @@ test("paths mode rejects every unusable path, naming each and dropping none", (t
     assert.throws(
       () => selectSnapshot(root, { mode: "paths", paths }),
       pattern,
-      paths.join(" ")
+      paths.join(" "),
     );
   reject([], /at least one path/);
   reject(["scripts/*.mjs"], /glob.*scripts\/\*\.mjs/s);
@@ -103,7 +103,7 @@ test("paths mode rejects every unusable path, naming each and dropping none", (t
     (error: Error) =>
       /scripts\/n\.txt/.test(error.message) &&
       /scripts\/gone\.mjs/.test(error.message) &&
-      /\.\.\/x\.mjs/.test(error.message)
+      /\.\.\/x\.mjs/.test(error.message),
   );
 });
 
@@ -112,21 +112,21 @@ test("paths mode refuses diff-only options and non-regular tracked entries", (t)
   const paths = ["scripts/value.mjs"];
   assert.throws(
     () => selectSnapshot(root, { mode: "paths", paths, base: "HEAD" }),
-    /--base/
+    /--base/,
   );
   assert.throws(
     () => selectSnapshot(root, { mode: "paths", paths, comparison: "direct" }),
-    /--comparison/
+    /--comparison/,
   );
   symlinkSync("value.mjs", join(root, "scripts/link.mjs"));
   git("add", ".");
   git("commit", "-qm", "link");
   assert.throws(
     () => selectSnapshot(root, { mode: "paths", paths: ["scripts/link.mjs"] }),
-    /not a regular file/
+    /not a regular file/,
   );
   assert.deepEqual(
     selectSnapshot(root, { mode: "paths", paths, head: "HEAD~1" }).files,
-    paths
+    paths,
   );
 });

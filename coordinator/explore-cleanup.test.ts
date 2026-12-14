@@ -23,14 +23,14 @@ test("uncertain Explore cleanup blocks publication and another acquisition", asy
   assert.match(state.cleanupError, /children may still run/);
   await assert.rejects(
     acquireLease(f.args.at(-1)!, "next"),
-    /single-active-task lease/
+    /single-active-task lease/,
   );
   await assert.rejects(
     main(
       ["explore", "publish", ...f.args.slice(1), "--run-id", state.runId],
-      f.dependencies
+      f.dependencies,
     ),
-    /single-active-task lease/
+    /single-active-task lease/,
   );
   assert.equal(f.published.length, 0);
 });
@@ -65,7 +65,7 @@ test("context failures stop before investigation or publication without silently
       assert.equal(f.published.length, 0);
       assert.equal(
         (await f.saved()).terminationReason,
-        "context-loading-failure"
+        "context-loading-failure",
       );
     });
   }
@@ -96,15 +96,15 @@ test("execution and publication failures preserve truthful separate statuses and
       const state = await f.saved();
       assert.equal(
         state.terminationReason,
-        mode === "publication" ? "normal" : "execution-failure"
+        mode === "publication" ? "normal" : "execution-failure",
       );
       assert.equal(
         state.publication.status,
-        mode === "publication" ? "failed" : "not-published"
+        mode === "publication" ? "failed" : "not-published",
       );
       assert.equal(
         state.investigationOutcome,
-        mode === "publication" ? "complete" : null
+        mode === "publication" ? "complete" : null,
       );
       if (mode === "publication")
         assert.match(state.report, /Observed parser.mjs:12/);

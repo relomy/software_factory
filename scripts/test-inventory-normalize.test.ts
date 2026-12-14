@@ -32,7 +32,7 @@ test("a trailing comma before ), ] and } is normalized and listed, in a whole fi
   assert.equal(count(output), 3);
   assert.match(
     output,
-    /\[normalized trailing comma\] b\.mjs:\d+: added in the head/
+    /\[normalized trailing comma\] b\.mjs:\d+: added in the head/,
   );
 });
 
@@ -40,14 +40,14 @@ test("a trailing comma the base has and the head lacks is listed too, and one bo
   const removed = whole(
     t,
     "const a = f(\n  1,\n  2,\n);\n",
-    "const a = f(1, 2);\n"
+    "const a = f(1, 2);\n",
   );
   passes(removed.output, removed.exitCode, 1);
   assert.match(removed.output, /removed from the head/);
   const same = whole(
     t,
     "const a = f(\n  1,\n  2,\n);\n",
-    "const a = f(\n  1,\n  2,\n);\n"
+    "const a = f(\n  1,\n  2,\n);\n",
   );
   passes(same.output, same.exitCode);
   assert.equal(count(same.output), 0);
@@ -57,7 +57,7 @@ test("a trailing comma beside a comment is still a trailing comma", (t) => {
   const { exitCode, output } = whole(
     t,
     "const a = f(1, 2 // last\n  /* done */);\n",
-    "const a = f(1, 2, // last\n  /* done */);\n"
+    "const a = f(1, 2, // last\n  /* done */);\n",
   );
   passes(output, exitCode, 1);
 });
@@ -82,7 +82,7 @@ test("a block comparison reads the same normalization", (t) => {
   f.write({
     "cli.mjs": STEPS_HEAD,
     "extract.mjs": extractModule(
-      STEPS_BODY.replace("prepare(options)", "prepare(\n    options,\n  )")
+      STEPS_BODY.replace("prepare(options)", "prepare(\n    options,\n  )"),
     ),
   });
   const { exitCode, output } = prove(f, [
@@ -128,7 +128,7 @@ test("a trailing comma does not excuse a changed token beside it", (t) => {
   const { exitCode, output } = whole(
     t,
     "const a = f(1, 2);\n",
-    "const a = f(\n  1,\n  3,\n);\n"
+    "const a = f(\n  1,\n  3,\n);\n",
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /\[changed\]/);

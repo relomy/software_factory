@@ -26,13 +26,13 @@ async function checksFailedRun(
     repository: string;
     stateDir: string;
   },
-  { handoff }: { handoff?: unknown } = {}
+  { handoff }: { handoff?: unknown } = {},
 ) {
   const head = await commitFile(
     repository,
     ".factory.json",
     factoryJson({ setup: ["make deps"], checks: ["from-file"], handoff }),
-    "seed"
+    "seed",
   );
   const taskPath = await writeTask(root, {
     id: "resumable",
@@ -81,12 +81,12 @@ test("a recorded historical provider retains its alias without adding resolved i
           return { run: async () => ({ result: "failed", findings: ["red"] }) };
         },
       }),
-      2
+      2,
     );
     assert.equal(created, true);
     assert.deepEqual(
       JSON.parse(await readFile(statePath, "utf8")).executionConfig,
-      JSON.parse(before).executionConfig
+      JSON.parse(before).executionConfig,
     );
   }));
 
@@ -116,7 +116,7 @@ test("legacy checks remain available but sandcastle and a replacement model cann
     assert.ok(phases.every((phase) => phase === "checks"));
     await assert.rejects(
       runCli([...recovery, "--model", "new-alias"], { createPhaseRunner }),
-      /cannot establish history/
+      /cannot establish history/,
     );
     pass = true;
     assert.equal(await runCli(recovery, { createPhaseRunner }), 1);
@@ -144,7 +144,7 @@ for (const provider of ["codex", "claude"])
         created = true;
         assert.deepEqual(
           options.modelSelection,
-          saved.executionConfig.modelSelection
+          saved.executionConfig.modelSelection,
         );
         return {
           run: async () => ({ result: "failed", findings: ["still red"] }),
@@ -158,7 +158,7 @@ for (const provider of ["codex", "claude"])
         // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await assert.rejects(
           runCli([...recovery, ...override], { createPhaseRunner }),
-          /Conflicting/
+          /Conflicting/,
         );
         assert.equal(created, false);
         // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -169,14 +169,14 @@ for (const provider of ["codex", "claude"])
       assert.equal(
         await runCli(
           [...recovery, "--provider", provider, "--model", "historical-alias"],
-          { createPhaseRunner }
+          { createPhaseRunner },
         ),
-        2
+        2,
       );
       assert.deepEqual(
         JSON.parse(await readFile(statePath, "utf8")).executionConfig
           .modelSelection,
-        { provider, model: "historical-alias" }
+        { provider, model: "historical-alias" },
       );
     }));
 
@@ -212,14 +212,14 @@ test("recovery keeps the saved selection and its source when the workflow passes
             run: async () => ({ result: "failed", findings: ["red"] }),
           };
         },
-      }
+      },
     );
     assert.equal(code, 2);
     assert.equal(given?.claudeTokenFile, undefined);
     const after = JSON.parse(await readFile(statePath, "utf8"));
     assert.deepEqual(
       after.executionConfig.modelSelection,
-      saved.executionConfig.modelSelection
+      saved.executionConfig.modelSelection,
     );
     assert.equal(after.executionConfig.modelSelectionSource, "request footer");
   }));
@@ -273,7 +273,7 @@ test("the handoff rules are read at the starting commit, saved with the run and 
       environment.repository,
       ".factory.json",
       factoryJson({ checks: ["later"], handoff: { lineLimit: 999 } }),
-      "widen the fast lane"
+      "widen the fast lane",
     );
 
     const code = await runCli([...args, "--resume-checks"], {
@@ -330,7 +330,7 @@ test("--resume-checks on a saved independent run reopens its recorded repository
     assert.notEqual(code, 0);
     assert.match(
       errors.join("\n"),
-      /Run repository validation failed at .*missing-run-repository.*storage retained/
+      /Run repository validation failed at .*missing-run-repository.*storage retained/,
     );
     assert.deepEqual(resumed.phases, []);
     assert.equal(await readFile(statePath, "utf8"), before);
@@ -349,7 +349,7 @@ test("--resume-checks refuses a saved state from before setupCommands existed", 
       runCli([...args, "--resume-checks"], {
         createPhaseRunner: resumed.createPhaseRunner,
       }),
-      /predates \.factory\.json/
+      /predates \.factory\.json/,
     );
     assert.deepEqual(resumed.created, []);
   }));
@@ -366,7 +366,7 @@ test("--resume-checks refuses a saved state that records no check commands", () 
       runCli([...args, "--resume-checks"], {
         createPhaseRunner: resumed.createPhaseRunner,
       }),
-      /records no check commands/
+      /records no check commands/,
     );
     assert.deepEqual(resumed.created, []);
   }));

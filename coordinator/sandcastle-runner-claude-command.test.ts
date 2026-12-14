@@ -10,7 +10,7 @@ const agent = factoryClaudeAgent(
   "sonnet",
   { hostProjectsDir: "/host/projects" },
   "/task/tmp",
-  TOKEN
+  TOKEN,
 );
 const build = (resumeSession?: string) =>
   agent.buildPrintCommand({
@@ -23,7 +23,7 @@ test("the factory's Claude print command reads the prompt from stdin, without -p
   const { command, stdin } = build();
   assert.equal(
     command,
-    'claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model \'sonnet\' \'--settings\' \'{"attribution":{"commit":"","pr":""}}\''
+    'claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model \'sonnet\' \'--settings\' \'{"attribution":{"commit":"","pr":""}}\'',
   );
   assert.equal(stdin, "PROMPT");
   assert.doesNotMatch(command, /(?:^|\s)-p(?:\s|$)/u);
@@ -32,7 +32,7 @@ test("the factory's Claude print command reads the prompt from stdin, without -p
 test("a resumed factory Claude turn adds only --resume with the captured session id", () => {
   assert.equal(
     build("sess-1").command,
-    'claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model \'sonnet\' --resume \'sess-1\' \'--settings\' \'{"attribution":{"commit":"","pr":""}}\''
+    'claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model \'sonnet\' --resume \'sess-1\' \'--settings\' \'{"attribution":{"commit":"","pr":""}}\'',
   );
 });
 
@@ -53,7 +53,7 @@ const enforcedAgent = factoryClaudeAgent(
   { hostProjectsDir: "/host/projects" },
   "/task/tmp",
   TOKEN,
-  SCHEMA
+  SCHEMA,
 );
 
 test("an agent given a result schema passes it inline as --json-schema on the first turn and on the resumed one", () => {
@@ -64,7 +64,7 @@ test("an agent given a result schema passes it inline as --json-schema on the fi
   });
   assert.equal(
     first.command,
-    `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'sonnet' '--settings' '{"attribution":{"commit":"","pr":""}}'${flag}`
+    `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'sonnet' '--settings' '{"attribution":{"commit":"","pr":""}}'${flag}`,
   );
   const resumed = enforcedAgent.buildPrintCommand({
     prompt: "AGAIN",
@@ -73,6 +73,6 @@ test("an agent given a result schema passes it inline as --json-schema on the fi
   });
   assert.equal(
     resumed.command,
-    `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'sonnet' --resume 'sess-1' '--settings' '{"attribution":{"commit":"","pr":""}}'${flag}`
+    `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'sonnet' --resume 'sess-1' '--settings' '{"attribution":{"commit":"","pr":""}}'${flag}`,
   );
 });

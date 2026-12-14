@@ -10,25 +10,25 @@ test("an implement run's diff base is its starting commit", () => {
   assert.equal(diffBaseOfSavedRun({ startingCommit }), startingCommit);
   assert.equal(
     diffBaseOfSavedRun({ startingCommit, pullRequestReview: undefined }),
-    startingCommit
+    startingCommit,
   );
   assert.equal(
     diffBaseOfSavedRun({ startingCommit, pullRequestReview: null }),
-    startingCommit
+    startingCommit,
   );
 });
 
 test("a review run's diff base is the review comparison base, not the pull request head it starts from", () => {
   assert.equal(
     diffBaseOfSavedRun({ startingCommit, pullRequestReview: { mergeBase } }),
-    mergeBase
+    mergeBase,
   );
 });
 
 test("a review run whose comparison base is missing or not a full commit hash has no diff base, never its pull request head", () => {
   assert.equal(
     diffBaseOfSavedRun({ startingCommit, pullRequestReview: {} }),
-    undefined
+    undefined,
   );
   for (const value of [undefined, ...notACommitHash])
     assert.equal(
@@ -37,7 +37,7 @@ test("a review run whose comparison base is missing or not a full commit hash ha
         pullRequestReview: { mergeBase: value },
       }),
       undefined,
-      String(value)
+      String(value),
     );
 });
 

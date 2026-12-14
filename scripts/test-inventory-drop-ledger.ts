@@ -54,7 +54,7 @@ const standing = (token: Token, at: Token): Token => {
 export const selectedTwice = (
   pairs: PairSpec[],
   base: string,
-  qualified: string
+  qualified: string,
 ): boolean =>
   pairs
     .filter((p) => p.base === base)
@@ -64,7 +64,7 @@ export const selectedTwice = (
 /** One ledger per base file whose pairs name a `--drop-wrapper` or `--drop-method`. */
 export function dropLedgers(
   pairs: PairSpec[],
-  world: DropWorld
+  world: DropWorld,
 ): Map<string, DropLedger> {
   const ledgers = new Map<string, DropLedger>();
   for (const pair of pairs) {
@@ -82,7 +82,7 @@ export function dropLedgers(
       }
       if (!pairs.some((p) => p.base === pair.base && isSelection(p))) {
         throw new Error(
-          `${flag} ${qualified}: needs a --symbol, --test or --block on a --pair of ${pair.base}`
+          `${flag} ${qualified}: needs a --symbol, --test or --block on a --pair of ${pair.base}`,
         );
       }
       const [className = "", name = ""] = qualified.split(".");
@@ -90,12 +90,12 @@ export function dropLedgers(
       const seen = ledger.drops.find((d) => d.qualified === qualified);
       if (seen && (seen.moveTo === undefined) !== (moveTo === undefined)) {
         throw new Error(
-          `${qualified}: --drop-wrapper and --drop-method name the same method`
+          `${qualified}: --drop-wrapper and --drop-method name the same method`,
         );
       }
       if (moveTo !== undefined && selectedTwice(pairs, pair.base, qualified)) {
         throw new Error(
-          `--drop-method ${qualified}: the method is also selected by --symbol`
+          `--drop-method ${qualified}: the method is also selected by --symbol`,
         );
       }
       if (!seen) ledger.drops.push({ className, name, qualified, moveTo });
@@ -120,7 +120,7 @@ function ledgerOf(base: string, world: DropWorld): DropLedger {
           for (let i = 0; i < tokens.length; i += 1) {
             const [self, dot, name, open, next] = tokens.slice(
               i,
-              i + 5
+              i + 5,
             ) as Token[];
             const drop =
               name?.kind === "word" &&
@@ -128,7 +128,7 @@ function ledgerOf(base: string, world: DropWorld): DropLedger {
               open?.text === "(" &&
               isThis(tokens, i)
                 ? ledger.drops.find(
-                    (d) => d.className === className && d.name === name.text
+                    (d) => d.className === className && d.name === name.text,
                   )
                 : undefined;
             if (!drop || !self) {
@@ -142,7 +142,7 @@ function ledgerOf(base: string, world: DropWorld): DropLedger {
             ledger.rewritten.add(name as Token);
             ledger.heads.set(
               drop.qualified,
-              (ledger.heads.get(drop.qualified) ?? new Set()).add(head)
+              (ledger.heads.get(drop.qualified) ?? new Set()).add(head),
             );
             counts.set(drop.qualified, (counts.get(drop.qualified) ?? 0) + 1);
             i += 3;

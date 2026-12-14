@@ -21,7 +21,7 @@ export function prove(
   patterns: string[] = [],
   extra: Partial<
     Pick<InventoryOptions, "stripTypes" | "pureMove" | "summary" | "noAdvisory">
-  > = {}
+  > = {},
 ) {
   return runTestInventory({
     cwd: f.root,
@@ -36,7 +36,7 @@ export function prove(
 export function pair(
   base: string,
   head: string,
-  rest: Partial<PairSpec> = {}
+  rest: Partial<PairSpec> = {},
 ): PairSpec {
   return {
     base,
@@ -56,6 +56,6 @@ export function passes(output: string, exitCode: number, advisory = 0) {
   assert.equal(exitCode, 0, output);
   assert.equal(
     lastLine(output),
-    advisory > 0 ? `RESULT: PASS (${advisory} advisory)` : "RESULT: PASS"
+    advisory > 0 ? `RESULT: PASS (${advisory} advisory)` : "RESULT: PASS",
   );
 }

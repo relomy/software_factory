@@ -32,7 +32,7 @@ for (const code of ["ENOENT", "EACCES"])
               });
           }
           return original(path, ...options);
-        }
+        },
       );
       const previous = process.env.PATH;
       process.env.PATH = `${bin}:/usr/bin`;
@@ -63,7 +63,7 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
     await writeFile(
       script,
       `#!${process.execPath}\nconsole.error('Authorization: Bearer synthetic-writer-canary /Users/diagnostic-canary/operator');\nconsole.log('diagnostic-canary stdout');\nprocess.exit(7);\n`,
-      { mode: 0o700 }
+      { mode: 0o700 },
     );
     const runner = createGhRunner({ command: script });
     let calls = 0;
@@ -80,24 +80,24 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
       (error: Error) => {
         assert.match(
           error.message,
-          /gh issue view; category=process-exit; exit=7/
+          /gh issue view; category=process-exit; exit=7/,
         );
         assert.equal(session.gitAccess.signal.reason, error);
         assert.equal(error.cause, undefined);
         assert.doesNotMatch(
           error.stack + JSON.stringify(error),
-          /synthetic|Authorization|diagnostic-canary|Bearer/
+          /synthetic|Authorization|diagnostic-canary|Bearer/,
         );
         return true;
-      }
+      },
     );
     await assert.rejects(
       session.gh(["pr", "view"]),
-      /stopped after GitHub access failure/
+      /stopped after GitHub access failure/,
     );
     assert.throws(
       () => session.gitAccess.assertActive(),
-      /stopped after GitHub access failure/
+      /stopped after GitHub access failure/,
     );
     assert.equal(calls, 1);
   }));
@@ -126,11 +126,11 @@ for (const [label, expected] of [
         (error: Error) => {
           assert.equal(
             error.message,
-            `Unattended GitHub access failed (gh ${expected}; category=process-exit; exit=1); no further GitHub calls permitted`
+            `Unattended GitHub access failed (gh ${expected}; category=process-exit; exit=1); no further GitHub calls permitted`,
           );
           assert.doesNotMatch(error.message, /secret-repo|issues\/9/);
           return true;
-        }
+        },
       );
       // The label is a host-side diagnostic and never reaches the gh runner.
       assert.ok(seen[0]);
@@ -161,7 +161,7 @@ for (const [failure, category] of [
       await assert.rejects(session.gh(["pr", "view"]), (error: Error) => {
         assert.match(
           error.message,
-          new RegExp(`gh pr view; category=${category}; exit=unknown`)
+          new RegExp(`gh pr view; category=${category}; exit=unknown`),
         );
         assert.equal(session.gitAccess.signal.reason, error);
         assert.doesNotMatch(error.stack + JSON.stringify(error), /secret/);

@@ -36,7 +36,7 @@ function skipReason() {
     execFileSync(
       "/usr/bin/sandbox-exec",
       ["-p", "(version 1)(allow default)", "/usr/bin/true"],
-      { stdio: "ignore" }
+      { stdio: "ignore" },
     );
     execFileSync("python3", ["--version"], { stdio: "ignore" });
     resolveCommandLineToolsGit();
@@ -58,14 +58,14 @@ async function sourceWithHuskyOnHost(root) {
   execFileSync(
     process.execPath,
     [join(repositoryRoot, "node_modules/husky/bin.js")],
-    { cwd: source, stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" }
+    { cwd: source, stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" },
   );
   return source;
 }
 
 async function withNativeRun(body) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-independent-phases-"))
+    await mkdtemp(join(tmpdir(), "factory-independent-phases-")),
   );
   let runner;
   try {
@@ -141,15 +141,15 @@ test(
       const taskHead = git(
         runRepository.repositoryPath,
         "rev-parse",
-        runRepository.taskRef
+        runRepository.taskRef,
       );
       assert.notEqual(taskHead, head);
       assert.equal(
         git(runRepository.repositoryPath, "show", `${taskHead}:probe.ts`),
-        "export const a = { b: 1 };"
+        "export const a = { b: 1 };",
       );
       assert.throws(() =>
-        git(source, "cat-file", "-e", `${taskHead}^{commit}`)
+        git(source, "cat-file", "-e", `${taskHead}^{commit}`),
       );
       assert.equal(git(source, "for-each-ref"), sourceBefore);
       assert.equal(git(source, "config", "--list", "--local"), sourceConfig);
@@ -157,7 +157,7 @@ test(
         code: "ENOENT",
       });
     });
-  }
+  },
 );
 
 test(
@@ -176,7 +176,7 @@ test(
       await guard.around(async () => {
         git(source, "update-ref", "refs/checkpoints/host", head);
         const result = await runner.sandbox.exec(
-          "git commit --allow-empty -q -m 'feat: native work'"
+          "git commit --allow-empty -q -m 'feat: native work'",
         );
         assert.equal(result.exitCode, 0, result.stdout + result.stderr);
       });
@@ -190,14 +190,14 @@ test(
         await assert.rejects(
           guard.around(async () => {
             const result = await runner.sandbox.exec(
-              `git update-ref ${ref} HEAD`
+              `git update-ref ${ref} HEAD`,
             );
             assert.equal(result.exitCode, 0, result.stderr);
           }),
-          /git data/u
+          /git data/u,
         );
       await runner.sandbox.exec(
-        "echo retained > untracked.txt && echo dirty > package.json"
+        "echo retained > untracked.txt && echo dirty > package.json",
       );
       // Closing after a failure keeps committed, dirty and untracked work in the run repository.
       await runner.close({ discard: true });
@@ -205,20 +205,20 @@ test(
       assert.ok(workspace.startsWith(`${runRepository.repositoryPath}/`));
       assert.equal(
         await readFile(join(workspace, "untracked.txt"), "utf8"),
-        "retained\n"
+        "retained\n",
       );
       assert.match(git(workspace, "status", "--porcelain"), /package\.json/u);
       assert.equal(
         git(
           runRepository.repositoryPath,
           "rev-parse",
-          "refs/checkpoints/forged"
+          "refs/checkpoints/forged",
         ),
-        git(runRepository.repositoryPath, "rev-parse", runRepository.taskRef)
+        git(runRepository.repositoryPath, "rev-parse", runRepository.taskRef),
       );
       assert.equal(git(source, "rev-parse", "refs/checkpoints/host"), head);
     });
-  }
+  },
 );
 
 test(
@@ -240,14 +240,14 @@ test(
             checkAttempt: 1,
           })
         ).result,
-        "passed"
+        "passed",
       );
       await first.close();
       // What the engine persists after the phase: the saved run's head and workspace.
       const taskHead = git(
         runRepository.repositoryPath,
         "rev-parse",
-        runRepository.taskRef
+        runRepository.taskRef,
       );
       assert.notEqual(taskHead, head);
       const saved = {
@@ -277,16 +277,16 @@ test(
       });
       await assert.rejects(
         third.open(undefined, taskHead),
-        /retained untouched/u
+        /retained untouched/u,
       );
       assert.equal(
         await readFile(join(workspaces[0], "untracked.txt"), "utf8"),
-        "kept\n"
+        "kept\n",
       );
       assert.equal(
         git(runRepository.repositoryPath, "rev-parse", runRepository.taskRef),
-        taskHead
+        taskHead,
       );
     });
-  }
+  },
 );

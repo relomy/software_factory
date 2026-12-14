@@ -39,7 +39,7 @@ function lint(t: TestContext, files: Record<string, string>) {
   const result = spawnSync(
     join(root, "node_modules/.bin/oxlint"),
     ["-c", ".oxlintrc.json", ...Object.keys(files)],
-    { cwd, encoding: "utf8" }
+    { cwd, encoding: "utf8" },
   );
   return { status: result.status, output: result.stdout + result.stderr };
 }
@@ -72,7 +72,7 @@ for (const [title, source] of Object.entries(forbiddenInTests)) {
     assert.equal(result.status, 1, result.output);
     assert.match(
       result.output,
-      /clean `pnpm install --frozen-lockfile --ignore-scripts` checkout/
+      /clean `pnpm install --frozen-lockfile --ignore-scripts` checkout/,
     );
   });
 }

@@ -62,7 +62,7 @@ ${scenario === "incomplete" ? "process.kill(process.ppid, 'SIGKILL');" : ""}
 ${scenario === "hook-signal" ? "process.kill(process.pid, 'SIGTERM');" : ""}
 process.exit(${scenario === "hook-failure" ? 7 : 0});
 `,
-        { mode: scenario === "non-executable" ? 0o600 : 0o700 }
+        { mode: scenario === "non-executable" ? 0o600 : 0o700 },
       );
       if (scenario === "husky") {
         // The real dispatcher resolves its tracked body above the original
@@ -73,7 +73,7 @@ process.exit(${scenario === "hook-failure" ? 7 : 0});
             join(hooks, name),
             // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
             await huskyDispatcher(root, name),
-            { mode: 0o700 }
+            { mode: 0o700 },
           );
         await writeFile(join(repo, "pre-push"), HUSKY_FIXTURE_HOOK);
       }
@@ -87,7 +87,7 @@ process.exit(${scenario === "hook-failure" ? 7 : 0});
         await writeFile(
           join(remote, "hooks", "pre-receive"),
           `#!/bin/sh\nexit 1\n`,
-          { mode: 0o700 }
+          { mode: 0o700 },
         );
       if (scenario === "up-to-date") {
         git(remote, "fetch", "-q", repo, commit);
@@ -120,7 +120,7 @@ assert.equal(nested.status, 1);
 assert.ok(fs.readFileSync(0,'utf8').includes('refs/heads/factory/diagnostic'));
 fs.writeFileSync(${JSON.stringify(reached)}, 'reached');
 `,
-          { mode: 0o700 }
+          { mode: 0o700 },
         );
       await writeFile(
         join(bin, "git"),
@@ -156,7 +156,7 @@ credential();
 require('node:assert/strict').deepEqual(Object.fromEntries(Object.entries(process.env).filter(([name]) => /^GIT_CONFIG_/.test(name))), parentConfig);
 process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?? 1));
 `,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       const previous = process.env.PATH;
       process.env.PATH = `${bin}:${previous}`;
@@ -203,13 +203,13 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
         if (success) assert.equal((await invoke()).prePush, observation);
         else {
           const hookRejected = ["hook-failure", "hook-signal"].includes(
-            scenario
+            scenario,
           );
           const tailFile = join(
             state,
             "diagnostics",
             "push-test",
-            "push-hook-output-tail.log"
+            "push-hook-output-tail.log",
           );
           let outputPath: string | undefined;
           await assert.rejects(invoke(), (error: Error) => {
@@ -218,14 +218,14 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
               outputPath = /hook-output=([^) ;\s]+)/u.exec(error.message)?.[1];
               assert.ok(
                 outputPath,
-                "failure includes the retained output path"
+                "failure includes the retained output path",
               );
             } else assert.doesNotMatch(error.message, /hook-output=/u);
             assert.equal(error.cause, undefined);
             assert.equal(session.gitAccess.signal.reason, error);
             assert.doesNotMatch(
               error.stack + JSON.stringify(error),
-              /synthetic|Authorization|Basic|diagnostic-canary|stderr|stdout/
+              /synthetic|Authorization|Basic|diagnostic-canary|stderr|stdout/,
             );
             return true;
           });
@@ -235,7 +235,7 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
             assert.ok(Buffer.byteLength(output) <= 8192);
             assert.doesNotMatch(
               output,
-              /excess-marker|synthetic-writer-canary/
+              /excess-marker|synthetic-writer-canary/,
             );
             assert.match(output, /\[REDACTED\]/u);
             if (scenario === "hook-failure")
@@ -250,7 +250,7 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
               "hook-signal": /stopped after hook failure/,
               "http-failure": /stopped after HTTP status 403: git push/,
               "credential-failure": /stopped after credential rejection/,
-            }[scenario] ?? /stopped after GitHub access failure/
+            }[scenario] ?? /stopped after GitHub access failure/,
           );
           await assert.rejects(invoke(), /stopped/);
           assert.equal(ghCalls, 0);
@@ -270,7 +270,7 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
         if (success || scenario === "after-hook")
           assert.equal(
             git(remote, "rev-parse", "refs/heads/factory/diagnostic"),
-            commit
+            commit,
           );
         else
           assert.equal(
@@ -278,9 +278,9 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
               remote,
               "for-each-ref",
               "--format=%(objectname)",
-              "refs/heads/factory/diagnostic"
+              "refs/heads/factory/diagnostic",
             ),
-            ""
+            "",
           );
       } finally {
         process.env.PATH = previous;

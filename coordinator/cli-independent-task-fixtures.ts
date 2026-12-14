@@ -26,13 +26,13 @@ type SourcePaths = {
 
 export async function withSource(body: (paths: SourcePaths) => Promise<void>) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-cli-independent-task-"))
+    await mkdtemp(join(tmpdir(), "factory-cli-independent-task-")),
   );
   try {
     const source = createScratchRepo(join(root, "source"));
     await writeFile(
       join(source, ".factory.json"),
-      JSON.stringify({ checks: ["true"], setup: ["true"] })
+      JSON.stringify({ checks: ["true"], setup: ["true"] }),
     );
     git(source, "add", ".");
     git(source, "commit", "-q", "-m", "seed");
@@ -40,7 +40,7 @@ export async function withSource(body: (paths: SourcePaths) => Promise<void>) {
     const taskPath = join(root, "task.json");
     await writeFile(
       taskPath,
-      JSON.stringify({ id: "task-one", request: "Do it.", input: { head } })
+      JSON.stringify({ id: "task-one", request: "Do it.", input: { head } }),
     );
     const stateDir = join(root, "state");
     await body({

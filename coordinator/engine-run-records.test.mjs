@@ -9,7 +9,7 @@ import { task, coordinatorIdentity } from "./engine-fixtures.ts";
 
 test("the Sandcastle ignore outcome is recorded in state", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-sandcastle-ignore-state-")
+    join(tmpdir(), "factory-sandcastle-ignore-state-"),
   );
   try {
     await assert.rejects(
@@ -22,12 +22,12 @@ test("the Sandcastle ignore outcome is recorded in state", async () => {
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /later failure/
+      /later failure/,
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.deepEqual(saved.sandcastleIgnore, { outcome: "created" });
   } finally {
@@ -37,7 +37,7 @@ test("the Sandcastle ignore outcome is recorded in state", async () => {
 
 test("the sandbox hooks outcome is recorded in state, shown in the report, and an unavailable one is called out", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-sandbox-hooks-state-")
+    join(tmpdir(), "factory-sandbox-hooks-state-"),
   );
   const outcome = {
     outcome: "unavailable",
@@ -55,17 +55,17 @@ test("the sandbox hooks outcome is recorded in state, shown in the report, and a
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /later failure/
+      /later failure/,
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.deepEqual(saved.sandboxHooks, outcome);
     assert.match(
       buildRunReport(saved),
-      /Git hooks UNAVAILABLE in the sandbox: \.husky\/_ is configured but it does not exist/
+      /Git hooks UNAVAILABLE in the sandbox: \.husky\/_ is configured but it does not exist/,
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -74,7 +74,7 @@ test("the sandbox hooks outcome is recorded in state, shown in the report, and a
 
 test("a continuation the runner recorded is kept on the phase's history entry and shown in the report, whether or not the phase then succeeds", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-continuation-state-")
+    join(tmpdir(), "factory-continuation-state-"),
   );
   const continuation = {
     kind: "missing",
@@ -96,22 +96,22 @@ test("a continuation the runner recorded is kept on the phase's history entry an
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /later failure/
+      /later failure/,
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.deepEqual(
       saved.history.map((entry) => [entry.phase, entry.status]),
-      [["implementation", "failed"]]
+      [["implementation", "failed"]],
     );
     for (const entry of saved.history)
       assert.deepEqual(entry.continuation, continuation);
     assert.match(
       buildRunReport(saved),
-      /- implementation: failed \(later failure\)\n {2}- The model was resumed once after its turn had no <factory-result> block \(Agent output contained no <factory-result> block\)\./
+      /- implementation: failed \(later failure\)\n {2}- The model was resumed once after its turn had no <factory-result> block \(Agent output contained no <factory-result> block\)\./,
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });

@@ -7,7 +7,7 @@ export const allowanceFile = "scripts/ratchet-allowance.json";
 // Parses and validates the Allowance; `contents` defaults to the file at `path`.
 export function readAllowance(
   path: string,
-  contents = readFileSync(path, "utf8")
+  contents = readFileSync(path, "utf8"),
 ): Allowance {
   const parsed: unknown = JSON.parse(contents);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
@@ -18,7 +18,7 @@ export function readAllowance(
       typeof rules === "object" &&
       rules !== null &&
       Object.values(rules as Record<string, unknown>).every(
-        (n: unknown) => Number.isInteger(n) && (n as number) >= 1
+        (n: unknown) => Number.isInteger(n) && (n as number) >= 1,
       );
     if (!valid) {
       throw new Error(`${path}: ${file} must map rules to counts of 1 or more`);

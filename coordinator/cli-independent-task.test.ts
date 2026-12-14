@@ -17,14 +17,14 @@ test("a new task-file run roots every phase in its run repository, never the sou
     assert.equal(code, 0);
     assert.deepEqual(
       [...new Set(recorded.phases.map(({ phase }) => phase))],
-      ["implementation", "checks", "review"]
+      ["implementation", "checks", "review"],
     );
     const repositoryPath = join(
       root,
       "state",
       "runtime",
       "task-one",
-      "repository"
+      "repository",
     );
     for (const { context } of recorded.phases) {
       assert.equal(context.runRepository.repositoryPath, repositoryPath);
@@ -32,6 +32,6 @@ test("a new task-file run roots every phase in its run repository, never the sou
     }
     assert.equal(
       (await readState(stateDir)).runRepository.status,
-      "initialized"
+      "initialized",
     );
   }));

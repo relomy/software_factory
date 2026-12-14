@@ -22,7 +22,7 @@ function blocked(detail: string, hint: string): Piece {
 
 // The token in the file, or why it cannot be used. Owner-only, like an SSH key, and never echoed.
 export async function readDispatchToken(
-  file: string
+  file: string,
 ): Promise<{ value: string } | Piece> {
   let mode: number;
   try {
@@ -34,7 +34,7 @@ export async function readDispatchToken(
   if (mode & 0o077)
     return blocked(
       `${file} has mode 0${mode.toString(8)}; other accounts may read it`,
-      `Run chmod 600 ${file}, then run this command again`
+      `Run chmod 600 ${file}, then run this command again`,
     );
   const value = (await readFile(file, "utf8")).trim();
   return value ? { value } : blocked(`${file} is empty`, createToken(file));
@@ -43,7 +43,7 @@ export async function readDispatchToken(
 // The value goes to gh on stdin only: never in argv, never in the report.
 export async function setDispatchSecret(
   repository: string,
-  { gh, token }: { gh: Gh; token: string }
+  { gh, token }: { gh: Gh; token: string },
 ): Promise<Piece> {
   try {
     await gh(["secret", "set", DISPATCH_SECRET, "--repo", repository], {
@@ -52,7 +52,7 @@ export async function setDispatchSecret(
   } catch (error) {
     return blocked(
       `setting ${DISPATCH_SECRET}: ${(error as Error).message}`,
-      `Check the operator's gh may write ${repository}'s Actions secrets (gh auth status), then run this command again`
+      `Check the operator's gh may write ${repository}'s Actions secrets (gh auth status), then run this command again`,
     );
   }
   return {

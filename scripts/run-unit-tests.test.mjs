@@ -19,7 +19,7 @@ const skipWithoutPs = psAvailable() ? false : "sandbox denies /bin/ps";
 function fixture(name) {
   return relative(
     process.cwd(),
-    fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
+    fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)),
   );
 }
 
@@ -31,7 +31,7 @@ function writePassingFiles(root, count, { slowFirst = false } = {}) {
     const wait = slowFirst && index === 0 ? "await setTimeout(3000);" : "";
     writeFileSync(
       file,
-      `import { test } from "node:test";\nimport { setTimeout } from "node:timers/promises";\ntest("passes", async () => { ${wait} });\n`
+      `import { test } from "node:test";\nimport { setTimeout } from "node:timers/promises";\ntest("passes", async () => { ${wait} });\n`,
     );
     return file;
   });
@@ -64,7 +64,7 @@ function assertTotalsThenSlowest(stdout, expectedTotals = totals) {
   assert.match(
     stdout.slice(expectedTotals.length),
     /^slowest files: \d+\.\ds [^\n]+\n$/,
-    stdout
+    stdout,
   );
 }
 
@@ -72,7 +72,7 @@ function runFixture(
   testTimeoutMs,
   env = process.env,
   denyPs = false,
-  files = [hang, failure]
+  files = [hang, failure],
 ) {
   return spawnSync(
     process.execPath,
@@ -87,7 +87,7 @@ function runFixture(
        });`,
       ...files,
     ],
-    { env: childEnv(env), encoding: "utf8", timeout: 15000 }
+    { env: childEnv(env), encoding: "utf8", timeout: 15000 },
   );
 }
 
@@ -102,7 +102,7 @@ test(
     const slowFile = join(root, "slow.test.mjs");
     writeFileSync(
       slowFile,
-      `import { setTimeout } from "node:timers/promises";\nawait setTimeout(1000);\n`
+      `import { setTimeout } from "node:timers/promises";\nawait setTimeout(1000);\n`,
     );
     const slow = relative(process.cwd(), slowFile);
     const result = runFixture(1000, process.env, false, [slow, failure, hang]);
@@ -110,25 +110,25 @@ test(
     assert.equal(result.status, 1);
     assert.ok(
       result.stderr.includes(
-        `${failure} — fixture fails immediately\n  fixture assertion\n`
+        `${failure} — fixture fails immediately\n  fixture assertion\n`,
       ),
-      result.stderr
+      result.stderr,
     );
     assert.ok(
       result.stderr.includes(
-        `${hang} — fixture never resolves\n  test timed out after 1000ms\n`
+        `${hang} — fixture never resolves\n  test timed out after 1000ms\n`,
       ),
-      result.stderr
+      result.stderr,
     );
     assert.match(
       result.stderr,
       new RegExp(
-        `\\nFinished files, slowest first:\\n  \\d+\\.\\ds  ${escapeRegExp(slow)}\\n  \\d+\\.\\ds  ${escapeRegExp(failure)}\\nUnit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`
+        `\\nFinished files, slowest first:\\n  \\d+\\.\\ds  ${escapeRegExp(slow)}\\n  \\d+\\.\\ds  ${escapeRegExp(failure)}\\nUnit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`,
       ),
-      result.stderr
+      result.stderr,
     );
     assert.ok(!result.stdout.includes("slowest files"), result.stdout);
-  }
+  },
 );
 
 test("a passing run names the five slowest files, slowest first", (t) => {
@@ -152,7 +152,7 @@ test("a passing run names the five slowest files, slowest first", (t) => {
   assert.deepEqual(
     durationsInSeconds,
     [...durationsInSeconds].sort((a, b) => b - a),
-    line
+    line,
   );
 });
 
@@ -162,14 +162,14 @@ test("a failing run still names the slowest files after the totals", (t) => {
   const failing = join(root, "failing.test.mjs");
   writeFileSync(
     failing,
-    `import { test } from "node:test";\ntest("fails", () => { throw new Error("fixture failure"); });\n`
+    `import { test } from "node:test";\ntest("fails", () => { throw new Error("fixture failure"); });\n`,
   );
   const result = runRunner([failing]);
   assert.ifError(result.error);
   assert.equal(result.status, 1, result.stdout);
   assertTotalsThenSlowest(
     result.stdout,
-    "tests 1 · pass 0 · fail 1 · skipped 0 · todo 0\n"
+    "tests 1 · pass 0 · fail 1 · skipped 0 · todo 0\n",
   );
 });
 
@@ -179,7 +179,7 @@ test("a passing run prints the totals line and one slowest-files line, with no d
   const passing = join(root, "passing.test.mjs");
   writeFileSync(
     passing,
-    `import { test } from "node:test";\ntest("passes", () => {});\n`
+    `import { test } from "node:test";\ntest("passes", () => {});\n`,
   );
   const result = runRunner([passing]);
   assert.ifError(result.error);
@@ -218,7 +218,7 @@ test("blocks external fetches and dispatches loopback fetches", async () => {
   assert.equal(child.status, 1, child.stderr);
   assert.ok(child.stderr.includes(denied.message), child.stderr);
 });
-`
+`,
   );
   // The nested runner must supply its own preload even under an outer runner.
   const result = runRunner([probe], { dropNodeOptions: true });
@@ -275,7 +275,7 @@ test("commits with the supplied identity and keeps fixtures out of /tmp", () => 
       assert.ok(path !== base && !path.startsWith(base + "/"), path + " is under " + base);
   }
 });
-`
+`,
   );
   const result = runRunner([probe]);
   assert.ifError(result.error);
@@ -289,7 +289,7 @@ test("the suite deadline kills the primary process group when ps fails", (t) => 
   const result = runFixture(
     30000,
     { ...process.env, UNIT_TEST_FIXTURE_PRIMARY_PID_FILE: pidFile },
-    true
+    true,
   );
   const pid = Number(readFileSync(pidFile, "utf8"));
   let alive = true;
@@ -313,15 +313,15 @@ test("the suite deadline kills the primary process group when ps fails", (t) => 
   assert.match(
     result.stderr,
     new RegExp(
-      `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n`
+      `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n`,
     ),
-    result.stderr
+    result.stderr,
   );
   assert.deepEqual(
     result.stderr
       .split("\n")
       .filter((line) => line.includes("tree walk skipped")),
-    ["Unit suite process tree walk skipped: spawnSync /bin/ps EPERM"]
+    ["Unit suite process tree walk skipped: spawnSync /bin/ps EPERM"],
   );
 });
 
@@ -344,17 +344,17 @@ test(
     assert.equal(result.status, 1);
     assert.ok(
       new RegExp(
-        `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`
+        `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`,
       ).test(result.stderr),
-      result.stderr
+      result.stderr,
     );
     if (isRunning(pid)) await setTimeout(250);
     assert.equal(
       isRunning(pid),
       false,
-      "detached fixture child survived the deadline"
+      "detached fixture child survived the deadline",
     );
-  }
+  },
 );
 
 function isRunning(pid) {
@@ -379,7 +379,7 @@ const names = ${JSON.stringify(DISALLOWED_PROVIDER_ENV)};
 test("provider variables are absent", () => {
   assert.deepEqual(names.filter((name) => name in process.env), []);
 });
-`
+`,
   );
   const env = { ...process.env };
   for (const name of DISALLOWED_PROVIDER_ENV) env[name] = "0";

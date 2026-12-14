@@ -30,7 +30,7 @@ export interface PhaseOutcome {
 // The context the engine hands a phase; it always supplies `captureEvidence`. A method, so the native runner fits.
 type AcceptanceContext = Omit<PhaseContext, "captureEvidence"> & {
   captureEvidence(
-    item: TurnEvidence
+    item: TurnEvidence,
   ): ReturnType<NonNullable<PhaseContext["captureEvidence"]>>;
 };
 
@@ -75,7 +75,7 @@ export function induceCheckFailure(runner: NativeRunner) {
             return context.captureEvidence(item);
           },
         }),
-        "phase result"
+        "phase result",
       );
       calls.push({ phase, head: context.head ?? context.currentHead, actual });
       if (phase === "checks" && !induced && actual.result === "passed") {
@@ -96,20 +96,20 @@ export function induceCheckFailure(runner: NativeRunner) {
 
 export function verifyTask(
   state: Awaited<ReturnType<typeof runTask>>,
-  calls: PhaseCall[]
+  calls: PhaseCall[],
 ) {
   assert.equal(state.status, "human-review");
   assert.equal(state.correctionCycles, 1);
   assert.deepEqual(
     calls.map((x) => x.phase),
-    ["implementation", "checks", "checks", "correction", "checks", "review"]
+    ["implementation", "checks", "checks", "correction", "checks", "review"],
   );
   assert.equal(calls[1]?.actual.result, "passed");
   assert.equal(calls[2]?.actual.result, "passed");
   assert.equal(calls[4]?.actual.result, "passed");
   assert.equal(
     state.checkAttempts[0]?.attribution?.[0]?.attribution,
-    "introduced"
+    "introduced",
   );
 }
 
@@ -127,7 +127,7 @@ export function errorFields(error: unknown): {
 }
 
 export function describeCleanup(
-  outcome: ({ cleanupError?: unknown } & object) | undefined
+  outcome: ({ cleanupError?: unknown } & object) | undefined,
 ) {
   if (!outcome) return "engine close outcome unobserved";
   return outcome.cleanupError

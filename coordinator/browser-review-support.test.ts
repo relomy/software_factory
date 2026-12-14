@@ -16,12 +16,12 @@ const unsupported = () => false;
 test("an allowlisted review on a Sandcastle without machServices stops with what to run", async () => {
   await assert.rejects(
     withBrowserRunner({ supportsGrant: unsupported }, async () =>
-      assert.fail("no runner may be built")
+      assert.fail("no runner may be built"),
     ),
     {
       message:
         "relomy/dk_dashboard is on the browser validation allowlist, but the installed @ai-hero/sandcastle does not support the `machServices` option (0.15.0 or later). Run `npm run setup` in the coordinator checkout to install the pinned version, then request the run again.",
-    }
+    },
   );
 });
 
@@ -33,7 +33,7 @@ test("a repository off the allowlist runs on a Sandcastle without machServices",
     },
     async (harness) => {
       assert.equal((await harness.review()).result, "reviewed");
-    }
+    },
   ));
 
 for (const { name, runKind } of [
@@ -49,7 +49,7 @@ for (const { name, runKind } of [
           throw new Error("tooling must not be looked up");
         },
       },
-      async () => {}
+      async () => {},
     );
   });
 
@@ -60,11 +60,11 @@ test("an allowlisted run with the browser tooling missing stops at run start, na
   try {
     await assert.rejects(
       withBrowserRunner({ locateTools: () => locateBrowserTools() }, async () =>
-        assert.fail("no runner may be built")
+        assert.fail("no runner may be built"),
       ),
       {
         message: `relomy/dk_dashboard is on the browser validation allowlist, but the browser tooling check under the home directory ${home} failed: Browser tooling (Playwright 1.65.1 and its headless Chromium) is not provisioned at ${join(home, ".local/share/software-factory/browser-tools/playwright-1.65.1")}; run \`node coordinator/browser-tools.ts\` on this host`,
-      }
+      },
     );
   } finally {
     process.env.HOME = hostHome;
@@ -75,7 +75,7 @@ test("an allowlisted run with the browser tooling missing stops at run start, na
 test("a Sandcastle that ignores machServices, as 0.14.0 does, lacks the grant", () => {
   assert.equal(
     sandcastleSupportsGrant(() => ({})),
-    false
+    false,
   );
 });
 
@@ -83,10 +83,10 @@ test("a Sandcastle that refuses the machServices probe supports the grant", () =
   assert.equal(
     sandcastleSupportsGrant(() => {
       throw new Error(
-        'seatbelt(): machServices.lookup has an invalid Mach service name "*".'
+        'seatbelt(): machServices.lookup has an invalid Mach service name "*".',
       );
     }),
-    true
+    true,
   );
 });
 
@@ -95,7 +95,7 @@ test("a failure that is not the option's own refusal does not count as support",
     sandcastleSupportsGrant(() => {
       throw new Error("Seatbelt unavailable");
     }),
-    false
+    false,
   );
 });
 

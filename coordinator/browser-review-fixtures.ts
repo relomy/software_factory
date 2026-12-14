@@ -112,7 +112,7 @@ export const FIXTURE_TOOLS = {
 
 export async function withBrowserRunner(
   setup: Setup,
-  body: (harness: Awaited<ReturnType<typeof openHarness>>) => Promise<void>
+  body: (harness: Awaited<ReturnType<typeof openHarness>>) => Promise<void>,
 ) {
   const harness = await openHarness(setup);
   try {
@@ -183,7 +183,8 @@ async function openHarness({
           commits: [],
           iterations: [],
           ...((await script.agent?.(run, closed.promise)) as
-            object | undefined),
+            | object
+            | undefined),
         };
       },
       async close() {
@@ -201,7 +202,7 @@ async function openHarness({
       encoding: "utf8",
       env: gitChildEnv(),
     }).trim(),
-    gitTool
+    gitTool,
   );
   const stateDirectory = join(root, "state");
   const taskId = "review-7";
@@ -233,7 +234,7 @@ async function openHarness({
       resolveGitTool: () => gitTool,
       sandboxProvider: (options: SandboxOptions) => ({ options }),
     },
-    { locateTools, supportsGrant, startupTimeoutMs }
+    { locateTools, supportsGrant, startupTimeoutMs },
   );
   const evidence: Record<string, unknown>[] = [];
   const context = (extra: ContextExtra = {}) => ({

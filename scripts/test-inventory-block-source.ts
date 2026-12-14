@@ -35,7 +35,7 @@ import type { ParsedSource, Statement } from "./test-inventory-source.ts";
 export function proveSource(
   compared: MoveComparison,
   blocks: Block[],
-  head: ParsedSource
+  head: ParsedSource,
 ): Settled {
   return settle(compared, compareSource(blocks, head));
 }
@@ -61,7 +61,7 @@ type Scope = {
 
 function scopesOf(blocks: Block[]): Scope[] {
   const groups = Map.groupBy(blocks, (block) =>
-    block.container ? `${block.spec.within}` : ""
+    block.container ? `${block.spec.within}` : "",
   );
   return [...groups.values()].flatMap((group) => {
     const [first] = group;
@@ -118,8 +118,8 @@ export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
         failing(
           "changed",
           (scope.outer ?? scope.container)?.tokens ?? [],
-          tries.flatMap((statement) => statement.tokens)
-        )
+          tries.flatMap((statement) => statement.tokens),
+        ),
       );
     if (
       nested.length > 0 &&
@@ -144,16 +144,16 @@ export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
       const at = inner.findIndex((s) => s.code[0] === container.code[0]);
       source[at] = frameOf(
         container,
-        lists.flatMap(({ scope }) => scope.list)
+        lists.flatMap(({ scope }) => scope.list),
       );
       headView[now.inner.indexOf(headTry)] = frameOf(
         headTry,
-        lists.flatMap(({ into }) => into)
+        lists.flatMap(({ into }) => into),
       );
     }
     const top = scopes.find((scope) => !scope.container);
     findings.push(
-      ...compareList(top?.blocks ?? [], inner, source, now.inner, headView)
+      ...compareList(top?.blocks ?? [], inner, source, now.inner, headView),
     );
     // The `try` inside the function's `try` that holds a deeper block stands in
     // that body's list as its frame too.
@@ -167,16 +167,16 @@ export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
         views[scope.list.findIndex((s) => s.code[0] === held.code[0])] =
           frameOf(
             held,
-            deeper.flatMap((d) => d.scope.list)
+            deeper.flatMap((d) => d.scope.list),
           );
         headViews[into.findIndex((s) => s.code[0] === holder.code[0])] =
           frameOf(
             holder,
-            deeper.flatMap((d) => d.into)
+            deeper.flatMap((d) => d.into),
           );
       }
       findings.push(
-        ...compareList(scope.blocks, scope.list, views, into, headViews)
+        ...compareList(scope.blocks, scope.list, views, into, headViews),
       );
     }
   }
@@ -187,7 +187,7 @@ export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
 function headList(
   headTry: Statement | undefined,
   scope: Scope,
-  text: string
+  text: string,
 ): { into: Statement[]; holder?: Statement } | undefined {
   if (!headTry || !scope.within) return undefined;
   const clause = clauseOf(scope.within);
@@ -207,7 +207,7 @@ function compareList(
   list: Statement[],
   source: Token[][],
   head: Statement[],
-  headTokens: Token[][]
+  headTokens: Token[][],
 ): Finding[] {
   const findings: Finding[] = [];
   const mine = blocks.toSorted((a, b) => a.start - b.start);
@@ -241,7 +241,7 @@ function compareList(
           calls(statement, block.callee) &&
           keepsReturn(block, statement)
           ? tolerated("added call site", statement.tokens)
-          : missing(block, statement)
+          : missing(block, statement),
       );
     });
     for (const at of group.added.slice(here.length)) {

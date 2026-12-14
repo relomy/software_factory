@@ -28,7 +28,7 @@ const reason = "Deterministic check exceeded its 5-minute limit";
 const HEAD = "1".repeat(40);
 
 function timeoutDiagnostic(
-  overrides: Partial<CheckTimeoutDiagnostic> = {}
+  overrides: Partial<CheckTimeoutDiagnostic> = {},
 ): CheckTimeoutDiagnostic {
   return {
     result: "error",
@@ -53,7 +53,7 @@ function timeoutDiagnostic(
 // saved run.
 async function runToTimeout(
   head: string,
-  checks: (context: PhaseContext) => Promise<unknown>
+  checks: (context: PhaseContext) => Promise<unknown>,
 ) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-timeout-"));
   try {
@@ -68,13 +68,13 @@ async function runToTimeout(
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /exceeded its .* limit/
+      /exceeded its .* limit/,
     );
     return {
       state: JSON.parse(
-        await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+        await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
       ) as RunReportState & EndedRecord,
       stateDirectory,
     };
@@ -103,17 +103,17 @@ test("a real check timeout in the runner reaches the ended run's report and term
     return undefined;
   };
   const worktrees = fakeWorktrees(() =>
-    fakeSandbox({ head: root.head, answer })
+    fakeSandbox({ head: root.head, answer }),
   );
   const runner = new SandcastlePhaseRunner(
     runnerOptions(root, worktrees.createWorktreeImpl, {
       checks: ["npm run lint", "npm test", "npm run build"],
       commandTimeoutMs: 5,
-    })
+    }),
   );
   try {
     const { state, stateDirectory } = await runToTimeout(root.head, (context) =>
-      runner.run("checks", context)
+      runner.run("checks", context),
     );
     assert.equal(state.status, "failed");
     const expected =
@@ -154,7 +154,7 @@ test("the message names the limit it ran with and leaves out the skipped clause 
   });
   assert.equal(
     checkTimeout?.message,
-    "check-02 (`npm test`) hit the 30-second limit; the run ended failed."
+    "check-02 (`npm test`) hit the 30-second limit; the run ended failed.",
   );
 });
 

@@ -93,11 +93,11 @@ export async function writePublicationSummary({
     const where = target ? ` on ${describeActivityTarget(target)}` : "";
     lines.push(
       "",
-      `After \`status\` shows execution \`${taskId}\` ended (or after \`abandon\`), remove its stale \`agent:in-progress\` label${where} in GitHub${attentionLabel}.`
+      `After \`status\` shows execution \`${taskId}\` ended (or after \`abandon\`), remove its stale \`agent:in-progress\` label${where} in GitHub${attentionLabel}.`,
     );
   }
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>
-    console.error("Could not write the Actions publication summary")
+    console.error("Could not write the Actions publication summary"),
   );
 }
 
@@ -141,7 +141,7 @@ export async function writeRequestSummary({
     `Next action: ${REQUEST_NEXT_ACTION[refusal]}`,
   ];
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>
-    console.error("Could not write the Actions request summary")
+    console.error("Could not write the Actions request summary"),
   );
 }
 

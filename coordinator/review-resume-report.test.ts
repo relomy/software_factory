@@ -30,7 +30,7 @@ for (const result of ["question", "reviewed"] as const) {
     });
     assert.equal(
       status,
-      result === "question" ? "needs-human" : "human-review"
+      result === "question" ? "needs-human" : "human-review",
     );
     assert.match(report, /Retry review summary/u);
     assert.ok(report.includes(details), report);
@@ -53,7 +53,7 @@ test("an unreadable resumed review clears the previous narrative", async () => {
 test("resuming failed final checks clears the unpushed claim before uncertain publication", async () => {
   const { firstReport, report, pushes, saved } = await runReview(
     { ...first, head: edited, ...prText },
-    { mode: "implementation", failChecks: true, resume: "push-error" }
+    { mode: "implementation", failChecks: true, resume: "push-error" },
   );
   assert.ok(firstReport?.includes(`Reviewer commit ${edited} was not pushed.`));
   assert.deepEqual(pushes, [implemented, edited]);

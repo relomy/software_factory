@@ -52,10 +52,10 @@ test("a review rejected for uncommitted changes keeps both review fields in the 
       },
       report: { local: true },
     }),
-    /Review left uncommitted changes in the Sandcastle worktree/
+    /Review left uncommitted changes in the Sandcastle worktree/,
   );
   const saved = JSON.parse(
-    await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+    await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
   );
   assert.equal(saved.status, "failed");
   assert.equal(saved.currentHead, startHead);
@@ -125,17 +125,17 @@ test("a review whose result is unreadable after the model committed ends failed 
     assert.equal(ended.reasonKind, "invalid-result");
     assert.equal(ended.currentHead, harness.committed);
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+      await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
     );
     assert.equal(
       saved.history.find((entry) => entry.phase === "review").modelWork.head,
-      harness.committed
+      harness.committed,
     );
     assert.match(
       comments.at(-1).body,
       new RegExp(
-        `- Reviewer commit: ${harness.committed} \\(its result report was then unusable\\)`
-      )
+        `- Reviewer commit: ${harness.committed} \\(its result report was then unusable\\)`,
+      ),
     );
   } finally {
     await harness.cleanup();
@@ -178,10 +178,10 @@ test("issue 78's review with no block, resumed with still no block, fails the re
           checkCommands: [],
         },
       }),
-      /contained no <factory-result> block/
+      /contained no <factory-result> block/,
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+      await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
     );
     assert.equal(saved.status, "failed");
     assert.equal(saved.failedPhase, "review");
@@ -190,7 +190,7 @@ test("issue 78's review with no block, resumed with still no block, fails the re
     assert.equal(review.continuation.kind, "missing");
     assert.equal(
       harness.calls.filter((call) => call.kind === "resume").length,
-      1
+      1,
     );
     assert.equal(resumePrompts(harness)[0].prompt, CONTINUATION_PROMPT);
   } finally {

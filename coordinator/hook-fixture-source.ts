@@ -40,7 +40,7 @@ export const hookFixturePaths = [
 
 export async function copyHookFixtureFiles(
   repositoryRoot: string,
-  source: string
+  source: string,
 ) {
   for (const path of [
     ...hookFixturePaths,
@@ -53,6 +53,6 @@ export async function copyHookFixtureFiles(
   }
   await writeFile(
     join(source, "scripts/ratchet-allowance.json"),
-    '{"scripts/test-portability.mjs":{"typescript-only":1}}\n'
+    '{"scripts/test-portability.mjs":{"typescript-only":1}}\n',
   );
 }

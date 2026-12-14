@@ -33,9 +33,9 @@ for (const point of [
         // The refused commands made no label call (their writers are built before the lease, as before).
         assert.equal(
           (await calls()).some(
-            (line) => line.startsWith("b") && !line.endsWith("writers")
+            (line) => line.startsWith("b") && !line.endsWith("writers"),
           ),
-          false
+          false,
         );
 
         await first.release(point);
@@ -47,7 +47,7 @@ for (const point of [
         const later = await start("c", 9).done;
         assert.equal(later.code, 0, later.stderr);
         assert.deepEqual(await labels(), ["bug"]);
-      })
+      }),
   );
 }
 
@@ -76,9 +76,9 @@ test(
       assert.match(result.stderr, /skipped \(alternate-state-directory/);
       assert.equal(
         (await calls()).some(
-          (line) => line.startsWith("u ") && !line.endsWith("writers")
+          (line) => line.startsWith("u ") && !line.endsWith("writers"),
         ),
-        false
+        false,
       );
-    })
+    }),
 );

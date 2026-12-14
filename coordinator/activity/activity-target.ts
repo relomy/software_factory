@@ -24,7 +24,7 @@ const issueTarget = (source: SourceIssue): ActivityTarget => ({
 
 export const pullRequestTarget = (
   repo: string,
-  number: number
+  number: number,
 ): ActivityTarget => ({
   repo: repo.toLowerCase(),
   number,
@@ -47,7 +47,7 @@ const isTarget = (value: unknown): value is ActivityTarget => {
  * source association; one with neither has none. A saved `null` says a Review had none.
  */
 export function savedActivityTarget(
-  record: TargetRecord | null | undefined
+  record: TargetRecord | null | undefined,
 ): ActivityTarget | undefined {
   if (record?.activityTarget === null) return undefined;
   if (isTarget(record?.activityTarget)) return { ...record.activityTarget };
@@ -93,11 +93,11 @@ export function assertSavedActivityTarget(
   record: TargetRecord | Record<string, unknown>,
   supplied: ActivityTarget | undefined,
   taskId: string,
-  retained?: string
+  retained?: string,
 ) {
   const saved = savedActivityTarget(record);
   if (!saved || !supplied || sameActivityTarget(saved, supplied)) return;
   throw new Error(
-    `Task ${taskId} is saved with activity target ${describeActivityTarget(saved)} but ${describeActivityTarget(supplied)} was supplied; a resume never retargets saved work${retained ? `; the ${retained}` : ""}`
+    `Task ${taskId} is saved with activity target ${describeActivityTarget(saved)} but ${describeActivityTarget(supplied)} was supplied; a resume never retargets saved work${retained ? `; the ${retained}` : ""}`,
   );
 }

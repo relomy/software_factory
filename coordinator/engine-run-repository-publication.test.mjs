@@ -52,20 +52,20 @@ test("the head being published is recorded durably before the push", () =>
               ...gitAt(() => null),
               async publishBranch() {
                 recorded = (await read(stateDirectory)).events.filter(
-                  (event) => event.type === "publication-started"
+                  (event) => event.type === "publication-started",
                 );
                 throw new Error("push interrupted");
               },
             },
             tracker: {},
           },
-        }
+        },
       ),
-      /push interrupted/u
+      /push interrupted/u,
     );
     assert.deepEqual(
       recorded.map((event) => event.commit),
-      [editedHead]
+      [editedHead],
     );
 
     const saved = await read(stateDirectory);
@@ -93,7 +93,7 @@ test("the head being published is recorded durably before the push", () =>
     saved.sourceAssociation = recovery.activity.source;
     await writeFile(
       join(stateDirectory, `${task.id}.json`),
-      JSON.stringify(saved)
+      JSON.stringify(saved),
     );
     const runner = {
       async run(phase, context) {
@@ -106,7 +106,7 @@ test("the head being published is recorded durably before the push", () =>
       { ...task, input: { head: saved.startingCommit, comments: [] } },
       runner,
       stateDirectory,
-      recovery
+      recovery,
     );
     assert.deepEqual(phases, ["checks"]);
     assert.equal(resumed.publication.commit, editedHead);
@@ -193,14 +193,14 @@ test("report recovery verifies the final reviewed commit without writing to the 
         ...options,
         startFromMain: { repositoryPath: source },
         initializeRunRepository: ({ record }) => record(metadata),
-      }
+      },
     );
     assert.equal(original.status, "human-review");
     assert.equal(original.report.status, "failed");
     assert.equal(original.publication.commit, finalHead);
     assert.equal(
       original.events.find(({ type }) => type === "publication-started").commit,
-      editedHead
+      editedHead,
     );
 
     recovering = true;
@@ -219,12 +219,12 @@ test("report recovery verifies the final reviewed commit without writing to the 
           ...options,
           resumePublication: true,
           reopenRunRepository: (repository) => repository,
-        }
+        },
       );
     remoteHead = editedHead;
     await assert.rejects(
       resume(),
-      /remote publication branch points to a different commit/u
+      /remote publication branch points to a different commit/u,
     );
     assert.doesNotMatch(reportBody, /different commit/u);
     remoteHead = finalHead;
@@ -267,9 +267,9 @@ test("checks that fail when publication is recovered end checks-failed, not retr
             },
             tracker: {},
           },
-        }
+        },
       ),
-      /push interrupted/u
+      /push interrupted/u,
     );
     const saved = await read(stateDirectory);
     const state = await runTask(
@@ -289,7 +289,7 @@ test("checks that fail when publication is recovered end checks-failed, not retr
           git: gitAt(() => editedHead),
           tracker: { findPullRequest: async () => null },
         },
-      }
+      },
     );
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "unknown-failures");
@@ -297,6 +297,6 @@ test("checks that fail when publication is recovered end checks-failed, not retr
     assert.deepEqual(retryAnswer(state), publicationActivity);
     assert.deepEqual(
       retryAnswer(withoutReasonKind(state)),
-      publicationActivity
+      publicationActivity,
     );
   }));

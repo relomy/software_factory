@@ -19,7 +19,7 @@ test("the repository tracks no pre-push hook", () => {
     .filter(Boolean);
   assert.deepEqual(
     tracked.filter((path) => path.endsWith("/pre-push")),
-    []
+    [],
   );
 });
 
@@ -36,7 +36,7 @@ test("husky's generated pre-push shim runs nothing when no pre-push hook is trac
       "-e",
       `import husky from ${JSON.stringify(import.meta.resolve("husky"))}; const failure = husky(".husky"); if (failure) { console.error(failure); process.exit(1); }`,
     ],
-    { cwd: scratch, env: gitChildEnv(env), encoding: "utf8" }
+    { cwd: scratch, env: gitChildEnv(env), encoding: "utf8" },
   );
   assert.equal(generated.status, 0, generated.stderr);
   const shim = spawnSync(join(scratch, ".husky", "_", "pre-push"), [], {

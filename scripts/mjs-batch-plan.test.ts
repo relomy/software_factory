@@ -51,7 +51,7 @@ test("pairs a module with its own test and layers units by their .mjs imports", 
       ["lib/top.test.mjs", 'import mid from "./mid.mjs";\n'],
       ["lib/fake.mjs", "export const fake = 1;\n"],
       ["lib/other.test.mjs", 'import { fake } from "./fake.mjs";\n'],
-    ])
+    ]),
   );
   assert.deepEqual(plan.layers.map(paths), [
     [["lib/fake.mjs"], ["lib/leaf.mjs", "lib/leaf.test.mjs"]],
@@ -62,11 +62,11 @@ test("pairs a module with its own test and layers units by their .mjs imports", 
   const other = plan.layers[1]?.[1];
   assert.deepEqual(
     [fake?.kind, fake?.testOnly, fake?.importers],
-    ["module", true, 1]
+    ["module", true, 1],
   );
   assert.deepEqual(
     [leaf?.kind, leaf?.testOnly, leaf?.importers],
-    ["pair", false, 2]
+    ["pair", false, 2],
   );
   assert.deepEqual([other?.kind, other?.testOnly], ["test", false]);
   assert.deepEqual(plan.waiting, []);
@@ -84,7 +84,7 @@ test("excludes out-of-scope and long files with their pair, and holds back their
       ["c/a.mjs", 'import "./b.mjs";\n'],
       ["c/b.mjs", 'import "./a.mjs";\n'],
     ]),
-    { maxTokens: 11, outOfScope: ["c/report.mjs", "c/report.test.mjs"] }
+    { maxTokens: 11, outOfScope: ["c/report.mjs", "c/report.test.mjs"] },
   );
   assert.deepEqual(plan.layers, []);
   assert.deepEqual(
@@ -93,7 +93,7 @@ test("excludes out-of-scope and long files with their pair, and holds back their
       ["c/a.mjs", ["c/b.mjs"]],
       ["c/b.mjs", ["c/a.mjs"]],
       ["c/user.mjs", ["c/long.mjs", "c/report.mjs"]],
-    ]
+    ],
   );
   assert.deepEqual(plan.excluded, [
     {
@@ -129,7 +129,7 @@ test("cuts off by estimated tokens, not lines", () => {
       // 9 lines, 5 tokens: many short lines, under it.
       ["spread.mjs", "ab\n".repeat(9)],
     ]),
-    { maxTokens: 8, outOfScope: [] }
+    { maxTokens: 8, outOfScope: [] },
   );
   assert.deepEqual(plan.layers.map(paths), [[["spread.mjs"]]]);
   assert.deepEqual(plan.excluded, [
@@ -149,7 +149,7 @@ test("formats layers, waiting units and exclusions with token estimates", () => 
       ["b.mjs", 'import "./c.mjs";\n'],
       ["c.mjs", tokenText(9)],
     ]),
-    { maxTokens: 5, outOfScope: [] }
+    { maxTokens: 5, outOfScope: [] },
   );
   assert.equal(
     formatPlan(plan),
@@ -163,7 +163,7 @@ test("formats layers, waiting units and exclusions with token estimates", () => 
       "excluded: 1 files",
       "  c.mjs (9): c.mjs: over 5 estimated tokens",
       "",
-    ].join("\n")
+    ].join("\n"),
   );
 });
 
@@ -179,7 +179,7 @@ test("reads --max-tokens and rejects anything else", () => {
   ]) {
     assert.throws(
       () => parseMaxTokens(argv),
-      /usage: node scripts\/mjs-batch-plan\.ts \[--max-tokens <n>\]/
+      /usage: node scripts\/mjs-batch-plan\.ts \[--max-tokens <n>\]/,
     );
   }
 });

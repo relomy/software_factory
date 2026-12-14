@@ -75,7 +75,7 @@ test("an import then an export list of the moved symbols passes and is listed", 
 test("an export-from of a symbol no pair selected fails", (t) => {
   const { exitCode, output } = reexport(
     t,
-    `export { a, b, c } from "./parent/moved.ts";\n\n${KEPT.replace(/export function c\(\) \{\n {2}return 3;\n\}\n\n/, "")}`
+    `export { a, b, c } from "./parent/moved.ts";\n\n${KEPT.replace(/export function c\(\) \{\n {2}return 3;\n\}\n\n/, "")}`,
   );
   assert.equal(exitCode, 1, output);
   assert.doesNotMatch(output, /re-export/);
@@ -86,7 +86,7 @@ test("an export-from of a symbol no pair selected fails", (t) => {
 test("an export-from of a moved symbol from a module the pair did not move it to fails", (t) => {
   const { exitCode, output } = reexport(
     t,
-    `${FROM.replace("moved.ts", "other.ts")}\n${KEPT}`
+    `${FROM.replace("moved.ts", "other.ts")}\n${KEPT}`,
   );
   assert.equal(exitCode, 1, output);
   assert.doesNotMatch(output, /re-export/);
@@ -96,7 +96,7 @@ test("an export-from of a moved symbol from a module the pair did not move it to
 test("an aliased re-export of a moved symbol fails", (t) => {
   const { exitCode, output } = reexport(
     t,
-    `export { a as z, b } from "./parent/moved.ts";\n\n${KEPT}`
+    `export { a as z, b } from "./parent/moved.ts";\n\n${KEPT}`,
   );
   assert.equal(exitCode, 1, output);
   assert.doesNotMatch(output, /re-export/);
@@ -106,7 +106,7 @@ test("an aliased re-export of a moved symbol fails", (t) => {
 test("an export-all of the folder module fails", (t) => {
   const { exitCode, output } = reexport(
     t,
-    `export * from "./parent/moved.ts";\n\n${KEPT}`
+    `export * from "./parent/moved.ts";\n\n${KEPT}`,
   );
   assert.equal(exitCode, 1, output);
   assert.doesNotMatch(output, /re-export/);
@@ -123,7 +123,7 @@ test("any other added statement beside a re-export still fails", (t) => {
 test("an export list of names imported from another module fails", (t) => {
   const { exitCode, output } = reexport(
     t,
-    `${IMPORT_THEN_EXPORT.replace("moved.ts", "other.ts")}\n${KEPT}`
+    `${IMPORT_THEN_EXPORT.replace("moved.ts", "other.ts")}\n${KEPT}`,
   );
   assert.equal(exitCode, 1, output);
   assert.doesNotMatch(output, /re-export/);
@@ -141,7 +141,7 @@ test("a re-export does not excuse a changed moved function", (t) => {
   const { exitCode, output } = reexport(
     t,
     `${FROM}\n${KEPT}`,
-    MOVED.replace("return 2;", "return 20;")
+    MOVED.replace("return 2;", "return 20;"),
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /return 20;/);
@@ -150,7 +150,7 @@ test("a re-export does not excuse a changed moved function", (t) => {
 test("a re-export does not excuse a changed function that stayed", (t) => {
   const { exitCode, output } = reexport(
     t,
-    `${FROM}\n${KEPT.replace("return 3;", "return 30;")}`
+    `${FROM}\n${KEPT.replace("return 3;", "return 30;")}`,
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /return 30;/);

@@ -48,13 +48,13 @@ const malformed: [string, unknown, string][] = [
   ...["repositoryPath", "startingCommit", "currentHead", "taskRef"].flatMap(
     (field): [string, unknown, string][] => {
       const without = Object.fromEntries(
-        Object.entries(recorded).filter(([key]) => key !== field)
+        Object.entries(recorded).filter(([key]) => key !== field),
       );
       return [
         [`missing ${field}`, without, field],
         [`non-string ${field}`, { ...recorded, [field]: 42 }, field],
       ];
-    }
+    },
   ),
   [
     "non-string taskWorkspace",
@@ -70,7 +70,7 @@ for (const [name, check] of Object.entries(checks)) {
       assert.throws(() => check(metadata, git), {
         message: new RegExp(
           `^Run repository metadata is not valid: runRepository\\.${field} must be a string; storage retained$`,
-          "u"
+          "u",
         ),
       });
       assert.deepEqual(calls, []);

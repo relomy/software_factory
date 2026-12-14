@@ -22,7 +22,7 @@ export interface SourceGitGuard {
   sandboxEnv: Record<string, string>;
   around: <T>(
     work: () => Promise<T>,
-    options: { onInformational?: (lines: string[]) => unknown }
+    options: { onInformational?: (lines: string[]) => unknown },
   ) => Promise<T>;
 }
 
@@ -54,13 +54,13 @@ export interface RunnerWorktree {
 export interface WorktreeSandbox {
   worktreePath: string;
   exec(
-    command: string
+    command: string,
   ): Promise<{ exitCode: number; stdout: string; stderr: string }>;
   run(options: never): Promise<unknown>;
   close(): Promise<unknown>;
 }
 type CreateWorktree = (
-  options: Parameters<typeof createWorktree>[0]
+  options: Parameters<typeof createWorktree>[0],
 ) => Promise<RunnerWorktree>;
 
 // The task the runner takes. `input` is required: the runner reads it.
@@ -196,12 +196,12 @@ export function readRunnerSettings({
     !cacheDirectory
   ) {
     throw new Error(
-      "Sandcastle execution requires --repo, --branch, --model, and task cache directory; Codex requires --codex-home; Claude requires --claude-token-file before execution"
+      "Sandcastle execution requires --repo, --branch, --model, and task cache directory; Codex requires --codex-home; Claude requires --claude-token-file before execution",
     );
   }
   if (!runtimeDirectory)
     throw new Error(
-      "Sandcastle execution requires a task-owned runtime directory"
+      "Sandcastle execution requires a task-owned runtime directory",
     );
   if (
     !Array.isArray(checks) ||
@@ -209,7 +209,7 @@ export function readRunnerSettings({
     (!exploration && checks.length === 0)
   ) {
     throw new Error(
-      "Sandcastle execution requires check commands (from .factory.json) unless running Explore"
+      "Sandcastle execution requires check commands (from .factory.json) unless running Explore",
     );
   }
   if (

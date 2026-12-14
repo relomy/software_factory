@@ -20,7 +20,7 @@ export interface MachServiceGrant {
 export function machServiceGrant(prefix: unknown): MachServiceGrant {
   if (typeof prefix !== "string" || !NAMESPACE.test(prefix))
     throw new TypeError(
-      `A Mach service grant must be a dot-terminated namespace of at least three labels, got ${JSON.stringify(prefix)}.`
+      `A Mach service grant must be a dot-terminated namespace of at least three labels, got ${JSON.stringify(prefix)}.`,
     );
   return { register: [`${prefix}*`], lookup: [`${prefix}*`] };
 }
@@ -32,7 +32,7 @@ export interface GrantableOptions {
 
 export function grantBrowser<Options extends GrantableOptions>(
   options: Options,
-  tools: BrowserTools
+  tools: BrowserTools,
 ) {
   return {
     ...options,
@@ -54,7 +54,7 @@ export function grantBrowser<Options extends GrantableOptions>(
 export function sandcastleSupportsGrant(
   provider: (options: {
     machServices: { lookup: string[] };
-  }) => unknown = seatbelt
+  }) => unknown = seatbelt,
 ) {
   try {
     provider({ machServices: { lookup: ["*"] } });

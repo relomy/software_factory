@@ -28,7 +28,7 @@ export interface RunOutcome {
 }
 
 export async function withDirectories(
-  body: (directories: Directories) => Promise<void>
+  body: (directories: Directories) => Promise<void>,
 ) {
   const root = await mkdtemp(join(tmpdir(), "factory-activity-"));
   try {
@@ -43,7 +43,7 @@ export async function withDirectories(
 export function activityFor(
   state: string,
   tracker: unknown,
-  extra: Partial<ActivityRequest> = {}
+  extra: Partial<ActivityRequest> = {},
 ) {
   const warnings: string[] = [];
   return {
@@ -62,7 +62,7 @@ export async function run(
   name: string,
   state: string,
   options: RunTaskOptions = {},
-  task: RunTaskInput = taskNamed("activity-task")
+  task: RunTaskInput = taskNamed("activity-task"),
 ) {
   const calls: string[] = [];
   const result: RunOutcome = await runTask(task, scenario(name, calls), state, {

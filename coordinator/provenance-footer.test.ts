@@ -8,7 +8,7 @@ const modelOf = (body: string | null | undefined) =>
 test("reads a Model: entry alone on the last line", () => {
   assert.equal(
     modelOf("Fix it.\n\nModel: `codex/gpt-6.1-terra`"),
-    "codex/gpt-6.1-terra"
+    "codex/gpt-6.1-terra",
   );
 });
 
@@ -26,14 +26,14 @@ test("reads a hand-typed footer the same as one factory_ops wrote", () => {
   assert.equal(modelOf(typed), "codex/gpt-6-luna");
   assert.deepEqual(
     readProvenanceFooter(typed),
-    readProvenanceFooter(`Body.\n\n${FACTORY_OPS}`)
+    readProvenanceFooter(`Body.\n\n${FACTORY_OPS}`),
   );
 });
 
 test("takes the last non-blank line, past trailing blank lines and CRLF", () => {
   assert.equal(
     modelOf("Body.\r\n\r\nModel: `codex/gpt-6-luna` \r\n  \r\n\r\n"),
-    "codex/gpt-6-luna"
+    "codex/gpt-6-luna",
   );
 });
 
@@ -73,6 +73,6 @@ test("refuses a Model: entry that is not in the exact form", () => {
     assert.throws(
       () => modelOf(footer),
       /Malformed Model: entry.*expected Model: `provider\/model`/u,
-      footer
+      footer,
     );
 });

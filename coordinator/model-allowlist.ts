@@ -21,7 +21,7 @@ export function allowedModelSelection(value: string): {
   if (!(ALLOWLIST as readonly string[]).includes(value))
     // JSON.stringify keeps stray whitespace visible.
     throw new Error(
-      `Model ${JSON.stringify(value)} is not allowed; allowed entries: ${ALLOWLIST.join(", ")}`
+      `Model ${JSON.stringify(value)} is not allowed; allowed entries: ${ALLOWLIST.join(", ")}`,
     );
   const slash = value.indexOf("/");
   // Safe: every allowlisted entry satisfies `${"codex" | "claude"}/${string}` above.

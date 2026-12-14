@@ -41,12 +41,12 @@ function nonEmptyText(value: unknown, field: string) {
 function renderSection(
   value: unknown,
   { field, heading }: (typeof SECTIONS)[number],
-  normalizations: string[]
+  normalizations: string[],
 ) {
   const text = nonEmptyText(value, field);
   if (MARKER.test(text))
     throw new Error(
-      `${field} cannot contain coordinator-owned factory markers`
+      `${field} cannot contain coordinator-owned factory markers`,
     );
   let lines = text.split(/\r?\n/u);
   // A model that repeats its own section's heading wrote the template literally; the coordinator's heading replaces it.
@@ -60,12 +60,12 @@ function renderSection(
   }
   if (lines.some((line) => TEMPLATE_HEADING.test(line)))
     throw new Error(
-      `${field} cannot contain a "## Summary", "## Evidence" or "## Merge Danger" heading; the coordinator writes them`
+      `${field} cannot contain a "## Summary", "## Evidence" or "## Merge Danger" heading; the coordinator writes them`,
     );
   const kept = lines.filter((line) => {
     if (!CLOSING_DIRECTIVE.test(line)) return true;
     normalizations.push(
-      `${field}: stripped the issue-closing directive "${line.trim()}"`
+      `${field}: stripped the issue-closing directive "${line.trim()}"`,
     );
     return false;
   });
@@ -74,7 +74,7 @@ function renderSection(
     throw new Error(
       lines.some((line) => CLOSING_DIRECTIVE.test(line))
         ? `Result requires a non-empty ${field} after its issue-closing directives were removed`
-        : `Result requires a non-empty ${field}`
+        : `Result requires a non-empty ${field}`,
     );
   return body;
 }
@@ -83,7 +83,7 @@ function renderSection(
  * no title of its own (the implementation owns it), so it passes `title: false` and a stray `prTitle` is ignored. */
 export function renderPullRequestText(
   value: PullRequestTextFields,
-  { title }: { title: boolean }
+  { title }: { title: boolean },
 ): RenderedPullRequestText {
   const normalizations: string[] = [];
   let prTitle: string | undefined;
@@ -122,7 +122,7 @@ export function carriesReviewText(value: PullRequestTextFields) {
 export function pullRequestTextProblem(
   phase: string,
   output: PullRequestTextFields,
-  { required, committed }: { required: boolean; committed: boolean }
+  { required, committed }: { required: boolean; committed: boolean },
 ) {
   if (phase === "implementation")
     return output.result === "implemented" && required

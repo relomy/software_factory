@@ -81,7 +81,7 @@ export function runTestInventory(options: InventoryOptions): {
           root,
           options,
           patterns,
-          explicit.length > 0 || pairs.length === 0
+          explicit.length > 0 || pairs.length === 0,
         )
       : undefined;
   let output =
@@ -96,7 +96,7 @@ export function runTestInventory(options: InventoryOptions): {
           inventory.scoped.head,
           detectRenames(root, options.baseRef),
           options.stripTypes,
-          options.summary
+          options.summary,
         )
       : undefined);
   if (move) {
@@ -128,7 +128,7 @@ function compareScope(
   root: string,
   options: InventoryOptions,
   patterns: string[],
-  strict: boolean
+  strict: boolean,
 ): Scope {
   const { files: head, unmatched: headUnmatched } = scope(root, patterns);
   const { base, baseUnmatched, baseEntries, baseSources } = withBaseWorktree(
@@ -141,11 +141,11 @@ function compareScope(
         baseUnmatched: unmatched,
         baseEntries: collect(
           baseRoot,
-          files.filter((f) => TEST_FILE.test(f))
+          files.filter((f) => TEST_FILE.test(f)),
         ),
         baseSources: options.pureMove ? read(baseRoot, files) : [],
       };
-    }
+    },
   );
   // A typo'd path must not pass as "no difference"; the suite globs may match nothing.
   if (options.patterns.length > 0) {
@@ -156,7 +156,7 @@ function compareScope(
   }
   const headEntries = collect(
     root,
-    head.filter((f) => TEST_FILE.test(f))
+    head.filter((f) => TEST_FILE.test(f)),
   );
   if (baseEntries.length === 0 && headEntries.length === 0) {
     if (strict) throw new Error("no tests in scope at base or head");
@@ -176,7 +176,7 @@ function compareScope(
   const added = report.added.reduce((sum, entry) => sum + entry.count, 0);
   if (missing > 0) {
     reasons.push(
-      `${missing} ${missing === 1 ? "test" : "tests"} missing at head`
+      `${missing} ${missing === 1 ? "test" : "tests"} missing at head`,
     );
   }
   if (added > 0) reasons.push(`${added} added at head`);
@@ -228,10 +228,13 @@ export function insideRepo(root: string, cwd: string, pattern: string): string {
 
 function scope(
   root: string,
-  patterns: string[]
+  patterns: string[],
 ): { files: string[]; unmatched: string[] } {
   const matches = patterns.map((pattern) =>
-    globSync(pattern, { cwd: root, exclude: (name) => name === "node_modules" })
+    globSync(pattern, {
+      cwd: root,
+      exclude: (name) => name === "node_modules",
+    }),
   );
   return {
     files: [...new Set(matches.flat())].sort(),
@@ -261,7 +264,7 @@ function collect(root: string, files: string[]): Entry[] {
       env: cleanEnv(),
       encoding: "utf8",
       maxBuffer: 256 * 1024 * 1024,
-    }
+    },
   );
   if (result.error) throw result.error;
   const entries = result.stdout
@@ -271,7 +274,7 @@ function collect(root: string, files: string[]): Entry[] {
   // A failing test exits 1 but still reports; no report at all means the run broke.
   if (entries.length === 0 && result.status !== 0) {
     throw new Error(
-      `test run in ${root} produced no inventory:\n${result.stderr}`
+      `test run in ${root} produced no inventory:\n${result.stderr}`,
     );
   }
   return entries;

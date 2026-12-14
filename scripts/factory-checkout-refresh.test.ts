@@ -23,14 +23,14 @@ async function refreshFixture(t: TestContext) {
   const upstream = createScratchRepo(join(f.root, "upstream"));
   writeFileSync(
     join(upstream, ".factory.json"),
-    JSON.stringify({ checks: ["npm test"] })
+    JSON.stringify({ checks: ["npm test"] }),
   );
   git(upstream, "add", ".");
   git(upstream, "commit", "-qm", "seed");
   const checkout = join(
     f.root,
     "factory-home/.local/share/software-factory/checkouts",
-    FACTORY_REPOSITORY
+    FACTORY_REPOSITORY,
   );
   createMissingCheckout(FACTORY_REPOSITORY, checkout);
   const app = fakeGithubApp({ installedOn: [FACTORY_REPOSITORY] });
@@ -62,7 +62,7 @@ async function refreshFixture(t: TestContext) {
           const header = keys.find(
             (index) =>
               access.env[`GIT_CONFIG_KEY_${index}`] ===
-              "http.https://github.com/.extraHeader"
+              "http.https://github.com/.extraHeader",
           );
           headers.push(access.env[`GIT_CONFIG_VALUE_${header}`] ?? "");
           return prepareSourceCheckout(repository, path, {
@@ -76,7 +76,7 @@ async function refreshFixture(t: TestContext) {
           });
         },
         writeError: (text) => errors.push(text),
-      }
+      },
     );
   return { app, upstream, checkout, headers, errors, refresh };
 }
@@ -90,7 +90,7 @@ test("the checkout is fast-forwarded to GitHub's main with an App installation t
 
   assert.equal(
     git(checkout, "rev-parse", "main"),
-    git(upstream, "rev-parse", "main")
+    git(upstream, "rev-parse", "main"),
   );
   assert.equal(git(checkout, "status", "--porcelain"), "");
   assert.equal(headers.length, 2);
@@ -98,11 +98,11 @@ test("the checkout is fast-forwarded to GitHub's main with an App installation t
     const [, basic] = /^Authorization: Basic (.+)$/u.exec(header) ?? [];
     const credential = Buffer.from(basic ?? "", "base64").toString("utf8");
     assert.ok(
-      app.tokens.map((token) => `x-access-token:${token}`).includes(credential)
+      app.tokens.map((token) => `x-access-token:${token}`).includes(credential),
     );
   }
   const exchanges = app.requests.filter(({ path }) =>
-    path.endsWith("/access_tokens")
+    path.endsWith("/access_tokens"),
   );
   assert.equal(exchanges.length, 2);
   // Least privilege: a fetch needs Contents read only, not the Explore request's issue write.
@@ -148,7 +148,7 @@ test("a checkout whose origin is not software_factory is refused before any toke
     "remote",
     "set-url",
     "origin",
-    "https://github.com/relomy/dk_results.git"
+    "https://github.com/relomy/dk_results.git",
   );
   assert.equal(await refresh(), 1);
   assert.match(errors.join(""), /relomy\/software_factory/u);
@@ -176,7 +176,7 @@ test("the origin is read through the injected git, before any token is minted", 
       openSession: () => assert.fail("no token is minted for another origin"),
       prepare: () => assert.fail("nothing is fetched for another origin"),
       writeError: (text) => errors.push(text),
-    }
+    },
   );
   assert.equal(code, 1);
   assert.deepEqual(reads, [

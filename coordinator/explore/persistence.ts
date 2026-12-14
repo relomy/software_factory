@@ -37,7 +37,7 @@ export function createExplorePersistence({
   const save = () =>
     writePrivate(
       join(directory, `${id}.json`),
-      `${JSON.stringify(state, null, 2)}\n`
+      `${JSON.stringify(state, null, 2)}\n`,
     );
   // Individual immutable milestone files survive interruption and sandbox disposal.
   // Ignore incomplete/invalid/newer drafts rather than losing the last usable one.

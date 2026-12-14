@@ -71,5 +71,5 @@ export const metadata = (span: Span) =>
     span.attributes.map(({ key, value }) => [
       key.replace("langfuse.observation.metadata.", ""),
       value.stringValue ?? value.intValue,
-    ])
+    ]),
   );

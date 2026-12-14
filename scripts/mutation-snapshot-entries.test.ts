@@ -51,22 +51,22 @@ test("tree and index entries parse mode, blob and path, and reject conflicts", (
   const blob = "a".repeat(40);
   assert.deepEqual(
     parseEntries(`100644 blob ${blob}\tscripts/a b.mjs\u0000`, true),
-    [{ mode: "100644", oid: blob, path: "scripts/a b.mjs" }]
+    [{ mode: "100644", oid: blob, path: "scripts/a b.mjs" }],
   );
   assert.deepEqual(
     parseEntries(
       `100755 ${blob} 0\tscripts/x.mjs\u0000100644 ${blob} 0\ty\u0000`,
-      false
+      false,
     ),
     [
       { mode: "100755", oid: blob, path: "scripts/x.mjs" },
       { mode: "100644", oid: blob, path: "y" },
-    ]
+    ],
   );
   assert.deepEqual(parseEntries("", false), []);
   assert.throws(
     () => parseEntries(`100644 ${blob} 2\tscripts/a.mjs\u0000`, false),
-    /index conflicts/
+    /index conflicts/,
   );
 });
 
@@ -109,7 +109,7 @@ test("export keeps executable modes, nested paths and refuses unsafe entries", a
         { mode: "100644", oid, path: "docs/deep/file.mjs" },
       ],
     },
-    destination
+    destination,
   );
   const executable = (path: string) =>
     (statSync(join(destination, path)).mode & 0o100) !== 0;
@@ -117,7 +117,7 @@ test("export keeps executable modes, nested paths and refuses unsafe entries", a
   assert.equal(executable("docs/deep/file.mjs"), false);
   assert.equal(
     readFileSync(join(destination, "docs/deep/file.mjs"), "utf8"),
-    "export const value = 1;\n"
+    "export const value = 1;\n",
   );
   const bad = join(directory(t), "bad");
   for (const entry of [
@@ -131,6 +131,6 @@ test("export keeps executable modes, nested paths and refuses unsafe entries", a
     await assert.rejects(
       exportSnapshot(root, { entries: [entry] }, bad),
       /Unsupported snapshot entry/,
-      JSON.stringify(entry)
+      JSON.stringify(entry),
     );
 });

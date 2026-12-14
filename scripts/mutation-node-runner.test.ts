@@ -38,7 +38,7 @@ test("native runner stops a mutant at the first failing covering test file", asy
   assert.equal(dry.tests!.length, 3);
   const all = dry.tests!.map((item: { fileName: string }) => item.fileName);
   all.forEach((file: string, index: number) =>
-    runner.durations!.set(file, index)
+    runner.durations!.set(file, index),
   );
   all.sort();
   runner.durations!.set(all[0]!, 0);
@@ -65,7 +65,7 @@ function sleepingFixture(t: TestContext) {
   const pidFile = join(root, "pid");
   writeFileSync(
     join(root, "scripts/sleep.test.mjs"),
-    `import { test } from "node:test";\nimport { writeFileSync } from "node:fs";\ntest("sleep", async () => { writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); await new Promise((done) => setTimeout(done, 60000)); });\n`
+    `import { test } from "node:test";\nimport { writeFileSync } from "node:fs";\ntest("sleep", async () => { writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); await new Promise((done) => setTimeout(done, 60000)); });\n`,
   );
   return { root, pidFile };
 }
@@ -106,10 +106,10 @@ test(
     assert.equal(
       await until(() => !alive(pid), 5000),
       true,
-      "test process survived dispose"
+      "test process survived dispose",
     );
     assert.equal((await running).status, "error");
-  }
+  },
 );
 
 test(
@@ -122,7 +122,7 @@ test(
       .href;
     writeFileSync(
       host,
-      `import { spawn } from "node:child_process";\nimport { NativeNodeRunner } from ${JSON.stringify(runnerUrl)};\nconst runner = new NativeNodeRunner({ root: ${JSON.stringify(root)}, spawnProcess: spawn });\nawait runner.init();\nrunner.dryRun();\n`
+      `import { spawn } from "node:child_process";\nimport { NativeNodeRunner } from ${JSON.stringify(runnerUrl)};\nconst runner = new NativeNodeRunner({ root: ${JSON.stringify(root)}, spawnProcess: spawn });\nawait runner.init();\nrunner.dryRun();\n`,
     );
     const child = spawn(process.execPath, [host], { stdio: "ignore" });
     t.after(() => child.kill("SIGKILL"));
@@ -133,7 +133,7 @@ test(
     assert.equal(
       await until(() => !alive(pid), 8000),
       true,
-      "orphaned test process survived"
+      "orphaned test process survived",
     );
-  }
+  },
 );

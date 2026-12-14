@@ -34,7 +34,7 @@ async function refresh(
     git: typeof hostGit;
     openSession: typeof openRefreshSession;
     prepare: typeof prepareSourceCheckout;
-  }
+  },
 ) {
   // The token is minted for the checkout's origin, so check it names software_factory before any mint.
   if (
@@ -42,13 +42,13 @@ async function refresh(
     `https://github.com/${FACTORY_REPOSITORY}.git`
   )
     throw new Error(
-      `its origin must be https://github.com/${FACTORY_REPOSITORY}.git`
+      `its origin must be https://github.com/${FACTORY_REPOSITORY}.git`,
     );
   // The refresh's own session: the App token's only permission is `contents: read` (plus the implied metadata read),
   // enough to fetch.
   const { gitAccess: access, app } = await openSession(
     ["--repo", checkout, ...writerArgs],
-    { gh: createGhRunner() }
+    { gh: createGhRunner() },
   );
   if (!access || app?.repository !== FACTORY_REPOSITORY)
     throw new Error(`the App token was not minted for ${FACTORY_REPOSITORY}`);
@@ -67,7 +67,7 @@ export async function runFactoryCheckoutRefresh(
     openSession?: typeof openRefreshSession;
     prepare?: typeof prepareSourceCheckout;
     writeError: (text: string) => void;
-  }
+  },
 ) {
   const [checkout, ...writerArgs] = args;
   if (
@@ -84,7 +84,7 @@ export async function runFactoryCheckoutRefresh(
   } catch (error) {
     // The writer session's and the fetch's errors never carry the token; git's merge error names no credential.
     writeError(
-      `Refused to refresh the factory user's software_factory checkout at ${checkout}: ${error instanceof Error ? error.message : "refresh failed"}\n`
+      `Refused to refresh the factory user's software_factory checkout at ${checkout}: ${error instanceof Error ? error.message : "refresh failed"}\n`,
     );
     return 1;
   }
@@ -103,9 +103,9 @@ if (
     },
     () => {
       process.stderr.write(
-        "Refused to refresh the factory user's software_factory checkout\n"
+        "Refused to refresh the factory user's software_factory checkout\n",
       );
       process.exitCode = 1;
-    }
+    },
   );
 }

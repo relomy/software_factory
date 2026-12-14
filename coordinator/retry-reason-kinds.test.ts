@@ -54,7 +54,7 @@ test("each needs-human reason kind has its decided retry basis", () => {
             refusal: "not-retryable",
             message: "Saved status needs-human is not retryable",
           },
-      kind
+      kind,
     );
 });
 
@@ -69,7 +69,7 @@ test("a question or blocked retry without a new issue comment is refused for no 
         message:
           "No new input to act on; post a comment on the issue, then reapply the label",
       },
-      kind
+      kind,
     );
 });
 
@@ -103,7 +103,7 @@ test("invalid PR text from the implementation retries without a new issue commen
   // Like a setup failure, it needs no input at all, so issue comments that cannot be read do not refuse it.
   assert.deepEqual(
     retryProblem(implementation, { task: { input: { head: "b".repeat(40) } } }),
-    { basis: "invalid-pr-text" }
+    { basis: "invalid-pr-text" },
   );
   const review = {
     ...endedRecord("invalid-pr-text"),
@@ -128,7 +128,7 @@ test("the retry of an implementation's invalid PR text names that reason in its 
   });
   assert.equal(
     line,
-    `Retry of run ${runId} (ended needs-human/invalid-pr-text)`
+    `Retry of run ${runId} (ended needs-human/invalid-pr-text)`,
   );
 });
 
@@ -142,6 +142,6 @@ test("each needs-human reason kind is named or withheld in retry text as decided
         runNumber: 2,
       }).reason,
       reason,
-      kind
+      kind,
     );
 });

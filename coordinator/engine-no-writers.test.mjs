@@ -9,7 +9,7 @@ import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 test("--no-writers: a reviewer commit leads to final checks on the new head, passing ends human-review with not-published report", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-no-writers-reviewer-test-")
+    join(tmpdir(), "factory-no-writers-reviewer-test-"),
   );
   const implementedHead = "3".repeat(40);
   const reviewerHead = "4".repeat(40);
@@ -40,7 +40,7 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
         coordinatorIdentity,
         report: { local: true },
         writerIdentity: { mode: "none" },
-      }
+      },
     );
 
     assert.deepEqual(phases, ["implementation", "checks", "review", "checks"]);
@@ -54,15 +54,15 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
     assert.equal(state.report.status, "not-published");
     assert.match(
       state.report.body,
-      new RegExp(`- Implementation commit: ${implementedHead}`)
+      new RegExp(`- Implementation commit: ${implementedHead}`),
     );
     assert.match(
       state.report.body,
-      new RegExp(`- Reviewer commit: ${reviewerHead}`)
+      new RegExp(`- Reviewer commit: ${reviewerHead}`),
     );
     assert.match(
       state.report.body,
-      new RegExp(`- Result commit: ${reviewerHead}`)
+      new RegExp(`- Result commit: ${reviewerHead}`),
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -72,7 +72,7 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
 for (const provider of ["codex", "claude"])
   test(`${provider}: --no-writers: failing final checks after a reviewer commit follow attribution and correction rules`, async () => {
     const stateDirectory = await mkdtemp(
-      join(tmpdir(), "factory-no-writers-reviewer-fail-test-")
+      join(tmpdir(), "factory-no-writers-reviewer-fail-test-"),
     );
     const implementedHead = "3".repeat(40);
     const reviewerHead = "4".repeat(40);
@@ -111,7 +111,7 @@ for (const provider of ["codex", "claude"])
           coordinatorIdentity,
           report: { local: true },
           writerIdentity: { mode: "none" },
-        }
+        },
       );
 
       assert.deepEqual(phases, [

@@ -42,11 +42,11 @@ export async function provisionSandboxHooks({ sourcePath, worktreePath, git }) {
 
 async function copyHooksIfNeeded({ sourcePath, worktreePath, git }) {
   const topLevel = await realpath(
-    git(sourcePath, "rev-parse", "--show-toplevel")
+    git(sourcePath, "rev-parse", "--show-toplevel"),
   );
   const { configured, directory, trackedPath } = resolveHooksDirectory(
     sourcePath,
-    git
+    git,
   );
   if (!configured) return await nativeHooks(topLevel, directory);
   if (!trackedPath) {
@@ -67,7 +67,7 @@ async function copyHooksIfNeeded({ sourcePath, worktreePath, git }) {
     return {
       ...unavailable(
         trackedPath,
-        "it does not exist in the source checkout (the hooks manager never generated it there, for example husky never ran on the host)"
+        "it does not exist in the source checkout (the hooks manager never generated it there, for example husky never ran on the host)",
       ),
       generated: false,
     };
@@ -76,13 +76,13 @@ async function copyHooksIfNeeded({ sourcePath, worktreePath, git }) {
   if (link)
     return unavailable(
       trackedPath,
-      `${link === "." ? "it is" : `${link} is`} a symlink, which is not copied (a copied link would point at the source checkout)`
+      `${link === "." ? "it is" : `${link} is`} a symlink, which is not copied (a copied link would point at the source checkout)`,
     );
   const paths = files.map((file) => relative(topLevel, file));
   if (!allIgnored(git, topLevel, paths))
     return unavailable(
       trackedPath,
-      "it is not git-ignored, so copying it would dirty the worktree"
+      "it is not git-ignored, so copying it would dirty the worktree",
     );
   // Only baked absolute paths of the source checkout are refused. `~` and `$HOME` are legitimate (husky's
   // generated `.husky/_/h` has them): they expand when the hook runs inside the sandbox, not on the host.
@@ -90,7 +90,7 @@ async function copyHooksIfNeeded({ sourcePath, worktreePath, git }) {
     if (await namesPath(file, [topLevel, sourcePath]))
       return unavailable(
         trackedPath,
-        `${relative(directory, file)} names the absolute path of the source checkout, which the sandbox cannot read`
+        `${relative(directory, file)} names the absolute path of the source checkout, which the sandbox cannot read`,
       );
   const destination = join(worktreePath, trackedPath);
   const blocked = await destinationProblem(worktreePath, destination);
@@ -165,7 +165,7 @@ export async function copyNativeHooks(directory, destination) {
       const entry = await lstat(path);
       if (!entry.isDirectory() && !entry.isFile())
         throw new Error(
-          "Publication native hooks contain an unsupported entry"
+          "Publication native hooks contain an unsupported entry",
         );
       return true;
     },
@@ -175,7 +175,7 @@ export async function copyNativeHooks(directory, destination) {
 // Native hooks live in the repository's git directory, which the task worktree shares and the sandbox reads.
 async function nativeHooks(topLevel, directory) {
   const hooks = (await listFiles(directory)).filter(
-    (file) => !file.endsWith(".sample")
+    (file) => !file.endsWith(".sample"),
   );
   if (hooks.length === 0) return { outcome: "none" };
   const inTree = relative(topLevel, directory);

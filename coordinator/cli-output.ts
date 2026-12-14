@@ -101,7 +101,7 @@ export function describeEndedRun({
       : undefined;
   const last = ended ?? state.history?.at(-1);
   const evidence = (last?.evidence ?? []).map((item) =>
-    resolve(stateDirectory, item.path)
+    resolve(stateDirectory, item.path),
   );
   const sandboxHooks = state.sandboxHooks ?? { outcome: "not-run" };
   const sandcastleIgnore = state.sandcastleIgnore ?? { outcome: "not-run" };
@@ -110,7 +110,7 @@ export function describeEndedRun({
     ? sandcastleWorktree(
         target.runRepositoryPath,
         target.branch,
-        target.taskWorkspace
+        target.taskWorkspace,
       )
     : undefined;
   return {
@@ -126,7 +126,7 @@ export function describeEndedRun({
     checkTimeout: describeCheckTimeout(state),
     // Each automatic retry of a transient fault inside the run (ADR 0009), empty for a run that had none.
     automaticRetries: (state.automaticRetries ?? []).map(
-      ({ phase, attempt, cause }) => ({ phase, attempt, cause })
+      ({ phase, attempt, cause }) => ({ phase, attempt, cause }),
     ),
     questions: state.questions ?? [],
     blocker: blockerOf(state) ?? null,
@@ -139,7 +139,7 @@ export function describeEndedRun({
         kind: continuation!.kind,
         reason: continuation!.reason,
         evidence: continuation!.evidence.map((path) =>
-          path ? resolve(stateDirectory, path) : null
+          path ? resolve(stateDirectory, path) : null,
         ),
       })),
     worktreePath: cleanup?.retained ? cleanup.path : null,
@@ -151,7 +151,7 @@ export function describeEndedRun({
     writerIdentity: state.writerIdentity ?? null,
     modelSelection: state.executionConfig?.modelSelection ?? null,
     modelObservations: (state.history ?? []).flatMap(
-      (entry) => entry.modelObservations ?? []
+      (entry) => entry.modelObservations ?? [],
     ),
     activity: describeActivity(state),
     // A run whose sandbox never opened recorded nothing; say so rather than leave a silent null.
@@ -215,7 +215,7 @@ function sandcastleBranchTarget(state: EndedRecord, options: EndedRunOptions) {
 export function sandcastleWorktree(
   repositoryPath: string,
   branch: string,
-  taskWorkspace?: string
+  taskWorkspace?: string,
 ) {
   const path =
     taskWorkspace ??
@@ -223,7 +223,7 @@ export function sandcastleWorktree(
       repositoryPath,
       ".sandcastle",
       "worktrees",
-      branch.replaceAll("/", "-")
+      branch.replaceAll("/", "-"),
     );
   const retained = existsSync(path);
   // Independent steps joined by ";" (never "&&") so one step's failure cannot block the next.

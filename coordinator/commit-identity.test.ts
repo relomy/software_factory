@@ -32,7 +32,7 @@ test("an attended writer session adds no environment, so it sets no commit autho
   const f = await writerFixture(t);
   const attended = await openWriterSession(
     ["explore", "--repo", f.repo, "--issue", "1"],
-    { gh: unexpectedGh, stateDirectory: f.state, preflight: undefined }
+    { gh: unexpectedGh, stateDirectory: f.state, preflight: undefined },
   );
   assert.equal(attended.gitAccess, undefined);
   assert.deepEqual(attended.secrets(), []);
@@ -61,7 +61,7 @@ test("the GitHub App writer sets no commit identity: a commit under its git envi
       stateDirectory: f.state,
       preflight: undefined,
       fetch: app.fetch,
-    }
+    },
   );
   assert.equal((await session.identity()).mode, "github-app");
   assertNoCommitIdentity(session.gitAccess!.env);
@@ -71,6 +71,6 @@ test("the GitHub App writer sets no commit identity: a commit under its git envi
   });
   assert.equal(
     git(f.repo, "log", "-1", "--format=%an <%ae>|%cn <%ce>"),
-    "Factory Test <factory@example.invalid>|Factory Test <factory@example.invalid>"
+    "Factory Test <factory@example.invalid>|Factory Test <factory@example.invalid>",
   );
 });

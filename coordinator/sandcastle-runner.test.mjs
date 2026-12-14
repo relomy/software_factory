@@ -23,7 +23,7 @@ test("missing runner arguments describe provider-specific authentication", () =>
       assert.match(error.message, /Codex.*--codex-home/);
       assert.match(error.message, /Claude.*--claude-token-file/);
       return true;
-    }
+    },
   );
 });
 
@@ -42,7 +42,7 @@ test("an Explore runner refuses implementation phases before opening a sandbox",
   });
   await assert.rejects(
     runner.run("implementation", {}),
-    /Explore runner only supports exploration/
+    /Explore runner only supports exploration/,
   );
 });
 
@@ -65,7 +65,7 @@ test("task repository setup accepts the local branch created by clone --no-check
     const head = execFileSync(
       "git",
       ["-C", repositoryPath, "rev-parse", "main"],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     ).trim();
     execFileSync("git", [
       "-C",
@@ -80,7 +80,7 @@ test("task repository setup accepts the local branch created by clone --no-check
       execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], {
         encoding: "utf8",
       }).trim(),
-      head
+      head,
     );
   } finally {
     await rm(repositoryPath, { recursive: true, force: true });
@@ -89,7 +89,7 @@ test("task repository setup accepts the local branch created by clone --no-check
 
 test("task branch creation starts at the pinned base and rejects a reused branch at another head", async () => {
   const repositoryPath = await mkdtemp(
-    join(tmpdir(), "factory-pinned-branch-test-")
+    join(tmpdir(), "factory-pinned-branch-test-"),
   );
   try {
     createScratchRepo(repositoryPath);
@@ -108,24 +108,24 @@ test("task branch creation starts at the pinned base and rejects a reused branch
     const baseHead = execFileSync(
       "git",
       ["-C", repositoryPath, "rev-parse", "main"],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     ).trim();
 
     assert.doesNotThrow(() =>
-      ensureLocalBranch("git", repositoryPath, "factory/task-123", baseHead)
+      ensureLocalBranch("git", repositoryPath, "factory/task-123", baseHead),
     );
     assert.equal(
       execFileSync(
         "git",
         ["-C", repositoryPath, "rev-parse", "factory/task-123"],
-        { encoding: "utf8" }
+        { encoding: "utf8" },
       ).trim(),
-      baseHead
+      baseHead,
     );
     const tree = execFileSync(
       "git",
       ["-C", repositoryPath, "rev-parse", "main^{tree}"],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     ).trim();
     const advancedHead = execFileSync(
       "git",
@@ -143,7 +143,7 @@ test("task branch creation starts at the pinned base and rejects a reused branch
         "-m",
         "advance task branch",
       ],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     ).trim();
     execFileSync("git", [
       "-C",
@@ -155,7 +155,7 @@ test("task branch creation starts at the pinned base and rejects a reused branch
     assert.throws(
       () =>
         ensureLocalBranch("git", repositoryPath, "factory/task-123", baseHead),
-      /expected pinned base/
+      /expected pinned base/,
     );
   } finally {
     await rm(repositoryPath, { recursive: true, force: true });
@@ -167,7 +167,7 @@ test("setup commands must be non-blank strings", () => {
     assert.throws(
       runnerWith({ setup }),
       /setup commands must be non-blank strings/,
-      JSON.stringify(setup)
+      JSON.stringify(setup),
     );
   assert.doesNotThrow(runnerWith({ setup: ["npm ci"] }));
 });

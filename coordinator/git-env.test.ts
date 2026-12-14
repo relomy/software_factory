@@ -42,7 +42,7 @@ test("git children ignore inherited repository env pointing at a decoy repositor
 
   const root = await mkdtemp(join(tmpdir(), "git-env-"));
   const savedEnv = Object.fromEntries(
-    ["GIT_DIR", "GIT_INDEX_FILE"].map((name) => [name, process.env[name]])
+    ["GIT_DIR", "GIT_INDEX_FILE"].map((name) => [name, process.env[name]]),
   );
   try {
     const repository = join(root, "repository");
@@ -80,13 +80,13 @@ test("git children ignore inherited repository env pointing at a decoy repositor
         "rev-parse",
         "refs/heads/factory/env-check",
       ]),
-      head
+      head,
     );
     assert.deepEqual(repositoryState(decoyGitDir), decoyBefore);
     assert.deepEqual(await readFile(decoyIndex), decoyIndexBefore);
     assert.deepEqual(
       await readFile(join(decoyGitDir, "config")),
-      decoyConfigBefore
+      decoyConfigBefore,
     );
   } finally {
     for (const [name, value] of Object.entries(savedEnv)) {

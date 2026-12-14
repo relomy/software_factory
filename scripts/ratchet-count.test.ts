@@ -29,7 +29,7 @@ function check(
   allowance: RatchetInput["allowance"],
   head: Record<string, string>,
   base: Record<string, string>,
-  extra: Partial<RatchetInput> = {}
+  extra: Partial<RatchetInput> = {},
 ) {
   return runRatchet({
     mode: "check",
@@ -68,7 +68,7 @@ test("any count-valued rule is compared, not only line counts", () => {
   const over = check(allowance, { "a.mjs": text(6) }, base);
   assert.deepEqual(
     over.failures.map(({ rule: id, message }) => [id, message]),
-    [[wordsRule, "grew from 5 to 6 words"]]
+    [[wordsRule, "grew from 5 to 6 words"]],
   );
 });
 
@@ -77,11 +77,11 @@ test("each rule of a file is compared with its own measure", () => {
   const result = check(
     allowance,
     { "a.mjs": "a b c\n".repeat(301) },
-    { "a.mjs": "a b\n".repeat(301) }
+    { "a.mjs": "a b\n".repeat(301) },
   );
   assert.deepEqual(
     result.failures.map(({ rule: id }) => id),
-    [wordsRule]
+    [wordsRule],
   );
 });
 
@@ -103,12 +103,12 @@ test("a file compared without a rename reads only its own path", () => {
     allowance,
     { "new.mjs": lines(500) },
     { "old.mjs": lines(500) },
-    { baseAllowance: { "old.mjs": { [rule]: 1 } } }
+    { baseAllowance: { "old.mjs": { [rule]: 1 } } },
   );
   // No base content at the new path: the Allowance growth guard decides.
   assert.deepEqual(
     result.failures.map(({ kind, file }) => [kind, file]),
-    [["growth", "new.mjs"]]
+    [["growth", "new.mjs"]],
   );
 });
 
@@ -117,11 +117,11 @@ test("a new file has no free pass: the Allowance growth guard rejects its entry"
     { "new.mjs": { [rule]: 1 } },
     { "new.mjs": lines(400) },
     {},
-    { baseAllowance: {} }
+    { baseAllowance: {} },
   );
   assert.deepEqual(
     result.failures.map(({ kind }) => kind),
-    ["growth"]
+    ["growth"],
   );
 });
 
@@ -148,11 +148,11 @@ test("a new file without an entry is an ordinary violation", () => {
     {},
     { "new.mjs": lines(400) },
     {},
-    { sources: [fakeSource([v("new.mjs")])] }
+    { sources: [fakeSource([v("new.mjs")])] },
   );
   assert.deepEqual(
     result.failures.map(({ kind }) => kind),
-    ["violation"]
+    ["violation"],
   );
 });
 
@@ -176,7 +176,7 @@ test("a leftover entry on a file that never violated does not make growth fail",
   const result = check(
     allowance,
     { "a.mjs": lines(290) },
-    { "a.mjs": lines(250) }
+    { "a.mjs": lines(250) },
   );
   assert.equal(result.ok, true);
 });
@@ -185,7 +185,7 @@ test("a file whose base count is exactly the limit fails once it grows past it",
   const allowance = { "a.mjs": { [rule]: 1 } };
   assert.equal(
     check(allowance, { "a.mjs": lines(301) }, { "a.mjs": lines(300) }).ok,
-    false
+    false,
   );
 });
 
@@ -220,7 +220,7 @@ test("only files that differ from the base are compared", () => {
   assert.deepEqual(run([]), { ok: true, failures: [] });
   assert.deepEqual(
     run(["b.mjs"]).failures.map(({ file }) => file),
-    ["b.mjs"]
+    ["b.mjs"],
   );
 });
 
@@ -234,7 +234,7 @@ test("a file list evaluates the count of the listed files only", () => {
   const scoped = check(allowance, head, base, { files: ["a.mjs"] });
   assert.deepEqual(
     scoped.failures.map(({ file }) => file),
-    ["a.mjs"]
+    ["a.mjs"],
   );
 });
 
@@ -243,7 +243,7 @@ test("rules without a count definition keep their current semantics", () => {
     { "a.mjs": { "eslint(complexity)": 1 } },
     { "a.mjs": lines(9999) },
     { "a.mjs": lines(1) },
-    { sources: [fakeSource([v("a.mjs", "eslint(complexity)")])] }
+    { sources: [fakeSource([v("a.mjs", "eslint(complexity)")])] },
   );
   assert.deepEqual(result, { ok: true, failures: [] });
 });

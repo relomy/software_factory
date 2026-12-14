@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 const cause = String.raw`(?:  cause: |  [├╰]─▶ )`;
 const failedFetch = new RegExp(
   String.raw`^${cause}Git operation failed\r?\n(?:${cause}[^\r\n]*\r?\n){0,4}?${cause}process didn't exit successfully: \x60(?:[^\s\x60]+/)?git fetch --force --update-head-ok (?:'([^'\s]+)'|([^'\s]+)) [^\r\n]+\x60 \(exit status: [1-9][0-9]*\)\r?$`,
-  "gmu"
+  "gmu",
 );
 const githubOrigin =
   /^(?:https:\/\/(?:[^/@\s?#]+@)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([a-z0-9_-]{1,39}\/[a-z0-9_.-]{1,100}?)(?:\.git)?$/iu;
@@ -17,7 +17,7 @@ function repository(remote: string) {
 
 export function ungrantedUvGitFetchHint(
   stderr: string,
-  preparedGitOrigins: string[] = []
+  preparedGitOrigins: string[] = [],
 ) {
   // Only interpret uv's Git error chain. Never copy package names, refspecs,
   // command text, URLs or nested Git stderr into the finding.

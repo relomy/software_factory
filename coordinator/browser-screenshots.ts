@@ -38,7 +38,7 @@ export interface Retention {
 export async function createScreenshotDirectory(runtimeDirectory: string) {
   await mkdir(runtimeDirectory, { recursive: true, mode: 0o700 });
   const session = await mkdtemp(
-    join(await realpath(runtimeDirectory), "browser-review-")
+    join(await realpath(runtimeDirectory), "browser-review-"),
   );
   const directory = join(session, "screenshots");
   await mkdir(directory, { mode: 0o700 });
@@ -65,7 +65,7 @@ async function readScreenshot(path: string) {
       ({ bytesRead: read } = await handle.read(
         buffer,
         length,
-        buffer.length - length
+        buffer.length - length,
       ));
       length += read;
     }
@@ -91,7 +91,7 @@ type Keep = (name: string, contents: Buffer) => Promise<string>;
  */
 export async function retainScreenshots(
   directory: string,
-  destination: string
+  destination: string,
 ) {
   return await checkScreenshots(directory, async (name, contents) => {
     await mkdir(destination, { recursive: true, mode: 0o700 });
@@ -104,7 +104,7 @@ export async function retainScreenshots(
 /** How many screenshots of `directory` `retainScreenshots` would keep; nothing is copied. */
 export async function countScreenshots(directory: string) {
   const { retained } = await checkScreenshots(directory, async (name) =>
-    join(directory, name)
+    join(directory, name),
   );
   return retained.length;
 }
@@ -120,7 +120,7 @@ async function checkScreenshots(directory: string, keep: Keep) {
   };
   const own = await Promise.all([lstat(directory), realpath(directory)]).then(
     ([entry, real]) => entry.isDirectory() && real === directory,
-    () => false
+    () => false,
   );
   if (!own) {
     reject("screenshots", "not the directory the coordinator created");
@@ -139,7 +139,7 @@ async function checkFiles(
   directory: string,
   keep: Keep,
   result: Retention,
-  reject: (name: string, reason: string) => void
+  reject: (name: string, reason: string) => void,
 ) {
   for (const name of (await readdir(directory)).toSorted()) {
     if (!SAFE_NAME.test(name)) {

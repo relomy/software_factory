@@ -46,12 +46,12 @@ for (const mode of ["github-app", "explicit-credential"] as const) {
     await writeFile(
       join(f.repo, ".git", "hooks", "pre-push"),
       `#!/bin/sh\n${secrets.map((secret) => `echo 'leak: ${secret}' >&2`).join("\n")}\nexit 1\n`,
-      { mode: 0o700 }
+      { mode: 0o700 },
     );
     await assert.rejects(f.publish([]), /pre-push hook exited/u);
     const output = await readFile(
       join(f.diagnosticsDirectory, "push-hook-output-tail.log"),
-      "utf8"
+      "utf8",
     );
     assert.match(output, /leak: \[REDACTED\]/u);
     for (const secret of secrets) assert.ok(!output.includes(secret), secret);
@@ -64,13 +64,13 @@ for (const mode of ["github-app", "explicit-credential"] as const) {
       `${secrets.map((secret) => `console.error(${JSON.stringify(`leak: ${secret}`)});`).join("\n")}
 console.error(${JSON.stringify(uvFetchDiagnostic("https://github.com/example/dependency.git"))});
 process.exit(3);
-`
+`,
     );
     git(f.repo, "add", "fail-setup.mjs");
     await assert.rejects(f.publish(["node fail-setup.mjs"]), /Setup command/u);
     const output = await readFile(
       join(f.diagnosticsDirectory, "publication-setup-output-tail.log"),
-      "utf8"
+      "utf8",
     );
     assert.match(output, /leak: \[REDACTED\]/u);
     for (const secret of secrets) assert.ok(!output.includes(secret), secret);

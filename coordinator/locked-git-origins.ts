@@ -1,14 +1,14 @@
 export const githubSlugPattern = "[a-z0-9_-]+/[a-z0-9_.-]+?";
 export const lockedGitHubOrigin = new RegExp(
   `^(https://github\\.com/(${githubSlugPattern})(?:\\.git)?)(?:\\?[^#\\s]*)?#([a-f0-9]{40})$`,
-  "i"
+  "i",
 );
 
 export async function writeSetupGitConfig(
   gitConfig: string,
   lockedUrls: Iterable<string>,
   prepared: ReadonlyMap<string, string>,
-  git: (args: string[]) => Promise<string>
+  git: (args: string[]) => Promise<string>,
 ) {
   const rewrites = new Map(prepared);
   const prefixes = [...prepared.keys()];

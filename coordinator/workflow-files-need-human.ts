@@ -19,7 +19,7 @@ export class WorkflowFilesNeedHuman extends Error {
 
   constructor(commit: string, files: readonly string[]) {
     super(
-      `${WORKFLOW_FILES_NEED_HUMAN}: commit ${commit} changes ${files.join(", ")}; the GitHub App cannot write workflow files`
+      `${WORKFLOW_FILES_NEED_HUMAN}: commit ${commit} changes ${files.join(", ")}; the GitHub App cannot write workflow files`,
     );
     this.name = "WorkflowFilesNeedHuman";
     this.commit = commit;
@@ -50,7 +50,7 @@ export function workflowFilesNeedHumanLines(state: RefusedRun) {
   ];
   if (state.publication?.branch)
     lines.push(
-      `The previously published branch ${state.publication.branch} was not updated.`
+      `The previously published branch ${state.publication.branch} was not updated.`,
     );
   lines.push(
     repository
@@ -65,7 +65,7 @@ export function workflowFilesNeedHumanLines(state: RefusedRun) {
         ]
       : [`git push origin ${quote(`${commit}:refs/heads/${branch}`)}`]),
     `gh pr create --head ${quote(branch)} --base ${quote(base)} --fill`,
-    "```"
+    "```",
   );
   return lines;
 }

@@ -8,15 +8,15 @@ test("fake Claude session paths preserve the 200-character boundary and hash lon
   assert.equal(encodeClaudeProjectPath("/" + "a".repeat(199)), prefix);
   assert.equal(
     encodeClaudeProjectPath("/" + "a".repeat(200)),
-    prefix + "-b6ymvl"
+    prefix + "-b6ymvl",
   );
   assert.equal(
     encodeClaudeProjectPath("/" + "a".repeat(199) + "b"),
-    prefix + "-b6ymvk"
+    prefix + "-b6ymvk",
   );
   assert.equal(
     encodeClaudeProjectPath("/" + "a".repeat(200) + "/\\"),
-    prefix + "-b6ymvl"
+    prefix + "-b6ymvl",
   );
   assert.equal(encodeClaudeProjectPath("/"), "-");
   assert.equal(encodeClaudeProjectPath("C:\\"), "C--");

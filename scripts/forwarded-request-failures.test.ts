@@ -55,7 +55,7 @@ async function failingRequest(
     operation: string;
     failAt: string;
     requestId?: string;
-  }
+  },
 ) {
   const f = await writerFixture(t);
   const script = join(f.root, "gh");
@@ -93,7 +93,7 @@ async function failingRequest(
           gh,
           stateDirectory: defaultStateDirectory(),
         }),
-      async () => {}
+      async () => {},
     );
   return {
     run,
@@ -143,8 +143,8 @@ for (const { name: path, repository, operation, failures } of paths)
           error.message,
           new RegExp(
             `^Unattended GitHub access failed \\(HTTP status 403; gh ${failAt}; request-id=${requestId}; ${method} repos/${repository}/[^;]+; message: Resource not accessible by integration; documentation: https://docs\\.github\\.com/rest\\); no further GitHub calls permitted$`,
-            "u"
-          )
+            "u",
+          ),
         );
         for (const secret of secrets())
           assert.ok(!`${error.stack}${JSON.stringify(error)}`.includes(secret));
@@ -160,6 +160,6 @@ test("a failed receiver call without a GitHub request ID names its operation, st
   });
   await assert.rejects(
     run,
-    /^Error: Unattended GitHub access failed \(HTTP status 403; gh read pull request; GET repos\/relomy\/dk_results\/pulls\/5; message: Resource not accessible by integration; documentation: https:\/\/docs\.github\.com\/rest\); no further GitHub calls permitted$/u
+    /^Error: Unattended GitHub access failed \(HTTP status 403; gh read pull request; GET repos\/relomy\/dk_results\/pulls\/5; message: Resource not accessible by integration; documentation: https:\/\/docs\.github\.com\/rest\); no further GitHub calls permitted$/u,
   );
 });

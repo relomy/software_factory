@@ -24,7 +24,7 @@ export type FunctionBody = {
 export function bodyOf(
   parsed: ParsedSource,
   symbol: string,
-  base: string
+  base: string,
 ): FunctionBody {
   if (isMethodSymbol(symbol)) {
     const [method] = selectMethods(parsed, { base, symbols: [symbol] });
@@ -33,7 +33,7 @@ export function bodyOf(
   const body = functionsOf(parsed).find((f) => f.name === symbol);
   if (!body) {
     throw new Error(
-      `block function ${symbol} is not declared at top level in ${base}`
+      `block function ${symbol} is not declared at top level in ${base}`,
     );
   }
   return body;
@@ -49,7 +49,7 @@ const declarations = new WeakMap<Token, Statement>();
  */
 function methodBody(
   { qualified, nameToken, tokens, body }: Method,
-  text: string
+  text: string,
 ) {
   const declaration = declarations.get(nameToken) ?? {
     tokens,
@@ -99,7 +99,7 @@ export function functionsOf(parsed: ParsedSource): FunctionBody[] {
     if (!open || close?.text !== "}") return [];
     const inside = declaration.tokens.slice(
       declaration.tokens.indexOf(open) + 1,
-      declaration.tokens.indexOf(close)
+      declaration.tokens.indexOf(close),
     );
     return [
       {

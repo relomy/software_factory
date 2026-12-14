@@ -72,7 +72,7 @@ test("process exit reporter records the actual exit code", () => {
   installProcessReporters(
     (event: string, details?: ProcessEventDetails) =>
       events.push({ event, details }),
-    processLike
+    processLike,
   );
 
   processLike.emit("exit", 7);
@@ -88,13 +88,13 @@ test("uncaught exception monitor records the failure reason without intercepting
   installProcessReporters(
     (event: string, details?: ProcessEventDetails) =>
       events.push({ event, details }),
-    processLike
+    processLike,
   );
 
   processLike.emit(
     "uncaughtExceptionMonitor",
     new Error("coordinator failed"),
-    "uncaughtException"
+    "uncaughtException",
   );
 
   assert.deepEqual(events, [
@@ -130,11 +130,11 @@ test("process reporters can end one run's exception reporting without changing a
   const processLike = new EventEmitter();
   const stopFirst = installProcessReporters(
     (event: string) => events.push(["first", event]),
-    processLike
+    processLike,
   );
   installProcessReporters(
     (event: string) => events.push(["second", event]),
-    processLike
+    processLike,
   );
 
   stopFirst();
@@ -160,7 +160,7 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
         title: "Signal fixture",
         request: "Wait for an abort.",
         input: { head: "b".repeat(40) },
-      })
+      }),
     );
 
     let markRunnerStarted: () => void;
@@ -180,7 +180,7 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
             });
           },
         }),
-      }
+      },
     );
     await runnerStarted;
     process.emit("SIGTERM");
@@ -192,9 +192,9 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
           stateDirectory,
           "diagnostics",
           "signal-fixture",
-          "coordinator-lifecycle.jsonl"
+          "coordinator-lifecycle.jsonl",
         ),
-        "utf8"
+        "utf8",
       )
     )
       .trim()
@@ -202,7 +202,7 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
       .map((line) => JSON.parse(line) as LifecycleLine);
     assert.deepEqual(
       events.map(({ event }) => event),
-      ["run-started", "signal-received", "run-error", "run-ended"]
+      ["run-started", "signal-received", "run-error", "run-ended"],
     );
     assert.equal(events[1]!.signal, "SIGTERM");
     assert.equal(events.at(-1)!.exitCode, 1);

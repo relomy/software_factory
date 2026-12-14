@@ -16,7 +16,7 @@ test("a review rejected by the source Git guard keeps both review parts in the r
   });
   const { report, comments, pushes } = await runReview(
     { result: "reviewed" },
-    { failure }
+    { failure },
   );
   assert.match(report, /## Factory run stopped-review: failed/u);
   assert.ok(report.includes(summary), report);
@@ -34,12 +34,12 @@ test("a publication preflight error leaves the unpushed reviewer commit in the r
       ...prText,
       summary,
     },
-    { failPreflight: true }
+    { failPreflight: true },
   );
   assert.match(report, /## Factory run stopped-review: failed/u);
   assert.ok(
     report.includes(`Reviewer commit ${edited} was not pushed.`),
-    report
+    report,
   );
   assert.deepEqual(comments, []);
   assert.deepEqual(pushes, []);
@@ -54,14 +54,14 @@ test("failed final checks report the review summary and unpushed commit outside 
       ...prText,
       summary,
     },
-    { failChecks: true }
+    { failChecks: true },
   );
   assert.equal(status, "checks-failed");
   assert.deepEqual(pushes, []);
   assert.ok(report.includes(summary), report);
   assert.ok(
     report.includes(`Reviewer commit ${edited} was not pushed.`),
-    report
+    report,
   );
   assert.equal(comments.length, 1);
   assert.match(comments[0] ?? "", /Final checks did not pass after review/u);
@@ -82,7 +82,7 @@ test("unusable review PR text leaves the summary and unpushed commit in the repo
   assert.ok(report.includes(summary), report);
   assert.ok(
     report.includes(`Reviewer commit ${edited} was not pushed.`),
-    report
+    report,
   );
 });
 
@@ -99,7 +99,7 @@ for (const [step, failure] of [
         ...prText,
         summary,
       },
-      failure
+      failure,
     );
     assert.match(report, /## Factory run stopped-review: failed/u);
     assert.deepEqual(pushes, [edited]);

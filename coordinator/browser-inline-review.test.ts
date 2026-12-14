@@ -28,7 +28,7 @@ test("the review within an implementation run drives the browser at the implemen
         reviewed = turn;
         await writeFile(
           join(screenshotDirectory(turn.guidance), "header-after-click.png"),
-          PNG
+          PNG,
         );
         return { result: "reviewed", summary: `Spec: ${CITATION}` };
       },
@@ -39,7 +39,7 @@ test("the review within an implementation run drives the browser at the implemen
     assert.deepEqual(review!.options.machServices, GRANT);
     assert.equal(
       review!.options.env.PLAYWRIGHT_BROWSERS_PATH,
-      join(dashboard.tools, "browsers")
+      join(dashboard.tools, "browsers"),
     );
     // The worktree, and the setup in the review sandbox, are at the corrected implementation head.
     const published = run.state.publication.commit;
@@ -48,12 +48,12 @@ test("the review within an implementation run drives the browser at the implemen
     assert.notEqual(published, run.state.startingCommit);
     assert.ok(
       reviewed!.guidance.includes(
-        join(dashboard.tools, "node_modules/playwright/index.mjs")
-      )
+        join(dashboard.tools, "node_modules/playwright/index.mjs"),
+      ),
     );
     assert.match(
       reviewed!.guidance,
-      /fresh server from this worktree.*VITE_USE_MOCK=true.*--host 127\.0\.0\.1/su
+      /fresh server from this worktree.*VITE_USE_MOCK=true.*--host 127\.0\.0\.1/su,
     );
 
     const [evidence] = await run.browserEvidence();
@@ -63,7 +63,7 @@ test("the review within an implementation run drives the browser at the implemen
     assert.equal(screenshot.name, "header-after-click.png");
     assert.match(
       screenshot.path,
-      /^evidence\/github-relomy-dk-dashboard-issue-5\/screenshots\/review-attempt-001-[0-9a-f-]+\/header-after-click\.png$/u
+      /^evidence\/github-relomy-dk-dashboard-issue-5\/screenshots\/review-attempt-001-[0-9a-f-]+\/header-after-click\.png$/u,
     );
     const retained = join(dashboard.stateDirectory, screenshot.path);
     assert.deepEqual(await readFile(retained), PNG);
@@ -72,15 +72,15 @@ test("the review within an implementation run drives the browser at the implemen
     // The same file reaches the pull request's screenshot branch, and the comment embeds it.
     assert.deepEqual(
       run.screenshots.map(({ pullNumber, files }) => [pullNumber, files]),
-      [[7, [{ name: "header-after-click.png", bytes: PNG }]]]
+      [[7, [{ name: "header-after-click.png", bytes: PNG }]]],
     );
     assert.ok(
       run.comments
         .at(-1)!
         .includes(
-          "![header-after-click.png](https://example.invalid/pr-7/header-after-click.png)"
+          "![header-after-click.png](https://example.invalid/pr-7/header-after-click.png)",
         ),
-      run.comments.at(-1)
+      run.comments.at(-1),
     );
   }));
 
@@ -116,7 +116,7 @@ test("only the review sandbox of an implementation run has the grant: implementa
         "checks",
         "checks",
         "checks",
-      ]
+      ],
     );
     for (const sandbox of others)
       assert.deepEqual(grantOf(sandbox, dashboard.tools), NO_GRANT);
@@ -137,7 +137,7 @@ test("the implement prompt of an allowlisted repository says the phase has no br
     assert.match(prompt, /The implementation phase has no browser/u);
     assert.match(
       prompt,
-      /When the repository's own rules ask for screenshots.*`Screenshots: pending review \(implementation has no browser\)`/su
+      /When the repository's own rules ask for screenshots.*`Screenshots: pending review \(implementation has no browser\)`/su,
     );
   }));
 
@@ -150,20 +150,20 @@ test("an implementation run of a repository off the allowlist grants nothing and
       // The review shares the model sandbox with the other model phases.
       assert.equal(
         run.sandboxes[0]!.ran.join(),
-        "implementation,correction,review"
+        "implementation,correction,review",
       );
       for (const sandbox of run.sandboxes) {
         assert.deepEqual(grantOf(sandbox, dashboard.tools), NO_GRANT);
         assert.doesNotMatch(
           JSON.stringify(sandbox.prompts),
-          /playwright|chromium|browser validation/iu
+          /playwright|chromium|browser validation/iu,
         );
         assert.doesNotMatch(
           JSON.stringify(sandbox.prompts),
-          /no browser|pending review/iu
+          /no browser|pending review/iu,
         );
       }
       assert.deepEqual(await run.browserEvidence(), []);
     },
-    { repository: "relomy/dk_results" }
+    { repository: "relomy/dk_results" },
   ));

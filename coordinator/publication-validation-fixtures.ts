@@ -32,7 +32,7 @@ export async function fixture(t: TestContext) {
       "commit",
       "--allow-empty",
       "-qm",
-      "candidate"
+      "candidate",
     );
     return git(repo, "rev-parse", "HEAD");
   };

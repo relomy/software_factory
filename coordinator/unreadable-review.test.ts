@@ -23,14 +23,14 @@ import {
 } from "./unreadable-review-record-fixture.ts";
 
 const withPullRequest = Object.entries(MODES).filter(
-  ([, mode]) => mode.writers
+  ([, mode]) => mode.writers,
 );
 
 for (const [name, mode] of withPullRequest) {
   test(`${name}: an unreadable review with no reviewer commit ends human-review, leaves the PR draft and posts the raw review once`, async () => {
     const { state, saved, fake, phases, checked } = await run(
       mode,
-      invalidReview(undefined)
+      invalidReview(undefined),
     );
     assert.equal(state?.status, "human-review");
     assert.equal(saved.status, "human-review");
@@ -43,12 +43,12 @@ for (const [name, mode] of withPullRequest) {
     assert.deepEqual(checked, [implementedHead]);
     assert.equal(
       fake.calls.filter((call) => call === "push").length,
-      mode.reviewPr ? 0 : 1
+      mode.reviewPr ? 0 : 1,
     );
     // Not marked ready, not edited, no usual review comment; exactly one unparsed-review comment.
     assert.deepEqual(
       fake.calls.filter((call) => !["push", "create-draft"].includes(call)),
-      [`comment:${unparsedReviewMarker("pilot-task")}`]
+      [`comment:${unparsedReviewMarker("pilot-task")}`],
     );
     assert.equal(fake.comments.length, 1);
     assert.ok(fake.comments[0]?.body.includes(RAW));
@@ -69,7 +69,7 @@ for (const [name, mode] of withPullRequest) {
   test(`${name}: an unreadable review with a reviewer commit ends failed invalid-result, with the commit local and the PR untouched`, async () => {
     const { state, saved, fake, phases, checked } = await run(
       mode,
-      invalidReview(reviewerHead)
+      invalidReview(reviewerHead),
     );
     assert.equal(state?.status, "failed");
     assert.equal(saved.reasonKind, "invalid-result");
@@ -81,13 +81,13 @@ for (const [name, mode] of withPullRequest) {
     assert.notEqual([...fake.remote.values()][0], reviewerHead);
     assert.deepEqual(
       fake.calls.filter((call) => !["push", "create-draft"].includes(call)),
-      [`comment:${unparsedReviewMarker("pilot-task")}`]
+      [`comment:${unparsedReviewMarker("pilot-task")}`],
     );
     assert.equal(fake.comments.length, 1);
     assert.ok(fake.comments[0]?.body.includes(RAW));
     assert.match(
       text(saved.reason, "reason"),
-      /review phase's <factory-result> block/
+      /review phase's <factory-result> block/,
     );
     assert.match(text(saved.reason, "reason"), new RegExp(PARSE_ERROR));
     const entry = reviewEntry(saved);
@@ -106,11 +106,11 @@ for (const [name, mode] of withPullRequest) {
     assert.ok(comment);
     assert.equal(
       findByMarker(fake.comments, reportMarker("pilot-task")),
-      undefined
+      undefined,
     );
     assert.equal(
       findByMarker(fake.comments, unparsedReviewMarker("pilot-task")),
-      comment
+      comment,
     );
     assert.ok(comment.body.includes("`````text unparsed model output"));
     assert.equal(reviewEntry(saved).invalidResult.blocks[0], HOSTILE);
@@ -144,7 +144,7 @@ for (const [name, mode] of withPullRequest) {
     assert.equal(unreadableReview(saved).comment.status, "failed");
     assert.match(
       text(unreadableReview(saved).comment.error, "error"),
-      /comment write refused/
+      /comment write refused/,
     );
     const entry = reviewEntry(saved);
     assert.equal(entry.status, "invalid-result");
@@ -159,7 +159,7 @@ for (const [name, mode] of withPullRequest) {
     assert.equal(unreadableReview(saved).comment.status, "failed");
     assert.match(
       text(unreadableReview(saved).comment.error, "error"),
-      /comment write refused/
+      /comment write refused/,
     );
   });
 }
@@ -167,7 +167,7 @@ for (const [name, mode] of withPullRequest) {
 test("--no-writers: an unreadable review with no reviewer commit ends human-review with no comment and the raw review in state", async () => {
   const { state, saved, phases, checked } = await run(
     MODES["--no-writers"],
-    invalidReview(undefined)
+    invalidReview(undefined),
   );
   assert.equal(state?.status, "human-review");
   assert.equal(saved.reasonKind, undefined);
@@ -183,7 +183,7 @@ test("--no-writers: an unreadable review with no reviewer commit ends human-revi
 test("--no-writers: an unreadable review with a reviewer commit ends failed invalid-result with no comment and the raw block in state", async () => {
   const { state, saved, phases } = await run(
     MODES["--no-writers"],
-    invalidReview(reviewerHead)
+    invalidReview(reviewerHead),
   );
   assert.equal(state?.status, "failed");
   assert.equal(saved.reasonKind, "invalid-result");
@@ -200,7 +200,7 @@ test("a review that is missing its block after the resume still ends failed", as
   const { error, saved } = await run(
     MODES["implementation run with writers"],
     new Error("Agent output contained no <factory-result> block"),
-    { fake }
+    { fake },
   );
   assert.ok(error instanceof Error);
   assert.match(error.message, /contained no <factory-result> block/);

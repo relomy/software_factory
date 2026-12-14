@@ -26,28 +26,28 @@ test("fix creates only the missing request labels, with an App installation toke
   assert.equal(labels?.status, "fixed");
   assert.match(
     labels?.detail ?? "",
-    /created agent:explore, agent:in-progress, agent:needs-attention/u
+    /created agent:explore, agent:in-progress, agent:needs-attention/u,
   );
   const writes = fixture.gh.calls.filter(({ args }) => args[0] !== "api");
   const creates = writes.filter(({ args }) => args[0] === "label");
   assert.deepEqual(
     creates.map(({ args }) => args),
     ["agent:explore", "agent:in-progress", "agent:needs-attention"].map(
-      (name) => ["label", "create", name, "--repo", repository]
+      (name) => ["label", "create", name, "--repo", repository],
     ),
-    "create only: no label is renamed, edited or deleted"
+    "create only: no label is renamed, edited or deleted",
   );
   for (const { env } of creates)
     assert.ok(
       fixture.app.tokens.includes(env?.GH_TOKEN ?? ""),
-      "the label is created with an App installation token, through env"
+      "the label is created with an App installation token, through env",
     );
   const exchanges = fixture.app.requests.filter(
-    ({ method }) => method === "POST"
+    ({ method }) => method === "POST",
   );
   assert.ok(
     exchanges.some(({ body }) => body?.permissions?.issues === "write"),
-    "a token that may write labels was minted"
+    "a token that may write labels was minted",
   );
   assert.deepEqual(fixture.app.violations, []);
 });
@@ -70,7 +70,7 @@ test("fix sets the dispatch secret from the shared token file with the operator'
         input: token,
       },
     ],
-    "the operator's gh, no App token, the value only on stdin"
+    "the operator's gh, no App token, the value only on stdin",
   );
 });
 
@@ -84,7 +84,7 @@ test("fix explains how to create a missing dispatch token file and stops, with n
   assert.equal(
     secret?.detail,
     `${fixture.dispatchTokenFile} does not exist`,
-    "names the injected token file"
+    "names the injected token file",
   );
   assert.match(secret?.hint ?? "", /fine-grained/u);
   assert.match(secret?.hint ?? "", /Actions: read and write/u);
@@ -94,13 +94,13 @@ test("fix explains how to create a missing dispatch token file and stops, with n
       ?.replaceAll(fixture.dispatchTokenFile, "")
       .match(/relomy\/[\w-]+/gu),
     [dispatchTarget()],
-    "the hint names the repository the template dispatches, and no other"
+    "the hint names the repository the template dispatches, and no other",
   );
   assert.match(secret?.hint ?? "", /chmod 600/u);
   assert.equal(reportPasses(report), false);
   assert.ok(
     !fixture.gh.calls.some(({ args }) => args[0] === "secret"),
-    "no secret write"
+    "no secret write",
   );
 });
 
@@ -110,7 +110,7 @@ test("a second fix run makes no writes and reports every piece present", async (
   const first = await onboard(repository, "fix", fixture);
   assert.deepEqual(
     first.pieces.map(({ status }) => status),
-    ["present", "present", "fixed", "fixed", "present", "present"]
+    ["present", "present", "fixed", "fixed", "present", "present"],
   );
   forgetCalls(fixture);
 
@@ -125,7 +125,7 @@ test("a second fix run makes no writes and reports every piece present", async (
       { piece: "dispatch-secret", status: "present" },
       { piece: "forwarder-workflow", status: "present" },
       { piece: "actions-policy", status: "present" },
-    ]
+    ],
   );
   assert.equal(reportPasses(second), true);
   assertNoWrites(fixture);
@@ -154,7 +154,7 @@ test("the dispatch token never reaches the report, gh argv or the App, and no fi
 
   assert.equal(
     report.pieces.find(({ piece }) => piece === "dispatch-secret")?.status,
-    "fixed"
+    "fixed",
   );
   assert.ok(!JSON.stringify(report).includes(token), "not in the report");
   for (const { args, env } of fixture.gh.calls) {
@@ -174,7 +174,7 @@ test("the dispatch token never reaches the report, gh argv or the App, and no fi
       // oxlint-disable-next-line eslint/no-await-in-loop -- A handful of small files.
       await readFile(new URL(file, import.meta.url), "utf8"),
       /(?:github_pat|ghp)_[\w]{20,}/u,
-      `no token literal in ${file}`
+      `no token literal in ${file}`,
     );
 });
 
@@ -267,14 +267,14 @@ test("fix replacing a differing forwarder re-sets the present secret once, after
         env: undefined,
         input: token,
       },
-    ]
+    ],
   );
   const calls = fixture.gh.calls.map(({ args }) => args.join(" "));
   assert.ok(
     calls.findIndex((call) =>
-      call.includes("--method POST repos/relomy/served/pulls")
+      call.includes("--method POST repos/relomy/served/pulls"),
     ) < calls.findIndex((call) => call.startsWith("secret set")),
-    "the pull request first, the secret after"
+    "the pull request first, the secret after",
   );
   assert.equal(reportPasses(report), true);
 });
@@ -353,7 +353,7 @@ test("fix with a differing forwarder and a missing secret sets no secret when th
       "api --method POST repos/relomy/served/git/refs",
       "api --method PUT repos/relomy/served/contents/.github/workflows/factory-dispatch.yml",
     ],
-    "only the branch and the refused commit: no pull request, no secret"
+    "only the branch and the refused commit: no pull request, no secret",
   );
   assert.deepEqual(fixture.forwarder.pulls, []);
   assert.equal(reportPasses(report), false);
@@ -425,7 +425,7 @@ test("fix on one of two repositories sets the secret on that repository only", a
 
   assert.deepEqual(
     secretSets(fixture).map(({ args }) => args),
-    [["secret", "set", "FACTORY_DISPATCH_TOKEN", "--repo", "relomy/alpha"]]
+    [["secret", "set", "FACTORY_DISPATCH_TOKEN", "--repo", "relomy/alpha"]],
   );
   assert.deepEqual(fixture.forwarders["relomy/bravo"]?.pulls, []);
 });

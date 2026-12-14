@@ -37,7 +37,7 @@ export interface CheckTimeout {
 
 /** Whether a recorded check diagnostic is the one written for a check that hit its limit. */
 export function isCheckTimeout(
-  diagnostic: unknown
+  diagnostic: unknown,
 ): diagnostic is CheckTimeoutDiagnostic {
   if (typeof diagnostic !== "object" || diagnostic === null) return false;
   const { timedOut, check, limitMs, command, skippedChecks } =

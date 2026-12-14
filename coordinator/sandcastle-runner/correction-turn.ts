@@ -38,7 +38,7 @@ function pullRequestTextPrompt(reason: string) {
 export function correctionProblem(
   phase: string,
   read: ResultRead,
-  { required, committed }: { required: boolean; committed: boolean }
+  { required, committed }: { required: boolean; committed: boolean },
 ): CorrectionProblem | undefined {
   if (read.kind === "invalid")
     return {
@@ -50,7 +50,7 @@ export function correctionProblem(
   const reason = pullRequestTextProblem(
     phase,
     read.output as Record<string, unknown>,
-    { required, committed }
+    { required, committed },
   );
   return reason === undefined
     ? undefined
@@ -61,7 +61,7 @@ export function correctionProblem(
 // recorded reason is the coordinator's own.
 export async function extraCorrectionProblem(
   read: ResultRead,
-  extraCorrection: ExtraCorrection | undefined
+  extraCorrection: ExtraCorrection | undefined,
 ): Promise<CorrectionProblem | undefined> {
   if (read.kind !== "valid") return undefined;
   const extra = await extraCorrection?.(read.output);
@@ -79,10 +79,10 @@ export async function extraCorrectionProblem(
 export function correctionFailure(
   error: unknown,
   problem: CorrectionProblem,
-  priorEvidence?: Evidence
+  priorEvidence?: Evidence,
 ) {
   const reason = errorMessageText(error);
   return new Error(
-    `Resuming the model for a correction turn failed: ${reason} (previous turn raw output: ${priorEvidence?.absolutePath}; it needed correction: ${problem.reason})`
+    `Resuming the model for a correction turn failed: ${reason} (previous turn raw output: ${priorEvidence?.absolutePath}; it needed correction: ${problem.reason})`,
   );
 }

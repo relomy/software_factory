@@ -31,7 +31,7 @@ export {
 // Opens the receiver's writer session; the production one passes the production ports (`gh`, `fetch`, state directory).
 export type OpenForwardedSession = (
   args: string[],
-  options: { forwardedRequest: true }
+  options: { forwardedRequest: true },
 ) => Promise<WriterSession>;
 
 const operator = "relomy";
@@ -46,7 +46,7 @@ function requestLabel(repository: string, operation: string) {
 // `operation` names the call in a failure, from the writer session's fixed list (`coordinator/writer-failure.ts`).
 type RunGh = (
   args: string[],
-  options?: { operation: string }
+  options?: { operation: string },
 ) => Promise<string>;
 
 interface Issue {
@@ -98,15 +98,15 @@ export async function consumeForwardedRequest({
     const pull = JSON.parse(
       await gh(["api", `repos/${repository}/pulls/${number}`], {
         operation: "read pull request",
-      })
+      }),
     ) as PullRequest;
     return [pull.head, pull.base].every(
-      ({ repo }) => repo?.full_name === repository
+      ({ repo }) => repo?.full_name === repository,
     );
   }
   async function currentRequestId() {
     const issue = JSON.parse(
-      await gh(["api", issueEndpoint], { operation: "read issue" })
+      await gh(["api", issueEndpoint], { operation: "read issue" }),
     ) as Issue;
     if (
       issue.state !== "open" ||
@@ -120,14 +120,14 @@ export async function consumeForwardedRequest({
     const pages = JSON.parse(
       await gh(["api", `${issueEndpoint}/events`, "--paginate", "--slurp"], {
         operation: "read label events",
-      })
+      }),
     ) as IssueEvent[][];
     const event = pages
       .flat()
       .filter(
         (entry) =>
           ["labeled", "unlabeled"].includes(entry.event) &&
-          entry.label?.name === label
+          entry.label?.name === label,
       )
       .reduce<IssueEvent | undefined>(
         (latest, entry) =>
@@ -136,7 +136,7 @@ export async function consumeForwardedRequest({
           (entry.created_at === latest.created_at && entry.id > latest.id)
             ? entry
             : latest,
-        undefined
+        undefined,
       );
     if (
       event?.event === "labeled" &&
@@ -169,7 +169,7 @@ export async function prepareForwardedRequest(
     FACTORY_CODEX_HOME: codexHome,
   }: NodeJS.ProcessEnv,
   openSession: OpenForwardedSession,
-  prepare = prepareSourceCheckout
+  prepare = prepareSourceCheckout,
 ) {
   requestLabel(repository, operation);
   if (!codexHome) throw new Error("Set the Codex home directory on the runner");
@@ -180,7 +180,7 @@ export async function prepareForwardedRequest(
 
   if (!keyFile || !isAbsolute(keyFile) || !clientId || !slug)
     throw new Error(
-      `Set the App key file, client ID and slug for ${repository}`
+      `Set the App key file, client ID and slug for ${repository}`,
     );
   if (
     hostGit(checkout, "remote", "get-url", "origin") !==
@@ -204,7 +204,7 @@ export async function prepareForwardedRequest(
         "--writer-app-slug",
         slug,
       ],
-      { forwardedRequest: true }
+      { forwardedRequest: true },
     );
   } catch (error) {
     // Half of the served-repository gate (ADR 0015): the writer's App mint fails closed where the App is not
@@ -220,7 +220,7 @@ export async function prepareForwardedRequest(
     throw new Error("Forwarded requests require an unattended writer");
   if (appSession?.repository !== repository)
     throw new Error(
-      `The forwarded token was not minted for exactly ${repository}`
+      `The forwarded token was not minted for exactly ${repository}`,
     );
   const consumed = await consumeForwardedRequest({
     repository,
@@ -239,7 +239,7 @@ export async function prepareForwardedRequest(
 export async function runForwardedRequestStep(
   env: NodeJS.ProcessEnv,
   openSession: OpenForwardedSession,
-  prepare = prepareSourceCheckout
+  prepare = prepareSourceCheckout,
 ) {
   const { GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary } = env;
   const note = (line: string) => {
@@ -252,12 +252,12 @@ export async function runForwardedRequestStep(
     const { consumed, checkout } = await prepareForwardedRequest(
       env,
       openSession,
-      prepare
+      prepare,
     );
     appendFileSync(output, `consumed=${consumed}\ncheckout=${checkout}\n`);
     if (!consumed)
       note(
-        "The forwarded label request is not current or not eligible. No run started."
+        "The forwarded label request is not current or not eligible. No run started.",
       );
     return undefined;
   } catch (error) {
@@ -283,7 +283,7 @@ if (
       gh: createGhRunner(),
       fetch: globalThis.fetch,
       stateDirectory: defaultStateDirectory(),
-    })
+    }),
   ).then((refusal) => {
     if (refusal === undefined) return;
     console.error(refusal);

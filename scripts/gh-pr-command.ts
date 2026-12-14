@@ -72,7 +72,7 @@ function describeBody(
   flag: "body" | "body-file",
   value: Word,
   directory: string,
-  stdin: string | undefined
+  stdin: string | undefined,
 ): BodySource {
   if (value.dynamic)
     return {
@@ -92,7 +92,7 @@ function parseFlags(
   args: Word[],
   segment: Segment,
   directory: string,
-  repo: string | undefined
+  repo: string | undefined,
 ): Omit<GhPrCommand, "directory"> | undefined {
   const bodies: BodySource[] = [];
   let target: string | undefined;
@@ -150,7 +150,7 @@ export function parseGhPrCommands(command: string, cwd: string): GhPrCommand[] {
           all
             .slice(0, position)
             .every((earlier) => ASSIGNMENT.test(earlier.text))
-        )
+        ),
     );
     const [first, second] = words;
     if (first?.text === "cd" && second && !second.dynamic) {
@@ -182,7 +182,7 @@ export function parseGhPrCommands(command: string, cwd: string): GhPrCommand[] {
       words.slice(position + 2),
       segment,
       directory,
-      repo
+      repo,
     );
     if (parsed) commands.push({ ...parsed, directory });
   }

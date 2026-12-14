@@ -112,7 +112,7 @@ export interface ExecutionDeps {
     stateDirectory: string,
     checks: unknown,
     setup: unknown[],
-    correlation: PhaseCorrelation
+    correlation: PhaseCorrelation,
   ) => Promise<PhaseRunner>;
   createActivityTracker: (target: { repo: string; issue: number }) => unknown;
   coordinatorIdentity?: unknown;
@@ -125,7 +125,7 @@ export interface ExecutionDeps {
 export async function readSavedState(stateDirectory: string, taskId: string) {
   try {
     return JSON.parse(
-      await readFile(resolve(stateDirectory, `${taskId}.json`), "utf8")
+      await readFile(resolve(stateDirectory, `${taskId}.json`), "utf8"),
     );
   } catch (error) {
     if (isMissing(error)) return undefined;
@@ -150,7 +150,7 @@ export function historicalCodexSelection(state?: SavedState) {
       fileURLToPath(new URL("..", import.meta.url)),
       "rev-parse",
       "--verify",
-      `${state.coordinatorIdentity.commit}:coordinator/sandcastle-runner.mjs`
+      `${state.coordinatorIdentity.commit}:coordinator/sandcastle-runner.mjs`,
     );
     // Codex-only runner shipped at the #163 integration baseline.
     return blob === "bd5b0a8c01b071076765c0398393a7d2a9f75003"
@@ -168,17 +168,17 @@ export function savedCommands(saved: SavedState | undefined, taskId: string) {
     throw new Error(`No saved checks-failed state exists for task ${taskId}`);
   if (saved.executionConfig?.readinessOnly === true)
     throw new Error(
-      "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution"
+      "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution",
     );
   const { checkCommands, setupCommands, factoryConfigCommit, handoff } =
     saved.executionConfig ?? {};
   if (!Array.isArray(setupCommands))
     throw new Error(
-      `Saved state for task ${taskId} predates .factory.json and records no setup commands; --resume-checks cannot use it`
+      `Saved state for task ${taskId} predates .factory.json and records no setup commands; --resume-checks cannot use it`,
     );
   if (!Array.isArray(checkCommands))
     throw new Error(
-      `Saved state for task ${taskId} records no check commands; --resume-checks cannot use it`
+      `Saved state for task ${taskId} records no check commands; --resume-checks cannot use it`,
     );
   return {
     setup: setupCommands,
@@ -195,7 +195,7 @@ export function ensureCommitAvailable(
   repositoryPath: string,
   commit: string,
   label = "Commit",
-  access?: HostAccess
+  access?: HostAccess,
 ) {
   try {
     hostGit(repositoryPath, "cat-file", "-e", `${commit}^{commit}`);
@@ -214,14 +214,14 @@ export function ensureCommitAvailable(
           cwd: repositoryPath,
           env: gitChildEnv({ ...process.env, ...access?.env }),
           stdio: ["ignore", "ignore", "pipe"],
-        }
+        },
       );
       return;
     } catch (error) {
       if (access) throw access.reject(gitFailureReason(error));
     }
     throw new Error(
-      `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin`
+      `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin`,
     );
   }
 }
@@ -236,7 +236,7 @@ export const loadConfig = async (repositoryPath: string, commit: string) => ({
       readFileAtCommit: gitFileReader({
         repositoryPath: resolve(repositoryPath),
       }),
-    }
+    },
   )),
   commit,
 });
@@ -245,7 +245,7 @@ export const loadConfig = async (repositoryPath: string, commit: string) => ({
 // request: it has no default and keeps requiring --model.
 function requestOperation(
   kind: "run" | "publication-recovery" | "review",
-  options: CliOptions
+  options: CliOptions,
 ) {
   if (options.runner !== "sandcastle" || namesModel(options)) return undefined;
   if (kind === "review") return "review";
@@ -296,8 +296,8 @@ export async function resolveExecutionInputs({
       chooseRequestModel(
         options,
         operation,
-        kind === "run" ? task.request : undefined
-      )
+        kind === "run" ? task.request : undefined,
+      ),
     );
   else {
     options.modelSelectionSource = savedExecution?.modelSelectionSource;
@@ -314,7 +314,7 @@ export async function resolveExecutionInputs({
     assertModelSelection(options.modelSelection);
     Object.assign(
       options,
-      selectedModelOptions(options, options.modelSelection)
+      selectedModelOptions(options, options.modelSelection),
     );
   } else if (options.resumeChecks || resumePublication)
     options.model = savedExecution?.model ?? undefined;
@@ -327,7 +327,7 @@ export async function resolveExecutionInputs({
         resolve(options.repositoryPath),
         task.input.head,
         "Task head",
-        hostAccess
+        hostAccess,
       );
     commands = await loadConfig(options.repositoryPath, task.input.head);
   }

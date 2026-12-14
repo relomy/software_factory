@@ -19,6 +19,6 @@ export function unquote(literal: string): string {
           "0": "\0",
         };
         return simple[other as string] ?? (other as string);
-      }
+      },
     );
 }

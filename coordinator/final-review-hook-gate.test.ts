@@ -50,7 +50,7 @@ test("the hook gate runs before the draft push and again before the post-review 
     assert.equal(state.status, "human-review");
     assert.deepEqual(
       events.map((event) => (Array.isArray(event) ? event[0] : event)),
-      ["gate", "create-draft", "gate", "edit", "comment", "ready"]
+      ["gate", "create-draft", "gate", "edit", "comment", "ready"],
     );
     assert.equal(git(remote, "rev-parse", `factory/${task.id}`), reviewed);
   }));
@@ -87,7 +87,7 @@ for (const provider of ["codex", "claude"])
       assert.deepEqual(state.hookBypass?.evidence, evidence);
       assert.match(
         text(fields(state.report, "report").body, "report body"),
-        /commit-msg rejects this commit/
+        /commit-msg rejects this commit/,
       );
       assert.deepEqual(events, []);
       assert.equal(phases.includes("review"), false);
@@ -130,7 +130,7 @@ for (const provider of ["codex", "claude"])
       assert.equal(state.hookBypass?.detected, true);
       assert.deepEqual(
         events.map((event) => (Array.isArray(event) ? event[0] : event)),
-        ["create-draft"]
+        ["create-draft"],
       );
       assert.equal(git(remote, "rev-parse", `factory/${task.id}`), implemented);
     }));

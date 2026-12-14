@@ -35,7 +35,7 @@ export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
   return {
     ...checks,
     failures: findings.map((finding) =>
-      attributeFailure(checkName(finding), finding, baseline)
+      attributeFailure(checkName(finding), finding, baseline),
     ),
   };
 }
@@ -121,13 +121,13 @@ export function correctionRequest({ checks, hookBypass }) {
   const failures = checks?.failures ?? [];
   const hookFailed = hookBypass?.detected === true;
   const needsWork = failures.some(
-    (failure) => failure.attribution === "introduced"
+    (failure) => failure.attribution === "introduced",
   );
   if (!needsWork && !hookFailed) return null;
   return {
     findings: [
       ...failures.map(
-        (failure) => `[${failure.attribution}] ${failure.finding}`
+        (failure) => `[${failure.attribution}] ${failure.finding}`,
       ),
       ...(hookFailed
         ? hookBypass.evidence.map((item) => `[hook gate] ${item}`)

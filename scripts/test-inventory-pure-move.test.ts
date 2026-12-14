@@ -116,7 +116,7 @@ test("pure move reports a class method that moved out of its class", (t) => {
   assert.equal(declaration.exitCode, 1, declaration.output);
   assert.match(
     lastLine(declaration.output),
-    /^RESULT: FAIL \(exit 1\): move proof: 2 differences$/
+    /^RESULT: FAIL \(exit 1\): move proof: 2 differences$/,
   );
   assert.deepEqual(reported(declaration.output), [
     "    - source.ts:1: class Helper {",
@@ -131,7 +131,7 @@ test("pure move reports a class method that moved out of its class", (t) => {
   assert.equal(edited.exitCode, 1, edited.output);
   assert.match(
     lastLine(edited.output),
-    /^RESULT: FAIL \(exit 1\): move proof: 3 differences$/
+    /^RESULT: FAIL \(exit 1\): move proof: 3 differences$/,
   );
   assert.deepEqual(reported(edited.output), [
     "    - source.ts:1: class Helper {",
@@ -155,7 +155,7 @@ test("pure move fails when a function moves out of a class static block", (t) =>
   assert.equal(result.exitCode, 1, result.output);
   assert.match(
     lastLine(result.output),
-    /^RESULT: FAIL \(exit 1\): move proof: 2 differences$/
+    /^RESULT: FAIL \(exit 1\): move proof: 2 differences$/,
   );
   assert.deepEqual(reported(result.output), [
     "    - source.ts:1: class Helper {",

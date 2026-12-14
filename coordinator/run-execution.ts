@@ -58,7 +58,7 @@ export async function executeAdmittedRun(
     hostAccess,
     summarizeInActions,
     setRequestSummary,
-  }: ExecutionDeps
+  }: ExecutionDeps,
 ): Promise<number> {
   const lifecycle = createProcessDiagnostics({
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
@@ -82,7 +82,7 @@ export async function executeAdmittedRun(
         checksOnly: resumePublication,
         retry: retryEnded,
         diffBase: inputs.diffBase,
-      }
+      },
     );
   } catch (error) {
     lifecycle.record("cli-error", {
@@ -93,7 +93,7 @@ export async function executeAdmittedRun(
   }
   const removeUncaughtReporter = reportProcessLifecycle
     ? installProcessReporters((event, details) =>
-        lifecycle.record(event, details)
+        lifecycle.record(event, details),
       )
     : () => {};
   const controller = new AbortController();
@@ -111,7 +111,7 @@ export async function executeAdmittedRun(
   process.once("SIGTERM", onTerminate);
   const deadline = setTimeout(
     () => controller.abort(new Error("Run exceeded its deadline")),
-    options.deadlineMinutes * 60_000
+    options.deadlineMinutes * 60_000,
   );
 
   let state;
@@ -185,7 +185,7 @@ export async function executeAdmittedRun(
               taskWorkspace,
               "status",
               "--porcelain",
-              "--untracked-files=all"
+              "--untracked-files=all",
             ) !== "",
         };
       },
@@ -261,7 +261,7 @@ export async function executeAdmittedRun(
           runId: refusedRun,
           issue: options.issue!,
         },
-        async () => writers?.tracker
+        async () => writers?.tracker,
       );
       throw error;
     }
@@ -305,8 +305,8 @@ export async function executeAdmittedRun(
         runId: lifecycle.runId,
       }),
       null,
-      2
-    )
+      2,
+    ),
   );
   if (state.report?.status === "not-published")
     console.log(`\n--- Run report (not published) ---\n\n${state.report.body}`);

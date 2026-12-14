@@ -12,7 +12,7 @@ function lastResponseRequestId(stderr: string) {
   if (start === -1) return undefined;
   const headers = stderr.slice(start).split("\n\n", 1)[0];
   return githubRequestId(
-    /^< X-Github-Request-Id: *(\S+)\s*$/imu.exec(headers ?? "")?.[1]
+    /^< X-Github-Request-Id: *(\S+)\s*$/imu.exec(headers ?? "")?.[1],
   );
 }
 
@@ -71,7 +71,7 @@ export interface GhRunOptions {
 /** Runs `gh <args>` and resolves with its stdout. */
 export type GhRunner = (
   args: string[],
-  options?: GhRunOptions
+  options?: GhRunOptions,
 ) => Promise<string>;
 
 export function createGhRunner({
@@ -117,7 +117,7 @@ export function createGhRunner({
                 : {}),
               ...(requestId ? { requestId } : {}),
               ...(status === 403 ? body : {}),
-            })
+            }),
           );
         }
       });

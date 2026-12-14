@@ -53,7 +53,7 @@ const INDEXED = /^try\[(\d+)\]$/;
  */
 export function parsePath(
   path: string[],
-  method: boolean
+  method: boolean,
 ): { within: Within; index?: number } | undefined {
   const [first = "", ...rest] = path;
   const picked = INDEXED.exec(first);
@@ -85,7 +85,7 @@ export function onlyTry(
   scope: string,
   path: string,
   clause: Clause = "try",
-  pick?: { index?: number; suggest: boolean }
+  pick?: { index?: number; suggest: boolean },
 ): Statement {
   const found = inner.filter(isTry);
   const where = `block path \`${path}\`: ${scope}`;
@@ -99,14 +99,14 @@ export function onlyTry(
         pick?.suggest
           ? ` (try statements at lines ${lines}; select one with \`try[N]\`, N from 1 to ${found.length})`
           : ""
-      }`
+      }`,
     );
   }
   const chosen = index === undefined ? only : found[index - 1];
   if (!chosen) {
     const lines = found.map((statement) => statement.code[0]?.line).join(", ");
     throw new Error(
-      `${where} has ${found.length} try statement${found.length === 1 ? "" : "s"} (line${found.length === 1 ? "" : "s"} ${lines}); try[${index}] selects none of them`
+      `${where} has ${found.length} try statement${found.length === 1 ? "" : "s"} (line${found.length === 1 ? "" : "s"} ${lines}); try[${index}] selects none of them`,
     );
   }
   if (clause !== "try" && clauseOpen(chosen.code, clause) < 0) {
@@ -131,7 +131,7 @@ export function locate(
   symbol: string,
   file: string,
   within: Within,
-  index?: number
+  index?: number,
 ): Located {
   const path = `${symbol} > ${spelling(within, index)}`;
   const clause = clauseOf(within);
@@ -153,7 +153,7 @@ export function locate(
     clauseList(outer, text, "try"),
     `the try block of ${symbol} in ${file}`,
     path,
-    clause
+    clause,
   );
   return {
     container,
@@ -198,7 +198,7 @@ export function clauseOpen(code: Token[], clause: Clause): number {
 export function clauseList(
   statement: Statement,
   text: string,
-  clause: Clause = "try"
+  clause: Clause = "try",
 ): Statement[] {
   const at = clauseOpen(statement.code, clause);
   const close = at < 0 ? -1 : closing(statement.code, at);

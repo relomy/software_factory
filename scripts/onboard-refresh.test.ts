@@ -45,7 +45,7 @@ test("--refresh-secrets re-sets the secret only on Served repositories with a fo
         input: token,
       },
     ],
-    "re-set although it was already set, the value on stdin"
+    "re-set although it was already set, the value on stdin",
   );
   assert.deepEqual(
     report.repositories.map(({ repository, onboarded, piece }) => ({
@@ -68,13 +68,13 @@ test("--refresh-secrets re-sets the secret only on Served repositories with a fo
         status: "missing",
       },
     ],
-    "unserved repositories are left out"
+    "unserved repositories are left out",
   );
   assert.equal(report.stopped, undefined);
   assert.ok(refreshPasses(report));
   assert.ok(
     !fixture.gh.calls.some(({ args }) => args.join(" ").includes(ARCHIVED)),
-    "an archived repository is not assessed"
+    "an archived repository is not assessed",
   );
   assert.ok(!JSON.stringify(report).includes(token));
   for (const { args } of fixture.gh.calls)
@@ -92,7 +92,7 @@ test("--refresh-secrets without the token file explains how to create it and sto
   assert.match(report.stopped?.detail ?? "", /dispatch-token does not exist/u);
   assert.match(
     report.stopped?.hint ?? "",
-    /personal-access-tokens\/new.*chmod 600/u
+    /personal-access-tokens\/new.*chmod 600/u,
   );
   assert.deepEqual(report.repositories, []);
   assert.deepEqual(fixture.gh.calls, [], "nothing listed, nothing written");
@@ -116,7 +116,7 @@ test("--refresh-secrets reports a refused secret as blocked and refreshes the ot
     [
       ["relomy/alpha", "blocked"],
       ["relomy/bravo", "fixed"],
-    ]
+    ],
   );
   assert.ok(!refreshPasses(report));
   assert.ok(!JSON.stringify(report).includes(token));
@@ -124,7 +124,7 @@ test("--refresh-secrets reports a refused secret as blocked and refreshes the ot
 
 async function cli(
   fixture: Awaited<ReturnType<typeof account>>,
-  args: string[]
+  args: string[],
 ) {
   let output = "";
   const code = await runOnboardCli(args, {
@@ -148,7 +148,7 @@ test("npm run onboard -- --refresh-secrets prints each Served repository and exi
   assert.match(output, /^fixed +relomy\/alpha: FACTORY_DISPATCH_TOKEN set/mu);
   assert.match(
     output,
-    /^not onboarded relomy\/bravo: \.github\/workflows\/factory-dispatch\.yml does not exist\n +fix: Run npm run onboard -- relomy\/bravo/mu
+    /^not onboarded relomy\/bravo: \.github\/workflows\/factory-dispatch\.yml does not exist\n +fix: Run npm run onboard -- relomy\/bravo/mu,
   );
   for (const unserved of [NO_CONFIG, NO_APP, ARCHIVED])
     assert.ok(!output.includes(unserved), `${unserved} is not served`);
@@ -156,7 +156,7 @@ test("npm run onboard -- --refresh-secrets prints each Served repository and exi
   const json = await cli(fixture, ["--refresh-secrets", "--json"]);
   assert.equal(
     (JSON.parse(json.output) as { mode: string }).mode,
-    "refresh-secrets"
+    "refresh-secrets",
   );
   assert.ok(!json.output.includes(token));
 });
@@ -172,10 +172,10 @@ test("npm run onboard -- --refresh-secrets exits non-zero when stopped, and take
     [
       ["--refresh-secrets", "relomy/alpha"],
       ["--refresh-secrets", "--check"],
-    ].map((args) => cli(fixture, args))
+    ].map((args) => cli(fixture, args)),
   );
   assert.deepEqual(
     usage.map(({ code }) => code),
-    [2, 2]
+    [2, 2],
   );
 });

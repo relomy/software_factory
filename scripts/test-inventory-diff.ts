@@ -7,7 +7,7 @@ export type Counted = Entry & { count: number };
 
 export function compareInventories(
   base: Entry[],
-  head: Entry[]
+  head: Entry[],
 ): { missing: Counted[]; added: Counted[] } {
   const baseCounts = tally(base);
   const headCounts = tally(head);
@@ -55,7 +55,7 @@ function tally(entries: Entry[]): Map<string, Counted> {
 
 function surplus(
   from: Map<string, Counted>,
-  other: Map<string, Counted>
+  other: Map<string, Counted>,
 ): Counted[] {
   const result: Counted[] = [];
   for (const [k, entry] of from) {
@@ -73,7 +73,7 @@ function describeCounts(entries: Entry[]): string {
   const parts = (["fail", "skip", "todo"] as const)
     .map(
       (outcome) =>
-        [outcome, entries.filter((e) => e.outcome === outcome).length] as const
+        [outcome, entries.filter((e) => e.outcome === outcome).length] as const,
     )
     .filter(([, n]) => n > 0)
     .map(([outcome, n]) => `${n} ${outcome}`);
@@ -84,7 +84,7 @@ function describeCounts(entries: Entry[]): string {
 function listDifference(
   lines: string[],
   title: string,
-  items: Counted[]
+  items: Counted[],
 ): void {
   if (items.length === 0) return;
   const total = items.reduce((sum, item) => sum + item.count, 0);

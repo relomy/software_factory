@@ -14,7 +14,7 @@ const run = (...args: string[]) =>
       ...(args.includes("--issue") ? [] : ["--task", "/nonexistent.json"]),
       ...args,
     ],
-    { encoding: "utf8" }
+    { encoding: "utf8" },
   );
 
 test("--implement-from-main requires an issue report target or an explicit --no-writers", () => {
@@ -26,10 +26,10 @@ test("--implement-from-main requires an issue report target or an explicit --no-
 test("issue run rejects task-file source and branch override", () => {
   assert.match(
     run("--issue", "3", "--task", "/tmp/task.json").stderr,
-    /cannot be combined/
+    /cannot be combined/,
   );
   assert.match(
     run("--issue", "3", "--no-writers", "--repo", ".", "--branch", "x").stderr,
-    /--branch is not supported/
+    /--branch is not supported/,
   );
 });

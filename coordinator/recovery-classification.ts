@@ -79,7 +79,7 @@ export function isReportOnlyRecovery(state: RecoveryState) {
         (event) =>
           event?.type === "resume" &&
           event.operation === "publication" &&
-          event.reportOnly
+          event.reportOnly,
       ))
   );
 }

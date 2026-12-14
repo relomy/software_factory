@@ -30,7 +30,7 @@ test("checks-only resume applies bounded check corrections before review", async
         },
       },
       stateDirectory,
-      { coordinatorIdentity, signal: aborted.signal }
+      { coordinatorIdentity, signal: aborted.signal },
     );
 
     const resumedCalls = [];
@@ -59,7 +59,7 @@ test("checks-only resume applies bounded check corrections before review", async
         },
       },
       stateDirectory,
-      { resumeChecks: true, coordinatorIdentity }
+      { resumeChecks: true, coordinatorIdentity },
     );
 
     assert.equal(completed.status, "human-review");
@@ -74,14 +74,14 @@ test("checks-only resume applies bounded check corrections before review", async
     assert.equal(
       completed.history.some(
         (entry) =>
-          entry.phase === "implementation" && entry.status === "completed"
+          entry.phase === "implementation" && entry.status === "completed",
       ),
-      true
+      true,
     );
     assert.equal(
       completed.history.filter((entry) => entry.phase === "implementation")
         .length,
-      1
+      1,
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -105,7 +105,7 @@ test("checks-only resume stops after two check correction cycles", async () => {
         },
       },
       stateDirectory,
-      { coordinatorIdentity, signal: aborted.signal }
+      { coordinatorIdentity, signal: aborted.signal },
     );
 
     let nextHead = 8;
@@ -125,7 +125,7 @@ test("checks-only resume stops after two check correction cycles", async () => {
         },
       },
       stateDirectory,
-      { resumeChecks: true, coordinatorIdentity }
+      { resumeChecks: true, coordinatorIdentity },
     );
 
     assert.equal(state.status, "checks-failed");

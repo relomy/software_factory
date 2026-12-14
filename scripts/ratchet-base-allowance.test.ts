@@ -25,7 +25,7 @@ function repository(): string {
   mkdirSync(join(root, "scripts"));
   writeFileSync(
     join(root, "scripts/ratchet-allowance.json"),
-    '{"a.ts":{"rule":1}}\n'
+    '{"a.ts":{"rule":1}}\n',
   );
   execFileSync("git", ["add", "."], { cwd: root });
   execFileSync("git", ["commit", "-m", "base"], { cwd: root });
@@ -42,7 +42,7 @@ test("reads the allowance from the configured ref merge-base", (t) => {
   execFileSync("git", ["checkout", "-b", "work"], { cwd: root });
   writeFileSync(
     join(root, "scripts/ratchet-allowance.json"),
-    '{"a.ts":{"rule":2}}\n'
+    '{"a.ts":{"rule":2}}\n',
   );
   execFileSync("git", ["commit", "-am", "grow allowance"], { cwd: root });
   execFileSync("git", ["branch", "target", base], { cwd: root });
@@ -53,11 +53,11 @@ test("reads the allowance from the configured ref merge-base", (t) => {
   assert.deepEqual(
     readComparison(
       { git: gitAt(root), root, baseRef: "target" },
-      { mode: "--check" }
+      { mode: "--check" },
     ).baseAllowance,
     {
       "a.ts": { rule: 1 },
-    }
+    },
   );
 });
 
@@ -66,14 +66,14 @@ test("falls back to the starting commit when there is no remote", (t) => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(
     join(root, "scripts/ratchet-allowance.json"),
-    '{"a.ts":{"rule":2}}\n'
+    '{"a.ts":{"rule":2}}\n',
   );
   assert.deepEqual(
     readComparison({ git: gitAt(root), root }, { mode: "--check" })
       .baseAllowance,
     {
       "a.ts": { rule: 1 },
-    }
+    },
   );
 });
 
@@ -89,12 +89,12 @@ test("detects a committed rename from the starting commit", (t) => {
     ["mv", "scripts/ratchet-allowance.json", "scripts/moved.json"],
     {
       cwd: root,
-    }
+    },
   );
   execFileSync("git", ["commit", "-am", "move allowance"], { cwd: root });
   assert.deepEqual(
     readRenames({ git: gitAt(root), root, startingCommit: base }),
-    [{ from: "scripts/ratchet-allowance.json", to: "scripts/moved.json" }]
+    [{ from: "scripts/ratchet-allowance.json", to: "scripts/moved.json" }],
   );
 });
 
@@ -105,12 +105,12 @@ test("uses the checked-in allowance when HEAD does not exist yet", (t) => {
   mkdirSync(join(root, "scripts"));
   writeFileSync(
     join(root, "scripts/ratchet-allowance.json"),
-    '{"a.ts":{"rule":2}}\n'
+    '{"a.ts":{"rule":2}}\n',
   );
   assert.deepEqual(
     readComparison({ git: gitAt(root), root }, { mode: "--check" })
       .baseAllowance,
-    { "a.ts": { rule: 2 } }
+    { "a.ts": { rule: 2 } },
   );
 });
 
@@ -125,14 +125,14 @@ test("fails closed with a one-line message when the base ref is missing", (t) =>
       !error.message.includes("\n") &&
       error.message.includes("origin/main") &&
       error.message.includes("RATCHET_BASE_REF") &&
-      error.message.includes("fetch")
+      error.message.includes("fetch"),
   );
   assert.throws(
     () => readRenames({ git: gitAt(root), root, baseRef: "origin/main" }),
     (error: unknown) =>
       error instanceof BaseAllowanceError &&
       !error.message.includes("\n") &&
-      error.message.includes("cannot find a merge-base with origin/main")
+      error.message.includes("cannot find a merge-base with origin/main"),
   );
 });
 
@@ -179,7 +179,7 @@ test("lists the files that differ from the base in the tree being checked", (t) 
   ]);
   assert.equal(
     worktree.counts.head("staged.ts"),
-    "export const unstaged = true;\n"
+    "export const unstaged = true;\n",
   );
   assert.equal(worktree.counts.head("moved.ts"), dirty);
 });
@@ -197,7 +197,7 @@ test("the changed files are unknown without a base and fail closed when Git cann
   assert.equal(
     readComparison({ git: gitAt(empty), root: empty }, { mode: "--check" })
       .counts.changed,
-    undefined
+    undefined,
   );
   const git = gitAt(root);
   const broken = (...args: string[]) => {
@@ -211,7 +211,7 @@ test("the changed files are unknown without a base and fail closed when Git cann
     (error: unknown) =>
       error instanceof BaseAllowanceError &&
       !error.message.includes("\n") &&
-      error.message.includes("cannot list the files changed")
+      error.message.includes("cannot list the files changed"),
   );
 });
 
@@ -226,7 +226,7 @@ test("a committed comparison reads the merge-base with HEAD and fails closed wit
   git("checkout", "-q", "main");
   writeFileSync(
     join(root, "scripts/ratchet-allowance.json"),
-    '{"a.ts":{"rule":2}}\n'
+    '{"a.ts":{"rule":2}}\n',
   );
   git("commit", "-qam", "main moves on");
   const tip = git("rev-parse", "HEAD").trim();
@@ -236,7 +236,7 @@ test("a committed comparison reads the merge-base with HEAD and fails closed wit
   git("add", "dirty.js");
   const comparison = readComparison(
     { git, root },
-    { mode: "--committed", revision: tip }
+    { mode: "--committed", revision: tip },
   );
   assert.deepEqual(comparison.baseAllowance, { "a.ts": { rule: 1 } });
   assert.deepEqual(comparison.allowance(), { "a.ts": { rule: 1 } });
@@ -250,11 +250,11 @@ test("a committed comparison reads the merge-base with HEAD and fails closed wit
     () =>
       readComparison(
         { root, git: noMergeBase },
-        { mode: "--committed", revision: tip }
+        { mode: "--committed", revision: tip },
       ),
     (error: unknown) =>
       error instanceof BaseAllowanceError &&
       !error.message.includes("\n") &&
-      error.message.includes("cannot find a merge-base of")
+      error.message.includes("cannot find a merge-base of"),
   );
 });

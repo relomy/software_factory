@@ -55,12 +55,12 @@ test("a tracker construction failure and an unsaved acceptance each leave the in
       const out = await fixture.run(
         fixture.args().slice(1),
         { ...seams.dependencies, saveRecord },
-        { call: runExploreCommand }
+        { call: runExploreCommand },
       );
       assert.equal(out.code, 0, out.err.join("\n"));
       assert.match(
         out.err.join("\n"),
-        /not added: acceptance could not be saved/u
+        /not added: acceptance could not be saved/u,
       );
       assert.deepEqual(tracker.calls, []);
       assert.equal(seams.published.length, 1);
@@ -93,7 +93,7 @@ test("saved-report publication retry neither starts nor adds activity", () =>
         "--run-id",
         before.runId,
       ],
-      seams.dependencies
+      seams.dependencies,
     );
     assert.equal(retry.code, 0, retry.err.join("\n"));
     const after = await fixture.savedExplore();

@@ -67,7 +67,7 @@ async function fixture(body, kind) {
   if (Object.hasOwn(earlyFailures, kind)) kind = "question";
   const root = join(
     await realpath(tmpdir()),
-    `factory-route-${process.pid}-${Date.now()}-${Math.random()}`
+    `factory-route-${process.pid}-${Date.now()}-${Math.random()}`,
   );
   await mkdir(root, { recursive: true });
   try {
@@ -75,7 +75,7 @@ async function fixture(body, kind) {
     git(repo, "remote", "add", "origin", "https://github.com/owner/repo.git");
     await writeFile(
       join(repo, ".factory.json"),
-      JSON.stringify({ setup: [], checks: ["true"] })
+      JSON.stringify({ setup: [], checks: ["true"] }),
     );
     git(repo, "add", ".");
     git(repo, "commit", "-q", "-m", "seed");
@@ -129,7 +129,7 @@ async function fixture(body, kind) {
           { type: "task-ended" },
         ],
         history: [],
-      })
+      }),
     );
     await body({ root, repo, stateDir, taskId, head, oldRuntime });
   } finally {
@@ -190,7 +190,7 @@ for (const kind of ["question", "pre-existing", "failed"])
         model: "new-model",
       });
       const saved = JSON.parse(
-        await readFile(join(stateDir, `${taskId}.json`), "utf8")
+        await readFile(join(stateDir, `${taskId}.json`), "utf8"),
       );
       assert.equal(saved.status, "needs-human");
       assert.equal(runner.model, "new-model");
@@ -198,7 +198,7 @@ for (const kind of ["question", "pre-existing", "failed"])
       assert.equal(saved.executionConfig.model, "new-model");
       assert.deepEqual(
         saved.executionConfig.modelSelection,
-        runner.modelSelection
+        runner.modelSelection,
       );
       assert.deepEqual(saved.executionConfig.checkCommands, ["true"]);
       assert.equal(saved.executionConfig.factoryConfigCommit, head);
@@ -212,7 +212,7 @@ for (const kind of ["question", "pre-existing", "failed"])
       });
       assert.equal(
         saved.runRepository.repositoryPath,
-        join(runtime, "repository")
+        join(runtime, "repository"),
       );
       assert.equal(correlation.retry, true);
       assert.equal(runner.runtimeDirectory, runtime);
@@ -222,7 +222,7 @@ for (const kind of ["question", "pre-existing", "failed"])
       const archived = await readdir(join(stateDir, "archive", taskId));
       assert.deepEqual(archived, [`${oldRun}.json`]);
       const archivedState = JSON.parse(
-        await readFile(join(stateDir, "archive", taskId, archived[0]), "utf8")
+        await readFile(join(stateDir, "archive", taskId, archived[0]), "utf8"),
       );
       assert.equal(archivedState.status, ENDED_STATUS[kind]);
     }, kind));
@@ -276,11 +276,11 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
           }),
           race
             ? { code: "cap-reached" }
-            : (early ?? /post a comment on the issue/)
+            : (early ?? /post a comment on the issue/),
         );
         assert.deepEqual(
           await readFile(statePath),
-          race ? Buffer.from(changed) : before
+          race ? Buffer.from(changed) : before,
         );
         const stateEntries = await readdir(stateDir);
         assert.ok(!stateEntries.includes("archive"));
@@ -300,24 +300,24 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
         assert.equal(comments[0].issue, 1);
         assert.ok(
           comments[0].body.includes(
-            `software-factory-request-refusal:${taskId}:${oldRun}:`
-          )
+            `software-factory-request-refusal:${taskId}:${oldRun}:`,
+          ),
         );
         assert.ok(
           comments[0].body.includes(
-            `Refusal: \`${race ? "cap-reached" : "no-new-input"}\``
-          )
+            `Refusal: \`${race ? "cap-reached" : "no-new-input"}\``,
+          ),
         );
         assert.ok(
           summary.includes(
-            race ? "Refusal: cap-reached" : "Refusal: no-new-input"
-          )
+            race ? "Refusal: cap-reached" : "Refusal: no-new-input",
+          ),
         );
         assert.match(
           summary,
           race
             ? /Next action: Start a new task/
-            : /Next action: Post a comment on the issue/
+            : /Next action: Post a comment on the issue/,
         );
       } finally {
         for (const [key, value] of [
@@ -381,7 +381,7 @@ test("a refused request whose writers cannot open posts nothing and fails with i
           opened += 1;
           throw new Error("writer failed");
         }),
-        /post a comment on the issue/
+        /post a comment on the issue/,
       );
       assert.deepEqual(logged, [
         "Could not post the request refusal comment on the issue",
@@ -404,7 +404,7 @@ test("a refusal comment that fails to post is not retried through another write 
     await quietly(async () => {
       await assert.rejects(
         refuse(paths, () => ({ identity: { mode: "gh-fallback" }, tracker })),
-        /post a comment on the issue/
+        /post a comment on the issue/,
       );
     });
     assert.equal(posts, 1);

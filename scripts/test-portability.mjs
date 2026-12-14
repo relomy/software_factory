@@ -135,7 +135,7 @@ function shellInvocations(source) {
     for (const violation of invocations(
       words[index],
       words.slice(index + 1),
-      sources
+      sources,
     )) {
       violations.push(violation);
     }
@@ -149,7 +149,7 @@ function usesShell(settings) {
     (property) =>
       property.type === "Property" &&
       ((!property.computed && property.key.name === "shell") ||
-        literal(property.key) === "shell")
+        literal(property.key) === "shell"),
   );
   return shell?.value.value === true || Boolean(literal(shell?.value));
 }
@@ -172,7 +172,7 @@ function* processInvocations(name, [command, argv, options]) {
     yield* invocations(
       literal(command),
       elements.map(literal),
-      elements.map(shellSource)
+      elements.map(shellSource),
     );
   }
 }
@@ -190,7 +190,7 @@ export default {
               if (
                 node.type !== "ImportDeclaration" ||
                 !["child_process", "node:child_process"].includes(
-                  node.source.value
+                  node.source.value,
                 )
               )
                 continue;
@@ -202,7 +202,7 @@ export default {
                     if (specifier.type === "ImportSpecifier") {
                       namedImports.set(
                         identifier,
-                        specifier.imported.name ?? literal(specifier.imported)
+                        specifier.imported.name ?? literal(specifier.imported),
                       );
                     } else {
                       moduleImports.add(identifier);
@@ -224,7 +224,7 @@ export default {
                 : callee.property.name;
             }
             for (const violation of new Set(
-              processInvocations(name, node.arguments)
+              processInvocations(name, node.arguments),
             )) {
               context.report({
                 node,

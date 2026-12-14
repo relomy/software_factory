@@ -96,7 +96,7 @@ export function pullRequestOperations({
         (contested.length === 1 && !findByMarker(contested, marker)))
     )
       throw new Error(
-        "A conflicting pull request uses the publication branch; inspect it before retrying"
+        "A conflicting pull request uses the publication branch; inspect it before retrying",
       );
     const marked = list.filter((entry) => findByMarker([entry], marker));
     // A merged pull request blocks whatever else is on the branch; an open one keeps its behaviour.
@@ -149,7 +149,7 @@ export function pullRequestOperations({
       body: pr.body ?? "",
       // `gh pr view` has no association for the author; the REST issue endpoint serves pull requests too.
       author: restAuthor(
-        await json<RestEntry>(["api", `repos/${repo}/issues/${number}`])
+        await json<RestEntry>(["api", `repos/${repo}/issues/${number}`]),
       ),
     };
   }
@@ -181,13 +181,13 @@ export function pullRequestOperations({
         "--body-file",
         "-",
       ],
-      body
+      body,
     );
     const url = out.trim().split("\n").at(-1)!;
     const number = Number(url.match(/\/pull\/(\d+)/)?.[1]);
     if (!Number.isInteger(number))
       throw new Error(
-        `Could not read the pull request number from gh output: ${url}`
+        `Could not read the pull request number from gh output: ${url}`,
       );
     return { number, url, draft: true };
   }
@@ -209,7 +209,7 @@ export function pullRequestOperations({
         "--body-file",
         "-",
       ],
-      body
+      body,
     );
     return pullRequest;
   }

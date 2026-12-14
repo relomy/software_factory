@@ -136,7 +136,7 @@ const block = (
   within: "try" | "catch" | "finally" | undefined,
   first: string,
   last: string,
-  symbol = "Runner.runPhase"
+  symbol = "Runner.runPhase",
 ) => ({ symbol, ...(within ? { within } : {}), first, last });
 
 export const BODY_PAIR = pair("cli.mjs", "turns.mjs", {
@@ -166,7 +166,7 @@ export function proveMethod(
   t: test.TestContext,
   files: Record<string, string>,
   pairs: PairSpec[],
-  options: { base?: string; stripTypes?: boolean; noAdvisory?: boolean } = {}
+  options: { base?: string; stripTypes?: boolean; noAdvisory?: boolean } = {},
 ) {
   const f = fixture(t, { "cli.mjs": options.base ?? BASE });
   f.write(files);

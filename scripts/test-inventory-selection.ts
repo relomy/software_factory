@@ -20,26 +20,26 @@ export function isSelection(pair: PairSpec): boolean {
 /** The statements of the base file that the pair names; every name must exist. */
 export function selectStatements(
   parsed: ParsedSource,
-  pair: PairSpec
+  pair: PairSpec,
 ): Statement[] {
   for (const symbol of pair.symbols.filter((s) => !isMethodSymbol(s))) {
     if (!parsed.statements.some((s) => s.symbols.includes(symbol))) {
       throw new Error(
-        `symbol ${symbol} is not declared at top level in ${pair.base}`
+        `symbol ${symbol} is not declared at top level in ${pair.base}`,
       );
     }
   }
   for (const title of pair.tests) {
     if (!parsed.statements.some((s) => s.titles.includes(title))) {
       throw new Error(
-        `test ${JSON.stringify(title)} is not a top-level test (or a test in a top-level loop) in ${pair.base}`
+        `test ${JSON.stringify(title)} is not a top-level test (or a test in a top-level loop) in ${pair.base}`,
       );
     }
   }
   return parsed.statements.filter(
     (s) =>
       s.symbols.some((name) => pair.symbols.includes(name)) ||
-      s.titles.some((title) => pair.tests.includes(title))
+      s.titles.some((title) => pair.tests.includes(title)),
   );
 }
 
@@ -47,7 +47,7 @@ export function selectStatements(
 export function sideOfStatements(
   parsed: ParsedSource,
   statements: Statement[],
-  blocks: Block[] = []
+  blocks: Block[] = [],
 ): Side {
   const tokens = statements.flatMap((s) => s.tokens);
   return {
@@ -55,7 +55,7 @@ export function sideOfStatements(
       blocks.length === 0
         ? tokens
         : [...tokens, ...blocks.flatMap((b) => b.tokens)].sort(
-            (a, b) => a.start - b.start
+            (a, b) => a.start - b.start,
           ),
     imports: parsed.imports,
     declared: [...declaredIn([parsed]), ...memberNames(parsed)],
@@ -66,7 +66,7 @@ export function sideOfStatements(
 export function remainderSide(
   parsed: ParsedSource,
   taken: Set<Statement>,
-  blocks: Block[] = []
+  blocks: Block[] = [],
 ): Side {
   const gone = new Set(blocks.flatMap((b) => b.tokens));
   return {
@@ -93,7 +93,7 @@ export type TextOf = (path: string) => string | undefined;
 export function accountForTests(
   pairs: PairSpec[],
   readBase: TextOf,
-  readHead: TextOf
+  readHead: TextOf,
 ): string[] {
   const problems: string[] = [];
   const bases = [
@@ -109,17 +109,17 @@ export function accountForTests(
       locations.push(base);
     }
     const titlesAt = new Map(
-      locations.map((path) => [path, titlesOf(path, readHead(path))])
+      locations.map((path) => [path, titlesOf(path, readHead(path))]),
     );
     for (const title of new Set(titlesOf(base, text))) {
       const where = locations.filter((path) =>
-        titlesAt.get(path)?.includes(title)
+        titlesAt.get(path)?.includes(title),
       );
       const name = `test ${JSON.stringify(title)} (${base})`;
       if (where.length === 0) problems.push(`${name} appears in no head file`);
       else if (where.length > 1) {
         problems.push(
-          `${name} appears in more than one head file: ${where.join(", ")}`
+          `${name} appears in more than one head file: ${where.join(", ")}`,
         );
       }
     }

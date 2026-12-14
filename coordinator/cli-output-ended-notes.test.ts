@@ -68,7 +68,7 @@ test("an invalid-result end exits 1, names the phase, the error and the invalid 
   assert.equal(summary.phase, "implementation");
   assert.match(
     summary.error!,
-    /still invalid after the resume: Unexpected token/
+    /still invalid after the resume: Unexpected token/,
   );
   assert.deepEqual(summary.evidence, [
     "/state/evidence/dry-run/implementation-attempt-001-a.json",
@@ -76,7 +76,7 @@ test("an invalid-result end exits 1, names the phase, the error and the invalid 
   ]);
   assert.equal(
     summary.preserveCommand,
-    `git -C '/work/repo' fetch '/run/repository' '${head}' && git -C '/work/repo' branch 'factory/issue-37-saved-3333333' '${head}'`
+    `git -C '/work/repo' fetch '/run/repository' '${head}' && git -C '/work/repo' branch 'factory/issue-37-saved-3333333' '${head}'`,
   );
 });
 
@@ -84,7 +84,7 @@ test("an invalid-result end prints no preserve command for a head the remote hol
   const head = "3".repeat(40);
   assert.equal(
     invalidResultSummary({ head, published: true }).preserveCommand,
-    null
+    null,
   );
   assert.equal(invalidResultSummary({}).preserveCommand, null);
 });
@@ -160,7 +160,7 @@ test("an unreadable review with a reviewer commit exits 1, names the review phas
   assert.equal(summary.phase, "review");
   assert.match(
     summary.error!,
-    /review phase's <factory-result> block was still invalid after the resume: Unexpected token/
+    /review phase's <factory-result> block was still invalid after the resume: Unexpected token/,
   );
   assert.deepEqual(summary.evidence, [
     "/state/evidence/dry-run/review-attempt-001-a.json",
@@ -168,7 +168,7 @@ test("an unreadable review with a reviewer commit exits 1, names the review phas
   ]);
   assert.equal(
     summary.preserveCommand,
-    `git -C '/work/repo' fetch '/run/repository' '${head}' && git -C '/work/repo' branch 'factory/issue-37-saved-5555555' '${head}'`
+    `git -C '/work/repo' fetch '/run/repository' '${head}' && git -C '/work/repo' branch 'factory/issue-37-saved-5555555' '${head}'`,
   );
   assert.equal(summary.note, null);
 });
@@ -179,7 +179,7 @@ test("an unreadable review with no reviewer commit exits 0, carries the unreadab
   assert.equal(summary.phase, "review");
   assert.match(
     summary.note!,
-    /^review result unreadable; raw review posted on the PR; PR left draft\. Exit 0 here does not mean the PR is ready\.$/
+    /^review result unreadable; raw review posted on the PR; PR left draft\. Exit 0 here does not mean the PR is ready\.$/,
   );
   assert.match(summary.error!, /Unexpected token/);
   assert.equal(summary.preserveCommand, null);
@@ -192,7 +192,7 @@ test("an unreadable review with no reviewer commit exits 0, carries the unreadab
 test("the unreadable-review note says there is no PR when none exists, and no ordinary end carries a note", () => {
   assert.match(
     unreadableReviewSummary({ pullRequest: false }).note!,
-    /review result unreadable; there is no PR/
+    /review result unreadable; there is no PR/,
   );
   assert.equal(invalidResultSummary({ head: "3".repeat(40) }).note, null);
 });

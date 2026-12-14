@@ -82,10 +82,10 @@ test("the gh fallback writer identity is recorded in state and the ended-run rep
     assert.deepEqual(state.writerIdentity, writerIdentity);
     assert.match(
       c.comments[0].body,
-      /Writer identity: gh fallback \(current gh login: alewando\)/
+      /Writer identity: gh fallback \(current gh login: alewando\)/,
     );
     const saved = JSON.parse(
-      await readFile(join(dir, "ident-task.json"), "utf8")
+      await readFile(join(dir, "ident-task.json"), "utf8"),
     );
     assert.deepEqual(saved.writerIdentity, writerIdentity);
   }));
@@ -97,14 +97,14 @@ test("report states explicit credential and unresolved login without leaking a t
       ...base,
       writerIdentity: { mode: "explicit-credential", login: null },
     }),
-    /Writer identity: explicit scoped credential \(gh login not resolved\)/
+    /Writer identity: explicit scoped credential \(gh login not resolved\)/,
   );
   assert.match(
     buildRunReport({
       ...base,
       writerIdentity: { mode: "gh-fallback", login: null },
     }),
-    /gh fallback \(gh login not resolved\)/
+    /gh fallback \(gh login not resolved\)/,
   );
   assert.doesNotMatch(buildRunReport(base), /Writer identity/);
 });
@@ -118,7 +118,7 @@ test("report names a GitHub App writer by its bot login, not as a gh login", () 
   });
   assert.match(
     report,
-    /Writer identity: GitHub App installation token \(bot login: factory-fixture\[bot\]\)/
+    /Writer identity: GitHub App installation token \(bot login: factory-fixture\[bot\]\)/,
   );
   assert.doesNotMatch(report, /gh login|gh fallback/);
 });
@@ -127,7 +127,7 @@ test("the low-level writer factories fail closed on a session that cannot write"
   const none = fakeWriterSession({ mode: "none" });
   assert.throws(
     () => createIssueReporter({ client: client(), session: none }),
-    /writer session that can write/
+    /writer session that can write/,
   );
   assert.throws(
     () =>
@@ -136,7 +136,7 @@ test("the low-level writer factories fail closed on a session that cannot write"
         tracker: {},
         session: none,
       }),
-    /writer session that can write/
+    /writer session that can write/,
   );
   const publication = createProductionPublication({
     repositoryPath: ".",
@@ -164,11 +164,11 @@ test("the reviewer receives issue and PR discussion from the injected reader", (
       "review",
       { ...task, input: { ...task.input, comments: ["ans"] } },
       { currentHead: NEXT, discussion: seen.review.discussion },
-      []
+      [],
     );
     assert.match(
       rendered.arguments.discussion,
-      /- ans\n- issue #7 comment \(bob\): use X/
+      /- ans\n- issue #7 comment \(bob\): use X/,
     );
   }));
 
@@ -186,7 +186,8 @@ test("a discussion read failure is recorded and does not fail the run", () =>
     assert.ok(
       state.events.some(
         (event) =>
-          event.type === "discussion-read-failed" && /gh down/.test(event.error)
-      )
+          event.type === "discussion-read-failed" &&
+          /gh down/.test(event.error),
+      ),
     );
   }));

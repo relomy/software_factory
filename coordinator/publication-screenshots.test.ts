@@ -23,7 +23,7 @@ async function screenshots(root: string, label: string, names: string[]) {
       const path = join(directory, name);
       await writeFile(path, Buffer.concat([PNG, Buffer.from(label + name)]));
       return { name, path };
-    })
+    }),
   );
 }
 
@@ -48,7 +48,7 @@ test("screenshots go to one orphan branch, one folder per pull request, without 
     assert.equal(
       git(remote, "rev-list", "--max-parents=0", "pr-screenshots").split("\n")
         .length,
-      1
+      1,
     );
     await publisher.publishScreenshots({
       pullNumber: 8,
@@ -105,7 +105,7 @@ test("a push the remote rejects is retried on the new tip, never forced", () =>
       git(remote, "log", "--format=%s", "-3", "pr-screenshots")
         .split("\n")
         .includes("rival"),
-      true
+      true,
     );
   }));
 
@@ -149,7 +149,7 @@ test("the review comment embeds the published images; a publication failure is n
     });
     assert.match(
       bodies[0]!,
-      /!\[home\.png\]\(https:\/\/github\.com\/o\/r\/blob\/pr-screenshots\/pr-3\/home\.png\?raw=true\)/u
+      /!\[home\.png\]\(https:\/\/github\.com\/o\/r\/blob\/pr-screenshots\/pr-3\/home\.png\?raw=true\)/u,
     );
 
     const broken = {
