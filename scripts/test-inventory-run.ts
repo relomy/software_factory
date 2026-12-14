@@ -14,7 +14,8 @@ import { detectRenames } from "./test-inventory-renames.ts";
 import { proveScopedMove, type SourceFile } from "./test-inventory-scoped.ts";
 import { cleanEnv, git, withBaseWorktree } from "./test-inventory-worktree.ts";
 
-// The globs `npm run test:unit` runs; test-inventory.test.ts checks they match.
+// The globs behind `npm run test:unit` and `npm run test:mutation-tool` together
+// (scripts/unit-test-files.ts); test-inventory.test.ts checks they match.
 export const SUITE_GLOBS = [
   "coordinator/*.test.mjs",
   "coordinator/*.test.ts",
