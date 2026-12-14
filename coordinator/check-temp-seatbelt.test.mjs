@@ -13,7 +13,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
@@ -248,7 +248,7 @@ test(
   },
   async () => {
     const root = await realpath(
-      await mkdtemp(join(tmpdir(), "factory-dotnet-seatbelt-test-"))
+      await mkdtemp(join(tmpdir(), "factory-dotnet-seatbelt-test-")),
     );
     let runner;
     try {
@@ -270,7 +270,9 @@ test(
       });
       const result = await runner.run("checks", { currentHead: head });
       assert.equal(result.result, "passed", JSON.stringify(result.findings));
-      const home = await runner.sandbox.exec('ls "$HOME"');
+      // The sandbox's $HOME is a scratch directory it may read, so probe the operator's real home. The test runner
+      // sets HOME to a temp directory, hence userInfo() rather than homedir().
+      const home = await runner.sandbox.exec(`ls '${userInfo().homedir}'`);
       assert.notEqual(home.exitCode, 0, "the home directory must be denied");
       const cliHome = join(root, "cache", "dotnet", "cli-home");
       // A package-free restore creates only the CLI home: it needs no package, so the NuGet packages and
@@ -281,5 +283,5 @@ test(
       if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
     }
-  }
+  },
 );

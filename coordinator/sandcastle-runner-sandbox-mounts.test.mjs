@@ -51,11 +51,11 @@ test("fixture: dotnet and NuGet get task-owned paths inside the writable cache d
   assert.equal(env.NUGET_PACKAGES, "/task/cache/dotnet/nuget-packages");
   assert.equal(
     env.NUGET_HTTP_CACHE_PATH,
-    "/task/cache/dotnet/nuget-http-cache"
+    "/task/cache/dotnet/nuget-http-cache",
   );
   assert.equal(
     env.NUGET_PLUGINS_CACHE_PATH,
-    "/task/cache/dotnet/nuget-plugins-cache"
+    "/task/cache/dotnet/nuget-plugins-cache",
   );
   for (const name of [
     "DOTNET_SKIP_FIRST_TIME_EXPERIENCE",
@@ -64,7 +64,7 @@ test("fixture: dotnet and NuGet get task-owned paths inside the writable cache d
   ])
     assert.equal(env[name], "1");
   assert.ok(
-    mounts.some((mount) => mount.hostPath === "/task/cache" && !mount.readonly)
+    mounts.some((mount) => mount.hostPath === "/task/cache" && !mount.readonly),
   );
 });
 
