@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,16 +11,21 @@ import {
   writeFileSync,
 } from "node:fs";
 import { availableParallelism, tmpdir, userInfo } from "node:os";
-import { delimiter, dirname, join, relative, sep } from "node:path";
+import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { resolveCommandLineToolsGit } from "../coordinator/host-git-tool.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
+import { reportSpawns, SPAWN_ALLOWANCE_PATH } from "./spawn-report.ts";
 
 const reporter = fileURLToPath(
   new URL("./test-summary-reporter.ts", import.meta.url),
 );
 const fetchGuard = new URL("./run-unit-tests/fetch-guard.ts", import.meta.url);
+const spawnCounter = new URL(
+  "./run-unit-tests/spawn-count-preload.ts",
+  import.meta.url,
+);
 
 // The incident baseline took 71 s (slowest passing test 12.9 s).
 // File barriers can legitimately wait 60 s, so leave room for setup and cleanup.
@@ -87,15 +93,24 @@ export async function runUnitTests(
     suiteTimeoutMs = hostLimits().suiteTimeoutMs,
     testConcurrency = hostLimits().testConcurrency,
     listProcesses = listProcessTable,
+    // Count the processes each test file starts and print the report against
+    // the allowance (docs/TESTING.md#unit-runner). It only reports.
+    countSpawns = true,
+    updateSpawnAllowance = false,
+    spawnAllowancePath = SPAWN_ALLOWANCE_PATH,
+    // Keeps a copy of the raw records, which the isolated root otherwise takes with it.
+    spawnLogDir = undefined,
   } = {},
 ) {
   const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
   const temporary = join(root, "tmp");
   const home = join(root, "home");
+  const spawnCounts = join(root, "spawn-counts");
   let deadline;
   try {
     mkdirSync(temporary);
     mkdirSync(home);
+    mkdirSync(spawnCounts);
     // Tests commit with whatever identity git finds. A developer Mac derives one
     // from the account, but a hosted Linux runner has none ("Author identity
     // unknown"). Supply a global one. Several tests point HOME at their own
@@ -108,6 +123,9 @@ export async function runUnitTests(
     );
     const childEnv = { ...process.env };
     for (const name of DISALLOWED_PROVIDER_ENV) delete childEnv[name];
+    // A runner started by a test file counts on its own, not under that file.
+    delete childEnv.FACTORY_SPAWN_COUNT_DIR;
+    delete childEnv.FACTORY_SPAWN_COUNT_FILE;
     const runner = spawn(
       process.execPath,
       [
@@ -129,9 +147,11 @@ export async function runUnitTests(
           NODE_OPTIONS: [
             process.env.NODE_OPTIONS,
             `--import=${fetchGuard.href}`,
+            countSpawns && `--import=${spawnCounter.href}`,
           ]
             .filter(Boolean)
             .join(" "),
+          ...(countSpawns && { FACTORY_SPAWN_COUNT_DIR: spawnCounts }),
           TEMP: temporary,
           TMP: temporary,
           TMPDIR: temporary,
@@ -196,6 +216,24 @@ export async function runUnitTests(
           .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
         console.log(`slowest files: ${slowest.join(" · ")}`);
       }
+      if (countSpawns && !stopped) {
+        console.log(
+          reportSpawns({
+            dir: spawnCounts,
+            // The same name the preload gives the file: both sides resolved.
+            files: files.map((file) =>
+              relative(
+                realpathSync(process.cwd()),
+                realpathSync(resolve(file)),
+              ),
+            ),
+            allowancePath: spawnAllowancePath,
+            update: updateSpawnAllowance,
+          }).trimEnd(),
+        );
+      }
+      if (spawnLogDir !== undefined)
+        cpSync(spawnCounts, spawnLogDir, { recursive: true });
       return stopped ? 1 : (status ?? 1);
     } finally {
       process.removeListener("SIGINT", stop);
@@ -297,5 +335,14 @@ function killGroup(group) {
 }
 
 if (import.meta.main) {
-  process.exitCode = await runUnitTests(process.argv.slice(2));
+  const flags = new Set(
+    process.argv.slice(2).filter((argument) => argument.startsWith("--")),
+  );
+  process.exitCode = await runUnitTests(
+    process.argv.slice(2).filter((argument) => !argument.startsWith("--")),
+    {
+      countSpawns: !flags.has("--no-spawn-count"),
+      updateSpawnAllowance: flags.has("--update-spawn-allowance"),
+    },
+  );
 }

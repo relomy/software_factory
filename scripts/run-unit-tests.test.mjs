@@ -65,12 +65,12 @@ function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
   });
 }
 
-// A passing run prints the totals line, then one slowest-files line, and nothing else.
+// A passing run prints the totals line, one slowest-files line, then the spawn report, and nothing else.
 function assertTotalsThenSlowest(stdout, expectedTotals = totals) {
   assert.ok(stdout.startsWith(expectedTotals), stdout);
   assert.match(
     stdout.slice(expectedTotals.length),
-    /^slowest files: \d+\.\ds [^\n]+\n$/,
+    /^slowest files: \d+\.\ds [^\n]+\nspawns: \d+ from \d+ files · [^\n]+\n(?:[^\n]*\n)*$/,
     stdout,
   );
 }
@@ -147,8 +147,8 @@ test("a passing run names the five slowest files, slowest first", (t) => {
   const result = runRunner(files);
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  const [, line, ...rest] = result.stdout.split("\n");
-  assert.deepEqual(rest, [""]);
+  const [, line, spawns] = result.stdout.split("\n");
+  assert.match(spawns, /^spawns: /, result.stdout);
   const entries = line.replace("slowest files: ", "").split(" · ");
   assert.equal(entries.length, 5, line);
   // Only the 3 s gap is guaranteed; other files may land anywhere on a loaded host.
