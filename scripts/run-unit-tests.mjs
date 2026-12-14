@@ -92,17 +92,25 @@ export function directGitEnv(
   };
 }
 
-// Whether the checkout has uncommitted changes, asked of the git the tests use
-// (see directGitEnv), not the xcode-select shim first on PATH. "unknown" when
-// that git cannot be resolved or cannot answer.
-export function checkoutState(cwd = process.cwd()) {
+// The git the tests run, resolved once per run: the Command Line Tools git on
+// darwin (see directGitEnv), plain `git` elsewhere. A failure is kept, not
+// thrown: the tree check then reads "unknown" and directGitEnv throws it.
+function resolveTestGit() {
+  if (process.platform !== "darwin") return { git: "git" };
   try {
-    const git =
-      process.platform === "darwin" ? resolveCommandLineToolsGit() : "git";
-    return treeState(cwd, git);
-  } catch {
-    return "unknown";
+    return { git: resolveCommandLineToolsGit() };
+  } catch (error) {
+    return { error };
   }
+}
+
+// Whether the checkout has uncommitted changes, asked of the git the tests use,
+// not the xcode-select shim first on PATH. "unknown" when that git cannot be
+// resolved or cannot answer.
+export function checkoutState(resolution, cwd = process.cwd()) {
+  return resolution.error === undefined
+    ? treeState(cwd, resolution.git)
+    : "unknown";
 }
 
 export async function runUnitTests(
@@ -122,7 +130,8 @@ export async function runUnitTests(
   } = {},
 ) {
   // Read before any test runs, so what tests create does not count.
-  const tree = countSpawns ? checkoutState() : "clean";
+  const testGit = resolveTestGit();
+  const tree = countSpawns ? checkoutState(testGit) : "clean";
   // The allowance is the clean-tree baseline: never rewrite it from anything else.
   if (updateSpawnAllowance && tree !== "clean") {
     console.error(
@@ -183,7 +192,13 @@ export async function runUnitTests(
           TEMP: temporary,
           TMP: temporary,
           TMPDIR: temporary,
-          ...directGitEnv(root, { path: childEnv.PATH }),
+          ...directGitEnv(root, {
+            path: childEnv.PATH,
+            resolveGit: () => {
+              if (testGit.error !== undefined) throw testGit.error;
+              return testGit.git;
+            },
+          }),
         },
         detached: true,
         stdio: ["inherit", "inherit", "inherit", "ipc"],
