@@ -49,6 +49,35 @@ test("the Actions summary tells the operator to remove stale labels in GitHub ev
   );
 });
 
+test("the Actions summary names a GitHub 403 refusal as a code span, and omits the line without one", async () => {
+  const summaryFor = async (stopReason?: unknown) => {
+    let summary!: string;
+    await writePublicationSummary({
+      taskId: "github-owner-repo-issue-29",
+      state: undefined,
+      stopReason,
+      stoppedAt: "draft pull request publication",
+      recoverability: "available",
+      next: "Reapply agent:implement.",
+      env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
+      append: async (_destination, content) => {
+        summary = content;
+      },
+    });
+    return summary;
+  };
+  const refused = await summaryFor({
+    githubRefusal: "Resource not accessible by `integration`",
+  });
+  // The text is a code span with its own backticks neutralised, so it cannot render a link or a mention.
+  assert.match(
+    refused,
+    /\nGitHub refused \(HTTP 403\): `Resource not accessible by 'integration'`\n/,
+  );
+  assert.doesNotMatch(await summaryFor({}), /GitHub refused/);
+  assert.doesNotMatch(await summaryFor({ githubRefusal: 403 }), /refused/);
+});
+
 test("route refusal summary contains only the closed code and next action", async () => {
   let summary!: string;
   await writeRequestSummary({
