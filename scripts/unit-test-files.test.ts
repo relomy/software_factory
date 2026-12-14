@@ -140,3 +140,14 @@ test("package.json runs the general suite and the mutation tool's tests through 
     "node scripts/run-unit-tests.mjs $(node scripts/unit-test-files.ts mutation-tool)",
   );
 });
+
+test("each mutation command runs the mutation tool's tests first and stops if they fail", () => {
+  const { scripts } = JSON.parse(
+    readFileSync(join(repoRoot, "package.json"), "utf8"),
+  ) as { scripts: Record<string, string> };
+  for (const mode of ["staged", "diff", "paths"])
+    assert.equal(
+      scripts[`mutation:${mode}`],
+      `npm run test:mutation-tool && node scripts/mutation.ts ${mode}`,
+    );
+});
