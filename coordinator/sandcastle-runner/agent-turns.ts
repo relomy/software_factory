@@ -14,8 +14,10 @@ import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
 import {
   correctionFailure,
   correctionProblem,
+  extraCorrectionProblem,
   type Correction,
 } from "./correction-turn.ts";
+import type { ExtraCorrection } from "../run-task-types.ts";
 import {
   recordAgentTurnFailure,
   type Continuation,
@@ -63,6 +65,7 @@ interface TurnsContext extends FailureContext {
   readyForFirstTurn?: () => Promise<void>;
   // Whether the run publishes, so the model's pull request text must be usable (a run that publishes nothing needs none).
   requirePullRequestText?: boolean;
+  extraCorrection?: ExtraCorrection;
   recordCorrectionTurn?: (record: unknown) => Promise<void>;
   recordSourceGitNotes: (notes: unknown) => void;
 }
@@ -138,13 +141,15 @@ export async function runAgentTurns(
   // Codex reads its schema from a file, written once for both turns; Claude takes it inline.
   let codexSchemaPath: string | undefined;
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
-  // rule, or a result still invalid after the Continuation), the model's session is resumed once more. Its own budget:
-  // a phase that spent the Continuation still gets it. What stays wrong after it is reported as before.
+  // rule, or a result still invalid after the Continuation), or else when `context.extraCorrection` asks for it, the
+  // model's session is resumed once more. Its own budget: a phase that spent the Continuation still gets it. What stays
+  // wrong after it is reported as before.
   const correctTurn = async (latest: ModelTurn): Promise<ModelTurn> => {
-    const problem = correctionProblem(phase, read, {
-      required: context.requirePullRequestText === true,
-      committed: latest.commits.length > 0,
-    });
+    const problem =
+      correctionProblem(phase, read, {
+        required: context.requirePullRequestText === true,
+        committed: latest.commits.length > 0,
+      }) ?? extraCorrectionProblem(read, context.extraCorrection);
     if (!problem || typeof latest.resume !== "function") return latest;
     const priorRead = read;
     const priorEvidence = await captureTurnEvidence(

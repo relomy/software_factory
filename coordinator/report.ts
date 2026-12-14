@@ -248,8 +248,10 @@ function continuationCause(kind: string) {
     : "its turn had no <factory-result> block";
 }
 
-// What the correction turn was for: pull request text that broke a rule, or a result still invalid after the Continuation.
+// What the correction turn was for: pull request text that broke a rule, a result still invalid after the Continuation,
+// or a usable result the phase's caller sent back (`extra`).
 function correctionCause(kind: string) {
+  if (kind === "extra") return "its result";
   return kind === "pr-text"
     ? "its pull request text"
     : "its <factory-result> block, which was still unusable";
