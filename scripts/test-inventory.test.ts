@@ -11,6 +11,7 @@ import {
 } from "./test-inventory-fixture.ts";
 import { SUITE_GLOBS, runTestInventory } from "./test-inventory-run.ts";
 import { git, withBaseWorktree } from "./test-inventory-worktree.ts";
+import { UNIT_TEST_GLOBS } from "./unit-test-files.ts";
 
 function compare(f: Fixture, patterns: string[], pureMove = false) {
   return runTestInventory({ cwd: f.root, baseRef: "HEAD", patterns, pureMove });
@@ -235,14 +236,8 @@ function scratchDirs(directory: string): string[] {
   );
 }
 
-test("SUITE_GLOBS match the globs of npm run test:unit", () => {
-  const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
-    scripts: Record<string, string>;
-  };
-  const globs = scripts["test:unit:inner"]!.split(" ").filter((word) =>
-    /\.test\./.test(word),
-  );
-  assert.deepEqual(SUITE_GLOBS, globs);
+test("SUITE_GLOBS are the unit-test globs: the general suite and the mutation tool's tests together", () => {
+  assert.deepEqual(SUITE_GLOBS, UNIT_TEST_GLOBS);
 });
 
 test("the command line reports usage and run errors, and help has no result", (t) => {

@@ -16,6 +16,8 @@ CI runs lint, the scripts typecheck (`npm run typecheck`), the dependency bounda
 
 Two diagnostic steps bracket `npm run test:unit`: "Record host load before the tests" and "Record host load after the tests" print the UTC time and `uptime` (the 1, 5 and 15 minute load averages). The runner is a shared Mac whose load varies, and nothing yet shows whether slow test steps come from other work on it. Read the two lines in the job log and join them to the step's duration to see whether slow runs start on a loaded host. The steps are diagnostics only: each has `continue-on-error: true` and its commands end in `|| true`, so they cannot fail the job, and the after step has `if: always()` so a failed, timed-out or cancelled test step still logs its load. They are steps, not a job, per the rule above.
 
+The last step runs `npm run test:mutation-tool` only when the change touches `scripts/mutation*`, the Stryker configuration or Stryker's entries in a lockfile (`scripts/ci-mutation-tool-trigger.ts` decides, and runs the tests when it cannot compare the base); those tests are not in `npm run test:unit` ([where they run](mutation-testing.md#where-the-tools-tests-run)).
+
 The doc index in [README.md](../README.md) says which doc covers which topic.
 
 ### pnpm in CI

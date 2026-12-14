@@ -66,6 +66,8 @@ jobs:
           COMPARISON_MODE: ${{ inputs.comparison }}
           BUDGET_MINUTES: ${{ inputs.budget-minutes }}
         run: |
+          # Both npm commands below run `npm run test:mutation-tool` first and
+          # stop if it fails (package.json; docs/mutation-testing.md).
           # Resolve refs to commit SHAs once, so the report pins them.
           resolve() {
             git rev-parse --verify "$1^{commit}" 2>/dev/null || git rev-parse --verify "origin/$1^{commit}"
