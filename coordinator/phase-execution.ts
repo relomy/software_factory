@@ -204,6 +204,7 @@ export function makePhaseExecution({
       delete state.reviewDetails;
       delete state.reviewCommentPosted;
       delete state.reviewScreenshots;
+      delete state.unmetVisualEvidenceNote;
     }
     const historyEntry: HistoryEntry = {
       phase: name,
@@ -263,6 +264,7 @@ export function makePhaseExecution({
           browserValidation?: {
             status?: string;
             screenshots?: { name: string; path: string }[];
+            unmetNote?: string;
           };
         }) => {
           // The final review publishes the screenshots the host retained for this review attempt.
@@ -274,6 +276,10 @@ export function makePhaseExecution({
                   path: resolve(stateDirectory, path),
                 })
               );
+          // And opens its comment with the runner's note that required screenshots are missing.
+          if (name === "review" && evidence.browserValidation?.unmetNote)
+            state.unmetVisualEvidenceNote =
+              evidence.browserValidation.unmetNote;
           if (evidence.resolvedModel)
             (historyEntry.modelObservations ??= []).push(
               evidence.resolvedModel

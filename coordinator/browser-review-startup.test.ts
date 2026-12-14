@@ -130,26 +130,6 @@ test("a browser that fails to start leaves the primary error, an evidence record
     );
   }));
 
-test("unprovisioned tooling opens no review sandbox and tells the reviewer why", () =>
-  withBrowserRunner(
-    {
-      locateTools: () => {
-        throw new Error("Browser tooling is not provisioned at /host/tools");
-      },
-    },
-    async (harness) => {
-      await harness.review();
-
-      assert.equal(harness.sandboxes.length, 1);
-      assert.deepEqual(harness.granted(), []);
-      assert.ok(
-        guidance(harness.sandboxes[0]!).includes(
-          "Browser tooling is not provisioned at /host/tools"
-        )
-      );
-    }
-  ));
-
 test("a startup that hangs is ended by the host's own deadline, which closes the sandbox", () =>
   withBrowserRunner(
     {
@@ -262,5 +242,22 @@ test("a setup failure in the review sandbox names the commit it set up, not the 
       assert.equal(failure.setupFailure?.commit, harness.context().currentHead);
       assert.deepEqual(harness.agentSandboxes(), []);
       assert.equal(harness.sandboxes[1]!.closed, true);
+    }
+  ));
+
+// An unlisted change is not a change that requires nothing.
+test("a change whose paths cannot be listed fails the review before the reviewer starts, naming the diff", () =>
+  withBrowserRunner(
+    {
+      script: {
+        diff: () => ({ exitCode: 128, stdout: "", stderr: "bad revision" }),
+      },
+    },
+    async (harness) => {
+      await assert.rejects(
+        harness.review(),
+        /Cannot tell whether screenshots are required: `git diff --name-only --no-renames -z [a-f0-9]{40}\.\.\.HEAD` failed/u
+      );
+      assert.deepEqual(harness.agentSandboxes(), []);
     }
   ));

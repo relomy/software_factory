@@ -8,11 +8,18 @@ import { gitChildEnv } from "./git-env.ts";
 import { hostGit } from "./host-git.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
+export interface AgentTurn {
+  stdout: string;
+  commits: { sha: string }[];
+  // Resumes the same session with a follow-up prompt, as the native run result does.
+  resume?: (prompt: string) => Promise<AgentTurn>;
+}
+
 export type Agent = (
   phase: string,
   guidance: string,
   worktree: string
-) => Promise<{ stdout: string; commits: { sha: string }[] }>;
+) => Promise<AgentTurn>;
 
 const ok = (stdout = ""): ExecResult => ({ exitCode: 0, stdout, stderr: "" });
 

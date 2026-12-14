@@ -179,7 +179,7 @@ The control that keeps model phases from changing the run repository's git data 
 The one extra model turn, resumed in the same session, that a phase gets when its result was missing or invalid. Every model phase (implementation, correction, review and exploration) on both providers (Claude and Codex) hands the provider the phase's result schema, on the first turn and the resumed one, so the provider itself refuses a result of the wrong shape and the Continuation is for a result that never came: a turn that ended in prose, or without finishing. A `<factory-result>` block in the output is still read when the turn has no schema-enforced result.
 
 **Correction turn**:
-The one further model turn, resumed in the same session after the Continuation (a separate budget), that a phase gets when the pull request text breaks a rule the coordinator cannot normalize, or its result is still invalid after the Continuation. The prompt is the validation error. It runs before any GitHub write, is recorded in the run state and does not count against the task's runs. Distinct from the **Correction** phase, which fixes check failures.
+The one further model turn, resumed in the same session after the Continuation (a separate budget), that a phase gets when the pull request text breaks a rule the coordinator cannot normalize, or its result is still invalid after the Continuation; when neither applies, a `reviewed` result that owes screenshots and has none takes it. The prompt is the validation error, or the request for the screenshots. It runs before any GitHub write, is recorded in the run state and does not count against the task's runs. Distinct from the **Correction** phase, which fixes check failures.
 
 **Rendered pull request body**:
 The pull request body the coordinator writes from the model's `prSummary`, `prEvidence` and `prMergeDanger` strings: it supplies the three template headings, in order, and normalizes a leftover closing directive, so the model cannot supply, omit or reorder a heading.
@@ -207,6 +207,9 @@ _Avoid_: summary (unqualified), implementer summary.
 **Review summary**:
 The reviewer's own short, unverified account of a review's outcome in any kind of run, covering what it changed and what a human should check. The coordinator never writes it.
 _Avoid_: summary (unqualified).
+
+**Unmet visual evidence note**:
+The coordinator-written line at the top of the review comment, above the **Review summary**, naming the matched paths when a required screenshot set is still empty after the **Correction turn**. Only a `reviewed` result gets it. It is written too when that turn went to another problem, its reply was unusable or the browser could not start, and says which. The **Review summary** stays the reviewer's own text.
 
 **Review details**:
 The reviewer's full unverified account behind the review summary, covering its findings, their evidence and what was checked.

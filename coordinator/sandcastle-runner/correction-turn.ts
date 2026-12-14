@@ -1,16 +1,17 @@
 // The correction turn: the one extra model turn, resumed in the same session, for a failure the coordinator cannot
 // normalize away and that the shape Continuation did not fix. Two causes: the pull request text breaks a rule
-// (`pr-text`), or the result is still `invalid` after the Continuation (`invalid-result`). It is separate from the
-// Continuation, which keeps its own one turn, so a phase has at most two in-session correction turns. Private to
-// `agent-turns.ts`.
+// (`pr-text`), or the result is still `invalid` after the Continuation (`invalid-result`). When neither applies, the
+// caller's `ExtraCorrection` may claim the turn (`extra`). It is separate from the Continuation, which keeps its own
+// one turn, so a phase has at most two in-session correction turns. Private to `agent-turns.ts`.
 import { invalidResultPrompt } from "../agent-result-reading.ts";
 import { pullRequestTextProblem } from "../pull-request-text.ts";
+import type { ExtraCorrection } from "../run-task-types.ts";
 import type { Evidence, ResultRead } from "./turn-evidence.ts";
 import { errorMessageText } from "../error-output.ts";
 
 // Set once the phase spent its correction turn.
 export interface Correction {
-  kind: "pr-text" | "invalid-result";
+  kind: "pr-text" | "invalid-result" | "extra";
   reason: string;
   priorRead: ResultRead;
   priorEvidence: Evidence | undefined;
@@ -22,6 +23,8 @@ export interface CorrectionProblem {
   kind: Correction["kind"];
   reason: string;
   prompt: string;
+  // Only an `extra` problem has one: its reply may be unusable without costing the phase its result.
+  onUnusableReply?: () => void;
 }
 
 // The text the model sees for pull request text it must fix. `reason` is coordinator-owned wording that names fields
@@ -52,6 +55,24 @@ export function correctionProblem(
   return reason === undefined
     ? undefined
     : { kind: "pr-text", reason, prompt: pullRequestTextPrompt(reason) };
+}
+
+// The caller's claim on the turn, asked only when `correctionProblem` found nothing. The prompt is opaque here, so the
+// recorded reason is the coordinator's own.
+export async function extraCorrectionProblem(
+  read: ResultRead,
+  extraCorrection: ExtraCorrection | undefined
+): Promise<CorrectionProblem | undefined> {
+  if (read.kind !== "valid") return undefined;
+  const extra = await extraCorrection?.(read.output);
+  return (
+    extra && {
+      kind: "extra",
+      reason: "the phase asked for a follow-up",
+      prompt: extra.prompt,
+      onUnusableReply: extra.onUnusableReply,
+    }
+  );
 }
 
 // A correction resume that threw: the read that called for it stays as the cause.

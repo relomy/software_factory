@@ -36,6 +36,7 @@ conditional prose.
   `blocked` (the model could not proceed) and `question` (a human decision is needed) are exclusive; when both apply,
   the model asks the question and gives the blocker as context. `correction.md` offers the same three results.
 - Added a conditional pointer to CODING_STANDARDS.md, AGENTS.md, CLAUDE.md, GLOSSARY and ADRs.
+- Added a `{{noBrowserNotice}}` argument after `{{prTemplate}}` (#1015). It is empty except for a repository on the browser validation allowlist, where the coordinator fills it from `implementation-no-browser.md`: the phase has no browser, and required screenshots are written as pending review.
 
 ## Deviations from the Sandcastle text (review.md)
 
@@ -90,7 +91,7 @@ conditional prose.
   and reviews only), preserving the distinction between PR metadata and human discussion.
 
 - Review emission guidance carries a complete illustrative final output. Before #865 it also carried `JSON.stringify` / `JSON.parse` serialization instructions for the `<factory-result>` envelope; the provider's result schema now fixes the syntax, so they were dropped (acceptance rules unchanged).
-- Browser validation (#482): `review.md` carries a `{{browserValidation}}` argument after the branch diff. It is empty except in an opted-in review, standalone or inside an implementation run (#483) ([browser-validation.md](../../docs/coordinator/browser-validation.md)), so other reviews do not mention a browser. The coordinator fills it from `review-browser.md`, or from `review-browser-unavailable.md` with the primary startup error when the browser cannot start. Both have no upstream counterpart and are not phase templates: `browser-guidance.ts` substitutes their placeholders, because Sandcastle substitutes a prompt argument once. Browser evidence and limitations go in `details`. An unverified material criterion uses the `blocked` result, with the criterion and the missing evidence as the `blocker`.
+- Browser validation (#482): `review.md` carries a `{{browserValidation}}` argument after the branch diff. It is empty except in an opted-in review, standalone or inside an implementation run (#483) ([browser-validation.md](../../docs/coordinator/browser-validation.md)), so other reviews do not mention a browser. The coordinator fills it from `review-browser.md`, or from `review-browser-unavailable.md` with the primary startup error when the browser cannot start. When the change touches the allowlist entry's `uiPaths`, `review-browser.md` opens with the notice that screenshots are required and the matched paths (#1017, `visual-evidence.ts`). The Correction turn that asks for missing screenshots (#1018) is worded there too. Both have no upstream counterpart and are not phase templates: `browser-guidance.ts` substitutes their placeholders, because Sandcastle substitutes a prompt argument once. Browser evidence and limitations go in `details`. An unverified material criterion uses the `blocked` result, with the criterion and the missing evidence as the `blocker`.
 
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
 

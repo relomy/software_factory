@@ -126,6 +126,21 @@ test("only the review sandbox of an implementation run has the grant: implementa
       assert.doesNotMatch(JSON.stringify(prompt), /playwright|chromium/iu);
   }));
 
+test("the implement prompt of an allowlisted repository says the phase has no browser and what to write where screenshots are asked for", () =>
+  withDashboard(async (dashboard) => {
+    const run = await dashboard.implement();
+
+    assert.equal(run.state.status, "human-review", run.state.error);
+    const [model] = run.sandboxes;
+    assert.equal(model!.ran[0], "implementation");
+    const prompt = Object.values(model!.prompts[0] as object).join("\n");
+    assert.match(prompt, /The implementation phase has no browser/u);
+    assert.match(
+      prompt,
+      /When the repository's own rules ask for screenshots.*`Screenshots: pending review \(implementation has no browser\)`/su
+    );
+  }));
+
 test("an implementation run of a repository off the allowlist grants nothing and never mentions a browser", () =>
   withDashboard(
     async (dashboard) => {
@@ -142,6 +157,10 @@ test("an implementation run of a repository off the allowlist grants nothing and
         assert.doesNotMatch(
           JSON.stringify(sandbox.prompts),
           /playwright|chromium|browser validation/iu
+        );
+        assert.doesNotMatch(
+          JSON.stringify(sandbox.prompts),
+          /no browser|pending review/iu
         );
       }
       assert.deepEqual(await run.browserEvidence(), []);

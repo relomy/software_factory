@@ -27,6 +27,7 @@ interface PromptContext {
   findings?: unknown[];
   pullRequest?: { title?: string; body?: string };
   browserValidation?: string;
+  noBrowserNotice?: string;
 }
 
 type PromptArguments = Record<string, string | null | undefined>;
@@ -123,6 +124,8 @@ export async function buildPhasePrompt(
     currentPrBody: context.pullRequest?.body ?? "",
     // Empty unless the runner opted this review into browser validation (browser-review-runner.ts).
     browserValidation: context.browserValidation ?? "",
+    // Empty unless the repository is on the browser allowlist (browser-review-runner.ts).
+    noBrowserNotice: context.noBrowserNotice ?? "",
   };
   const promptName =
     phase === "exploration"

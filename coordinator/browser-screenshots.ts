@@ -82,6 +82,9 @@ async function readScreenshot(path: string) {
   }
 }
 
+// Puts one checked screenshot where it is kept, and says where that is.
+type Keep = (name: string, contents: Buffer) => Promise<string>;
+
 /**
  * Copies the checked screenshots of `directory` (as `createScreenshotDirectory` returned it) into `destination`,
  * which is created, owner-only, only when there is one to keep.
@@ -90,6 +93,23 @@ export async function retainScreenshots(
   directory: string,
   destination: string
 ) {
+  return await checkScreenshots(directory, async (name, contents) => {
+    await mkdir(destination, { recursive: true, mode: 0o700 });
+    const path = join(destination, name);
+    await writeFile(path, contents, { mode: 0o600, flag: "wx" });
+    return path;
+  });
+}
+
+/** How many screenshots of `directory` `retainScreenshots` would keep; nothing is copied. */
+export async function countScreenshots(directory: string) {
+  const { retained } = await checkScreenshots(directory, async (name) =>
+    join(directory, name)
+  );
+  return retained.length;
+}
+
+async function checkScreenshots(directory: string, keep: Keep) {
   const result: Retention = { retained: [], rejected: [] };
   const reject = (name: string, reason: string) => {
     if (result.rejected.length < MAX_REJECTIONS)
@@ -107,7 +127,7 @@ export async function retainScreenshots(
     return result;
   }
   try {
-    await keep(directory, destination, result, reject);
+    await checkFiles(directory, keep, result, reject);
   } catch (error) {
     // The sandbox can make its own files unreadable. That costs evidence, never the review's outcome.
     reject("screenshots", `could not be kept: ${errorMessageText(error)}`);
@@ -115,9 +135,9 @@ export async function retainScreenshots(
   return result;
 }
 
-async function keep(
+async function checkFiles(
   directory: string,
-  destination: string,
+  keep: Keep,
   result: Retention,
   reject: (name: string, reason: string) => void
 ) {
@@ -136,11 +156,8 @@ async function keep(
       reject(name, `over the limit of ${MAX_SCREENSHOTS} screenshots`);
       continue;
     }
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Creates the destination before its first file.
-    await mkdir(destination, { recursive: true, mode: 0o700 });
-    const path = join(destination, name);
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep the retained list in name order.
-    await writeFile(path, contents, { mode: 0o600, flag: "wx" });
+    const path = await keep(name, contents);
     result.retained.push({ name, path, bytes: contents.length });
   }
 }

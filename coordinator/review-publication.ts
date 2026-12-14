@@ -169,6 +169,7 @@ export function makeFinalReview({
       screenshots:
         (state.reviewScreenshots as
           { name: string; path: string }[] | undefined) ?? [],
+      unmetNote: state.unmetVisualEvidenceNote,
       onPost: async () => {
         state.reviewCommentPosted = true;
         await persist(statePath, state);

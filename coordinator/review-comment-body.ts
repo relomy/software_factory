@@ -9,6 +9,7 @@ export function buildReviewCommentBody({
   state,
   published,
   task,
+  unmetNote,
 }: {
   marker: string;
   state: HandoffRun & {
@@ -23,6 +24,8 @@ export function buildReviewCommentBody({
   };
   published: { commit: string };
   task: { id: string };
+  // The coordinator's own line, above everything the reviewer wrote.
+  unmetNote?: string;
 }) {
   const review = [];
   if (state.reviewSummary)
@@ -34,11 +37,12 @@ export function buildReviewCommentBody({
   const comparison = state.pullRequestReview;
   const nothingToReview =
     comparison?.diffEmpty === true && published.commit === comparison.head;
-  // An implement run's comment opens with its handoff tier, on one line. `finish` saves the same function's result
+  const top = unmetNote ? `${marker}\n\n${unmetNote}` : marker;
+  // An implement run's comment then has its handoff tier, on one line. `finish` saves the same function's result
   // from the same facts. A review-only run has no tier.
-  const opening = comparison ? marker : `${marker}\n\n${handoffLine(state)}`;
+  const opening = comparison ? top : `${top}\n\n${handoffLine(state)}`;
   const body = nothingToReview
-    ? `${marker}\n\nNothing to review in this PR: its diff against \`${comparison.targetBranch}\` (merge-base ${comparison.mergeBase}, head ${comparison.head}) is empty, so no changes were reviewed. Final checks of run \`${task.id}\` passed on commit ${published.commit}.\n${narrative}`
+    ? `${top}\n\nNothing to review in this PR: its diff against \`${comparison.targetBranch}\` (merge-base ${comparison.mergeBase}, head ${comparison.head}) is empty, so no changes were reviewed. Final checks of run \`${task.id}\` passed on commit ${published.commit}.\n${narrative}`
     : `${opening}\n\nFinal review of run \`${task.id}\` completed on commit ${published.commit}; final checks passed on that commit.\n${narrative}`;
   return body;
 }
