@@ -35,7 +35,7 @@ Keep each file within ts-standard’s 5,000 estimated LLM-token budget; split al
 - Flag a conversion to TypeScript that rides inside a feature PR; a needed conversion lands as its own PR first, following [docs/ts-conversion.md](docs/ts-conversion.md).
 - Write commit and PR-title subjects as `type(scope): lowercase imperative summary`, optional ` (#N)` suffix.
 - Flag a behaviour change whose PR lacks a pasted red run of its new tests as the **Before** evidence ([docs/TESTING.md](docs/TESTING.md#test-first)).
-- Lint, typecheck and prettier settings come from `ts-standard` at tag `v0.5.1` (`github:relomy/ts-standard`); its README holds the rules and adoption guidance. `.oxlintrc.json` keeps `ts-standard/max-llm-tokens` and the five typed `no-unsafe-*` rules locally, because the ratchet reads that raw file and does not follow `extends`. Flag a change that moves them into the shared config or weakens them.
+- Lint, typecheck and oxfmt settings come from `ts-standard` at tag `v0.5.1` (`github:relomy/ts-standard`); its README holds the rules and adoption guidance. `.oxlintrc.json` keeps `ts-standard/max-llm-tokens` and the five typed `no-unsafe-*` rules locally, because the ratchet reads that raw file and does not follow `extends`. Flag a change that moves them into the shared config or weakens them.
 - Flag a unit test that uses temporary state other than temporary git repos and fixture runners at the coordinator seam.
 - Flag a unit test that touches the network or a real model.
 - Flag custom factory machinery where a native Sandcastle mechanism exists (templates, native prompt files, env and sandbox options), and a deviation from the upstream templates not recorded in `coordinator/prompts/README.md`.

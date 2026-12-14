@@ -1,6 +1,6 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
 // Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3 or Command Line Tools Git.
-// The fixture repository is this repository's own hook setup (husky, lint-staged, prettier, oxlint, the commit subject
+// The fixture repository is this repository's own hook setup (husky, lint-staged, oxfmt, oxlint, the commit subject
 // check); the sandbox's setup is `pnpm install --frozen-lockfile`, which needs the network.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
@@ -143,7 +143,7 @@ test(
         0,
         `${accepted.stdout}${accepted.stderr}`
       );
-      // lint-staged ran prettier on the staged file before the commit was made.
+      // lint-staged ran oxfmt on the staged file before the commit was made.
       assert.equal(
         (await sandbox.exec("git show HEAD:probe.ts")).stdout,
         "export const a = { b: 1 };\n"
