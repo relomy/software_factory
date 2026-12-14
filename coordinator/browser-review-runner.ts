@@ -30,6 +30,7 @@ import {
 import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { visualEvidenceRequirement } from "./visual-evidence.ts";
 
 const STARTUP_TIMEOUT_MS = 60_000;
 
@@ -81,7 +82,12 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       });
     }
     const screenshots = await createScreenshotDirectory(this.runtimeDirectory);
+    const evidence = visualEvidenceRequirement(
+      this.settings.target,
+      await this.changedPaths(context)
+    );
     const guidance = await readyGuidance({
+      visualEvidenceNotice: evidence.notice(),
       playwrightVersion: tools.version,
       playwrightModule: tools.playwrightModule,
       fixture: this.settings.target.fixture,
@@ -137,6 +143,17 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     if (outcome.startup)
       return this.reviewWithoutBrowser(context, outcome.startup);
     return outcome.review;
+  }
+
+  // What the reviewer's own `git diff {{baseCommit}}...HEAD` covers. Without rename detection a moved file is listed
+  // under both paths, and `-z` keeps each name as it is rather than quoted.
+  private async changedPaths(context: PhaseContext) {
+    const base =
+      context.reviewBase ?? context.startingCommit ?? this.task.input.head;
+    const { stdout } = await this.exec(
+      `git diff --name-only --no-renames -z ${base}...HEAD`
+    );
+    return stdout.split("\0").filter(Boolean);
   }
 
   private async recordScreenshots(

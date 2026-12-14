@@ -14,7 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   factoryResult,
   type ExecResult,
@@ -51,7 +51,17 @@ export interface ReviewTurn {
   head: string;
 }
 
+// What the change under review does besides the fixture's own files: the paths its diff lists. A moved or removed
+// path has to be one of `withDashboard`'s `seedFiles`.
+export interface Changes {
+  add?: string[];
+  move?: [from: string, to: string][];
+  remove?: string[];
+}
+
 export interface RunScript {
+  // Made by the implementation turn, or by the pull request's commit.
+  changes?: Changes;
   // The browser startup probe; ready unless a test says otherwise.
   startup?: () => ExecResult | Promise<ExecResult>;
   review?: (turn: ReviewTurn) => Promise<FactoryResult>;
@@ -86,7 +96,11 @@ type Dashboard = Awaited<ReturnType<typeof openDashboard>>;
 
 export async function withDashboard(
   body: (dashboard: Dashboard) => unknown,
-  { repository = "relomy/dk_dashboard", diffBaseProbes = false } = {}
+  {
+    repository = "relomy/dk_dashboard",
+    diffBaseProbes = false,
+    seedFiles = [] as string[],
+  } = {}
 ) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "factory-browser-run-"))
@@ -94,7 +108,9 @@ export async function withDashboard(
   const home = process.env.HOME;
   try {
     process.env.HOME = join(root, "home");
-    await body(await openDashboard(root, repository, diffBaseProbes));
+    await body(
+      await openDashboard(root, repository, diffBaseProbes, seedFiles)
+    );
   } finally {
     process.env.HOME = home;
     await rm(root, { recursive: true, force: true });
@@ -103,7 +119,12 @@ export async function withDashboard(
 
 // A checkout whose origin reads as `repository` on GitHub and is a bare repository on disk, with browser tooling
 // provisioned under the private HOME. Each test makes one run in it.
-async function openDashboard(root: string, repository: string, probe: boolean) {
+async function openDashboard(
+  root: string,
+  repository: string,
+  probe: boolean,
+  seedFiles: string[]
+) {
   const tools = join(
     root,
     "home/.local/share/software-factory/browser-tools/playwright-1.65.1"
@@ -128,6 +149,9 @@ async function openDashboard(root: string, repository: string, probe: boolean) {
       ],
     })
   );
+  for (const file of seedFiles)
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Files of one commit.
+    await writeFileAt(source, file, `${file}\n`);
   git(source, "add", ".");
   git(source, "commit", "-q", "-m", "seed");
   git(source, "remote", "add", "origin", remote);
@@ -167,6 +191,7 @@ async function openDashboard(root: string, repository: string, probe: boolean) {
       for (const file of ["feature.txt", "fixed.txt"])
         // oxlint-disable-next-line eslint/no-await-in-loop -- Two files of one commit.
         await writeFile(join(source, file), "pull request\n");
+      await applyChanges(source, script.changes);
       git(source, "add", ".");
       git(source, "commit", "-q", "-m", "feat: the pull request");
       const head = git(source, "rev-parse", "HEAD");
@@ -182,6 +207,27 @@ async function openDashboard(root: string, repository: string, probe: boolean) {
   };
 }
 
+async function writeFileAt(root: string, file: string, content: string) {
+  await mkdir(dirname(join(root, file)), { recursive: true });
+  await writeFile(join(root, file), content);
+}
+
+// Writes the changes in a worktree; the caller commits them.
+async function applyChanges(
+  worktree: string,
+  { add = [], move = [], remove = [] }: Changes = {}
+) {
+  for (const file of add)
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Files of one commit.
+    await writeFileAt(worktree, file, `${file}\n`);
+  for (const [from, to] of move) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Files of one commit.
+    await mkdir(dirname(join(worktree, to)), { recursive: true });
+    git(worktree, "mv", from, to);
+  }
+  for (const file of remove) git(worktree, "rm", "-q", file);
+}
+
 async function runCoordinator(
   paths: { root: string; stateDirectory: string },
   args: string[],
@@ -190,19 +236,19 @@ async function runCoordinator(
 ) {
   const github = fakeGitHub(pullRequest);
   const sandboxes: FileSandbox[] = [];
-  const commit = async (worktree: string, file: string) => {
+  const commit = async (worktree: string, file: string, changes?: Changes) => {
     await writeFile(join(worktree, file), `${file}\n`);
-    git(worktree, "add", file);
+    await applyChanges(worktree, changes);
+    git(worktree, "add", ".");
     git(worktree, "commit", "-q", "-m", `feat: add ${file}`);
     return [{ sha: git(worktree, "rev-parse", "HEAD") }];
   };
   const agent: Agent = async (phase, guidance, worktree) => {
     if (phase !== "review")
       return {
-        commits: await commit(
-          worktree,
-          phase === "implementation" ? "feature.txt" : "fixed.txt"
-        ),
+        commits: await (phase === "implementation"
+          ? commit(worktree, "feature.txt", script.changes)
+          : commit(worktree, "fixed.txt")),
         stdout: factoryResult({ result: "implemented", ...PR_TEXT }),
       };
     const head = git(worktree, "rev-parse", "HEAD");

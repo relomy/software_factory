@@ -15,7 +15,12 @@ async function fill(name: string, values: Record<string, string>) {
   });
 }
 
-export const readyGuidance = (values: {
+export const readyGuidance = ({
+  visualEvidenceNotice,
+  ...values
+}: {
+  // Set when the change under review requires screenshots (visual-evidence.ts).
+  visualEvidenceNotice: string | undefined;
   playwrightVersion: string;
   playwrightModule: string;
   fixture: string;
@@ -23,7 +28,13 @@ export const readyGuidance = (values: {
   screenshotDirectory: string;
   maxScreenshots: string;
   maxScreenshotMegabytes: string;
-}) => fill("review-browser.md", values);
+}) =>
+  fill("review-browser.md", {
+    ...values,
+    visualEvidenceNotice: visualEvidenceNotice
+      ? `${visualEvidenceNotice}\n\n`
+      : "",
+  });
 
 export const unavailableGuidance = (error: string) =>
   fill("review-browser-unavailable.md", { error });

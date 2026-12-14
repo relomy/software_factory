@@ -29,7 +29,13 @@ For an opted-in review the runner (`coordinator/browser-review-runner.ts`) opens
 
 It has no host `/tmp`. The model, checks and baseline sandboxes of the same run are unchanged, so implementation and correction get no grant, also a correction that follows the review. The runner's own git reads stay on the model sandbox, and the source git guard covers the review sandbox from before it opens until after it closes.
 
-Browser profiles and temporary files go to the agent's task-owned `TMPDIR`. The review prompt (`coordinator/prompts/review-browser.md`) gives the reviewer the Playwright path, the fixture server command and a private screenshot directory, leaves it to the reviewer whether the change needs the browser, and asks it to cite the screenshot file, fixture, flow and viewport. The reviewer starts the server and the browser itself and is told to stop both.
+Browser profiles and temporary files go to the agent's task-owned `TMPDIR`. The review prompt (`coordinator/prompts/review-browser.md`) gives the reviewer the Playwright path, the fixture server command and a private screenshot directory, says when screenshots are required (below), and asks it to cite the screenshot file, fixture, flow and viewport. The reviewer starts the server and the browser itself and is told to stop both.
+
+## When screenshots are required
+
+Each allowlist entry names the repository's UI paths (`uiPaths`). An entry ending in `/` matches every path under that directory, and any other entry matches that one file; there are no globs. For `relomy/dk_dashboard` they are `src/components/`, `src/routes/`, `src/App.css` and `src/tailwind.css`. The list is coordinator code, so a head cannot edit its own requirement.
+
+The runner lists the changed paths with `git diff --name-only --no-renames` from the review's diff base (the merge-base with the target branch for a pull request review, otherwise the starting commit), so a deleted file, and a file moved into or out of a UI directory, count. When a path matches, the review prompt says up front that screenshots are required and names the matched paths ([visual-evidence.ts](../../coordinator/visual-evidence.ts)). By default the reviewer captures each changed route at 390 and 1440 pixels wide, unless the issue asks otherwise. When no path matches, the reviewer decides from the change whether to use the browser.
 
 ## When the browser is unavailable
 
