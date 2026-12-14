@@ -166,3 +166,22 @@ test("a record directory that cannot be written does not fail the run", (t) => {
   });
   assert.equal(parseResults(result.stdout).spawnSync, "1");
 });
+
+test("a missing entry point does not crash the process the preload runs in", (t) => {
+  const root = scratch(t);
+  // With --eval the first extra argument is argv[1]: a test file name, no file.
+  const result = spawnSync(
+    process.execPath,
+    ["--import", preload, "--eval", "0", join(root, "missing.test.mjs")],
+    {
+      env: {
+        ...process.env,
+        NODE_OPTIONS: "",
+        FACTORY_SPAWN_COUNT_DIR: join(root, "counts"),
+        FACTORY_SPAWN_COUNT_FILE: "",
+      },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+});

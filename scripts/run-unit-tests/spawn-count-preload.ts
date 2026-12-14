@@ -30,10 +30,15 @@ function owningTestFile(): string | undefined {
   if (entry === undefined || !/\.test\.(?:m?js|ts)$/u.test(entry)) {
     return undefined;
   }
-  // The temporary directory is a symlink on macOS; resolve both sides so the name is stable.
-  const file = relative(realpathSync(process.cwd()), realpathSync(entry));
-  process.env.FACTORY_SPAWN_COUNT_FILE = file;
-  return file;
+  try {
+    // The temporary directory is a symlink on macOS; resolve both sides so the name is stable.
+    const file = relative(realpathSync(process.cwd()), realpathSync(entry));
+    process.env.FACTORY_SPAWN_COUNT_FILE = file;
+    return file;
+  } catch {
+    // An entry that cannot be resolved is not counted; counting never fails a process.
+    return undefined;
+  }
 }
 
 function commandName(kind: string, command: unknown): string {
