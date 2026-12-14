@@ -59,23 +59,23 @@ test("valid selections pass with the line total", (t) => {
       symbols: ["Runner.other", "Runner.full", "top"],
       dropMethods: ["Runner.full"],
       dropWrappers: ["Runner.wrapped"],
-    })
+    }),
   );
   assert.equal(exitCode, 0, output);
   assert.match(
     output,
-    /ok {6}--symbol Runner\.other: method, full body, 3 lines/
+    /ok {6}--symbol Runner\.other: method, full body, 3 lines/,
   );
   assert.match(output, /ok {6}--symbol top: top-level declaration, 3 lines/);
   assert.match(output, /ok {6}--drop-method Runner\.full: full body, 4 lines/);
   assert.match(
     output,
-    /ok {6}--drop-wrapper Runner\.wrapped: wrapper, 3 lines/
+    /ok {6}--drop-wrapper Runner\.wrapped: wrapper, 3 lines/,
   );
   assert.match(output, /selected: 13 lines in 4 selections, 0 invalid/);
   assert.equal(
     lastLine(output),
-    "RESULT: PASS (preflight: 4 selections, 13 lines)"
+    "RESULT: PASS (preflight: 4 selections, 13 lines)",
   );
 });
 
@@ -90,12 +90,12 @@ test("a block and a test are resolved and counted", (t) => {
           last: "const third",
         },
       ],
-    })
+    }),
   );
   assert.equal(exitCode, 0, output);
   assert.match(
     output,
-    /ok {6}--block "Runner\.open: const first \.\. const third": block, 3 lines/
+    /ok {6}--block "Runner\.open: const first \.\. const third": block, 3 lines/,
   );
 });
 
@@ -171,7 +171,7 @@ test("each invalid combination is rejected with a message naming the selection",
     assert.match(output, message);
     assert.match(
       lastLine(output) ?? "",
-      /^RESULT: FAIL \(exit 1\): \d+ invalid$/
+      /^RESULT: FAIL \(exit 1\): \d+ invalid$/,
     );
   }
 });
@@ -184,19 +184,19 @@ test("a block of a function that another pair moves whole is invalid, naming the
         { symbol: "Runner.open", first: "const first", last: "const third" },
       ],
     }),
-    planned({ symbols: ["Runner.open"] })
+    planned({ symbols: ["Runner.open"] }),
   );
   assert.equal(exitCode, 1, output);
   assert.match(
     output,
-    /INVALID --block "Runner\.open: const first \.\. const third": block in Runner\.open: the whole method is also selected by --symbol/
+    /INVALID --block "Runner\.open: const first \.\. const third": block in Runner\.open: the whole method is also selected by --symbol/,
   );
 });
 
 test("one invalid selection does not hide the valid ones", (t) => {
   const { exitCode, output } = preflight(
     t,
-    planned({ symbols: ["top", "Runner.nope", "Runner.full"] })
+    planned({ symbols: ["top", "Runner.nope", "Runner.full"] }),
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /ok {6}--symbol top:/);
@@ -208,7 +208,7 @@ test("one invalid selection does not hide the valid ones", (t) => {
 test("a base file that is not at the base ref is invalid", (t) => {
   const { exitCode, output } = preflight(
     t,
-    pair("gone.mjs", "head.mjs", { symbols: ["top"] })
+    pair("gone.mjs", "head.mjs", { symbols: ["top"] }),
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /INVALID gone\.mjs is not in HEAD/);
@@ -229,7 +229,7 @@ test("the command line takes --preflight and --drop-method and documents both", 
     "--symbol",
     "Runner.other",
     "--drop-method",
-    "Runner.full"
+    "Runner.full",
   );
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /--drop-method Runner\.full: full body, 4 lines/);
@@ -240,7 +240,7 @@ test("the command line takes --preflight and --drop-method and documents both", 
     "--symbol",
     "Runner.other",
     "--drop-wrapper",
-    "Runner.full"
+    "Runner.full",
   );
   assert.equal(bad.status, 1, bad.stdout);
   assert.match(bad.stdout, /INVALID --drop-wrapper Runner\.full/);
@@ -249,7 +249,7 @@ test("the command line takes --preflight and --drop-method and documents both", 
     "--pair",
     "cli.mjs=head.mjs",
     "--drop-method",
-    "full"
+    "full",
   );
   assert.equal(shape.status, 2, shape.stdout + shape.stderr);
   assert.match(shape.stderr, /--drop-method full: takes <Class>\.<method>/);

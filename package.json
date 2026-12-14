@@ -9,8 +9,8 @@
     "preinstall": "node -e \"if(!/^pnpm\\//.test(process.env.npm_config_user_agent||'')){console.error('This project installs with pnpm: run npm run setup or pnpm install');process.exit(1)}\"",
     "prepare": "husky",
     "setup": "pnpm install --frozen-lockfile && pnpm --dir coordinator install --frozen-lockfile",
-    "format": "prettier --ignore-unknown --write .",
-    "format:check": "prettier --ignore-unknown --check .",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
     "lint": "node scripts/ratchet-cli.ts",
     "typecheck": "tsc --noEmit -p tsconfig.scripts.json",
     "boundaries": "depcruise coordinator scripts --config scripts/dependency-cruiser.config.ts",
@@ -39,11 +39,11 @@
     "dependency-cruiser": "18.9.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.0",
+    "oxfmt": "0.81.0",
     "oxlint": "1.94.0",
     "oxlint-tsgolint": "7.0.2008",
-    "prettier": "3.10.0",
     "sh-syntax": "0.8.7",
-    "ts-standard": "github:relomy/ts-standard#v0.4.0",
+    "ts-standard": "github:relomy/ts-standard#v0.5.1",
     "typescript": "7.0.2"
   }
 }

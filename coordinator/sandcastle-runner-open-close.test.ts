@@ -26,7 +26,7 @@ const QUESTION = resultBlock({ result: "question", questions: ["Which?"] });
 const turn = async () => ({ stdout: QUESTION, commits: [], iterations: [] });
 const preflight = (root: RunnerRoot, phase: string) =>
   readJsonRecord(
-    join(root.diagnostics, `${TASK_ID}-${phase}-attempt-001-preflight.json`)
+    join(root.diagnostics, `${TASK_ID}-${phase}-attempt-001-preflight.json`),
   );
 
 test("C3: opening checks the host, then the git tool, the ignore file, the worktree and its hooks, then the sandbox and its reads; the Codex home is used by its real path", async () => {
@@ -51,7 +51,7 @@ test("C3: opening checks the host, then the git tool, the ignore file, the workt
           return { provider: "fixture-seatbelt", options };
         },
         recordTaskWorkspace: () => events.push("recordTaskWorkspace"),
-      })
+      }),
     );
     await runner.run(
       "implementation",
@@ -61,7 +61,7 @@ test("C3: opening checks the host, then the git tool, the ignore file, the workt
         readyForFirstTurn: async () => {
           events.push("readyForFirstTurn");
         },
-      })
+      }),
     );
     await runner.close();
     assert.deepEqual(events, [
@@ -100,7 +100,7 @@ test("C3: opening checks the host, then the git tool, the ignore file, the workt
           events.push("resolveGitTool");
           return hostGit();
         },
-      })
+      }),
     );
     await assert.rejects(refused.run("checks", phaseContext(root.head, {})), {
       code: "ENOENT",
@@ -139,11 +139,11 @@ test("C4: an adopted run repository roots the worktree and the preflight boundar
     const model = fakeSandbox({ head: root.head, run: turn });
     const worktrees = fakeWorktrees(() => model);
     const runner = new SandcastlePhaseRunner(
-      runnerOptions(root, worktrees.createWorktreeImpl)
+      runnerOptions(root, worktrees.createWorktreeImpl),
     );
     await runner.run(
       "implementation",
-      phaseContext(root.head, { runRepository: first })
+      phaseContext(root.head, { runRepository: first }),
     );
     assert.equal(worktrees.created[0]?.cwd, first.repositoryPath);
     assert.partialDeepStrictEqual(await preflight(root, "implementation"), {
@@ -152,13 +152,13 @@ test("C4: an adopted run repository roots the worktree and the preflight boundar
     // The same repository again is accepted.
     await runner.run(
       "review",
-      phaseContext(root.head, { runRepository: first })
+      phaseContext(root.head, { runRepository: first }),
     );
     await assert.rejects(
       runner.run("checks", phaseContext(root.head, { runRepository: second })),
       {
         message: `Phase runner is not rooted in run repository ${resolve(second.repositoryPath)}; refusing to continue in another repository`,
-      }
+      },
     );
     await runner.close();
   } finally {
@@ -180,22 +180,22 @@ test("C4: a Claude token inside the adopted run repository or its source is refu
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
       await writeFile(tokenFile, "fake-canary", { mode: 0o600 });
       const worktrees = fakeWorktrees(() =>
-        assert.fail("the token must be refused before a sandbox opens")
+        assert.fail("the token must be refused before a sandbox opens"),
       );
       const runner = new SandcastlePhaseRunner(
         runnerOptions(root, worktrees.createWorktreeImpl, {
           modelSelection: { provider: "claude", model: "sonnet" },
           codexHome: undefined,
           claudeTokenFile: tokenFile,
-        })
+        }),
       );
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
       await assert.rejects(
         runner.run(
           "implementation",
-          phaseContext(root.head, { runRepository: run })
+          phaseContext(root.head, { runRepository: run }),
         ),
-        /must be outside repositories/
+        /must be outside repositories/,
       );
       assert.deepEqual(worktrees.created, []);
     }
@@ -216,14 +216,14 @@ test("C5: a second close returns the first outcome, a cleanup failure is rethrow
       },
     });
     const worktrees = fakeWorktrees((_worktree, sequence) =>
-      sequence === 0 ? model : checks
+      sequence === 0 ? model : checks,
     );
     const runner = new SandcastlePhaseRunner(
-      runnerOptions(root, worktrees.createWorktreeImpl)
+      runnerOptions(root, worktrees.createWorktreeImpl),
     );
     await assert.rejects(
       runner.run("checks", phaseContext(root.head, { checkAttempt: 1 })),
-      closeFailure
+      closeFailure,
     );
     // Both calls settle with the one cached outcome: the model sandbox is closed once, and `discard` changes nothing.
     const outcomes = await Promise.allSettled([
@@ -238,7 +238,7 @@ test("C5: a second close returns the first outcome, a cleanup failure is rethrow
     assert.equal(model.closes, 1);
     await assert.rejects(
       runner.run("checks", phaseContext(root.head, { checkAttempt: 2 })),
-      { message: "Execution cleanup has started; start a new run" }
+      { message: "Execution cleanup has started; start a new run" },
     );
     assert.equal(worktrees.created.length, 1);
 
@@ -246,12 +246,12 @@ test("C5: a second close returns the first outcome, a cleanup failure is rethrow
     const cleanModel = fakeSandbox({ head: root.head });
     const cleanChecks = fakeSandbox({ head: root.head });
     const cleanWorktrees = fakeWorktrees((_worktree, sequence) =>
-      sequence === 0 ? cleanModel : cleanChecks
+      sequence === 0 ? cleanModel : cleanChecks,
     );
     const closed = new SandcastlePhaseRunner(
       runnerOptions(root, cleanWorktrees.createWorktreeImpl, {
         branch: "factory/clean",
-      })
+      }),
     );
     await closed.run("checks", phaseContext(root.head, { checkAttempt: 1 }));
     await closed.close();

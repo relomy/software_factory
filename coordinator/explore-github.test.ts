@@ -72,7 +72,7 @@ test("a transient writer lookup failure still publishes an attributed report", a
       }
       if (args.includes("POST")) {
         f.published.push(
-          (JSON.parse(callOptions!.input!) as { body: string }).body
+          (JSON.parse(callOptions!.input!) as { body: string }).body,
         );
         return JSON.stringify({
           id: 123,
@@ -118,6 +118,6 @@ test("an unavailable writer identity prevents unattributed publication", async (
   assert.equal(f.published.length, 0);
   assert.equal(
     ((await f.saved()) as SavedExploreRun).publication.status,
-    "not-published"
+    "not-published",
   );
 });

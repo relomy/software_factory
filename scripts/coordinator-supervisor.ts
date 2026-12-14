@@ -9,6 +9,7 @@ import {
   ensurePrivateDirectory,
   writePrivate,
 } from "../coordinator/private-files.ts";
+import { errorMessageText } from "../coordinator/error-output.ts";
 
 // The run a supervisor starts; the JSON config of the command-line entry point.
 export interface SupervisedRun {
@@ -67,7 +68,7 @@ export function runSupervised({
 
   const appendEvent = (
     event: string,
-    details: Record<string, unknown> = {}
+    details: Record<string, unknown> = {},
   ) => {
     appendPrivate(
       eventsPath,
@@ -78,7 +79,7 @@ export function runSupervised({
         childPid,
         event,
         ...details,
-      })}\n`
+      })}\n`,
     );
   };
 
@@ -179,7 +180,7 @@ if (
     try {
       const { readFileSync } = await import("node:fs");
       const config = JSON.parse(
-        readFileSync(configPath, "utf8")
+        readFileSync(configPath, "utf8"),
       ) as SupervisedRun;
       const result = await runSupervised(config);
       if (result.spawnError) process.exitCode = 1;
@@ -188,7 +189,7 @@ if (
         process.exitCode = signalNumber ? 128 + signalNumber : 1;
       } else process.exitCode = result.exitCode ?? 1;
     } catch (error) {
-      console.error(error instanceof Error ? error.message : String(error));
+      console.error(errorMessageText(error));
       process.exitCode = 1;
     }
   }

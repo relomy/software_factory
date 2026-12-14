@@ -30,7 +30,7 @@ export interface RefreshReport {
 
 type Assess = (
   repository: string,
-  deps: { gh: Gh; fetch: Fetch; dispatchTokenFile: string }
+  deps: { gh: Gh; fetch: Fetch; dispatchTokenFile: string },
 ) => Promise<{ pieces: Piece[]; forwarder?: { exists: boolean } }>;
 
 async function ownRepositories(gh: Gh) {
@@ -38,7 +38,7 @@ async function ownRepositories(gh: Gh) {
     gh,
     "user/repos?affiliation=owner&per_page=100",
     "--paginate",
-    "--slurp"
+    "--slurp",
   );
   // A name the receiver refuses is never served, so it is not assessed either.
   return pages
@@ -50,7 +50,7 @@ async function ownRepositories(gh: Gh) {
 
 export async function refreshAll(
   deps: Parameters<Assess>[1],
-  assess: Assess
+  assess: Assess,
 ): Promise<RefreshReport> {
   const mode = "refresh-secrets";
   const repositories: RefreshedRepository[] = [];
@@ -73,7 +73,7 @@ async function refreshOne(
   repository: string,
   deps: Parameters<Assess>[1],
   assess: Assess,
-  token: string
+  token: string,
 ): Promise<RefreshedRepository | undefined> {
   const { pieces, forwarder } = await assess(repository, deps);
   const piece = pieces.find(({ piece: name }) => name === "forwarder-workflow");

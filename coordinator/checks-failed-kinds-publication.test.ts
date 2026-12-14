@@ -44,7 +44,7 @@ test("final checks that fail on the starting commit too end checks-failed after 
         },
       },
       stateDirectory,
-      options(work, fakeTracker([]))
+      options(work, fakeTracker([])),
     );
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "unknown-failures");
@@ -53,13 +53,13 @@ test("final checks that fail on the starting commit too end checks-failed after 
       state.checkAttempts
         .at(-1)
         ?.attribution?.map(
-          ({ attribution }: { attribution?: string }) => attribution
+          ({ attribution }: { attribution?: string }) => attribution,
         ),
-      ["pre-existing"]
+      ["pre-existing"],
     );
     assert.deepEqual(retryAnswer(state), publicationActivity);
     assert.deepEqual(
       retryAnswer(withoutReasonKind(state)),
-      publicationActivity
+      publicationActivity,
     );
   }));

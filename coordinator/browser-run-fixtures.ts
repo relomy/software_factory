@@ -14,7 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   factoryResult,
   type ExecResult,
@@ -29,6 +29,7 @@ import {
   fakeFileSandbox,
   fakeWorktrees,
   type Agent,
+  type AgentTurn,
   type FileSandbox,
 } from "./browser-run-sandbox-fakes.ts";
 import { gitChildEnv } from "./git-env.ts";
@@ -37,6 +38,10 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  copySeed,
+  seedDirectory,
+} from "../scripts/test-support/seed-template.ts";
 import {
   prTextFields,
   reviewPrTextFields,
@@ -51,10 +56,23 @@ export interface ReviewTurn {
   head: string;
 }
 
+// What the change under review does besides the fixture's own files: the paths its diff lists. A moved or removed
+// path has to be one of `withDashboard`'s `seedFiles`.
+export interface Changes {
+  add?: string[];
+  move?: [from: string, to: string][];
+  remove?: string[];
+}
+
 export interface RunScript {
+  // Made by the implementation turn, or by the pull request's commit.
+  changes?: Changes;
   // The browser startup probe; ready unless a test says otherwise.
   startup?: () => ExecResult | Promise<ExecResult>;
   review?: (turn: ReviewTurn) => Promise<FactoryResult>;
+  // Each resumed turn of the review (the Correction turn, and a Continuation before it); without it a resumed turn
+  // repeats the result before it.
+  resume?: (turn: ReviewTurn & { prompt: string }) => Promise<FactoryResult>;
   // The review leaves a commit that undoes the correction, so the final checks send the run back to correction.
   reviewerBreaksChecks?: boolean;
 }
@@ -71,6 +89,7 @@ export interface SavedState {
   blocker?: string | null;
   correctionCycles: number;
   publication: { commit: string };
+  unmetVisualEvidenceNote?: string;
   history: { phase: string; evidence?: { path: string }[] }[];
 }
 
@@ -80,21 +99,28 @@ export interface BrowserEvidence {
   error?: string;
   diagnostic?: string;
   screenshots?: { name: string; path: string; bytes: number }[];
+  unmetNote?: string;
 }
 
 type Dashboard = Awaited<ReturnType<typeof openDashboard>>;
 
 export async function withDashboard(
   body: (dashboard: Dashboard) => unknown,
-  { repository = "relomy/dk_dashboard", diffBaseProbes = false } = {}
+  {
+    repository = "relomy/dk_dashboard",
+    diffBaseProbes = false,
+    seedFiles = [] as string[],
+  } = {},
 ) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-browser-run-"))
+    await mkdtemp(join(tmpdir(), "factory-browser-run-")),
   );
   const home = process.env.HOME;
   try {
     process.env.HOME = join(root, "home");
-    await body(await openDashboard(root, repository, diffBaseProbes));
+    await body(
+      await openDashboard(root, repository, diffBaseProbes, seedFiles),
+    );
   } finally {
     process.env.HOME = home;
     await rm(root, { recursive: true, force: true });
@@ -103,10 +129,15 @@ export async function withDashboard(
 
 // A checkout whose origin reads as `repository` on GitHub and is a bare repository on disk, with browser tooling
 // provisioned under the private HOME. Each test makes one run in it.
-async function openDashboard(root: string, repository: string, probe: boolean) {
+async function openDashboard(
+  root: string,
+  repository: string,
+  probe: boolean,
+  seedFiles: string[],
+) {
   const tools = join(
     root,
-    "home/.local/share/software-factory/browser-tools/playwright-1.65.1"
+    "home/.local/share/software-factory/browser-tools/playwright-1.65.1",
   );
   await mkdir(join(tools, "node_modules/playwright"), { recursive: true });
   await mkdir(join(tools, "browsers"));
@@ -114,24 +145,36 @@ async function openDashboard(root: string, repository: string, probe: boolean) {
   // With `probe`, setup and the checks each end in a command that prints the diff base it sees.
   const probes = (kind: string) => (probe ? [diffBaseProbe(kind)] : []);
 
-  const remote = join(root, `github.com/${repository}.git`);
-  createScratchRepo(remote, { bare: true });
-  const source = createScratchRepo(join(root, "source"));
-  await writeFile(
-    join(source, ".factory.json"),
-    JSON.stringify({
-      setup: [": dashboard-setup", ...probes("setup")],
-      // Fails once the feature is there without its correction, and passes on the starting commit.
-      checks: [
-        "test ! -f feature.txt || test -f fixed.txt",
-        ...probes("check"),
-      ],
-    })
+  // The seed repositories are identical for every test with the same options, so they are built once per process and copied;
+  // only the source's origin URL names the seed, and the copy rewrites it.
+  const seed = await seedDirectory(
+    JSON.stringify([repository, probe, seedFiles]),
+    async (directory) => {
+      const seedRemote = join(directory, `github.com/${repository}.git`);
+      createScratchRepo(seedRemote, { bare: true });
+      const seedSource = createScratchRepo(join(directory, "source"));
+      await writeFile(
+        join(seedSource, ".factory.json"),
+        JSON.stringify({
+          setup: [": dashboard-setup", ...probes("setup")],
+          // Fails once the feature is there without its correction, and passes on the starting commit.
+          checks: [
+            "test ! -f feature.txt || test -f fixed.txt",
+            ...probes("check"),
+          ],
+        }),
+      );
+      for (const file of seedFiles)
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Files of one commit.
+        await writeFileAt(seedSource, file, `${file}\n`);
+      git(seedSource, "add", ".");
+      git(seedSource, "commit", "-q", "-m", "seed");
+      git(seedSource, "remote", "add", "origin", seedRemote);
+      git(seedSource, "push", "-q", "origin", "main");
+    },
   );
-  git(source, "add", ".");
-  git(source, "commit", "-q", "-m", "seed");
-  git(source, "remote", "add", "origin", remote);
-  git(source, "push", "-q", "origin", "main");
+  copySeed(seed, root, ["source/.git/config"]);
+  const source = join(root, "source");
 
   const codexHome = join(root, "codex-home");
   await mkdir(codexHome, { mode: 0o700 });
@@ -167,6 +210,7 @@ async function openDashboard(root: string, repository: string, probe: boolean) {
       for (const file of ["feature.txt", "fixed.txt"])
         // oxlint-disable-next-line eslint/no-await-in-loop -- Two files of one commit.
         await writeFile(join(source, file), "pull request\n");
+      await applyChanges(source, script.changes);
       git(source, "add", ".");
       git(source, "commit", "-q", "-m", "feat: the pull request");
       const head = git(source, "rev-parse", "HEAD");
@@ -176,48 +220,95 @@ async function openDashboard(root: string, repository: string, probe: boolean) {
         paths,
         ["review", "--pr", "7", ...runOptions],
         script,
-        { branch: "factory/original", head }
+        { branch: "factory/original", head },
       );
     },
   };
+}
+
+async function writeFileAt(root: string, file: string, content: string) {
+  await mkdir(dirname(join(root, file)), { recursive: true });
+  await writeFile(join(root, file), content);
+}
+
+// Writes the changes in a worktree; the caller commits them.
+async function applyChanges(
+  worktree: string,
+  { add = [], move = [], remove = [] }: Changes = {},
+) {
+  for (const file of add)
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Files of one commit.
+    await writeFileAt(worktree, file, `${file}\n`);
+  for (const [from, to] of move) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Files of one commit.
+    await mkdir(dirname(join(worktree, to)), { recursive: true });
+    git(worktree, "mv", from, to);
+  }
+  for (const file of remove) git(worktree, "rm", "-q", file);
 }
 
 async function runCoordinator(
   paths: { root: string; stateDirectory: string },
   args: string[],
   script: RunScript,
-  pullRequest?: FakePullRequest
+  pullRequest?: FakePullRequest,
 ) {
   const github = fakeGitHub(pullRequest);
   const sandboxes: FileSandbox[] = [];
-  const commit = async (worktree: string, file: string) => {
+  // The prompt of every resumed review turn, in order.
+  const resumePrompts: string[] = [];
+  // One turn of the review session. A commit the script made in the worktree is the turn's commit.
+  const reviewTurn = async (
+    guidance: string,
+    worktree: string,
+    answer: (turn: ReviewTurn) => Promise<FactoryResult>,
+  ): Promise<AgentTurn> => {
+    const before = git(worktree, "rev-parse", "HEAD");
+    const result = await answer({ guidance, worktree, head: before });
+    if (script.reviewerBreaksChecks) {
+      git(worktree, "rm", "-q", "fixed.txt");
+      git(worktree, "commit", "-q", "-m", "fix: undo the correction");
+    }
+    const head = git(worktree, "rev-parse", "HEAD");
+    return {
+      commits: head === before ? [] : [{ sha: head }],
+      stdout: factoryResult(
+        script.reviewerBreaksChecks
+          ? { ...result, ...reviewPrTextFields }
+          : result,
+      ),
+      resume: async (prompt) => {
+        resumePrompts.push(prompt);
+        return reviewTurn(guidance, worktree, async (turn) =>
+          script.resume ? script.resume({ ...turn, prompt }) : result,
+        );
+      },
+    };
+  };
+  const commit = async (worktree: string, file: string, changes?: Changes) => {
     await writeFile(join(worktree, file), `${file}\n`);
-    git(worktree, "add", file);
+    await applyChanges(worktree, changes);
+    git(worktree, "add", ".");
     git(worktree, "commit", "-q", "-m", `feat: add ${file}`);
     return [{ sha: git(worktree, "rev-parse", "HEAD") }];
   };
   const agent: Agent = async (phase, guidance, worktree) => {
     if (phase !== "review")
       return {
-        commits: await commit(
-          worktree,
-          phase === "implementation" ? "feature.txt" : "fixed.txt"
-        ),
+        commits: await (phase === "implementation"
+          ? commit(worktree, "feature.txt", script.changes)
+          : commit(worktree, "fixed.txt")),
         stdout: factoryResult({ result: "implemented", ...PR_TEXT }),
       };
-    const head = git(worktree, "rev-parse", "HEAD");
-    const result = (await script.review?.({ guidance, worktree, head })) ?? {
-      result: "reviewed",
-      summary: "checked",
-    };
-    if (!script.reviewerBreaksChecks)
-      return { stdout: factoryResult(result), commits: [] };
-    git(worktree, "rm", "-q", "fixed.txt");
-    git(worktree, "commit", "-q", "-m", "fix: undo the correction");
-    return {
-      commits: [{ sha: git(worktree, "rev-parse", "HEAD") }],
-      stdout: factoryResult({ ...result, ...reviewPrTextFields }),
-    };
+    return reviewTurn(
+      guidance,
+      worktree,
+      async (turn) =>
+        (await script.review?.(turn)) ?? {
+          result: "reviewed",
+          summary: "checked",
+        },
+    );
   };
 
   const log = console.log;
@@ -270,14 +361,16 @@ async function runCoordinator(
   const names = await readdir(paths.stateDirectory);
   const [stateName] = names.filter((name) => name.endsWith(".json"));
   const state = await readJson<SavedState>(
-    join(paths.stateDirectory, stateName!)
+    join(paths.stateDirectory, stateName!),
   );
   return {
     code,
     state,
     sandboxes,
     stderr,
+    resumePrompts,
     comments: github.comments,
+    screenshots: github.screenshots,
     // The `browserValidation` records of the review phase's evidence files.
     async browserEvidence() {
       const records = await Promise.all(
@@ -286,9 +379,9 @@ async function runCoordinator(
           .flatMap((entry) => entry.evidence ?? [])
           .map(({ path }) =>
             readJson<{ browserValidation?: BrowserEvidence }>(
-              join(paths.stateDirectory, path)
-            )
-          )
+              join(paths.stateDirectory, path),
+            ),
+          ),
       );
       return records.flatMap((record) => record.browserValidation ?? []);
     },

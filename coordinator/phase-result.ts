@@ -15,6 +15,7 @@ import {
 } from "./pull-request-text.ts";
 import type { RunnerResult } from "./runner-result-validation.ts";
 import { requireHead } from "./task-validation.ts";
+import { errorMessageText } from "./error-output.ts";
 
 /** The phases a run executes and normalizes a result for. */
 export type PhaseName = "implementation" | "correction" | "review" | "checks";
@@ -118,7 +119,7 @@ export type PhaseResult = ChangeResult | ReviewResult | ChecksResult;
 // A normalized phase result that stopped for a human. `normalizeResult` parsed it with `humanStopOf`
 // (`result-shape.ts`), so it carries that kind's fields.
 export function stoppedForHuman<T extends { result: string }>(
-  phaseResult: T
+  phaseResult: T,
 ): phaseResult is T & HumanStopResult {
   return isHumanStop(phaseResult.result);
 }
@@ -138,22 +139,22 @@ interface RawResult {
 export function normalizeResult(
   phase: "implementation" | "correction",
   value: RawResult,
-  options?: { requirePullRequest?: boolean }
+  options?: { requirePullRequest?: boolean },
 ): ChangeResult;
 export function normalizeResult(
   phase: "review",
-  value: RawResult
+  value: RawResult,
 ): ReviewResult;
 export function normalizeResult(
   phase: "checks",
-  value: RawResult
+  value: RawResult,
 ): ChecksResult;
 // The implementation takes any string: a saved or fake runner can hand over a phase this engine does not run, and the
 // shape check below rejects it with `Unknown task phase`.
 export function normalizeResult(
   phase: string,
   value: RawResult,
-  { requirePullRequest = false }: { requirePullRequest?: boolean } = {}
+  { requirePullRequest = false }: { requirePullRequest?: boolean } = {},
 ): PhaseResult {
   const shapeError = resultShapeError(phase, value, {
     allowedResults: ENGINE_RESULTS[phase],
@@ -200,7 +201,7 @@ function normalizeChecks(value: RawResult): ChecksResult {
 function normalizeChange(
   phase: "implementation" | "correction",
   value: RawResult,
-  { requirePullRequest }: { requirePullRequest: boolean }
+  { requirePullRequest }: { requirePullRequest: boolean },
 ): ChangeResult {
   const narrative = {
     ...(typeof value.summary === "string" && value.summary
@@ -247,7 +248,7 @@ function normalizeChange(
     return {
       result: "invalid-pr-text",
       head,
-      prTextError: error instanceof Error ? error.message : String(error),
+      prTextError: errorMessageText(error),
       ...narrative,
     };
   }
@@ -341,7 +342,7 @@ function optionalReviewBody(value: Record<string, unknown>) {
     };
   } catch (error) {
     return {
-      prTextError: error instanceof Error ? error.message : String(error),
+      prTextError: errorMessageText(error),
     };
   }
 }
@@ -349,7 +350,7 @@ function optionalReviewBody(value: Record<string, unknown>) {
 function requireStrings(
   values: unknown,
   name: string,
-  { allowEmpty = false }: { allowEmpty?: boolean } = {}
+  { allowEmpty = false }: { allowEmpty?: boolean } = {},
 ) {
   if (
     !Array.isArray(values) ||
@@ -357,7 +358,7 @@ function requireStrings(
     values.some((value) => typeof value !== "string" || value.length === 0)
   ) {
     throw new Error(
-      `${name} must be ${allowEmpty ? "an array" : "a non-empty array"} of non-empty strings`
+      `${name} must be ${allowEmpty ? "an array" : "a non-empty array"} of non-empty strings`,
     );
   }
   return values as string[];

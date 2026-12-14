@@ -57,10 +57,10 @@ interface EntryContext {
 
 export async function withFixture(
   body: (fixture: EntryFixture) => Promise<void>,
-  { sourceIssue = { repo: "o/r", issue: 7 } }: { sourceIssue?: unknown } = {}
+  { sourceIssue = { repo: "o/r", issue: 7 } }: { sourceIssue?: unknown } = {},
 ) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-act-entry-"))
+    await mkdtemp(join(tmpdir(), "factory-act-entry-")),
   );
   const home = process.env.HOME;
   try {
@@ -68,7 +68,7 @@ export async function withFixture(
     git(source, "remote", "add", "origin", "https://github.com/o/r.git");
     await writeFile(
       join(source, ".factory.json"),
-      JSON.stringify({ checks: ["true"], setup: ["true"] })
+      JSON.stringify({ checks: ["true"], setup: ["true"] }),
     );
     git(source, "add", ".");
     git(source, "commit", "-q", "-m", "seed");
@@ -83,7 +83,7 @@ export async function withFixture(
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     const taskPath = join(root, "task.json");
     const writeTask = (input: Record<string, unknown> = {}) =>
@@ -94,7 +94,7 @@ export async function withFixture(
           title: "Manual",
           request: "Do it.",
           input: { head, ...(sourceIssue ? { sourceIssue } : {}), ...input },
-        })
+        }),
       );
     await writeTask();
     await body({
@@ -149,7 +149,7 @@ export async function runCli(args: string[], deps: MainDependencies) {
 // `reportsReadiness` makes it announce readiness itself, as the production runner does after its own pre-work.
 export function runners(
   handlers: Partial<Record<string, (context: EntryContext) => unknown>> = {},
-  { reportsReadiness = false } = {}
+  { reportsReadiness = false } = {},
 ) {
   const phases: string[] = [];
   return {

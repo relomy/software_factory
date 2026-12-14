@@ -23,6 +23,7 @@ import { run, runAgentPhase } from "./sandcastle-runner/phase-execution.ts";
 import { readClaudeToken } from "./provider-credentials.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
+import { errorMessageText } from "./error-output.ts";
 
 // The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn,
 // `worktreePath` for the worktree the sandbox operates in and `close`, which `task-sandboxes.mjs` calls on close.
@@ -41,7 +42,7 @@ type Sandbox = AssertAssignable<
 export type { WorktreeSandbox };
 interface Exec {
   exec: (
-    command: string
+    command: string,
   ) => Promise<{ exitCode: number; stdout: string; stderr: string }>;
 }
 
@@ -73,7 +74,7 @@ export class SandcastlePhaseRunner {
     this.#workspace = new TaskWorkspace(
       settings,
       this.#diagnostics,
-      (command: string) => this.exec(command)
+      (command: string) => this.exec(command),
     );
   }
 
@@ -163,7 +164,7 @@ export class SandcastlePhaseRunner {
   async open(
     signal?: AbortSignal,
     expectedHead = this.task.input.head,
-    recorders: WorkspaceRecorders = {}
+    recorders: WorkspaceRecorders = {},
   ) {
     await this.#workspace.open(signal, expectedHead, recorders, {
       createWorktree: this.createWorktree,
@@ -195,24 +196,24 @@ export class SandcastlePhaseRunner {
     error: unknown,
     signal: AbortSignal | undefined,
     phase: string,
-    count: number
+    count: number,
   ) {
     if (this.modelSelection.provider !== "claude") throw error;
     if (signal?.aborted)
       throw signal.reason ?? new Error("Claude invocation aborted");
     await this.writeDiagnostic(
       this.#diagnostics.nativeError(phase, count),
-      error instanceof Error ? error.message : String(error)
+      errorMessageText(error),
     );
     // Sandcastle can include launcher text and raw provider output in exceptions.
     // Its parser does not establish auth/quota/reset/transport classifications.
     throw new Error(
-      "Claude invocation failed; inspect private diagnostics locally, verify subscription token expiry/revocation, requested model availability and connectivity; no provider fallback or additional retry"
+      "Claude invocation failed; inspect private diagnostics locally, verify subscription token expiry/revocation, requested model availability and connectivity; no provider fallback or additional retry",
     );
   }
 
   async prepareCheckEnvironment(
-    sandbox: Parameters<typeof prepareCheckEnvironment>[1]
+    sandbox: Parameters<typeof prepareCheckEnvironment>[1],
   ) {
     return await prepareCheckEnvironment(this, sandbox);
   }
@@ -235,7 +236,7 @@ export class SandcastlePhaseRunner {
     const result = await sandbox.exec(command);
     if (result.exitCode !== 0) {
       throw new Error(
-        `Sandbox command failed with code ${result.exitCode}: ${command}`
+        `Sandbox command failed with code ${result.exitCode}: ${command}`,
       );
     }
     return result;
@@ -245,14 +246,14 @@ export class SandcastlePhaseRunner {
     command: string,
     milliseconds: number,
     signal: AbortSignal | undefined,
-    checkSandbox: Parameters<typeof execWithDeadline>[4]
+    checkSandbox: Parameters<typeof execWithDeadline>[4],
   ) {
     return await execWithDeadline(
       this,
       command,
       milliseconds,
       signal,
-      checkSandbox
+      checkSandbox,
     );
   }
 

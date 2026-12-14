@@ -75,7 +75,7 @@ test("a pre-existing check failure ends checks-failed, says main is red, and pub
     assert.match(state.report.body, new RegExp(startingCommit));
     assert.match(
       state.report.body,
-      /No changes were published\. Fix main, then re-run\./
+      /No changes were published\. Fix main, then re-run\./,
     );
   });
 });
@@ -108,7 +108,7 @@ test("an unknown check failure ends checks-failed without correction", async () 
     ]);
     assert.match(
       state.report.body,
-      /check-01: unknown at commit 3{40}: the re-run on the starting commit 1111111 failed to complete \(baseline worktree failed\)/
+      /check-01: unknown at commit 3{40}: the re-run on the starting commit 1111111 failed to complete \(baseline worktree failed\)/,
     );
     assert.doesNotMatch(state.report.body, /Main is already red/);
   });
@@ -145,7 +145,7 @@ test("a check failure with setup failed on the starting commit is unknown, and t
     ]);
     assert.match(
       state.report.body,
-      /check-02: unknown at commit 3{40}: setup failed on 1111111 \(`npm ci` exited 1\), so no check ran on the starting commit/
+      /check-02: unknown at commit 3{40}: setup failed on 1111111 \(`npm ci` exited 1\), so no check ran on the starting commit/,
     );
     assert.doesNotMatch(state.report.body, /Main is already red/);
   });
@@ -174,7 +174,7 @@ test("a check failure when the head is the starting commit is unknown with no ba
     ]);
     assert.match(
       state.report.body,
-      /check-01: unknown at commit 1{40}: the head is the starting commit 1111111, so there is no baseline to compare with/
+      /check-01: unknown at commit 1{40}: the head is the starting commit 1111111, so there is no baseline to compare with/,
     );
     assert.doesNotMatch(state.report.body, /Main is already red/);
   });
@@ -189,13 +189,13 @@ test("a baseline runner that returns a question is refused as malformed, and the
           [implemented]: failing("check-01 exited with code 1"),
         },
       })(stateDirectory),
-      { message: "Unsupported checks result: question" }
+      { message: "Unsupported checks result: question" },
     );
     const saved = fields(
       JSON.parse(
-        await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+        await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
       ),
-      "the saved run"
+      "the saved run",
     );
     assert.equal(saved.status, "failed");
     assert.equal(saved.error, "Unsupported checks result: question");
@@ -210,7 +210,7 @@ test("introduced failures are corrected first, then remaining pre-existing failu
         [startingCommit]: failing("check-03 exited with code 1"),
         [implemented]: failing(
           "check-01 exited with code 1",
-          "check-03 exited with code 1"
+          "check-03 exited with code 1",
         ),
         [corrected]: failing("check-03 exited with code 1"),
       },

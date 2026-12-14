@@ -41,43 +41,43 @@ test("baseline summaries are matched exactly, line by line", () => {
   const dot = (
     tests: number | string,
     pass: number | string,
-    fail: number | string
+    fail: number | string,
   ) =>
     `tests ${tests} \u00b7 pass ${pass} \u00b7 fail ${fail} \u00b7 skipped 12 \u00b7 todo 34\n`;
   assert.equal(baselineKind(dot(1225, 1225, 0), 0, null), "passed");
   assert.equal(baselineKind(dot(100, 99, 10), 1, null), "test-failure");
   assert.equal(
     baselineKind(`noise\n${dot(12, 12, 0)}tail\n`, 0, null),
-    "passed"
+    "passed",
   );
   assert.equal(baselineKind(`x${dot(12, 12, 0)}`, 0, null), "infrastructure");
   assert.equal(
     baselineKind(dot(12, 12, 0).trimEnd() + " extra\n", 0, null),
-    "infrastructure"
+    "infrastructure",
   );
   assert.equal(
     baselineKind(dot(12, 12, 0).replace(" \u00b7 skipped 12", ""), 0, null),
-    "infrastructure"
+    "infrastructure",
   );
   assert.equal(
     baselineKind(dot(12, 12, 0).replace("todo 34", "todo x"), 0, null),
-    "infrastructure"
+    "infrastructure",
   );
   assert.equal(
     baselineKind(dot(12, 12, 0).replace("skipped 12", "skipped"), 0, null),
-    "infrastructure"
+    "infrastructure",
   );
   assert.equal(
     baselineKind(dot(12, 12, 0).replace("tests", "test"), 0, null),
-    "infrastructure"
+    "infrastructure",
   );
   assert.equal(
     baselineKind(dot(12, 12, 0).replace("pass", "ok"), 0, null),
-    "infrastructure"
+    "infrastructure",
   );
   assert.equal(
     baselineKind(dot(12, 12, 0).replace("fail", "bad"), 0, null),
-    "infrastructure"
+    "infrastructure",
   );
   assert.equal(baselineKind(dot("x", 12, 0), 0, null), "infrastructure");
   assert.equal(baselineKind(dot(12, "x", 0), 0, null), "infrastructure");
@@ -87,7 +87,7 @@ test("baseline summaries are matched exactly, line by line", () => {
   assert.equal(baselineKind(cancelled.replace("10", "0"), 0, null), "passed");
   assert.equal(
     baselineKind(cancelled.replace("10", "x"), 0, null),
-    "infrastructure"
+    "infrastructure",
   );
   const tap = (tests: number, pass: number, fail: number, stopped: number) =>
     `# tests ${tests}\r\n# suites 20\n# pass ${pass}\r\n# fail ${fail}\n# cancelled ${stopped}\n`;
@@ -96,35 +96,35 @@ test("baseline summaries are matched exactly, line by line", () => {
   assert.equal(baselineKind(tap(120, 120, 0, 10), 0, null), "infrastructure");
   assert.equal(
     baselineKind("x" + tap(12, 12, 0, 0), 0, null),
-    "infrastructure"
+    "infrastructure",
   );
   assert.equal(
     baselineKind(
       tap(12, 12, 0, 0).replace("# suites 20", "# suites x"),
       0,
-      null
+      null,
     ),
-    "infrastructure"
+    "infrastructure",
   );
   assert.equal(
     baselineKind(tap(12, 12, 0, 0).replace("# suites 20", "# suites"), 0, null),
-    "infrastructure"
+    "infrastructure",
   );
   for (const word of ["tests", "suites", "pass", "fail", "cancelled"])
     assert.equal(
       baselineKind(
         tap(12, 12, 0, 0).replace(`# ${word}`, `# no${word}`),
         0,
-        null
+        null,
       ),
       "infrastructure",
-      word
+      word,
     );
   for (const value of ["12", "20"])
     assert.equal(
       baselineKind(tap(12, 12, 0, 0).replace(`${value}`, "x"), 0, null),
       "infrastructure",
-      value
+      value,
     );
 });
 
@@ -141,7 +141,7 @@ test(
     const run = (script: string) => {
       writeFileSync(
         join(dir, "package.json"),
-        JSON.stringify({ scripts: { "test:unit": script } })
+        JSON.stringify({ scripts: { "test:unit": script } }),
       );
       return evaluate(output, {
         cwd: dir,
@@ -149,7 +149,7 @@ test(
       });
     };
     const kind = await run(
-      "node -e \"console.log('tests 4 · pass 4 · fail 0 · skipped 0 · todo 0'); console.error('E')\""
+      "node -e \"console.log('tests 4 · pass 4 · fail 0 · skipped 0 · todo 0'); console.error('E')\"",
     );
     assert.equal(kind, "passed");
     assert.deepEqual(JSON.parse(readFileSync(output, "utf8")), {
@@ -160,13 +160,13 @@ test(
     assert.ok(sink.err.includes("E"));
     assert.equal(
       await run(
-        "node -e \"console.log('tests 4 · pass 3 · fail 1 · skipped 0 · todo 0'); process.exit(1)\""
+        "node -e \"console.log('tests 4 · pass 3 · fail 1 · skipped 0 · todo 0'); process.exit(1)\"",
       ),
-      "test-failure"
+      "test-failure",
     );
     assert.equal(
       await run("node -e \"console.log('nothing')\""),
-      "infrastructure"
+      "infrastructure",
     );
     assert.equal(await run("definitely-not-a-program-xyz"), "infrastructure");
     const unreachable = await evaluate(output, {
@@ -174,5 +174,5 @@ test(
       sink: { stdout: stream("out"), stderr: stream("err") },
     });
     assert.equal(unreachable, "infrastructure");
-  }
+  },
 );

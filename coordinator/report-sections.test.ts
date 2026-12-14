@@ -98,14 +98,14 @@ const evidenceLines = (body: string) =>
 
 test("only the resumed turn having evidence is labelled resumed, not first", () => {
   const body = buildRunReport(
-    invalidResultState({ turns: [turn(undefined), turn("evidence/r-2.json")] })
+    invalidResultState({ turns: [turn(undefined), turn("evidence/r-2.json")] }),
   );
   assert.deepEqual(evidenceLines(body), ["- resumed turn: evidence/r-2.json"]);
 });
 
 test("only the first turn having evidence is labelled first", () => {
   const body = buildRunReport(
-    invalidResultState({ turns: [turn("evidence/r-1.json"), turn(undefined)] })
+    invalidResultState({ turns: [turn("evidence/r-1.json"), turn(undefined)] }),
   );
   assert.deepEqual(evidenceLines(body), ["- first turn: evidence/r-1.json"]);
 });
@@ -114,7 +114,7 @@ test("both turns having evidence are labelled first then resumed", () => {
   const body = buildRunReport(
     invalidResultState({
       turns: [turn("evidence/r-1.json"), turn("evidence/r-2.json")],
-    })
+    }),
   );
   assert.deepEqual(evidenceLines(body), [
     "- first turn: evidence/r-1.json",
@@ -124,7 +124,7 @@ test("both turns having evidence are labelled first then resumed", () => {
 
 test("a single recorded turn is labelled plainly as a turn", () => {
   const body = buildRunReport(
-    invalidResultState({ turns: [turn("evidence/r-1.json")] })
+    invalidResultState({ turns: [turn("evidence/r-1.json")] }),
   );
   assert.deepEqual(evidenceLines(body), ["- turn: evidence/r-1.json"]);
 });
@@ -134,7 +134,7 @@ test("a single raw block is labelled plainly and several are numbered", () => {
   assert.match(one, /^Raw block:$/m);
   assert.doesNotMatch(one, /Raw block \d/);
   const two = buildRunReport(
-    invalidResultState({ turns: [], blocks: ["a", "b"] })
+    invalidResultState({ turns: [], blocks: ["a", "b"] }),
   );
   assert.match(two, /^Raw block 1 of 2:$/m);
   assert.match(two, /^Raw block 2 of 2:$/m);
@@ -147,13 +147,13 @@ test("the issue reporter requires both listComments and createComment at constru
     () =>
       // @ts-expect-error TS2741: a client without listComments, on purpose
       createIssueReporter({ session, client: { createComment } }),
-    /listComments and createComment/
+    /listComments and createComment/,
   );
   assert.throws(
     () =>
       // @ts-expect-error TS2741: a client without createComment, on purpose
       createIssueReporter({ session, client: { listComments } }),
-    /listComments and createComment/
+    /listComments and createComment/,
   );
 });
 
@@ -196,10 +196,10 @@ function reviewState({ comment }: { comment?: ReviewComment }) {
 
 test("a review comment that failed to post names its error and is never reported as posted", () => {
   const body = buildRunReport(
-    reviewState({ comment: { status: "failed", error: "x" } })
+    reviewState({ comment: { status: "failed", error: "x" } }),
   );
   assert.ok(
-    body.includes("could not be posted on the pull request as a comment (x).")
+    body.includes("could not be posted on the pull request as a comment (x)."),
   );
   assert.doesNotMatch(body, /was posted/);
 });
@@ -212,10 +212,10 @@ test("a review with no comment record says no comment was written", () => {
 
 test("a posted review comment is reported as posted", () => {
   const body = buildRunReport(
-    reviewState({ comment: { status: "posted", commentId: 9 } })
+    reviewState({ comment: { status: "posted", commentId: 9 } }),
   );
   assert.ok(
-    body.includes("The raw block was posted on the pull request as a comment.")
+    body.includes("The raw block was posted on the pull request as a comment."),
   );
   assert.doesNotMatch(body, /could not be posted/);
 });

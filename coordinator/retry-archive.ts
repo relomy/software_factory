@@ -3,11 +3,16 @@ import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { executionRun, TASK_ID } from "./execution-run.ts";
-import { assertSourceAssociation } from "./activity.ts";
+import {
+  assertSavedActivityTarget,
+  assertSourceAssociation,
+  type ActivityTarget,
+} from "./activity.ts";
 import { retryProblem, RetryRefusal } from "./retry.ts";
 import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
 import type { BigIntStats } from "node:fs";
 import type { RetryCandidate, RetryTask } from "./retry.ts";
+import { isMissing } from "./missing-file.ts";
 
 /** The fields of a saved or archived record that name the run ids it has used. */
 interface RunIdRecord {
@@ -45,7 +50,7 @@ function usedRunId(state: RunIdRecord, runId: string) {
       state.events.some(
         (event) =>
           (event?.type === "diagnostics-linked" && matches(event.runId)) ||
-          (event?.type === "retry" && matches(event.fromRunId))
+          (event?.type === "retry" && matches(event.fromRunId)),
       ))
   );
 }
@@ -57,13 +62,13 @@ async function privateArchiveDirectory(path: string, create: boolean) {
   const owned = info?.isDirectory() && info.uid === process.getuid!();
   if (!owned || (info!.mode & 0o7777) !== 0o700)
     throw new Error(
-      "Archive directory must be private and owned by the current user"
+      "Archive directory must be private and owned by the current user",
     );
   return true;
 }
 
 function ignoreMissing(error: NodeJS.ErrnoException): undefined {
-  if (error.code !== "ENOENT") throw error;
+  if (!isMissing(error)) throw error;
 }
 
 async function finishStaging(path: string, info: BigIntStats) {
@@ -85,7 +90,7 @@ async function finishStaging(path: string, info: BigIntStats) {
 async function readArchive(path: string, expected?: Buffer) {
   await using file = await fs.open(
     path,
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   );
   const info = await file.stat({ bigint: true });
   const unsafe =
@@ -109,7 +114,7 @@ async function readArchive(path: string, expected?: Buffer) {
 async function archivedRunIdExists(
   stateDirectory: string,
   saved: SavedRecord,
-  runId: string
+  runId: string,
 ) {
   const { taskId } = saved;
   const currentId = executionRun(saved, taskId).runId;
@@ -125,7 +130,7 @@ async function archivedRunIdExists(
     if (archivedId === currentId) continue;
     const archived = JSON.parse(
       // oxlint-disable-next-line eslint/no-await-in-loop -- Read one archive at a time and stop on a match.
-      (await readArchive(join(directory, name))) as FileText
+      (await readArchive(join(directory, name))) as FileText,
     ) as (RunIdRecord & { taskId?: unknown }) | null;
     if (
       archived?.taskId !== taskId ||
@@ -149,6 +154,7 @@ export async function archiveRetryCandidate({
   stateDirectory,
   taskId,
   suppliedSource,
+  suppliedTarget,
   diagnosticsRunId,
   task,
 }: {
@@ -156,6 +162,7 @@ export async function archiveRetryCandidate({
   stateDirectory: string;
   taskId: string;
   suppliedSource?: unknown;
+  suppliedTarget?: ActivityTarget;
   diagnosticsRunId: string | undefined;
   task: RetryTask;
 }) {
@@ -170,6 +177,7 @@ export async function archiveRetryCandidate({
     supplied: suppliedSource as SourceIssueArgument,
     taskId,
   });
+  assertSavedActivityTarget(saved, suppliedTarget, taskId);
   if (typeof diagnosticsRunId !== "string" || !UUID.test(diagnosticsRunId))
     throw new Error("Retry requires a valid diagnostics run id");
   if (saved.taskId !== taskId)
@@ -239,7 +247,7 @@ export async function archiveEndedRecord({
       if (!expected.equals(await readArchive(path, expected)))
         throw new Error(
           `Archive already exists with different content: ${archivePath}`,
-          { cause: error }
+          { cause: error },
         );
     }
   } finally {

@@ -7,7 +7,7 @@ export const PUSH_OUTPUT_TAIL = "push-output-tail.log";
 
 export async function writeHookOutputTail(
   directory: string | undefined,
-  tail: string | undefined
+  tail: string | undefined,
 ) {
   return await writePrivateOutputTail(directory, HOOK_OUTPUT_TAIL, tail);
 }
@@ -23,7 +23,7 @@ export async function removeOutputTails(directory: string | undefined) {
 export async function writePrivateOutputTail(
   directory: string | undefined,
   filename: string,
-  tail: string | undefined
+  tail: string | undefined,
 ) {
   if (!directory || !tail) return undefined;
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -35,7 +35,7 @@ export async function writePrivateOutputTail(
       constants.O_CREAT |
       constants.O_TRUNC |
       constants.O_NOFOLLOW,
-    0o600
+    0o600,
   );
   try {
     await output.chmod(0o600);
@@ -50,7 +50,8 @@ export const OUTPUT_LIMIT = 8192;
 // Redaction runs on a window wider than the retained bound, so a secret near the retained edge is whole when it is replaced.
 const CAPTURE_LIMIT = OUTPUT_LIMIT * 8;
 const REDACTED = "[REDACTED]";
-const TOKEN_PATTERN =
+// GitHub's own token shapes; the 403 detail of `writer-failure.ts` redacts with the same one.
+export const TOKEN_PATTERN =
   /(?:gh[pousr]_|github_pat_)(?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9_-])){20,}/giu;
 // Base64 of `x-access-token:` at the start of an encoded credential.
 const BASIC_CREDENTIAL_PREFIX = "eC1hY2Nlc3MtdG9rZW46";
@@ -90,7 +91,7 @@ export function createOutputTail() {
         .replace(TOKEN_PATTERN, REDACTED)
         .replace(
           new RegExp(`${BASIC_CREDENTIAL_PREFIX}[A-Za-z0-9+/_=-]*`, "gu"),
-          REDACTED
+          REDACTED,
         );
       const bounded = Buffer.from(output).subarray(-OUTPUT_LIMIT);
       // Skip a partial UTF-8 character so decoding cannot expand the byte count.
@@ -133,7 +134,7 @@ export function gitFailureReason(error: unknown) {
       ? stderr.toString("utf8")
       : typeof stderr === "string"
         ? stderr
-        : ""
+        : "",
   );
 }
 export function appendPushRejections(error: Error & { stdout?: unknown }) {

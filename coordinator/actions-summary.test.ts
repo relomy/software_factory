@@ -37,15 +37,15 @@ test("the Actions summary tells the operator to remove stale labels in GitHub ev
   assert.match(summary, /Exact commit recoverability: available/);
   assert.match(
     summary,
-    /After `status` shows execution `github-owner-repo-issue-29` ended \(or after `abandon`\), remove its stale `agent:in-progress` label in GitHub/
+    /After `status` shows execution `github-owner-repo-issue-29` ended \(or after `abandon`\), remove its stale `agent:in-progress` label in GitHub/,
   );
   assert.doesNotMatch(
     summary,
-    /coordinator\/cli\.ts|--unattended|--writer|```/
+    /coordinator\/cli\.ts|--unattended|--writer|```/,
   );
   assert.doesNotMatch(
     summary,
-    /sensitive content|secret credential|private\/host/
+    /sensitive content|secret credential|private\/host/,
   );
 });
 
@@ -116,6 +116,30 @@ test("request summary names each routed path with closed facts only", async () =
       });
       assert.match(summary, expected);
       assert.doesNotMatch(summary, /\/private|error/);
-    })
+    }),
+  );
+});
+
+test("the Actions summary repair text names the pull request a review labelled", async () => {
+  let summary!: string;
+  await writePublicationSummary({
+    taskId: "review-7-abcdef12",
+    state: {
+      activityTarget: { repo: "o/r", number: 7, kind: "pull-request" },
+      activity: {
+        policy: "enabled",
+        sync: { operation: "remove", status: "failed" },
+      },
+    } as Parameters<typeof writePublicationSummary>[0]["state"],
+    stoppedAt: "review",
+    next: "Inspect the saved run.",
+    env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
+    append: async (_path, content) => {
+      summary = content;
+    },
+  });
+  assert.match(
+    summary,
+    /remove its stale `agent:in-progress` label on pull request o\/r#7 in GitHub/,
   );
 });

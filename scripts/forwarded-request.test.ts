@@ -109,7 +109,7 @@ test("consumes a request from a repository no list names", async () => {
   assert.equal(await run(), true);
   assert.equal(
     calls.at(-1),
-    "repos/elsewhere/project/issues/5/labels/agent:implement"
+    "repos/elsewhere/project/issues/5/labels/agent:implement",
   );
 });
 
@@ -129,7 +129,7 @@ test("rejects unknown operations and malformed repositories before GitHub access
       const { calls, run } = request({ repository, operation });
       await assert.rejects(run, /Unsupported forwarded factory request/u);
       assert.deepEqual(calls, []);
-    })
+    }),
   );
 });
 
@@ -140,7 +140,7 @@ test("resolves the current owner label when the forwarder omits the event ID", a
       eventId: "",
       events: [[{ ...labeled, actor: { login: "someone-else" } }]],
     }).run(),
-    false
+    false,
   );
 });
 
@@ -156,9 +156,9 @@ test("ignores removed, stale, non-owner, and duplicate label requests", async ()
       const { calls, run } = request(input);
       assert.equal(await run(), false);
       assert.ok(
-        calls.every((call) => call !== "prepare" && !call.includes("/labels/"))
+        calls.every((call) => call !== "prepare" && !call.includes("/labels/")),
       );
-    })
+    }),
   );
 });
 
@@ -179,7 +179,7 @@ test("refuses pull requests and closed issues", async () => {
       const { calls, run } = request({ ticket });
       assert.equal(await run(), false);
       assert.deepEqual(calls, ["repos/relomy/dk_dashboard/issues/5"]);
-    })
+    }),
   );
 });
 
@@ -209,7 +209,7 @@ async function assertUnconsumed(input: Parameters<typeof request>[0]) {
   const { calls, run } = request(input);
   assert.equal(await run(), false);
   assert.ok(
-    calls.every((call) => call !== "prepare" && !call.includes("/labels/"))
+    calls.every((call) => call !== "prepare" && !call.includes("/labels/")),
   );
 }
 
@@ -234,7 +234,7 @@ test("consumes the owner Explore label on a Dashboard issue", async () => {
   assert.equal(await run(), true);
   assert.equal(
     calls.at(-1),
-    "repos/relomy/dk_dashboard/issues/5/labels/agent:explore"
+    "repos/relomy/dk_dashboard/issues/5/labels/agent:explore",
   );
 });
 
@@ -260,8 +260,8 @@ test("refuses Review unless head and base are in the target repository", async (
   ];
   await Promise.all(
     pulls.map((pullRequest) =>
-      assertUnconsumed({ ...labeledRequest("review", true), pullRequest })
-    )
+      assertUnconsumed({ ...labeledRequest("review", true), pullRequest }),
+    ),
   );
 });
 
@@ -282,9 +282,9 @@ test("refuses Review and Explore labels added by anyone but the owner", async ()
       return assertUnconsumed({
         ...input,
         events: input.events.map((page) =>
-          page.map((event) => ({ ...event, actor: { login: "someone-else" } }))
+          page.map((event) => ({ ...event, actor: { login: "someone-else" } })),
         ),
       });
-    })
+    }),
   );
 });

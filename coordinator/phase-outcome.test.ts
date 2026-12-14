@@ -41,11 +41,11 @@ for (const phase of ["implementation", "correction"])
           },
           beforeHead,
         },
-        readers(beforeHead)
+        readers(beforeHead),
       ),
       {
         message: `${phase} blocked result cannot carry "questions"; ask a question instead and give the blocker as context`,
-      }
+      },
     );
   });
 
@@ -59,7 +59,7 @@ test("review: a blocked result keeps its blocker, the head the reviewer left and
   const finished: unknown = await finishPhase(
     "review",
     { result: { commits: [] }, output, beforeHead },
-    readers(movedHead)
+    readers(movedHead),
   );
   assert.deepEqual(finished, { ...output, head: movedHead });
 });
@@ -71,11 +71,11 @@ for (const phase of ["implementation", "correction"])
         finishPhase(
           phase,
           { result: { commits: [] }, output, beforeHead },
-          readers(movedHead)
+          readers(movedHead),
         ),
         {
           message: `${phase} ${error} after moving the head without a recorded commit`,
-        }
+        },
       );
     });
 
@@ -83,7 +83,7 @@ for (const phase of ["implementation", "correction"])
       const finished: unknown = await finishPhase(
         phase,
         { result: { commits: [{ sha: movedHead }] }, output, beforeHead },
-        readers(movedHead)
+        readers(movedHead),
       );
       assert.deepEqual(finished, { ...output, head: movedHead });
     });

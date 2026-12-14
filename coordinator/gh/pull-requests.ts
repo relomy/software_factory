@@ -5,7 +5,7 @@ import { restAuthor, type RestEntry } from "../trusted-text.ts";
 import type { GhCall } from "./issue-labels.ts";
 
 /** `gh` with JSON output: resolves with the parsed stdout, unvalidated; `T` is the shape the caller reads. */
-export type GhJson = <T>(args: string[]) => Promise<T>;
+export type GhJson = <T>(args: string[], operation?: string) => Promise<T>;
 
 /** An issue or pull request comment, as far as it is read here (unvalidated JSON). */
 interface GhComment {
@@ -84,29 +84,46 @@ export function pullRequestOperations({
         ? "number,url,isDraft,body,state,headRefOid,baseRefName,isCrossRepository"
         : "number,url,isDraft,body,state",
     ]);
+    const stateOf = (entry: GhPullRequestEntry) =>
+      String(entry.state ?? "open").toLowerCase();
+    const isSuperseded = (entry: GhPullRequestEntry) =>
+      stateOf(entry) === "closed";
+    // A closed, unmerged pull request is superseded by the new one, marked or hand-opened; the rest must be unambiguous.
+    const contested = list.filter((entry) => !isSuperseded(entry));
     if (
       recovery &&
-      (list.length > 1 || (list.length === 1 && !findByMarker(list, marker)))
+      (contested.length > 1 ||
+        (contested.length === 1 && !findByMarker(contested, marker)))
     )
       throw new Error(
-        "A conflicting pull request uses the publication branch; inspect it before retrying"
+        "A conflicting pull request uses the publication branch; inspect it before retrying",
       );
-    const found = findByMarker(list, marker);
-    return found
-      ? {
-          number: found.number,
-          url: found.url,
-          draft: Boolean(found.isDraft),
-          state: String(found.state ?? "open").toLowerCase(),
-          ...(recovery
-            ? {
-                head: found.headRefOid,
-                baseBranch: found.baseRefName,
-                crossRepository: found.isCrossRepository,
-              }
-            : {}),
-        }
-      : null;
+    const marked = list.filter((entry) => findByMarker([entry], marker));
+    // A merged pull request blocks whatever else is on the branch; an open one keeps its behaviour.
+    const closed = list.filter(isSuperseded);
+    const found =
+      marked.find((entry) => stateOf(entry) === "merged") ??
+      marked.find((entry) => stateOf(entry) !== "closed") ??
+      closed[0];
+    if (!found) return null;
+    const superseded =
+      stateOf(found) === "closed"
+        ? closed.map(({ number, url }) => ({ number, url }))
+        : undefined;
+    return {
+      number: found.number,
+      url: found.url,
+      draft: Boolean(found.isDraft),
+      state: stateOf(found),
+      ...(superseded ? { superseded } : {}),
+      ...(recovery
+        ? {
+            head: found.headRefOid,
+            baseBranch: found.baseRefName,
+            crossRepository: found.isCrossRepository,
+          }
+        : {}),
+    };
   }
 
   async function getPullRequest({ number }: PullRequestReference) {
@@ -132,7 +149,7 @@ export function pullRequestOperations({
       body: pr.body ?? "",
       // `gh pr view` has no association for the author; the REST issue endpoint serves pull requests too.
       author: restAuthor(
-        await json<RestEntry>(["api", `repos/${repo}/issues/${number}`])
+        await json<RestEntry>(["api", `repos/${repo}/issues/${number}`]),
       ),
     };
   }
@@ -164,13 +181,13 @@ export function pullRequestOperations({
         "--body-file",
         "-",
       ],
-      body
+      body,
     );
     const url = out.trim().split("\n").at(-1)!;
     const number = Number(url.match(/\/pull\/(\d+)/)?.[1]);
     if (!Number.isInteger(number))
       throw new Error(
-        `Could not read the pull request number from gh output: ${url}`
+        `Could not read the pull request number from gh output: ${url}`,
       );
     return { number, url, draft: true };
   }
@@ -192,7 +209,7 @@ export function pullRequestOperations({
         "--body-file",
         "-",
       ],
-      body
+      body,
     );
     return pullRequest;
   }

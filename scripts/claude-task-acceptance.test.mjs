@@ -31,11 +31,11 @@ test("cleanup evidence distinguishes a returned outcome from an exception", () =
   assert.equal(describeCleanup(undefined), "engine close outcome unobserved");
   assert.equal(
     describeCleanup({ cleanupError: "close failed" }),
-    "engine recorded cleanup failure"
+    "engine recorded cleanup failure",
   );
   assert.equal(
     describeCleanup({ status: "human-review" }),
-    "engine close returned under ADR 0008 best effort; descendants unconfirmed"
+    "engine close returned under ADR 0008 best effort; descendants unconfirmed",
   );
 });
 
@@ -53,7 +53,7 @@ for (const mode of [
     },
     async () => {
       const temporaryRoot = await realpath(
-        await mkdtemp(join(tmpdir(), "task-native-"))
+        await mkdtemp(join(tmpdir(), "task-native-")),
       );
       // Exercise native capture/resume above the project-directory hash boundary.
       const root = join(temporaryRoot, "long-project-path-".repeat(10));
@@ -92,7 +92,7 @@ process.stdin.on('end', () => {
  console.log(JSON.stringify({type:'system',subtype:'init',session_id:id}));
  console.log(JSON.stringify({type:'result',is_error:false,result:'<factory-result>'+JSON.stringify(result)+'</factory-result>'}));
 });
-`
+`,
         );
         git(source, "add", ".");
         git(
@@ -104,7 +104,7 @@ process.stdin.on('end', () => {
           "commit",
           "--quiet",
           "-m",
-          "test: initialize fixture"
+          "test: initialize fixture",
         );
         const head = git(source, "rev-parse", "HEAD");
         const token = join(root, "token");
@@ -141,7 +141,7 @@ process.stdin.on('end', () => {
                             ...built,
                             command: built.command.replace(
                               /^claude /,
-                              `${JSON.stringify(process.execPath)} fixture.cjs `
+                              `${JSON.stringify(process.execPath)} fixture.cjs `,
                             ),
                           };
                         },
@@ -175,11 +175,11 @@ process.stdin.on('end', () => {
         if (tamper) {
           await assert.rejects(
             execution,
-            /changed the source repository's git data/
+            /changed the source repository's git data/,
           );
           const stateDirectory = join(root, "state");
           state = JSON.parse(
-            await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+            await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
           );
           assert.equal(state.status, "failed");
           assert.equal(state.failedPhase, "checks");
@@ -187,8 +187,8 @@ process.stdin.on('end', () => {
           const diff = JSON.parse(
             await readFile(
               join(stateDirectory, state.sourceGitDiff.path),
-              "utf8"
-            )
+              "utf8",
+            ),
           );
           assert.deepEqual(diff.changes, [
             `refs/heads/factory/${task.id}-baseline: deleted (was ${head})`,
@@ -196,32 +196,32 @@ process.stdin.on('end', () => {
           assert.equal(state.sourceGitDiff.lines, diff.changes.length);
           assert.deepEqual(
             wrapped.calls.map((x) => x.phase),
-            ["implementation", "checks"]
+            ["implementation", "checks"],
           );
         } else {
           state = await execution;
           assert.equal(
             state.status,
             "human-review",
-            JSON.stringify({ state, calls: wrapped.calls })
+            JSON.stringify({ state, calls: wrapped.calls }),
           );
           verifyTask(state, wrapped.calls);
           assert.equal(
             git(
               state.runRepository.repositoryPath,
               "show",
-              `${state.currentHead}:correction.txt`
+              `${state.currentHead}:correction.txt`,
             ),
-            "corrected"
+            "corrected",
           );
           if (mode === "native") {
             assert.equal(
               git(
                 state.runRepository.repositoryPath,
                 "rev-parse",
-                "factory/claude-task-acceptance-baseline"
+                "factory/claude-task-acceptance-baseline",
               ),
-              head
+              head,
             );
           }
         }
@@ -235,7 +235,7 @@ process.stdin.on('end', () => {
           wrapped.evidence.map((x) => x.phase),
           tamper
             ? ["implementation"]
-            : ["implementation", "correction", "review"]
+            : ["implementation", "correction", "review"],
         );
         for (const item of wrapped.evidence) {
           assert.equal(item.resolvedModel.model, "fixture-resolved");
@@ -246,7 +246,7 @@ process.stdin.on('end', () => {
         if (runner) await runner.close();
         await rm(temporaryRoot, { recursive: true, force: true });
       }
-    }
+    },
   );
 
 test("only the first successful check is induced; other phases and close pass through", async () => {

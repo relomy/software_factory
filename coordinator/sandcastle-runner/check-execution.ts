@@ -1,11 +1,14 @@
 // How the deterministic checks run: each attempt in a sandbox of its own, each command under a deadline and with a
 // task-owned temp directory, and the diagnostics a failed or timed-out check leaves. Private to
 // `coordinator/sandcastle-runner.ts`.
+import { describeLimit } from "../check-timeout.ts";
+import type { CheckTimeoutDiagnostic } from "../check-timeout.ts";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { observeOperation, observeSetup } from "../phase-observations.mjs";
 import { setupFinding } from "../sandbox-setup.ts";
 import type { Diagnostics } from "./diagnostics.ts";
+import { errorMessageText } from "../error-output.ts";
 
 export const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
@@ -19,7 +22,7 @@ interface CommandResult {
 interface CheckSandbox {
   exec: (
     command: string,
-    options?: { onLine?: (line: string) => void }
+    options?: { onLine?: (line: string) => void },
   ) => Promise<CommandResult>;
 }
 
@@ -44,6 +47,20 @@ interface CheckFailure extends Error {
   closeError?: string;
   diagnostics?: string[];
   checkDiagnostic?: unknown;
+  timedOut?: boolean;
+  limitMs?: number;
+}
+
+// The diagnostic written for a check that errored without hitting its limit: the timeout diagnostic without its
+// timeout fields.
+type CheckErrorDiagnostic = Omit<
+  CheckTimeoutDiagnostic,
+  "timedOut" | "limitMs" | "command" | "skippedChecks"
+>;
+
+/** The name of the check at `index` in the configured list: `check-01` for the first. */
+function checkName(index: number) {
+  return `check-${String(index + 1).padStart(2, "0")}`;
 }
 
 type AroundChecks = ((work: () => Promise<unknown>) => unknown) | undefined;
@@ -56,11 +73,11 @@ interface ChecksRunner extends ChecksInRunner {
           head: string | undefined,
           run: (sandbox: CheckSandbox) => Promise<unknown>,
           aroundBaselineChecks: AroundChecks,
-          setup: (record: unknown) => void
+          setup: (record: unknown) => void,
         ) => Promise<unknown>;
         withChecks: (
           run: (sandbox: CheckSandbox) => Promise<unknown>,
-          setup: (record: unknown) => void
+          setup: (record: unknown) => void,
         ) => Promise<unknown>;
       }
     | undefined;
@@ -76,7 +93,7 @@ interface ChecksInRunner {
     command: string,
     milliseconds: number,
     signal: AbortSignal | undefined,
-    checkSandbox: CheckSandbox
+    checkSandbox: CheckSandbox,
   ) => Promise<CommandResult>;
   diagnostics: Pick<Diagnostics, "write" | "checkFiles">;
 }
@@ -97,7 +114,7 @@ export async function runChecks(
   runner: ChecksRunner,
   context: CheckContext,
   aroundBaselineChecks: AroundChecks,
-  observation: unknown
+  observation: unknown,
 ) {
   const scope = context.baseline ? "baseline" : "head";
   const setup = (record: unknown) => observeSetup(observation, scope, record);
@@ -109,7 +126,7 @@ export async function runChecks(
           context.head,
           run,
           aroundBaselineChecks,
-          setup
+          setup,
         )
       : await runner.taskSandboxes!.withChecks(run, setup);
   } catch (error) {
@@ -127,7 +144,7 @@ export async function runChecksIn(
   context: CheckContext,
   sandbox: CheckSandbox,
   observation: unknown,
-  scope: string
+  scope: string,
 ) {
   const checkTempRoot = await runner.prepareCheckEnvironment(sandbox);
   const failures = [];
@@ -135,7 +152,7 @@ export async function runChecksIn(
   const attempt = context.checkAttempt ?? 1;
   for (const [index, command] of runner.checks.entries()) {
     context.signal?.throwIfAborted();
-    const name = `check-${String(index + 1).padStart(2, "0")}`;
+    const name = checkName(index);
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
     const checkTempDirectory = await mkdtemp(join(checkTempRoot, "check-"));
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
@@ -157,10 +174,10 @@ export async function runChecksIn(
               `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
               runner.commandTimeoutMs,
               context.signal,
-              sandbox
+              sandbox,
             ),
           (execution: CommandResult) =>
-            execution.exitCode === 0 ? "completed" : "failed"
+            execution.exitCode === 0 ? "completed" : "failed",
         )) as CommandResult;
       } catch (error) {
         const failure: CheckFailure =
@@ -174,7 +191,7 @@ export async function runChecksIn(
           await runner.diagnostics.write(stdout, partialStdout);
           diagnostics.push(stdout);
         }
-        const diagnostic = {
+        const errored: CheckErrorDiagnostic = {
           result: "error",
           head: context.currentHead ?? runner.task.input.head,
           attempt,
@@ -186,10 +203,22 @@ export async function runChecksIn(
             stdoutTruncated: Boolean(failure.partialStdoutTruncated),
           },
         };
+        const diagnostic: CheckErrorDiagnostic | CheckTimeoutDiagnostic =
+          failure.timedOut
+            ? {
+                ...errored,
+                timedOut: true,
+                limitMs: failure.limitMs ?? runner.commandTimeoutMs,
+                command,
+                skippedChecks: runner.checks
+                  .slice(index + 1)
+                  .map((_, later) => checkName(index + 1 + later)),
+              }
+            : errored;
         // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
         await runner.diagnostics.write(
           metadataName,
-          `${JSON.stringify(diagnostic, null, 2)}\n`
+          `${JSON.stringify(diagnostic, null, 2)}\n`,
         );
         diagnostics.push(metadataName);
         failure.diagnostics = diagnostics;
@@ -204,7 +233,7 @@ export async function runChecksIn(
       if (result.exitCode !== 0) {
         const output = `${result.stdout}\n${result.stderr}`.trim();
         failures.push(
-          `${name} exited with code ${result.exitCode}${output ? `\n${output.slice(-4000)}` : ""}`
+          `${name} exited with code ${result.exitCode}${output ? `\n${output.slice(-4000)}` : ""}`,
         );
       }
     } finally {
@@ -220,7 +249,7 @@ export async function runChecksIn(
 
 export async function prepareCheckEnvironment(
   runner: PrepareRunner,
-  sandbox: CheckSandbox
+  sandbox: CheckSandbox,
 ) {
   const tempRoot = join(runner.runtimeDirectory, "tmp");
   await runner.exec(`mkdir -p ${shellQuote(tempRoot)}`, sandbox);
@@ -233,7 +262,7 @@ export async function execWithDeadline(
   command: string,
   milliseconds: number,
   signal: AbortSignal | undefined,
-  checkSandbox: CheckSandbox
+  checkSandbox: CheckSandbox,
 ) {
   let partialStdout = "";
   let partialStdoutTruncated = false;
@@ -251,11 +280,14 @@ export async function execWithDeadline(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abortHandler: (() => void) | undefined;
   const interrupted = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () =>
-        reject(new Error("Deterministic check exceeded its 5-minute limit")),
-      milliseconds
-    );
+    timer = setTimeout(() => {
+      const timeout: CheckFailure = new Error(
+        `Deterministic check exceeded its ${describeLimit(milliseconds)} limit`,
+      );
+      timeout.timedOut = true;
+      timeout.limitMs = milliseconds;
+      reject(timeout);
+    }, milliseconds);
     abortHandler = () => reject(signal!.reason ?? new Error("Run aborted"));
     signal?.addEventListener("abort", abortHandler, { once: true });
     if (signal?.aborted) abortHandler();
@@ -271,8 +303,7 @@ export async function execWithDeadline(
     try {
       await runner.close();
     } catch (closeError) {
-      failure.closeError =
-        closeError instanceof Error ? closeError.message : String(closeError);
+      failure.closeError = errorMessageText(closeError);
     }
     throw failure;
   } finally {

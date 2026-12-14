@@ -11,14 +11,14 @@ test("status suggestion can retire a stranded execution without invented evidenc
     const path = join(directory, "task.json");
     await writeFile(
       path,
-      JSON.stringify({ taskId: "task", status: "running" })
+      JSON.stringify({ taskId: "task", status: "running" }),
     );
     const run = (args: string[]) =>
       spawnSync(process.execPath, ["coordinator/cli.ts", ...args], {
         encoding: "utf8",
       });
     const status = JSON.parse(
-      run(["status", "--state-dir", directory, "--json"]).stdout
+      run(["status", "--state-dir", directory, "--json"]).stdout,
     );
     const args = status.tasks[0].suggestedAbandon.args;
     assert.equal(run(args).status, 1);
@@ -38,12 +38,12 @@ test("printed command survives shell parsing and preserves supplied evidence", a
     const path = join(directory, "task.json");
     await writeFile(
       path,
-      JSON.stringify({ taskId: "task", status: "running" })
+      JSON.stringify({ taskId: "task", status: "running" }),
     );
     const status = spawnSync(
       process.execPath,
       ["coordinator/cli.ts", "status", "--state-dir", directory],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     const command = status.stdout
       .match(/    Abandon: (.*)/)![1]!
@@ -51,13 +51,13 @@ test("printed command survives shell parsing and preserves supplied evidence", a
     const result = spawnSync(
       "sh",
       ["-c", `${command} --evidence ' log reference: operator’s note '`],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.equal(result.status, 0, result.stderr);
     const event = JSON.parse(await readFile(path, "utf8")).events.at(-1);
     assert.equal(
       event.attestation.evidence,
-      " log reference: operator’s note "
+      " log reference: operator’s note ",
     );
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -102,7 +102,7 @@ test("suggestions bind the selected record and exclude resolved or corrupt recor
         encoding: "utf8",
       });
     const tasks = JSON.parse(
-      run(["status", "--state-dir", directory, "--json"]).stdout
+      run(["status", "--state-dir", directory, "--json"]).stdout,
     ).tasks;
     const get = (id: string) =>
       tasks.find((task: { taskId: string }) => task.taskId === id)
@@ -116,7 +116,7 @@ test("suggestions bind the selected record and exclude resolved or corrupt recor
     args[args.indexOf("--reason") + 1] = "stopped";
     await writeFile(
       join(directory, "running.json"),
-      JSON.stringify({ ...records.running, changed: true })
+      JSON.stringify({ ...records.running, changed: true }),
     );
     assert.match(run(args).stderr, /changed since it was inspected/);
   } finally {
@@ -152,7 +152,7 @@ test("JSON and detail retain recovery assessments while inspection leaves eviden
       spawnSync(
         process.execPath,
         ["coordinator/cli.ts", "status", "--state-dir", directory, ...extra],
-        { encoding: "utf8" }
+        { encoding: "utf8" },
       );
     const result = run(["--json"]);
     assert.equal(result.status, 0);
@@ -168,8 +168,8 @@ test("JSON and detail retain recovery assessments while inspection leaves eviden
     assert.deepEqual(
       Object.fromEntries(
         Object.entries<{ assessment: string }>(task.prerequisites).map(
-          ([name, value]) => [name, value.assessment]
-        )
+          ([name, value]) => [name, value.assessment],
+        ),
       ),
       {
         savedState: "present",
@@ -180,7 +180,7 @@ test("JSON and detail retain recovery assessments while inspection leaves eviden
         coordinatorIdentity: "present",
         executionConfiguration: "present",
         repositoryIntegrity: "cannot assess",
-      }
+      },
     );
     assert.equal(task.prerequisites.savedHead.path, statePath);
     assert.equal(task.prerequisites.repositoryIntegrity.path, null);
@@ -190,11 +190,11 @@ test("JSON and detail retain recovery assessments while inspection leaves eviden
     assert.equal(detail.status, 0);
     assert.match(
       detail.stdout,
-      /savedHead: present \(source .*checks\.json; Object availability is not checked\)/
+      /savedHead: present \(source .*checks\.json; Object availability is not checked\)/,
     );
     assert.match(
       detail.stdout,
-      /repositoryIntegrity: cannot assess \(source none; Repository scans are not performed\)/
+      /repositoryIntegrity: cannot assess \(source none; Repository scans are not performed\)/,
     );
     assert.deepEqual(await readdir(directory), before);
     assert.equal(await readFile(statePath, "utf8"), saved);

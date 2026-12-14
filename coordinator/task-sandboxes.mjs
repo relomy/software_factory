@@ -40,7 +40,7 @@ export async function openTaskSandboxes({
     !(Number.isFinite(setupTimeoutMs) && setupTimeoutMs > 0)
   )
     throw new Error(
-      "Setup commands require a positive setupTimeoutMs time limit"
+      "Setup commands require a positive setupTimeoutMs time limit",
     );
   const worktree = await createWorktree({
     cwd,
@@ -74,7 +74,7 @@ export async function openTaskSandboxes({
     on,
     observeSetup,
     revision = "HEAD",
-    grant = (options) => options
+    grant = (options) => options,
   ) => {
     const options = grant(optionsFor(scope));
     const input = setupCommands.length
@@ -192,7 +192,7 @@ export async function openTaskSandboxes({
       commit,
       use,
       aroundChecks = (work) => work(),
-      observeSetup
+      observeSetup,
     ) {
       const baselineBranch = `${branch}-baseline`;
       const baseline = await createWorktree({
@@ -239,8 +239,8 @@ export async function openTaskSandboxes({
       const scoped = [activeChecks, activeReview].filter(Boolean);
       await Promise.all(
         [...scoped, model].map((sandbox) =>
-          attempt(() => closeSandbox(sandbox))
-        )
+          attempt(() => closeSandbox(sandbox)),
+        ),
       );
       if (cleanupFailure) throw cleanupFailure;
       activeChecks = undefined;
@@ -248,7 +248,7 @@ export async function openTaskSandboxes({
       if (!preserveWorktree) await attempt(() => worktree.close());
       if (discard && !preserveWorktree && failures.length === 0)
         await attempt(async () =>
-          discardWorktree?.({ worktreePath: worktree.worktreePath, branch })
+          discardWorktree?.({ worktreePath: worktree.worktreePath, branch }),
         );
       if (failures.length > 0) throw failures[0];
     },

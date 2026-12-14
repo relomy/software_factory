@@ -38,11 +38,11 @@ test("a seam pair compares the selected symbols with the whole head file", (t) =
 
   assert.throws(
     () => prove(f, [pair("cli.mjs", "options.ts", { symbols: ["nope"] })]),
-    /symbol nope is not declared at top level in cli\.mjs/
+    /symbol nope is not declared at top level in cli\.mjs/,
   );
   assert.throws(
     () => prove(f, [pair("missing.mjs", "options.ts")]),
-    /missing\.mjs is not in HEAD/
+    /missing\.mjs is not in HEAD/,
   );
 });
 
@@ -82,11 +82,11 @@ test("a base test title in no head file, or in more than one, is reported", (t) 
   assert.equal(exitCode, 1, output);
   assert.match(
     output,
-    /test "three" \(all\.test\.mjs\) appears in no head file/
+    /test "three" \(all\.test\.mjs\) appears in no head file/,
   );
   assert.match(
     output,
-    /test "two" \(all\.test\.mjs\) appears in more than one head file: x\.test\.ts, y\.test\.ts/
+    /test "two" \(all\.test\.mjs\) appears in more than one head file: x\.test\.ts, y\.test\.ts/,
   );
   assert.match(lastLine(output)!, /^RESULT: FAIL \(exit 1\): .*move proof/);
 });

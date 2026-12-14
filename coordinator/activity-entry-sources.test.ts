@@ -36,7 +36,7 @@ test("a legacy content pin is refused as an invalid source issue", () =>
       const built: TransportRequest[] = [];
       const out = await runCli(
         fixture.args(),
-        dependencies({ tracker, built })
+        dependencies({ tracker, built }),
       );
       assert.ok(out.thrown instanceof Error);
       assert.match(String(out.thrown?.message), /sourceIssue/);
@@ -49,7 +49,7 @@ test("a legacy content pin is refused as an invalid source issue", () =>
         title: "t",
         body: "b",
       },
-    }
+    },
   ));
 
 test("an invalid input.sourceIssue is refused before anything is saved or written", () =>
@@ -62,7 +62,7 @@ test("an invalid input.sourceIssue is refused before anything is saved or writte
       assert.deepEqual(tracker.calls, []);
       await assert.rejects(readFile(fixture.statePath()), { code: "ENOENT" });
     },
-    { sourceIssue: { repo: "not a repo", issue: 0 } }
+    { sourceIssue: { repo: "not a repo", issue: 0 } },
   ));
 
 test("--source-issue supplies the association for a task file and agrees or conflicts with input.sourceIssue", () =>
@@ -71,17 +71,17 @@ test("--source-issue supplies the association for a task file and agrees or conf
       const tracker = fakeTracker();
       const out = await runCli(
         fixture.args("--source-issue", "9"),
-        dependencies({ tracker })
+        dependencies({ tracker }),
       );
       assert.equal(out.code, 0, out.err.join("\n"));
       assert.deepEqual(
         (await readJson(fixture.statePath())).sourceAssociation,
-        { repo: "o/r", issue: 9 }
+        { repo: "o/r", issue: 9 },
       );
       assert.equal(operations(tracker).includes("add"), true);
       assert.equal(tracker.calls[0]?.issue, 9);
     },
-    { sourceIssue: null }
+    { sourceIssue: null },
   ));
 
 test("a --source-issue that differs from input.sourceIssue, or is combined with --issue, is refused before any state exists", () =>
@@ -89,13 +89,13 @@ test("a --source-issue that differs from input.sourceIssue, or is combined with 
     const tracker = fakeTracker();
     const conflict = await runCli(
       fixture.args("--source-issue", "other/repo#9"),
-      dependencies({ tracker })
+      dependencies({ tracker }),
     );
     assert.ok(conflict.thrown instanceof Error);
     assert.match(String(conflict.thrown?.message), /differs/);
     const direct = await runCli(
       ["run", "--issue", "7", "--source-issue", "7", "--repo", fixture.source],
-      dependencies({ tracker })
+      dependencies({ tracker }),
     );
     assert.ok(direct.thrown instanceof Error);
     assert.match(String(direct.thrown?.message), /--source-issue/);
@@ -109,7 +109,7 @@ test("an alternate state directory runs a manual task with a printed and saved s
     const built: TransportRequest[] = [];
     const out = await runCli(
       fixture.args("--state-dir", fixture.alternate),
-      dependencies({ tracker, built })
+      dependencies({ tracker, built }),
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     assert.deepEqual(built, []);
@@ -125,7 +125,7 @@ test("the fixture runner keeps its isolation: the association is saved and no tr
     const built: TransportRequest[] = [];
     const out = await runCli(
       ["run", "--task", fixture.taskPath, "--state-dir", fixture.alternate],
-      dependencies({ tracker, built })
+      dependencies({ tracker, built }),
     );
     assert.notEqual(out.code, undefined);
     assert.deepEqual(built, []);
@@ -143,7 +143,7 @@ test("status never creates an activity attempt or touches the transport", () =>
     const callsBefore = tracker.calls.length;
     const status = await runCli(
       ["status", "--task-id", "manual-one", "--state-dir", fixture.canonical],
-      dependencies({ tracker })
+      dependencies({ tracker }),
     );
     assert.equal(status.thrown, undefined);
     assert.equal(await readFile(fixture.statePath(), "utf8"), before);
@@ -156,14 +156,14 @@ test("a physical alias of the canonical directory stays managed for a manual tas
       join(fixture.root, "home", ".local", "share", "software-factory"),
       {
         recursive: true,
-      }
+      },
     );
     await mkdir(fixture.canonical);
     await symlink(fixture.canonical, join(fixture.root, "canonical-link"));
     const tracker = fakeTracker();
     const out = await runCli(
       fixture.args("--state-dir", join(fixture.root, "canonical-link")),
-      dependencies({ tracker })
+      dependencies({ tracker }),
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     const saved = await readJson(fixture.statePath());

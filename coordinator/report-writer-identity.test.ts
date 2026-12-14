@@ -98,7 +98,7 @@ for (const [name, writerIdentity, line] of SAVED)
           report: { local: true },
           // A saved identity is any JSON value; the report reads it through the saved parser.
           writerIdentity: writerIdentity as WriterIdentity,
-        }
+        },
       );
       assert.ok(state.report!.body.split("\n").includes(`- ${line}`));
     }));

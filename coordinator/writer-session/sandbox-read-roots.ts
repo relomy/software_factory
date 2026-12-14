@@ -3,6 +3,7 @@
 import fs, { readdir, realpath } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
+import { isMissing } from "../missing-file.ts";
 
 // Sandcastle 0.14's Seatbelt system roots and host PATH discovery grant reads independently
 // of Unix ownership. Include symlinked tool installations (including node_modules packages),
@@ -22,7 +23,7 @@ async function sandboxReadRoots() {
     tmpdir(),
   ];
   const developer = await realpath("/var/db/xcode_select_link").catch(
-    () => null
+    () => null,
   );
   if (developer) roots.push(developer);
   for (const entry of (process.env.PATH ?? "").split(":")) {
@@ -38,7 +39,7 @@ async function sandboxReadRoots() {
       const directoryEntry = await fs
         .lstat(path)
         .catch((error: NodeJS.ErrnoException) => {
-          if (error.code === "ENOENT") return null;
+          if (isMissing(error)) return null;
           throw error;
         });
       if (!directoryEntry?.isSymbolicLink()) continue;
@@ -56,7 +57,7 @@ async function sandboxReadRoots() {
 
 export async function isSandboxReadable(
   path: string,
-  additionalRoots: string[]
+  additionalRoots: string[],
 ) {
   for (const root of [
     ...(await sandboxReadRoots()),

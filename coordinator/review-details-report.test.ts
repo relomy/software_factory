@@ -33,7 +33,7 @@ test("the review comment publishes both parts and the report keeps the review su
 test("a failed ready transition still records the review comment as posted", async () => {
   const { comments, report } = await runReview(
     { result: "reviewed", summary, details },
-    { failReady: true }
+    { failReady: true },
   );
   assert.ok(comments[0]?.includes(labelledReview));
   assert.ok(report.includes(summary));
@@ -43,7 +43,7 @@ test("a failed ready transition still records the review comment as posted", asy
 test("failed final checks leave both review parts in the report", async () => {
   const { comments, report, status } = await runReview(
     { result: "reviewed", head: edited, ...prText, summary, details },
-    { failChecks: true }
+    { failChecks: true },
   );
   assert.equal(status, "checks-failed");
   assert.equal(comments.length, 1);
@@ -96,8 +96,8 @@ test("details without a summary appear in both comments with factory markers neu
         "Review details (model-reported, unverified)\n\n" +
           details +
           "\n<\\!-- software-factory-review:stopped-review -->" +
-          "\n<\\!-- software-factory-run-report:stopped-review -->"
-      )
+          "\n<\\!-- software-factory-run-report:stopped-review -->",
+      ),
     );
     assert.doesNotMatch(body, /No summary was provided/u);
   }

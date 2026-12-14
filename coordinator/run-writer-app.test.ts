@@ -22,7 +22,7 @@ test("unattended implementation mints a scoped App token and reports as the bot"
   const { app, request, state, repo, keyFile, root } = await appFixture(t);
   await writeFile(
     join(repo, ".factory.json"),
-    JSON.stringify({ checks: ["true"] })
+    JSON.stringify({ checks: ["true"] }),
   );
   git(repo, "add", ".factory.json");
   git(repo, "commit", "-qm", "checks");
@@ -42,7 +42,7 @@ test("unattended implementation mints a scoped App token and reports as the bot"
   const gh: NonNullable<MainDependencies["gh"]> = async (argv, options) => {
     assert.ok(
       app.tokens.includes(options?.env?.GH_TOKEN ?? ""),
-      "App token reaches gh through env"
+      "App token reaches gh through env",
     );
     assert.notEqual(argv[1], "user");
     outbound.push(argv);
@@ -102,9 +102,9 @@ test("unattended implementation mints a scoped App token and reports as the bot"
             },
           };
         },
-      }
+      },
     ),
-    3
+    3,
   );
   assert.deepEqual(labelWrites, ["add", "remove"]);
   assert.deepEqual(app.violations, []);
@@ -112,11 +112,11 @@ test("unattended implementation mints a scoped App token and reports as the bot"
     app.requests
       .filter(({ method }) => method === "POST")
       .map(({ body }) => body),
-    [{ repositories: ["fixture"], permissions }]
+    [{ repositories: ["fixture"], permissions }],
   );
   const saved = await readFile(
     join(canonical, "github-example-fixture-issue-1.json"),
-    "utf8"
+    "utf8",
   );
   assert.match(saved, /"mode": "github-app"/u);
   assert.match(saved, /factory-fixture\[bot\]/u);
@@ -125,7 +125,7 @@ test("unattended implementation mints a scoped App token and reports as the bot"
   for (const secret of [...app.tokens, ...app.jwts, app.keyPem, keyFile])
     assert.ok(
       !visible.includes(JSON.stringify(secret).slice(1, -1)),
-      "writer credential data stays on the host"
+      "writer credential data stays on the host",
     );
 });
 
@@ -133,7 +133,7 @@ test("resuming a task's checks mints a new token for the same repository", async
   const { app, request, repo, root } = await appFixture(t);
   await writeFile(
     join(repo, ".factory.json"),
-    JSON.stringify({ checks: ["true"] })
+    JSON.stringify({ checks: ["true"] }),
   );
   git(repo, "add", ".factory.json");
   git(repo, "commit", "-qm", "checks");
@@ -141,10 +141,10 @@ test("resuming a task's checks mints a new token for the same repository", async
   const task = join(root, "task.json");
   await writeFile(
     task,
-    JSON.stringify({ id: "resume-app", request: "Work", input: { head } })
+    JSON.stringify({ id: "resume-app", request: "Work", input: { head } }),
   );
   const args = request("run").flatMap((arg) =>
-    arg === "--issue" ? ["--task"] : arg === "1" ? [task] : [arg]
+    arg === "--issue" ? ["--task"] : arg === "1" ? [task] : [arg],
   );
   const phases: string[] = [];
   t.mock.method(console, "log", () => {});
@@ -172,7 +172,7 @@ test("resuming a task's checks mints a new token for the same repository", async
   assert.ok(phases.length > 0 && phases.every((phase) => phase === "checks"));
   assert.ok(
     app.tokens[0] !== app.tokens[1],
-    "each invocation uses its own minted token"
+    "each invocation uses its own minted token",
   );
   assert.deepEqual(
     app.requests
@@ -181,14 +181,14 @@ test("resuming a task's checks mints a new token for the same repository", async
     [
       { repositories: ["fixture"], permissions },
       { repositories: ["fixture"], permissions },
-    ]
+    ],
   );
 });
 
 test("unattended Review reads the PR with a scoped App token and no user lookup", async (t) => {
   const { app, request } = await appFixture(t);
   const args = request("review").map((arg) =>
-    arg === "--issue" ? "--pr" : arg
+    arg === "--issue" ? "--pr" : arg,
   );
   const calls: string[][] = [];
   t.mock.method(console, "error", () => {});
@@ -201,7 +201,7 @@ test("unattended Review reads the PR with a scoped App token and no user lookup"
         return JSON.stringify({ state: "CLOSED" });
       },
     }),
-    4
+    4,
   );
   // The pull request and its author are read; the closed pull request is refused, so its conversation is not locked.
   assert.deepEqual(
@@ -209,11 +209,11 @@ test("unattended Review reads the PR with a scoped App token and no user lookup"
     [
       ["pr", "view"],
       ["api", `repos/${repository}/issues/1`],
-    ]
+    ],
   );
   assert.deepEqual(
     app.requests.at(0)?.path,
-    `/repos/${repository}/installation`
+    `/repos/${repository}/installation`,
   );
   assert.deepEqual(app.requests.find(({ method }) => method === "POST")?.body, {
     repositories: ["fixture"],

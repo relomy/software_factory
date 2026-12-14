@@ -47,7 +47,7 @@ export async function existingFiles(directory: string, names: string[]) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
       await stat(path).then(
         (entry) => entry.isFile(),
-        () => false
+        () => false,
       )
     )
       found.push(path);
@@ -144,7 +144,7 @@ export function nativeSandboxOptions({
           .some((source) => containsPath(path, source!))
       )
         throw new Error(
-          `Sandbox write grant includes original source: ${path}`
+          `Sandbox write grant includes original source: ${path}`,
         );
     }
   }

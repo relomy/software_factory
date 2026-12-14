@@ -68,7 +68,7 @@ const allowsPullRequestTarget = ({ rules = [] }: Policy) =>
   rules.some(
     ({ type, parameters }) =>
       type === "restrict_action_events" &&
-      parameters.allowed_events?.includes(PULL_REQUEST_TARGET)
+      parameters.allowed_events?.includes(PULL_REQUEST_TARGET),
   );
 
 const listed = (actors: Actor[], type: string, id: number | undefined) =>
@@ -127,13 +127,13 @@ async function readPolicies(repository: string, gh: Gh) {
     gh,
     `repos/${repository}/actions/policies`,
     "--paginate",
-    "--slurp"
+    "--slurp",
   );
   const policies: Policy[] = [];
   // oxlint-disable eslint/no-await-in-loop -- Policies are few; one read each, in list order.
   for (const { id } of pages.flatMap((page) => page.policies))
     policies.push(
-      await api<Policy>(gh, `repos/${repository}/actions/policies/${id}`)
+      await api<Policy>(gh, `repos/${repository}/actions/policies/${id}`),
     );
   // oxlint-enable eslint/no-await-in-loop
   return policies;
@@ -144,7 +144,7 @@ const named = ({ id, name }: Policy) => `policy ${id} (${name})`;
 export async function assessActionsPolicy(
   repository: string,
   app: AppActor,
-  gh: Gh
+  gh: Gh,
 ): Promise<Piece> {
   // GitHub's documented path to a repository's policies; the docs give no URL for the Policies page itself.
   const settings = `https://github.com/${repository}/settings, then Actions, then Policies`;
@@ -172,7 +172,7 @@ export async function assessActionsPolicy(
   };
   const { events } = assessed;
   const active = policies.filter(
-    (policy) => policy.enforcement === "active" && targetsForwarder(policy)
+    (policy) => policy.enforcement === "active" && targetsForwarder(policy),
   );
   const blocking: { policy: Policy; reasons: string[] }[] = [];
   for (const policy of active) {
@@ -189,7 +189,7 @@ export async function assessActionsPolicy(
       const reasons = await shortfalls(policy, assessed);
       if (!reasons) continue;
       unqualified.push(
-        `${named(policy)} does not qualify: ${reasons.join("; ")}`
+        `${named(policy)} does not qualify: ${reasons.join("; ")}`,
       );
       links.push(link(policy));
     }
@@ -212,7 +212,7 @@ export async function assessActionsPolicy(
     ? `; warning: ${broad
         .map(
           ({ policy, paths }) =>
-            `${named(policy)} applies to workflows besides the forwarder (workflow paths: ${paths}), so its rules restrict their runs too`
+            `${named(policy)} applies to workflows besides the forwarder (workflow paths: ${paths}), so its rules restrict their runs too`,
         )
         .join("; ")}`
     : "";
@@ -236,7 +236,7 @@ export async function assessActionsPolicy(
     detail: `${blocking
       .map(
         ({ policy, reasons }) =>
-          `${named(policy)} does not allow ${reasons.join(", ")}`
+          `${named(policy)} does not allow ${reasons.join(", ")}`,
       )
       .join("; ")}${warning}`,
     hint: `Allow the forwarder's events (${events.join(", ")}), ${app.slug} and the operator in each policy, in the browser: ${blocking

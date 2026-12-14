@@ -43,7 +43,7 @@ const isAttributedChecks = (value: unknown): value is AttributedChecks =>
 // checks the shape the tests read and returns the same object, typed, so a test still sees every key it has.
 export async function runChecksAndAttribute(
   scope: { head: string; baseCommit: string },
-  { runner }: { runner: AttributionRunner }
+  { runner }: { runner: AttributionRunner },
 ) {
   const checks: unknown = await attribute(scope, { runner });
   assert.ok(isAttributedChecks(checks), "an attributed checks result");

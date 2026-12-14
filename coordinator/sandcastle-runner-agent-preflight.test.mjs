@@ -24,7 +24,7 @@ test("the implementation agent gets task-owned, owner-only temporary settings re
     await harness.runner.run("implementation", harness.context);
     assert.ok(
       agentEnv.TMPDIR.startsWith(join(harness.runtimeDirectory, "tmp")),
-      agentEnv.TMPDIR
+      agentEnv.TMPDIR,
     );
     assert.equal(agentEnv.TMPPREFIX, join(agentEnv.TMPDIR, "zsh-"));
     assert.deepEqual(seen, { mode: 0o700, isDirectory: true });
@@ -50,16 +50,16 @@ test("a preflight probe runs git status and a zsh heredoc with task temporary se
     assert.equal(harness.execCommands.length, 2);
     assert.match(
       harness.execCommands[0],
-      /^TMPDIR='[^']+' TMPPREFIX='[^']+' git status/
+      /^TMPDIR='[^']+' TMPPREFIX='[^']+' git status/,
     );
     assert.match(
       harness.execCommands[1],
-      /^TMPDIR='[^']+' TMPPREFIX='[^']+' zsh -c /
+      /^TMPDIR='[^']+' TMPPREFIX='[^']+' zsh -c /,
     );
     assert.match(harness.execCommands[1], /cat > .*heredoc-probe.* <</);
     assert.match(harness.execCommands[1], /cat .*heredoc-probe.* && rm /);
     assert.ok(
-      harness.execCommands.every((command) => command.includes(tmpdirAtModel))
+      harness.execCommands.every((command) => command.includes(tmpdirAtModel)),
     );
   } finally {
     await harness.cleanup();
@@ -88,12 +88,12 @@ test("a failing probe stops the run before the model with an error naming the pr
         assert.match(error.message, /preflight probe "git status" failed/);
         assert.match(
           error.message,
-          new RegExp(`TMPDIR=${harness.runtimeDirectory}`)
+          new RegExp(`TMPDIR=${harness.runtimeDirectory}`),
         );
         assert.match(error.message, /TMPPREFIX=/);
         assert.match(error.message, /Operation not permitted/);
         return true;
-      }
+      },
     );
     assert.equal(modelCalls, 0);
 
@@ -108,7 +108,7 @@ test("a failing probe stops the run before the model with an error naming the pr
           };
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      /preflight probe "zsh heredoc" failed/
+      /preflight probe "zsh heredoc" failed/,
     );
     assert.equal(modelCalls, 0);
 
@@ -118,7 +118,7 @@ test("a failing probe stops the run before the model with an error naming the pr
         : { exitCode: 0, stdout: "wrong content\n", stderr: "" };
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      /preflight probe "zsh heredoc" failed/
+      /preflight probe "zsh heredoc" failed/,
     );
     assert.equal(modelCalls, 0);
   } finally {
@@ -170,7 +170,7 @@ test("a failing probe never announces readiness", async () => {
         ...harness.context,
         readyForFirstTurn: async () => (announced += 1),
       }),
-      /preflight probe/
+      /preflight probe/,
     );
     assert.equal(announced, 0);
   } finally {
@@ -191,7 +191,7 @@ test("an API-key preflight rejection never announces readiness", async () => {
         ...harness.context,
         readyForFirstTurn: async () => (announced += 1),
       }),
-      /disallowed provider configuration/
+      /disallowed provider configuration/,
     );
     assert.equal(announced, 0);
   } finally {

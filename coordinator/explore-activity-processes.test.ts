@@ -58,9 +58,9 @@ for (const point of [
           // Refused commands made no label call.
           assert.equal(
             (await calls()).some(
-              (line) => line.startsWith("b") && !line.endsWith("writers")
+              (line) => line.startsWith("b") && !line.endsWith("writers"),
             ),
-            false
+            false,
           );
 
           await first.release(point);
@@ -69,7 +69,7 @@ for (const point of [
           assert.deepEqual(await labels(), ["bug"]);
           assert.equal(
             await exists(join(canonical, "active-task.lock")),
-            false
+            false,
           );
 
           // Released: the same commands now proceed.
@@ -84,8 +84,8 @@ for (const point of [
             assert.equal(result.code, 0, result.stderr);
           }
           assert.deepEqual(await labels(), ["bug"]);
-        }
-      )
+        },
+      ),
   );
 }
 
@@ -102,7 +102,7 @@ test(
       const finished = await first.done;
       assert.equal(finished.code, 0, finished.stderr);
       assert.deepEqual(await labels(), ["bug"]);
-    })
+    }),
 );
 
 test(
@@ -125,16 +125,16 @@ test(
       assert.deepEqual(await labels(), ["bug"]);
       assert.equal(
         (await calls()).some(
-          (line) => line.startsWith("u ") && !line.includes("comment")
+          (line) => line.startsWith("u ") && !line.includes("comment"),
         ),
-        false
+        false,
       );
       await unmanaged.release("runner-close");
       const finished = await unmanaged.done;
       assert.equal(finished.code, 0, finished.stderr);
       assert.match(finished.stderr, /skipped \(alternate-state-directory/u);
       assert.deepEqual(await labels(), ["bug"]);
-    })
+    }),
 );
 
 test(
@@ -167,7 +167,7 @@ test(
         await rm(join(canonical, "active-task.lock"));
         assert.match(
           (await engine("blocked", 8).done).stderr,
-          /Explore record without trustworthy final-end evidence/u
+          /Explore record without trustworthy final-end evidence/u,
         );
         assert.equal((await labels()).includes(LABEL), true);
 
@@ -182,6 +182,6 @@ test(
         // New managed work is admitted once the abandoned record is resolved.
         const next = await explore("next", 9).done;
         assert.equal(next.code, 0, next.stderr);
-      }
-    )
+      },
+    ),
 );

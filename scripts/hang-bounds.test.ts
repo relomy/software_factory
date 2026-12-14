@@ -10,7 +10,7 @@ const mutationEnv = { MUTATION_COVERAGE_DIRECTORY: "/tmp/coverage" };
 const never = () => new Promise<never>(() => {});
 const pause = (milliseconds: number) =>
   new Promise<string>((done) =>
-    setTimeout(() => done("finished"), milliseconds)
+    setTimeout(() => done("finished"), milliseconds),
   );
 
 test("a multi-second npm start passes the ordinary bound the old 2000 ms bound failed", async (t) => {
@@ -24,7 +24,7 @@ test("a multi-second npm start passes the ordinary bound the old 2000 ms bound f
   const stub = join(dir, "npm");
   writeFileSync(
     stub,
-    `#!${process.execPath}\nsetTimeout(() => console.log("tests 1 · pass 1 · fail 0 · skipped 0 · todo 0"), 2500);\n`
+    `#!${process.execPath}\nsetTimeout(() => console.log("tests 1 · pass 1 · fail 0 · skipped 0 · todo 0"), 2500);\n`,
   );
   chmodSync(stub, 0o755);
   process.env["PATH"] = `${dir}${delimiter}${path}`;
@@ -43,7 +43,7 @@ test("a multi-second npm start passes the ordinary bound the old 2000 ms bound f
   assert.equal(old.status, "rejected");
   assert.match(
     String((old as PromiseRejectedResult).reason),
-    /hung after 2000ms/
+    /hung after 2000ms/,
   );
   assert.deepEqual(current, { status: "fulfilled", value: "passed" });
 });
@@ -76,7 +76,7 @@ test("a slow call in an ordinary run is one failure, not a cascade", async () =>
   assert.equal(await bounded(() => pause(1))(), "finished");
   assert.equal(
     await bounded((value: string) => pause(1).then(() => value))("x"),
-    "x"
+    "x",
   );
 });
 

@@ -28,7 +28,7 @@ async function withState(body) {
 const seed = (state, name, record) =>
   writeFile(
     join(state, `${name}.json`),
-    typeof record === "string" ? record : JSON.stringify(record)
+    typeof record === "string" ? record : JSON.stringify(record),
   );
 
 const engineRecord = (taskId, status, extra = {}) => ({
@@ -59,7 +59,7 @@ async function attempt(state, { canonical = state, id = "new-task" } = {}) {
         canonicalDirectory: canonical,
         warn: () => {},
       },
-    }
+    },
   ).catch((error) => ({ error }));
   return { result, tracker, phases };
 }
@@ -144,7 +144,7 @@ test("saved terminal outcomes and final-ended Explore records do not block admis
       await seed(
         state,
         `done-${status}`,
-        engineRecord(`done-${status}`, status)
+        engineRecord(`done-${status}`, status),
       );
     await seed(state, "explore-ok", {
       taskId: "explore-ok",
@@ -182,7 +182,7 @@ test("unmanaged skips (no association, no-writers) are not subject to admission"
           canonicalDirectory: state,
           warn: () => {},
         },
-      }
+      },
     );
     assert.equal(result.status, "human-review");
   }));
@@ -195,7 +195,7 @@ test("the selected task's own record is left to its existing recovery guards, ot
     assert.doesNotMatch(String(own.result.error), /Managed activity refused/);
     assert.match(
       String(own.result.error),
-      /already has a state record|--resume-checks/
+      /already has a state record|--resume-checks/,
     );
 
     await seed(state, "other", engineRecord("other", "running"));
@@ -244,7 +244,7 @@ test("a readiness answer child's own record is an execution record and still blo
       "answer-0123456789ab",
       engineRecord("answer-0123456789ab", "running", {
         sourceAssociation: SOURCE,
-      })
+      }),
     );
     const { result } = await attempt(state);
     assert.match(String(result.error), /unresolved running execution/);

@@ -29,7 +29,7 @@ test("the reviewer's prompt gets the PR's own diff and log while the run still s
     // Real commits in the range: both PR commits, the changed lines, nothing from the base's later commit.
     assert.deepEqual(
       result.log.split("\n").map((line) => line.slice(8)),
-      ["pr second commit", "two"]
+      ["pr second commit", "two"],
     );
     assert.match(result.diff, /^\+two$/m);
     assert.match(result.diff, /^\+pr$/m);
@@ -42,7 +42,7 @@ test("the reviewer's prompt gets the PR's own diff and log while the run still s
     assert.equal(recorded.head, env.prHead);
     assert.equal(recorded.diffEmpty, false);
     const started = result.state.events.find(
-      ({ type }) => type === "pull-request-review-started"
+      ({ type }) => type === "pull-request-review-started",
     );
     assert.ok(started);
     assert.equal(started.mergeBase, env.branchPoint);
@@ -67,10 +67,10 @@ test("a custom target branch drives the reviewer's diff, not main", () =>
       assert.doesNotMatch(result.diff, /target/);
       assert.deepEqual(
         result.log.split("\n").map((line) => line.slice(8)),
-        ["pr second commit", "two"]
+        ["pr second commit", "two"],
       );
     },
-    { target: "release/1" }
+    { target: "release/1" },
   ));
 
 test("a legitimately empty PR diff is reported as nothing to review, not as a substantive review", () =>
@@ -90,5 +90,5 @@ test("a legitimately empty PR diff is reported as nothing to review, not as a su
       assert.doesNotMatch(comments[0], /Final review of run/);
       assert.doesNotMatch(comments[0], /completed/);
     },
-    { empty: true }
+    { empty: true },
   ));

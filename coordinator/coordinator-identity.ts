@@ -56,12 +56,12 @@ export async function captureCoordinatorIdentity() {
 async function addPathToDigest(
   digest: Hash,
   repositoryRoot: string,
-  path: string
+  path: string,
 ): Promise<void> {
   const entryPath = join(repositoryRoot, path);
   const info = await lstat(entryPath);
   digest.update(
-    `\0${path}\0${info.isSymbolicLink() ? "symlink" : info.isDirectory() ? "directory" : "file"}\0`
+    `\0${path}\0${info.isSymbolicLink() ? "symlink" : info.isDirectory() ? "directory" : "file"}\0`,
   );
   if (info.isSymbolicLink()) {
     digest.update(await readlink(entryPath));
@@ -97,7 +97,7 @@ function canonicalJson(value: unknown): string {
       .sort()
       .map(
         (key) =>
-          `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`
+          `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`,
       )
       .join(",")}}`;
   }

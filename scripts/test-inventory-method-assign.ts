@@ -17,7 +17,7 @@ function assigned(code: Token[], owner: string): string[] {
     code[i + 2]?.kind === "word" &&
     code[i + 3]?.text === "="
       ? [(code[i + 2] as Token).text]
-      : []
+      : [],
   );
 }
 
@@ -27,7 +27,7 @@ export function superGuards(method: Method, moved: Token[]): Finding[] {
     (token, i) =>
       token.text === "super" &&
       token.kind === "word" &&
-      moved[i - 1]?.text !== "."
+      moved[i - 1]?.text !== ".",
   );
   return method.name === "constructor" && at >= 0
     ? [
@@ -45,7 +45,7 @@ export function superGuards(method: Method, moved: Token[]): Finding[] {
 /** The failing finding when the head function does not assign what the constructor did. */
 export function assignmentGuards(
   method: Method,
-  head: ParsedSource | undefined
+  head: ParsedSource | undefined,
 ): Finding[] {
   const guard = (detail: string): Finding[] => [
     {
@@ -57,7 +57,7 @@ export function assignmentGuards(
     },
   ];
   const declaration = head?.statements.find((s) =>
-    s.symbols.includes(method.head)
+    s.symbols.includes(method.head),
   );
   if (!declaration) {
     return guard(`no function ${method.head} at head`);
@@ -69,6 +69,6 @@ export function assignmentGuards(
   return was.join(",") === now.join(",")
     ? []
     : guard(
-        `this.<field> assigned [${was.join(", ")}], ${lead}.<field> assigned [${now.join(", ")}]`
+        `this.<field> assigned [${was.join(", ")}], ${lead}.<field> assigned [${now.join(", ")}]`,
       );
 }

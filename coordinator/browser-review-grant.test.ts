@@ -45,7 +45,7 @@ test("an opted-in review runs the reviewer in a review-only sandbox with the gra
     assert.notEqual(
       process.env.PATH,
       review!.hostPath,
-      "the host PATH is back"
+      "the host PATH is back",
     );
     assert.equal(review!.closed, true, "closed as soon as the phase ended");
     assert.equal(model!.closed, false);
@@ -80,10 +80,10 @@ test("checks and every other model phase of an opted-in run get no grant", () =>
       for (const sandbox of harness.sandboxes)
         assert.ok(
           !sandbox.options.mounts.some(
-            (mount) => mount.hostPath === FIXTURE_TOOLS.directory
-          )
+            (mount) => mount.hostPath === FIXTURE_TOOLS.directory,
+          ),
         );
-    }
+    },
   ));
 
 const EXPLORATION = Object.fromEntries(
@@ -98,7 +98,7 @@ const EXPLORATION = Object.fromEntries(
     "conclusion",
     "baseline",
     "missingEvidence",
-  ].map((field) => [field, "none"])
+  ].map((field) => [field, "none"]),
 );
 
 test("an Explore run of the allowlisted repository explores in the model sandbox, with no grant and no browser", () =>
@@ -126,9 +126,9 @@ test("an Explore run of the allowlisted repository explores in the model sandbox
       assert.deepEqual(harness.granted(), []);
       assert.doesNotMatch(
         JSON.stringify(harness.sandboxes[0]!.runs[0]!.promptArgs),
-        /playwright|chromium|browser validation/i
+        /playwright|chromium|browser validation/i,
       );
-    }
+    },
   ));
 
 const NOT_OPTED_IN = [
@@ -164,12 +164,12 @@ for (const { name, setup } of NOT_OPTED_IN)
         assert.equal(run!.promptArgs.browserValidation ?? "", "");
         assert.doesNotMatch(
           JSON.stringify(run!.promptArgs),
-          /playwright|chromium|browser validation/i
+          /playwright|chromium|browser validation/i,
         );
         assert.ok(
-          !harness.evidence.some((item) => "browserValidation" in item)
+          !harness.evidence.some((item) => "browserValidation" in item),
         );
-      }
+      },
     ));
 
 test("the allowlist matches the GitHub slug whatever the origin URL's form or letter case", () =>
@@ -178,5 +178,5 @@ test("the allowlist matches the GitHub slug whatever the origin URL's form or le
     async (harness) => {
       await harness.review();
       assert.equal(harness.granted().length, 1);
-    }
+    },
   ));

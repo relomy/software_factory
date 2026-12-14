@@ -22,7 +22,7 @@ interface IssueReporterClient {
   updateComment?(
     issue: unknown,
     id: number,
-    body: string
+    body: string,
   ): Promise<WrittenComment>;
 }
 
@@ -54,21 +54,21 @@ export function createIssueReporter({ session, client }: IssueReporterOptions) {
     typeof client.createComment !== "function"
   ) {
     throw new Error(
-      "Issue reporting requires an injected tracker client with listComments and createComment"
+      "Issue reporting requires an injected tracker client with listComments and createComment",
     );
   }
   return {
     async publish({ issue, taskId, runId, body }: ReportPublication) {
       const existing = findByMarker(
         await client.listComments(issue),
-        reportMarker(taskId, runId)
+        reportMarker(taskId, runId),
       );
       if (existing) {
         if (existing.body === body)
           return { status: "already-current", commentId: existing.id };
         if (typeof client.updateComment !== "function")
           throw new Error(
-            "Issue reporting requires tracker comment updates to reconcile an existing report"
+            "Issue reporting requires tracker comment updates to reconcile an existing report",
           );
         const updated = await client.updateComment(issue, existing.id, body);
         return { status: "updated", commentId: updated?.id ?? existing.id };

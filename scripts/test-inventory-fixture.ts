@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { cleanEnv, git } from "./test-inventory-worktree.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
+import { copySeed, seedDirectorySync } from "./test-support/seed-template.ts";
 
 export const pkg = JSON.stringify({ type: "module" });
 
@@ -41,12 +42,22 @@ export function fixtureRepo(base: Record<string, string>): Fixture {
       writeFileSync(join(root, file), content);
     }
   };
-  createScratchRepo(root);
-  git(root, ["config", "user.email", "test@example.com"]);
-  git(root, ["config", "user.name", "Test"]);
-  write({ "package.json": pkg, ...base });
-  git(root, ["add", "."]);
-  git(root, ["commit", "-m", "base"]);
+  // The base commit is the same for every fixture with the same `base`, so it is built once per process and copied.
+  copySeed(
+    seedDirectorySync(JSON.stringify(base), (directory) => {
+      createScratchRepo(directory);
+      for (const [file, content] of Object.entries({
+        "package.json": pkg,
+        ...base,
+      })) {
+        mkdirSync(dirname(join(directory, file)), { recursive: true });
+        writeFileSync(join(directory, file), content);
+      }
+      git(directory, ["add", "."]);
+      git(directory, ["commit", "-m", "base"]);
+    }),
+    root,
+  );
   return {
     root,
     write,

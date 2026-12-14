@@ -136,7 +136,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
       chosen = chooseRequestModel(
         options,
         "explore",
-        typeof issue.body === "string" ? issue.body : undefined
+        typeof issue.body === "string" ? issue.body : undefined,
       );
     } catch (error) {
       if (error instanceof ModelRefusal)
@@ -150,28 +150,25 @@ export async function runExploreInvestigation(run: InvestigationRun) {
               runId: null,
               issue: options.issue,
             },
-            async () => progress.github
-          )
+            async () => progress.github,
+          ),
         );
       throw error;
     }
     Object.assign(
       options,
       chosen,
-      selectedModelOptions(options, chosen.modelSelection)
+      selectedModelOptions(options, chosen.modelSelection),
     );
     state.executionConfig = { ...options, claudeTokenFile: undefined };
     save();
   }
   // The author check has passed: lock the conversation before reading its comments.
   await bounded(() =>
-    lockRequestConversation(progress.github!, {
-      kind: "issue",
-      number: options.issue,
-    })
+    lockRequestConversation(progress.github!, { number: options.issue }),
   );
   const everyComment = await bounded(() =>
-    progress.github!.listComments(options.issue)
+    progress.github!.listComments(options.issue),
   );
   if (
     !Array.isArray(everyComment) ||
@@ -188,7 +185,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   };
   if (Buffer.byteLength(JSON.stringify(task), "utf8") > CONTEXT_BYTES)
     throw new Error(
-      `Complete originating discussion exceeds Explore's ${CONTEXT_BYTES}-byte context envelope`
+      `Complete originating discussion exceeds Explore's ${CONTEXT_BYTES}-byte context envelope`,
     );
   await loadExploreReferences({
     repo,
@@ -203,7 +200,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   save();
   writePrivate(
     join(directory, "requests", `${id}.json`),
-    JSON.stringify(task, null, 2)
+    JSON.stringify(task, null, 2),
   );
   progress.stage = "execution";
   // Acceptance (lifecycle, association, attempt, policy) then label addition happen once the agent can start real
@@ -217,7 +214,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
         state.runRepository!.taskWorkspace = path;
         save();
       },
-    })
+    }),
   );
   if (!progress.runner.reportsReadiness) await acceptOnce();
   const output = await bounded(() =>
@@ -236,7 +233,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
         const path = join(
           "evidence",
           id,
-          `turn-${(state.evidence?.length ?? 0) + 1}.json`
+          `turn-${(state.evidence?.length ?? 0) + 1}.json`,
         );
         const absolutePath = join(directory, path);
         writePrivate(absolutePath, JSON.stringify(evidence, null, 2));
@@ -252,7 +249,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
         (state.sourceGitNotes ??= []).push(details);
         save();
       },
-    })
+    }),
   );
   const { architectureReview } = state;
   const invalid = resultShapeError("exploration", output, {
@@ -270,16 +267,16 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   progress.stage = "publication";
   if (state.report.length > 60_000)
     throw new Error(
-      "Explore report exceeds GitHub comment size; saved locally without truncation"
+      "Explore report exceeds GitHub comment size; saved locally without truncation",
     );
   state.publication = { status: "publishing", attempts: 1 };
   save();
   const comment = await bounded(() =>
-    progress.github!.createComment(options.issue, state.report!)
+    progress.github!.createComment(options.issue, state.report!),
   );
   if (!comment?.id)
     throw new Error(
-      "GitHub publication returned no comment identity; publication is unconfirmed"
+      "GitHub publication returned no comment identity; publication is unconfirmed",
     );
   state.publication = {
     ...state.publication,

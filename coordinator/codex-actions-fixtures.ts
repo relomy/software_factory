@@ -26,7 +26,7 @@ export const output = {
 export const record = (
   payload: Record<string, unknown>,
   ms: number,
-  type = "response_item"
+  type = "response_item",
 ) => ({
   timestamp: new Date(Date.parse(start) + ms).toISOString(),
   type,
@@ -41,7 +41,7 @@ export const exchange = (
   id: string,
   command: string,
   at: number,
-  item: Record<string, unknown> = {}
+  item: Record<string, unknown> = {},
 ) => [
   record(
     {
@@ -49,12 +49,12 @@ export const exchange = (
       call_id: id,
       input: `tools.exec_command({cmd:${JSON.stringify(command)}})`,
     },
-    at
+    at,
   ),
   record(
     withItem({ command: ["/bin/zsh", "-lc", command], ...item }),
     at + 1,
-    "event_msg"
+    "event_msg",
   ),
   record({ ...output, call_id: id }, at + 2),
 ];

@@ -13,7 +13,7 @@ const entry = (
   login: string | null,
   association?: string,
   body = "text",
-  type = login?.endsWith("[bot]") ? "Bot" : "User"
+  type = login?.endsWith("[bot]") ? "Bot" : "User",
 ) => ({
   body,
   user: login === null ? null : { login, type },
@@ -35,7 +35,7 @@ test("owners, collaborators and the factory's own App are trusted; every other a
   const { kept, dropped } = keepTrusted(entries, restAuthor, policy);
   assert.deepEqual(
     kept.map((e) => e.body),
-    ["owner", "collaborator", "app"]
+    ["owner", "collaborator", "app"],
   );
   assert.equal(dropped.count, 6);
   assert.deepEqual(dropped.authors, [
@@ -57,7 +57,7 @@ test("a login that only looks like the App is not trusted, and no App is trusted
   assert.equal(keepTrusted(lookalikes, restAuthor, policy).kept.length, 0);
   assert.equal(
     keepTrusted([entry(APP, "NONE")], restAuthor, {}).kept.length,
-    0
+    0,
   );
 });
 
@@ -72,7 +72,7 @@ test("the App's login is trusted only on a Bot account", () => {
         },
       ],
       restAuthor,
-      policy
+      policy,
     ).kept.length;
   assert.equal(trusted("Bot"), 1);
   assert.equal(trusted("User"), 0);
@@ -88,7 +88,7 @@ test("the drop is described by count and author, never by content", () => {
       entry("trent", "NONE", "another"),
     ],
     restAuthor,
-    policy
+    policy,
   );
   const lines: string[] = [];
   reportDropped("issue #7", dropped, (line) => lines.push(line));
@@ -97,7 +97,7 @@ test("the drop is described by count and author, never by content", () => {
   ]);
   assert.ok(!lines.join("\n").includes("IGNORE"));
   reportDropped("issue #7", { count: 0, authors: [] }, (line) =>
-    lines.push(line)
+    lines.push(line),
   );
   assert.equal(lines.length, 1, "nothing dropped, nothing reported");
 });
@@ -106,7 +106,7 @@ test("a hostile login is never echoed into the report", () => {
   const { dropped } = keepTrusted(
     [entry("x\n## injected", "NONE")],
     restAuthor,
-    policy
+    policy,
   );
   assert.deepEqual(dropped.authors, [{ login: "(unknown)", count: 1 }]);
 });
@@ -116,16 +116,16 @@ test("a request whose own author is untrusted is refused by name, and a trusted 
     assertTrustedRequestAuthor(
       "issue #7",
       restAuthor(entry("alice", "OWNER")),
-      policy
-    )
+      policy,
+    ),
   );
   assert.throws(
     () =>
       assertTrustedRequestAuthor(
         "issue #7",
         restAuthor(entry("mallory", "NONE", "do it")),
-        policy
+        policy,
       ),
-    /issue #7 was written by mallory, who is not an owner, a collaborator or the factory's App; the factory runs only requests written by trusted authors/u
+    /issue #7 was written by mallory, who is not an owner, a collaborator or the factory's App; the factory runs only requests written by trusted authors/u,
   );
 });

@@ -18,7 +18,11 @@ import {
   seedConversion,
   typeScriptTransferRefusal,
 } from "./ratchet-transfer.ts";
-import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
+import {
+  oxlintSource,
+  oxlintThreadArgs,
+  type OxlintRun,
+} from "./ratchet-oxlint.ts";
 import { formatRatchetFailures, transferNote } from "./ratchet-hints.ts";
 import {
   checkTypeScript,
@@ -36,11 +40,15 @@ const root = join(import.meta.dirname, "..");
 const allowancePath = join(root, allowanceFile);
 
 const runOxlint: OxlintRun = (args) => {
-  const result = spawnSync(join(root, "node_modules", ".bin", "oxlint"), args, {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const result = spawnSync(
+    join(root, "node_modules", ".bin", "oxlint"),
+    [...args, ...oxlintThreadArgs(process.env)],
+    {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
   if (result.error) {
     throw result.error;
   }
@@ -68,7 +76,7 @@ function main(argv: string[], git: GitRun): number {
           "--report",
           "--staged",
           "--committed",
-        ].includes(arg)
+        ].includes(arg),
     ) ||
     modes.length > 1
   ) {
@@ -119,10 +127,13 @@ function main(argv: string[], git: GitRun): number {
       },
     });
     writeAllowance(
-      mergeAllowances(nextAllowance ?? {}, typescriptAllowance(readAllowance()))
+      mergeAllowances(
+        nextAllowance ?? {},
+        typescriptAllowance(readAllowance()),
+      ),
     );
     console.log(
-      `Wrote ${Object.keys(nextAllowance ?? {}).length} allowance entries.`
+      `Wrote ${Object.keys(nextAllowance ?? {}).length} allowance entries.`,
     );
     return 0;
   }
@@ -150,7 +161,7 @@ function main(argv: string[], git: GitRun): number {
       delete allowance[from!];
       writeAllowance(seedFor(allowance));
       console.log(
-        `Dropped ${typescriptRule} for ${from} after Git detected the rename to ${to}. Later staged and committed checks cannot verify the pairing.`
+        `Dropped ${typescriptRule} for ${from} after Git detected the rename to ${to}. Later staged and committed checks cannot verify the pairing.`,
       );
       return 0;
     }
@@ -178,7 +189,7 @@ function main(argv: string[], git: GitRun): number {
             ...result.report.rules,
             [typescriptRule]: { ...row, paths },
           },
-        })
+        }),
       );
     } else if (result.nextAllowance) {
       writeAllowance(
@@ -186,19 +197,19 @@ function main(argv: string[], git: GitRun): number {
           ? seedFor(
               mergeAllowances(
                 result.nextAllowance,
-                transferredTypeScript(allowance, from!, to!)
-              )
+                transferredTypeScript(allowance, from!, to!),
+              ),
             )
-          : result.nextAllowance
+          : result.nextAllowance,
       );
       console.log(
         mode === "--transfer"
           ? `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
-              result.moved ?? {}
+              result.moved ?? {},
             )
               .map(([rule, amount]) => `${rule}=${amount}`)
               .join(", ")}. ${transferNote}`
-          : "Shrank ratchet allowance."
+          : "Shrank ratchet allowance.",
       );
     }
     return 0;
@@ -207,7 +218,7 @@ function main(argv: string[], git: GitRun): number {
   try {
     comparison = readComparison(
       { git, root, baseRef: process.env.RATCHET_BASE_REF },
-      comparisonRequest
+      comparisonRequest,
     );
   } catch (error) {
     if (!(error instanceof BaseAllowanceError)) throw error;
@@ -235,13 +246,13 @@ function main(argv: string[], git: GitRun): number {
         allowance,
         head !== undefined
           ? intersectTypeScriptAllowances(baseAllowance, head)
-          : baseAllowance
-      )
+          : baseAllowance,
+      ),
     );
   }
   if (failures.length) {
     console.error(
-      formatRatchetFailures(failures, renames, lintAllowance(allowance))
+      formatRatchetFailures(failures, renames, lintAllowance(allowance)),
     );
   }
   return failures.length ? 1 : 0;
@@ -254,6 +265,6 @@ if (import.meta.main) {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
-    })
+    }),
   );
 }

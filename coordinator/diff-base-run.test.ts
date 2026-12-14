@@ -27,7 +27,7 @@ const scopeOf = (sandbox: FileSandbox, baselineCommit: string | undefined) =>
 // Per scope, what each setup and check probe printed, in the order the sandboxes opened.
 const seenByScope = (
   sandboxes: FileSandbox[],
-  baselineCommit: string | undefined
+  baselineCommit: string | undefined,
 ) => {
   const seen: Record<string, string[]> = {};
   for (const sandbox of sandboxes)
@@ -55,13 +55,13 @@ test("an implement run's setup and check commands see its starting commit as FAC
         assert.ok(probes.includes(`setup ${startingCommit}`), scope);
         assert.ok(
           probes.every((probe) => probe.endsWith(` ${startingCommit}`)),
-          `${scope}: ${probes.join(", ")}`
+          `${scope}: ${probes.join(", ")}`,
         );
       }
       for (const scope of ["checks", "baseline"])
         assert.ok(seen[scope]!.includes(`check ${startingCommit}`), scope);
     },
-    { diffBaseProbes: true }
+    { diffBaseProbes: true },
   ));
 
 test("a PR-head review's check commands see the merge-base with the target branch as FACTORY_DIFF_BASE, not the pull request head", () =>
@@ -76,15 +76,15 @@ test("a PR-head review's check commands see the merge-base with the target branc
       const seen = seenByScope(run.sandboxes, undefined);
       assert.ok(
         seen.checks?.includes(`check ${mergeBase}`),
-        String(seen.checks)
+        String(seen.checks),
       );
       for (const [scope, probes] of Object.entries(seen))
         assert.ok(
           probes.every((probe) => probe.endsWith(` ${mergeBase}`)),
-          `${scope}: ${probes.join(", ")}`
+          `${scope}: ${probes.join(", ")}`,
         );
     },
-    { diffBaseProbes: true }
+    { diffBaseProbes: true },
   ));
 
 test("--resume-checks of a saved run with no review record succeeds, and its check commands see its starting commit as FACTORY_DIFF_BASE", () =>
@@ -98,7 +98,7 @@ test("--resume-checks of a saved run with no review record succeeds, and its che
       JSON.stringify({
         setup: [diffBaseProbe("setup")],
         checks: [`test ! -f '${red}'`, diffBaseProbe("check")],
-      })
+      }),
     );
     git(source, "commit", "-q", "-am", "checks red until the marker goes");
     const head = git(source, "rev-parse", "HEAD");
@@ -119,11 +119,11 @@ test("--resume-checks of a saved run with no review record succeeds, and its che
 
     assert.equal(resumed.code, 0, resumed.stderr.join("\n"));
     const probes = resumed.sandboxes.flatMap((sandbox) =>
-      sandbox.diffBaseProbes.map(({ kind, value }) => `${kind} ${value}`)
+      sandbox.diffBaseProbes.map(({ kind, value }) => `${kind} ${value}`),
     );
     assert.ok(probes.includes(`check ${head}`), probes.join(", "));
     assert.ok(
       probes.every((probe) => probe.endsWith(` ${head}`)),
-      probes.join(", ")
+      probes.join(", "),
     );
   }));

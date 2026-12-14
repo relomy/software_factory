@@ -89,7 +89,7 @@ export type ProveOptions = {
 export function proveMoves(
   given: PairSpec[],
   sources: PairSources,
-  options: ProveOptions = {}
+  options: ProveOptions = {},
 ): MoveProof {
   guardBlockConflicts(given);
   const pairs = destinations(given, sources);
@@ -102,7 +102,7 @@ export function proveMoves(
         path,
         text === undefined
           ? undefined
-          : prepareHead(path, text, options.stripTypes === true)
+          : prepareHead(path, text, options.stripTypes === true),
       );
     }
     return prepared.get(path);
@@ -141,7 +141,7 @@ export function proveMoves(
   };
   // A whole-file pair renames its base file, so an import of it may follow.
   const renames = new Map(
-    pairs.filter((p) => !isSelection(p)).map((p) => [p.base, p.head])
+    pairs.filter((p) => !isSelection(p)).map((p) => [p.base, p.head]),
   );
   const run = new Tally(options.summary === true);
   const taken = new Map<string, Set<Statement>>();
@@ -188,7 +188,7 @@ export function proveMoves(
           blocks,
           pair.renames,
           headOf(pair.head).parsed[0]!,
-          drops[index]
+          drops[index],
         )
       : undefined;
   });
@@ -197,7 +197,7 @@ export function proveMoves(
       pair,
       head: headOf(pair.head).parsed[0]!,
       homes: extractions[index]?.homes ?? [],
-    }))
+    })),
   );
   pairs.forEach((pair, index) => {
     const parsed = baseOf(pair.base);
@@ -211,7 +211,7 @@ export function proveMoves(
       choice?.methods ?? [],
       pair.renames,
       drops[index],
-      head.parsed[0]
+      head.parsed[0],
     );
     const view = headView(pairs, index, head, claimed[index], baseOf);
     const compared = compareMove(moved.side, view.side, {
@@ -246,14 +246,14 @@ export function proveMoves(
       ? reexportsOf(head.parsed[0], movedTo.get(path) ?? new Map())
       : undefined;
     const methods = selected.flatMap((s, i) =>
-      pairs[i]?.base === path ? (s?.methods ?? []) : []
+      pairs[i]?.base === path ? (s?.methods ?? []) : [],
     );
     const left = keptClass(
       remainderSide(parsed, statements, blocks),
       methods,
       head?.parsed[0],
       parsed,
-      ledgers.get(path)
+      ledgers.get(path),
     );
     const searched = compareMove(
       left.side,
@@ -266,7 +266,7 @@ export function proveMoves(
           .filter((p) => p.base === path)
           .flatMap((p) => headOf(p.head).side.imports),
         claimed: reexports?.claimed,
-      }
+      },
     );
     const compared = {
       ...searched,
@@ -283,14 +283,14 @@ export function proveMoves(
     const result = advise(
       settled?.result ?? compared,
       kept ? [kept] : [],
-      settled?.gated
+      settled?.gated,
     );
     const where = head ? path : `${path} (deleted at head)`;
     run.add(
       `remainder of ${path} -> ${where}`,
       result,
       [parsed],
-      head?.parsed ?? []
+      head?.parsed ?? [],
     );
   }
   const problems = accountForTests(pairs, sources.readBase, readHead);

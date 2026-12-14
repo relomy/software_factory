@@ -17,10 +17,10 @@ test(
     return withSeatbeltSandbox(grantBrowser({}, tools), async (sandbox) => {
       assert.deepEqual(
         await probeBrowserStartup(sandbox, tools, { timeoutMs: 60_000 }),
-        { ready: true }
+        { ready: true },
       );
     });
-  }
+  },
 );
 
 test(
@@ -36,10 +36,10 @@ test(
       assert.ok(!startup.ready);
       assert.match(
         startup.error,
-        /bootstrap_check_in org\.chromium\.Chromium\.MachPortRendezvousServer\.\d+: Permission denied \(1100\)/u
+        /bootstrap_check_in org\.chromium\.Chromium\.MachPortRendezvousServer\.\d+: Permission denied \(1100\)/u,
       );
       assert.ok(startup.error.length <= 1201, String(startup.error.length));
       assert.ok(startup.output.length > startup.error.length);
     });
-  }
+  },
 );

@@ -70,28 +70,28 @@ test("persistent final-check failure is reported, leaves the PR draft, and does 
       task,
       persistentFinalFailure(work, implemented),
       stateDirectory,
-      options(work, fakeTracker(events), publishedReport)
+      options(work, fakeTracker(events), publishedReport),
     );
     assert.equal(state.status, "checks-failed");
     assert.deepEqual(state.findings, ["still broken"]);
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
-      implemented
+      implemented,
     );
     assert.deepEqual(eventNames(events), ["create-draft", "comment"]);
     const failureComment = commentAt(events, 1);
     assert.match(
       failureComment.marker,
-      /software-factory-checks-failed:issue-9/
+      /software-factory-checks-failed:issue-9/,
     );
     assert.match(
       failureComment.body,
-      /final checks did not pass after review/i
+      /final checks did not pass after review/i,
     );
     assert.match(failureComment.body, /stays draft/);
     assert.match(
       failureComment.body,
-      /https:\/\/github\.com\/owner\/repo\/issues\/9#issuecomment-42/
+      /https:\/\/github\.com\/owner\/repo\/issues\/9#issuecomment-42/,
     );
     assert.equal(state.correctionCycles, 2);
   }));
@@ -109,20 +109,20 @@ test("a failed notice write leaves the outcome, the report and the remote unchan
       task,
       persistentFinalFailure(work, implemented),
       stateDirectory,
-      options(work, tracker, publishedReport)
+      options(work, tracker, publishedReport),
     );
     assert.equal(state.status, "checks-failed");
     assert.equal(state.failedStage, "final-checks");
     assert.equal(fields(state.report, "report").status, "published");
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
-      implemented
+      implemented,
     );
     assert.deepEqual(
       state.events
         .filter((event) => event.type === "final-checks-notice-failed")
         .map((event) => event.error),
-      ["gh: HTTP 502"]
+      ["gh: HTTP 502"],
     );
   }));
 
@@ -142,7 +142,7 @@ test("without a published report URL the notice points at the report target", ()
             throw new Error("report write failed");
           },
         },
-      })
+      }),
     );
     assert.equal(fields(state.report, "report").status, "failed");
     const { body } = commentAt(events, 1);
@@ -162,14 +162,14 @@ test("a reviewer commit under --no-writers that fails final checks ends checks-f
         startFromMain: { repositoryPath: work },
         report: { local: true },
         writerIdentity: { mode: "none" },
-      }
+      },
     );
     assert.equal(state.status, "checks-failed");
     assert.equal(state.failedStage, "final-checks");
     assert.equal(fields(state.report, "report").status, "not-published");
     assert.equal(
       state.events.some((event) => event.type === "final-checks-notice-failed"),
-      false
+      false,
     );
   }));
 
@@ -189,7 +189,7 @@ test("a correction question during final checks ends needs-human with no failure
       task,
       runner,
       stateDirectory,
-      options(work, fakeTracker(events), publishedReport)
+      options(work, fakeTracker(events), publishedReport),
     );
     assert.equal(state.status, "needs-human");
     assert.equal(state.reasonKind, "question");
@@ -213,8 +213,8 @@ test("a checks question on the reviewer's head is refused as malformed, and the 
         task,
         runner,
         stateDirectory,
-        options(work, fakeTracker(events), publishedReport)
+        options(work, fakeTracker(events), publishedReport),
       ),
-      { message: "Unsupported checks result: question" }
+      { message: "Unsupported checks result: question" },
     );
   }));

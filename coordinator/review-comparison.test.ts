@@ -15,7 +15,7 @@ async function commit(
   work: string,
   file: string,
   content: string,
-  message: string
+  message: string,
 ) {
   await writeFile(join(work, file), content);
   git(work, "add", ".");
@@ -124,11 +124,11 @@ test("a target branch that cannot be fetched fails with a clear error", () =>
           head,
           baseBranch: "gone",
         }),
-      /gone/
+      /gone/,
     );
     assert.throws(
       () => resolveReviewComparison({ repositoryPath: work, head }),
-      /no base branch/
+      /no base branch/,
     );
   }));
 
@@ -145,6 +145,6 @@ test("a head with no common history with the target fails instead of reviewing n
           head,
           baseBranch: "main",
         }),
-      /no common ancestor/
+      /no common ancestor/,
     );
   }));

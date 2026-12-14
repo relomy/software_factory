@@ -20,6 +20,7 @@ import {
   runChecksAndAttribute,
 } from "./check-attribution.mjs";
 import type { checkCommitHooks } from "./hook-gate.ts";
+import { errorMessageText } from "./error-output.ts";
 
 export const MAX_CORRECTION_CYCLES = 2;
 
@@ -79,8 +80,8 @@ export function makeCheckCorrection({
           observation: phaseObservation(
             "checks",
             state.history.findLast(
-              (entry: { phase: string }) => entry.phase === "checks"
-            )?.attempt
+              (entry: { phase: string }) => entry.phase === "checks",
+            )?.attempt,
           ),
           head: commit,
           currentHead: commit,
@@ -98,7 +99,7 @@ export function makeCheckCorrection({
       } catch (error) {
         state.baselineChecks = {
           commit,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessageText(error),
         };
         throw error;
       } finally {
@@ -115,13 +116,13 @@ export function makeCheckCorrection({
           head: (commit: string) => phase("checks", { head: commit }),
           baseline: baselineAt,
         },
-      }
+      },
     );
     if (checks.failures.length > 0) {
       const attempt = state.checkAttempts.at(-1);
       if (!attempt)
         throw new Error(
-          `Checks failed at ${head} but the saved run records no check attempt; inspect the saved run`
+          `Checks failed at ${head} but the saved run records no check attempt; inspect the saved run`,
         );
       // `reason` and `evidence` are present only for `unknown`: why no baseline could vouch for the failure.
       attempt.attribution = checks.failures.map(
@@ -129,7 +130,7 @@ export function makeCheckCorrection({
           check,
           attribution,
           ...(reason ? { reason, evidence } : {}),
-        })
+        }),
       );
       await persist(statePath, state);
     }
@@ -162,7 +163,7 @@ export function makeCheckCorrection({
   // (the head may proceed), `{ ended }` when the run ends here, or `{}` after a correction (re-check).
   const correctIfNeeded = async (
     checks: Awaited<ReturnType<typeof attributedChecks>> | undefined,
-    { failedStage }: { failedStage?: string } = {}
+    { failedStage }: { failedStage?: string } = {},
   ) => {
     let request = correctionRequest({ checks });
     // The checks-failed end, with the reason kind its facts give. The budget was spent only when a correction was still
@@ -179,7 +180,7 @@ export function makeCheckCorrection({
           findings: checks?.findings ?? [],
           ...(failedStage ? { failedStage } : {}),
         },
-        { budgetSpent }
+        { budgetSpent },
       ),
     ];
     let exhausted = () =>
@@ -193,7 +194,7 @@ export function makeCheckCorrection({
         ended: await finish(
           statePath,
           state,
-          ...checksFailedEnd({ budgetSpent: false })
+          ...checksFailedEnd({ budgetSpent: false }),
         ),
       };
     const rejected = request ? null : await rangeRejected(checks);

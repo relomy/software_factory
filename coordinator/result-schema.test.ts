@@ -120,7 +120,7 @@ function mutations(value: unknown): unknown[] {
     found.push({ ...record, extra: "x" });
     for (const key of Object.keys(record)) {
       found.push(
-        Object.fromEntries(Object.entries(record).filter(([n]) => n !== key))
+        Object.fromEntries(Object.entries(record).filter(([n]) => n !== key)),
       );
       for (const changed of mutations(record[key]))
         found.push({ ...record, [key]: changed });
@@ -135,7 +135,7 @@ for (const [phase, results] of Object.entries(EXAMPLES)) {
   test(`the ${phase} schema names every result the shape check allows, and no other`, () => {
     assert.deepEqual(
       Object.keys(results).sort(),
-      [...MODEL_RESULTS[phase as keyof typeof MODEL_RESULTS]].sort()
+      [...MODEL_RESULTS[phase as keyof typeof MODEL_RESULTS]].sort(),
     );
     for (const [name, report] of Object.entries(results)) {
       assert.equal(schemaAccepts(schema, wrap(report)), true, name);
@@ -146,9 +146,9 @@ for (const [phase, results] of Object.entries(EXAMPLES)) {
     assert.equal(
       schemaAccepts(
         schema,
-        wrap({ ...Object.values(results)[0], result: "bogus" })
+        wrap({ ...Object.values(results)[0], result: "bogus" }),
       ),
-      false
+      false,
     );
   });
 
@@ -166,12 +166,12 @@ for (const [phase, results] of Object.entries(EXAMPLES)) {
         const read = unwrapReport(value);
         assert.ok(
           "result" in read,
-          `${name}: ${JSON.stringify(changed)} is schema-valid but unwrap says ${"error" in read ? read.error : ""}`
+          `${name}: ${JSON.stringify(changed)} is schema-valid but unwrap says ${"error" in read ? read.error : ""}`,
         );
         assert.equal(
           resultShapeError(phase, read.result),
           undefined,
-          `${name}: ${JSON.stringify(changed)} is schema-valid but fails the shape check`
+          `${name}: ${JSON.stringify(changed)} is schema-valid but fails the shape check`,
         );
       }
     }
@@ -197,24 +197,24 @@ test("every schema is accepted by Codex's strict mode: each object lists all its
     const schema = node as Record<string, unknown>;
     if (schema.type === "object") {
       const properties = Object.keys(
-        (schema.properties ?? {}) as Record<string, unknown>
+        (schema.properties ?? {}) as Record<string, unknown>,
       );
       assert.deepEqual(
         [...((schema.required ?? []) as string[])].sort(),
         [...properties].sort(),
-        where
+        where,
       );
       assert.equal(schema.additionalProperties, false, where);
     }
     for (const [key, child] of Object.entries(schema)) {
       if (key === "properties")
         for (const [name, member] of Object.entries(
-          child as Record<string, unknown>
+          child as Record<string, unknown>,
         ))
           check(member, `${where}.${name}`);
       else if (key === "anyOf")
         (child as unknown[]).forEach((branch, index) =>
-          check(branch, `${where}[${index}]`)
+          check(branch, `${where}[${index}]`),
         );
       else if (key === "items") check(child, `${where}[]`);
     }
@@ -231,12 +231,12 @@ test("an unknown phase has no schema", () => {
 test("unwrapping drops the members a provider filled with null, and refuses a report that is not an object", () => {
   assert.deepEqual(
     unwrapReport(wrap({ result: "blocked", blocker: "b", summary: null })),
-    { result: { result: "blocked", blocker: "b" } }
+    { result: { result: "blocked", blocker: "b" } },
   );
   for (const value of [{}, wrap(null), wrap([]), wrap("x"), [], null, "x"])
     assert.match(
       (unwrapReport(value) as { error: string }).error,
       /report/u,
-      JSON.stringify(value)
+      JSON.stringify(value),
     );
 });

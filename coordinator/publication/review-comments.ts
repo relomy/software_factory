@@ -8,6 +8,7 @@ import {
 } from "./pull-request.ts";
 import type { Publication, PublishState, PullRequest } from "./pull-request.ts";
 import { buildReviewCommentBody } from "../review-comment-body.ts";
+import { errorMessageText } from "../error-output.ts";
 
 interface ReviewComment {
   id?: number | string | null;
@@ -111,7 +112,7 @@ export async function notifyFinalChecksFailed<Recorded extends PullRequest>({
   } catch (error) {
     return {
       status: "failed",
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessageText(error),
     };
   }
 }
@@ -169,7 +170,7 @@ export async function postUnparsedReview<Recorded extends PullRequest>({
   } catch (caught) {
     return {
       status: "failed",
-      error: caught instanceof Error ? caught.message : String(caught),
+      error: errorMessageText(caught),
     };
   }
 }
@@ -178,7 +179,7 @@ export async function postUnparsedReview<Recorded extends PullRequest>({
 // repository is not mistaken for one here).
 function reportLocation(
   state: ReviewCommentState,
-  reportTarget: ReportTarget | undefined
+  reportTarget: ReportTarget | undefined,
 ) {
   const { repo, issue } = reportTarget ?? {};
   if (issue === undefined) return "See the run report for details.";
@@ -196,12 +197,18 @@ export async function completeReview({
   state,
   onPost,
   onPush = undefined as (() => Promise<void>) | undefined,
+  screenshots = [],
+  unmetNote,
 }: {
   publication: Publication & { tracker: ReviewTracker };
   task: { id: string };
   state: ReviewState;
   onPost?: () => Promise<void> | void;
   onPush?: () => Promise<void>;
+  // The review's retained screenshots, published to the pull request when the publication can.
+  screenshots?: { name: string; path: string }[];
+  // Set when the review owed screenshots and has none (visual-evidence.ts).
+  unmetNote?: string;
 }) {
   const { tracker } = publication;
   const priorPublication = state.publication;
@@ -213,7 +220,7 @@ export async function completeReview({
     factoryOwned && Boolean(state.prEditRequired || headChanged);
   if (editRequired && !tracker.updatePullRequest)
     throw new Error(
-      "Publication tracker cannot update the reviewed pull request"
+      "Publication tracker cannot update the reviewed pull request",
     );
   const published = (await publishDraftPullRequest({
     publication,
@@ -238,7 +245,9 @@ export async function completeReview({
     });
   }
   const marker = reviewMarker(task.id);
-  const body = buildReviewCommentBody({ marker, state, published, task });
+  const body =
+    buildReviewCommentBody({ marker, state, published, task, unmetNote }) +
+    (await screenshotSection(publication, published.pullRequest, screenshots));
   const comment = await tracker.postReviewComment({
     pullRequest: published.pullRequest,
     marker,
@@ -257,4 +266,33 @@ export async function completeReview({
       readyAt: new Date().toISOString(),
     },
   };
+}
+
+// The images of a review, embedded as links to the screenshot branch, or why there are none. Publishing is best-effort:
+// the review's outcome never depends on it, and the failure shows only as a fixed sentence (no git output).
+async function screenshotSection(
+  publication: { git?: object },
+  pullRequest: PullRequest,
+  screenshots: { name: string; path: string }[],
+) {
+  if (screenshots.length === 0) return "";
+  const { publishScreenshots } = publication.git as {
+    publishScreenshots?: (request: {
+      pullNumber: number | undefined;
+      files: { name: string; path: string }[];
+    }) => Promise<{ urls: string[] }>;
+  };
+  if (!publishScreenshots) return "";
+  try {
+    const { urls } = await publishScreenshots({
+      pullNumber: pullRequest.number,
+      files: screenshots,
+    });
+    const images = screenshots.map(
+      ({ name }, index) => `![${name}](${urls[index]})`,
+    );
+    return `\n### Browser validation screenshots\n\n${images.join("\n\n")}\n`;
+  } catch {
+    return "\nThe browser validation screenshots could not be published; they stay in the run's evidence on the factory host.\n";
+  }
 }

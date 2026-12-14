@@ -21,14 +21,14 @@ test("an operation is measured around its work and reports the outcome its resul
     observe,
     { kind: "check", scope: "head", sequence: 2 },
     async () => ({ exitCode: 3 }),
-    ({ exitCode }) => (exitCode === 0 ? "completed" : "failed")
+    ({ exitCode }) => (exitCode === 0 ? "completed" : "failed"),
   );
   assert.deepEqual(result, { exitCode: 3 });
   assert.equal(facts.length, 1);
   const [fact] = facts;
   assert.deepEqual(
     [fact.kind, fact.scope, fact.sequence, fact.outcome],
-    ["check", "head", 2, "failed"]
+    ["check", "head", 2, "failed"],
   );
   assert.ok(Date.parse(fact.start) <= Date.parse(fact.end));
 });
@@ -42,9 +42,9 @@ test("an operation that throws is observed as failed and its error propagates", 
       async () => {
         throw new Error("boom");
       },
-      () => "completed"
+      () => "completed",
     ),
-    /boom/
+    /boom/,
   );
   assert.equal(facts[0].outcome, "failed");
 });
@@ -55,9 +55,9 @@ test("an operation without an observer just runs its work", async () => {
       undefined,
       {},
       async () => "done",
-      () => "completed"
+      () => "completed",
     ),
-    "done"
+    "done",
   );
 });
 
@@ -150,7 +150,7 @@ async function turnWith(t, records, { sessions = ["s1"], find } = {}) {
         path,
         records()
           .map((r) => JSON.stringify(r))
-          .join("\n")
+          .join("\n"),
       );
       return { iterations: sessions.map((sessionId) => ({ sessionId })) };
     },
@@ -158,7 +158,7 @@ async function turnWith(t, records, { sessions = ["s1"], find } = {}) {
       (async (id) => {
         lookups.push(id);
         return { path };
-      })
+      }),
   );
   return { result, lookups };
 }
@@ -178,15 +178,15 @@ test("a turn with a readable rollout reports its actions under available coverag
     [
       [1, 1, "npm-test"],
       [1, 2, "git-status"],
-    ]
+    ],
   );
 });
 
 test("a turn that dropped actions to the 32-call cap reports partial coverage", async (t) => {
   await turnWith(t, () =>
     Array.from({ length: 33 }, (_, index) =>
-      exec(`c${index}`, "npm test")
-    ).flat()
+      exec(`c${index}`, "npm test"),
+    ).flat(),
   );
   assert.equal(turnFact().coverage, "partial");
   assert.equal(actionFacts().length, 32);
@@ -227,9 +227,9 @@ test("a failed turn is observed as failed and its error propagates", async () =>
       async () => {
         throw new Error("model failed");
       },
-      async () => assert.fail("no session lookup after a failed turn")
+      async () => assert.fail("no session lookup after a failed turn"),
     ),
-    /model failed/
+    /model failed/,
   );
   assert.equal(turnFact().outcome, "failed");
   assert.equal(turnFact().sequence, 2);
@@ -244,8 +244,8 @@ test("a turn without an observer just runs its work", async () => {
       async () => "done",
       async () => {
         assert.fail("no lookup without an observer");
-      }
+      },
     ),
-    "done"
+    "done",
   );
 });

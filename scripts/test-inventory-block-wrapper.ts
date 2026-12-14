@@ -108,7 +108,7 @@ export function unsafeDefaults({ code }: Statement): Token[][] {
 /** `const { a, b: c, d = 0 } = param;` with `param` a parameter of the function. */
 export function destructures(
   { code }: Statement,
-  params: Set<string>
+  params: Set<string>,
 ): boolean {
   if (!["const", "let", "var"].includes(code[0]?.text ?? "")) return false;
   if (!["{", "["].includes(code[1]?.text ?? "")) return false;
@@ -165,6 +165,6 @@ export function returns({ code }: Statement): boolean {
   return entries.every((entry) =>
     object && entry.length === 3
       ? isName(entry[0]) && entry[1]?.text === ":" && isName(entry[2])
-      : entry.length === 1 && isName(entry[0])
+      : entry.length === 1 && isName(entry[0]),
   );
 }

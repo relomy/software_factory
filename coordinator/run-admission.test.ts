@@ -21,7 +21,7 @@ test("an implement admission is a run with its head: the starting commit", () =>
       "remote",
       "add",
       "origin",
-      "https://github.com/example/fixture"
+      "https://github.com/example/fixture",
     );
     const options = parseOptions([
       "--issue",
@@ -62,7 +62,7 @@ test("publication recovery admits the saved task without a head", () =>
       "remote",
       "add",
       "origin",
-      "https://github.com/example/fixture"
+      "https://github.com/example/fixture",
     );
     const options = parseOptions([
       "--issue",
@@ -89,7 +89,7 @@ test("publication recovery admits the saved task without a head", () =>
         sourceAssociation: {},
         currentHead: head,
         runRepository: { status: "initialized", currentHead: head },
-      })
+      }),
     );
     const admitted = await admitRun(options, undefined, dependencies);
     assert.equal(admitted.kind, "publication-recovery");
@@ -105,7 +105,7 @@ test("a routing refusal hands its closed facts to the refusal report before it t
       "remote",
       "add",
       "origin",
-      "https://github.com/example/fixture"
+      "https://github.com/example/fixture",
     );
     const options = parseOptions([
       "--issue",
@@ -126,7 +126,7 @@ test("a routing refusal hands its closed facts to the refusal report before it t
         status: "running",
         diagnosticsRunIds: [run],
         events: [{ type: "diagnostics-linked", runId: run }],
-      })
+      }),
     );
     const order: string[] = [];
     const reported: unknown[] = [];
@@ -139,7 +139,7 @@ test("a routing refusal hands its closed facts to the refusal report before it t
           reported.push(refusal);
         },
       }),
-      /already running/u
+      /already running/u,
     );
     // The refusal's summary facts are set first; the report is the last thing before the throw.
     assert.equal(order.at(-1), "report");

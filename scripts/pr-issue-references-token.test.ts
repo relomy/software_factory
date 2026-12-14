@@ -8,7 +8,7 @@ import { main } from "./pr-issue-references.mjs";
 
 async function unresolvedDraft(
   env: Record<string, string>,
-  status: number
+  status: number,
 ): Promise<{ code: number; message: string }> {
   const errors: string[] = [];
   const code = await main({
@@ -28,11 +28,11 @@ test("a 404 without GITHUB_TOKEN names the unset token and the fix", async () =>
   assert.match(message, /GITHUB_TOKEN is unset/);
   assert.match(
     message,
-    /private repository hides issues from unauthenticated requests/
+    /private repository hides issues from unauthenticated requests/,
   );
   assert.match(
     message,
-    /GITHUB_TOKEN="\$\(gh auth token\)" node scripts\/pr-issue-references\.mjs --body-file <path>/
+    /GITHUB_TOKEN="\$\(gh auth token\)" node scripts\/pr-issue-references\.mjs --body-file <path>/,
   );
 });
 
@@ -50,6 +50,6 @@ test("a 404 with GITHUB_TOKEN keeps the not-found message", async () => {
   assert.equal(code, 1);
   assert.equal(
     message,
-    "Could not resolve #123: GitHub returned 404. If #123 is not an issue reference, such as a hex colour, wrap it in backticks."
+    "Could not resolve #123: GitHub returned 404. If #123 is not an issue reference, such as a hex colour, wrap it in backticks.",
   );
 });

@@ -20,7 +20,7 @@ export type InventoryEvent = {
 type Pending = { nesting: number; names: string[]; outcome: Outcome };
 
 export default async function* testInventoryReporter(
-  source: AsyncIterable<InventoryEvent>
+  source: AsyncIterable<InventoryEvent>,
 ): AsyncGenerator<string> {
   // Node reports a test after its subtests, so a suite event claims the
   // pending tests deeper than it. Tracked per file: files run in parallel.

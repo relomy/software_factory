@@ -14,7 +14,7 @@ const pause = () =>
 /** Resolves when `path` exists; rejects after `timeoutMs`. */
 export async function waitForFile(
   path: string,
-  { timeoutMs = BARRIER_TIMEOUT_MS }: { timeoutMs?: number } = {}
+  { timeoutMs = BARRIER_TIMEOUT_MS }: { timeoutMs?: number } = {},
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -64,14 +64,14 @@ export function createFileBarrier({
     if (!points.has(point)) return;
     writeFileSync(
       join(shared, `${name}.${point}.reached`),
-      String(process.pid)
+      String(process.pid),
     );
     const release = join(shared, `${name}.${point}.release`);
     const deadline = Date.now() + timeoutMs;
     while (!existsSync(release)) {
       if (Date.now() >= deadline)
         throw new Error(
-          `Timed out after ${timeoutMs} ms waiting for ${release}`
+          `Timed out after ${timeoutMs} ms waiting for ${release}`,
         );
       Atomics.wait(sleeper, 0, 0, POLL_MS);
     }

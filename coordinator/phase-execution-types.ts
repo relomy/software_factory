@@ -9,6 +9,12 @@ import type {
   ReviewResult,
 } from "./phase-result.ts";
 
+/** What every reader of a run's `checkAttempts` needs from one entry; the engine writes the entries. */
+export interface RecordedCheckAttempt {
+  result?: string;
+  diagnostic?: unknown;
+}
+
 /** What a phase may be given besides its name: the head to work on, and for a correction the findings to fix. */
 export interface PhaseContext {
   head?: string;
@@ -19,7 +25,7 @@ export interface PhaseContext {
 export interface PhaseCall {
   (
     name: "implementation" | "correction",
-    context?: PhaseContext
+    context?: PhaseContext,
   ): Promise<ChangeResult>;
   (name: "review", context?: PhaseContext): Promise<ReviewResult>;
   (name: "checks", context?: PhaseContext): Promise<ChecksResult>;
@@ -51,7 +57,7 @@ export interface TaskWorkspaceState {
 
 /** Reads the task workspace of a saved run repository, from the repository itself. */
 export type TaskWorkspaceInspector = (
-  repository: NonNullable<SavedRun["runRepository"]>
+  repository: NonNullable<SavedRun["runRepository"]>,
 ) => TaskWorkspaceState | Promise<TaskWorkspaceState>;
 
 export interface PhaseExecutionScope {

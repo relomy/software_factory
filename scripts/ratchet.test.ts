@@ -124,7 +124,7 @@ test("violations from several sources are combined", () => {
   });
   assert.deepEqual(
     result.failures.map(({ file }) => file),
-    ["a.mjs", "b.mjs"]
+    ["a.mjs", "b.mjs"],
   );
 });
 
@@ -148,7 +148,7 @@ test("a rule graduates when its entries are removed: its violations then fail", 
       sources,
       allowance: { "a.mjs": { [rule]: 1 } },
     }).ok,
-    true
+    true,
   );
   assert.equal(runRatchet({ mode: "check", sources, allowance: {} }).ok, false);
 });

@@ -43,7 +43,7 @@ export async function seedRun(
   task: SeedTask,
   startingCommit: string | undefined,
   writerIdentity: SeedOptions["writerIdentity"],
-  options: SeedOptions
+  options: SeedOptions,
 ) {
   const {
     retryEnded = false,

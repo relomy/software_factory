@@ -1,8 +1,13 @@
 // Resumes a saved run at checks or publication recovery, or starts a fresh saved run, once the retry archive (if any) is in place.
+// `runTask` calls it under its lease.
 import { readFile } from "node:fs/promises";
-import { assertSourceAssociation } from "./activity.ts";
+import {
+  assertSavedActivityTarget,
+  assertSourceAssociation,
+  type ActivityTarget,
+} from "./activity.ts";
 import { sameIdentity, taskContentIdentity } from "./coordinator-identity.ts";
-import type { archiveRetryCandidate } from "./retry-archive.ts";
+import { archiveRetryCandidate } from "./retry-archive.ts";
 import { RetryRefusal } from "./retry.ts";
 import { persist } from "./run-persistence.ts";
 import { linkDiagnostics, reportRecoveries } from "./run-outcome.ts";
@@ -16,6 +21,7 @@ import {
   publicationIntent,
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
+import { isMissing } from "./missing-file.ts";
 
 type SourceIssueArgument = Parameters<
   typeof assertSourceAssociation
@@ -28,6 +34,7 @@ export type { SavedRun };
 export interface ResumeRequest {
   task: { id: string; input: { head?: string } };
   statePath: string;
+  stateDirectory: string;
   resumeChecks: boolean;
   coordinatorIdentity: unknown;
   executionConfig: unknown;
@@ -35,36 +42,48 @@ export interface ResumeRequest {
   reopenRunRepository:
     | ((
         runRepository: unknown,
-        retainedRef?: unknown
+        retainedRef?: unknown,
       ) => { currentHead: string })
     | undefined;
   suppliedSource: unknown;
+  suppliedTarget?: ActivityTarget;
   resumePublication: boolean;
   retryEnded: boolean;
   diagnosticsRunId: string | undefined;
-  hasSavedState: boolean;
-  retryMetadata: Awaited<ReturnType<typeof archiveRetryCandidate>> | undefined;
 }
 
 export async function resumeOrStartRun({
   task,
   statePath,
+  stateDirectory,
   resumeChecks,
   coordinatorIdentity,
   executionConfig,
   intervention,
   reopenRunRepository,
   suppliedSource,
+  suppliedTarget,
   resumePublication,
   retryEnded,
   diagnosticsRunId,
-  hasSavedState,
-  retryMetadata,
 }: ResumeRequest) {
+  const hasSavedState = await exists(statePath);
+  const retryMetadata =
+    hasSavedState && retryEnded
+      ? await archiveRetryCandidate({
+          statePath,
+          stateDirectory,
+          taskId: task.id,
+          suppliedSource,
+          suppliedTarget,
+          diagnosticsRunId,
+          task,
+        })
+      : undefined;
   if (hasSavedState && !retryEnded) {
     if (!resumeChecks && !resumePublication)
       throw new Error(
-        `Task ${task.id} already has a state record; use an explicit supported resume operation`
+        `Task ${task.id} already has a state record; use an explicit supported resume operation`,
       );
     const state = parseSavedRun(JSON.parse(await readFile(statePath, "utf8")), {
       taskId: task.id,
@@ -72,7 +91,7 @@ export async function resumeOrStartRun({
     });
     if (state.cleanupError)
       throw new Error(
-        "Previous execution termination is unconfirmed; retain its work and evidence and start a new run only after verifying the execution and all children stopped"
+        "Previous execution termination is unconfirmed; retain its work and evidence and start a new run only after verifying the execution and all children stopped",
       );
     // Nothing below changes the saved run until its recorded repository has been reopened and agrees with the
     // run's own record; a refusal names the storage and leaves it, its work and the state record untouched.
@@ -83,7 +102,7 @@ export async function resumeOrStartRun({
     const abandonment = operatorAbandonment(state);
     if (abandonment)
       throw new Error(
-        `Task ${task.id} was abandoned by the operator at ${abandonment.at}; its execution cannot be resumed; reapply \`agent:implement\` to retry under the same task identity, with new issue input if its ended outcome requires it${retained ? `; the ${retained}` : ""}`
+        `Task ${task.id} was abandoned by the operator at ${abandonment.at}; its execution cannot be resumed; reapply \`agent:implement\` to retry under the same task identity, with new issue input if its ended outcome requires it${retained ? `; the ${retained}` : ""}`,
       );
     // A changed source issue is refused here, before recovery reopens or changes anything. It is
     // separate from the exact execution-configuration comparison and never part of the run's identity.
@@ -94,9 +113,10 @@ export async function resumeOrStartRun({
       taskId: task.id,
       retained,
     });
+    assertSavedActivityTarget(state, suppliedTarget, task.id, retained);
     const identityMatches = sameIdentity(
       state.inputIdentity,
-      taskContentIdentity(task)
+      taskContentIdentity(task),
     );
     if (resumePublication) {
       const problem = publicationRecoveryProblem(state);
@@ -108,22 +128,22 @@ export async function resumeOrStartRun({
         !identityMatches ||
         !sameIdentity(
           resumeExecutionConfig(state.executionConfig),
-          executionConfig
+          executionConfig,
         )
       )
         throw new Error(
           problem ??
-            "Saved publication does not match this issue, task or execution configuration; inspect the saved run"
+            "Saved publication does not match this issue, task or execution configuration; inspect the saved run",
         );
       const intent = publicationIntent(state)!;
       const reportOnly = isReportOnlyRecovery(state);
       const reopened = reopenRunRepository?.(
         state.runRepository,
-        intent.commit === state.currentHead ? intent.retainedRef : undefined
+        intent.commit === state.currentHead ? intent.retainedRef : undefined,
       );
       if (reopened?.currentHead !== state.currentHead)
         throw new Error(
-          "The retained run repository does not match the exact publication commit; inspect the saved run and restore its retained storage"
+          "The retained run repository does not match the exact publication commit; inspect the saved run and restore its retained storage",
         );
       state.events.push({
         type: "resume",
@@ -154,7 +174,7 @@ export async function resumeOrStartRun({
     const lastHistory = state.history.at(-1);
     if (state.executionConfig?.readinessOnly === true)
       throw new Error(
-        "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution"
+        "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution",
       );
     const lastFailedChecks =
       lastHistory?.phase === "checks" &&
@@ -170,30 +190,30 @@ export async function resumeOrStartRun({
       !sameIdentity(state.coordinatorIdentity, coordinatorIdentity) ||
       !sameIdentity(
         resumeExecutionConfig(state.executionConfig),
-        executionConfig
+        executionConfig,
       ) ||
       !(interrupted || (state.status === "checks-failed" && lastFailedChecks))
     ) {
       throw new Error(
-        `--resume-checks requires the matching task identity and a saved checks-failed state${retained ? `, or an interrupted run whose implementation result is recorded${unrecoverable ? ` (not recoverable: ${unrecoverable})` : ""}; the ${retained}` : ""}`
+        `--resume-checks requires the matching task identity and a saved checks-failed state${retained ? `, or an interrupted run whose implementation result is recorded${unrecoverable ? ` (not recoverable: ${unrecoverable})` : ""}; the ${retained}` : ""}`,
       );
     }
     requireHead(state.currentHead, "saved current head");
     if (state.runRepository) {
       if (!reopenRunRepository)
         throw new Error(
-          `Cannot recover: no run repository reopen capability was supplied and the source checkout is never a fallback; the ${retained}`
+          `Cannot recover: no run repository reopen capability was supplied and the source checkout is never a fallback; the ${retained}`,
         );
       if (state.runRepository.currentHead !== state.currentHead)
         throw new Error(
-          `Saved run repository at ${state.runRepository.repositoryPath} records head ${state.runRepository.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
+          `Saved run repository at ${state.runRepository.repositoryPath} records head ${state.runRepository.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`,
         );
       const reopened = reopenRunRepository(state.runRepository);
       if (reopened.currentHead !== state.currentHead) {
         // The model's commit was made but the state was not saved before the interruption.
         if (!interrupted)
           throw new Error(
-            `Saved run repository at ${state.runRepository.repositoryPath} is at ${reopened.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
+            `Saved run repository at ${state.runRepository.repositoryPath} is at ${reopened.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`,
           );
         state.events.push({
           type: "head-reconciled",
@@ -234,7 +254,7 @@ export async function resumeOrStartRun({
   }
   if (resumePublication)
     throw new Error(
-      "No saved implementation publication exists; inspect the issue's task record"
+      "No saved implementation publication exists; inspect the issue's task record",
     );
   if (resumeChecks)
     throw new Error(`No saved checks-failed state exists for task ${task.id}`);
@@ -279,7 +299,7 @@ export async function resumeOrStartRun({
         : {}),
       startedAt: new Date().toISOString(),
     },
-    { taskId: task.id, origin: "new" }
+    { taskId: task.id, origin: "new" },
   );
   if (retryMetadata) linkDiagnostics(state, diagnosticsRunId);
   await persist(statePath, state);
@@ -290,4 +310,14 @@ function resumeExecutionConfig(saved: { readinessOnly?: boolean } | undefined) {
   if (saved?.readinessOnly !== false) return saved;
   const { readinessOnly: _readinessOnly, ...configuration } = saved;
   return configuration;
+}
+
+async function exists(path: string) {
+  try {
+    await readFile(path);
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
 }

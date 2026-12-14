@@ -21,15 +21,15 @@ test("fixture: production git resolution still requires Command Line Tools via x
     };
   assert.equal(
     resolveCommandLineToolsGit(
-      stub("/Library/Developer/CommandLineTools/usr/bin/git")
+      stub("/Library/Developer/CommandLineTools/usr/bin/git"),
     ),
-    "/Library/Developer/CommandLineTools/usr/bin/git"
+    "/Library/Developer/CommandLineTools/usr/bin/git",
   );
   assert.deepEqual(call.slice(0, 2), ["/usr/bin/xcrun", ["--find", "git"]]);
   assert.throws(
     () =>
       resolveCommandLineToolsGit(stub("/Applications/Xcode.app/usr/bin/git")),
-    /xcrun did not resolve Git inside Command Line Tools/
+    /xcrun did not resolve Git inside Command Line Tools/,
   );
 });
 
@@ -101,7 +101,7 @@ test("native execution retains temporary directories and permits repeated succes
     });
     await runner.run("checks", { currentHead: fixture.head });
     const checkCommand = sandbox.commands.find((command) =>
-      /TMPDIR=.* true$/.test(command)
+      /TMPDIR=.* true$/.test(command),
     );
     const checkTemp = checkCommand.match(/^TMPDIR='([^']+)'/)[1];
     await runner.close();
@@ -121,7 +121,7 @@ test("fixture execution removes check temporary directories and closes", async (
     await mkdir(join(fixture.root, "runtime", "tmp"), { recursive: true });
     await runner.run("checks", { currentHead: fixture.head });
     const command = sandbox.commands.find((value) =>
-      /TMPDIR=.* true$/.test(value)
+      /TMPDIR=.* true$/.test(value),
     );
     const directory = command.match(/^TMPDIR='([^']+)'/)[1];
     await assert.rejects(stat(directory), { code: "ENOENT" });
@@ -152,7 +152,7 @@ test("fixture: implementation opens Sandcastle's native named-branch worktree in
         received = options;
         return sandbox;
       },
-      worktrees
+      worktrees,
     );
     await runner.open();
     assert.deepEqual(worktrees, [
@@ -168,7 +168,7 @@ test("fixture: implementation opens Sandcastle's native named-branch worktree in
     assert.equal(received.sandbox.provider, "fixture-seatbelt");
     assert.equal(
       received.sandbox.options.env.UV_CACHE_DIR,
-      join(fixture.root, "cache")
+      join(fixture.root, "cache"),
     );
     await assert.rejects(stat(join(fixture.root, "runtime", "repository")), {
       code: "ENOENT",
@@ -241,7 +241,7 @@ test("fixture: setup that leaves tracked or unignored files fails with a message
     });
     await assert.rejects(
       runner.open(),
-      /Setup left uncommitted changes[\s\S]*gitignore[\s\S]*\?\? setup\.marker/
+      /Setup left uncommitted changes[\s\S]*gitignore[\s\S]*\?\? setup\.marker/,
     );
     assert.equal(runner.sandbox, undefined);
   } finally {

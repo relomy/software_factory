@@ -41,7 +41,7 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
         assert.equal(context.currentHead, implemented);
         assert.equal(
           git(remote, "rev-parse", "refs/heads/factory/issue-9"),
-          implemented
+          implemented,
         );
         reviewed = await commit(work, "three\n");
         return {
@@ -57,7 +57,7 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
       task,
       runner,
       stateDirectory,
-      options(work, fakeTracker(events))
+      options(work, fakeTracker(events)),
     );
 
     assert.ok(reviewed !== undefined);
@@ -66,12 +66,12 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
     assert.equal(state.currentHead, reviewed);
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
-      reviewed
+      reviewed,
     );
     assert.equal(state.publication?.commit, reviewed);
     assert.deepEqual(
       events.map((event) => (Array.isArray(event) ? event[0] : event)),
-      ["create-draft", "edit", "comment", "ready"]
+      ["create-draft", "edit", "comment", "ready"],
     );
     const comment = commentAt(events, 2);
     assert.match(comment.body, new RegExp(reviewed));
@@ -85,8 +85,8 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
       edit.body,
       new RegExp(
         `<!-- software-factory-run:issue-9 -->\\nStarting commit: ${state.startingCommit}\\nHead: ${reviewed}\\n$`,
-        "u"
-      )
+        "u",
+      ),
     );
     assert.equal(fields(state.review, "review").readyAt !== undefined, true);
   }));
@@ -111,13 +111,13 @@ test("a review that changes nothing skips redundant checks and still marks ready
       task,
       runner,
       stateDirectory,
-      options(work, fakeTracker(events))
+      options(work, fakeTracker(events)),
     );
     assert.deepEqual(checked, [implemented]);
     assert.equal(state.status, "human-review");
     assert.deepEqual(
       events.map((event) => (Array.isArray(event) ? event[0] : event)),
-      ["create-draft", "comment", "ready"]
+      ["create-draft", "comment", "ready"],
     );
   }));
 
@@ -155,7 +155,7 @@ for (const provider of ["codex", "claude"])
         task,
         runner,
         stateDirectory,
-        options(work, fakeTracker(events))
+        options(work, fakeTracker(events)),
       );
       assert.deepEqual(phases, [
         "implementation",
@@ -169,11 +169,11 @@ for (const provider of ["codex", "claude"])
       assert.equal(state.correctionCycles, 1);
       assert.equal(
         git(remote, "rev-parse", "refs/heads/factory/issue-9"),
-        corrected
+        corrected,
       );
       assert.deepEqual(
         events.map((event) => (Array.isArray(event) ? event[0] : event)),
-        ["create-draft", "edit", "comment", "ready"]
+        ["create-draft", "edit", "comment", "ready"],
       );
     }));
 
@@ -196,18 +196,18 @@ test("a remote head that moved since publication is not overwritten and the PR s
           "-q",
           "--force",
           "origin",
-          `${foreign}:refs/heads/factory/issue-9`
+          `${foreign}:refs/heads/factory/issue-9`,
         );
         git(work, "checkout", "-q", "impl");
         return { result: "reviewed", head: reviewed, ...reviewPrText };
       },
     };
     await assert.rejects(
-      runTask(task, runner, stateDirectory, options(work, fakeTracker(events)))
+      runTask(task, runner, stateDirectory, options(work, fakeTracker(events))),
     );
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
-      foreign
+      foreign,
     );
     assert.deepEqual(events, ["create-draft"]);
   }));
@@ -228,7 +228,7 @@ test("a reviewer question ends at needs-human with the PR still draft", () =>
       task,
       runner,
       stateDirectory,
-      options(work, fakeTracker(events))
+      options(work, fakeTracker(events)),
     );
     assert.equal(state.status, "needs-human");
     assert.equal(state.reasonKind, "question");

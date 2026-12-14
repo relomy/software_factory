@@ -13,7 +13,7 @@ test("fixture never resolves", async () => {
       {
         detached: true,
         stdio: "inherit",
-      }
+      },
     );
     writeFileSync(pidFile, String(child.pid));
   }

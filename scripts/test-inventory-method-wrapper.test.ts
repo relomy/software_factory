@@ -16,11 +16,11 @@ test("under --strip-types a typed head is compared as stripped code, the wrapper
   const typed = METHODS.replace("runner,", "runner: Runner,")
     .replace(
       "(runner: Runner, prefix, suffix",
-      "(runner: Runner, prefix: string, suffix"
+      "(runner: Runner, prefix: string, suffix",
     )
     .replace(
       "export function",
-      "interface Runner {\n  name: string;\n}\nexport function"
+      "interface Runner {\n  name: string;\n}\nexport function",
     );
   const f = fixture(t, FILES);
   const head = classHead().replace("./methods.mjs", "./methods.ts");
@@ -36,7 +36,7 @@ test("under --strip-types a typed head is compared as stripped code, the wrapper
         }),
       ],
       [],
-      { stripTypes: true }
+      { stripTypes: true },
     );
   };
   const ok = run(head);
@@ -50,8 +50,8 @@ test("under --strip-types a typed head is compared as stripped code, the wrapper
   const wrapper = run(
     head.replace(
       "describe(this, prefix, suffix)",
-      "describe(this, suffix, prefix)"
-    )
+      "describe(this, suffix, prefix)",
+    ),
   );
   assert.equal(wrapper.exitCode, 1, wrapper.output);
 });
@@ -60,7 +60,7 @@ test("a wrapper may be `return fn(this, ...)` or `return await fn(this, ...)`", 
   const plain = moved(t, {
     "cli.mjs": classHead(
       undefined,
-      "return capture(this, turn, { built, extra }, ...rest);"
+      "return capture(this, turn, { built, extra }, ...rest);",
     ),
   });
   passes(plain.output, plain.exitCode, 1);
@@ -92,7 +92,7 @@ test("any other wrapper body fails", (t) => {
 test("a wrapper that changes the signature fails, also under --strip-types", (t) => {
   const head = classHead().replace(
     'describe(prefix, suffix = "!") {',
-    'describe(prefix, suffix = "?") {'
+    'describe(prefix, suffix = "?") {',
   );
   const plain = moved(t, { "cli.mjs": head });
   assert.equal(plain.exitCode, 1, plain.output);
@@ -114,7 +114,7 @@ test("a method missing from the head function file, or left whole in the class, 
 test("a wrapper that calls an import from another module fails", (t) => {
   const head = classHead().replace(
     'import { capture, describe } from "./methods.mjs";',
-    'import { capture } from "./methods.mjs";\nimport { describe } from "./other.mjs";'
+    'import { capture } from "./methods.mjs";\nimport { describe } from "./other.mjs";',
   );
   const { exitCode, output } = moved(t, {
     "cli.mjs": head,
@@ -136,7 +136,7 @@ test("a this the rename does not read fails under --strip-types too", (t) => {
       }),
     ],
     [],
-    { stripTypes: true }
+    { stripTypes: true },
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /\[this left in a moved method\] Runner\.capture/);
@@ -146,7 +146,7 @@ test("a trailing comma in the wrapper's argument list or object is tolerated", (
   const broken = moved(t, {
     "cli.mjs": classHead(
       "return describe(\n      this,\n      prefix,\n      suffix,\n    );",
-      "return await capture(this, turn, {\n      built,\n      extra,\n    }, ...rest);"
+      "return await capture(this, turn, {\n      built,\n      extra,\n    }, ...rest);",
     ),
   });
   // The two trailing commas are now listed, one advisory each, on top of the
@@ -156,7 +156,7 @@ test("a trailing comma in the wrapper's argument list or object is tolerated", (
   assert.match(broken.output, /\[tolerated wrapper\] Runner\.capture/);
   assert.equal(
     broken.output.match(/\[normalized trailing comma\]/g)?.length,
-    2
+    2,
   );
 });
 
@@ -177,7 +177,7 @@ test("a trailing comma does not excuse any other difference in the wrapper", (t)
   const object = moved(t, {
     "cli.mjs": classHead(
       undefined,
-      "return await capture(this, turn, { extra, built, }, ...rest);"
+      "return await capture(this, turn, { extra, built, }, ...rest);",
     ),
   });
   assert.equal(object.exitCode, 1, object.output);

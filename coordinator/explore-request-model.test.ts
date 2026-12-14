@@ -57,7 +57,7 @@ for (const [name, body, selection, source] of [
   [
     "no footer",
     "Look.",
-    { provider: "codex", model: "gpt-6-luna" },
+    { provider: "claude", model: "claude-sonnet-5-5" },
     "default for explore",
   ],
 ] as const)
@@ -72,19 +72,19 @@ for (const [name, body, selection, source] of [
     const codex = selection.provider === "codex";
     assert.equal(
       f.runners[0]!.codexHome,
-      codex ? "/private/codex-home" : undefined
+      codex ? "/private/codex-home" : undefined,
     );
     assert.equal(executionConfig.codexHome, f.runners[0]!.codexHome);
     assert.equal(
       f.runners[0]!.claudeTokenFile,
-      codex ? undefined : "/private/token"
+      codex ? undefined : "/private/token",
     );
     assert.equal(executionConfig.claudeTokenFile, undefined);
     assert.ok(
       f.published[0]!.includes(
-        `Requested model: ${selection.provider} / ${selection.model} (${source})\n`
+        `Requested model: ${selection.provider} / ${selection.model} (${source})\n`,
       ),
-      f.published[0]
+      f.published[0],
     );
   });
 
@@ -136,7 +136,7 @@ test("explore refuses an untrusted author's issue for its author, whatever its f
   assert.equal(await main(f.args, f.dependencies), 1);
   assert.match(
     String((await f.saved()).error),
-    /issue #9 was written by mallory/u
+    /issue #9 was written by mallory/u,
   );
   assert.equal(f.runners.length, 0);
   assert.equal(f.published.length, 0);
@@ -144,9 +144,12 @@ test("explore refuses an untrusted author's issue for its author, whatever its f
 
 test("explore refuses a chosen model whose credential is missing, before model work", async (t) => {
   const f = await requestFixture(t, "Look.");
-  f.args.splice(f.args.indexOf("--codex-home"), 2);
+  f.args.splice(f.args.indexOf("--claude-token-file"), 2);
   assert.equal(await main(f.args, f.dependencies), 1);
-  assert.match(String((await f.saved()).error), /requires --codex-home/u);
+  assert.match(
+    String((await f.saved()).error),
+    /requires --claude-token-file/u,
+  );
   assert.equal(f.runners.length, 0);
   // Only a model refusal comments on the issue.
   assert.equal(f.published.length, 0);
@@ -182,12 +185,12 @@ test("explore publish reuses the saved selection after the footer changes", asyn
   const publish = [...publishArgs(f, saved), ...CREDENTIALS];
   await assert.rejects(
     main([...publish, "--model", "replacement"], f.dependencies),
-    /Conflicting --model/u
+    /Conflicting --model/u,
   );
   assert.equal(await main(publish, f.dependencies), 0);
   assert.deepEqual(
     (await f.saved()).executionConfig.modelSelection,
-    saved.executionConfig.modelSelection
+    saved.executionConfig.modelSelection,
   );
   assert.match(f.published[0]!, /codex \/ gpt-6\.1-terra \(request footer\)/u);
 });

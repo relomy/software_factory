@@ -32,14 +32,14 @@ interface HolderConfiguration {
 
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const holderScript = fileURLToPath(
-  new URL("./fixtures/barrier-process.mjs", import.meta.url)
+  new URL("./fixtures/barrier-process.mjs", import.meta.url),
 );
 export const taskId = "barrier-task";
 
 export const exists = (path: string) =>
   stat(path).then(
     () => true,
-    () => false
+    () => false,
   );
 
 export async function temporaryDirectory(t: TestContext) {
@@ -52,18 +52,18 @@ export async function temporaryDirectory(t: TestContext) {
 export function startHolder(
   t: TestContext,
   mode: string,
-  configuration: HolderConfiguration
+  configuration: HolderConfiguration,
 ) {
   const child = spawn(
     process.execPath,
     [holderScript, mode, JSON.stringify(configuration)],
-    { stdio: ["pipe", "pipe", "inherit"] }
+    { stdio: ["pipe", "pipe", "inherit"] },
   );
   const lines = createInterface({ input: child.stdout })[
     Symbol.asyncIterator
   ]();
   const exited = new Promise<Exit>((resolve) =>
-    child.once("exit", (code, signal) => resolve({ code, signal }))
+    child.once("exit", (code, signal) => resolve({ code, signal })),
   );
   t.after(() => child.kill("SIGKILL"));
   return {
@@ -91,7 +91,7 @@ export const abandonCommand = (
   stateDirectory: string,
   id: string,
   raw: string,
-  extra: string[] = []
+  extra: string[] = [],
 ) =>
   spawnSync(
     process.execPath,
@@ -111,7 +111,7 @@ export const abandonCommand = (
       contentDigest(raw),
       ...extra,
     ],
-    { encoding: "utf8" }
+    { encoding: "utf8" },
   );
 
 export const record = (directory: string, id = taskId) =>
@@ -132,6 +132,6 @@ export async function finishedEngineRecord(directory: string) {
       finishedAt: "2026-11-15T00:00:00Z",
       events: [],
       history: [],
-    })
+    }),
   );
 }

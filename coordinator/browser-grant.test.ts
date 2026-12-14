@@ -27,7 +27,7 @@ test("a grant wider than a three-label namespace is rejected before it reaches S
     assert.throws(
       () => machServiceGrant(prefix),
       { name: "TypeError", message: /three labels/u },
-      JSON.stringify(prefix)
+      JSON.stringify(prefix),
     );
 });
 

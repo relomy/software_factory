@@ -45,9 +45,9 @@ test("a review result with no, one or two candidates is schema-valid and passes 
       resultShapeError(
         "exploration",
         { ...REVIEW, candidates },
-        { architectureReview: true }
+        { architectureReview: true },
       ),
-      undefined
+      undefined,
     );
   }
 });
@@ -55,7 +55,7 @@ test("a review result with no, one or two candidates is schema-valid and passes 
 test("the schema refuses a third candidate and a candidate with a verdict", () => {
   assert.equal(
     accepts({ candidates: [CANDIDATE, CANDIDATE, CANDIDATE] }),
-    false
+    false,
   );
   assert.equal(acceptsCandidate({ verdict: "easy-call" }), false);
 });
@@ -78,7 +78,7 @@ test("the schema refuses an empty or unbounded title or section", () => {
       assert.equal(
         acceptsCandidate({ options: [OPTION, { ...OPTION, [name]: bad }] }),
         false,
-        name
+        name,
       );
 });
 

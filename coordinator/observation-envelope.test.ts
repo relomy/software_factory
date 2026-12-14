@@ -16,7 +16,7 @@ test("a later invocation supplies the missing root without replaying children", 
   await first.flush();
   assert.deepEqual(
     spansIn(bodies).map((span) => span.name),
-    ["factory.attempt"]
+    ["factory.attempt"],
   );
   const later = createObserver({
     send: async (body: Envelope) => bodies.push(body),
@@ -78,7 +78,7 @@ test("complete envelopes contain only the closed structural and metadata allowli
       "startTimeUnixNano",
       "endTimeUnixNano",
       "attributes",
-    ].sort()
+    ].sort(),
   );
   assert.deepEqual(
     Object.keys(metadata(span)).sort(),
@@ -97,7 +97,7 @@ test("complete envelopes contain only the closed structural and metadata allowli
       "correction",
       "langfuse.observation.type",
       "langfuse.trace.name",
-    ].sort()
+    ].sort(),
   );
   assert.match(span.traceId, /^[a-f0-9]{32}$/);
   assert.match(span.spanId, /^[a-f0-9]{16}$/);
@@ -138,7 +138,7 @@ test("queue overflow, transport throw and rejection are bounded", async () => {
   // One slot stays reserved for the root, which is emitted after the attempts.
   assert.deepEqual(
     spansIn(bodies).map((span) => span.name),
-    ["factory.attempt", "factory.run"]
+    ["factory.attempt", "factory.run"],
   );
 });
 
@@ -181,7 +181,7 @@ test("child-first observations use the same root identifiers and omit private co
   observer.run({ ...common, outcome: "human-review" });
   await observer.flush();
   const spans = sent.flatMap(
-    (body) => body.resourceSpans[0].scopeSpans[0].spans
+    (body) => body.resourceSpans[0].scopeSpans[0].spans,
   );
   assert.equal(spans.length, 2);
   assert.ok(spans[0]?.status && spans[1]);

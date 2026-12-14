@@ -7,6 +7,8 @@ export interface BrowserTarget {
   // How to serve the head under review from fixtures only, bound to loopback.
   fixture: string;
   serverCommand: string;
+  // The paths whose change requires screenshots (visual-evidence.ts): a directory ends in `/`, a file is exact.
+  uiPaths: string[];
 }
 
 // Keys are lower case: GitHub slugs are case-insensitive.
@@ -18,6 +20,12 @@ const TARGETS = new Map<string, BrowserTarget>([
       fixture: "Dashboard mock fixtures (VITE_USE_MOCK=true)",
       serverCommand:
         "VITE_USE_MOCK=true node node_modules/vite/bin/vite.js --host 127.0.0.1",
+      uiPaths: [
+        "src/components/",
+        "src/routes/",
+        "src/App.css",
+        "src/tailwind.css",
+      ],
     },
   ],
 ]);

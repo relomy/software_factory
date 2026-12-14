@@ -55,7 +55,7 @@ export async function assessOwnership({
         reasons.push(
           observation?.exists === false
             ? "Recorded process is not observed"
-            : "Process existence cannot be corroborated"
+            : "Process existence cannot be corroborated",
         );
       else if (
         Number.isFinite(processStart) &&
@@ -74,13 +74,13 @@ export async function assessOwnership({
   }
   if (
     selected.some((record) =>
-      ["run-ended", "process-exit"].includes(record.event!)
+      ["run-ended", "process-exit"].includes(record.event!),
     ) &&
     status === "running"
   ) {
     confidence = "contradictory";
     reasons.push(
-      "Correlated diagnostics record an end for the nonterminal execution"
+      "Correlated diagnostics record an end for the nonterminal execution",
     );
   }
   return { confidence, reasons };

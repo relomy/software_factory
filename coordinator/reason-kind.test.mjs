@@ -47,7 +47,7 @@ async function endedState(script, options = {}) {
         },
       },
       stateDirectory,
-      { coordinatorIdentity, ...options }
+      { coordinatorIdentity, ...options },
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -58,7 +58,7 @@ const question = { result: "question", questions: ["Which one?"] };
 
 test("an implementation question ends needs-human with reason kind question", async () => {
   const state = await endedState((phase) =>
-    phase === "implementation" ? question : undefined
+    phase === "implementation" ? question : undefined,
   );
   assert.equal(state.status, "needs-human");
   assert.equal(state.reasonKind, "question");
@@ -79,12 +79,12 @@ test("a checks runner that returns a question is refused as malformed, and the r
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      { message: "Unsupported checks result: question" }
+      { message: "Unsupported checks result: question" },
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+      await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
     );
     assert.equal(saved.status, "failed");
     assert.equal(saved.failedPhase, "checks");
@@ -100,7 +100,7 @@ test("a correction question ends needs-human with reason kind question", async (
     (phase) => (phase === "correction" ? question : undefined),
     {
       hookGate: async () => ({ detected: true, evidence: ["rejected"] }),
-    }
+    },
   );
   assert.equal(state.status, "needs-human");
   assert.deepEqual(state.questions, ["Which one?"]);
@@ -113,7 +113,7 @@ test("a correction question keeps its blocker as context, and the report shows i
     (phase) => (phase === "correction" ? { ...question, blocker } : undefined),
     {
       hookGate: async () => ({ detected: true, evidence: ["rejected"] }),
-    }
+    },
   );
   assert.equal(state.reasonKind, "question");
   assert.equal(state.blocker, blocker);
@@ -132,12 +132,12 @@ test("a correction question without a blocker of its own saves blocker null and 
     },
     {
       hookGate: async () => ({ detected: true, evidence: ["rejected"] }),
-    }
+    },
   );
   assert.equal(state.reasonKind, "question");
   assert.equal(
     state.implementationReport.blocker,
-    "Old implementation blocker."
+    "Old implementation blocker.",
   );
   assert.ok(Object.hasOwn(state, "blocker"));
   assert.equal(state.blocker, null);
@@ -151,7 +151,7 @@ const blocked = {
 
 test("a blocked implementation ends needs-human with reason kind blocked and keeps its blocker", async () => {
   const state = await endedState((phase) =>
-    phase === "implementation" ? blocked : undefined
+    phase === "implementation" ? blocked : undefined,
   );
   assert.equal(state.status, "needs-human");
   assert.equal(state.reasonKind, "blocked");
@@ -164,7 +164,7 @@ test("a blocked correction ends needs-human with reason kind blocked and keeps i
     (phase) => (phase === "correction" ? blocked : undefined),
     {
       hookGate: async () => ({ detected: true, evidence: ["rejected"] }),
-    }
+    },
   );
   assert.equal(state.status, "needs-human");
   assert.equal(state.reasonKind, "blocked");
@@ -180,21 +180,21 @@ test("the report of a correction that stopped for a human after a hook bypass sh
       (phase) => (phase === "correction" ? blocked : undefined),
       {
         hookGate,
-      }
-    )
+      },
+    ),
   );
   assert.match(blockedReport, /a hook bypass was detected/);
   assert.match(
     blockedReport,
-    /This run stopped on a blocker it could not resolve: The pre-commit hook rejects two test files over max-lines\./
+    /This run stopped on a blocker it could not resolve: The pre-commit hook rejects two test files over max-lines\./,
   );
   assert.doesNotMatch(blockedReport, /product question/);
 
   const questionReport = buildRunReport(
     await endedState(
       (phase) => (phase === "correction" ? question : undefined),
-      { hookGate }
-    )
+      { hookGate },
+    ),
   );
   assert.match(questionReport, /a hook bypass was detected/);
   assert.match(questionReport, /stopped on a product question/);
@@ -205,7 +205,7 @@ test("a review question without a pull request ends needs-human with reason kind
   const state = await endedState((phase, context) =>
     phase === "review"
       ? { ...question, reviewedHead: context.currentHead }
-      : undefined
+      : undefined,
   );
   assert.equal(state.status, "needs-human");
   assert.equal(state.reasonKind, "question");
@@ -237,7 +237,7 @@ test("a hook bypass that correction cannot fix ends needs-human with reason kind
       phase === "correction"
         ? implemented(String(3 + ++corrections).repeat(40))
         : undefined,
-    { hookGate: async () => ({ detected: true, evidence: ["rejected"] }) }
+    { hookGate: async () => ({ detected: true, evidence: ["rejected"] }) },
   );
   assert.equal(state.status, "needs-human");
   assert.equal(state.reasonKind, "correction-exhausted");

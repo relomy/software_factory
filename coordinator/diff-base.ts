@@ -28,5 +28,5 @@ export function diffBaseOfSavedRun({
 
 // The sandbox environment that carries the diff base: nothing when it is unknown.
 export const diffBaseEnv = (
-  diffBase: string | undefined
+  diffBase: string | undefined,
 ): Record<string, string> => (diffBase ? { FACTORY_DIFF_BASE: diffBase } : {});

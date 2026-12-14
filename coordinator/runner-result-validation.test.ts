@@ -26,7 +26,7 @@ async function inState<T>(run: (stateDirectory: string) => Promise<T>) {
 test("parseRunnerResult returns the result typed and keeps the runner's other fields", () => {
   const parsed = parseRunnerResult(
     { result: "failed", findings: ["lint"], diagnostics: ["a"], extra: 1 },
-    "checks"
+    "checks",
   );
   assert.equal(parsed.result, "failed");
   assert.deepEqual(parsed.findings, ["lint"]);
@@ -34,7 +34,7 @@ test("parseRunnerResult returns the result typed and keeps the runner's other fi
   assert.equal(parsed.extra, 1);
   assert.equal(
     parseRunnerResult({ result: "passed" }, "checks").findings,
-    undefined
+    undefined,
   );
 });
 
@@ -72,8 +72,8 @@ for (const [name, value, problem] of [
     assert.throws(
       () => parseRunnerResult(value, "checks"),
       new Error(
-        `The checks phase runner returned a result that is not valid: ${problem}`
-      )
+        `The checks phase runner returned a result that is not valid: ${problem}`,
+      ),
     );
   });
 }
@@ -88,7 +88,7 @@ test("checkRunnerResults checks what the runner returns and passes readiness thr
   assert.deepEqual(await checked.run("good", {}), { result: "ok" });
   await assert.rejects(
     checked.run("bad", {}),
-    /The bad phase runner returned a result that is not valid: result must be an object/
+    /The bad phase runner returned a result that is not valid: result must be an object/,
   );
 });
 
@@ -107,13 +107,13 @@ test("a malformed result from the runner fails the phase it came from, and the e
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /The checks phase runner returned a result that is not valid: result\.findings must be an array/
+      /The checks phase runner returned a result that is not valid: result\.findings must be an array/,
     );
     assert.deepEqual(calls, ["implementation", "checks"]);
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+      await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
     ) as { history: { phase: string; status: string; error?: string }[] };
     const checks = saved.history.find((entry) => entry.phase === "checks");
     assert.equal(checks?.status, "failed");

@@ -6,7 +6,7 @@ import type { EndStatus } from "./run-outcome-read.ts";
 /** The saved statuses that are End statuses: every one but a run that has not ended or was published. */
 export const END_STATUSES: readonly EndStatus[] = SAVED_STATUSES.filter(
   (status): status is EndStatus =>
-    status !== "running" && status !== "published"
+    status !== "running" && status !== "published",
 );
 
 /** A status this code does not know. */

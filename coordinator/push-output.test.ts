@@ -23,14 +23,14 @@ test("a stateless installation token is redacted whole", () => {
 test("a sentence period after a stateless token is kept", () => {
   assert.equal(
     redact(`leaked ${STATELESS}. Next.`),
-    "leaked [REDACTED]. Next."
+    "leaked [REDACTED]. Next.",
   );
 });
 
 test("a URL path after a stateless token is kept", () => {
   assert.equal(
     redact(`https://x:${STATELESS}/owner/repo.git`),
-    "https://x:[REDACTED]/owner/repo.git"
+    "https://x:[REDACTED]/owner/repo.git",
   );
 });
 
@@ -42,7 +42,7 @@ test("every documented prefix keeps being redacted", () => {
   for (const prefix of ["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"])
     assert.equal(
       redact(`a ${prefix}AbCdEfGhIjKlMnOpQrStUvWz0123 b`),
-      "a [REDACTED] b"
+      "a [REDACTED] b",
     );
 });
 
@@ -54,8 +54,8 @@ test("the retained UTF-8 tail stays within the byte limit", () => {
 test("URL userinfo is redacted up to the last @ in the URL", () => {
   assert.equal(
     redact(
-      "fatal: https://user:pa/ss@host/path and https://u:p@ss@host/x end@z"
+      "fatal: https://user:pa/ss@host/path and https://u:p@ss@host/x end@z",
     ),
-    "fatal: https://[REDACTED]@host/path and https://[REDACTED]@host/x end@z"
+    "fatal: https://[REDACTED]@host/path and https://[REDACTED]@host/x end@z",
   );
 });

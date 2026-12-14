@@ -27,7 +27,7 @@ export function resolveReviewComparison({
 }) {
   if (!baseBranch)
     throw new Error(
-      "The pull request record has no base branch to review against"
+      "The pull request record has no base branch to review against",
     );
   const git = (args: string[]) =>
     execFileSync("git", args, {
@@ -54,7 +54,7 @@ export function resolveReviewComparison({
     mergeBase = git(["merge-base", head, targetTip]);
   } catch {
     throw new Error(
-      `Pull request head ${head} and ${baseBranch} at ${targetTip} have no common ancestor, so there is no pull request diff to review`
+      `Pull request head ${head} and ${baseBranch} at ${targetTip} have no common ancestor, so there is no pull request diff to review`,
     );
   }
   return {

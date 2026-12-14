@@ -11,6 +11,6 @@ export const isWrapper = (method: Method): boolean =>
     method.body,
     wrapperBody(
       method,
-      method.body.some((token) => token.text === "await")
-    )
+      method.body.some((token) => token.text === "await"),
+    ),
   );

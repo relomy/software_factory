@@ -40,7 +40,7 @@ test("initial publication force-replaces a stale remote branch; later updates us
         commit: next,
         startingCommit: main,
         expectedRemoteSha: stale,
-      })
+      }),
     );
     assert.equal(git(remote, "rev-parse", "refs/heads/factory/x"), fresh);
     await publisher.publishBranch({
@@ -75,11 +75,11 @@ test("retention survives removing the task branch, and recovery cannot race an i
         commit,
         startingCommit,
         requireAbsent: true,
-      })
+      }),
     );
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-8"),
-      startingCommit
+      startingCommit,
     );
   }));
 
@@ -92,7 +92,7 @@ test("review completion without in-memory publication derives its lease from the
       "push",
       "-q",
       "origin",
-      `${published}:refs/heads/factory/issue-8`
+      `${published}:refs/heads/factory/issue-8`,
     );
     const reviewed = await commitChange(work, "three\n");
     const events: string[] = [];
@@ -116,7 +116,7 @@ test("review completion without in-memory publication derives its lease from the
     });
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-8"),
-      reviewed
+      reviewed,
     );
     assert.equal(result.commit, reviewed);
 
@@ -129,7 +129,7 @@ test("review completion without in-memory publication derives its lease from the
       "-q",
       "--force",
       "origin",
-      `${rival}:refs/heads/factory/issue-8`
+      `${rival}:refs/heads/factory/issue-8`,
     );
     git(work, "checkout", "-q", "-");
     const racing = {
@@ -137,7 +137,7 @@ test("review completion without in-memory publication derives its lease from the
       git: {
         ...publication.git,
         async remoteBranchSha(
-          args: Parameters<typeof publication.git.remoteBranchSha>[0]
+          args: Parameters<typeof publication.git.remoteBranchSha>[0],
         ) {
           const sha = await publication.git.remoteBranchSha(args);
           git(
@@ -146,7 +146,7 @@ test("review completion without in-memory publication derives its lease from the
             "-q",
             "--force",
             "origin",
-            `${reviewed}:refs/heads/factory/issue-8`
+            `${reviewed}:refs/heads/factory/issue-8`,
           );
           return sha;
         },
@@ -158,11 +158,11 @@ test("review completion without in-memory publication derives its lease from the
         ...reviewable(await commitChange(work, "four\n"), {
           startingCommit: main,
         }),
-      })
+      }),
     );
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-8"),
-      reviewed
+      reviewed,
     );
     assert.deepEqual(events, ["comment"]);
   }));
@@ -180,7 +180,7 @@ test("review completion with no remote branch to lease against fails instead of 
         publication,
         ...reviewable(head, { startingCommit: main }),
       }),
-      /no remote branch/i
+      /no remote branch/i,
     );
     assert.equal(git(remote, "branch", "--list", "factory/*"), "");
   }));

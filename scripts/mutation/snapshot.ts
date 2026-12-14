@@ -54,9 +54,9 @@ function entries(root: string, revision?: string) {
       root,
       ...(revision
         ? ["ls-tree", "-rz", "--full-tree", revision]
-        : ["ls-files", "--stage", "-z"])
+        : ["ls-files", "--stage", "-z"]),
     ).toString(),
-    Boolean(revision)
+    Boolean(revision),
   );
 }
 
@@ -73,14 +73,14 @@ export function eligible(path: string) {
     /^(coordinator|scripts)\/[\s\S]+\.(mjs|ts)$/.test(path) &&
     !/\.(test|spec)\.(mjs|ts)$|\.d\.ts$/.test(path) &&
     !/(^|\/)(fixtures?|test-support|tests?|__tests__|diagnostics|generated|node_modules|dist|build|coverage|reports)(\/|$)/.test(
-      path
+      path,
     )
   );
 }
 
 export function assertIndexUnchanged(
   before: SnapshotEntry[],
-  after: SnapshotEntry[]
+  after: SnapshotEntry[],
 ) {
   if (JSON.stringify(before) !== JSON.stringify(after))
     throw new Error("Index changed during selection; retry mutation testing");
@@ -99,7 +99,7 @@ function explicitFiles(
   root: string,
   cwd: string,
   paths: string[] | undefined,
-  snapshotEntries: SnapshotEntry[]
+  snapshotEntries: SnapshotEntry[],
 ) {
   if (!paths?.length)
     throw new Error("paths mode requires at least one path argument");
@@ -114,7 +114,7 @@ function explicitFiles(
     const ancestor = existingAncestor(dirname(absolute));
     const normalized = relative(
       realRoot,
-      join(realpathSync(ancestor), relative(ancestor, absolute))
+      join(realpathSync(ancestor), relative(ancestor, absolute)),
     );
     const reject = (reason: string) => problems.push(`${reason}: ${given}`);
     if (globCharacters.test(given))
@@ -139,7 +139,7 @@ function explicitFiles(
 
 export function selectSnapshot(
   root: string,
-  { mode, base, head, comparison, paths, cwd = root }: SelectionOptions
+  { mode, base, head, comparison, paths, cwd = root }: SelectionOptions,
 ) {
   if (mode !== "paths" && paths?.length)
     throw new Error("Only paths mode accepts path arguments");
@@ -153,7 +153,7 @@ export function selectSnapshot(
       "true"
   )
     throw new Error(
-      "Diff mutation testing requires full history; fetch with --unshallow first"
+      "Diff mutation testing requires full history; fetch with --unshallow first",
     );
   if (!["staged", "diff", "paths"].includes(mode as string))
     throw new Error("Choose staged, diff or paths mode explicitly");
@@ -161,7 +161,7 @@ export function selectSnapshot(
     root,
     "rev-parse",
     "--verify",
-    `${head ?? "HEAD"}^{commit}`
+    `${head ?? "HEAD"}^{commit}`,
   )
     .toString()
     .trim();
@@ -184,7 +184,7 @@ export function selectSnapshot(
   }
   const snapshotEntries = entries(
     root,
-    mode === "staged" ? undefined : assessedCommit
+    mode === "staged" ? undefined : assessedCommit,
   );
   if (mode === "paths") {
     const files = explicitFiles(root, cwd, paths, snapshotEntries);
@@ -210,7 +210,7 @@ export function selectSnapshot(
     ...(mode === "staged"
       ? ["--cached", assessedCommit]
       : [comparisonBase as string, assessedCommit]),
-    "--"
+    "--",
   )
     .toString()
     .split("\0")
@@ -231,7 +231,7 @@ export function selectSnapshot(
 export async function exportSnapshot(
   root: string,
   selection: { entries: SnapshotEntry[] },
-  destination: string
+  destination: string,
 ) {
   mkdirSync(destination, { recursive: true });
   for (const entry of selection.entries) {
@@ -244,7 +244,7 @@ export async function exportSnapshot(
       !["100644", "100755"].includes(entry.mode)
     ) {
       throw new Error(
-        `Unsupported snapshot entry: ${JSON.stringify(entry.path)} (${entry.mode})`
+        `Unsupported snapshot entry: ${JSON.stringify(entry.path)} (${entry.mode})`,
       );
     }
     mkdirSync(dirname(path), { recursive: true });
@@ -264,7 +264,7 @@ export async function exportSnapshot(
     "commit.gpgsign=false",
     "commit",
     "-qm",
-    "test: snapshot mutation inputs"
+    "test: snapshot mutation inputs",
   );
 }
 

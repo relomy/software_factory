@@ -16,7 +16,7 @@ const HEAD = "3".repeat(40);
 // A checks-failed run whose last attempt attributes each failing check as given.
 function checksState(
   attribution: CheckAttribution[],
-  baselineChecks: BaselineChecks = { commit: START }
+  baselineChecks: BaselineChecks = { commit: START },
 ): ChecksFailedRun {
   return {
     taskId: "red-task",
@@ -38,7 +38,7 @@ test("mixed pre-existing and new failures are not reported as main already red",
     checksState([
       pre("lint"),
       { check: "test", attribution: "new" },
-    ]) as RunReportState
+    ]) as RunReportState,
   );
   assert.doesNotMatch(body, /Main is already red/);
   assert.match(body, /- Failing check lint: pre-existing at commit 3{40}/);
@@ -53,7 +53,7 @@ test("pre-existing and unknown failures are not reported as main already red", (
     evidence: { commit: START },
   };
   const body = buildRunReport(
-    checksState([pre("lint"), unknown]) as RunReportState
+    checksState([pre("lint"), unknown]) as RunReportState,
   );
   assert.doesNotMatch(body, /Main is already red/);
   assert.match(body, /- Failing check lint: pre-existing at commit 3{40}/);
@@ -62,16 +62,16 @@ test("pre-existing and unknown failures are not reported as main already red", (
 
 test("all pre-existing failures report main already red with unique check names and the starting commit", () => {
   const body = buildRunReport(
-    checksState([pre("lint"), pre("lint"), pre("test")]) as RunReportState
+    checksState([pre("lint"), pre("lint"), pre("test")]) as RunReportState,
   );
   assert.ok(
     body.includes(
-      `Main is already red: lint, test fails on the starting commit ${START}, so these failures are not caused by this run.`
-    )
+      `Main is already red: lint, test fails on the starting commit ${START}, so these failures are not caused by this run.`,
+    ),
   );
   assert.match(
     body,
-    /Failing on the starting commit:\n- lint\n- lint\n- test\n/
+    /Failing on the starting commit:\n- lint\n- lint\n- test\n/,
   );
   assert.match(body, /No changes were published\. Fix main, then re-run\./);
 });
@@ -81,7 +81,7 @@ test("baseline findings, when recorded, name the failures on the starting commit
     checksState([pre("lint")], {
       commit: START,
       findings: ["lint: rule x"],
-    }) as RunReportState
+    }) as RunReportState,
   );
   assert.match(body, /Failing on the starting commit:\n- lint: rule x\n/);
   assert.doesNotMatch(body, /\n- lint\n/);

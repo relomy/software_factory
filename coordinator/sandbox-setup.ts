@@ -1,4 +1,5 @@
 import { ungrantedUvGitFetchHint } from "./uv-git-fetch-failure.ts";
+import { errorMessageText } from "./error-output.ts";
 
 const OUTPUT_TAIL_LIMIT = 4000;
 
@@ -35,7 +36,7 @@ export interface SetupDiagnostic {
 interface SetupSandbox {
   exec(
     command: string,
-    options: { onLine: (line: string) => void }
+    options: { onLine: (line: string) => void },
   ): Promise<{ exitCode: number; stdout?: string; stderr?: string }>;
 }
 
@@ -56,7 +57,7 @@ function setupFailed({
   const error: Error & { setupFailure?: SetupFailure } = new Error(
     timedOut
       ? `Setup command timed out in the ${scope} sandbox after ${timeoutMs}ms: ${command}`
-      : `Setup command failed in the ${scope} sandbox (exit code ${exitCode}): ${command}`
+      : `Setup command failed in the ${scope} sandbox (exit code ${exitCode}): ${command}`,
   );
   error.setupFailure = {
     command,
@@ -73,7 +74,7 @@ function setupFailed({
 // failing command and its outcome, followed by a safe hint or the output when requested.
 export function setupFinding(
   { command, exitCode, timedOut, timeoutMs, output, hint }: SetupFailure,
-  { withOutput = true }: { withOutput?: boolean } = {}
+  { withOutput = true }: { withOutput?: boolean } = {},
 ) {
   const headline = timedOut
     ? `setup timed out${timeoutMs === undefined ? "" : ` after ${timeoutMs}ms`}: ${command}`
@@ -108,14 +109,15 @@ export async function runSetupCommand(
     setupTimeoutMs: number;
     signal?: AbortSignal;
     recordSetup?: (record: SetupDiagnostic) => unknown;
-  }
+  },
 ) {
   let timer: NodeJS.Timeout | undefined;
   // The promise executor below assigns it before anything reads it.
   let onAbort!: () => void;
   let partial = "";
   let captured:
-    { exitCode: number; stdout: string; stderr: string } | undefined;
+    | { exitCode: number; stdout: string; stderr: string }
+    | undefined;
   let timedOut = false;
   let failureReason: string | undefined;
   let diagnosticErrorReported = false;
@@ -136,7 +138,7 @@ export async function runSetupCommand(
       if (!diagnosticErrorReported) {
         diagnosticErrorReported = true;
         console.error(
-          `Could not record setup diagnostics: ${error instanceof Error ? error.message : String(error)}`
+          `Could not record setup diagnostics: ${errorMessageText(error)}`,
         );
       }
     }
@@ -153,7 +155,7 @@ export async function runSetupCommand(
           timedOut: true,
           timeoutMs: setupTimeoutMs,
           output: partial,
-        })
+        }),
       );
     }, setupTimeoutMs);
     onAbort = () => reject(signal!.reason ?? new Error("Run aborted"));
@@ -167,7 +169,7 @@ export async function runSetupCommand(
     const running = sandbox.exec(setupCommand, {
       onLine: (line: string) => {
         partial = `${partial}${partial ? "\n" : ""}${line}`.slice(
-          -OUTPUT_TAIL_LIMIT
+          -OUTPUT_TAIL_LIMIT,
         );
       },
     });
@@ -191,7 +193,7 @@ export async function runSetupCommand(
           .join("\n"),
       });
   } catch (error) {
-    failureReason = error instanceof Error ? error.message : String(error);
+    failureReason = errorMessageText(error);
     throw error;
   } finally {
     clearTimeout(timer);

@@ -44,7 +44,7 @@ export function makeInvalidResultEnding({
     if (error.head) {
       state.currentHead = error.head;
       const entry = state.history.findLast(
-        (item: { status: string }) => item.status === "invalid-result"
+        (item: { status: string }) => item.status === "invalid-result",
       );
       await persist(statePath, state);
       try {
@@ -55,7 +55,7 @@ export function makeInvalidResultEnding({
         if (!entry)
           throw new Error(
             "The saved run's history holds no invalid-result entry for the checks error; inspect the saved run",
-            { cause: checksError }
+            { cause: checksError },
           );
         entry.checksError =
           checksError instanceof Error

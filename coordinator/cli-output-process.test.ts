@@ -14,7 +14,7 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
     const repository = createScratchRepo(join(root, "repo"));
     await writeFile(
       join(repository, ".factory.json"),
-      JSON.stringify({ checks: ["true"] })
+      JSON.stringify({ checks: ["true"] }),
     );
     execFileSync("git", ["-C", repository, "add", ".factory.json"]);
     execFileSync("git", [
@@ -38,7 +38,7 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
         id: "cli-fail",
         input: {},
         outcomes: {},
-      })
+      }),
     );
     const result = spawnSync(
       process.execPath,
@@ -54,11 +54,11 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
         "--state-dir",
         stateDirectory,
       ],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.notEqual(result.status, 0);
     const output = JSON.parse(
-      result.stdout.slice(0, result.stdout.indexOf("\n}") + 2)
+      result.stdout.slice(0, result.stdout.indexOf("\n}") + 2),
     );
     assert.equal(output.status, "failed");
     assert.equal(output.phase, "implementation");
@@ -68,18 +68,18 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
     assert.match(result.stdout, /Writer identity: none/);
     assert.match(result.stderr, /Fixture has no implementation outcome/);
     const saved = JSON.parse(
-      await readFile(join(root, "state", "cli-fail.json"), "utf8")
+      await readFile(join(root, "state", "cli-fail.json"), "utf8"),
     );
     assert.equal(saved.writerIdentity.mode, "none");
     assert.equal(saved.report.status, "not-published");
     const diagnosticsDirectory = join(
       stateDirectory,
       "diagnostics",
-      "cli-fail"
+      "cli-fail",
     );
     const lifecyclePath = join(
       diagnosticsDirectory,
-      "coordinator-lifecycle.jsonl"
+      "coordinator-lifecycle.jsonl",
     );
     const lifecycle = (await readFile(lifecyclePath, "utf8"))
       .trim()
@@ -87,7 +87,7 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
       .map((line) => JSON.parse(line));
     assert.deepEqual(
       lifecycle.map(({ event }) => event),
-      ["run-started", "run-error", "run-ended", "process-exit"]
+      ["run-started", "run-error", "run-ended", "process-exit"],
     );
     assert.equal(new Set(lifecycle.map(({ runId }) => runId)).size, 1);
     assert.equal(lifecycle.at(-1).exitCode, result.status);
@@ -105,7 +105,7 @@ test("the CLI exits 3 when a run ends needs-human", async () => {
     const repository = createScratchRepo(join(root, "repo"));
     await writeFile(
       join(repository, ".factory.json"),
-      JSON.stringify({ checks: ["true"] })
+      JSON.stringify({ checks: ["true"] }),
     );
     execFileSync("git", ["-C", repository, "add", ".factory.json"]);
     execFileSync("git", [
@@ -129,7 +129,7 @@ test("the CLI exits 3 when a run ends needs-human", async () => {
         outcomes: {
           implementation: { result: "question", questions: ["Which API?"] },
         },
-      })
+      }),
     );
     const result = spawnSync(
       process.execPath,
@@ -145,7 +145,7 @@ test("the CLI exits 3 when a run ends needs-human", async () => {
         "--state-dir",
         join(root, "state"),
       ],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.match(result.stdout, /"status": "needs-human"/);
     assert.equal(result.status, 3);

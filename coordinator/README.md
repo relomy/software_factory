@@ -34,7 +34,7 @@ node coordinator/cli.ts run --issue 123 --repo /path/to/project --runner sandcas
   --model <model> --codex-home <codex-home>
 ```
 
-A direct `--issue` run also reports activity on the source issue with the `agent:in-progress` label when it runs in the canonical state directory with writers. Manual tasks (`input.sourceIssue` or `--source-issue`), PR reviews (`--source-issue`) and supported resumes use the same lifecycle when they carry an explicit source issue; every other run prints a visible skip. See [issue-activity.md](../docs/coordinator/issue-activity.md) for what the label does and does not mean.
+A direct `--issue` run also reports activity with the `agent:in-progress` label when it runs in the canonical state directory with writers. The label goes on the run's activity target: the source issue of a direct run, a manual task (`input.sourceIssue` or `--source-issue`) or a supported resume, and the reviewed pull request of a PR review. A run with no activity target prints a visible skip. See [issue-activity.md](../docs/coordinator/issue-activity.md) for what the label does and does not mean.
 
 Run a local task file on an explicit branch (add `--no-writers` to `--issue` runs to skip all GitHub writes):
 
@@ -76,11 +76,11 @@ node coordinator/cli.ts review --pr 45 --repo /path/to/project --runner sandcast
   --model <model> --codex-home <codex-home>
 ```
 
-`review` takes the same `--repo`, `--runner`, provider, model, auth, `--state-dir` and `--deadline-minutes` options as `run`; it takes no `--task`, `--source-issue`, `--branch`, `--no-writers` or resume option. It reviews any open same-repository PR on any branch. Verified factory publications inherit their saved source association; unmarked PRs run with a visible `missing-association` skip. Review pushes fixes with an expected-SHA guard and reports its verdict in a review comment. Human and delegate PR descriptions and draft status are preserved.
+`review` takes the same `--repo`, `--runner`, provider, model, auth, `--state-dir` and `--deadline-minutes` options as `run`; it takes no `--task`, `--source-issue`, `--branch`, `--no-writers` or resume option. It reviews any open same-repository PR on any branch. Verified factory publications inherit their saved source association; unmarked PRs have none. Either way, the activity labels go on the reviewed pull request ([activity target](../docs/coordinator/issue-activity.md#entry-paths-and-the-activity-target)). Review pushes fixes with an expected-SHA guard and reports its verdict in a review comment. Human and delegate PR descriptions and draft status are preserved.
 
 A review of an allowlisted repository can also drive a headless browser ([browser-validation.md](../docs/coordinator/browser-validation.md)); provision it once per host.
 
-- **Identity comes from the saved run record, never from pull request text.** The pull request must be open and have its head in the same repository (not a fork). An unmarked pull request is eligible and runs with no source association; its issue activity is skipped. When the pull request carries a factory marker (`software-factory-run:<task id>`), the marker locates a saved run record whose publication facts must verify the pull request: `publication.pullRequest.number` and `url` must name pull request 45 in the `--repo` origin, and `publication.branch` must equal both `factory/<task id>` and the pull request's current head branch. The saved head commit and base branch are not compared. Only the verified saved association becomes the review's source issue (`Closes #N` and other text are never read).
+- **Identity comes from the saved run record, never from pull request text.** The pull request must be open and have its head in the same repository (not a fork). An unmarked pull request is eligible and runs with no source association; the activity labels still go on the pull request. When the pull request carries a factory marker (`software-factory-run:<task id>`), the marker locates a saved run record whose publication facts must verify the pull request: `publication.pullRequest.number` and `url` must name pull request 45 in the `--repo` origin, and `publication.branch` must equal both `factory/<task id>` and the pull request's current head branch. The saved head commit and base branch are not compared. Only the verified saved association becomes the review's source issue (`Closes #N` and other text are never read).
 - **Refusals** (a closed or merged pull request, a fork, or a present factory marker that is malformed, ambiguous, missing its saved run record or publication, or otherwise unverifiable) name the reason and happen before the lease or any record exists: no `runId`, no ended-run summary ([Ended-run output](#ended-run-output)).
 - **Each request is a new review.** It mints a fresh task id (`review-<pr>-<8 hex>`) and branch `factory/<that id>`, and never modifies the saved run's record, report or retained work. A review that ends unresolved is refused by managed admission like any other run until it is resolved.
 
@@ -109,12 +109,14 @@ through unchanged. With neither flag, `run --issue` and `explore` read the
 `Model:` entry of the request issue's provenance footer, after its author check,
 and `run --issue`, `explore` and `review --pr` otherwise take the operation's
 default (`model-allowlist.ts` holds the allowlist and the defaults; `review --pr`
-reads no footer). The footer is the issue body's last non-blank line, with entries
-separated by a middle dot with a space on each side; the model entry is exactly
-``Model: `provider/model` ``. An
-unlisted, duplicate or malformed entry refuses the request before model work,
-with no fallback; `run --issue` and `explore` with writers also comment on the
-issue. Task-file runs without `--review-pr` have no default and require `--model`.
+reads no footer and inherits neither the implement run's selection nor the source
+issue's footer). The default is `claude/claude-sonnet-5-5` for `run --issue`,
+`explore` and `review --pr`. The footer is the issue body's last non-blank line,
+with entries separated by a middle dot with a space on each side; the model
+entry is exactly ``Model: `provider/model` ``. An unlisted, duplicate or
+malformed entry refuses the request before model work, with no fallback;
+`run --issue` and `explore` with writers also comment on the issue. Task-file
+runs without `--review-pr` have no default and require `--model`.
 See [ADR 0017](../docs/adr/0017-a-request-chooses-its-model-from-a-reviewed-allowlist.md).
 
 The chosen provider's credential is required: `--codex-home` for Codex,
@@ -164,7 +166,7 @@ What it cannot fix (an empty field, a factory marker or template heading inside 
 
 ## Ended-run output
 
-`run`, `review` and `explore` print one JSON summary when an execution ends. Its `taskId` names the work; its `runId` (the [run ID](../GLOSSARY.md)) identifies the execution that just ended, the same id recorded for it in the saved state's `diagnosticsRunIds` and its `diagnostics/<task>/coordinator-lifecycle.jsonl`. A recovery of the same task prints a new `runId`. A command refused before an execution starts (a lease conflict, a task that already has a saved record, or a `review` request that fails validation) prints only the error, no summary and no `runId`: a saved record that does not name the invocation's run id belongs to another execution and is never printed as this one's result. The factory workflow's Actions summary greps the output for these two keys.
+`run`, `review` and `explore` print one JSON summary when an execution ends. Its `taskId` names the work; its `runId` (the [run ID](../GLOSSARY.md)) identifies the execution that just ended, the same id recorded for it in the saved state's `diagnosticsRunIds` and its `diagnostics/<task>/coordinator-lifecycle.jsonl`. A recovery of the same task prints a new `runId`. A command refused before an execution starts (a lease conflict, a task that already has a saved record, or a `review` request that fails validation) prints only the error, no summary and no `runId`: a saved record that does not name the invocation's run id belongs to another execution and is never printed as this one's result. The factory workflow's Actions summary greps the output for these two keys. `checkTimeout` is `null` unless the last check attempt hit the per-check limit; then it holds `check` (the check's name, such as `check-02`) and `message`, the sentence the report's Verified facts also show: the check, its command, the limit and the later checks skipped. A timeout still ends the run `failed` (exit 1).
 
 ## Exit codes
 
@@ -221,7 +223,7 @@ An abandoned engine attempt is refused by both resume paths and by `classifyReco
 
 ## Removing a stale activity label
 
-There is no repair command: the activity labels never gate execution, so a stale one is corrected by hand. After `status` shows the execution ended (a saved terminal engine outcome, or an Explore record with final-end evidence), or after you [abandon](#abandoning-a-stranded-execution) it, remove the stale `agent:in-progress` label from its source issue in GitHub, and add or remove `agent:needs-attention` to match the outcome. The coordinator's warning and the Actions summary name the label to correct. Check first that no other execution of the same issue is running, because one label per issue serves every managed execution. A request GitHub already accepted can still land afterwards, so check the label again once effects settle. Details: [manual label repair](../docs/coordinator/issue-activity.md#manual-label-repair).
+There is no repair command: the activity labels never gate execution, so a stale one is corrected by hand. After `status` shows the execution ended (a saved terminal engine outcome, or an Explore record with final-end evidence), or after you [abandon](#abandoning-a-stranded-execution) it, remove the stale `agent:in-progress` label from its activity target in GitHub (the source issue, or for a Review the reviewed pull request), and add or remove `agent:needs-attention` to match the outcome. The coordinator's warning and the Actions summary name the label and the target to correct. Check first that no other execution of the same issue or pull request is running, because one label per item serves every managed execution. A request GitHub already accepted can still land afterwards, so check the label again once effects settle. Details: [manual label repair](../docs/coordinator/issue-activity.md#manual-label-repair).
 
 ## Recovery
 
@@ -260,7 +262,11 @@ destination. A validated run repository can recover a deleted task branch
 from that ref at the exact saved commit. If the recorded repository or task
 workspace is missing or changed, inspect the saved record and restore its
 exact storage before retrying. The coordinator refuses conflicting branch or
-pull request state.
+pull request state, with two exceptions: a pull request closed unmerged on the
+publication branch, whether or not it carries the run marker, is superseded (the branch is force-pushed, a new draft pull
+request opens and its body lists every superseded pull request under
+`Supersedes:`), and an open pull request keeps its behaviour. A merged pull
+request on the branch always refuses, naming it.
 
 For a failed publication that needs operator action, the coordinator clears
 `agent:in-progress` and sets `agent:needs-attention` when its writer can still

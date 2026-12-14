@@ -51,7 +51,7 @@ async function run(
       head: string;
       dirty: boolean;
     };
-  } = {}
+  } = {},
 ) {
   let result:
     | {
@@ -114,13 +114,13 @@ async function run(
               },
             }
           : {}),
-      }
+      },
     ).then(
       (state) => ({ state: state as Record<string, unknown> }),
-      (error: unknown) => ({ error })
+      (error: unknown) => ({ error }),
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "issue-9.json"), "utf8")
+      await readFile(join(stateDirectory, "issue-9.json"), "utf8"),
     ) as Record<string, unknown>;
     result = {
       ...settled,
@@ -149,19 +149,19 @@ test("a transient fault is retried once inside the run, recorded, and the run co
         };
       return { result: "passed" };
     },
-    { setup: (work) => commit(work, "two\n") }
+    { setup: (work) => commit(work, "two\n") },
   );
   assert.equal(error, undefined);
   assert.equal(state?.status, "human-review");
   assert.deepEqual(
     phases.filter((phase) => phase === "implementation"),
-    ["implementation", "implementation"]
+    ["implementation", "implementation"],
   );
   const retries = saved.automaticRetries as Record<string, unknown>[];
   assert.equal(retries.length, 1);
   assert.deepEqual(
     { ...retries[0], at: typeof retries[0]?.at },
-    { phase: "implementation", attempt: 1, cause: "network", at: "string" }
+    { phase: "implementation", attempt: 1, cause: "network", at: "string" },
   );
   // The retry starts no new run: nothing a new run writes (`retryOf`) and no run number above the first.
   assert.equal(saved.retryOf, undefined);
@@ -171,7 +171,7 @@ test("a transient fault is retried once inside the run, recorded, and the run co
     history
       .filter((entry) => entry.phase === "implementation")
       .map((entry) => entry.status),
-    ["failed", "completed"]
+    ["failed", "completed"],
   );
 });
 
@@ -221,7 +221,7 @@ test("at most one automatic retry per run, across phases", async () => {
         return { result: "implemented", head: context.head, ...prText };
       throw reset();
     },
-    { setup: (work) => commit(work, "two\n") }
+    { setup: (work) => commit(work, "two\n") },
   );
   assert.equal(saved.status, "failed");
   assert.equal(saved.failedPhase, "checks");
@@ -240,7 +240,7 @@ test("a run past its deadline is not retried", async () => {
       }
       return { result: "passed" };
     },
-    { signal: controller.signal }
+    { signal: controller.signal },
   );
   assert.equal(saved.status, "failed");
   assert.equal(phases.filter((phase) => phase === "implementation").length, 1);
@@ -268,12 +268,12 @@ for (const [name, after] of [
         if (phase === "implementation") throw reset();
         return { result: "passed" };
       },
-      { inspectTaskWorkspace: after }
+      { inspectTaskWorkspace: after },
     );
     assert.equal(saved.status, "failed");
     assert.equal(
       phases.filter((phase) => phase === "implementation").length,
-      1
+      1,
     );
     assert.equal(saved.automaticRetries, undefined);
   });
@@ -290,7 +290,7 @@ test("a transient fault is retried when the task workspace is where the phase st
         head: repository.currentHead,
         dirty: false,
       }),
-    }
+    },
   );
   assert.equal(phases.filter((phase) => phase === "implementation").length, 2);
   assert.equal((saved.automaticRetries as unknown[]).length, 1);
@@ -306,7 +306,7 @@ test("a transient fault is not retried when the task workspace cannot be read", 
       inspectTaskWorkspace: () => {
         throw new Error("git failed");
       },
-    }
+    },
   );
   assert.equal(phases.filter((phase) => phase === "implementation").length, 1);
   assert.equal(saved.automaticRetries, undefined);
@@ -329,14 +329,14 @@ test("a read-only phase after the first GitHub write is retried: only a phase th
         implemented = await commit(work, "two\n");
         return implemented;
       },
-    }
+    },
   );
   assert.equal(state?.status, "human-review");
   assert.equal(phases.filter((phase) => phase === "review").length, 2);
   assert.equal(
     events.filter((event) => event === "create-draft").length,
     1,
-    "the draft pull request was opened once, before the retried review"
+    "the draft pull request was opened once, before the retried review",
   );
   const retries = saved.automaticRetries as { phase: string }[];
   assert.equal(retries[0]?.phase, "review");

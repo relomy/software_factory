@@ -36,7 +36,7 @@ for (const ret of [
 test("a destructuring of a parameter is a plain wrapper", (t) => {
   const { exitCode, output } = steps(
     t,
-    around("  const { label, other: renamed, count = 0 } = options;\n", "")
+    around("  const { label, other: renamed, count = 0 } = options;\n", ""),
   );
   passes(output, exitCode);
 });
@@ -89,7 +89,7 @@ for (const params of [
 ]) {
   test(
     `a signature default that can run code fails: ${params}`,
-    fails(around("", "", params))
+    fails(around("", "", params)),
   );
 }
 

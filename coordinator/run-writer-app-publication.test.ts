@@ -25,7 +25,7 @@ async function publication(
   }: {
     command?: "run" | "review";
     expiry?: "push" | "ls-remote" | "fetch" | "gh";
-  } = {}
+  } = {},
 ) {
   const f = await appFixture(t, {
     installedOn: ["example/fixture"],
@@ -33,7 +33,7 @@ async function publication(
   });
   await writeFile(
     join(f.repo, ".factory.json"),
-    JSON.stringify({ checks: ["true"] })
+    JSON.stringify({ checks: ["true"] }),
   );
   git(f.repo, "add", ".factory.json");
   git(f.repo, "commit", "-qm", "checks");
@@ -80,7 +80,7 @@ if (['push', 'ls-remote', 'fetch'].includes(args[0])) {
 const result = spawnSync('/usr/bin/git', args, { stdio: 'inherit' });
 process.exit(result.status ?? 1);
 `,
-    { mode: 0o700 }
+    { mode: 0o700 },
   );
   const calls: string[] = [];
   const output: unknown[] = [];
@@ -151,7 +151,7 @@ process.exit(result.status ?? 1);
       : f
           .request(command)
           .flatMap((arg) =>
-            arg === "--issue" ? ["--pr"] : arg === "1" ? ["7"] : [arg]
+            arg === "--issue" ? ["--pr"] : arg === "1" ? ["7"] : [arg],
           );
   const code = await main(args, {
     gh,
@@ -201,7 +201,7 @@ process.exit(result.status ?? 1);
   ])
     assert.ok(
       !visible.includes(JSON.stringify(secret).slice(1, -1)),
-      "writer credential data stays on the host"
+      "writer credential data stays on the host",
     );
   return { code, calls, saved, output, operations };
 }
@@ -212,23 +212,23 @@ test("unattended implementation publishes its draft, review comment and ready tr
   assert.match(operations, /\["push",true\]/u);
   assert.ok(
     calls.some(
-      (call) => call.startsWith("pr create") && call.includes("--draft")
-    )
+      (call) => call.startsWith("pr create") && call.includes("--draft"),
+    ),
   );
   assert.ok(calls.some((call) => call.startsWith("pr ready 7 ")));
   assert.ok(
     calls.some((call) =>
       call.startsWith(
-        "api --method POST repos/example/fixture/issues/7/comments"
-      )
-    )
+        "api --method POST repos/example/fixture/issues/7/comments",
+      ),
+    ),
   );
   assert.ok(
     calls.some((call) =>
       call.startsWith(
-        "api --method POST repos/example/fixture/issues/1/comments"
-      )
-    )
+        "api --method POST repos/example/fixture/issues/1/comments",
+      ),
+    ),
   );
 });
 
@@ -258,7 +258,7 @@ test("an expired App token on gh stops implementation with a safe report", async
       "api repos/example/fixture/issues/1",
       "api --method",
       "pr list",
-    ]
+    ],
   );
 });
 
@@ -272,9 +272,9 @@ test("unattended Review pushes a fix and posts a review as the App", async (t) =
   assert.ok(
     calls.some((call) =>
       call.startsWith(
-        "api --method POST repos/example/fixture/issues/7/comments"
-      )
-    )
+        "api --method POST repos/example/fixture/issues/7/comments",
+      ),
+    ),
   );
   assert.ok(!calls.some((call) => /^pr (edit|ready)/u.test(call)));
 });
@@ -290,11 +290,9 @@ test("an expired App token while fetching the Review comparison stops before sta
   assert.deepEqual(
     calls.map((call) => call.split(" ").slice(0, 2).join(" ")),
     [
-      // The pull request and its author, then the accepted request's lock (a read and a write).
+      // The pull request and its author; a Review does not lock the pull request.
       "pr view",
       "api repos/example/fixture/issues/7",
-      "api repos/example/fixture/issues/7",
-      "api --method",
-    ]
+    ],
   );
 });

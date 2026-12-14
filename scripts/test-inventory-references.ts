@@ -16,12 +16,12 @@ export function memberReferences(root: string, name: string, parent: string) {
       env: cleanEnv(),
       encoding: "utf8",
       maxBuffer: 256 * 1024 * 1024,
-    }
+    },
   );
   if (found.error) throw found.error;
   const escaped = name.replace(/\$/g, "\\$");
   const member = new RegExp(
-    `(?:\\?\\.|\\.)\\s*${escaped}(?![\\w$])|\\[\\s*["'\`]${escaped}["'\`]\\s*\\]`
+    `(?:\\?\\.|\\.)\\s*${escaped}(?![\\w$])|\\[\\s*["'\`]${escaped}["'\`]\\s*\\]`,
   );
   return found.stdout.split("\n").flatMap((hit) => {
     const [path = "", line = "", ...text] = hit.split(":");

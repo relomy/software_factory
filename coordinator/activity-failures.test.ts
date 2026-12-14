@@ -112,7 +112,7 @@ for (const [name, build] of Object.entries(boundaries)) {
       assert.equal(JSON.stringify(saved).includes("Error:"), false);
       assert.equal(
         text(saved.activity?.sync?.detail ?? "", "detail").length <= 301,
-        true
+        true,
       );
       assert.notEqual(warnings.length, 0);
     }));
@@ -199,7 +199,7 @@ test("one observation-based retry reloads local and remote facts, preserves conc
     assert.equal(operations(stubborn).filter((op) => op === "add").length, 2);
     assert.equal(
       (await savedRecord(state, "activity-task")).activity?.sync?.status,
-      "unchanged"
+      "unchanged",
     );
   }));
 
@@ -217,7 +217,7 @@ test("a retry stops when current local facts can no longer be observed safely", 
           const { writeFile } = await import("node:fs/promises");
           await writeFile(
             join(state, "activity-task.json"),
-            JSON.stringify(saved)
+            JSON.stringify(saved),
           );
         },
       },
@@ -241,7 +241,7 @@ test("a failed removal tells the operator to remove the stale label in GitHub, w
     const warning = warnings.join("\n");
     assert.match(
       warning,
-      /after `status` shows the execution ended \(or after `abandon`\), remove the stale agent:in-progress label in GitHub/u
+      /Activity label agent:in-progress on issue o\/r#7 removal failed: .*; execution is unaffected; after `status` shows the execution ended \(or after `abandon`\), remove the stale agent:in-progress label in GitHub/u,
     );
     assert.doesNotMatch(warning, /coordinator\/cli\.ts|--unattended|--writer/u);
   }));
@@ -270,14 +270,14 @@ test("a failed attention clear at admission defers the correction to the final o
     assert.equal(saved.activity?.attentionSync?.operation, "add");
     assert.match(
       String(saved.activity?.attentionSync?.status),
-      /^(confirmed|unchanged)$/u
+      /^(confirmed|unchanged)$/u,
     );
     // The only warning is the admission one, and it gives no unconditional removal.
     assert.equal(warnings.length, 1);
     const warning = warnings.join("\n");
     assert.match(
       warning,
-      /^Activity label agent:needs-attention removal at admission failed: .*; execution is unaffected; after `status` shows the execution ended \(or after `abandon`\), keep the agent:needs-attention label in GitHub only if the final saved outcome needs attention, and remove it otherwise$/u
+      /^Activity label agent:needs-attention on issue o\/r#7 removal at admission failed: .*; execution is unaffected; after `status` shows the execution ended \(or after `abandon`\), keep the agent:needs-attention label in GitHub only if the final saved outcome needs attention, and remove it otherwise$/u,
     );
     assert.doesNotMatch(warning, /remove the stale/u);
   }));

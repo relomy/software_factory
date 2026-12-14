@@ -52,26 +52,26 @@ test("capability probes preserve success and surface unrelated failures", () => 
   });
   assert.equal(
     sandboxExecAvailable((command) => success(command)),
-    true
+    true,
   );
   assert.equal(
     psAvailable((command) => success(command)),
-    true
+    true,
   );
   assert.equal(
     sandboxExecAvailable(() => deniedSandbox),
-    false
+    false,
   );
   assert.equal(
     psAvailable(() => deniedPs),
-    false
+    false,
   );
   assert.throws(
     () => sandboxExecAvailable(() => ({ status: 1, stderr: "bad profile" })),
-    /capability probe failed/u
+    /capability probe failed/u,
   );
   assert.throws(
     () => psAvailable(() => ({ status: 1, stderr: "bad args" })),
-    /capability probe failed/u
+    /capability probe failed/u,
   );
 });

@@ -44,7 +44,7 @@ test("Claude Explore persists requested identity without auth input and replays 
     "--model",
     "sonnet",
     "--claude-token-file",
-    "/private/operator-auth/token"
+    "/private/operator-auth/token",
   );
   const create = f.dependencies.createPhaseRunner;
   f.dependencies.createPhaseRunner = (options, ...rest) => {
@@ -79,9 +79,9 @@ test("Claude Explore persists requested identity without auth input and replays 
         "--run-id",
         state.runId,
       ],
-      f.dependencies
+      f.dependencies,
     ),
-    0
+    0,
   );
 });
 
@@ -113,7 +113,7 @@ test("production investigation prompt preserves data and requires bounded autono
       input: { head: "a".repeat(40), comments: [{ body: "Final comment" }] },
     },
     { currentHead: "a".repeat(40), draftDirectory: "/private/runtime/drafts" },
-    []
+    [],
   );
   assert.equal(built.arguments.request, "$(bad) {{discussion}}");
   assert.match(built.arguments.discussion!, /Final comment/);
@@ -124,7 +124,7 @@ test("production investigation prompt preserves data and requires bounded autono
   assert.match(built.template, /atomic rename/);
   assert.match(
     built.template,
-    /Implementable as written: yes \/ no \/ only with answers to: …/
+    /Implementable as written: yes \/ no \/ only with answers to: …/,
   );
   assert.match(built.template, /concrete questions/);
   assert.doesNotMatch(built.template, /readiness/i);
@@ -160,7 +160,7 @@ test("Explore rejects implementation and triage options before any external acti
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(
       main([...f.args, option, "x"], f.dependencies),
-      /Unknown Explore option/
+      /Unknown Explore option/,
     );
   }
   assert.equal(f.tasks.length, 0);
@@ -175,7 +175,7 @@ test("investigation receives entire issue metadata and retains private runner ev
         "exploration",
         task as Parameters<typeof buildPhasePrompt>[1],
         context,
-        []
+        [],
       );
       assert.match(built.arguments.issueDetails!, /"number":9/);
       const evidence = await context.captureEvidence({
@@ -183,7 +183,7 @@ test("investigation receives entire issue metadata and retains private runner ev
       });
       assert.match(
         await readFile(evidence.absolutePath, "utf8"),
-        /Observed baseline rejection/
+        /Observed baseline rejection/,
       );
       return report;
     },

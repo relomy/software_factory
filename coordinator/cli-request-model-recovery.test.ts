@@ -22,7 +22,7 @@ for (const route of ["--route-saved-state", "--recover-publication"])
         "remote",
         "add",
         "origin",
-        "https://github.com/owner/repo.git"
+        "https://github.com/owner/repo.git",
       );
       const remote = join(root, "remote.git");
       createScratchRepo(remote, { bare: true });
@@ -76,7 +76,7 @@ for (const route of ["--route-saved-state", "--recover-publication"])
                 "-q",
                 "--allow-empty",
                 "-m",
-                "implementation"
+                "implementation",
               );
               const head = git(repositoryPath, "rev-parse", "HEAD");
               git(repositoryPath, "update-ref", taskRef, head);
@@ -105,8 +105,8 @@ for (const route of ["--route-saved-state", "--recover-publication"])
         JSON.parse(
           await readFile(
             join(stateDir, "github-owner-repo-issue-29.json"),
-            "utf8"
-          )
+            "utf8",
+          ),
         ) as { executionConfig: Record<string, unknown> };
       // The push is rejected, so the first run ends with its publication unfinished.
       assert.equal(await quiet(args, dependencies), 1);
@@ -123,6 +123,6 @@ for (const route of ["--route-saved-state", "--recover-publication"])
       assert.deepEqual(recovered.executionConfig.modelSelection, selection);
       assert.equal(
         recovered.executionConfig.modelSelectionSource,
-        "request footer"
+        "request footer",
       );
     }));

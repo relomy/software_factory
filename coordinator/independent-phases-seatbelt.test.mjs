@@ -1,6 +1,6 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
 // Skipped where Seatbelt is unusable. The fixture source is this repository's own hook setup (husky, lint-staged,
-// prettier, oxlint, the commit subject check) and the sandbox's setup is `pnpm install --frozen-lockfile`, which needs the network.
+// oxfmt, oxlint, the commit subject check) and the sandbox's setup is `pnpm install --frozen-lockfile`, which needs the network.
 // The runner starts from the source checkout, as the CLI builds it; the engine's phase context moves it into the
 // run's independent repository.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
@@ -18,7 +18,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { copyHookFixtureFiles } from "./hook-fixture-source.ts";
 import { initializeRunRepository } from "./run-repository.ts";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
@@ -36,7 +36,7 @@ function skipReason() {
     execFileSync(
       "/usr/bin/sandbox-exec",
       ["-p", "(version 1)(allow default)", "/usr/bin/true"],
-      { stdio: "ignore" }
+      { stdio: "ignore" },
     );
     execFileSync("python3", ["--version"], { stdio: "ignore" });
     resolveCommandLineToolsGit();
@@ -58,14 +58,29 @@ async function sourceWithHuskyOnHost(root) {
   execFileSync(
     process.execPath,
     [join(repositoryRoot, "node_modules/husky/bin.js")],
-    { cwd: source, stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" }
+    { cwd: source, stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" },
   );
   return source;
 }
 
+// One pnpm store per test file, under this run's isolated TMPDIR, so only the first install is cold. The sandbox's
+// HOME is private to each sandbox, so without this every install starts from an empty store. The store lives in the
+// cache directory, the one writable mount the sandbox gets; `pnpm install --frozen-lockfile` still resolves and
+// verifies against the lockfile and the network is not bypassed, only the downloads are reused.
+let sharedCache;
+async function sharedCacheDirectory() {
+  sharedCache ??= await realpath(
+    await mkdtemp(join(tmpdir(), "factory-independent-phases-cache-")),
+  );
+  return sharedCache;
+}
+after(async () => {
+  if (sharedCache) await rm(sharedCache, { recursive: true, force: true });
+});
+
 async function withNativeRun(body) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-independent-phases-"))
+    await mkdtemp(join(tmpdir(), "factory-independent-phases-")),
   );
   let runner;
   try {
@@ -88,7 +103,13 @@ async function withNativeRun(body) {
         runRepository = { ...metadata };
       },
     });
-    const makeRunner = (checks, setup = ["pnpm install --frozen-lockfile"]) =>
+    const cacheDirectory = await sharedCacheDirectory();
+    const makeRunner = (
+      checks,
+      setup = [
+        `pnpm install --frozen-lockfile --store-dir ${cacheDirectory}/pnpm-store`,
+      ],
+    ) =>
       (runner = new SandcastlePhaseRunner({
         task: { id: "independent-phases", request: "x", input: { head } },
         repositoryPath: source,
@@ -99,7 +120,7 @@ async function withNativeRun(body) {
         setup,
         checks,
         diagnosticsDirectory: join(root, "diagnostics"),
-        cacheDirectory: join(root, "cache"),
+        cacheDirectory,
         runtimeDirectory: join(root, "state", "runtime", "independent-phases"),
       }));
     await body({ root, source, head, runRepository, makeRunner });
@@ -141,15 +162,15 @@ test(
       const taskHead = git(
         runRepository.repositoryPath,
         "rev-parse",
-        runRepository.taskRef
+        runRepository.taskRef,
       );
       assert.notEqual(taskHead, head);
       assert.equal(
         git(runRepository.repositoryPath, "show", `${taskHead}:probe.ts`),
-        "export const a = { b: 1 };"
+        "export const a = { b: 1 };",
       );
       assert.throws(() =>
-        git(source, "cat-file", "-e", `${taskHead}^{commit}`)
+        git(source, "cat-file", "-e", `${taskHead}^{commit}`),
       );
       assert.equal(git(source, "for-each-ref"), sourceBefore);
       assert.equal(git(source, "config", "--list", "--local"), sourceConfig);
@@ -157,7 +178,7 @@ test(
         code: "ENOENT",
       });
     });
-  }
+  },
 );
 
 test(
@@ -176,7 +197,7 @@ test(
       await guard.around(async () => {
         git(source, "update-ref", "refs/checkpoints/host", head);
         const result = await runner.sandbox.exec(
-          "git commit --allow-empty -q -m 'feat: native work'"
+          "git commit --allow-empty -q -m 'feat: native work'",
         );
         assert.equal(result.exitCode, 0, result.stdout + result.stderr);
       });
@@ -190,14 +211,14 @@ test(
         await assert.rejects(
           guard.around(async () => {
             const result = await runner.sandbox.exec(
-              `git update-ref ${ref} HEAD`
+              `git update-ref ${ref} HEAD`,
             );
             assert.equal(result.exitCode, 0, result.stderr);
           }),
-          /git data/u
+          /git data/u,
         );
       await runner.sandbox.exec(
-        "echo retained > untracked.txt && echo dirty > package.json"
+        "echo retained > untracked.txt && echo dirty > package.json",
       );
       // Closing after a failure keeps committed, dirty and untracked work in the run repository.
       await runner.close({ discard: true });
@@ -205,20 +226,20 @@ test(
       assert.ok(workspace.startsWith(`${runRepository.repositoryPath}/`));
       assert.equal(
         await readFile(join(workspace, "untracked.txt"), "utf8"),
-        "retained\n"
+        "retained\n",
       );
       assert.match(git(workspace, "status", "--porcelain"), /package\.json/u);
       assert.equal(
         git(
           runRepository.repositoryPath,
           "rev-parse",
-          "refs/checkpoints/forged"
+          "refs/checkpoints/forged",
         ),
-        git(runRepository.repositoryPath, "rev-parse", runRepository.taskRef)
+        git(runRepository.repositoryPath, "rev-parse", runRepository.taskRef),
       );
       assert.equal(git(source, "rev-parse", "refs/checkpoints/host"), head);
     });
-  }
+  },
 );
 
 test(
@@ -240,14 +261,14 @@ test(
             checkAttempt: 1,
           })
         ).result,
-        "passed"
+        "passed",
       );
       await first.close();
       // What the engine persists after the phase: the saved run's head and workspace.
       const taskHead = git(
         runRepository.repositoryPath,
         "rev-parse",
-        runRepository.taskRef
+        runRepository.taskRef,
       );
       assert.notEqual(taskHead, head);
       const saved = {
@@ -277,16 +298,16 @@ test(
       });
       await assert.rejects(
         third.open(undefined, taskHead),
-        /retained untouched/u
+        /retained untouched/u,
       );
       assert.equal(
         await readFile(join(workspaces[0], "untracked.txt"), "utf8"),
-        "kept\n"
+        "kept\n",
       );
       assert.equal(
         git(runRepository.repositoryPath, "rev-parse", runRepository.taskRef),
-        taskHead
+        taskHead,
       );
     });
-  }
+  },
 );

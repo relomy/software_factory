@@ -22,6 +22,7 @@
 // each finding; other findings are identified by their full text). A check that fails differently on both commits is
 // labelled pre-existing.
 import { sourceGitChangesFrom } from "./source-git-guard.ts";
+import { errorMessageText } from "./error-output.ts";
 
 export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
   const checks = await runner.head(head);
@@ -34,7 +35,7 @@ export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
   return {
     ...checks,
     failures: findings.map((finding) =>
-      attributeFailure(checkName(finding), finding, baseline)
+      attributeFailure(checkName(finding), finding, baseline),
     ),
   };
 }
@@ -54,7 +55,7 @@ async function baselineOutcome({ head, baseCommit, runner }) {
         reason: "baseline-error",
         evidence: {
           commit: baseCommit,
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessageText(error),
         },
       },
     };
@@ -120,13 +121,13 @@ export function correctionRequest({ checks, hookBypass }) {
   const failures = checks?.failures ?? [];
   const hookFailed = hookBypass?.detected === true;
   const needsWork = failures.some(
-    (failure) => failure.attribution === "introduced"
+    (failure) => failure.attribution === "introduced",
   );
   if (!needsWork && !hookFailed) return null;
   return {
     findings: [
       ...failures.map(
-        (failure) => `[${failure.attribution}] ${failure.finding}`
+        (failure) => `[${failure.attribution}] ${failure.finding}`,
       ),
       ...(hookFailed
         ? hookBypass.evidence.map((item) => `[hook gate] ${item}`)

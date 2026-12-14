@@ -33,22 +33,22 @@ test("a method not found, a class not found and an unselectable member are error
     ]);
   assert.throws(
     () => select("Runner.missing", "catch"),
-    /method Runner\.missing is not a member of class Runner in cli\.mjs/
+    /method Runner\.missing is not a member of class Runner in cli\.mjs/,
   );
   assert.throws(
     () => select("Other.runPhase", "catch"),
-    /class Other is not declared at top level in cli\.mjs/
+    /class Other is not declared at top level in cli\.mjs/,
   );
   assert.throws(
     () => select("Runner.constructor", "catch"),
-    /Runner\.constructor is not a plain method in cli\.mjs/
+    /Runner\.constructor is not a plain method in cli\.mjs/,
   );
 });
 
 test("a method without the clause named, or without a try, is an error naming the path", (t) => {
   const noCatch = BASE.replace(
     /    \} catch \(error\) \{\n[\s\S]*?(?=    \} finally)/,
-    ""
+    "",
   );
   assert.throws(
     () =>
@@ -58,13 +58,13 @@ test("a method without the clause named, or without a try, is an error naming th
         [CATCH_PAIR],
         {
           base: noCatch,
-        }
+        },
       ),
-    /block path `Runner\.runPhase > catch`: the body of Runner\.runPhase in cli\.mjs has no catch clause/
+    /block path `Runner\.runPhase > catch`: the body of Runner\.runPhase in cli\.mjs has no catch clause/,
   );
   const noTry = BASE.replace(
     "  invoke(options)",
-    "  plain(options) {\n    const a = 1;\n    return a;\n  }\n\n  invoke(options)"
+    "  plain(options) {\n    const a = 1;\n    return a;\n  }\n\n  invoke(options)",
   );
   const plain = {
     ...CATCH_PAIR,
@@ -79,7 +79,7 @@ test("a method without the clause named, or without a try, is an error naming th
   };
   assert.throws(
     () => proveMethod(t, { "cli.mjs": noTry }, [plain], { base: noTry }),
-    /block path `Runner\.plain > try`: the body of Runner\.plain in cli\.mjs has no try statement/
+    /block path `Runner\.plain > try`: the body of Runner\.plain in cli\.mjs has no try statement/,
   );
 });
 
@@ -88,17 +88,17 @@ test("`> catch` is a path of a method only; a top-level function keeps its paths
     spawnSync(
       process.execPath,
       [fileURLToPath(new URL("./test-inventory.ts", import.meta.url)), ...args],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
   const method = run("--pair", "a=b", "--block", "Runner.run > nope: x");
   assert.match(
     method.stderr,
-    /the paths are `Runner\.run > try`, `Runner\.run > catch`, `Runner\.run > finally`, `Runner\.run > try > try`, `Runner\.run > try > catch` and `Runner\.run > try > finally`/
+    /the paths are `Runner\.run > try`, `Runner\.run > catch`, `Runner\.run > finally`, `Runner\.run > try > try`, `Runner\.run > try > catch` and `Runner\.run > try > finally`/,
   );
   const plain = run("--pair", "a=b", "--block", "run > catch: x");
   assert.match(
     plain.stderr,
-    /the paths are `run > try`, `run > finally`, `run > try > try`, `run > try > catch` and `run > try > finally`/
+    /the paths are `run > try`, `run > finally`, `run > try > try`, `run > try > catch` and `run > try > finally`/,
   );
   const deep = run("--pair", "a=b", "--block", "A.b.c: x");
   assert.match(deep.stderr, /--block takes <function>: <first statement>/);
@@ -111,7 +111,7 @@ test("the whole method or class selected by --symbol conflicts with a block of i
     ]);
   assert.throws(
     () => conflict("Runner.runPhase"),
-    /--block cannot share a --pair with --symbol or --test|the whole method is also selected by --symbol/
+    /--block cannot share a --pair with --symbol or --test|the whole method is also selected by --symbol/,
   );
   assert.throws(() => {
     const f = proveMethod(
@@ -126,7 +126,7 @@ test("the whole method or class selected by --symbol conflicts with a block of i
           renames: [],
           symbols: ["Runner"],
         },
-      ]
+      ],
     );
     return f;
   }, /the whole class is also selected by --symbol/);
@@ -150,7 +150,7 @@ test("two blocks of one method may not overlap", (t) => {
           ],
         },
       ]),
-    /overlapping --block selections in Runner\.runPhase in cli\.mjs/
+    /overlapping --block selections in Runner\.runPhase in cli\.mjs/,
   );
 });
 
@@ -167,7 +167,7 @@ test("the command line takes Class.method, > catch, --rename this=runner and --s
         ...["--block", "Runner.runPhase > catch: output ??= .. context.log("],
         ...extra,
       ],
-      { cwd: f.root, encoding: "utf8" }
+      { cwd: f.root, encoding: "utf8" },
     );
   const ok = run("--rename", "this=runner");
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
@@ -181,11 +181,11 @@ test("the command line takes Class.method, > catch, --rename this=runner and --s
       ...["--base", "HEAD", "--pair", "cli.mjs=recover.mjs"],
       ...["--block", "Runner.nowhere > catch: output ??="],
     ],
-    { cwd: f.root, encoding: "utf8" }
+    { cwd: f.root, encoding: "utf8" },
   );
   assert.equal(missing.status, 2);
   assert.match(
     missing.stderr,
-    /method Runner\.nowhere is not a member of class Runner in cli\.mjs/
+    /method Runner\.nowhere is not a member of class Runner in cli\.mjs/,
   );
 });

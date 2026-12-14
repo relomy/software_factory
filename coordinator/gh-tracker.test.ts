@@ -24,7 +24,7 @@ test("tracker comments: list, create and update use the issue comment API", asyn
   const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   assert.deepEqual(
     (await tracker.listComments(7)).map((c) => c.id),
-    [1, 2]
+    [1, 2],
   );
   assert.deepEqual(await tracker.createComment(7, "hello"), { id: 9 });
   assert.deepEqual(JSON.parse(gh.calls.at(-1)!.input!), { body: "hello" });
@@ -118,21 +118,21 @@ test("tracker PRs: create draft, find by marker, comment deduped by marker, mark
   const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   assert.deepEqual(
     await tracker.findPullRequest({ branch: "factory/t1", marker }),
-    { number: 4, url: "u4", draft: false, state: "merged" }
+    { number: 4, url: "u4", draft: false, state: "merged" },
   );
   // Closed and merged pull requests are searched too, so a retry can never create a duplicate.
   assert.equal(
     gh.calls.find((c) => c.args[0] === "pr" && c.args[1] === "list")!.args[
       gh.calls[0]!.args.indexOf("--state") + 1
     ],
-    "all"
+    "all",
   );
   assert.equal(
     await tracker.findPullRequest({
       branch: "factory/t1",
       marker: "<!-- nope -->",
     }),
-    null
+    null,
   );
 
   const created = await tracker.createDraftPullRequest({
@@ -166,6 +166,81 @@ test("tracker PRs: create draft, find by marker, comment deduped by marker, mark
   assert.ok(gh.calls.at(-1)!.args.join(" ").startsWith("pr ready 12"));
 });
 
+test("tracker PRs: closed-unmerged pull requests are returned as superseded, merged blocks, open wins", async () => {
+  const marker = runMarker("t1");
+  const entry = (number: number, state: string, body = `${marker}\nx`) => ({
+    number,
+    url: `u${number}`,
+    isDraft: false,
+    body,
+    state,
+    headRefOid: "h",
+    baseRefName: "main",
+    isCrossRepository: false,
+  });
+  const find = async (prs: ReturnType<typeof entry>[], recovery?: boolean) => {
+    const tracker = createGhTracker({
+      secrets: () => [],
+      repo: "o/r",
+      gh: fakeGh({ "pr list": prs }),
+    });
+    return tracker.findPullRequest({
+      branch: "factory/t1",
+      marker,
+      ...(recovery ? { recovery } : {}),
+    });
+  };
+  const two = [entry(956, "CLOSED"), entry(962, "CLOSED")];
+  await Promise.all(
+    [false, true].map(async (recovery) => {
+      assert.deepEqual(
+        (await find([entry(956, "CLOSED")], recovery))?.superseded,
+        [{ number: 956, url: "u956" }],
+      );
+      const multiple = await find(two, recovery);
+      assert.equal(multiple?.state, "closed");
+      assert.deepEqual(multiple?.superseded, [
+        { number: 956, url: "u956" },
+        { number: 962, url: "u962" },
+      ]);
+      const merged = await find([...two, entry(7, "MERGED")], recovery);
+      assert.equal(merged?.number, 7);
+      assert.equal(merged?.state, "merged");
+    }),
+  );
+  const handOpened = entry(962, "CLOSED", "opened by hand");
+  await Promise.all(
+    [false, true].map(async (recovery) => {
+      const mixed = await find([entry(956, "CLOSED"), handOpened], recovery);
+      assert.deepEqual(mixed?.superseded, [
+        { number: 956, url: "u956" },
+        { number: 962, url: "u962" },
+      ]);
+      const unmarkedOnly = await find([handOpened], recovery);
+      assert.equal(unmarkedOnly?.state, "closed");
+      assert.deepEqual(unmarkedOnly?.superseded, [
+        { number: 962, url: "u962" },
+      ]);
+    }),
+  );
+  await assert.rejects(
+    find([entry(956, "CLOSED"), handOpened, entry(3, "MERGED", "other")], true),
+    /conflicting pull request/,
+  );
+  await assert.rejects(
+    find([handOpened, entry(3, "OPEN", "other")], true),
+    /conflicting pull request/,
+  );
+  const open = await find([...two, entry(9, "OPEN")]);
+  assert.equal(open?.number, 9);
+  assert.equal(open?.state, "open");
+  assert.equal(open?.superseded, undefined);
+  await assert.rejects(
+    find([entry(956, "CLOSED"), entry(3, "OPEN", "other")], true),
+    /conflicting pull request/,
+  );
+});
+
 test("tracker edits only the PR body through gh pr edit", async () => {
   const gh = fakeGh({ "pr edit": "" });
   const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
@@ -197,7 +272,7 @@ test("tracker review comment is posted when its marker is absent", async () => {
       marker: "<!-- m -->",
       body: "<!-- m -->\nx",
     }),
-    { id: 6, bodyPresent: true }
+    { id: 6, bodyPresent: true },
   );
 });
 
@@ -228,7 +303,7 @@ test("a repeated final-checks notice leaves one comment through the real tracker
   assert.deepEqual(await notify(), { status: "posted", commentId: 2 });
   assert.equal(
     comments.filter((c) => c.body.includes("checks-failed:t1")).length,
-    1
+    1,
   );
   assert.equal(gh.calls.filter((c) => c.args.includes("POST")).length, 1);
 });
@@ -310,7 +385,7 @@ test("tracker discussion: issue body+comments and PR comments/reviews, factory m
       "pull request #12 comment (carol): pr talk",
       "pull request #12 inline comment (dave) on a.js: inline",
       "pull request #12 review CHANGES_REQUESTED (erin): needs work",
-    ]
+    ],
   );
 });
 
@@ -334,7 +409,7 @@ test("tracker lock: an unlocked conversation is locked with no reason, and a loc
   assert.equal(await tracker.lockConversation({ number: 8 }), "already-locked");
   assert.deepEqual(
     gh.calls.slice(before).map((call) => call.args.join(" ")),
-    ["api repos/o/r/issues/8"]
+    ["api repos/o/r/issues/8"],
   );
 });
 
@@ -351,6 +426,7 @@ test("tracker lock: a failed lock throws, naming no secret", async () => {
   await assert.rejects(
     tracker.lockConversation({ number: 7 }),
     (error: Error) =>
-      /HTTP 403/u.test(error.message) && !error.message.includes("token-secret")
+      /HTTP 403/u.test(error.message) &&
+      !error.message.includes("token-secret"),
   );
 });

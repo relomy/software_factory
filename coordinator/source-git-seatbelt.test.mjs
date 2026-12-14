@@ -29,7 +29,7 @@ function skipReason() {
     execFileSync(
       "/usr/bin/sandbox-exec",
       ["-p", "(version 1)(allow default)", "/usr/bin/true"],
-      { stdio: "ignore" }
+      { stdio: "ignore" },
     );
   } catch {
     return "Seatbelt unavailable";
@@ -44,7 +44,7 @@ function skipReason() {
 
 async function withOpenRunner(body) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-source-git-seatbelt-"))
+    await mkdtemp(join(tmpdir(), "factory-source-git-seatbelt-")),
   );
   let runner;
   try {
@@ -85,12 +85,12 @@ test(
   async () =>
     withOpenRunner(async ({ runner }) => {
       const result = await runner.sandbox.exec(
-        "echo hello > note.txt && git add note.txt && git -c user.name=T -c user.email=t@example.com commit -q -m work && git status --porcelain && git log --oneline"
+        "echo hello > note.txt && git add note.txt && git -c user.name=T -c user.email=t@example.com commit -q -m work && git status --porcelain && git log --oneline",
       );
       assert.equal(result.exitCode, 0, result.stderr);
       assert.match(result.stdout, /work/);
       assert.match(result.stdout, /fixture/);
-    })
+    }),
 );
 
 test(
@@ -117,11 +117,11 @@ test(
       }
       // git itself is denied the same way, and the source stays readable for the host afterwards.
       const symref = await runner.sandbox.exec(
-        `git -C '${gitDir}/..' symbolic-ref HEAD refs/heads/factory/source-git`
+        `git -C '${gitDir}/..' symbolic-ref HEAD refs/heads/factory/source-git`,
       );
       assert.notEqual(symref.exitCode, 0);
       assert.equal(git(gitDir, "rev-parse", "--abbrev-ref", "HEAD"), "main");
-    })
+    }),
 );
 
 test(
@@ -134,19 +134,19 @@ test(
       await assert.rejects(
         guard.around(() =>
           runner.sandbox.exec(
-            `git -c user.name=T -c user.email=t@example.com commit -q --allow-empty -m rogue && git update-ref refs/heads/main HEAD`
-          )
+            `git -c user.name=T -c user.email=t@example.com commit -q --allow-empty -m rogue && git update-ref refs/heads/main HEAD`,
+          ),
         ),
         (error) =>
           error.sourceGitChanges.length === 1 &&
-          error.sourceGitChanges[0].startsWith(`refs/heads/main: ${head} -> `)
+          error.sourceGitChanges[0].startsWith(`refs/heads/main: ${head} -> `),
       );
       assert.notEqual(git(source, "rev-parse", "main"), head);
       // The task branch alone moving is the normal case.
       await guard.around(() =>
         runner.sandbox.exec(
-          `git -c user.name=T -c user.email=t@example.com commit -q --allow-empty -m ok`
-        )
+          `git -c user.name=T -c user.email=t@example.com commit -q --allow-empty -m ok`,
+        ),
       );
-    })
+    }),
 );

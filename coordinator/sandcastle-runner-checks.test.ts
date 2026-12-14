@@ -33,7 +33,7 @@ type ChecksResult =
 // A runner whose checks (`npm test`) run in fake sandboxes that `check` answers; the sandboxes report `head`.
 async function checksRunner(
   check: Answer,
-  { head, extra = {} }: ChecksRunnerOptions = {}
+  { head, extra = {} }: ChecksRunnerOptions = {},
 ) {
   const root = await runnerRoot();
   const answer: Answer = (command, options) =>
@@ -48,11 +48,11 @@ async function checksRunner(
     runnerOptions(root, worktrees.createWorktreeImpl, {
       checks: ["npm test"],
       ...extra,
-    })
+    }),
   ) as SandcastlePhaseRunner & {
     run(
       phase: "checks",
-      context: Omit<PhaseContext, "observation" | "recordSourceGitNotes">
+      context: Omit<PhaseContext, "observation" | "recordSourceGitNotes">,
     ): Promise<ChecksResult>;
   };
   const diagnostic = (name: string) =>
@@ -79,7 +79,7 @@ test("each deterministic check attempt writes distinct diagnostic files", async 
       "check-attempt-002-check-01.stderr",
     ]);
     const written = (await diagnosticNames(root.diagnostics)).filter((name) =>
-      name.startsWith("check-")
+      name.startsWith("check-"),
     );
     assert.equal(new Set(written).size, 4);
   } finally {
@@ -109,7 +109,7 @@ test("each check runs under a 5-minute limit", async (t) => {
     assert.equal(
       sandbox.closes,
       0,
-      "the check still runs just before 5 minutes"
+      "the check still runs just before 5 minutes",
     );
     t.mock.timers.tick(1);
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -128,7 +128,7 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
       onLine!("partial output before timeout");
       return new Promise(() => {});
     },
-    { head: "b".repeat(40), extra: { commandTimeoutMs: 5 } }
+    { head: "b".repeat(40), extra: { commandTimeoutMs: 5 } },
   );
   try {
     await assert.rejects(
@@ -138,14 +138,14 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
           "check-attempt-002-check-01.stdout",
           "check-attempt-002-check-01.error.json",
         ]);
-        assert.match((error as CheckError).message, /5-minute limit/);
+        assert.match((error as CheckError).message, /exceeded its 5 ms limit/);
         return true;
-      }
+      },
     );
     assert.ok(sandboxes.every(({ sandbox }) => sandbox.closes === 1));
     assert.equal(
       await diagnostic("check-attempt-002-check-01.stdout"),
-      "partial output before timeout"
+      "partial output before timeout",
     );
     assert.deepEqual(
       JSON.parse(await diagnostic("check-attempt-002-check-01.error.json")),
@@ -154,13 +154,17 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
         head: "b".repeat(40),
         attempt: 2,
         check: "check-01",
-        reason: "Deterministic check exceeded its 5-minute limit",
+        reason: "Deterministic check exceeded its 5 ms limit",
+        timedOut: true,
+        limitMs: 5,
+        command: "npm test",
+        skippedChecks: [],
         partialOutput: {
           stdout: "captured",
           stderr: "unavailable",
           stdoutTruncated: false,
         },
-      }
+      },
     );
   } finally {
     await root.cleanup();
@@ -176,7 +180,7 @@ test("aborted checks retain reason and write durable diagnostics with the attemp
       controller.abort(expectedReason);
       return new Promise(() => {});
     },
-    { head: "a".repeat(40) }
+    { head: "a".repeat(40) },
   );
   try {
     const pending = runner.run("checks", {
@@ -194,7 +198,7 @@ test("aborted checks retain reason and write durable diagnostics with the attemp
     });
     assert.equal(
       await diagnostic("check-attempt-003-check-01.stdout"),
-      "before cancellation"
+      "before cancellation",
     );
     assert.deepEqual(
       JSON.parse(await diagnostic("check-attempt-003-check-01.error.json")),
@@ -209,7 +213,7 @@ test("aborted checks retain reason and write durable diagnostics with the attemp
           stderr: "unavailable",
           stdoutTruncated: false,
         },
-      }
+      },
     );
   } finally {
     await root.cleanup();
@@ -260,7 +264,7 @@ test("baseline checks run in a throwaway checks sandbox at the baseline commit, 
       [
         ["factory/runner-test", root.head],
         ["factory/runner-test-baseline", baselineCommit],
-      ]
+      ],
     );
     const [model, baseline] = sandboxes as [
       (typeof sandboxes)[number],
@@ -273,7 +277,7 @@ test("baseline checks run in a throwaway checks sandbox at the baseline commit, 
     assert.match(baseline.sandbox.received[1]!, /^chmod 700 '/);
     assert.match(baseline.sandbox.received[2]!, /^TMPDIR='[^']+' npm test$/);
     assert.ok(
-      model.sandbox.received.every((command) => !/npm test/.test(command))
+      model.sandbox.received.every((command) => !/npm test/.test(command)),
     );
     assert.deepEqual(result.diagnostics, [
       "check-baseline-attempt-002-check-01.stdout",

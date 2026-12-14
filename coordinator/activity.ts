@@ -1,4 +1,5 @@
-// Issue activity: the coordinator-owned `agent:in-progress` label on an explicitly associated source issue.
+// Activity: the coordinator-owned `agent:in-progress` label on a run's activity target. An issue run labels its
+// source issue; a Review labels the pull request it reviews.
 //
 // The label describes managed executions only: runs whose state directory is the canonical one (by physical
 // identity), so it is never a claim about unmanaged runs, other hosts or global inactivity. Reporting is
@@ -16,6 +17,12 @@ import {
   savedSourceAssociation,
   type SourceIssue,
 } from "./activity/source-association.ts";
+import {
+  describeActivityTarget,
+  effectiveTarget,
+  savedActivityTarget,
+  type ActivityTarget,
+} from "./activity/activity-target.ts";
 import {
   ACTIVITY_LABEL,
   ATTENTION_LABEL,
@@ -39,6 +46,14 @@ export {
   taskSourceIssue,
 } from "./activity/source-association.ts";
 export {
+  assertSavedActivityTarget,
+  describeActivityTarget,
+  effectiveTarget,
+  pullRequestTarget,
+  savedActivityTarget,
+  type ActivityTarget,
+} from "./activity/activity-target.ts";
+export {
   abandonmentEvidence,
   assertCanonicalAdmission,
   exploreFinalEnded,
@@ -59,8 +74,15 @@ export {
 /** The injected activity request: the explicit source, the label transport and the reporting hooks. */
 export interface ActivityRequest {
   source?: SourceIssue | null;
+  /** The item the labels are written to; absent, the source issue is the target. */
+  target?: ActivityTarget | null;
+  /** The run is a Review: with no target it has none, never the source issue. */
+  review?: boolean;
   skipReason?: string;
-  createTracker: (request: { source?: SourceIssue }) => unknown;
+  createTracker: (request: {
+    source?: SourceIssue;
+    target?: ActivityTarget;
+  }) => unknown;
   canonicalDirectory: string;
   warn?: (message: string) => void;
   budgetMs?: number;
@@ -85,6 +107,7 @@ interface ActivityRunState {
   status?: string;
   publicationNeedsAttention?: unknown;
   sourceAssociation?: SourceIssue | null;
+  activityTarget?: ActivityTarget | null;
   activity?: ActivityAttempt | null;
   activityHistory?: unknown[];
   events?: unknown[];
@@ -100,8 +123,23 @@ const SKIP_EXPLANATIONS: Record<string, string> = {
     "the state directory's scope could not be verified, so it is treated as unmanaged",
   "no-writers": "--no-writers makes no GitHub writes",
   fixture: "the fixture runner makes no GitHub writes",
-  "missing-association": "no explicit source issue is associated with this run",
+  "missing-association":
+    "no explicit source issue or pull request is associated with this run",
 };
+
+// The target saved with this run's own record, or undefined for a new record. A legacy record reads as its issue.
+async function savedTarget(statePath: string, taskId: string) {
+  try {
+    const saved = JSON.parse(await readFile(statePath, "utf8")) as {
+      taskId?: unknown;
+      activityTarget?: unknown;
+      sourceAssociation?: unknown;
+    };
+    return saved?.taskId === taskId ? savedActivityTarget(saved) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Decides this execution's policy under the lease and returns its lifecycle controller. Throws only for an
@@ -127,7 +165,13 @@ export async function admitActivity({
   // inherits it). A legacy record with none saved is never inferred from: without one the run skips visibly.
   const source =
     activity.source ?? (await savedSourceAssociation(statePath, taskId));
-  let skipReason = source ? activity.skipReason : "missing-association";
+  const target = effectiveTarget({
+    review: activity.review,
+    supplied: activity.target,
+    saved: await savedTarget(statePath, taskId),
+    source,
+  });
+  let skipReason = target ? activity.skipReason : "missing-association";
   if (!skipReason) {
     const scope = await resolveActivityScope({
       stateDirectory,
@@ -151,19 +195,23 @@ export async function admitActivity({
         return null;
       }
       if (saved.activity?.attempt !== attempt) return null;
-      if (!saved.sourceAssociation) return null;
+      const labelled = savedActivityTarget(saved);
+      if (!labelled) return null;
       // An Explore record has no engine status: it ends when its final-end evidence is saved.
       const ended = recordEnded(saved);
       const running =
         recordKind(saved) === "explore" ? !ended : saved.status === "running";
       // The saved attempt must own the requested running or terminal projection.
       if (requiresEnd ? !ended : !running) return null;
-      return { source: saved.sourceAssociation, desired: want };
+      return {
+        source: { repo: labelled.repo, issue: labelled.number },
+        desired: want,
+      };
     };
 
   const record = async (
     diagnostic: SavedDiagnostic,
-    field: "sync" | "attentionSync"
+    field: "sync" | "attentionSync",
   ) => {
     if (state.activity.attempt !== attempt)
       throw new Error("a later attempt owns this record");
@@ -179,7 +227,7 @@ export async function admitActivity({
     try {
       // `bookkeeping` is the injected persistence for diagnostics: it gets the save and decides whether it runs.
       await (activity.bookkeeping ?? ((_, save) => save()))(diagnostic, () =>
-        persist(statePath, state)
+        persist(statePath, state),
       );
     } catch (error) {
       state.activity[field] = previous;
@@ -195,7 +243,7 @@ export async function admitActivity({
   const createTracker = async ({ signal }: { signal?: AbortSignal } = {}) => {
     const { tracker, identity } =
       normalizeCreatedTracker(
-        (await activity.createTracker({ source })) as MadeTracker
+        (await activity.createTracker({ source, target })) as MadeTracker,
       ) ?? {};
     if (identity && !signal?.aborted) builtIdentity = identity;
     return tracker;
@@ -206,7 +254,7 @@ export async function admitActivity({
     {
       label = ACTIVITY_LABEL,
       ended = want === "absent",
-    }: { label?: string; ended?: boolean } = {}
+    }: { label?: string; ended?: boolean } = {},
   ) => {
     const outcome = await synchronizeActivity({
       createTracker,
@@ -219,6 +267,7 @@ export async function admitActivity({
     if (outcome.status === "failed" || outcome.status === "unknown") {
       // Labels never gate execution (ADR 0007): fix them by hand; a clear at admission depends on the final outcome.
       const atAdmission = label === ATTENTION_LABEL && !ended;
+      const onTarget = target ? ` on ${describeActivityTarget(target)}` : "";
       const operation = `${want === "present" ? "add" : "removal"}${atAdmission ? " at admission" : ""}`;
       const correction = atAdmission
         ? `keep the ${label} label in GitHub only if the final saved outcome needs attention, and remove it otherwise`
@@ -228,7 +277,7 @@ export async function admitActivity({
           ? `; after \`status\` shows the execution ended (or after \`abandon\`), ${correction}`
           : "";
       warn(
-        `Activity label ${label} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`
+        `Activity label ${label}${onTarget} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`,
       );
     }
     return outcome;
@@ -247,6 +296,9 @@ export async function admitActivity({
       }
       attempt = randomUUID();
       if (supplied && !saved) state.sourceAssociation = { ...supplied };
+      // A Review with no target saves `null`, so its source association never reads as one.
+      if (!state.activityTarget && (target || activity.review))
+        state.activityTarget = target ? { ...target } : null;
       state.activity = {
         label: ACTIVITY_LABEL,
         policy: reason ? "skipped" : "enabled",
@@ -264,7 +316,7 @@ export async function admitActivity({
       });
       if (reason) {
         warn(
-          `Activity label ${ACTIVITY_LABEL} skipped (${reason}: ${SKIP_EXPLANATIONS[reason] ?? "not applicable"}); execution and publication proceed normally`
+          `Activity label ${ACTIVITY_LABEL} skipped (${reason}: ${SKIP_EXPLANATIONS[reason] ?? "not applicable"}); execution and publication proceed normally`,
         );
       }
       try {
@@ -272,7 +324,7 @@ export async function admitActivity({
       } catch (error) {
         // Without durable acceptance there is no label attempt.
         warn(
-          `Activity label ${ACTIVITY_LABEL} not added: acceptance could not be saved (${bounded(error)})`
+          `Activity label ${ACTIVITY_LABEL} not added: acceptance could not be saved (${bounded(error)})`,
         );
         return;
       }
@@ -291,7 +343,7 @@ export async function admitActivity({
       else if (
         state.activity.managesAttention &&
         !["confirmed", "unchanged"].includes(
-          state.activity.attentionSync?.status as string
+          state.activity.attentionSync?.status as string,
         )
       )
         await synchronize("absent", { label: ATTENTION_LABEL, ended: true });

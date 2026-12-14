@@ -8,6 +8,10 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  copySeed,
+  seedDirectory,
+} from "../scripts/test-support/seed-template.ts";
 import { prTextFields } from "./pull-request-text-fixtures.ts";
 
 // Shared by the publication tests that run against a real temporary Git repository.
@@ -18,6 +22,7 @@ export interface FixturePullRequest {
   url?: string;
   draft?: boolean;
   state?: string;
+  superseded?: { number: number; url: string }[];
 }
 
 // What a fake tracker was asked, as the request object it received.
@@ -57,18 +62,32 @@ export async function environment(
     remote: string;
     work: string;
     stateDirectory: string;
-  }) => Promise<void>
+  }) => Promise<void>,
 ) {
   const root = await mkdtemp(join(tmpdir(), "factory-publication-"));
   try {
     const remote = join(root, "remote.git");
     const work = join(root, "work");
-    createScratchRepo(remote, { bare: true });
-    createScratchRepo(work);
-    await writeFile(join(work, "f.txt"), "one\n");
-    git(work, "add", ".");
-    git(work, "commit", "-q", "-m", "one");
-    git(work, "remote", "add", "origin", remote);
+    // The first commit is the same for every test, so it is built once per process and copied; only the work
+    // repository's origin URL names the seed, and the copy rewrites it.
+    copySeed(
+      await seedDirectory("publication", async (directory) => {
+        createScratchRepo(join(directory, "remote.git"), { bare: true });
+        createScratchRepo(join(directory, "work"));
+        await writeFile(join(directory, "work", "f.txt"), "one\n");
+        git(join(directory, "work"), "add", ".");
+        git(join(directory, "work"), "commit", "-q", "-m", "one");
+        git(
+          join(directory, "work"),
+          "remote",
+          "add",
+          "origin",
+          join(directory, "remote.git"),
+        );
+      }),
+      root,
+      ["work/.git/config"],
+    );
     await body({ root, remote, work, stateDirectory: join(root, "state") });
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -83,7 +102,7 @@ export async function commitChange(work: string, text: string) {
 
 export function fakeTracker(
   calls: Call[],
-  existing: FixturePullRequest | null = null
+  existing: FixturePullRequest | null = null,
 ) {
   return {
     async findPullRequest(args: TrackerRequest) {
@@ -136,7 +155,7 @@ export const reviewable = (
     startingCommit?: string;
     // A review's saved comparison is typed more strictly by `completeReview`; no caller passes one.
     state?: Partial<Omit<PublishState, "pullRequestReview">>;
-  } = {}
+  } = {},
 ) => ({
   task,
   state: {
@@ -144,6 +163,10 @@ export const reviewable = (
     startingCommit: extra.startingCommit,
     prTitle: "feat: do it",
     prBody,
+    // Every saved run has these; the review comment's handoff tier is read from them.
+    reviewedHeads: [],
+    history: [],
+    events: [],
     ...extra.state,
   },
 });

@@ -35,7 +35,7 @@ const legacyRecord = (id: string, extra = {}) => ({
 async function seedRecord(directory: string, record: SeededRecord) {
   await writeFile(
     join(directory, `${record.taskId}.json`),
-    JSON.stringify(record)
+    JSON.stringify(record),
   );
 }
 
@@ -62,7 +62,7 @@ test("managed admission refuses an unresolved legacy Explore record, a running e
       assert.equal(seams.phaseRunners.length, 0);
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await import("node:fs/promises").then((fs) =>
-        fs.rm(join(fixture.canonical, `${record.taskId}.json`))
+        fs.rm(join(fixture.canonical, `${record.taskId}.json`)),
       );
     }
     await writeFile(join(fixture.canonical, "broken.json"), "{");
@@ -76,7 +76,7 @@ test("managed admission refuses an unresolved legacy Explore record, a running e
     await writeFile(join(fixture.alternate, "broken.json"), "{");
     const alternate = await fixture.run(
       fixture.args(["--state-dir", fixture.alternate]),
-      fixture.seams({ tracker: fakeTracker() }).dependencies
+      fixture.seams({ tracker: fakeTracker() }).dependencies,
     );
     assert.equal(alternate.code, 0, alternate.err.join("\n"));
   }));
@@ -86,18 +86,18 @@ test("readiness artifacts, even damaged ones, never refuse Explore admission", (
     const { canonical } = fixture;
     await writeFile(
       join(canonical, "publication-parent-readiness-1.json"),
-      JSON.stringify({ taskId: "parent", status: "published", comment: {} })
+      JSON.stringify({ taskId: "parent", status: "published", comment: {} }),
     );
     await writeFile(
       join(canonical, "answer-parent-0123456789abcdef01234567.json"),
-      JSON.stringify({ taskId: "parent", commentId: "201", revisions: [] })
+      JSON.stringify({ taskId: "parent", commentId: "201", revisions: [] }),
     );
     await writeFile(join(canonical, "answer-lineage-parent.json"), "{ broken");
     await writeFile(join(canonical, "publication-parent.json"), "[]");
     const tracker = fakeTracker({ labels: ["bug"] });
     const out = await fixture.run(
       fixture.args(),
-      fixture.seams({ tracker }).dependencies
+      fixture.seams({ tracker }).dependencies,
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     assert.equal(operations(tracker).includes("add"), true);
@@ -110,12 +110,12 @@ test("a legacy Explore record whose final save is provable counts as resolved an
       legacyRecord("explore-legacy", {
         terminationReason: "execution-failure",
         error: "runner exploded",
-      })
+      }),
     );
     const tracker = fakeTracker({ labels: ["bug"] });
     const out = await fixture.run(
       fixture.args(),
-      fixture.seams({ tracker }).dependencies
+      fixture.seams({ tracker }).dependencies,
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     assert.equal(operations(tracker).includes("add"), true);
@@ -131,7 +131,7 @@ test("final-end evidence: a current-format end needs finalEndedAt; legacy record
   assert.equal(exploreFinalEnded({ ...ended, terminationReason: null }), false);
   assert.equal(
     exploreFinalEnded({ ...ended, finalEndedAt: "not a time" }),
-    false
+    false,
   );
   // Legacy (saved before this feature): no activity facts.
   const legacy = (extra?: Record<string, unknown>) => ({
@@ -144,11 +144,11 @@ test("final-end evidence: a current-format end needs finalEndedAt; legacy record
   assert.equal(exploreFinalEnded(legacy()), false);
   assert.equal(
     exploreFinalEnded(legacy({ terminationReason: "deadline" })),
-    false
+    false,
   );
   assert.equal(
     exploreFinalEnded(legacy({ terminationReason: "deadline", error: "late" })),
-    false
+    false,
   );
   assert.equal(exploreFinalEnded(legacy({ terminationReason: null })), false);
   // These terminations, and an error text, were first saved by the one save that follows cleanup.
@@ -160,11 +160,11 @@ test("final-end evidence: a current-format end needs finalEndedAt; legacy record
   ])
     assert.equal(
       exploreFinalEnded(legacy({ terminationReason: reason })),
-      true
+      true,
     );
   assert.equal(
     exploreFinalEnded(legacy({ error: "publication failed" })),
-    true
+    true,
   );
   // An operator abandonment is not cleanup evidence, whatever termination it wrote. Each of its two marks (the
   // event, and the end time it saved) refuses on its own.
@@ -173,32 +173,32 @@ test("final-end evidence: a current-format end needs finalEndedAt; legacy record
       legacy({
         terminationReason: "interrupted",
         events: [{ type: "operator-abandoned" }],
-      })
+      }),
     ),
-    false
+    false,
   );
   assert.equal(
     exploreFinalEnded(
       legacy({
         terminationReason: "interrupted",
         endedAt: "2026-11-15T10:00:00.000Z",
-      })
+      }),
     ),
-    false
+    false,
   );
   // A legacy record with neither mark and an unrelated event is still provable.
   assert.equal(
     exploreFinalEnded(
-      legacy({ terminationReason: "interrupted", events: [{ type: "retry" }] })
+      legacy({ terminationReason: "interrupted", events: [{ type: "retry" }] }),
     ),
-    true
+    true,
   );
   // A current-format save that carries activity history is never legacy.
   assert.equal(
     exploreFinalEnded(
-      legacy({ terminationReason: "interrupted", activityHistory: [] })
+      legacy({ terminationReason: "interrupted", activityHistory: [] }),
     ),
-    false
+    false,
   );
   // A non-text termination is never evidence.
   assert.equal(exploreFinalEnded(legacy({ terminationReason: 7 })), false);
@@ -208,8 +208,8 @@ test("final-end evidence: a current-format end needs finalEndedAt; legacy record
       legacy({
         terminationReason: "interrupted",
         activity: { attempt: "a" },
-      })
+      }),
     ),
-    false
+    false,
   );
 });

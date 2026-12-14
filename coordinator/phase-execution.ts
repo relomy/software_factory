@@ -21,6 +21,57 @@ import type {
   PhaseContext,
   PhaseExecutionScope,
 } from "./phase-execution-types.ts";
+import { errorMessageText } from "./error-output.ts";
+import { pullRequestBody } from "./publication.ts";
+import type { SavedRun } from "./saved-run-resume.ts";
+
+// `closes` is on the production publication but not on the narrower writer types `runTask` carries, which
+// review-publication.ts owns; the read stays an unknown narrowing until those types name it.
+function closesOf(publication: unknown) {
+  const closes = (publication as { closes?: unknown } | undefined)?.closes;
+  return typeof closes === "string" ? closes : undefined;
+}
+
+// The pull request as the review prompt shows it. A draft pull request fresh from `createDraftPullRequest` carries
+// no title or body, so the implementation's own text is rendered with the footer publication wrote. A pull request
+// that already has a body (`--review-pr`) is shown as read. When the text cannot be rebuilt the bare pull request is
+// returned and the run records why, so the empty prompt fields are not silent.
+function reviewPullRequest(
+  state: SavedRun,
+  task: { id: string },
+  closes: string | undefined,
+) {
+  const pullRequest = (state.publication?.pullRequest ?? undefined) as
+    | { title?: string; body?: string }
+    | undefined;
+  if (!pullRequest || pullRequest.body !== undefined) return pullRequest;
+  const { prTitle, prBody, startingCommit } = state;
+  const commit = state.publication?.commit;
+  const missing = [
+    typeof prTitle === "string" ? "" : "prTitle",
+    typeof prBody === "string" ? "" : "prBody",
+    startingCommit ? "" : "startingCommit",
+    commit ? "" : "publication.commit",
+  ].filter(Boolean);
+  if (
+    typeof prTitle !== "string" ||
+    typeof prBody !== "string" ||
+    !startingCommit ||
+    !commit
+  ) {
+    state.events.push({
+      type: "review-pull-request-text-unavailable",
+      missing,
+      at: new Date().toISOString(),
+    });
+    return pullRequest;
+  }
+  return {
+    ...pullRequest,
+    title: prTitle,
+    body: pullRequestBody({ prBody, task, closes, startingCommit, commit }),
+  };
+}
 
 export function makePhaseExecution({
   state,
@@ -75,7 +126,7 @@ export function makePhaseExecution({
   const recordTaskWorkspace = async (path: string) => {
     if (!state.runRepository)
       throw new Error(
-        `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`
+        `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`,
       );
     state.runRepository.taskWorkspace = path;
     await persist(statePath, state);
@@ -83,13 +134,13 @@ export function makePhaseExecution({
   // One overload per family, as `PhaseCall` states them; the implementation returns the union of them.
   function phase(
     name: "implementation" | "correction",
-    context?: PhaseContext
+    context?: PhaseContext,
   ): Promise<ChangeResult>;
   function phase(name: "review", context?: PhaseContext): Promise<ReviewResult>;
   function phase(name: "checks", context?: PhaseContext): Promise<ChecksResult>;
   async function phase(
     name: PhaseName,
-    context: PhaseContext = {}
+    context: PhaseContext = {},
   ): Promise<PhaseResult> {
     // Where the phase starts: the attempt it will be and the head it works from, read before it can change either.
     const attempt =
@@ -142,7 +193,7 @@ export function makePhaseExecution({
 
   async function runPhase(
     name: PhaseName,
-    context: PhaseContext
+    context: PhaseContext,
   ): Promise<PhaseResult> {
     const modelSelection =
       state.executionConfig?.modelSelection ?? options.modelSelection ?? null;
@@ -153,6 +204,8 @@ export function makePhaseExecution({
       delete state.reviewSummary;
       delete state.reviewDetails;
       delete state.reviewCommentPosted;
+      delete state.reviewScreenshots;
+      delete state.unmetVisualEvidenceNote;
     }
     const historyEntry: HistoryEntry = {
       phase: name,
@@ -180,7 +233,7 @@ export function makePhaseExecution({
           state.events ??= [];
           state.events.push({
             type: "discussion-read-failed",
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessageText(error),
             at: new Date().toISOString(),
           });
         }
@@ -198,23 +251,46 @@ export function makePhaseExecution({
         currentHead: state.currentHead,
         startingCommit: state.startingCommit,
         reviewBase: state.pullRequestReview?.mergeBase,
-        pullRequest: state.publication?.pullRequest,
+        pullRequest:
+          name === "review"
+            ? reviewPullRequest(state, task, closesOf(publication))
+            : state.publication?.pullRequest,
         coordinatorIdentity: state.coordinatorIdentity,
         correctionCycles: state.correctionCycles,
         phaseAttempt: historyEntry.attempt,
         checkAttempt:
           name === "checks" ? state.checkAttempts.length + 1 : undefined,
-        captureEvidence: async (evidence: { resolvedModel?: unknown }) => {
+        captureEvidence: async (evidence: {
+          resolvedModel?: unknown;
+          browserValidation?: {
+            status?: string;
+            screenshots?: { name: string; path: string }[];
+            unmetNote?: string;
+          };
+        }) => {
+          // The final review publishes the screenshots the host retained for this review attempt.
+          if (name === "review" && evidence.browserValidation?.screenshots)
+            state.reviewScreenshots =
+              evidence.browserValidation.screenshots.map(
+                ({ name: file, path }) => ({
+                  name: file,
+                  path: resolve(stateDirectory, path),
+                }),
+              );
+          // And opens its comment with the runner's note that required screenshots are missing.
+          if (name === "review" && evidence.browserValidation?.unmetNote)
+            state.unmetVisualEvidenceNote =
+              evidence.browserValidation.unmetNote;
           if (evidence.resolvedModel)
             (historyEntry.modelObservations ??= []).push(
-              evidence.resolvedModel
+              evidence.resolvedModel,
             );
           const evidenceRef = await writePhaseEvidence(
             stateDirectory,
             task.id,
             name,
             historyEntry.attempt,
-            evidence
+            evidence,
           );
           historyEntry.evidence ??= [];
           historyEntry.evidence.push(evidenceRef);
@@ -315,14 +391,13 @@ export function makePhaseExecution({
         task.id,
         name,
         historyEntry.attempt,
-        { error }
+        { error },
       );
       historyEntry.evidence ??= [];
       historyEntry.evidence.push(evidenceRef);
       const invalidResult = isInvalidResultEnd(error);
       historyEntry.status = invalidResult ? "invalid-result" : "failed";
-      historyEntry.error =
-        error instanceof Error ? error.message : String(error);
+      historyEntry.error = errorMessageText(error);
       if (invalidResult) {
         // The raw text is evidence only: the coordinator acts on nothing in it.
         // The commits the sandbox recorded for the phase, from git: kept beside `modelWork.head`.
@@ -338,7 +413,7 @@ export function makePhaseExecution({
               error: caughtError,
               blocks,
               ...(evidence ? { evidence: evidence.path } : {}),
-            })
+            }),
           ),
         };
       }

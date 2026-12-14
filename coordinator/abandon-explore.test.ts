@@ -29,7 +29,7 @@ async function strandedExplore(t: TestContext) {
   f.dependencies.createPhaseRunner = async () => ({
     async run() {
       const name = (await readdir(stateDirectory)).find((item) =>
-        /^explore-.*\.json$/u.test(item)
+        /^explore-.*\.json$/u.test(item),
       );
       assert.ok(name !== undefined);
       snapshot = {
@@ -53,7 +53,7 @@ type Stranded = Awaited<ReturnType<typeof strandedExplore>>;
 
 const abandonExplore = async (
   { stateDirectory, taskId, path }: Stranded,
-  extra = {}
+  extra = {},
 ) =>
   abandonExecution({
     stateDirectory,
@@ -84,7 +84,7 @@ test("a stranded Explore run with no termination becomes interrupted and keeps i
   // The accepted execution's activity attempt is kept as history; the abandonment is appended after it.
   assert.deepEqual(
     events.map((event) => event.type),
-    ["activity-attempt-started", "operator-abandoned"]
+    ["activity-attempt-started", "operator-abandoned"],
   );
   assert.deepEqual(events.at(-1), result.event);
   const abandonment = operatorEvent(events[1]);
@@ -94,7 +94,7 @@ test("a stranded Explore run with no termination becomes interrupted and keeps i
   assert.equal(after.finalEndedAt, undefined);
   assert.equal(
     fields(after.publication, "publication").status,
-    "not-published"
+    "not-published",
   );
   assert.equal(after.history.length, before.history.length);
   assert.equal(await exists(lockPathOf(stranded.stateDirectory)), false);
@@ -135,7 +135,7 @@ test("every existing non-null Explore termination stays unchanged, with its erro
     assert.deepEqual(
       withoutEvents({ ...after, endedAt: undefined }),
       withoutEvents({ ...saved, endedAt: undefined }),
-      terminationReason
+      terminationReason,
     );
     assert.equal(typeof after.endedAt, "string");
     const event = operatorEvent(after.events.at(-1));
@@ -156,11 +156,11 @@ test("Explore abandonment refuses on any lease and on a changed record, and a fa
   await rm(lock);
   await assert.rejects(
     abandonExplore(stranded, { expectedDigest: "1".repeat(64) }),
-    /changed since it was inspected/u
+    /changed since it was inspected/u,
   );
   await assert.rejects(
     abandonExplore(stranded, { expectedRunId: "explore-other" }),
-    /supply it as --expected-run-id/u
+    /supply it as --expected-run-id/u,
   );
   await assert.rejects(
     abandonExplore(stranded, {
@@ -168,7 +168,7 @@ test("Explore abandonment refuses on any lease and on a changed record, and a fa
         throw new Error("disk full");
       },
     }),
-    /disk full/u
+    /disk full/u,
   );
   assert.equal(await readFile(stranded.path, "utf8"), before);
   assert.equal(await exists(lock), false);
@@ -184,7 +184,7 @@ test("an Explore record that already carries an end time keeps it: the abandonme
       ...base,
       terminationReason: "interrupted",
       endedAt: earlier,
-    })
+    }),
   );
   await abandonExplore(stranded, {
     now: () => new Date("2026-11-15T12:00:00Z"),
@@ -212,7 +212,7 @@ for (const [name, change] of [
           expectedRunId: stranded.taskId,
         }),
       }),
-      /unrecognized run identity or termination/u
+      /unrecognized run identity or termination/u,
     );
     assert.equal(await readFile(stranded.path, "utf8"), before);
     assert.equal(await exists(lockPathOf(stranded.stateDirectory)), false);
@@ -261,19 +261,19 @@ test("a retained Explore report can still be published after abandonment without
       createPhaseRunner: () => assert.fail("investigation must not restart"),
     }),
     // The saved normal termination is unchanged, so ordinary publication semantics (exit 0 once published) hold.
-    0
+    0,
   );
   const republished = savedRecord(await readFile(path, "utf8"));
   assert.equal(posted.length, 1);
   assert.equal(
     fields(republished.publication, "publication").status,
-    "published"
+    "published",
   );
   assert.equal(republished.terminationReason, abandoned.terminationReason);
   assert.equal(republished.endedAt, abandoned.endedAt);
   assert.equal(
     republished.events.filter((event) => event.type === "operator-abandoned")
       .length,
-    1
+    1,
   );
 });

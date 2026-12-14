@@ -69,11 +69,11 @@ for (const [order, pairs] of orders) {
       "cli.mjs": STEPS_HEAD.replace("extract.mjs", "extract.ts"),
       "extract.ts": MIXED.replace("(options)", "(options: Options)").replace(
         "(options)",
-        "(options: Options)"
+        "(options: Options)",
       ),
     });
     const retargeted = pairs.map((p) =>
-      pair(p.base, "extract.ts", { symbols: p.symbols, blocks: p.blocks })
+      pair(p.base, "extract.ts", { symbols: p.symbols, blocks: p.blocks }),
     );
     const { exitCode, output } = prove(f, retargeted, [], {
       stripTypes: true,
@@ -93,7 +93,7 @@ test("a block pair alone leaves the other functions of the head module added", (
 test("a head declaration selected by two pairs is refused", (t) => {
   assert.throws(
     () => prove(mixed(t), [whole, { ...whole }]),
-    /extract\.mjs declares describe, claimed by pairs 1 and 2/
+    /extract\.mjs declares describe, claimed by pairs 1 and 2/,
   );
 });
 
@@ -105,6 +105,6 @@ test("a head function holding a block and also selected by symbol is refused", (
   });
   assert.throws(
     () => prove(f, [whole, block]),
-    /extract\.mjs declares describe, claimed by pairs 1 and 2/
+    /extract\.mjs declares describe, claimed by pairs 1 and 2/,
   );
 });

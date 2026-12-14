@@ -82,7 +82,7 @@ export const normalizeTokens = (tokens: Token[]): Token[] =>
 export function formattingFindings(
   base: Token[],
   head: Token[],
-  pairs: { base: number; head: number }[]
+  pairs: { base: number; head: number }[],
 ): Finding[] {
   const findings: Finding[] = groupFindings(base, head, pairs);
   for (const pair of pairs) {

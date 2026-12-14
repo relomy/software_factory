@@ -42,7 +42,7 @@ test("passing checks publish the branch from main and open one draft PR before r
     const wrapped = runner(order, head);
     const original = publication.tracker.createDraftPullRequest;
     publication.tracker.createDraftPullRequest = async (
-      args: TrackerRequest
+      args: TrackerRequest,
     ) => {
       order.push("create-pr");
       return original(args);
@@ -66,13 +66,13 @@ test("passing checks publish the branch from main and open one draft PR before r
     assert.equal(state.publication!.commit, head);
     assert.equal(state.publication!.pullRequest!.number, 7);
     const create = trackerCalls.find(
-      ([kind]) => kind === "create"
+      ([kind]) => kind === "create",
     )![1] as CreateRequest;
     assert.equal(create.base, "main");
     assert.ok(create.body.startsWith(prTextBody));
     assert.match(
       create.body,
-      /<!-- software-factory-run:issue-8 -->\n(?:Closes #8\n)?Starting commit: [a-f0-9]{40}\nHead: [a-f0-9]{40}\n$/u
+      /<!-- software-factory-run:issue-8 -->\n(?:Closes #8\n)?Starting commit: [a-f0-9]{40}\nHead: [a-f0-9]{40}\n$/u,
     );
     assert.doesNotMatch(create.body, /Draft pull request for run/u);
     assert.match(create.body, /<!-- software-factory-run:issue-8 -->/);
@@ -82,7 +82,7 @@ test("passing checks publish the branch from main and open one draft PR before r
           await readFile(join(stateDirectory, "issue-8.json"), "utf8")
         ) as { publication: { commit: string } })
         .publication.commit,
-      head
+      head,
     );
   }));
 
@@ -135,7 +135,7 @@ test("invalid implementation PR text blocks before creating a draft", () =>
             }),
             tracker: fakeTracker(calls),
           },
-        }
+        },
       );
       assert.equal(state.status, "needs-human");
       assert.equal(state.reasonKind, "invalid-pr-text");
@@ -143,7 +143,7 @@ test("invalid implementation PR text blocks before creating a draft", () =>
       assert.equal(state.questions, undefined);
       assert.equal(
         calls.some(([kind]) => kind === "create"),
-        false
+        false,
       );
     }
   }));
@@ -176,11 +176,11 @@ test("a multi-line title and a leftover closing directive are normalized and the
           git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
           tracker: fakeTracker(calls),
         },
-      }
+      },
     );
     assert.notEqual(state.reasonKind, "invalid-pr-text");
     const create = calls.find(
-      ([kind]) => kind === "create"
+      ([kind]) => kind === "create",
     )![1] as CreateRequest & { title: string };
     assert.equal(create.title, "feat: title");
     assert.doesNotMatch(create.body, /#123/u);
@@ -203,7 +203,7 @@ test("no-writers implementation does not require PR text", () =>
         },
       },
       stateDirectory,
-      { coordinatorIdentity, startFromMain: { repositoryPath: work } }
+      { coordinatorIdentity, startFromMain: { repositoryPath: work } },
     );
     assert.equal(state.status, "human-review");
     assert.equal(state.currentHead, head);
@@ -225,7 +225,7 @@ test("the created draft PR body closes the source issue when the publication nam
       ...reviewable(head, { startingCommit: main }),
     });
     const create = calls.find(
-      ([kind]) => kind === "create"
+      ([kind]) => kind === "create",
     )![1] as CreateRequest;
     assert.match(create.body, /^## Summary/mu);
     assert.match(create.body, /\nCloses #8\n/mu);
@@ -240,7 +240,7 @@ test("failed checks publish nothing", () =>
     const failing = {
       async run(
         phase: string,
-        context: { baseline?: boolean; currentHead: string }
+        context: { baseline?: boolean; currentHead: string },
       ) {
         if (context.baseline) return { result: "passed" };
         if (phase === "implementation")
@@ -286,12 +286,12 @@ test("an existing PR for the run is reused, not duplicated", () =>
           git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
           tracker: fakeTracker(trackerCalls, existing),
         },
-      }
+      },
     );
     assert.equal(state.publication!.pullRequest!.number, 3);
     assert.equal(
       trackerCalls.some(([kind]) => kind === "create"),
-      false
+      false,
     );
   }));
 
@@ -305,14 +305,14 @@ test("production publication fails closed on a session that cannot write", () =>
         repositoryPath: ".",
         tracker,
       }),
-    /writer session that can write/
+    /writer session that can write/,
   );
   assert.ok(
     createProductionPublication({
       session: fakeWriterSession({ mode: "explicit-credential" }),
       repositoryPath: ".",
       tracker,
-    } as ProductionArgs).git
+    } as ProductionArgs).git,
   );
 });
 
@@ -320,10 +320,10 @@ test("a source issue in another repository is referenced as owner/repo#N", () =>
   assert.equal(closingReference({ issue: 8, repo: "acme/tool" }), "#8");
   assert.equal(
     closingReference({ issue: 8, issueRepo: "acme/tool", repo: "acme/tool" }),
-    "#8"
+    "#8",
   );
   assert.equal(
     closingReference({ issue: 8, issueRepo: "acme/other", repo: "acme/tool" }),
-    "acme/other#8"
+    "acme/other#8",
   );
 });

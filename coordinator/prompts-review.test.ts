@@ -55,7 +55,7 @@ test("review prompt keeps correctness apart from standards, in both review modes
       "review",
       task,
       modeContext,
-      []
+      [],
     );
     const stages = reviewStages(template);
     assert.deepEqual(
@@ -67,7 +67,7 @@ test("review prompt keeps correctness apart from standards, in both review modes
         "4 SIMPLIFICATION",
         "5 FIX AND VERIFY",
       ],
-      mode
+      mode,
     );
     const body = stageBodies(stages);
     for (const bullet of [
@@ -133,7 +133,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
       "review",
       task,
       modeContext,
-      []
+      [],
     );
     const stages = reviewStages(template);
     const body = stageBodies(stages);
@@ -151,7 +151,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(
       body.SPEC,
       /passes on the base[^\n]*finding, not evidence/u,
-      mode
+      mode,
     );
     for (const name of [
       "CORRECTNESS",
@@ -171,28 +171,28 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(
       preamble,
       /behavior defect names the input or state and the wrong result/u,
-      mode
+      mode,
     );
     assert.match(
       preamble,
       /missing test names the behavior left untested/u,
-      mode
+      mode,
     );
     assert.match(
       preamble,
       /standards finding cites the rule's file and line/u,
-      mode
+      mode,
     );
     assert.match(
       preamble,
       /simplification shows the concrete simpler code/u,
-      mode
+      mode,
     );
     assert.match(preamble, /need no wrong runtime result/u, mode);
     assert.match(
       preamble,
       /unsure whether something is a real problem, it is not a finding: list it under "Check before merging"[^.]*do not change code/u,
-      mode
+      mode,
     );
     for (const name of [
       "SPEC",
@@ -208,68 +208,111 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(
       body.CORRECTNESS,
       /Of the trace rows, only `mishandles` rows become findings/u,
-      mode
+      mode,
     );
     assert.match(
       body.CORRECTNESS,
       /edge-case, error-handling, security and missing-test findings above still count/u,
-      mode
+      mode,
     );
     // An empty trace uses the same "none" form as every stage.
     assert.match(
       body.CORRECTNESS,
       /If no value's meaning changes, write "none" and what you checked/u,
-      mode
+      mode,
     );
     assert.doesNotMatch(body.CORRECTNESS, /empty trace table/u, mode);
     // A confirmed defect left unresolved blocks; doubt goes to "Check before merging".
     assert.match(
       template,
       /confirmed correctness finding is unresolved[^.]*`blocked` result/u,
-      mode
+      mode,
     );
     assert.match(
       template,
       /A problem you are unsure is real is not a correctness finding[^.]*"Check before merging"/u,
-      mode
+      mode,
     );
     assert.match(body.CORRECTNESS, /Trace changed values/u, mode);
     assert.match(
       body.CORRECTNESS,
       /search the whole repository \(not only the diff\)/u,
-      mode
+      mode,
     );
     assert.match(
       body.CORRECTNESS,
       /columns `value`, `reader`, and `status`/u,
-      mode
+      mode,
     );
     assert.match(
       body.CORRECTNESS,
       /`handles it`[^\n]*`unaffected`[^\n]*`mishandles`/u,
-      mode
+      mode,
     );
     assert.match(
       template,
       /\| value \| reader \| status \|[\s\S]*?\| empty slate \| stale-warning check \| handles it/u,
-      mode
+      mode,
     );
     assert.match(body["FIX AND VERIFY"], /stays listed/u, mode);
     assert.match(
       template,
       /Under each section, list every finding with `file:line`[^\n]*whether or not it was fixed/u,
-      mode
+      mode,
     );
 
     // Unattended: the reviewer must not stop at an interim message.
     assert.match(
       preamble,
       /You are running unattended; no one will reply\. Continue through every stage in this session and finish with your result as your final output\./u,
-      mode
+      mode,
     );
 
     // A STANDARDS finding cites the repository rule or names the smell.
     assert.match(body.STANDARDS, /cite the rule's file and line/u, mode);
     assert.match(body.STANDARDS, /name the smell from the baseline/u, mode);
+  }
+});
+
+test("review prompt closes a material inferred criterion instead of noting it, in both review modes", async () => {
+  for (const modeContext of [
+    context,
+    {
+      ...context,
+      reviewBase: "4".repeat(40),
+      pullRequest: { title: "feat: existing", body: "Existing body" },
+    },
+  ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
+    const { template } = await buildPhasePrompt(
+      "review",
+      task,
+      modeContext,
+      [],
+    );
+    const body = stageBodies(reviewStages(template));
+    // Known-untested is a missing-test finding, not doubt.
+    assert.match(
+      body.SPEC,
+      /material criterion[^.]*`inferred`[^.]*missing-test finding/u,
+    );
+    assert.match(template, /known to be untested[^.]*not uncertain/u);
+    // Stage 5 closes it with a test seen failing, or names the barrier.
+    assert.match(
+      body["FIX AND VERIFY"],
+      /through the module's interface[^.]*fail[^.]*without the change/u,
+    );
+    assert.match(body["FIX AND VERIFY"], /names the specific barrier/u);
+    // The note-only exit is gone for known-untested behavior; doubt keeps it.
+    assert.doesNotMatch(template, /no red test exercises the boundary/u);
+    assert.doesNotMatch(
+      template,
+      /including any material criterion marked `inferred`/u,
+    );
+    assert.match(template, /A bare "no test covers this" does not qualify/u);
+    assert.match(
+      template,
+      /unsure whether something is a real problem[^.]*"Check before merging"/u,
+    );
   }
 });

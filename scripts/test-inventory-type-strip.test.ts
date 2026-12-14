@@ -49,11 +49,11 @@ test("a typed copy with a generic argument, ! and as is proven equal to the unty
   passes(output, exitCode, 1);
   assert.match(
     output,
-    /move proof: 1 pair, 0 differences, 1 tolerated, 1 advisory/
+    /move proof: 1 pair, 0 differences, 1 tolerated, 1 advisory/,
   );
   assert.match(
     output,
-    /\[erased non-null assertion\] a\.ts:8: .*options\.issue!/
+    /\[erased non-null assertion\] a\.ts:8: .*options\.issue!/,
   );
   assert.doesNotMatch(output, /\[runtime difference/);
 });
@@ -115,7 +115,7 @@ test("a runtime difference is listed as advisory and does not fail the run", (t)
   assert.match(output, /- a\.mjs:\d+: .*index \+= 1/);
   assert.match(
     output,
-    /move proof: 1 pair, 0 differences, \d+ tolerated, \d+ advisory/
+    /move proof: 1 pair, 0 differences, \d+ tolerated, \d+ advisory/,
   );
 });
 
@@ -133,7 +133,7 @@ test("! and satisfies are flagged with their source lines", (t) => {
   passes(output, exitCode, 3);
   assert.match(
     output,
-    /\[erased non-null assertion\] a\.ts:1: .*items!\.length/
+    /\[erased non-null assertion\] a\.ts:1: .*items!\.length/,
   );
   assert.match(output, /\[erased satisfies\] a\.ts:2: .*satisfies Config/);
   assert.doesNotMatch(output, /erased non-null assertion\] a\.ts:3/);
@@ -173,7 +173,7 @@ test("--pure-move with --strip-types compares scoped files after stripping", (t)
     {
       stripTypes: true,
       pureMove: true,
-    }
+    },
   );
   passes(output, exitCode);
 });
@@ -186,7 +186,7 @@ test("the command line takes --strip-types", (t) => {
     spawnSync(
       process.execPath,
       [cli, "--base", "HEAD", "--pair", "a.mjs=a.ts", ...flags],
-      { cwd: f.root, encoding: "utf8" }
+      { cwd: f.root, encoding: "utf8" },
     );
   assert.equal(run().status, 1);
   const stripped = run("--strip-types");
@@ -204,7 +204,7 @@ test("--pure-move reports a head that cannot be stripped as a strip error", (t) 
     f,
     [],
     ["a.mjs", "a.ts", "a.test.mjs"],
-    { stripTypes: true, pureMove: true }
+    { stripTypes: true, pureMove: true },
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /type strip error: a\.ts: .*enum/);

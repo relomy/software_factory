@@ -24,7 +24,7 @@ type Writers = NonNullable<RunTaskOptions["publication"]>;
 
 /** The branch writes the fake git makes; it retains no commit. */
 interface FakeGit {
-  workflowFilesChanged: () => Promise<string[]>;
+  changedFiles: () => Promise<never[]>;
   remoteBranchSha: (request: { branch: string }) => Promise<string | null>;
   publishBranch: (request: {
     branch: string;
@@ -47,7 +47,9 @@ interface Mode {
 }
 
 type ModeName =
-  "implementation run with writers" | "--review-pr" | "--no-writers";
+  | "implementation run with writers"
+  | "--review-pr"
+  | "--no-writers";
 
 /** How `runTask` settled: the saved run it returned, or what it threw. */
 interface Settled {
@@ -99,7 +101,7 @@ export function fakePublication({
     remote,
     publication: {
       git: {
-        async workflowFilesChanged() {
+        async changedFiles() {
           return [];
         },
         async remoteBranchSha({ branch }) {
@@ -158,7 +160,7 @@ export const MODES: Record<ModeName, Mode> = {
 export async function run(
   mode: Mode,
   review: unknown,
-  { fake = fakePublication() }: { fake?: FakePublication } = {}
+  { fake = fakePublication() }: { fake?: FakePublication } = {},
 ) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-unreadable-"));
   const phases: string[] = [];
@@ -200,16 +202,16 @@ export async function run(
         },
       },
       stateDirectory,
-      options
+      options,
     ).then(
       (state): Settled => ({ state }),
-      (error: unknown): Settled => ({ error })
+      (error: unknown): Settled => ({ error }),
     );
     const saved = parseSavedRun(
       JSON.parse(
-        await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+        await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
       ),
-      { taskId: "pilot-task", origin: "loaded" }
+      { taskId: "pilot-task", origin: "loaded" },
     );
     return { ...settled, saved, phases, checked, fake };
   } finally {

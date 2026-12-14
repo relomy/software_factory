@@ -26,7 +26,7 @@ test("run summarizes an ungranted uv Git fetch failure with only the canonical G
       repository,
       ".factory.json",
       factoryJson({ setup: [command], checks: ["true"] }),
-      "configure setup"
+      "configure setup",
     );
     const taskPath = await writeTask(root, { id: "uv-setup", input: { head } });
     const prepare = privateGitSetup({
@@ -42,7 +42,7 @@ test("run summarizes an ungranted uv Git fetch failure with only the canonical G
         exitCode: 1,
         stdout: "",
         stderr: uvFetchDiagnostic(
-          "https://fixture-user:fixture-secret@github.com/Fixture/Dependency.git"
+          "https://fixture-user:fixture-secret@github.com/Fixture/Dependency.git",
         ),
       }),
     });
@@ -52,7 +52,7 @@ test("run summarizes an ungranted uv Git fetch failure with only the canonical G
           setup,
           { cwd: repository, baseBranch: head, branch: "factory/uv-setup" },
           command,
-          prepare
+          prepare,
         ),
     });
     const log = t.mock.method(console, "log", () => {});
@@ -67,7 +67,7 @@ test("run summarizes an ungranted uv Git fetch failure with only the canonical G
         "--state-dir",
         stateDir,
       ],
-      { coordinatorIdentity, createPhaseRunner: runner.createPhaseRunner }
+      { coordinatorIdentity, createPhaseRunner: runner.createPhaseRunner },
     );
     assert.equal(code, 2);
     const stdout = log.mock.calls
@@ -83,10 +83,10 @@ test("run summarizes an ungranted uv Git fetch failure with only the canonical G
     assert.equal(summary.status, "checks-failed");
     assert.equal(
       summary.error,
-      "uv could not fetch GitHub repository fixture/dependency. If it is private, check the operator's setup grant configuration."
+      "uv could not fetch GitHub repository fixture/dependency. If it is private, check the operator's setup grant configuration.",
     );
     const saved = JSON.parse(
-      await readFile(join(stateDir, "uv-setup.json"), "utf8")
+      await readFile(join(stateDir, "uv-setup.json"), "utf8"),
     ) as { findings: string[] };
     assert.deepEqual(saved.findings, [
       `setup exited with code 1: ${command}\n${summary.error}`,
@@ -97,10 +97,10 @@ test("run summarizes an ungranted uv Git fetch failure with only the canonical G
     assert.match(report, /Check dependency access, then retry/u);
     assert.doesNotMatch(
       report,
-      /main is already red|fix main|raw-output-fixture|fixture-secret/iu
+      /main is already red|fix main|raw-output-fixture|fixture-secret/iu,
     );
     assert.doesNotMatch(
       stdout + stderr,
-      /fixture-user|fixture-secret|raw-output-fixture|https:\/\//u
+      /fixture-user|fixture-secret|raw-output-fixture|https:\/\//u,
     );
   }));

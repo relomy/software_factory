@@ -124,7 +124,7 @@ for (const published of [true, false]) {
       const { summary } = f;
       assert.ok(
         Object.keys(summary).indexOf("preserveCommand") <
-          Object.keys(summary).indexOf("cleanupCommand")
+          Object.keys(summary).indexOf("cleanupCommand"),
       );
       assert.ok(summary.preserveCommand!.includes(f.run));
       assert.ok(summary.cleanupCommand!.includes(f.run));
@@ -134,7 +134,7 @@ for (const published of [true, false]) {
       // The source checkout lacks the commit, so only a fetch from the run repository can save it.
       assert.equal(
         spawnSync("git", ["-C", f.source, "cat-file", "-e", f.saved]).status,
-        1
+        1,
       );
       const remoteBefore = spawnSync("git", [
         "-C",
@@ -156,7 +156,7 @@ for (const published of [true, false]) {
           "-q",
           f.branch,
         ]).stdout.toString(),
-        remoteBefore
+        remoteBefore,
       );
       assert.equal(sh(summary.cleanupCommand!).status, 0);
       // The run's worktree and branch are gone; the saved branch and the operator's own branch stay.
@@ -164,7 +164,7 @@ for (const published of [true, false]) {
       assert.equal(git(f.run, "branch", "--list", f.branch), "");
       assert.equal(
         git(f.run, "worktree", "list", "--porcelain").includes(f.worktree),
-        false
+        false,
       );
       assert.equal(git(f.source, "rev-parse", f.savedBranch), f.saved);
       assert.equal(git(f.source, "rev-parse", f.branch), f.seed);
@@ -185,7 +185,7 @@ test("the printed push, run from the source checkout after the preserve, publish
         runRepository: { repositoryPath: f.run },
         publication: { commit: f.publishedHead },
       },
-      { sourcePath: f.source, branch: f.branch }
+      { sourcePath: f.source, branch: f.branch },
     )!;
     assert.equal(sh(commands.preserve).status, 0);
     assert.equal(sh(commands.push).status, 0);

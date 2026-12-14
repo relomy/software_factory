@@ -50,7 +50,7 @@ const unfooted = (text: string) =>
 const inert = (text: string) =>
   unfooted(neutralizeMarkers(text)).replaceAll(
     /<(?=\/?(?:details|summary)\b)/giu,
-    "&lt;"
+    "&lt;",
   );
 // A title or list entry stays on its own line, so it cannot start a heading.
 const singleLine = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
@@ -93,7 +93,7 @@ function reviewSections({
 }: ArchitectureReviewFields) {
   const briefs = candidates?.map(
     (candidate, index) =>
-      `#### ${index + 1}. ${oneLine(candidate.title)}\n\n${candidateBrief(candidate)}`
+      `#### ${index + 1}. ${oneLine(candidate.title)}\n\n${candidateBrief(candidate)}`,
   );
   return (
     (briefs
@@ -138,7 +138,7 @@ export function createExploreReports({
   const retainExperiments = (output: ExploreOutput) => {
     output.unavailableArtifacts = [
       ...new Set(
-        output.experiments.flatMap((experiment) => experiment.artifacts)
+        output.experiments.flatMap((experiment) => experiment.artifacts),
       ),
     ].filter((name) => {
       const parts = name.split("/");
@@ -167,7 +167,7 @@ export function createExploreReports({
       directory,
       "evidence",
       id,
-      "experiments.json"
+      "experiments.json",
     );
     writePrivate(
       state.experimentalEvidence,
@@ -180,8 +180,8 @@ export function createExploreReports({
           unavailableArtifacts: output.unavailableArtifacts,
         },
         null,
-        2
-      )
+        2,
+      ),
     );
     return output;
   };
@@ -197,7 +197,7 @@ export function createExploreReports({
     Object.entries(EXPLORE_SECTIONS)
       .map(
         ([key, title]) =>
-          `### ${title}\n\n${output[key]}${key === "findings" ? reviewSections(output) : ""}${key === "conclusion" ? `\n\nEvidence qualification: ${output.missingEvidence}${output.unavailableArtifacts?.length ? `\n\nMissing or unavailable material artifacts: ${output.unavailableArtifacts.join(", ")}. Conclusions relying on these artifacts remain unverified; inline observations alone are retained.` : ""}` : ""}`
+          `### ${title}\n\n${output[key]}${key === "findings" ? reviewSections(output) : ""}${key === "conclusion" ? `\n\nEvidence qualification: ${output.missingEvidence}${output.unavailableArtifacts?.length ? `\n\nMissing or unavailable material artifacts: ${output.unavailableArtifacts.join(", ")}. Conclusions relying on these artifacts remain unverified; inline observations alone are retained.` : ""}` : ""}`,
       )
       .join("\n\n") +
     `\n\n### Baseline and experimental observations\n\n${output.baseline}\n\nTemporary changes are disposable investigation work, not a delivered fix.\n\n` +
@@ -205,7 +205,7 @@ export function createExploreReports({
       ? output.experiments
           .map(
             (experiment) =>
-              `#### ${experiment.name}\n\nCondition: ${experiment.condition}\n\nCommands:\n\n\`\`\`text\n${experiment.commands}\n\`\`\`\n\nChanges and relevant snippets (including reverted changes):\n\n\`\`\`diff\n${experiment.changes}\n\`\`\`\n\nExpected: ${experiment.expected}\n\nObserved: ${experiment.observed}\n\nSupplementary private artifacts: ${experiment.artifacts.join(", ") || "None"}`
+              `#### ${experiment.name}\n\nCondition: ${experiment.condition}\n\nCommands:\n\n\`\`\`text\n${experiment.commands}\n\`\`\`\n\nChanges and relevant snippets (including reverted changes):\n\n\`\`\`diff\n${experiment.changes}\n\`\`\`\n\nExpected: ${experiment.expected}\n\nObserved: ${experiment.observed}\n\nSupplementary private artifacts: ${experiment.artifacts.join(", ") || "None"}`,
           )
           .join("\n\n")
       : "No material modified conditions were tested.") +

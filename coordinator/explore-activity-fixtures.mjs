@@ -37,7 +37,7 @@ export async function withExploreFixture(body) {
       "remote",
       "add",
       "origin",
-      "https://github.com/owner/project.git"
+      "https://github.com/owner/project.git",
     );
     await writeFile(join(source, "README.md"), "seed\n");
     git(source, "add", ".");
@@ -52,7 +52,7 @@ export async function withExploreFixture(body) {
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     await mkdir(canonical, { recursive: true });
     await symlink(join(root, "home"), join(root, "home-link"));
@@ -62,7 +62,7 @@ export async function withExploreFixture(body) {
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     const alternate = join(root, "alternate");
     await mkdir(alternate);
@@ -182,7 +182,7 @@ export async function withExploreFixture(body) {
       // The one Explore record of a directory (default: canonical).
       async savedExplore(directory = canonical) {
         const names = (await readdir(directory)).filter((name) =>
-          /^explore-.*\.json$/u.test(name)
+          /^explore-.*\.json$/u.test(name),
         );
         if (names.length !== 1)
           throw new Error(`expected one Explore record, found ${names.length}`);

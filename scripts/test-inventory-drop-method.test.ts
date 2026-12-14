@@ -30,7 +30,7 @@ test("it also passes under --strip-types and --summary", (t) => {
   const { exitCode, output } = movedAndDeleted(
     t,
     {},
-    { stripTypes: true, summary: true }
+    { stripTypes: true, summary: true },
   );
   passes(output, exitCode, 2);
 });
@@ -50,7 +50,7 @@ test("a changed statement in the moved body fails and is named", (t) => {
     // The proof names the statement and its line, on the side that differs.
     assert.match(
       output,
-      /\[(removed|added|changed)\]\n\s+[-+] (cli|methods)\.mjs:\d+: .*log\(/
+      /\[(removed|added|changed)\]\n\s+[-+] (cli|methods)\.mjs:\d+: .*log\(/,
     );
   }
   // A dropped or added statement fails as well.
@@ -92,7 +92,7 @@ test("a member kept at head under the dropped name fails", (t) => {
     assert.equal(exitCode, 1, `${member}\n${output}`);
     assert.match(
       output,
-      /\[dropped method kept\] Runner\.describe is still a member/
+      /\[dropped method kept\] Runner\.describe is still a member/,
     );
   }
 });
@@ -109,12 +109,12 @@ test("a caller outside the moved selections fails", (t) => {
       t,
       {},
       {},
-      { base: classBase(read) }
+      { base: classBase(read) },
     );
     assert.equal(exitCode, 1, `${read}\n${output}`);
     assert.match(
       output,
-      /\[method still called\] Runner\.describe is read at cli\.mjs:\d+/
+      /\[method still called\] Runner\.describe is read at cli\.mjs:\d+/,
     );
   }
   for (const file of [
@@ -125,7 +125,7 @@ test("a caller outside the moved selections fails", (t) => {
     assert.equal(exitCode, 1, `${file}\n${output}`);
     assert.match(
       output,
-      /Runner\.describe is read at engine\.mjs:\d+, outside the parent file/
+      /Runner\.describe is read at engine\.mjs:\d+, outside the parent file/,
     );
   }
 });
@@ -165,7 +165,7 @@ test("a caller in another head file imports the function from where it moved", (
   assert.equal(missing.exitCode, 1, missing.output);
   assert.match(
     missing.output,
-    /\[dropped method function not imported\] capture\.mjs calls describe\(\.\.\.\) but does not import it from methods\.mjs/
+    /\[dropped method function not imported\] capture\.mjs calls describe\(\.\.\.\) but does not import it from methods\.mjs/,
   );
   f.write(files('import { describe } from "./log.mjs";\n'));
   const elsewhere = run();
@@ -175,7 +175,7 @@ test("a caller in another head file imports the function from where it moved", (
 test("a method that is a wrapper at base is not moved and deleted", (t) => {
   const base = classBase().replace(
     /log\(this\.name, prefix\);\n\s+return [^\n]+\n/,
-    "return describe(this, prefix, suffix);\n"
+    "return describe(this, prefix, suffix);\n",
   );
   const { exitCode, output } = movedAndDeleted(t, {}, {}, { base });
   assert.equal(exitCode, 1, output);
@@ -189,9 +189,9 @@ test("the method may not also be a --symbol or a --drop-wrapper, and must exist"
         t,
         {},
         {},
-        { symbols: ["Runner.capture", "Runner.describe"] }
+        { symbols: ["Runner.capture", "Runner.describe"] },
       ),
-    /--drop-method Runner\.describe: the method is also selected by --symbol/
+    /--drop-method Runner\.describe: the method is also selected by --symbol/,
   );
   const f = fixture(t, FILES);
   f.write({ "cli.mjs": classHead(), "methods.mjs": methods() });
@@ -205,10 +205,10 @@ test("the method may not also be a --symbol or a --drop-wrapper, and must exist"
           renames: RENAME,
         }),
       ]),
-    /Runner\.describe: --drop-wrapper and --drop-method name the same method/
+    /Runner\.describe: --drop-wrapper and --drop-method name the same method/,
   );
   assert.throws(
     () => movedAndDeleted(t, {}, {}, { drops: ["Runner.nope"] }),
-    /method Runner\.nope is not a member of class Runner/
+    /method Runner\.nope is not a member of class Runner/,
   );
 });

@@ -25,18 +25,18 @@ import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
 test("the standard checkout path is the home directory plus owner/repo", () => {
   assert.equal(
     standardCheckoutPath("relomy/dk_results", "/Users/operator"),
-    "/Users/operator/.local/share/software-factory/checkouts/relomy/dk_results"
+    "/Users/operator/.local/share/software-factory/checkouts/relomy/dk_results",
   );
   for (const home of [undefined, "", "relative/home", "/Users/a\nb"])
     assert.throws(
       () => standardCheckoutPath("relomy/dk_results", home),
-      /home directory/u
+      /home directory/u,
     );
 });
 
 function scratchDirectory(t: TestContext) {
   const root = realpathSync(
-    mkdtempSync(join(tmpdir(), "forwarded-source-checkout-"))
+    mkdtempSync(join(tmpdir(), "forwarded-source-checkout-")),
   );
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
@@ -54,7 +54,7 @@ test("a missing checkout is created on main with the canonical origin, and a sec
   assert.equal(git(checkout, "remote", "get-url", "--all", "origin"), origin);
   assert.equal(
     git(checkout, "remote", "get-url", "--push", "--all", "origin"),
-    origin
+    origin,
   );
   assert.equal(git(checkout, "status", "--porcelain"), "");
   assert.deepEqual(readdirSync(dirname(checkout)), ["dk_results"]);
@@ -65,7 +65,7 @@ test("a missing checkout is created on main with the canonical origin, and a sec
   assert.equal(readFileSync(join(checkout, "marker"), "utf8"), "kept\n");
   assert.equal(
     git(checkout, "remote", "get-url", "origin"),
-    "https://example.invalid/x"
+    "https://example.invalid/x",
   );
 });
 
@@ -88,7 +88,7 @@ function createdCheckout(t: TestContext) {
   const upstream = createScratchRepo(join(root, "upstream"));
   writeFileSync(
     join(upstream, ".factory.json"),
-    JSON.stringify({ setup: ["npm ci"], checks: ["npm test"] })
+    JSON.stringify({ setup: ["npm ci"], checks: ["npm test"] }),
   );
   git(upstream, "add", ".");
   git(upstream, "commit", "-qm", "seed");
@@ -116,7 +116,7 @@ test("the fetch fills a created checkout's empty main and fast-forwards it on la
   assert.deepEqual(activeChecks, [checkout]);
   assert.equal(
     git(checkout, "rev-parse", "main"),
-    git(upstream, "rev-parse", "main")
+    git(upstream, "rev-parse", "main"),
   );
   assert.equal(git(checkout, "status", "--porcelain"), "");
   assert.ok(readFileSync(join(checkout, ".factory.json"), "utf8"));
@@ -125,7 +125,7 @@ test("the fetch fills a created checkout's empty main and fast-forwards it on la
   await prepare();
   assert.equal(
     git(checkout, "rev-parse", "main"),
-    git(upstream, "rev-parse", "main")
+    git(upstream, "rev-parse", "main"),
   );
 });
 
@@ -153,7 +153,7 @@ for (const [name, spoil] of [
         "--add",
         "--push",
         "origin",
-        "https://github.com/relomy/other.git"
+        "https://github.com/relomy/other.git",
       ),
   ],
 ] as const)
@@ -194,7 +194,7 @@ test("preparing the source checkout throws the access message when the fetch fai
         reject: () =>
           assert.fail("a missing path is not a credential rejection"),
       }),
-      (error: Error) => error.message === fetchFailureMessage(repository)
+      (error: Error) => error.message === fetchFailureMessage(repository),
     );
   } finally {
     fixture.dispose();

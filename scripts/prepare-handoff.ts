@@ -5,7 +5,7 @@ import { join } from "node:path";
 // release is delivered as a file, so no child can start in that interval.
 export async function awaitRelease(
   workspace: string,
-  interrupted: () => unknown
+  interrupted: () => unknown,
 ) {
   writeFileSync(join(workspace, ".handoff-ready"), "");
   while (!existsSync(join(workspace, ".handoff-release"))) {

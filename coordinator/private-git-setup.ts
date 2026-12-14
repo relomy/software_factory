@@ -10,11 +10,12 @@ import {
   writeSetupGitConfig,
 } from "./locked-git-origins.ts";
 import { isSandboxReadable } from "./writer-session.ts";
+import { isMissing } from "./missing-file.ts";
 
 const slug = new RegExp(`^${githubSlugPattern}$`);
 const consumerOrigin = new RegExp(
   `^(?:https://github\\.com/|ssh://git@github\\.com/|git@github\\.com:)(${githubSlugPattern})(?:\\.git)?$`,
-  "i"
+  "i",
 );
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -30,7 +31,7 @@ const setupError = (reason: string) => new PrivateGitSetupError(reason);
 async function readPrivateFile(path: string) {
   const file = await open(
     path,
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   );
   try {
     const stat = await file.stat();
@@ -104,20 +105,20 @@ export function privateGitSetup({
       )
         throw setupError("grant directory must be owner-only");
       settings = JSON.parse(
-        await readPrivateFile(join(grantsDirectory, "grants.json"))
+        await readPrivateFile(join(grantsDirectory, "grants.json")),
       );
     } catch (error) {
       if (error instanceof PrivateGitSetupError) throw error;
-      if (record(error) && error.code === "ENOENT") return;
+      if (isMissing(error)) return;
       throw setupError("could not read the operator's setup-git/grants.json");
     }
     if (!record(settings)) throw setupError("invalid grants.json");
     const sourceOrigin = await executeGit(
       ["config", "--local", "--get", "remote.origin.url"],
-      { ...options, cwd: sourcePath }
+      { ...options, cwd: sourcePath },
     ).then(
       (stdout) => stdout.trim(),
-      () => ""
+      () => "",
     );
     const consumer = consumerOrigin.exec(sourceOrigin)?.[1]?.toLowerCase();
     if (!consumer || !Object.hasOwn(settings, consumer)) return;
@@ -127,7 +128,7 @@ export function privateGitSetup({
     const grantPath = await realpath(grantsDirectory);
     if (await isSandboxReadable(grantPath, [...sandboxRoots, cwd, sourcePath]))
       throw setupError(
-        `grant storage for ${consumer} is readable by a sandbox`
+        `grant storage for ${consumer} is readable by a sandbox`,
       );
 
     const tree = await executeGit(["ls-tree", revision, "--", "uv.lock"], {
@@ -137,13 +138,13 @@ export function privateGitSetup({
       (stdout) => stdout,
       () => {
         throw setupError(`cannot inspect uv.lock for ${consumer}`);
-      }
+      },
     );
     if (!tree) return;
     const blob = /^100644 blob ([a-f0-9]{40})\tuv\.lock\n$/.exec(tree)?.[1];
     if (!blob)
       throw setupError(
-        `uv.lock must be a regular tracked file for ${consumer}`
+        `uv.lock must be a regular tracked file for ${consumer}`,
       );
     let lock: unknown;
     try {
@@ -190,7 +191,7 @@ export function privateGitSetup({
         !commit
       )
         throw setupError(
-          `unapproved upstream or invalid locked commit for ${label}`
+          `unapproved upstream or invalid locked commit for ${label}`,
         );
       const origin = new URL(requestedOrigin).href;
       const existing = requests.get(origin);
@@ -218,15 +219,15 @@ export function privateGitSetup({
         const bare = join(prepared, `input-${index}.git`);
         const bareArgs = ["--git-dir", bare];
         const token = await readPrivateFile(
-          join(grantsDirectory, `${request.credential}.token`)
+          join(grantsDirectory, `${request.credential}.token`),
         ).then(
           (value) => value.trim(),
           (error: unknown) => {
             if (error instanceof PrivateGitSetupError) throw error;
             throw setupError(
-              `cannot read the setup credential for ${request.grant}`
+              `cannot read the setup credential for ${request.grant}`,
             );
-          }
+          },
         );
         if (!/^github_pat_[A-Za-z0-9_]+$/.test(token))
           throw setupError(`invalid setup credential for ${request.grant}`);
@@ -238,11 +239,11 @@ export function privateGitSetup({
           ].includes(token)
         )
           throw setupError(
-            `setup credential must differ from the GitHub writer credential for ${request.grant}`
+            `setup credential must differ from the GitHub writer credential for ${request.grant}`,
           );
         await preparedGit(
           ["init", "--bare", "--initial-branch=prepared", "--template=", bare],
-          `cannot initialize the prepared repository for ${request.grant}`
+          `cannot initialize the prepared repository for ${request.grant}`,
         );
         await preparedGit(
           [
@@ -263,12 +264,12 @@ export function privateGitSetup({
             GIT_CONFIG_COUNT: "1",
             GIT_CONFIG_KEY_0: `http.${request.origin}.extraHeader`,
             GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
-          }
+          },
         );
         const verificationFailure = `cannot verify the prepared commit for ${request.grant}`;
         const stdout = await preparedGit(
           [...bareArgs, "rev-parse", "refs/heads/prepared^{commit}"],
-          verificationFailure
+          verificationFailure,
         );
         if (stdout.trim() !== request.commit)
           throw setupError(verificationFailure);
@@ -282,8 +283,8 @@ export function privateGitSetup({
       await writeSetupGitConfig(gitConfig, lockedUrls, destinations, (args) =>
         preparedGit(
           args,
-          `cannot configure the prepared inputs for ${consumer}`
-        )
+          `cannot configure the prepared inputs for ${consumer}`,
+        ),
       );
       return {
         directory: prepared,

@@ -8,7 +8,7 @@ import { unquote } from "./test-inventory-unquote.ts";
 /** A relative specifier resolved against the importing file; undefined for a package. */
 export function resolveLocal(
   file: string,
-  quotedSpecifier: string
+  quotedSpecifier: string,
 ): string | undefined {
   const specifier = unquote(quotedSpecifier);
   if (!specifier.startsWith("./") && !specifier.startsWith("../"))
@@ -17,14 +17,14 @@ export function resolveLocal(
 }
 
 export function localImportPath(
-  declaration: ImportDeclaration
+  declaration: ImportDeclaration,
 ): string | undefined {
   return resolveLocal(declaration.file, declaration.specifier);
 }
 
 export function targetOf(
   declaration: ImportDeclaration,
-  renames?: ReadonlyMap<string, string>
+  renames?: ReadonlyMap<string, string>,
 ): string {
   const path = localImportPath(declaration);
   return JSON.stringify([
@@ -40,7 +40,7 @@ export function compareImportOrder(
   base: ImportDeclaration[],
   head: ImportDeclaration[],
   renames: ReadonlyMap<string, string>,
-  scopedOrigins?: ReadonlyMap<string, string>
+  scopedOrigins?: ReadonlyMap<string, string>,
 ): Finding[] {
   const findings: Finding[] = [];
   const heads = firstRequests(head);
@@ -71,14 +71,14 @@ export function compareImportOrder(
 
 export function firstRequests(
   imports: ImportDeclaration[],
-  renames?: ReadonlyMap<string, string>
+  renames?: ReadonlyMap<string, string>,
 ) {
   const files = new Map<string, Map<string, ImportDeclaration>>();
   for (const declaration of imports) {
     if (
       declaration.tokens[1]?.text === "type" &&
       declaration.bindings.every((binding) =>
-        binding.imported.startsWith("type ")
+        binding.imported.startsWith("type "),
       )
     )
       continue;

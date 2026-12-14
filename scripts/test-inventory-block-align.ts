@@ -35,7 +35,7 @@ export const tolerated = (label: string, added: Token[]): Finding => ({
 export const failing = (
   label: string,
   removed: Token[],
-  added: Token[]
+  added: Token[],
 ): Finding => ({
   label,
   fails: true,
@@ -77,7 +77,7 @@ export function align(base: string[], head: string[]): Alignment | undefined {
 export function difference(
   group: Group,
   base: Token[][],
-  head: Token[][]
+  head: Token[][],
 ): Finding {
   const removed = group.removed.map((i) => base[i] ?? []);
   const added = group.added.map((i) => head[i] ?? []);
@@ -85,13 +85,13 @@ export function difference(
     removed.length === 0 ? "added" : added.length === 0 ? "removed" : "changed";
   if (removed.length > 0 && removed.length === added.length) {
     const narrowed = removed.map((tokens, i) =>
-      narrow(tokens, added[i] as Token[])
+      narrow(tokens, added[i] as Token[]),
     );
     if (narrowed.every(Boolean)) {
       return failing(
         label,
         narrowed.flatMap((n) => n?.removed ?? []),
-        narrowed.flatMap((n) => n?.added ?? [])
+        narrowed.flatMap((n) => n?.added ?? []),
       );
     }
   }
@@ -101,15 +101,15 @@ export function difference(
 function narrow(base: Token[], head: Token[]) {
   const ops = editScript(
     base.map((t) => t.key),
-    head.map((t) => t.key)
+    head.map((t) => t.key),
   );
   if (!ops) return undefined;
   return {
     removed: ops.flatMap((op) =>
-      op.kind === "delete" ? [base[op.base] as Token] : []
+      op.kind === "delete" ? [base[op.base] as Token] : [],
     ),
     added: ops.flatMap((op) =>
-      op.kind === "insert" ? [head[op.head] as Token] : []
+      op.kind === "insert" ? [head[op.head] as Token] : [],
     ),
   };
 }
@@ -123,7 +123,7 @@ const lines = (tokens: Token[]) =>
  */
 export function settle(
   compared: MoveComparison,
-  comparison: Comparison
+  comparison: Comparison,
 ): Settled {
   const imports = new Set(compared.importFindings ?? []);
   const covered = (finding: Finding) => {
@@ -137,7 +137,7 @@ export function settle(
   const seen = new Set<string>();
   const findings = [
     ...compared.findings.filter(
-      (finding) => imports.has(finding) || !covered(finding)
+      (finding) => imports.has(finding) || !covered(finding),
     ),
     ...comparison.findings,
   ].filter((finding) => {
@@ -150,7 +150,7 @@ export function settle(
   return {
     result: { ...compared, findings },
     gated: new Set(
-      findings.filter((finding) => finding.fails && !imports.has(finding))
+      findings.filter((finding) => finding.fails && !imports.has(finding)),
     ),
   };
 }

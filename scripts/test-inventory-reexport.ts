@@ -19,7 +19,7 @@ export type Reexports = {
 /** `moved` maps each symbol a pair moved out of the base file to its head path. */
 export function reexportsOf(
   head: ParsedSource,
-  moved: ReadonlyMap<string, string>
+  moved: ReadonlyMap<string, string>,
 ): Reexports {
   const result: Reexports = { claimed: new Set(), findings: [] };
   for (const statement of head.statements) {
@@ -40,7 +40,7 @@ export function reexportsOf(
 function toleratedNames(
   statement: Statement,
   head: ParsedSource,
-  moved: ReadonlyMap<string, string>
+  moved: ReadonlyMap<string, string>,
 ): string[] | undefined {
   const parsed = exportList(statement.code);
   if (parsed === undefined) return undefined;
@@ -64,8 +64,8 @@ function toleratedNames(
         resolveLocal(declaration.file, declaration.specifier) ===
           moved.get(name) &&
         declaration.bindings.some(
-          (binding) => binding.local === name && binding.imported === name
-        )
+          (binding) => binding.local === name && binding.imported === name,
+        ),
     );
   return names.every((name) => moved.has(name) && boundTo(name))
     ? names
@@ -77,7 +77,7 @@ const endsStatement = (rest: Token[]) =>
 
 // `export { a, b }` followed by whatever comes after the closing brace.
 function exportList(
-  code: Token[]
+  code: Token[],
 ): { names: string[]; rest: Token[] } | undefined {
   if (code[0]?.text !== "export" || code[1]?.text !== "{") return undefined;
   const names: string[] = [];

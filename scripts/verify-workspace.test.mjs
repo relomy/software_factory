@@ -16,13 +16,13 @@ test("independent verifier rejects missing evidence, existing workspace and live
     spawnSync(
       process.execPath,
       [resolve("scripts/verify-workspace.mjs"), record, "fixture"],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
   try {
     assert.notEqual(run().status, 0);
     writeFileSync(
       record,
-      JSON.stringify({ workspace: root, group: child.pid, run: "fixture" })
+      JSON.stringify({ workspace: root, group: child.pid, run: "fixture" }),
     );
     const result = run();
     assert.notEqual(result.status, 0);
@@ -34,7 +34,7 @@ test("independent verifier rejects missing evidence, existing workspace and live
         workspace: join(root, "absent"),
         group: 99999999,
         run: "fixture",
-      })
+      }),
     );
     assert.equal(run().status, 0);
   } finally {

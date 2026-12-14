@@ -58,7 +58,7 @@ export async function executeAdmittedRun(
     hostAccess,
     summarizeInActions,
     setRequestSummary,
-  }: ExecutionDeps
+  }: ExecutionDeps,
 ): Promise<number> {
   const lifecycle = createProcessDiagnostics({
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
@@ -82,18 +82,18 @@ export async function executeAdmittedRun(
         checksOnly: resumePublication,
         retry: retryEnded,
         diffBase: inputs.diffBase,
-      }
+      },
     );
   } catch (error) {
     lifecycle.record("cli-error", {
       name: error instanceof Error ? error.name : "Error",
-      message: error instanceof Error ? error.message : String(error),
+      message: errorMessageText(error),
     });
     throw error;
   }
   const removeUncaughtReporter = reportProcessLifecycle
     ? installProcessReporters((event, details) =>
-        lifecycle.record(event, details)
+        lifecycle.record(event, details),
       )
     : () => {};
   const controller = new AbortController();
@@ -111,7 +111,7 @@ export async function executeAdmittedRun(
   process.once("SIGTERM", onTerminate);
   const deadline = setTimeout(
     () => controller.abort(new Error("Run exceeded its deadline")),
-    options.deadlineMinutes * 60_000
+    options.deadlineMinutes * 60_000,
   );
 
   let state;
@@ -185,7 +185,7 @@ export async function executeAdmittedRun(
               taskWorkspace,
               "status",
               "--porcelain",
-              "--untracked-files=all"
+              "--untracked-files=all",
             ) !== "",
         };
       },
@@ -227,6 +227,7 @@ export async function executeAdmittedRun(
             checkCommands: commands.checks,
             setupCommands: commands.setup,
             factoryConfigCommit: commands.commit,
+            ...(commands.handoff ? { handoff: commands.handoff } : {}),
             deadlineMinutes: options.deadlineMinutes,
           },
       diagnosticsRunId: lifecycle.runId,
@@ -260,7 +261,7 @@ export async function executeAdmittedRun(
           runId: refusedRun,
           issue: options.issue!,
         },
-        async () => writers?.tracker
+        async () => writers?.tracker,
       );
       throw error;
     }
@@ -275,7 +276,7 @@ export async function executeAdmittedRun(
     if (!state) {
       lifecycle.record("cli-error", {
         name: error instanceof Error ? error.name : "Error",
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessageText(error),
       });
       if (summarizeInActions)
         await writePublicationSummary({
@@ -304,21 +305,20 @@ export async function executeAdmittedRun(
         runId: lifecycle.runId,
       }),
       null,
-      2
-    )
+      2,
+    ),
   );
   if (state.report?.status === "not-published")
     console.log(`\n--- Run report (not published) ---\n\n${state.report.body}`);
   if (runError) {
-    console.error(
-      runError instanceof Error ? runError.message : String(runError)
-    );
+    console.error(errorMessageText(runError));
   }
   if (summarizeInActions)
     await writePublicationSummary({
       taskId: task.id,
       state,
       ...publicationSummary(state),
+      stopReason: hostAccess?.signal.reason,
     });
   const outcomeExit = exitCodeOf(readRunOutcome(state));
   const exitCode = runError

@@ -23,7 +23,7 @@ test(
     await mkdir(join(source, ".sandcastle"));
     await writeFile(
       join(source, ".sandcastle", ".env"),
-      "OPERATOR_SETTING=fixture-setting\n"
+      "OPERATOR_SETTING=fixture-setting\n",
     );
     const verifyEnvironment =
       'test "$OPERATOR_SETTING" = fixture-setting && test -z "$FACTORY_WRITER_TOKEN" && ! git config --get-urlmatch http.extraHeader https://github.com/example/fixture.git';
@@ -48,5 +48,5 @@ test(
     } finally {
       await runner.close();
     }
-  }
+  },
 );

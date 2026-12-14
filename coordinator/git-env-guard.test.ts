@@ -68,7 +68,7 @@ test("coordinator tests that spawn git scrub git's repository env first", () => 
     if (gitSpawnCalls(source).length === 0) continue;
     const scrubbed =
       /import\s+"\.\/test-git-env\.(mjs|ts)"|from\s+"\.\/git-env\.(mjs|ts)"/u.test(
-        source
+        source,
       );
     if (!scrubbed) offenders.push(name);
   }

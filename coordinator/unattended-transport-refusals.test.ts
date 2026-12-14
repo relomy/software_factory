@@ -30,14 +30,14 @@ test("legacy unattended publication refuses multiple push destinations before tr
       "config",
       "--add",
       "remote.origin.pushurl",
-      "https://github.com/example/fixture.git"
+      "https://github.com/example/fixture.git",
     );
     git(
       repo,
       "config",
       "--add",
       "remote.origin.pushurl",
-      "ssh://git@example.invalid/fixture.git"
+      "ssh://git@example.invalid/fixture.git",
     );
     const head = git(repo, "rev-parse", "HEAD");
     const bin = join(root, "bin");
@@ -54,7 +54,7 @@ if (['push', 'ls-remote'].includes(args[0])) {
 }
 process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 `,
-      { mode: 0o700 }
+      { mode: 0o700 },
     );
     const previous = process.env.PATH;
     process.env.PATH = `${bin}:${previous}`;
@@ -70,7 +70,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
           commit: head,
           startingCommit: head,
         }),
-        /GitHub access failed/
+        /GitHub access failed/,
       );
       await assert.rejects(readFile(marker), { code: "ENOENT" });
       await assert.rejects(session.gh(["pr", "view"]), /stopped/);
@@ -91,7 +91,7 @@ for (const transport of ["fetch", "ls-remote", "push"])
         repo,
         "config",
         "http.https://github.com/example/.extraHeader",
-        "Authorization: synthetic-ambient"
+        "Authorization: synthetic-ambient",
       );
       // Exercise Git's URL matcher, rather than inspecting the injected environment alone.
       assert.equal(
@@ -107,9 +107,9 @@ for (const transport of ["fetch", "ls-remote", "push"])
             cwd: repo,
             env: { ...process.env, ...session.gitAccess.env },
             encoding: "utf8",
-          }
+          },
         ).trim(),
-        "Authorization: synthetic-ambient"
+        "Authorization: synthetic-ambient",
       );
       const bin = join(root, "bin");
       await mkdir(bin);
@@ -123,7 +123,7 @@ const args = process.argv.slice(2);
 if (['fetch', 'ls-remote', 'push'].includes(args[0])) { fs.writeFileSync(${JSON.stringify(marker)}, 'unexpected network'); process.exit(42); }
 process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 `,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       const previous = process.env.PATH;
       process.env.PATH = `${bin}:${previous}`;
@@ -143,7 +143,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
                 baseBranch: "main",
                 access: session.gitAccess,
               }),
-            /URL-specific/
+            /URL-specific/,
           );
         else
           await assert.rejects(
@@ -154,7 +154,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
                   startingCommit: head,
                 })
               : publisher.remoteBranchSha({ branch: "factory/test" }),
-            /URL-specific/
+            /URL-specific/,
           );
         await assert.rejects(readFile(marker), { code: "ENOENT" });
       } finally {
@@ -185,7 +185,7 @@ if (args[0] === ${JSON.stringify(transport)}) {
 const result = spawnSync('/usr/bin/git', args, {stdio:'inherit'});
 process.exit(result.status ?? 1);
 `,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       const previous = process.env.PATH;
       process.env.PATH = `${bin}:${previous}`;
@@ -214,7 +214,7 @@ process.exit(result.status ?? 1);
                   : writers.publication.git.remoteBranchSha({
                       branch: "factory/test",
                     }),
-                /GitHub access failed/
+                /GitHub access failed/,
               );
               assert.deepEqual(JSON.parse(await readFile(marker, "utf8")), {
                 credential: true,
@@ -223,13 +223,13 @@ process.exit(result.status ?? 1);
               });
               await assert.rejects(
                 writers.tracker.createComment(1, "later report"),
-                /stopped/
+                /stopped/,
               );
               assert.equal(calls, 2);
               throw new Error("verified git stop");
             },
           }),
-          /verified git stop/
+          /verified git stop/,
         );
       } finally {
         process.env.PATH = previous;

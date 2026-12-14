@@ -27,7 +27,7 @@ test("publication refuses a commit that does not descend from the recorded main 
         commit: orphan,
         startingCommit: main,
       }),
-      /does not descend/
+      /does not descend/,
     );
     assert.equal(git(remote, "branch", "--list", "factory/*"), "");
   }));
@@ -43,7 +43,7 @@ test("publication without a recorded starting commit is refused", () =>
         },
         ...reviewable(head),
       }),
-      /starting commit/
+      /starting commit/,
     );
     assert.equal(git(remote, "branch", "--list", "factory/*"), "");
   }));
@@ -64,7 +64,7 @@ test("a retry after a failed PR create still leaves the remote branch at the com
         publication,
         ...reviewable(head, { startingCommit: main }),
       }),
-      /gh down/
+      /gh down/,
     );
     // Someone moves the remote branch before the retry.
     git(
@@ -73,7 +73,7 @@ test("a retry after a failed PR create still leaves the remote branch at the com
       "-q",
       "--force",
       "origin",
-      `${main}:refs/heads/factory/issue-8`
+      `${main}:refs/heads/factory/issue-8`,
     );
     publication.tracker = fakeTracker([]);
     await assert.rejects(
@@ -82,7 +82,7 @@ test("a retry after a failed PR create still leaves the remote branch at the com
         recovery: true,
         ...reviewable(head, { startingCommit: main }),
       }),
-      /points to a different commit/
+      /points to a different commit/,
     );
     assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), main);
     const published = await publishDraftPullRequest({
@@ -113,7 +113,7 @@ test("a recorded publication is not trusted when the remote branch no longer hol
       "-q",
       "--force",
       "origin",
-      `${moved}:refs/heads/factory/issue-8`
+      `${moved}:refs/heads/factory/issue-8`,
     );
     await assert.rejects(
       publishDraftPullRequest({
@@ -123,16 +123,16 @@ test("a recorded publication is not trusted when the remote branch no longer hol
           state: { publication: first },
         }),
       }),
-      /moved/
+      /moved/,
     );
     assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), moved);
   }));
 
-test("a closed or merged pull request ends in a visible failure and never gets a duplicate", () =>
+test("a merged pull request ends in a visible failure and never gets a duplicate", () =>
   environment(async ({ remote, work }) => {
     const main = git(work, "rev-parse", "main");
     const head = await commitChange(work, "two\n");
-    for (const state of ["closed", "merged"]) {
+    for (const state of ["merged"]) {
       const calls: Call[] = [];
       const tracker = fakeTracker(calls, {
         number: 3,
@@ -152,12 +152,44 @@ test("a closed or merged pull request ends in a visible failure and never gets a
           },
           ...reviewable(head, { startingCommit: main }),
         }),
-        new RegExp(`${state}.*#3|#3.*${state}`)
+        new RegExp(`${state}.*#3|#3.*${state}`),
       );
       assert.equal(
         calls.some(([kind]) => kind === "create"),
-        false
+        false,
       );
     }
     assert.ok(remote);
+  }));
+
+test("closed-unmerged pull requests are superseded: a new pull request links each one", () =>
+  environment(async ({ remote, work }) => {
+    const main = git(work, "rev-parse", "main");
+    const head = await commitChange(work, "two\n");
+    const calls: Call[] = [];
+    const tracker = fakeTracker(calls, {
+      number: 956,
+      url: "https://example.invalid/pull/956",
+      draft: false,
+      state: "closed",
+      superseded: [
+        { number: 956, url: "https://example.invalid/pull/956" },
+        { number: 962, url: "https://example.invalid/pull/962" },
+      ],
+    });
+    const published = await publishDraftPullRequest({
+      publication: {
+        git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+        tracker,
+      },
+      ...reviewable(head, { startingCommit: main }),
+    });
+    assert.equal(published?.pullRequest?.number, 7);
+    const create = calls.find(([kind]) => kind === "create")![1];
+    const body = String(create.body);
+    assert.match(body, /Supersedes: .*#956.*#962/u);
+    assert.ok(
+      body.indexOf("Supersedes") < body.indexOf("software-factory-run:"),
+    );
+    assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), head);
   }));

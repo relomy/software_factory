@@ -49,7 +49,7 @@ const BLOCK = {
 const proof = (
   t: test.TestContext,
   head: Record<string, string>,
-  options: { base?: string; stripTypes?: boolean; blocks?: object[] } = {}
+  options: { base?: string; stripTypes?: boolean; blocks?: object[] } = {},
 ) =>
   nested(
     t,
@@ -59,7 +59,7 @@ const proof = (
         blocks: (options.blocks ?? [BLOCK]) as never,
       }),
     ],
-    { base: options.base ?? BASE, stripTypes: options.stripTypes ?? true }
+    { base: options.base ?? BASE, stripTypes: options.stripTypes ?? true },
   );
 
 for (const stripTypes of [true, false]) {
@@ -67,7 +67,7 @@ for (const stripTypes of [true, false]) {
     const { exitCode, output } = proof(
       t,
       { "cli.mjs": HEAD, "cleanup.ts": MODULE },
-      { stripTypes }
+      { stripTypes },
     );
     passes(output, exitCode);
     assert.match(output, /block runTask > finally: log\("closing" \.\. try/);
@@ -134,7 +134,7 @@ test("a function whose try has no finally cannot be selected into", (t) => {
   const plain = `${OPEN}${START}${RUN}  } catch (error) {\n    throw error;\n  }\n}\n`;
   assert.throws(
     () => proof(t, { "cli.mjs": plain, "cleanup.ts": MODULE }, { base: plain }),
-    /block path `runTask > finally`: the body of runTask in cli\.mjs has no finally clause/
+    /block path `runTask > finally`: the body of runTask in cli\.mjs has no finally clause/,
   );
 });
 
@@ -142,14 +142,14 @@ test("a finally block is selected from a try with a catch clause too", (t) => {
   const withCatch = frame(
     START,
     CLOSE,
-    " catch (error) {\n    throw error;\n  }"
+    " catch (error) {\n    throw error;\n  }",
   );
   const head =
     IMPORT + frame(START, CALL, " catch (error) {\n    throw error;\n  }");
   const { exitCode, output } = proof(
     t,
     { "cli.mjs": head, "cleanup.ts": MODULE },
-    { base: withCatch }
+    { base: withCatch },
   );
   passes(output, exitCode);
 });
@@ -161,7 +161,7 @@ test("a nested try inside the finally is not taken for the finally", (t) => {
   const { exitCode, output } = proof(
     t,
     { "cli.mjs": head, "cleanup.ts": MODULE },
-    { base: inner }
+    { base: inner },
   );
   passes(output, exitCode);
 });
@@ -187,7 +187,7 @@ test("blocks of the try and of the finally of one function pass together", (t) =
       ...["--pair", "cli.mjs=announce.ts"],
       ...["--block", 'runTask > try: log("starting"'],
     ],
-    { cwd: f.root, encoding: "utf8" }
+    { cwd: f.root, encoding: "utf8" },
   );
   passes(run.stdout, run.status ?? -1);
 });
@@ -200,9 +200,9 @@ test("two blocks of one finally may not overlap", (t) => {
         { "cli.mjs": HEAD, "cleanup.ts": MODULE },
         {
           blocks: [BLOCK, { ...BLOCK, first: "try", last: "try" }],
-        }
+        },
       ),
-    /overlapping --block selections in runTask in cli\.mjs/
+    /overlapping --block selections in runTask in cli\.mjs/,
   );
 });
 
@@ -222,7 +222,7 @@ test("the command line takes a finally block as <function> > finally: <first> ..
         block,
         "--strip-types",
       ],
-      { cwd: f.root, encoding: "utf8" }
+      { cwd: f.root, encoding: "utf8" },
     );
   const ok = run('runTask > finally: log("closing" .. try');
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
@@ -231,13 +231,13 @@ test("the command line takes a finally block as <function> > finally: <first> ..
   assert.equal(nowhere.status, 2);
   assert.match(
     nowhere.stderr,
-    /--block path `runTask > catch` is not a statement list; the paths are `runTask > try`, `runTask > finally`, `runTask > try > try`, `runTask > try > catch` and `runTask > try > finally`/
+    /--block path `runTask > catch` is not a statement list; the paths are `runTask > try`, `runTask > finally`, `runTask > try > try`, `runTask > try > catch` and `runTask > try > finally`/,
   );
   const deeper = run("runTask > finally > try: try");
   assert.equal(deeper.status, 2);
   assert.match(
     deeper.stderr,
-    /--block path `runTask > finally > try` is not a statement list/
+    /--block path `runTask > finally > try` is not a statement list/,
   );
 });
 

@@ -44,7 +44,7 @@ test("the deadline path ends with final-end evidence before the label is removed
       real(
         callback,
         delay === 30 * 60_000 ? 5 : delay,
-        ...rest
+        ...rest,
       )) as typeof setTimeout;
     let out;
     try {
@@ -71,7 +71,7 @@ test("a failed authoritative final save permits no removal, keeps the attempt, a
     const out = await fixture.run(
       fixture.args().slice(1),
       { ...seams.dependencies, saveRecord },
-      { rejects: true, call: runExploreCommand }
+      { rejects: true, call: runExploreCommand },
     );
     assert.match(out.thrown.message, /disk full/u);
     assert.equal(operations(tracker).includes("remove"), false);
@@ -133,7 +133,7 @@ test("a physical alias of the canonical directory is managed", () =>
     const seams = fixture.seams({ tracker });
     const out = await fixture.run(
       fixture.args(["--state-dir", fixture.alias]),
-      seams.dependencies
+      seams.dependencies,
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     assert.equal(operations(tracker).includes("add"), true);
@@ -145,7 +145,7 @@ test("failing label calls change neither the investigation outcome, the publicat
     const control = fixture.seams({ tracker: fakeTracker() });
     const controlOut = await fixture.run(
       fixture.args(["--state-dir", fixture.alternate]),
-      control.dependencies
+      control.dependencies,
     );
     const controlState = await fixture.savedExplore(fixture.alternate);
     const failing = () => {
@@ -164,7 +164,7 @@ test("failing label calls change neither the investigation outcome, the publicat
     assert.equal(state.publication!.status, "published");
     assert.match(
       out.err.join("\n"),
-      /Activity label agent:in-progress add (failed|unknown)/u
+      /Activity label agent:in-progress on issue owner\/project#9 add (failed|unknown)/u,
     );
     assert.equal(exploreFinalEnded(state), true);
   }));

@@ -75,7 +75,7 @@ export function probeLaunch({
       return fail("marker");
     if (
       /\b(?:PRODUCT_CHECKOUT_TOKEN|GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+))=/.test(
-        launch
+        launch,
       )
     )
       return fail("credential-variable");
@@ -126,7 +126,7 @@ if (
             hash: digest(value),
           })),
         }),
-        { mode: 0o600, flag: "wx" }
+        { mode: 0o600, flag: "wx" },
       );
       console.log(marker);
     } catch {
@@ -156,7 +156,7 @@ if (
         pid: parent,
         script: resolve(
           process.env.GITHUB_WORKSPACE,
-          "scripts/task-workspace.mjs"
+          "scripts/task-workspace.mjs",
         ),
       });
       product = probeLaunch({
@@ -166,14 +166,14 @@ if (
         parent,
         script: resolve(
           process.env.GITHUB_WORKSPACE,
-          "scripts/credential-probe.mjs"
+          "scripts/credential-probe.mjs",
         ),
       });
     } catch {
       console.error("probe check failed: setup");
     }
     console.log(
-      `supervisor ${supervisor ? "pass" : "fail"}\nproduct ${product ? "pass" : "fail"}`
+      `supervisor ${supervisor ? "pass" : "fail"}\nproduct ${product ? "pass" : "fail"}`,
     );
     process.exitCode = supervisor && product ? 0 : 1;
     if (supervisor && product) {

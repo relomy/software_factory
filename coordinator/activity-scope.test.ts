@@ -36,7 +36,7 @@ test("alternate state directories execute and publish normally with a printed an
     assert.equal(saved.activity?.skipReason, "alternate-state-directory");
     assert.match(
       warnings.join("\n"),
-      /agent:in-progress.*skipped.*alternate/su
+      /agent:in-progress.*skipped.*alternate/su,
     );
     // The absent canonical directory was not created just to skip.
     await assert.rejects(stat(canonical), { code: "ENOENT" });
@@ -64,7 +64,7 @@ test("default, absolute, relative, parent-traversal and ancestor-symlink aliases
       ],
     };
     for (const [name, [stateDirectory, canonicalDirectory]] of Object.entries(
-      aliases
+      aliases,
     )) {
       const tracker = fakeTracker();
       const { activity } = activityFor(stateDirectory, tracker, {
@@ -83,7 +83,7 @@ test("default, absolute, relative, parent-traversal and ancestor-symlink aliases
     const lock = await acquireLease(join(root, "link", "nested"), "holder");
     await assert.rejects(
       acquireLease(join(root, "real", "..", "real", "nested"), "other"),
-      /single-active-task lease/
+      /single-active-task lease/,
     );
     await releaseLease(lock, "holder");
   }));
@@ -136,7 +136,7 @@ for (const [name, skipReason] of [
       assert.equal(saved.activity?.skipReason, skipReason);
       assert.equal(
         saved.sourceAssociation,
-        name === "missing association" ? undefined : saved.sourceAssociation
+        name === "missing association" ? undefined : saved.sourceAssociation,
       );
       assert.match(warnings.join("\n"), new RegExp(skipReason));
     }));
@@ -170,17 +170,17 @@ test("a supported resume gets a fresh correlated attempt and keeps earlier activ
     assert.equal(saved.activity?.sync?.attempt, saved.activity?.attempt);
     assert.deepEqual(
       saved.activityHistory?.map((entry) => entry.attempt),
-      [firstAttempt]
+      [firstAttempt],
     );
     assert.equal(saved.activityHistory?.[0]?.sync?.operation, "remove");
     assert.equal(
       saved.events.filter((event) => event.type === "activity-attempt-started")
         .length,
-      2
+      2,
     );
     assert.deepEqual(
       operations(tracker).filter((operation) => operation !== "read"),
-      ["add", "remove", "add", "remove"]
+      ["add", "remove", "add", "remove"],
     );
     assert.equal(tracker.labels.includes(LABEL), false);
   }));
@@ -212,11 +212,11 @@ test("a source association different from the saved one is refused before the re
     assert.ok(result.error instanceof Error);
     assert.match(
       result.error.message,
-      /saved with source issue o\/r#7 but o\/other#99 was supplied/
+      /saved with source issue o\/r#7 but o\/other#99 was supplied/,
     );
     assert.equal(
       await readFile(join(state, "activity-task.json"), "utf8"),
-      bytes
+      bytes,
     );
     assert.equal(tracker.calls.length, before);
   }));

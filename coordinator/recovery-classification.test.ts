@@ -12,7 +12,7 @@ test("classifyRecovery names every saved-run recovery classification", () => {
   const saved = (
     status: string,
     repository: "initialized" | "initializing" | undefined,
-    extra: RecoveryState = {}
+    extra: RecoveryState = {},
   ): RecoveryState => ({
     status,
     runRepository: repository && { status: repository },
@@ -69,6 +69,6 @@ test("classifyRecovery names every saved-run recovery classification", () => {
     assert.deepEqual(
       classifyRecovery(state),
       { interrupted, unrecoverable },
-      name
+      name,
     );
 });

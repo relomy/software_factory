@@ -127,7 +127,7 @@ test("a failed save in a separate process reports failure, keeps the record and 
   assert.equal(await exists(lock(directory)), false);
   assert.equal(
     (await readdir(directory)).some((name) => name.endsWith(".tmp")),
-    false
+    false,
   );
   assert.equal(abandonCommand(directory, taskId, saved).status, 0);
 });
@@ -152,7 +152,7 @@ test("after a crashed engine process, abandonment needs simulated inspection and
   // Simulated operator step: after inspecting and stopping descendants, the stale lease is cleared by hand.
   const stale = fields(
     JSON.parse(await readFile(lock(directory), "utf8")),
-    "the lease"
+    "the lease",
   );
   assert.equal(stale.taskId, taskId);
   await rm(lock(directory));
@@ -170,12 +170,12 @@ for (const at of ["run", "publish"]) {
   test(`an executing Explore ${at === "run" ? "investigation" : "publication"} excludes abandonment, which then succeeds after release`, async (t) => {
     const holder = startHolder(t, "explore", { at });
     const [repo, state] = (await holder.untilReady()).map((line) =>
-      line.slice(line.indexOf(" ") + 1)
+      line.slice(line.indexOf(" ") + 1),
     );
     assert.ok(repo !== undefined && state !== undefined);
     t.after(() => rm(repo, { recursive: true, force: true }));
     const file = (await readdir(state)).find((name) =>
-      /^explore-.*\.json$/u.test(name)
+      /^explore-.*\.json$/u.test(name),
     );
     assert.ok(file);
     const id = file.slice(0, -5);
@@ -207,14 +207,14 @@ for (const at of ["run", "publish"]) {
 test("after a crashed Explore process, a null termination becomes interrupted only after manual lease clearance", async (t) => {
   const holder = startHolder(t, "explore", { at: "run" });
   const [repo, state] = (await holder.untilReady()).map((line) =>
-    line.slice(line.indexOf(" ") + 1)
+    line.slice(line.indexOf(" ") + 1),
   );
   assert.ok(repo !== undefined && state !== undefined);
   t.after(() => rm(repo, { recursive: true, force: true }));
   holder.send("crash");
   assert.equal((await holder.exited).signal, "SIGKILL");
   const file = (await readdir(state)).find((name) =>
-    /^explore-.*\.json$/u.test(name)
+    /^explore-.*\.json$/u.test(name),
   );
   assert.ok(file);
   const id = file.slice(0, -5);
@@ -238,7 +238,7 @@ test("after a crashed Explore process, a null termination becomes interrupted on
   assert.equal(typeof after.endedAt, "string");
   assert.equal(
     fields(after.publication, "publication").status,
-    "not-published"
+    "not-published",
   );
   assert.equal(await exists(lock(state)), false);
 });

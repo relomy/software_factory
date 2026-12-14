@@ -17,21 +17,21 @@ function summary(state: Parameters<typeof appendRunReportSummary>[2]) {
 test("a failed end on an invalid result says its result report was unusable", () => {
   assert.equal(
     summary({ status: "failed", reasonKind: "invalid-result" }),
-    unusable
+    unusable,
   );
 });
 
 test("a needs-human end saved with an invalid result before faults ended failed says the same", () => {
   assert.equal(
     summary({ status: "needs-human", reasonKind: "invalid-result" }),
-    unusable
+    unusable,
   );
 });
 
 test("a needs-human end on another reason kind, or one without a kind, says no summary was provided", () => {
   assert.equal(
     summary({ status: "needs-human", reasonKind: "question" }),
-    none
+    none,
   );
   assert.equal(summary({ status: "needs-human" }), none);
 });

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { access, lstat, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
-import { gitChildEnv } from "../coordinator/git-env.ts";
+import { hostGit } from "../coordinator/host-git.ts";
 import { fields, type Fields } from "../coordinator/shape-parsers.ts";
 import {
   describeCleanup,
@@ -15,6 +14,7 @@ import {
   taskConfiguration,
   verifyTask,
 } from "./claude-task-acceptance/task-run.ts";
+import { isMissing } from "../coordinator/missing-file.ts";
 
 export {
   describeCleanup,
@@ -52,7 +52,7 @@ function sessionParts(line: string): Fields[] {
       : undefined;
   return Array.isArray(content)
     ? content.filter(
-        (part): part is Fields => typeof part === "object" && part !== null
+        (part): part is Fields => typeof part === "object" && part !== null,
       )
     : [];
 }
@@ -61,7 +61,7 @@ async function main() {
   const [token] = process.argv.slice(2);
   if (!token || process.argv.length !== 3 || !token.startsWith("/"))
     throw new Error(
-      "Usage: node scripts/claude-task-acceptance.ts /absolute/private/token-file"
+      "Usage: node scripts/claude-task-acceptance.ts /absolute/private/token-file",
     );
   if (process.platform !== "darwin") throw new Error("macOS Seatbelt required");
   process.umask(0o077);
@@ -72,30 +72,25 @@ async function main() {
     info.isDirectory() &&
       !info.isSymbolicLink() &&
       !(info.mode & 0o077) &&
-      info.uid === process.getuid?.()
+      info.uid === process.getuid?.(),
   );
   const root = await mkdtemp(join(parent, "task-"));
   const source = join(root, "source");
   await mkdir(source);
   const git = (...args: string[]) =>
-    execFileSync(
-      "git",
-      [
-        "-C",
-        source,
-        "-c",
-        "user.name=Acceptance",
-        "-c",
-        "user.email=acceptance@example.invalid",
-        ...args,
-      ],
-      { encoding: "utf8", env: gitChildEnv() }
-    ).trim();
+    hostGit(
+      source,
+      "-c",
+      "user.name=Acceptance",
+      "-c",
+      "user.email=acceptance@example.invalid",
+      ...args,
+    );
   git("init", "--quiet", "--initial-branch=main");
   await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
   await writeFile(
     join(source, "README.md"),
-    "Disposable local acceptance repository.\n"
+    "Disposable local acceptance repository.\n",
   );
   git("add", ".");
   git("commit", "--quiet", "-m", "test: initialize acceptance");
@@ -133,15 +128,10 @@ async function main() {
     summary.correctionCycles = state.correctionCycles;
     verifyTask(state, wrapped.calls);
     assert.ok(state.runRepository, "the run recorded its run repository");
-    const correctedFile = execFileSync(
-      "git",
-      [
-        "-C",
-        state.runRepository.repositoryPath,
-        "show",
-        `${state.currentHead}:correction.txt`,
-      ],
-      { encoding: "utf8", env: gitChildEnv() }
+    const correctedFile = hostGit(
+      state.runRepository.repositoryPath,
+      "show",
+      `${state.currentHead}:correction.txt`,
     );
     assert.equal(correctedFile.trim(), "corrected");
     let shellWitness = false;
@@ -150,17 +140,17 @@ async function main() {
       assert.equal(
         item?.resolvedModel?.status,
         "known",
-        `${phase} requires native model identity`
+        `${phase} requires native model identity`,
       );
       assert.equal(item.resolvedModel.model, selection.model);
       assert.equal(item.promptEvidence?.form, "native-session");
       assert.ok(
-        item.promptEvidence.sessionId && item.promptEvidence.sessionPath
+        item.promptEvidence.sessionId && item.promptEvidence.sessionPath,
       );
       assert.deepEqual(item.modelSelection, selection);
       assert.ok(
         typeof item.session === "string",
-        `${phase} requires its session transcript`
+        `${phase} requires its session transcript`,
       );
       const parts = item.session
         .split("\n")
@@ -174,7 +164,7 @@ async function main() {
           (part) =>
             part.type === "tool_result" &&
             !part.is_error &&
-            toolIds.includes(part.tool_use_id)
+            toolIds.includes(part.tool_use_id),
         )
       )
         shellWitness = true;
@@ -199,7 +189,7 @@ async function main() {
     await writeFile(
       join(root, "validation-error.json"),
       JSON.stringify({ name: failure.name, message: failure.message }, null, 2),
-      { mode: 0o600 }
+      { mode: 0o600 },
     );
     process.exitCode = 1;
   } finally {
@@ -212,16 +202,16 @@ async function main() {
         phase,
         model: resolvedModel?.model ?? null,
         status: resolvedModel?.status ?? null,
-      })
+      }),
     );
     summary.leasePresent = await access(
-      join(root, "state", "active-task.lock")
+      join(root, "state", "active-task.lock"),
     ).then(
       () => true,
       (error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return false;
+        if (isMissing(error)) return false;
         throw error;
-      }
+      },
     );
     summary.cleanup = describeCleanup(outcome);
     await writeFile(
@@ -229,9 +219,9 @@ async function main() {
       JSON.stringify(
         { summary, calls: wrapped.calls, evidence: wrapped.evidence },
         null,
-        2
+        2,
       ),
-      { mode: 0o600 }
+      { mode: 0o600 },
     );
     console.log(JSON.stringify({ ...summary, privateEvidence: root }, null, 2));
   }

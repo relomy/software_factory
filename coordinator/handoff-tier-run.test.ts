@@ -1,0 +1,371 @@
+// The handoff tier at the run seam: what each way of ending `human-review` saves in the run record and reports, with a
+// fake runner and fake publication writers.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { runTask } from "./engine.ts";
+import {
+  coordinatorIdentity,
+  gitAt,
+  implemented as implementedResult,
+} from "./engine-fixtures.ts";
+import {
+  coordinatorIdentity as recoveryIdentity,
+  editedHead,
+  read,
+  task as recoveryTask,
+  withEnvironment,
+} from "./engine-run-repository-fixtures.ts";
+import { runHandoff, type RunHandoff } from "./handoff-tier.ts";
+import { reviewMarker } from "./publication.ts";
+import {
+  edited,
+  implemented,
+  prText,
+  runReview,
+} from "./review-report-fixture.ts";
+import { finish } from "./run-outcome.ts";
+import type { RunTaskOptions } from "./run-task-types.ts";
+import {
+  implementedHead,
+  invalidReview,
+  MODES,
+  run,
+} from "./unreadable-review-fixture.ts";
+
+const small = [{ path: "coordinator/cli.ts", added: 3, deleted: 1 }];
+const reviewed = { result: "reviewed", reviewedHead: implemented } as const;
+const FAST_LANE = {
+  tier: "fast-lane",
+  reasons: [
+    "the review verdict is readable",
+    "the reviewer committed nothing",
+    "no changed path is sensitive or binary",
+    "4 changed lines, under the limit of 50",
+  ],
+};
+const handoffOf = (saved: unknown) => (saved as { handoff?: unknown }).handoff;
+
+test("a human-review end records the tier, its reasons and the head in state and shows them in the report", async () => {
+  const { status, saved, report } = await runReview(reviewed, {
+    mode: "implementation",
+    changedFiles: small,
+  });
+  assert.equal(status, "human-review");
+  assert.deepEqual(handoffOf(saved), { ...FAST_LANE, head: implemented });
+  assert.ok(
+    report.includes(
+      [
+        `- Handoff tier: fast-lane, for commit ${implemented}`,
+        ...FAST_LANE.reasons.map((reason) => `  - ${reason}`),
+      ].join("\n"),
+    ),
+    report,
+  );
+});
+
+test("a reviewer commit makes the end full-review, for the reviewer's head", async () => {
+  const { saved } = await runReview(
+    { ...reviewed, head: edited, ...prText },
+    { mode: "implementation", changedFiles: small },
+  );
+  assert.deepEqual(handoffOf(saved), {
+    tier: "full-review",
+    reasons: ["the reviewer committed a change"],
+    head: edited,
+  });
+});
+
+test("a resumed run is tiered by the rules saved with it", async () => {
+  const handoff = { lineLimit: 4, lintConfigPaths: [], sensitivePaths: [] };
+  const { saved, status } = await runReview(reviewed, {
+    mode: "implementation",
+    changedFiles: small,
+    executionConfig: { runner: "fixture", checkCommands: [], handoff },
+    failChecks: "every-head",
+    resume: reviewed,
+  });
+  assert.equal(status, "human-review");
+  assert.deepEqual(handoffOf(saved), {
+    tier: "full-review",
+    reasons: ["4 changed lines, not under the limit of 4"],
+    head: implemented,
+  });
+});
+
+test("--no-writers publishes nothing, so the changed files are unknown and the end is full-review", async () => {
+  const { report, status } = await runReview(reviewed, { mode: "local" });
+  assert.equal(status, "human-review");
+  assert.match(report, /- Handoff tier: full-review, for commit/u);
+  assert.match(report, /the changed files are unknown/u);
+});
+
+test("--no-writers: the end after an approved verdict carries a tier", async () => {
+  const state = await withState((stateDirectory) =>
+    runTask(
+      { id: "verdict-task", input: { head: "1".repeat(40) } },
+      {
+        async run(phase) {
+          if (phase === "implementation") return implementedResult(implemented);
+          if (phase === "review")
+            return { result: "approved", reviewedHead: implemented };
+          return { result: "passed" };
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity },
+    ),
+  );
+  assert.equal(state.status, "human-review");
+  assert.deepEqual(state.handoff, {
+    tier: "full-review",
+    reasons: ["the changed files are unknown"],
+    head: implemented,
+  });
+});
+
+test("an unreadable review ends full-review", async () => {
+  const { saved } = await run(
+    MODES["implementation run with writers"],
+    invalidReview(undefined),
+  );
+  assert.equal(saved.status, "human-review");
+  assert.deepEqual(handoffOf(saved), {
+    tier: "full-review",
+    reasons: ["there is no readable review verdict"],
+    head: implementedHead,
+  });
+});
+
+test("a review-only run has no tier", async () => {
+  const { status, saved, report } = await runReview(
+    { result: "reviewed", reviewedHead: "1".repeat(40) },
+    { changedFiles: small },
+  );
+  assert.equal(status, "human-review");
+  assert.equal(handoffOf(saved), undefined);
+  assert.doesNotMatch(report, /Handoff tier/u);
+});
+
+test("a publication-recovery end has no review verdict and is full-review", () =>
+  withEnvironment(async ({ stateDirectory, source, metadata }) => {
+    const activity = {
+      source: { repo: "owner/repo", issue: 42 },
+      skipReason: "fixture",
+    } as RunTaskOptions["activity"];
+    const passing = {
+      async run(phase: string) {
+        if (phase === "implementation") return implementedResult(editedHead);
+        return { result: "passed" };
+      },
+    };
+    await assert.rejects(
+      runTask(recoveryTask, passing, stateDirectory, {
+        coordinatorIdentity: recoveryIdentity,
+        activity,
+        startFromMain: { repositoryPath: source },
+        initializeRunRepository: ({ record }) => record(metadata),
+        publication: {
+          git: {
+            ...gitAt(() => null),
+            async publishBranch() {
+              throw new Error("push interrupted");
+            },
+          },
+          tracker: {},
+        } as RunTaskOptions["publication"],
+      }),
+      /push interrupted/u,
+    );
+    const saved = await read(stateDirectory);
+    saved.sourceAssociation = activity!.source;
+    await writeFile(
+      join(stateDirectory, `${recoveryTask.id}.json`),
+      JSON.stringify(saved),
+    );
+    const recovered = await runTask(
+      {
+        ...recoveryTask,
+        input: { head: String(saved.startingCommit), comments: [] },
+      },
+      passing,
+      stateDirectory,
+      {
+        coordinatorIdentity: recoveryIdentity,
+        activity,
+        resumePublication: true,
+        reopenRunRepository: (repository) =>
+          repository as { currentHead: string },
+        publication: {
+          git: gitAt(() => editedHead),
+          tracker: {
+            findPullRequest: async () => ({
+              number: 7,
+              draft: true,
+              state: "open",
+            }),
+          },
+        } as RunTaskOptions["publication"],
+      },
+    );
+    assert.equal(recovered.status, "human-review");
+    assert.deepEqual(recovered.handoff, {
+      tier: "full-review",
+      reasons: ["there is no readable review verdict"],
+      head: editedHead,
+    });
+  }));
+
+// The first visible lines of the posted review comment, and the line the saved tier makes.
+const openingOf = (comment = "") => comment.split("\n").slice(0, 4);
+function savedTierOpening(saved: unknown) {
+  const { tier, reasons, head } = handoffOf(saved) as RunHandoff;
+  return [
+    reviewMarker("stopped-review"),
+    "",
+    `**Handoff tier: ${tier}** for commit ${head}: ${reasons.join("; ")}`,
+    "",
+  ];
+}
+
+test("the review comment of a fast-lane run opens with the saved tier, reasons and head", async () => {
+  const { comments, saved } = await runReview(reviewed, {
+    mode: "implementation",
+    changedFiles: small,
+  });
+  assert.deepEqual(handoffOf(saved), { ...FAST_LANE, head: implemented });
+  assert.equal(comments.length, 1);
+  assert.deepEqual(openingOf(comments[0]), savedTierOpening(saved));
+});
+
+test("the review comment of a full-review run opens with the saved tier, for the reviewer's head", async () => {
+  const { comments, saved } = await runReview(
+    { ...reviewed, head: edited, ...prText },
+    {
+      mode: "implementation",
+      changedFiles: [{ path: "AGENTS.md", added: 1, deleted: 0 }],
+    },
+  );
+  assert.deepEqual(handoffOf(saved), {
+    tier: "full-review",
+    reasons: [
+      "the reviewer committed a change",
+      "sensitive path changed: AGENTS.md",
+    ],
+    head: edited,
+  });
+  assert.equal(comments.length, 1);
+  assert.deepEqual(openingOf(comments[0]), savedTierOpening(saved));
+});
+
+test("a review-only run posts its review comment with no tier line", async () => {
+  const head = "1".repeat(40);
+  const { comments } = await runReview(
+    { result: "reviewed", reviewedHead: head },
+    { changedFiles: small },
+  );
+  assert.deepEqual(comments, [
+    `${reviewMarker("stopped-review")}\n\nFinal review of run \`stopped-review\` completed on commit ${head}; final checks passed on that commit.\n`,
+  ]);
+});
+
+// The saved run of an end that would be fast-lane, as `runHandoff` reads it.
+const head = "3".repeat(40);
+const record = {
+  currentHead: head,
+  reviewedHeads: [{ head, resultHead: head }],
+  history: [],
+  events: [],
+  publishedChanges: { head, files: small },
+};
+
+test("a saved run's facts give the tier for its head", () => {
+  assert.deepEqual(runHandoff(record), { ...FAST_LANE, head });
+});
+
+test("the rules saved with a run apply to its facts", () => {
+  const handoff = {
+    lineLimit: 50,
+    lintConfigPaths: [],
+    sensitivePaths: ["coordinator/**"],
+  };
+  assert.deepEqual(
+    runHandoff({ ...record, executionConfig: { handoff } }).reasons,
+    ["sensitive path changed: coordinator/cli.ts"],
+  );
+});
+
+test("a commit a review phase left before it failed counts as a reviewer commit", () => {
+  const { reasons } = runHandoff({
+    ...record,
+    history: [{ phase: "review", modelWork: { head: "5".repeat(40) } }],
+  });
+  assert.deepEqual(reasons, ["the reviewer committed a change"]);
+});
+
+test("a commit a failed implementation or correction left is not the reviewer's", () => {
+  const history = ["implementation", "correction"].map((phase) => ({
+    phase,
+    modelWork: { head: "5".repeat(40) },
+  }));
+  assert.equal(runHandoff({ ...record, history }).tier, "fast-lane");
+});
+
+test("finishing a run again drops the handoff of its earlier end", () =>
+  withState(async (stateDirectory) => {
+    const statePath = join(stateDirectory, "run.json");
+    const state = await finish(
+      statePath,
+      { ...record, events: [] },
+      "human-review",
+    );
+    assert.equal(handoffOf(state) === undefined, false);
+    await finish(statePath, state, "failed");
+    assert.equal("handoff" in state, false);
+    assert.doesNotMatch(await readFile(statePath, "utf8"), /"handoff"/u);
+  }));
+
+test("a head reconciled after an interruption may be the reviewer's, so that fact is unknown", () => {
+  const { reasons } = runHandoff({
+    ...record,
+    events: [{ type: "head-reconciled" }],
+  });
+  assert.deepEqual(reasons, ["whether the reviewer committed is unknown"]);
+});
+
+test("diff facts saved for another head, or malformed, are unknown", () => {
+  for (const publishedChanges of [
+    { head: "9".repeat(40), files: small },
+    { head, files: "none" },
+    { head, files: [{ path: "a.ts" }] },
+    ...[
+      { added: -1, deleted: 0 },
+      { added: 0, deleted: -1 },
+      { added: 1.5, deleted: 0 },
+      { added: 0, deleted: 1.5 },
+      { added: "1", deleted: 0 },
+      { binary: "yes" },
+      { binary: false, added: 1, deleted: 0 },
+      { binary: 1, added: 1, deleted: 0 },
+    ].map((counts) => ({ head, files: [{ path: "a.ts", ...counts }] })),
+    undefined,
+  ])
+    assert.deepEqual(
+      runHandoff({ ...record, publishedChanges }).reasons,
+      ["the changed files are unknown"],
+      JSON.stringify(publishedChanges),
+    );
+});
+
+async function withState<Result>(body: (directory: string) => Promise<Result>) {
+  const directory = await mkdtemp(join(tmpdir(), "factory-handoff-"));
+  try {
+    return await body(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}

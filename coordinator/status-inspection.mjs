@@ -12,6 +12,7 @@ import { recordResolved } from "./activity.ts";
 import { quote } from "./ended-run-text.ts";
 import { assessOwnership } from "./status-ownership.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
+import { isMissing } from "./missing-file.ts";
 
 export async function inspect({
   state,
@@ -35,7 +36,7 @@ export async function inspect({
     directory,
     "diagnostics",
     taskId,
-    "coordinator-lifecycle.jsonl"
+    "coordinator-lifecycle.jsonl",
   );
   let records = [];
   let lifecycleExists = false;
@@ -56,7 +57,7 @@ export async function inspect({
       }
     }
   } catch (error) {
-    if (error?.code !== "ENOENT")
+    if (!isMissing(error))
       errors.push({
         scope: "diagnostics",
         path: lifecyclePath,
@@ -64,14 +65,14 @@ export async function inspect({
       });
   }
   const selected = records.filter(
-    (record) => record?.taskId === taskId && record?.runId === runId && runId
+    (record) => record?.taskId === taskId && record?.runId === runId && runId,
   );
   const starts = selected.filter((record) => record.event === "run-started");
   const start = starts.length === 1 ? starts[0] : null;
   const activity = selected
     .filter(
       (record) =>
-        typeof record.at === "string" && Number.isFinite(Date.parse(record.at))
+        typeof record.at === "string" && Number.isFinite(Date.parse(record.at)),
     )
     .at(-1);
   const evidencePaths = [
@@ -100,7 +101,7 @@ export async function inspect({
             "Presence does not establish integrity or recovery eligibility",
         });
       } catch (error) {
-        if (error?.code !== "ENOENT")
+        if (!isMissing(error))
           errors.push({
             scope: "evidence",
             path: candidate,
@@ -172,14 +173,14 @@ export async function inspect({
     savedState: present(true, "Presence does not establish integrity"),
     savedChecksFailure: present(
       state.status === "checks-failed",
-      "Saved outcome only"
+      "Saved outcome only",
     ),
     failedCheckAttempt: Array.isArray(state.history)
       ? present(
           state.history.at(-1)?.phase === "checks" &&
             state.history.at(-1)?.status === "completed" &&
             state.history.at(-1)?.result?.result === "failed",
-          "Last saved phase only"
+          "Last saved phase only",
         )
       : {
           assessment: "cannot assess",
@@ -188,19 +189,19 @@ export async function inspect({
         },
     savedHead: present(
       typeof state.currentHead === "string" && state.currentHead.length > 0,
-      "Object availability is not checked"
+      "Object availability is not checked",
     ),
     taskIdentity: present(
       Boolean(state.inputIdentity),
-      "Matching the supplied task requires further assessment"
+      "Matching the supplied task requires further assessment",
     ),
     coordinatorIdentity: present(
       Boolean(state.coordinatorIdentity),
-      "Current coordinator identity is not checked"
+      "Current coordinator identity is not checked",
     ),
     executionConfiguration: present(
       Boolean(state.executionConfig),
-      "Current configuration is not checked"
+      "Current configuration is not checked",
     ),
     repositoryIntegrity: {
       assessment: "cannot assess",

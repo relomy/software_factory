@@ -1,8 +1,9 @@
 // The Sandcastle runner of an opted-in review: the review phase runs its agent in a review-only sandbox that has the
-// browser grant. Every other phase, and every other run, uses `SandcastlePhaseRunner` unchanged. A browser that
-// cannot start costs the review its evidence, not the phase: the reviewer then runs in the model sandbox, without the
-// grant, and is told the primary error.
+// browser grant. Every other phase, and every other run, uses `SandcastlePhaseRunner` unchanged. Missing browser
+// tooling stops an opted-in run before its first phase. A provisioned browser that cannot start costs the review its
+// evidence, not the phase: the reviewer then runs in the model sandbox, without the grant, and is told the primary error.
 import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
   type GrantableOptions,
@@ -15,8 +16,13 @@ import {
   type Sandbox,
   type SandcastleRunner,
 } from "./browser-review-base.ts";
-import { readyGuidance, unavailableGuidance } from "./browser-guidance.ts";
 import {
+  noBrowserNotice,
+  readyGuidance,
+  unavailableGuidance,
+} from "./browser-guidance.ts";
+import {
+  countScreenshots,
   createScreenshotDirectory,
   MAX_SCREENSHOT_BYTES,
   MAX_SCREENSHOTS,
@@ -30,13 +36,20 @@ import {
 import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import type { ExtraCorrection } from "./run-task-types.ts";
+import type { ReviewResult } from "./phase-result.ts";
+import {
+  type CorrectionTurn,
+  visualEvidenceRequirement,
+  type VisualEvidenceRequirement,
+} from "./visual-evidence.ts";
 
 const STARTUP_TIMEOUT_MS = 60_000;
 
 interface BrowserReviewSettings {
   stateDirectory: string;
   target: BrowserTarget;
-  locateTools: () => BrowserTools;
+  tools: BrowserTools;
   startupTimeoutMs: number;
 }
 
@@ -44,7 +57,7 @@ interface BrowserReviewSettings {
 interface SourceGitGuard {
   around<Result>(
     work: () => Promise<Result>,
-    options: { onInformational?: (lines: string[]) => unknown }
+    options: { onInformational?: (lines: string[]) => unknown },
   ): Promise<Result>;
 }
 
@@ -53,6 +66,30 @@ type ReviewOutcome =
   | { startup: Extract<BrowserStartup, { ready: false }>; review?: undefined }
   | { review: unknown; startup?: undefined };
 
+// Only a `reviewed` result owes screenshots: a `blocked` or `question` result is the reviewer's to give, and goes to a
+// human as it is. Takes the model's result or the phase's, and nothing for a review that failed.
+const isReviewed = (result: unknown) =>
+  (result as ReviewResult | undefined)?.result === "reviewed";
+
+// Sends a `reviewed` result that still owes screenshots back once, and tells `record` what became of the turn. The
+// sandbox is still open and nothing is retained yet, so this counts what retention would keep.
+const screenshotCorrection =
+  (
+    evidence: VisualEvidenceRequirement,
+    directory: string,
+    record: (correctionTurn: CorrectionTurn) => void,
+  ): ExtraCorrection =>
+  async (output) => {
+    if (!isReviewed(output)) return undefined;
+    const asked = evidence.correction(
+      await countScreenshots(directory),
+      directory,
+    );
+    if (!asked) return undefined;
+    record("spent");
+    return { ...asked, onUnusableReply: () => record("unusable-reply") };
+  };
+
 class BrowserReviewRunner extends SandcastlePhaseRunner {
   private settings: BrowserReviewSettings;
   // Set while the agent has the review sandbox: the runner's own git reads stay on the model sandbox.
@@ -60,7 +97,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
 
   constructor(
     runnerArguments: RunnerArguments,
-    settings: BrowserReviewSettings
+    settings: BrowserReviewSettings,
   ) {
     super(runnerArguments);
     this.settings = settings;
@@ -71,17 +108,23 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
   }
 
   override async runAgentPhase(phase: string, context: PhaseContext) {
-    if (phase !== "review") return super.runAgentPhase(phase, context);
-    let tools: BrowserTools;
-    try {
-      tools = this.settings.locateTools();
-    } catch (error) {
-      return this.reviewWithoutBrowser(context, {
-        error: errorMessageText(error),
-      });
+    // The browser is review-only (ADR 0014), so the implementer is told not to claim screenshots it cannot take.
+    if (phase === "implementation") {
+      const implementation: PhaseContext = {
+        ...context,
+        noBrowserNotice: await noBrowserNotice(),
+      };
+      return super.runAgentPhase(phase, implementation);
     }
+    if (phase !== "review") return super.runAgentPhase(phase, context);
+    const { tools } = this.settings;
     const screenshots = await createScreenshotDirectory(this.runtimeDirectory);
+    const evidence = visualEvidenceRequirement(
+      this.settings.target,
+      await this.changedPaths(context),
+    );
     const guidance = await readyGuidance({
+      visualEvidenceNotice: evidence.notice(),
       playwrightVersion: tools.version,
       playwrightModule: tools.playwrightModule,
       fixture: this.settings.target.fixture,
@@ -94,7 +137,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     if (!taskSandboxes) throw new Error("The review runner has no open task");
     const guard: SourceGitGuard = await this.sourceGitGuard();
     let reviewed = false;
-    let outcome: ReviewOutcome;
+    let correctionTurn: CorrectionTurn = "unspent";
+    let outcome: ReviewOutcome | undefined;
     // The runner opens the model sandbox with its Git first on PATH, and Seatbelt takes a sandbox's PATH from the
     // host's when it opens: the reviewer must commit with the same toolchain.
     const hostPath = process.env.PATH;
@@ -116,12 +160,17 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                 review: await this.reviewIn(sandbox, {
                   ...context,
                   browserValidation: guidance,
+                  extraCorrection: screenshotCorrection(
+                    evidence,
+                    screenshots,
+                    (turn) => (correctionTurn = turn),
+                  ),
                 }),
               };
             },
-            { reviewSignal: context.signal }
+            { reviewSignal: context.signal },
           ),
-        { onInformational: context.recordSourceGitNotes }
+        { onInformational: context.recordSourceGitNotes },
       );
     } catch (error) {
       // The only setup run after the model sandbox's, so it may be on a later head than the run started from.
@@ -132,29 +181,66 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       process.env.PATH = hostPath;
       // Once the sandbox has closed; a review that failed keeps the screenshots it got to.
       if (reviewed)
-        await this.recordScreenshots(context, tools.version, screenshots);
+        await this.recordScreenshots(context, {
+          playwright: tools.version,
+          directory: screenshots,
+          evidence,
+          correctionTurn,
+          result: outcome?.review,
+        });
     }
     if (outcome.startup)
-      return this.reviewWithoutBrowser(context, outcome.startup);
+      return this.reviewWithoutBrowser(context, outcome.startup, evidence);
     return outcome.review;
+  }
+
+  // What the reviewer's own `git diff {{baseCommit}}...HEAD` covers. Without rename detection a moved file is listed
+  // under both paths, and `-z` keeps each name as it is rather than quoted. A failed listing fails the review: it is
+  // not a change that requires no screenshots.
+  private async changedPaths(context: PhaseContext) {
+    const base = context.reviewBase ?? context.startingCommit;
+    const command = `git diff --name-only --no-renames -z ${base}...HEAD`;
+    try {
+      const { stdout } = await this.exec(command);
+      return stdout.split("\0").filter(Boolean);
+    } catch (error) {
+      throw new Error(
+        `Cannot tell whether screenshots are required: \`${command}\` failed: ${errorMessageText(error)}`,
+        { cause: error },
+      );
+    }
   }
 
   private async recordScreenshots(
     context: PhaseContext,
-    playwright: string,
-    directory: string
+    {
+      playwright,
+      directory,
+      evidence,
+      correctionTurn,
+      result,
+    }: {
+      playwright: string;
+      directory: string;
+      evidence: VisualEvidenceRequirement;
+      correctionTurn: CorrectionTurn;
+      result: unknown;
+    },
   ) {
     const destination = join(
       this.settings.stateDirectory,
       "evidence",
       this.task.id,
       "screenshots",
-      `review-attempt-${String(context.phaseAttempt ?? 1).padStart(3, "0")}-${randomUUID()}`
+      `review-attempt-${String(context.phaseAttempt ?? 1).padStart(3, "0")}-${randomUUID()}`,
     );
     const { retained, rejected } = await retainScreenshots(
       directory,
-      destination
+      destination,
     );
+    const unmetNote = isReviewed(result)
+      ? evidence.unmetNote(retained.length, correctionTurn)
+      : undefined;
     await context.captureEvidence?.({
       browserValidation: {
         status: "ready",
@@ -166,6 +252,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           bytes,
         })),
         rejected,
+        ...(unmetNote ? { unmetNote } : {}),
       },
     });
   }
@@ -186,7 +273,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
 
   private async reviewWithoutBrowser(
     context: PhaseContext,
-    { error, output }: { error: string; output?: string }
+    { error, output }: { error: string; output?: string },
+    evidence: VisualEvidenceRequirement,
   ) {
     // On stderr too, so an operator watching the run sees the gap before the report is read.
     console.error(`Browser validation unavailable: ${error}`);
@@ -195,19 +283,30 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       diagnostic = `${this.task.id}-review-${context.phaseAttempt ?? 1}-browser-startup.log`;
       await this.writeDiagnostic(diagnostic, output);
     }
-    await context.captureEvidence?.({
-      browserValidation: {
-        status: "unavailable",
-        repository: this.settings.target.repository,
-        error,
-        ...(diagnostic ? { diagnostic } : {}),
-      },
-    });
     const unavailable: PhaseContext = {
       ...context,
       browserValidation: await unavailableGuidance(error),
     };
-    return super.runAgentPhase("review", unavailable);
+    let result: unknown;
+    try {
+      result = await super.runAgentPhase("review", unavailable);
+      return result;
+    } finally {
+      // After the review, because only its result says whether screenshots are owed. A failed review keeps the record.
+      // No browser, so no screenshots and nothing to send back.
+      const unmetNote = isReviewed(result)
+        ? evidence.unmetNote(0, "unspent")
+        : undefined;
+      await context.captureEvidence?.({
+        browserValidation: {
+          status: "unavailable",
+          repository: this.settings.target.repository,
+          error,
+          ...(diagnostic ? { diagnostic } : {}),
+          ...(unmetNote ? { unmetNote } : {}),
+        },
+      });
+    }
   }
 }
 
@@ -223,7 +322,7 @@ export function sandcastleRunner(
     locateTools?: () => BrowserTools;
     supportsGrant?: () => boolean;
     startupTimeoutMs?: number;
-  } = {}
+  } = {},
 ): SandcastleRunner {
   // Explore, and a publication recovery, which only runs checks, never reach a review.
   const target =
@@ -235,12 +334,23 @@ export function sandcastleRunner(
   // Not a gap the review can carry: this is the factory's own install, and its operator has to repair it.
   if (!supportsGrant())
     throw new Error(
-      `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle does not support the \`machServices\` option (0.15.0 or later). Run \`npm run setup\` in the coordinator checkout to install the pinned version, then request the run again.`
+      `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle does not support the \`machServices\` option (0.15.0 or later). Run \`npm run setup\` in the coordinator checkout to install the pinned version, then request the run again.`,
     );
+  // Looked up now, so a host that cannot run the review does not first spend implementation and checks.
+  let tools: BrowserTools;
+  try {
+    tools = locateTools();
+  } catch (error) {
+    // The tooling is per user, and the operator's home is not the factory user's.
+    throw new Error(
+      `${target.repository} is on the browser validation allowlist, but the browser tooling check under the home directory ${homedir()} failed: ${errorMessageText(error)}`,
+      { cause: error },
+    );
+  }
   return new BrowserReviewRunner(runnerArguments, {
     stateDirectory: resolve(stateDirectory),
     target,
-    locateTools,
+    tools,
     startupTimeoutMs,
   });
 }

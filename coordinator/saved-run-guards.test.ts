@@ -40,7 +40,7 @@ const runState = (overrides: Record<string, unknown> = {}) => ({
 type RunState = Record<string, unknown> & ReturnType<typeof runState>;
 
 async function inTemporaryState(
-  body: (stateDirectory: string, statePath: string) => Promise<void>
+  body: (stateDirectory: string, statePath: string) => Promise<void>,
 ) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-guards-"));
   try {
@@ -66,7 +66,7 @@ test("attributed failures with no recorded check attempt are refused, not writte
     });
     await assert.rejects(
       attributedChecks(head),
-      /Checks failed at \w+ but the saved run records no check attempt; inspect the saved run/
+      /Checks failed at \w+ but the saved run records no check attempt; inspect the saved run/,
     );
   });
 });
@@ -92,7 +92,7 @@ test("a checks error with no invalid-result history entry is refused, not record
     });
     await assert.rejects(
       endOnInvalidResult(error),
-      /The saved run's history holds no invalid-result entry for the checks error; inspect the saved run/
+      /The saved run's history holds no invalid-result entry for the checks error; inspect the saved run/,
     );
     assert.equal(state.status, "running");
   });
@@ -116,7 +116,7 @@ test("a task workspace is refused when the run has no run repository", async () 
       phaseRunner: {
         run: async (
           _name: string,
-          context: { recordTaskWorkspace?: (path: string) => Promise<void> }
+          context: { recordTaskWorkspace?: (path: string) => Promise<void> },
         ) => {
           // The run repository is gone by the time the sandbox reports its workspace.
           delete state.runRepository;
@@ -132,7 +132,7 @@ test("a task workspace is refused when the run has no run repository", async () 
     });
     await assert.rejects(
       phase("checks"),
-      /Cannot record the task workspace \/run\/workspace: the saved run has no run repository; inspect the saved run/
+      /Cannot record the task workspace \/run\/workspace: the saved run has no run repository; inspect the saved run/,
     );
   });
 });
@@ -155,7 +155,7 @@ test("run repository metadata the run could not be reopened from is refused when
     });
     await assert.rejects(
       recordRunRepository({ status: "initializing" }),
-      /Run repository metadata is not valid: runRepository.repositoryPath must be a string; storage retained/
+      /Run repository metadata is not valid: runRepository.repositoryPath must be a string; storage retained/,
     );
     assert.equal(state.runRepository, undefined);
     await recordRunRepository({
@@ -175,7 +175,7 @@ test("run repository metadata the run could not be reopened from is refused when
 
 // The head's checks fail with one finding; no other phase runs.
 function failedChecks(
-  name: "implementation" | "correction"
+  name: "implementation" | "correction",
 ): Promise<ChangeResult>;
 function failedChecks(name: "review"): Promise<ReviewResult>;
 function failedChecks(name: "checks"): Promise<ChecksResult>;
@@ -186,7 +186,7 @@ async function failedChecks(name: string): Promise<PhaseResult> {
 
 // A recovery runs only the checks phase, and they pass.
 function checksOnly(
-  name: "implementation" | "correction"
+  name: "implementation" | "correction",
 ): Promise<ChangeResult>;
 function checksOnly(name: "review"): Promise<ReviewResult>;
 function checksOnly(name: "checks"): Promise<ChecksResult>;
@@ -222,7 +222,7 @@ test("a publication recovery with no resume event is refused", async () => {
   await inTemporaryState(async (_directory, statePath) => {
     await assert.rejects(
       runFlow(recovery(runState(), statePath)),
-      /The saved run records no publication resume; inspect the saved run/
+      /The saved run records no publication resume; inspect the saved run/,
     );
   });
 });
@@ -237,7 +237,7 @@ test("a report-only recovery with no saved publication is refused", async () => 
     });
     await assert.rejects(
       runFlow(recovery(state, statePath)),
-      /The saved run records no publication to report on; inspect the saved run/
+      /The saved run records no publication to report on; inspect the saved run/,
     );
   });
 });

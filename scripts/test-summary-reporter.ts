@@ -43,7 +43,7 @@ export type ReporterEvent =
   | { type: "test:pass"; data: { nesting: number; name?: string } };
 
 export default async function* testSummaryReporter(
-  source: AsyncIterable<ReporterEvent>
+  source: AsyncIterable<ReporterEvent>,
 ) {
   let totals: SummaryCounts | undefined;
   for await (const event of source) {

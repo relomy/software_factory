@@ -2,7 +2,6 @@
 // Model-free integration check: real Sandcastle createSandbox + real Seatbelt, native named-branch worktree.
 // No model, no network writes, no credentials (a dummy task-owned auth.json satisfies the runner's preflight).
 // Not part of `node --test coordinator/*.test.mjs`; run: node coordinator/native-worktree-check.ts [--output <dir>]
-import { execFileSync } from "node:child_process";
 import {
   chmod,
   mkdir,
@@ -14,7 +13,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { gitChildEnv } from "./git-env.ts";
+import { hostGit } from "./host-git.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 
 type PhaseContext = Parameters<SandcastlePhaseRunner["run"]>[1];
@@ -25,19 +24,14 @@ const outputPath =
   outputIndex >= 0 ? resolve(argv[outputIndex + 1]!) : undefined;
 const keep = argv.includes("--keep");
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    [
-      "-C",
-      cwd,
-      "-c",
-      "user.name=Check",
-      "-c",
-      "user.email=check@example.com",
-      ...args,
-    ],
-    { encoding: "utf8", env: gitChildEnv() }
-  ).trim();
+  hostGit(
+    cwd,
+    "-c",
+    "user.name=Check",
+    "-c",
+    "user.email=check@example.com",
+    ...args,
+  );
 
 interface StepEvidence {
   name: string;
@@ -69,7 +63,7 @@ interface NativeCheckEvidence {
 }
 
 const root = await realpath(
-  await mkdtemp(join(tmpdir(), "factory-native-check-"))
+  await mkdtemp(join(tmpdir(), "factory-native-check-")),
 );
 const evidence: NativeCheckEvidence = {
   check: "native-worktree-seatbelt",
@@ -85,7 +79,7 @@ try {
   git(source, "init", "--quiet", "--initial-branch=main");
   await writeFile(
     join(source, "package.json"),
-    '{ "name": "probe", "version": "0.0.0", "private": true }\n'
+    '{ "name": "probe", "version": "0.0.0", "private": true }\n',
   );
   await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
   git(source, "add", ".");
@@ -120,7 +114,7 @@ try {
   await runner.open(undefined, head);
   evidence.worktreePath = runner.sandbox!.worktreePath;
   evidence.nestedUnderCheckout = runner.sandbox!.worktreePath.startsWith(
-    `${source}/.sandcastle/worktrees/`
+    `${source}/.sandcastle/worktrees/`,
   );
   const record = async (name: string, command: string) => {
     const result = await runner!.sandbox!.exec(command);
@@ -135,14 +129,14 @@ try {
   };
   const access = await record(
     "checkout access",
-    "pwd && cat package.json && git rev-parse HEAD"
+    "pwd && cat package.json && git rev-parse HEAD",
   );
   const versions = await record("tools", "which node && node --version");
   const checks = await (
     runner as SandcastlePhaseRunner & {
       run(
         phase: "checks",
-        context: Omit<PhaseContext, "observation" | "recordSourceGitNotes">
+        context: Omit<PhaseContext, "observation" | "recordSourceGitNotes">,
       ): Promise<ChecksTurn>;
     }
   ).run("checks", {
@@ -151,7 +145,7 @@ try {
   });
   const checkStdout = await readFile(
     join(diagnosticsDirectory, checks.diagnostics[0]!),
-    "utf8"
+    "utf8",
   );
   evidence.steps.push({
     name: "node check (via runner checks phase)",

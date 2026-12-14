@@ -26,7 +26,7 @@ type Outcome = ((outcome: unknown) => unknown) | undefined;
 export async function prepareSandcastleIgnore(
   { gitToolPath, sourcePath }: SourceCheckout,
   { taskId, diagnostics }: OutcomeRecording,
-  recordSandcastleIgnore: Outcome
+  recordSandcastleIgnore: Outcome,
 ) {
   const outcome = await ensureSandcastleIgnore({
     repositoryPath: sourcePath,
@@ -40,7 +40,7 @@ export async function prepareSandcastleIgnore(
   });
   await diagnostics.write(
     diagnostics.sandcastleIgnore,
-    `${JSON.stringify({ taskId, ...outcome }, null, 2)}\n`
+    `${JSON.stringify({ taskId, ...outcome }, null, 2)}\n`,
   );
   await recordSandcastleIgnore?.(outcome);
 }
@@ -50,7 +50,7 @@ export async function prepareSandboxHooks(
   { gitToolPath, sourcePath }: SourceCheckout,
   { taskId, diagnostics }: OutcomeRecording,
   worktreePath: string,
-  recordSandboxHooks: Outcome
+  recordSandboxHooks: Outcome,
 ) {
   const outcome = await provisionSandboxHooks({
     sourcePath,
@@ -65,7 +65,7 @@ export async function prepareSandboxHooks(
   });
   await diagnostics.write(
     diagnostics.sandboxHooks,
-    `${JSON.stringify({ taskId, ...outcome }, null, 2)}\n`
+    `${JSON.stringify({ taskId, ...outcome }, null, 2)}\n`,
   );
   // Also on stderr, so an operator watching the run sees commits ran without hooks before the report is read.
   if (outcome.outcome === "unavailable")
@@ -77,7 +77,7 @@ export async function prepareSandboxHooks(
 // checkout's refs end as they began.
 export function discardWorktree(
   { gitToolPath, sourcePath }: SourceCheckout,
-  { worktreePath, branch }: { worktreePath: string; branch: string }
+  { worktreePath, branch }: { worktreePath: string; branch: string },
 ) {
   const git = (args: string[]) => {
     try {

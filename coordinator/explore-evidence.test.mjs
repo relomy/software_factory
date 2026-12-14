@@ -37,7 +37,7 @@ test("Explore retains reverted experimental changes and artifacts with distinct 
       await writeFile(experimentalFile, "// experimental removal\n");
       await writeFile(
         join(evidenceDirectory, "guard.patch"),
-        experiment.changes
+        experiment.changes,
       );
       await writeFile(join(evidenceDirectory, "test.log"), experiment.observed);
       await rm(experimentalFile);
@@ -60,11 +60,11 @@ test("Explore retains reverted experimental changes and artifacts with distinct 
   assert.match(f.published[0], /disposable.*not a delivered fix/);
   assert.equal(
     await readFile(join(evidenceDirectory, "guard.patch"), "utf8"),
-    experiment.changes
+    experiment.changes,
   );
   assert.equal(
     (await stat(join(evidenceDirectory, "test.log"))).mode & 0o777,
-    0o600
+    0o600,
   );
   await assert.rejects(readFile(join(f.args[2], "parser.mjs")), {
     code: "ENOENT",
@@ -88,14 +88,14 @@ test("missing material artifacts and investigator disclosures qualify the publis
   assert.equal(await main(f.args, f.dependencies), 0);
   assert.match(
     f.published[0],
-    /Missing or unavailable material artifacts: guard.patch, test.log/
+    /Missing or unavailable material artifacts: guard.patch, test.log/,
   );
   assert.match(
     f.published[0],
-    /Evidence qualification:.*production cause remains unproven/s
+    /Evidence qualification:.*production cause remains unproven/s,
   );
   const record = JSON.parse(
-    await readFile((await f.saved()).experimentalEvidence, "utf8")
+    await readFile((await f.saved()).experimentalEvidence, "utf8"),
   );
   assert.deepEqual(record.unavailableArtifacts, ["guard.patch", "test.log"]);
 });
@@ -132,7 +132,7 @@ test("production exploration instructions preserve material evidence before reve
       const built = await buildPhasePrompt("exploration", task, context, []);
       assert.equal(
         built.arguments.evidenceDirectory,
-        context.evidenceDirectory
+        context.evidenceDirectory,
       );
       assert.match(built.template, /before reverting/);
       assert.match(built.template, /baseline:.*commands.*expected.*observed/);
@@ -156,22 +156,22 @@ test("deadline retains the usable experiment draft and artifacts through disposa
     async run(_phase, context) {
       await writeFile(
         join(context.evidenceDirectory, "guard.patch"),
-        experiment.changes
+        experiment.changes,
       );
       await writeFile(
         join(context.evidenceDirectory, "test.log"),
-        experiment.observed
+        experiment.observed,
       );
       await writeFile(
         join(context.draftDirectory, "0001.json"),
-        JSON.stringify({ ...report, experiments: [experiment] })
+        JSON.stringify({ ...report, experiments: [experiment] }),
       );
       await writeFile(
         join(context.draftDirectory, "0002.json"),
         JSON.stringify({
           ...report,
           experiments: [{ name: "Incomplete evidence" }],
-        })
+        }),
       );
       entered();
       return new Promise(() => {});
@@ -192,11 +192,11 @@ test("deadline retains the usable experiment draft and artifacts through disposa
   assert.match(state.report, /experimental removal/);
   assert.deepEqual(
     JSON.parse(await readFile(state.experimentalEvidence, "utf8")).experiments,
-    [experiment]
+    [experiment],
   );
   assert.equal(
     await readFile(join(state.evidenceDirectory, "test.log"), "utf8"),
-    experiment.observed
+    experiment.observed,
   );
   f.dependencies.createPhaseRunner = async () => {
     assert.fail("retry must not investigate");
@@ -205,9 +205,9 @@ test("deadline retains the usable experiment draft and artifacts through disposa
   assert.equal(
     await main(
       ["explore", "publish", ...f.args.slice(1), "--run-id", state.runId],
-      f.dependencies
+      f.dependencies,
     ),
-    1
+    1,
   );
   assert.equal(f.published[0], state.report);
 });
@@ -233,7 +233,7 @@ test("artifact references outside retained evidence and symlinks are disclosed w
   assert.equal(await main(f.args, f.dependencies), 0);
   assert.match(
     f.published[0],
-    /Missing or unavailable material artifacts:.*linked.log/
+    /Missing or unavailable material artifacts:.*linked.log/,
   );
   assert.doesNotMatch(f.published[0], /unrelated private contents/);
 });
@@ -258,7 +258,7 @@ test("a replaced evidence directory cannot change permissions outside the retain
   assert.equal(await main(f.args, f.dependencies), 0);
   assert.match(
     f.published[0],
-    /Missing or unavailable material artifacts: guard.patch, test.log/
+    /Missing or unavailable material artifacts: guard.patch, test.log/,
   );
   assert.equal((await stat(join(outside, "test.log"))).mode & 0o777, 0o644);
 });

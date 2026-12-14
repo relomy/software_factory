@@ -17,6 +17,7 @@ import {
   createIsPullRequest,
   unmarkedReferenceMessage,
 } from "./pr-issue-references.mjs";
+import { errorMessageText } from "../coordinator/error-output.ts";
 
 export interface HookDependencies {
   readFile: (path: string) => string;
@@ -33,22 +34,21 @@ export interface HookDecision {
   warnings: string[];
 }
 
-const describe = (failure: unknown): string =>
-  (failure instanceof Error ? failure.message : String(failure)).trim();
+const describe = (failure: unknown): string => errorMessageText(failure).trim();
 
 // The bodies to check for one command: its own text for create and edit, the
 // pull request's current body for merge.
 async function bodiesOf(
   command: GhPrCommand,
   dependencies: HookDependencies,
-  warnings: string[]
+  warnings: string[],
 ): Promise<string[]> {
   if (command.action === "merge") {
     try {
       return [await dependencies.fetchPullRequestBody(command)];
     } catch (failure) {
       warnings.push(
-        `could not read the pull request body for gh pr merge: ${describe(failure)}`
+        `could not read the pull request body for gh pr merge: ${describe(failure)}`,
       );
       return [];
     }
@@ -61,11 +61,11 @@ async function bodiesOf(
         bodies.push(dependencies.readFile(source.path));
       else
         warnings.push(
-          `could not check gh pr ${command.action}: ${source.reason}`
+          `could not check gh pr ${command.action}: ${source.reason}`,
         );
     } catch (failure) {
       warnings.push(
-        `could not read the body of gh pr ${command.action}: ${describe(failure)}`
+        `could not read the body of gh pr ${command.action}: ${describe(failure)}`,
       );
     }
   }
@@ -75,11 +75,11 @@ async function bodiesOf(
 async function checkBody(
   body: string,
   command: GhPrCommand,
-  dependencies: HookDependencies
+  dependencies: HookDependencies,
 ): Promise<HookDecision> {
   try {
     const invalid = await checkIssueReferences(body, (number: number) =>
-      dependencies.isPullRequest(number, command)
+      dependencies.isPullRequest(number, command),
     );
     const hint =
       command.action === "merge"
@@ -88,7 +88,7 @@ async function checkBody(
     return {
       blocked: [...new Set(invalid)].map(
         (number) =>
-          `Blocked gh pr ${command.action}: ${unmarkedReferenceMessage(number)}${hint}`
+          `Blocked gh pr ${command.action}: ${unmarkedReferenceMessage(number)}${hint}`,
       ),
       warnings: [],
     };
@@ -105,17 +105,17 @@ async function checkBody(
 export async function decide(
   commandLine: string,
   cwd: string,
-  dependencies: HookDependencies
+  dependencies: HookDependencies,
 ): Promise<HookDecision> {
   const decisions = await Promise.all(
     parseGhPrCommands(commandLine, cwd).map(async (command) => {
       const warnings: string[] = [];
       const bodies = await bodiesOf(command, dependencies, warnings);
       const checks = await Promise.all(
-        bodies.map((body) => checkBody(body, command, dependencies))
+        bodies.map((body) => checkBody(body, command, dependencies)),
       );
       return checks.concat({ blocked: [], warnings });
-    })
+    }),
   );
   const all = decisions.flat();
   return {
@@ -158,12 +158,12 @@ function ghIsPullRequest(): HookDependencies["isPullRequest"] {
               "--jq",
               ".nameWithOwner",
             ],
-            command.directory
+            command.directory,
           ));
         const token = await ghOutput(["auth", "token"], command.directory);
         return createIsPullRequest(
           createApi({ GITHUB_REPOSITORY: repository, GITHUB_TOKEN: token }),
-          { tokenSet: Boolean(token) }
+          { tokenSet: Boolean(token) },
         ) as (number: number) => Promise<boolean>;
       })();
       lookups.set(key, lookup);
@@ -185,7 +185,7 @@ export const ghDependencies: HookDependencies = {
         "--jq",
         ".body",
       ],
-      command.directory
+      command.directory,
     ),
   isPullRequest: ghIsPullRequest(),
 };
@@ -200,14 +200,14 @@ interface HookInput {
 export async function runHook(
   stdin: string,
   dependencies: HookDependencies,
-  error: (message: string) => void
+  error: (message: string) => void,
 ): Promise<number> {
   let input: HookInput;
   try {
     input = JSON.parse(stdin) as HookInput;
   } catch (failure) {
     error(
-      `pr-reference-hook: ignoring unreadable hook input: ${describe(failure)}`
+      `pr-reference-hook: ignoring unreadable hook input: ${describe(failure)}`,
     );
     return 0;
   }
@@ -217,7 +217,7 @@ export async function runHook(
   const decision = await decide(command, cwd, dependencies);
   for (const warning of decision.warnings)
     error(
-      `pr-reference-hook: ${warning}; allowing, CI checks the body on each push.`
+      `pr-reference-hook: ${warning}; allowing, CI checks the body on each push.`,
     );
   for (const message of decision.blocked) error(message);
   return decision.blocked.length ? 2 : 0;
@@ -230,6 +230,6 @@ if (
   process.exitCode = await runHook(
     readFileSync(0, "utf8"),
     ghDependencies,
-    console.error
+    console.error,
   );
 }

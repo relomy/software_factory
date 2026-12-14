@@ -51,7 +51,7 @@ export async function checkCommitHooks({
       "rev-list",
       "--reverse",
       "--no-merges",
-      `${base}..${head}`
+      `${base}..${head}`,
     )
       .split("\n")
       .filter(Boolean);
@@ -64,11 +64,11 @@ export async function checkCommitHooks({
         "--no-commit-id",
         "--name-only",
         "-r",
-        commit
+        commit,
       )
         .split("\n")
         .filter((path) =>
-          configPaths.some((p) => path === p || path.startsWith(`${p}/`))
+          configPaths.some((p) => path === p || path.startsWith(`${p}/`)),
         );
       if (paths.length > 0) hookChanges.push({ commit, paths });
     }
@@ -79,7 +79,7 @@ export async function checkCommitHooks({
       hooksDirectory = join(startTree, trackedPath);
     }
     const hooks = ["commit-msg", "pre-commit"].filter((name) =>
-      isExecutable(join(hooksDirectory, name))
+      isExecutable(join(hooksDirectory, name)),
     );
     const evidence: string[] = [];
     for (const commit of commits) {
@@ -95,7 +95,7 @@ export async function checkCommitHooks({
         });
         if (rejection !== undefined)
           evidence.push(
-            `${commit}: ${name} rejects this commit${rejection ? `: ${rejection}` : ""}`
+            `${commit}: ${name} rejects this commit${rejection ? `: ${rejection}` : ""}`,
           );
       }
     }
@@ -115,7 +115,7 @@ export async function checkCommitHooks({
 // read from the starting commit). `run` is the git runner, `(cwd, ...args) => trimmed stdout`.
 export function resolveHooksDirectory(
   repositoryPath: string,
-  run: (cwd: string, ...args: string[]) => string = git
+  run: (cwd: string, ...args: string[]) => string = git,
 ): { configured: boolean; directory: string; trackedPath?: string } {
   const topLevel = run(repositoryPath, "rev-parse", "--show-toplevel");
   let configured: string | undefined;
@@ -125,7 +125,7 @@ export function resolveHooksDirectory(
       "config",
       "--path",
       "--get",
-      "core.hooksPath"
+      "core.hooksPath",
     );
   } catch {
     configured = undefined;
@@ -138,7 +138,7 @@ export function resolveHooksDirectory(
         "rev-parse",
         "--path-format=absolute",
         "--git-path",
-        "hooks"
+        "hooks",
       ),
     };
   const directory = isAbsolute(configured)
@@ -187,7 +187,7 @@ async function runHook({
           "--cached",
           "--ignore-unmatch",
           "--",
-          path
+          path,
         );
     }
     const args: string[] = [];
@@ -195,7 +195,7 @@ async function runHook({
       const messageFile = join(scratch, "COMMIT_EDITMSG");
       await writeFile(
         messageFile,
-        git(repositoryPath, "log", "-1", "--format=%B", commit) + "\n"
+        git(repositoryPath, "log", "-1", "--format=%B", commit) + "\n",
       );
       args.push(messageFile);
     }
@@ -228,8 +228,8 @@ function existsAt(cwd: string, commit: string, path: string) {
 function hookEnvironment() {
   return Object.fromEntries(
     Object.entries(process.env).filter(
-      ([key]) => !key.startsWith("GIT_") && !key.startsWith("LANGFUSE_")
-    )
+      ([key]) => !key.startsWith("GIT_") && !key.startsWith("LANGFUSE_"),
+    ),
   );
 }
 

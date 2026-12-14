@@ -54,7 +54,7 @@ interface PreflightRunner {
     error: unknown,
     signal: AbortSignal | undefined,
     phase: string,
-    count: number
+    count: number,
   ) => Promise<unknown>;
 }
 
@@ -63,13 +63,13 @@ interface PreflightRunner {
 export async function prepareAgentPhase(
   runner: PreflightRunner,
   phase: string,
-  context: PreflightContext
+  context: PreflightContext,
 ) {
   const beforeHead = await runner.readHead();
   const beforeStatus = await runner.readWorkingTreeStatus();
   if (beforeHead !== context.currentHead || beforeStatus) {
     throw new Error(
-      `Refusing ${phase}: worktree does not match the coordinator's clean reviewed head`
+      `Refusing ${phase}: worktree does not match the coordinator's clean reviewed head`,
     );
   }
 
@@ -77,7 +77,7 @@ export async function prepareAgentPhase(
     phase,
     runner.task as Parameters<typeof buildPhasePrompt>[1],
     context,
-    runner.checks
+    runner.checks,
   );
   const count =
     context.phaseAttempt ?? (runner.phaseCounts.get(phase) ?? 0) + 1;
@@ -86,7 +86,7 @@ export async function prepareAgentPhase(
     runner.diagnostics.phaseFiles(phase, count);
   const sourceBefore = await captureRepositorySnapshot(
     runner.sourceRepositoryPath,
-    runner.gitToolPath
+    runner.gitToolPath,
   );
   const boundary = {
     invocation: {
@@ -108,7 +108,7 @@ export async function prepareAgentPhase(
   };
   await runner.diagnostics.write(
     preflightPath.split("/").at(-1)!,
-    `${JSON.stringify(boundary, null, 2)}\n`
+    `${JSON.stringify(boundary, null, 2)}\n`,
   );
   // Each model turn's stderr and JSON event stream; see model-failure-output.ts.
   const failureCapture = createModelFailureCapture();
@@ -127,8 +127,8 @@ export async function prepareAgentPhase(
       await retainModelFailure(error, failureCapture, (contents: string) =>
         runner.diagnostics.write(
           runner.diagnostics.modelError(phase, count),
-          contents
-        )
+          contents,
+        ),
       );
     return runner.nativeFailure(error, context.signal, phase, count);
   };
@@ -158,7 +158,7 @@ export async function createAgentTempDirectory(runner: TempDirectoryRunner) {
 // Fail before the model if git or a zsh heredoc cannot work with the agent's temporary directory.
 export async function probeAgentSandbox(
   runner: ProbeRunner,
-  tempDirectory: string
+  tempDirectory: string,
 ) {
   const environment = agentTempEnvironment(tempDirectory);
   const prefix = `TMPDIR=${shellQuote(environment.TMPDIR)} TMPPREFIX=${shellQuote(environment.TMPPREFIX)}`;
@@ -182,7 +182,7 @@ export async function probeAgentSandbox(
     const result = await runner.sandbox!.exec(probe.command);
     if (result.exitCode !== 0 || !probe.ok(result)) {
       throw new Error(
-        `Agent sandbox preflight probe "${probe.name}" failed with exit code ${result.exitCode} (TMPDIR=${environment.TMPDIR}, TMPPREFIX=${environment.TMPPREFIX}); the model was not invoked: ${`${result.stderr ?? ""}`.trim().slice(-500)}`
+        `Agent sandbox preflight probe "${probe.name}" failed with exit code ${result.exitCode} (TMPDIR=${environment.TMPDIR}, TMPPREFIX=${environment.TMPPREFIX}); the model was not invoked: ${`${result.stderr ?? ""}`.trim().slice(-500)}`,
       );
     }
   }

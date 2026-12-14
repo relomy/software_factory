@@ -21,7 +21,7 @@ test("an Explore record is told from an engine record by kind alone", () => {
   assert.equal(recordKind({ status: "running" } as ExecutionRecord), "engine");
   assert.equal(
     recordKind({ kind: "other", status: "failed" } as ExecutionRecord),
-    "engine"
+    "engine",
   );
 });
 

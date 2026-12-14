@@ -59,21 +59,21 @@ export function nameReferences(tokens: Token[]): Set<string> {
       .filter(
         (token, i) =>
           token.kind === "word" &&
-          ![".", "?."].includes(tokens[i - 1]?.text ?? "")
+          ![".", "?."].includes(tokens[i - 1]?.text ?? ""),
       )
-      .map((token) => token.text)
+      .map((token) => token.text),
   );
 }
 
 export function compareMove(
   base: Side,
   head: Side,
-  context: Partial<MoveContext> = {}
+  context: Partial<MoveContext> = {},
 ): MoveComparison {
   const own = head.tokens.filter((token) => !context.claimed?.has(token));
   const ops = editScript(
     base.tokens.map((token) => token.key),
-    own.map((token) => token.key)
+    own.map((token) => token.key),
   );
   const importFindings = compareImports(base.imports, head.imports, {
     renames: new Map(),
@@ -98,7 +98,7 @@ export function compareMove(
       ...formattingFindings(
         base.tokens,
         own,
-        ops.filter((op) => op.kind === "equal")
+        ops.filter((op) => op.kind === "equal"),
       ),
       ...importFindings,
     ],
@@ -152,7 +152,7 @@ function classify(all: Hunk[]): Finding[] {
         other !== from &&
         !moved.has(other) &&
         other.removed.length === 0 &&
-        sameKeys(other.added, from.removed)
+        sameKeys(other.added, from.removed),
     );
     if (!to) continue;
     moved.add(from);
@@ -170,7 +170,7 @@ function classify(all: Hunk[]): Finding[] {
     rest.length > 1 &&
     sameMultiset(
       rest.flatMap((hunk) => hunk.removed),
-      rest.flatMap((hunk) => hunk.added)
+      rest.flatMap((hunk) => hunk.added),
     );
   for (const hunk of rest) {
     const label = traded ? "moved" : describeHunk(hunk).label;

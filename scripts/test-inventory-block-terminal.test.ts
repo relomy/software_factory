@@ -44,7 +44,7 @@ function prove8(
   t: test.TestContext,
   flowText: string,
   call = CALL,
-  body = flowText
+  body = flowText,
 ) {
   const f = fixture(t, { "a.mjs": OPEN + flowText + CLOSE });
   f.write({
@@ -71,7 +71,7 @@ test("a loop that never breaks ends the try body", (t) => {
 test("a catch that can fall through fails", (t) => {
   const { exitCode, output } = prove8(
     t,
-    flow(RETURNS, `      log("failed", error);\n`)
+    flow(RETURNS, `      log("failed", error);\n`),
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /\[block without call site\] runTask/);
@@ -103,7 +103,7 @@ test("return without await fails even when every path ends", (t) => {
   const { exitCode, output } = prove8(
     t,
     flow(RETURNS, THROWS),
-    "    return runFlow(options, log);\n"
+    "    return runFlow(options, log);\n",
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /\[block without call site\] runTask/);

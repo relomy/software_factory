@@ -99,7 +99,7 @@ export function makeFinalReview({
       default: {
         const unhandled: never = review;
         throw new Error(
-          `Unsupported final review result: ${(unhandled as { result: string }).result}`
+          `Unsupported final review result: ${(unhandled as { result: string }).result}`,
         );
       }
     }
@@ -166,6 +166,11 @@ export function makeFinalReview({
       task,
       state: state as CompleteArgs["state"],
       onPush: () => clearUnpushedReviewCommit(statePath, state),
+      screenshots:
+        (state.reviewScreenshots as
+          | { name: string; path: string }[]
+          | undefined) ?? [],
+      unmetNote: state.unmetVisualEvidenceNote,
       onPost: async () => {
         state.reviewCommentPosted = true;
         await persist(statePath, state);
@@ -209,7 +214,7 @@ export function makePublish({
         (saved.base && saved.base !== intent.base)
       )
         throw new Error(
-          "The publication branch or base differs from the saved destination; inspect the saved run"
+          "The publication branch or base differs from the saved destination; inspect the saved run",
         );
     }
     state.events.push(intent);

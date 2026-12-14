@@ -164,7 +164,7 @@ JSON summary, printed by every ended run:
 Preserved model work:
 
 - The ended-run report keeps the model's work whenever the model was invoked and the task branch head moved before the phase failed, whatever the failure (source-git guard, unreadable result, post-model check, a model run that threw).
-- Under Summary, the ended-run report shows the implementation summary, review summary and review details in that order when available. It leaves out the review details if the run recorded a posted review comment and has a review summary. Each part is labelled as model-reported and unverified. The review comment shows the review summary followed by the review details when available.
+- Under Summary, the ended-run report shows the implementation summary, review summary and review details in that order when available. It leaves out the review details if the run recorded a posted review comment and has a review summary. Each part is labelled as model-reported and unverified. The review comment shows the review summary followed by the review details when available. On an implement run it opens with the handoff tier on one line: `**Handoff tier: <tier>** for commit <sha>: <reason>; <reason>`. A review that owed screenshots and has none puts the unmet visual evidence note above all of this ([browser-validation.md](browser-validation.md#when-screenshots-are-required)).
 - The report shows the commit the model left (for example `Implementation commit` or `Reviewer commit`, marked "(the phase then failed)") and the task branch at that commit.
 - That commit exists only on the local task branch, and the cleanup command's `git branch -D` deletes the branch.
 - So the summary also carries `preserveCommand`, printed before `cleanupCommand`, whenever a failed phase (or an implementation, correction or review phase that ended `invalid-result`) saved a commit the remote does not hold.
@@ -224,6 +224,7 @@ Missing and invalid turns are continued; a valid turn is not.
 The Continuation is not the only in-session turn. After it (or after the first turn, when it was not needed), the runner asks whether the turn just read has a failure the coordinator cannot normalize: pull request text that breaks a rule (`pr-text`, `coordinator/pull-request-text.ts`), or a result that is still **invalid** after the Continuation (`invalid-result`). If so, the same session is resumed once more, with the validation error as the prompt (`coordinator/sandcastle-runner/correction-turn.ts`), before the run ends and before any GitHub write.
 
 - The budgets are separate: a phase may spend the Continuation and then the correction turn, so at most two in-session turns per run, neither counted against the task's 3-run cap.
+- When neither of those applies, a phase's caller may claim the same single turn for a usable result through the context's `extraCorrection` hook (`extra`). The hook is asked only when the turn can be resumed, and may answer asynchronously. The runner sends its prompt as opaque text. A reply that cannot be used (no valid result, or a pull request text problem) does not replace the result the hook was asked about: that one stands, and the hook's `onUnusableReply` is called ([#1008](https://github.com/relomy/software_factory/issues/1008)).
 - A **missing** result is not corrected; it stays a failure as above. The phase evidence (`resultRead`) is kept for each turn.
 - The turn is recorded in the history entry as `correctionTurn: { kind, reason, evidence }`, and the report lists it. It writes its own log, `<task>-<phase>-<n>-correction.log`.
 - It applies when the run publishes (`requirePullRequestText`). A turn that a model fixes continues to publication; if it is still wrong, an implementation's PR-text failure ends `needs-human` (`invalid-pr-text`), a reviewer's ends `failed` (`invalid-pr-text`), and a still-invalid result takes the `invalid-result` end below, with all three turns in `invalidResult`.
@@ -309,6 +310,7 @@ Policy lives in [writer-identity.md](writer-identity.md). Mechanics:
 - With `--no-writers` the report is stored in the state (`report.status: "not-published"`, with `report.body`) and printed after the JSON summary.
 - The adapters live in `coordinator/gh.ts` and its folder `coordinator/gh/` (the command runner in `command-runner.ts`, the tracker in `tracker.ts`) and take an injected command runner. Tests use a fake `gh` and never touch GitHub.
 - A discussion reader gives the reviewer the issue and pull request discussion in addition to `input.comments`. A read failure is recorded as a `discussion-read-failed` event and does not fail the run.
+- In the implement flow the review prompt's pull request title and body are rebuilt from the run's `prTitle`, `prBody`, starting commit and published commit. When one of them is missing the prompt shows them empty and the run records a `review-pull-request-text-unavailable` event naming what was missing; it does not fail the run.
 
 ## Publication
 
@@ -434,6 +436,13 @@ publication recovery, not retry); unconfirmed cleanup; and every
 `unavailable-record` check. A retry starts a new run repository and leaves the
 old one untouched, which is why a `sourceGitDiff` alone does not refuse it.
 
+A pull request closed unmerged on the publication branch, whether or not it
+carries the run marker (one opened by hand counts), does not block a new
+run for the same task. Publication force-pushes the branch, opens a new draft
+pull request and lists every closed pull request under `Supersedes:` in its
+body. An open unmarked pull request or a merged one on the branch still
+refuses, even when closed ones are also present.
+
 A task has at most three total runs. A retried run that ends `failed` counts
 toward the cap and is itself retryable until the cap is reached, at which point
 the refusal is `cap-reached`. Recovery for a run is otherwise through the host
@@ -474,7 +483,7 @@ Sequence, complete when the run reaches an end status:
 - The engine checks that the run record is self-consistent (the repository's recorded head equals the run's head).
 - It reopens the recorded run repository and its task workspace (never the source repository, never a guessed location) and verifies ownership, independent objects and the exact recorded head.
 - Only then does it change the saved state and resume, skipping implementation.
-- It uses the saved setup and check commands and does not re-read `.factory.json`.
+- It uses the saved setup and check commands and handoff tier rules and does not re-read `.factory.json`.
 - The runner reopens the preserved task workspace at that head. If that workspace holds uncommitted or untracked work, the open stops with that work untouched.
 - A task head ahead of the saved head (a model commit made before the state was saved) is adopted only when it descends from the recorded head, and is recorded as a `head-reconciled` event.
 - Publication records a `publication-started` event before the push.
@@ -499,7 +508,7 @@ Refusals leave the state record untouched and name the retained repository. Noth
 
 When a checks-only recovery ends, the coordinator reconciles its ended-run report: it updates the existing task-marked issue comment, or creates one through the normal publication path when none exists. An update failure is recorded in the report state without changing the run outcome or replacing the old comment. With `--no-writers`, no GitHub write is made and the report stays local.
 
-An operator-abandoned run is refused here, before the repository is reopened or the state changes: `resumeOrStartRun` (`coordinator/saved-run-resume.ts`, which `loadOrStartState` in `coordinator/load-run-state.ts` calls) checks the saved `operator-abandoned` event first, and `classifyRecovery` reports it as not interrupted. This covers independent running or failed recovery and a terminal `checks-failed` record alike; the message in the free-text `error` is never what decides it.
+An operator-abandoned run is refused here, before the repository is reopened or the state changes: `resumeOrStartRun` (`coordinator/saved-run-resume.ts`, which `runTask` calls) checks the saved `operator-abandoned` event first, and `classifyRecovery` reports it as not interrupted. This covers independent running or failed recovery and a terminal `checks-failed` record alike; the message in the free-text `error` is never what decides it.
 
 Saved execution configurations with legacy `readinessOnly: false` still support checks resume; the comparison treats that field as absent. Saved `readinessOnly: true` parents cannot resume: start a new run or abandon the saved execution. Other configuration differences still refuse recovery. Existing state is neither migrated nor deleted. A runner setup failure during implementation requires a new run; repository setup failures still end `checks-failed`.
 

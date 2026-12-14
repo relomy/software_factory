@@ -11,7 +11,7 @@ import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 for (const provider of ["codex", "claude"])
   test(`${provider}: implementation, check correction, review correction and final review retain one saved requested alias`, async () => {
     const stateDirectory = await mkdtemp(
-      join(tmpdir(), "factory-selection-test-")
+      join(tmpdir(), "factory-selection-test-"),
     );
     const selection = { provider, model: "current-alias" };
     const phases = [];
@@ -28,7 +28,7 @@ for (const provider of ["codex", "claude"])
             phases.push(phase);
             assert.deepEqual(context.modelSelection, selection);
             const saved = JSON.parse(
-              await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+              await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
             );
             assert.deepEqual(saved.executionConfig.modelSelection, selection);
             if (phase === "implementation") return implemented("2".repeat(40));
@@ -52,7 +52,7 @@ for (const provider of ["codex", "claude"])
             modelSelection: selection,
             checkCommands: ["true"],
           },
-        }
+        },
       );
       assert.equal(state.status, "human-review");
       assert.deepEqual(phases, [
@@ -64,7 +64,7 @@ for (const provider of ["codex", "claude"])
       ]);
       assert.match(
         buildRunReport(state),
-        new RegExp(`Requested model: ${provider} / current-alias`)
+        new RegExp(`Requested model: ${provider} / current-alias`),
       );
     } finally {
       await rm(stateDirectory, { recursive: true, force: true });
@@ -74,7 +74,7 @@ for (const provider of ["codex", "claude"])
 for (const provider of ["codex", "claude"])
   test(`${provider}: a phase failure records the failing phase and error in the run state`, async () => {
     const stateDirectory = await mkdtemp(
-      join(tmpdir(), "factory-failed-phase-test-")
+      join(tmpdir(), "factory-failed-phase-test-"),
     );
     try {
       await assert.rejects(
@@ -84,17 +84,17 @@ for (const provider of ["codex", "claude"])
           {
             async run() {
               throw new Error(
-                'Agent sandbox preflight probe "git status" failed'
+                'Agent sandbox preflight probe "git status" failed',
               );
             },
           },
           stateDirectory,
-          { coordinatorIdentity }
+          { coordinatorIdentity },
         ),
-        /preflight probe/
+        /preflight probe/,
       );
       const saved = JSON.parse(
-        await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+        await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
       );
       assert.equal(saved.status, "failed");
       assert.deepEqual(saved.executionConfig.modelSelection, {

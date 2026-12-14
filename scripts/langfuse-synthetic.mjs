@@ -32,5 +32,5 @@ try {
   clearTimeout(window);
 }
 console.log(
-  "Synthetic delivery attempted; confirm receipt and hierarchy in the UI."
+  "Synthetic delivery attempted; confirm receipt and hierarchy in the UI.",
 );

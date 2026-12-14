@@ -41,7 +41,7 @@ function fakeInstaller({ failDownload = false } = {}) {
       join(env.PLAYWRIGHT_BROWSERS_PATH!, "chromium_headless_shell"),
       {
         recursive: true,
-      }
+      },
     );
   };
   return { commands, run };
@@ -65,7 +65,7 @@ test("provisioning installs the pinned Playwright and its headless Chromium once
       [
         "pnpm install --frozen-lockfile --ignore-scripts",
         `${process.execPath} node_modules/playwright/cli.js install --only-shell chromium`,
-      ]
+      ],
     );
     assert.deepEqual(second, first);
     assert.deepEqual(first, {
@@ -75,7 +75,7 @@ test("provisioning installs the pinned Playwright and its headless Chromium once
       playwrightModule: join(
         root,
         "playwright-1.65.1",
-        "node_modules/playwright/index.mjs"
+        "node_modules/playwright/index.mjs",
       ),
     });
     assert.deepEqual(locateBrowserTools(root), first);
@@ -110,7 +110,7 @@ test("a failed download publishes nothing, so a later run installs from the star
   withRoot(async (root) => {
     await assert.rejects(
       provisionBrowserTools(root, fakeInstaller({ failDownload: true }).run),
-      /download refused/
+      /download refused/,
     );
     assert.deepEqual(await readdir(root), []);
     assert.throws(() => locateBrowserTools(root), /not provisioned/);

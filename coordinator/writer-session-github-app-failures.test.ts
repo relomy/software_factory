@@ -100,7 +100,7 @@ test("the App writer is refused before any access when no fetch is injected", as
       stateDirectory,
       preflight: undefined,
     }),
-    /^Error: The GitHub App writer requires an injected fetch$/u
+    /^Error: The GitHub App writer requires an injected fetch$/u,
   );
   assert.deepEqual(f.calls, []);
 });
@@ -115,7 +115,7 @@ test("the refresh entry uses the default fetch when only gh is supplied", async 
       ...["--writer-app-client-id", f.app.clientId],
       ...["--writer-app-slug", f.app.slug],
     ],
-    { gh: f.gh }
+    { gh: f.gh },
   );
   assert.equal(session.app?.repository, "example/fixture");
   assert.deepEqual(f.app.violations, []);
@@ -131,7 +131,7 @@ test("an unreachable App API fails closed without its error text", async (t) => 
       fetch: () =>
         Promise.reject(new Error("getaddrinfo ENOTFOUND secret-detail")),
     }),
-    /^Error: GitHub App writer installation lookup failed for example\/fixture: request failed; no other writer identity is tried$/u
+    /^Error: GitHub App writer installation lookup failed for example\/fixture: request failed; no other writer identity is tried$/u,
   );
   assert.deepEqual(f.calls, []);
 });
@@ -160,10 +160,10 @@ for (const [name, expiresAt, reason] of [
     });
     await assert.rejects(
       session.gh!(["api", "repos/example/fixture/issues/1"]),
-      new RegExp(`GitHub access failed \\(${reason}; gh api request\\)`, "u")
+      new RegExp(`GitHub access failed \\(${reason}; gh api request\\)`, "u"),
     );
     await assert.rejects(
       session.gh!(["api", "repos/example/fixture/issues/1"]),
-      new RegExp(`stopped after ${reason}: gh api request$`, "u")
+      new RegExp(`stopped after ${reason}: gh api request$`, "u"),
     );
   });

@@ -7,6 +7,7 @@ import { runTask } from "./engine.ts";
 import type { RunTaskOptions } from "./run-task-types.ts";
 import { parseRunRepository } from "./saved-run-validation.ts";
 import { prTextFields } from "./pull-request-text-fixtures.ts";
+import type { ChangedFile } from "./publication.ts";
 
 export const start = "1".repeat(40);
 export const implemented = "3".repeat(40);
@@ -40,11 +41,16 @@ interface ReviewFixtureOptions {
   implementationSummary?: string;
   failure?: Error;
   failPreflight?: boolean;
-  failChecks?: boolean;
+  // `true` fails the reviewer's head and the baseline; "every-head" fails every check of the first run.
+  failChecks?: boolean | "every-head";
   failPush?: boolean;
   failUpdate?: boolean;
   failReady?: boolean;
   resume?: ReviewReply | Error | "push-error";
+  // What the published commits change.
+  changedFiles?: ChangedFile[];
+  // The execution config both the first run and a resume record; a resume must match the saved one.
+  executionConfig?: RunTaskOptions["executionConfig"];
 }
 
 export async function runReview(
@@ -60,7 +66,9 @@ export async function runReview(
     failUpdate = false,
     failReady = false,
     resume,
-  }: ReviewFixtureOptions = {}
+    changedFiles = [],
+    executionConfig,
+  }: ReviewFixtureOptions = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "factory-stopped-review-"));
   const reports: string[] = [];
@@ -84,8 +92,8 @@ export async function runReview(
         assert.ok(resume);
         return "refs/factory/retained";
       },
-      async workflowFilesChanged() {
-        return [];
+      async changedFiles() {
+        return changedFiles;
       },
       async remoteBranchSha() {
         if (failPreflight) throw preflightError;
@@ -137,7 +145,7 @@ export async function runReview(
         {
           async run(
             phase,
-            { head, baseline }: { head?: string; baseline?: boolean }
+            { head, baseline }: { head?: string; baseline?: boolean },
           ) {
             if (phase === "implementation") {
               return {
@@ -155,7 +163,12 @@ export async function runReview(
               return review;
             }
             assert.equal(phase, "checks");
-            if (!resuming && failChecks && (head === edited || baseline))
+            const failing = head === edited || baseline;
+            if (
+              !resuming &&
+              (failChecks === "every-head" || failing) &&
+              failChecks
+            )
               return { result: "failed", findings: ["loader check failed"] };
             return { result: "passed" };
           },
@@ -186,6 +199,7 @@ export async function runReview(
             dirty: false,
             dirtyDigest: null,
           },
+          ...(executionConfig && { executionConfig }),
           ...(mode === "review" && {
             reviewPullRequest: {
               ...pullRequest,
@@ -208,7 +222,7 @@ export async function runReview(
                   },
                 },
               },
-        }
+        },
       );
     const expectedError =
       failure ??
@@ -252,7 +266,7 @@ export async function runReview(
     const report = reports.at(-1);
     assert.ok(report);
     const saved: unknown = JSON.parse(
-      await readFile(join(dir, `${taskId}.json`), "utf8")
+      await readFile(join(dir, `${taskId}.json`), "utf8"),
     );
     return { report, firstReport, status, comments, pushes, state, saved };
   } finally {

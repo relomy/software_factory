@@ -10,10 +10,10 @@ probe and the remaining real acceptance gates.
 
 ## Factory requests
 
-The [Factory dispatch workflow](../ci.md#factory-requests) runs `implement` and
-`review` on Claude by default, and any request whose footer names a Claude model.
-The token lives in a private file on the runner, provisioned
-as below, and the repository variable `FACTORY_CLAUDE_TOKEN_FILE` holds its
+The [Factory dispatch workflow](../ci.md#factory-requests) runs `implement`,
+`explore` and `review` on Claude by default, and any request whose footer names a
+Claude model. The token lives in a private file on the runner, provisioned as
+below, and the repository variable `FACTORY_CLAUDE_TOKEN_FILE` holds its
 absolute path. Until the workflow runner moves to the factory user
 (relomy/factory_ops#99), the runner is the operator's account and the variable
 names the operator's token file. The move changes the variable to the factory
@@ -90,6 +90,10 @@ The model keeps the existing Seatbelt boundary, with no host `/tmp` grant.
 `CLAUDE_CODE_TMPDIR`, `TMPDIR` and `TMPPREFIX` point at existing task-owned
 temporary storage. Native unattended execution explicitly uses
 `permissionMode: bypassPermissions`; Seatbelt remains the outer boundary.
+Agent commits use the factory host account's git identity (the operator's, per
+[ADR 0013](../adr/0013-github-app-installation-token-as-the-writer-identity.md))
+and carry no AI co-author trailer: the Claude command carries `--settings` with
+blank `attribution`.
 The runner passes `CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB=0`; its effect is
 not established. The documented `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` can force
 default permissions and break unattended tools. Do not rely on subprocess

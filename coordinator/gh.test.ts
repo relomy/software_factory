@@ -82,14 +82,14 @@ test("discussion uses the source repository and PR repository independently", as
       "issue #7 (unknown): source body",
       "issue #7 comment (unknown): source comment",
       "pull request #12 comment (unknown): PR comment",
-    ]
+    ],
   );
   assert.deepEqual(
     await writers.discussionReader({
       sourceIssue: undefined,
       pullRequest: { number: 12 },
     }),
-    ["pull request #12 comment (unknown): PR comment"]
+    ["pull request #12 comment (unknown): PR comment"],
   );
 });
 
@@ -99,7 +99,7 @@ test("implementation wiring: identity from the session, repo inferred from origi
     execFileSync(
       "git",
       ["remote", "add", "origin", "git@github.com:owner/name.git"],
-      { cwd: dir }
+      { cwd: dir },
     );
     for (const mode of ["explicit-credential", "gh-fallback"] as const) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -114,7 +114,7 @@ test("implementation wiring: identity from the session, repo inferred from origi
           repo: writers.report.repo as string,
           issue: writers.report.issue as number,
         },
-        { repo: "owner/name", issue: 5 }
+        { repo: "owner/name", issue: 5 },
       );
       assert.equal(writers.publication.base, "main");
     }
@@ -173,7 +173,7 @@ test("the reviewer's discussion drops untrusted authors' text, keeps the App's, 
       "issue #7 comment (alice): owner note",
       `issue #7 comment (${APP}[bot]): earlier Explore findings`,
       "pull request #12 inline comment (bob): inline note",
-    ]
+    ],
   );
   assert.deepEqual(errors, [
     "Dropped 1 comment from untrusted authors on issue #7: mallory (1)",

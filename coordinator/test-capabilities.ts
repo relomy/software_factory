@@ -15,7 +15,7 @@ export interface ProbeResult {
 export type ProbeRun = (
   command: string,
   args: string[],
-  options: SpawnSyncOptionsWithStringEncoding
+  options: SpawnSyncOptionsWithStringEncoding,
 ) => ProbeResult;
 
 export const testWithSeatbelt =
@@ -33,9 +33,9 @@ export function sandboxExecAvailable(run: ProbeRun = spawnSync): boolean {
       {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
-      }
+      },
     ),
-    isSandboxDenied
+    isSandboxDenied,
   );
 }
 
@@ -45,13 +45,13 @@ export function psAvailable(run: ProbeRun = spawnSync): boolean {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     }),
-    isPsDenied
+    isPsDenied,
   );
 }
 
 function classifyCapability(
   result: ProbeResult,
-  unavailable: (result: ProbeResult) => boolean
+  unavailable: (result: ProbeResult) => boolean,
 ): boolean {
   if (result.status === 0 && !result.error) return true;
   if (unavailable(result)) return false;

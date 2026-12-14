@@ -48,7 +48,7 @@ async function engine() {
     {
       coordinatorIdentity: { commit: head, dirty: false, dirtyDigest: null },
       hookGate: async () => ({ detected: false, evidence: [] }),
-    }
+    },
   );
   return state.status;
 }

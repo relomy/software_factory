@@ -65,7 +65,10 @@ The local directory holding saved run state, evidence and the lease (default `~/
 The single-active-task lock (`active-task.lock` in the state directory) that lets one task run at a time per state directory. A crash leaves it in place on purpose; an operator clears a stale one.
 
 **Activity label**:
-The coordinator-owned `agent:in-progress` label on an explicitly associated source issue. It reports managed executions (those in the canonical state directory) only; presence may be stale and absence proves nothing about other runs. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
+The coordinator-owned `agent:in-progress` label on a run's **Activity target**, with `agent:needs-attention` meaning a factory run on that item needs you. It reports managed executions (those in the canonical state directory) only; presence may be stale and absence proves nothing about other runs. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
+
+**Activity target**:
+The item a run's activity labels are written to (`activityTarget` in run state: repository, number, issue or pull request). Implement, a manual task and Explore target their source issue; a Review targets the pull request it reviews. Distinct from the **Source association**. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
 
 **Request label**:
 An operator-applied label asking the factory to perform one operation: `agent:implement` or `agent:explore` on an issue, `agent:review` on any open same-repository pull request. The factory consumes the request when it starts handling it, and saved run state determines eligibility. Reapplying `agent:implement` is routed by saved state to a first run, publication recovery, retry or refusal. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
@@ -112,7 +115,7 @@ A request for one operation that reaches the receiver naming the served reposito
 _Avoid_: dispatch (unqualified), remote request
 
 **Source association**:
-The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only explicit input supplies it (direct `--issue`, a manual task's `input.sourceIssue`, `--source-issue`, or a saved association for resumes); a task name, text, PR number or report destination never does.
+The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only explicit input supplies it (direct `--issue`, a manual task's `input.sourceIssue`, `--source-issue`, or a saved association for resumes); a task name, text, PR number or report destination never does. It is not the label target of a Review: that is its **Activity target**.
 
 **Operator abandonment**:
 An operator's local, audited decision that a stranded execution is retired (`abandon`, saved as an `operator-abandoned` event). It keeps the existing outcome, makes a running engine record `failed` and a null Explore termination `interrupted`, and blocks execution recovery of that attempt. Managed admission treats a record with trustworthy abandonment evidence as resolved, while other unresolved records keep blocking. It is not proof that processes or cleanup stopped, and it touches no label or report: the operator removes a stale activity label in GitHub.
@@ -125,7 +128,7 @@ The GitHub write access a run holds while it runs: its writer identity plus the 
 _Avoid_: writer access, writer credential (for the whole capability)
 
 **Trusted author**:
-The author of text a model may read: a GitHub `author_association` of OWNER or COLLABORATOR, or the factory's own App (its `<slug>[bot]` login on a Bot account, the run's `github-app` writer identity). Only trusted authors' text reaches a model: comments by anyone else are dropped and reported by author, and a request (an issue or pull request, or the source issue of a review) written by anyone else is refused. Once those author checks have passed, the request's GitHub conversation is locked, before managed admission, which may still refuse the owner's own request. A `--no-writers` run has no writer and does not lock; an attended run with a non-App writer locks with its own identity; an App run locks with the App. See [`coordinator/trusted-text.ts`](coordinator/trusted-text.ts).
+The author of text a model may read: a GitHub `author_association` of OWNER or COLLABORATOR, or the factory's own App (its `<slug>[bot]` login on a Bot account, the run's `github-app` writer identity). Only trusted authors' text reaches a model: comments by anyone else are dropped and reported by author, and a request (an issue or pull request, or the source issue of a review) written by anyone else is refused. Once those author checks have passed, an issue run's GitHub conversation is locked (a review does not lock its pull request, since GitHub refuses the App's comment on a locked one), before managed admission, which may still refuse the owner's own request. A `--no-writers` run has no writer and does not lock; an attended run with a non-App writer locks with its own identity; an App run locks with the App. See [`coordinator/trusted-text.ts`](coordinator/trusted-text.ts).
 _Avoid_: allowed user, collaborator (for the whole set)
 
 ### Phases and checks
@@ -176,7 +179,7 @@ The control that keeps model phases from changing the run repository's git data 
 The one extra model turn, resumed in the same session, that a phase gets when its result was missing or invalid. Every model phase (implementation, correction, review and exploration) on both providers (Claude and Codex) hands the provider the phase's result schema, on the first turn and the resumed one, so the provider itself refuses a result of the wrong shape and the Continuation is for a result that never came: a turn that ended in prose, or without finishing. A `<factory-result>` block in the output is still read when the turn has no schema-enforced result.
 
 **Correction turn**:
-The one further model turn, resumed in the same session after the Continuation (a separate budget), that a phase gets when the pull request text breaks a rule the coordinator cannot normalize, or its result is still invalid after the Continuation. The prompt is the validation error. It runs before any GitHub write, is recorded in the run state and does not count against the task's runs. Distinct from the **Correction** phase, which fixes check failures.
+The one further model turn, resumed in the same session after the Continuation (a separate budget), that a phase gets when the pull request text breaks a rule the coordinator cannot normalize, or its result is still invalid after the Continuation; when neither applies, a `reviewed` result that owes screenshots and has none takes it. The prompt is the validation error, or the request for the screenshots. It runs before any GitHub write, is recorded in the run state and does not count against the task's runs. Distinct from the **Correction** phase, which fixes check failures.
 
 **Rendered pull request body**:
 The pull request body the coordinator writes from the model's `prSummary`, `prEvidence` and `prMergeDanger` strings: it supplies the three template headings, in order, and normalizes a leftover closing directive, so the model cannot supply, omit or reorder a heading.
@@ -204,6 +207,9 @@ _Avoid_: summary (unqualified), implementer summary.
 **Review summary**:
 The reviewer's own short, unverified account of a review's outcome in any kind of run, covering what it changed and what a human should check. The coordinator never writes it.
 _Avoid_: summary (unqualified).
+
+**Unmet visual evidence note**:
+The coordinator-written line at the top of the review comment, above the **Review summary**, naming the matched paths when a required screenshot set is still empty after the **Correction turn**. Only a `reviewed` result gets it. It is written too when that turn went to another problem, its reply was unusable or the browser could not start, and says which. The **Review summary** stays the reviewer's own text.
 
 **Review details**:
 The reviewer's full unverified account behind the review summary, covering its findings, their evidence and what was checked.
@@ -237,6 +243,20 @@ What a saved record's end means, read once from its status, its reason kind and 
 
 **human-review**:
 The success handoff: the factory finished its own steps and a human takes it from here. It is distinct from `needs-human` (the factory stopped before finishing). One `human-review` end is not a ready pull request: when the review result was unreadable and the reviewer committed nothing, the run still ends `human-review` (the factory published the pull request and its checks passed on the head; only the structured verdict is missing), but the pull request stays draft, the raw review is posted on it as a comment (or kept in the run state when there is no pull request), and exit 0 there does not mean the pull request is ready. The run record flags the unreadable review as a fault, and the status does not change. An unreadable review result with a reviewer commit ends `failed` (`invalid-result`) instead: the factory cannot continue and no human decision is pending.
+
+**Handoff tier**:
+An advisory label on an implement run's `human-review` end, `fast-lane` or `full-review`, saying how closely the operator needs to read its pull request, with the facts that decided it. A fact that cannot be known makes it `full-review`. Review-only runs carry none. It merges nothing: the operator still merges every pull request.
+_Avoid_: risk tier, review tier
+
+**fast-lane**:
+The handoff tier for a pull request that needs only a glance. The review verdict was readable, the reviewer committed nothing, no changed path is sensitive, and the change is under the repository's line limit or touches only its configured lint/config paths.
+_Avoid_: low-risk, safe
+
+**full-review**:
+The handoff tier for every other implement run's `human-review` end, including any whose deciding facts cannot be known.
+
+**Sensitive path**:
+A path whose change always makes the handoff tier `full-review`, whatever the change's size: the factory's built-in list (workflows, prompts, ADRs, the glossary, agent instructions, `.factory.json`) plus any a repository adds. A repository cannot remove one.
 
 **Reason kind**:
 Why a `needs-human` or `checks-failed` run ended, saved once in the record's `reasonKind` field when the run ends. Every end with either status carries exactly one; each status has its own kinds, listed under it. A `failed` end carries one only when it is a fault of the factory (a fault kind, listed under `failed`). A record saved before its status had kinds has none.

@@ -59,7 +59,7 @@ export async function initializeRunRepository({
     git(sourcePath, "rev-parse", "--is-shallow-repository") !== "false"
   )
     throw new Error(
-      "Run repositories require a complete non-bare repository root"
+      "Run repositories require a complete non-bare repository root",
     );
   git(sourcePath, "cat-file", "-e", `${startingCommit}^{commit}`);
   // NUL-terminated so paths with spaces or non-ASCII characters are not quoted by git and still match.
@@ -77,8 +77,8 @@ export async function initializeRunRepository({
         path === ".lfsconfig" ||
         (/(?:^|\/)\.gitattributes$/u.test(path) &&
           /filter=lfs/u.test(
-            git(sourcePath, "show", `${startingCommit}:${path}`)
-          ))
+            git(sourcePath, "show", `${startingCommit}:${path}`),
+          )),
     )
   )
     throw new Error("Run repositories do not yet support submodules or LFS");
@@ -94,7 +94,7 @@ export async function initializeRunRepository({
     repositoryPath,
     sourcePath,
     sourceCommonDirectory: realpathSync(
-      resolve(sourcePath, git(sourcePath, "rev-parse", "--git-common-dir"))
+      resolve(sourcePath, git(sourcePath, "rev-parse", "--git-common-dir")),
     ),
     startingCommit,
     taskRef,
@@ -106,7 +106,7 @@ export async function initializeRunRepository({
   git(directory, "init", "--quiet", repositoryPath);
   writePrivate(
     join(repositoryPath, ".git", "factory-owner.json"),
-    JSON.stringify(metadata)
+    JSON.stringify(metadata),
   );
   git(
     repositoryPath,
@@ -114,7 +114,7 @@ export async function initializeRunRepository({
     "--no-tags",
     "--no-recurse-submodules",
     sourcePath,
-    startingCommit
+    startingCommit,
   );
   git(repositoryPath, "checkout", "--quiet", "--detach", startingCommit);
   git(repositoryPath, "update-ref", taskRef, startingCommit);
@@ -122,7 +122,7 @@ export async function initializeRunRepository({
   if (hooks.configured) {
     if (!hooks.trackedPath)
       throw new Error(
-        "Independent runs require repository-relative hooks; storage retained"
+        "Independent runs require repository-relative hooks; storage retained",
       );
     git(repositoryPath, "config", "core.hooksPath", hooks.trackedPath);
   }
@@ -135,14 +135,14 @@ export async function initializeRunRepository({
   metadata.hookPreparation = hookPreparation;
   if (hookPreparation.generated === false)
     throw new Error(
-      `Independent run hooks cannot be reproduced: ${hooks.trackedPath} was never generated in the source checkout; run \`npm run setup\` in ${sourcePath} (storage retained)`
+      `Independent run hooks cannot be reproduced: ${hooks.trackedPath} was never generated in the source checkout; run \`npm run setup\` in ${sourcePath} (storage retained)`,
     );
   if (
     hookPreparation.outcome === "unavailable" ||
     (!hooks.configured && hookPreparation.outcome !== "none")
   )
     throw new Error(
-      "Independent run hooks cannot be reproduced; storage retained"
+      "Independent run hooks cannot be reproduced; storage retained",
     );
   metadata.status = "initialized";
   await record(metadata);
@@ -156,13 +156,13 @@ export async function initializeRunRepository({
 // record, so its path, ref and commit fields are checked first; the result is the checked copy.
 export function reopenRunRepository(
   recorded: unknown,
-  { git, full = true, retainedRef, restoreTaskRef = false }: ReopenOptions
+  { git, full = true, retainedRef, restoreTaskRef = false }: ReopenOptions,
 ): RecordedRunRepository {
   const metadata = parseRecordedRunRepository(recorded);
   // `reason` is `string | undefined` only because the type of `split("\n")[0]` below is; it always has an element.
   const fail = (reason: string | undefined): never => {
     throw new Error(
-      `Run repository validation failed at ${metadata.repositoryPath}: ${reason}; storage retained`
+      `Run repository validation failed at ${metadata.repositoryPath}: ${reason}; storage retained`,
     );
   };
   try {
@@ -179,7 +179,7 @@ export function reopenRunRepository(
     )
       throw error;
     return fail(
-      error instanceof Error ? error.message.split("\n")[0] : String(error)
+      error instanceof Error ? error.message.split("\n")[0] : String(error),
     );
   }
 }
@@ -189,7 +189,7 @@ export function reopenRunRepository(
 // from the recorded one and the workspace sits on it; anything else is an inconsistency, reported and retained.
 export function reconcileRunRepository(
   recorded: unknown,
-  { git }: { git: RunRepositoryGit }
+  { git }: { git: RunRepositoryGit },
 ): RecordedRunRepository {
   const metadata = parseRecordedRunRepository(recorded);
   let actual;
@@ -206,11 +206,11 @@ export function reconcileRunRepository(
       "merge-base",
       "--is-ancestor",
       metadata.currentHead,
-      actual
+      actual,
     );
   } catch {
     throw new Error(
-      `Run repository validation failed at ${metadata.repositoryPath}: task head ${actual} does not descend from the recorded head ${metadata.currentHead}; storage retained`
+      `Run repository validation failed at ${metadata.repositoryPath}: task head ${actual} does not descend from the recorded head ${metadata.currentHead}; storage retained`,
     );
   }
   return reopenRunRepository({ ...metadata, currentHead: actual }, { git });

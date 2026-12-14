@@ -8,7 +8,7 @@ import { awaitRelease } from "./prepare-handoff.ts";
 export async function runWorkspace(
   command,
   args,
-  { deadlineMs = 600000, workspace } = {}
+  { deadlineMs = 600000, workspace } = {},
 ) {
   if (
     !command ||
@@ -36,7 +36,7 @@ export async function runWorkspace(
     if (interrupted) return;
     interrupted = signal;
     console.error(
-      `Task interruption ${signal}; terminating process group ${child?.pid}`
+      `Task interruption ${signal}; terminating process group ${child?.pid}`,
     );
     signalGroup("SIGTERM");
     escalation = setTimeout(() => signalGroup("SIGKILL"), 1000);
@@ -81,7 +81,7 @@ export async function runWorkspace(
           TMP: temporary,
           TEMP: temporary,
         },
-      }
+      },
     );
     console.error(`Task workspace ${temporary}; process group ${child.pid}`);
     let recordFailed = false;
@@ -95,7 +95,7 @@ export async function runWorkspace(
             run:
               process.env.GITHUB_RUN_ID + "." + process.env.GITHUB_RUN_ATTEMPT,
           }),
-          { flag: "wx" }
+          { flag: "wx" },
         );
       } catch (error) {
         console.error(`Cannot record task identity: ${error.message}`);
@@ -116,7 +116,7 @@ export async function runWorkspace(
     while (signalGroup(0)) {
       if (Date.now() >= until) {
         console.error(
-          `Process group still exists; retained workspace ${temporary}`
+          `Process group still exists; retained workspace ${temporary}`,
         );
         temporary = undefined;
         return 1;
@@ -125,7 +125,7 @@ export async function runWorkspace(
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     console.error(
-      `Process group ${child.pid} exited; task code ${result.code}, signal ${result.signal}`
+      `Process group ${child.pid} exited; task code ${result.code}, signal ${result.signal}`,
     );
     return recordFailed
       ? 1
@@ -137,7 +137,7 @@ export async function runWorkspace(
   } catch (error) {
     if (temporary && child?.pid) {
       console.error(
-        `Cannot verify process group; retained workspace ${temporary}`
+        `Cannot verify process group; retained workspace ${temporary}`,
       );
       temporary = undefined;
     }
@@ -162,6 +162,6 @@ if (
   process.exitCode = await runWorkspace(
     process.argv[prepared ? 4 : 2],
     process.argv.slice(prepared ? 5 : 3),
-    { workspace: prepared ? process.argv[3] : undefined }
+    { workspace: prepared ? process.argv[3] : undefined },
   );
 }

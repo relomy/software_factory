@@ -61,10 +61,10 @@ interface RunnerRecords {
 }
 
 export async function withFixture(
-  body: (fixture: PhaseFixture) => Promise<void>
+  body: (fixture: PhaseFixture) => Promise<void>,
 ) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-phase-roots-"))
+    await mkdtemp(join(tmpdir(), "factory-phase-roots-")),
   );
   try {
     const source = createScratchRepo(join(root, "source"));
@@ -111,7 +111,7 @@ export async function runRepositoryFor({
 // The CLI hands the runner the source checkout; the engine's context moves it into the run repository.
 export function sourceRunner(
   fixture: PhaseFixture,
-  { worktrees, providers, sandbox, closes }: RunnerRecords
+  { worktrees, providers, sandbox, closes }: RunnerRecords,
 ): FixtureRunner {
   return new SandcastlePhaseRunner({
     task: {

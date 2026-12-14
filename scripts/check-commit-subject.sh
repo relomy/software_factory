@@ -19,7 +19,7 @@ subject=${subject#fixup! }
 subject=${subject#squash! }
 subject=${subject#amend! }
 
-pattern='^(feat|fix|test|docs|refactor|chore|ci)(\([^()[:space:]]+\))?: [a-z0-9`./_-][^[:space:]]*( [^[:space:]]+)*( \(#[0-9]+\))*$'
+pattern='^(feat|fix|test|docs|refactor|perf|chore|ci)(\([^()[:space:]]+\))?: [a-z0-9`./_-][^[:space:]]*( [^[:space:]]+)*( \(#[0-9]+\))*$'
 
 if printf '%s\n' "$subject" | grep -E "$pattern" >/dev/null &&
   ! printf '%s\n' "$subject" | grep -E ' \(#[^)]*[^0-9)][^)]*\)$| \(#\)$' >/dev/null &&
@@ -29,5 +29,5 @@ fi
 
 echo "commit subject must match type(scope): lowercase summary, or type: lowercase summary" >&2
 echo "optional ' (#N)' suffix, no trailing period" >&2
-echo "allowed types: feat, fix, test, docs, refactor, chore, ci" >&2
+echo "allowed types: feat, fix, test, docs, refactor, perf, chore, ci" >&2
 exit 1

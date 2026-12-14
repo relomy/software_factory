@@ -21,7 +21,7 @@ test("status reports saved outcomes, attention, filtering and incomplete inspect
     const result = spawnSync(
       process.execPath,
       ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.equal(result.status, 1);
     const output = JSON.parse(result.stdout);
@@ -42,7 +42,7 @@ test("status reports saved outcomes, attention, filtering and incomplete inspect
         "absent",
         "--json",
       ],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.equal(missing.status, 0);
     assert.equal(JSON.parse(missing.stdout).complete, true);
@@ -57,12 +57,12 @@ test("status reports saved outcomes, attention, filtering and incomplete inspect
         "review",
         "--json",
       ],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.equal(selected.status, 0);
     assert.deepEqual(
       JSON.parse(selected.stdout).tasks.map((task) => task.taskId),
-      ["review"]
+      ["review"],
     );
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -79,14 +79,14 @@ test("missing directory and invalid arguments have distinct exit codes", () => {
       join(tmpdir(), "nonexistent-factory-status-fixture"),
       "--json",
     ],
-    { encoding: "utf8" }
+    { encoding: "utf8" },
   );
   assert.equal(missing.status, 0);
   assert.deepEqual(JSON.parse(missing.stdout).tasks, []);
   const invalid = spawnSync(
     process.execPath,
     ["coordinator/cli.ts", "status", "--unknown"],
-    { encoding: "utf8" }
+    { encoding: "utf8" },
   );
   assert.equal(invalid.status, 2);
 });
@@ -104,16 +104,16 @@ test("completed Explore state retains its explicit run and saved outcome", async
         kind: "explore",
         investigationOutcome: "complete",
         terminationReason: "normal",
-      })
+      }),
     );
     await writeFile(
       join(directory, "diagnostics", taskId, "coordinator-lifecycle.jsonl"),
-      `${JSON.stringify({ taskId, runId: taskId, event: "run-started", at: "2026-01-01T00:00:00Z" })}\n${JSON.stringify({ taskId, runId: taskId, event: "run-ended", at: "2026-01-01T00:00:01Z" })}\n`
+      `${JSON.stringify({ taskId, runId: taskId, event: "run-started", at: "2026-01-01T00:00:00Z" })}\n${JSON.stringify({ taskId, runId: taskId, event: "run-ended", at: "2026-01-01T00:00:01Z" })}\n`,
     );
     const result = spawnSync(
       process.execPath,
       ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.equal(result.status, 0);
     const task = JSON.parse(result.stdout).tasks[0];
@@ -140,13 +140,13 @@ test("orders and limits terminal outcomes while retaining all JSON results", asy
           status: i % 2 === 0 ? "triage" : "readiness-complete",
           startedAt:
             i === 0 ? null : `2026-01-${String(i).padStart(2, "0")}T00:00:00Z`,
-        })
+        }),
       );
     const run = (extra) =>
       spawnSync(
         process.execPath,
         ["coordinator/cli.ts", "status", "--state-dir", directory, ...extra],
-        { encoding: "utf8" }
+        { encoding: "utf8" },
       );
     const human = run([]);
     assert.equal(human.status, 0);
@@ -160,7 +160,7 @@ test("orders and limits terminal outcomes while retaining all JSON results", asy
     assert.equal(tasks.at(-1).saved.outcome, "triage");
     assert.equal(
       tasks.every((task) => task.group === "Recent outcomes"),
-      true
+      true,
     );
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -174,27 +174,27 @@ test("terminal outcomes keep missing ownership evidence in detail without crowdi
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(
         join(directory, `${status}.json`),
-        JSON.stringify({ taskId: status, status, currentPhase: "finished" })
+        JSON.stringify({ taskId: status, status, currentPhase: "finished" }),
       );
     const run = (extra = []) =>
       spawnSync(
         process.execPath,
         ["coordinator/cli.ts", "status", "--state-dir", directory, ...extra],
-        { encoding: "utf8" }
+        { encoding: "utf8" },
       );
     const overview = run();
     assert.equal(overview.status, 0);
     assert.match(
       overview.stdout,
-      /Needs attention:[\s\S]*human-review[\s\S]*Saved outcome requires human action/
+      /Needs attention:[\s\S]*human-review[\s\S]*Saved outcome requires human action/,
     );
     assert.match(
       overview.stdout,
-      /Recent outcomes:[\s\S]*checks-failed[\s\S]*failed/
+      /Recent outcomes:[\s\S]*checks-failed[\s\S]*failed/,
     );
     assert.doesNotMatch(
       overview.stdout,
-      /Correlated process start evidence|Matching lease is unavailable/
+      /Correlated process start evidence|Matching lease is unavailable/,
     );
     const json = JSON.parse(run(["--json"]).stdout);
     for (const task of json.tasks) {
@@ -203,14 +203,14 @@ test("terminal outcomes keep missing ownership evidence in detail without crowdi
       assert.equal(task.ownership.confidence, "unknown");
       assert.match(
         task.ownership.reasons.join("; "),
-        /Matching lease is unavailable/
+        /Matching lease is unavailable/,
       );
     }
     const detail = run(["--task-id", "human-review"]);
     assert.equal(detail.status, 0);
     assert.match(
       detail.stdout,
-      /Correlated process start evidence is missing or ambiguous/
+      /Correlated process start evidence is missing or ambiguous/,
     );
     assert.match(detail.stdout, /Matching lease is unavailable/);
   } finally {
@@ -236,11 +236,11 @@ test("a saved end asks for human action, first in priority, for exactly needs-hu
         leaseErrors: [],
         errors: [],
         observe: () => assert.fail("no process is observed without a lease"),
-      })
+      }),
     );
   const humanAction = tasks
     .filter((task) =>
-      task.reasons.includes("Saved outcome requires human action")
+      task.reasons.includes("Saved outcome requires human action"),
     )
     .map((task) => task.taskId)
     .toSorted();

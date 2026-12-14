@@ -21,7 +21,7 @@ const reviewError = (changes: Record<string, unknown>) =>
   resultShapeError(
     "exploration",
     { ...REVIEW, ...changes },
-    { architectureReview: true }
+    { architectureReview: true },
   );
 const candidateError = (changes: Record<string, unknown>) =>
   reviewError({ candidates: [{ ...CANDIDATE, ...changes }] });
@@ -39,11 +39,11 @@ test("a review may propose no, one or two candidates, each with two or three opt
 test("a review with more than two candidates is rejected", () => {
   assert.match(
     reviewError({ candidates: [CANDIDATE, CANDIDATE, CANDIDATE] })!,
-    /at most 2 candidates/u
+    /at most 2 candidates/u,
   );
   assert.match(
     reviewError({ candidates: "none" })!,
-    /candidates must be an array/u
+    /candidates must be an array/u,
   );
 });
 
@@ -59,7 +59,7 @@ test("a candidate's title and sections must be non-empty and bounded", () => {
       assert.match(
         candidateError({ [name]: bad })!,
         new RegExp(`candidate ${name} must be .*${limit} characters`, "u"),
-        `${name} ${String(bad).slice(0, 10)}`
+        `${name} ${String(bad).slice(0, 10)}`,
       );
   }
 });
@@ -76,7 +76,7 @@ test("a candidate needs two or three options, each with non-empty and bounded tr
     for (const bad of [undefined, " ", "x".repeat(2001)])
       assert.match(
         candidateError({ options: [OPTION, { ...OPTION, [name]: bad }] })!,
-        new RegExp(`candidate ${name} must be .*2000 characters`, "u")
+        new RegExp(`candidate ${name} must be .*2000 characters`, "u"),
       );
 });
 
@@ -84,23 +84,23 @@ test("a review report needs a non-empty, bounded Areas examined list", () => {
   for (const areasExamined of [undefined, [], "parser"])
     assert.match(
       reviewError({ areasExamined })!,
-      /non-empty areasExamined list/u
+      /non-empty areasExamined list/u,
     );
   assert.match(
     reviewError({ areasExamined: Array.from({ length: 31 }, () => "a") })!,
-    /at most 30 areas/u
+    /at most 30 areas/u,
   );
   for (const area of [" ", 7, "x".repeat(501)])
     assert.match(
       reviewError({ areasExamined: ["parser", area] })!,
-      /area must be .*500 characters/u
+      /area must be .*500 characters/u,
     );
 });
 
 test("a candidate carries no verdict, and nothing else it is not asked for", () => {
   assert.match(
     candidateError({ verdict: "easy-call" })!,
-    /candidate.*verdict/u
+    /candidate.*verdict/u,
   );
 });
 
@@ -111,6 +111,6 @@ test("an ordinary exploration ignores the review fields, whatever they hold", ()
       candidates: [1, 2, 3],
       areasExamined: [],
     }),
-    undefined
+    undefined,
   );
 });

@@ -37,7 +37,7 @@ export const REVIEW = {
 export async function requestFixture(
   t: TestContext,
   body: string,
-  result: Record<string, unknown>
+  result: Record<string, unknown>,
 ) {
   const f = await exploreFixture(t);
   const getIssue = f.github.getIssue;
@@ -73,7 +73,7 @@ export function refuseSecond(f: ExploreFixture) {
 export async function expiredWhile(
   t: TestContext,
   stuck: (f: ExploreFixture, entered: () => void) => void,
-  result: Record<string, unknown> = REVIEW
+  result: Record<string, unknown> = REVIEW,
 ) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const f = await requestFixture(t, REVIEW_FOOTER, result);

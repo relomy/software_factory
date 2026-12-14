@@ -35,7 +35,7 @@ test("failure output places one hint after failures and summary", () => {
     output,
     "src/a.ts:4:2: test/count: new violation\n" +
       "ratchet: 1 check failure(s)\n" +
-      "ratchet hint: Follow the rollout procedure in docs/ratchet-rollout.md."
+      "ratchet hint: Follow the rollout procedure in docs/ratchet-rollout.md.",
   );
 });
 
@@ -43,15 +43,15 @@ test("growth and renamed growth give concise transfer guidance once", () => {
   const failure = growth("src/new.ts");
   const output = formatRatchetFailures(
     [failure, failure, { ...failure, file: "src/other.ts" }],
-    [{ from: "src/old.ts", to: "src/new.ts" }]
+    [{ from: "src/old.ts", to: "src/new.ts" }],
   );
   assert.equal(output.match(/ratchet hint:/g)?.length, 1);
   assert.match(output, /allowance cannot grow/);
   const { scripts } = JSON.parse(
-    readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")
+    readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"),
   ) as { scripts: Record<string, string> };
   const name = Object.entries(scripts).find(
-    ([, command]) => command === "node scripts/ratchet-cli.ts --transfer"
+    ([, command]) => command === "node scripts/ratchet-cli.ts --transfer",
   )?.[0];
   const transfer = `npm run ${name} -- <from> <to>`;
   assert.equal(transfer, "npm run ratchet:transfer -- <from> <to>");
@@ -96,22 +96,22 @@ test("a new violation on a renamed target counts toward the transfer hint", () =
   const grew = growth("src/other.ts");
   const output = formatRatchetFailures(
     [grew, { ...violation("src/new.ts"), message: "new violation" }],
-    [{ from: "src/old.ts", to: "src/new.ts" }]
+    [{ from: "src/old.ts", to: "src/new.ts" }],
   );
   assert.ok(output.includes("npm run ratchet:transfer -- <from> <to>"));
   assert.equal(
     formatRatchetFailures(
       [grew],
-      [{ from: "src/x.ts", to: "src/y.ts" }]
+      [{ from: "src/x.ts", to: "src/y.ts" }],
     ).includes("ratchet:transfer"),
-    false
+    false,
   );
 });
 
 test("the hint block stays under 1100 characters in the worst case", () => {
   const output = formatRatchetFailures(
     [violation("src/new.ts"), growth("src/new.ts")],
-    [{ from: "src/old.ts", to: "src/new.ts" }]
+    [{ from: "src/old.ts", to: "src/new.ts" }],
   );
   const block = hintBlock(output);
   assert.equal(block.match(/ratchet hint:/g)?.length, 2);
@@ -123,7 +123,7 @@ test("the hint block stays under 1100 characters in the worst case", () => {
     to: `packages/some/long/directory/${n}-new-module.ts`,
   }));
   const allowance = Object.fromEntries(
-    renames.map(({ from }) => [from, { "test/count": 2 }])
+    renames.map(({ from }) => [from, { "test/count": 2 }]),
   );
   const worst = hintBlock(
     formatRatchetFailures(
@@ -133,8 +133,8 @@ test("the hint block stays under 1100 characters in the worst case", () => {
         ...renames.map(({ to }) => violation(to)),
       ],
       renames,
-      allowance
-    )
+      allowance,
+    ),
   );
   assert.equal(worst.match(/ratchet hint:/g)?.length, 3);
   assert.ok(worst.length < 1100);
@@ -146,10 +146,10 @@ test("a lone new violation on a renamed grandfathered file gets the transfer hin
   const output = formatRatchetFailures(
     [violation("src/new.ts")],
     [rename],
-    allowance
+    allowance,
   );
   assert.ok(
-    output.includes("npm run ratchet:transfer -- src/old.ts src/new.ts")
+    output.includes("npm run ratchet:transfer -- src/old.ts src/new.ts"),
   );
   assert.match(output, /docs\/ratchet-rollout\.md#transfer-shrink-report/);
   assert.equal(output.match(/ratchet:transfer/g)?.length, 1);
@@ -176,7 +176,7 @@ test("a grown count-rule allowance uses the generic growth hint", () => {
   const lines = output.split("\n");
   assert.equal(
     lines[0],
-    "coordinator/publication.ts:1:1: test/count: allowance grew from 2 to 3"
+    "coordinator/publication.ts:1:1: test/count: allowance grew from 2 to 3",
   );
   assert.match(hintBlock(output), /An allowance cannot grow/);
 });

@@ -11,7 +11,7 @@ import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const gitEnv = {
   ...Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))
+    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
   ),
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_SYSTEM: "/dev/null",
@@ -57,7 +57,7 @@ async function commitFile(
   root: string,
   file: string,
   message: string,
-  extra: string[] = []
+  extra: string[] = [],
 ) {
   await writeFile(join(root, file), `${file}\n`);
   gitWithHookEnv(root, "add", file);
@@ -93,7 +93,7 @@ test("the hook gate keeps host Langfuse configuration out of repository hooks", 
     await installHook(
       root,
       "commit-msg",
-      'if env | grep -q "^LANGFUSE_"; then echo "telemetry environment exposed"; exit 1; fi'
+      'if env | grep -q "^LANGFUSE_"; then echo "telemetry environment exposed"; exit 1; fi',
     );
     const configuration = {
       LANGFUSE_ENABLED: "1",
@@ -103,13 +103,13 @@ test("the hook gate keeps host Langfuse configuration out of repository hooks", 
       LANGFUSE_EXTRA_SENTINEL: "synthetic-extra-value",
     };
     const previous = Object.fromEntries(
-      Object.keys(configuration).map((key) => [key, process.env[key]])
+      Object.keys(configuration).map((key) => [key, process.env[key]]),
     );
     try {
       Object.assign(process.env, configuration);
       assert.deepEqual(
         await checkCommitHooks({ repositoryPath: root, base, head }),
-        { detected: false, evidence: [], hookChanges: [] }
+        { detected: false, evidence: [], hookChanges: [] },
       );
     } finally {
       for (const [key, value] of Object.entries(previous)) {
@@ -140,7 +140,7 @@ test("a commit the pre-commit hook rejects on its diff is a bypass", async () =>
     await installHook(
       root,
       "pre-commit",
-      'test ! -e bad.txt || { echo "bad.txt is forbidden"; exit 1; }'
+      'test ! -e bad.txt || { echo "bad.txt is forbidden"; exit 1; }',
     );
     const head = await commitFile(root, "bad.txt", "add bad", ["--no-verify"]);
     const result = await checkCommitHooks({ repositoryPath: root, base, head });
@@ -168,13 +168,13 @@ test("every commit in the range is checked and only the offending one is reporte
 
 // Hooks tracked in the tree and pointed at by the source repo's `core.hooksPath`: the model can edit them in its commits.
 async function withTrackedHooks(
-  body: (root: string, base: string) => Promise<void>
+  body: (root: string, base: string) => Promise<void>,
 ) {
   await withRepo(async (root) => {
     await mkdir(join(root, ".githooks"), { recursive: true });
     await writeFile(
       join(root, ".githooks", "commit-msg"),
-      `#!/bin/sh\n${subjectHook}\n`
+      `#!/bin/sh\n${subjectHook}\n`,
     );
     await chmod(join(root, ".githooks", "commit-msg"), 0o755);
     gitWithHookEnv(root, "config", "core.hooksPath", ".githooks");
@@ -188,7 +188,7 @@ test("a model commit that edits a tracked hook is flagged, and the gate still ru
   await withTrackedHooks(async (root, base) => {
     await writeFile(
       join(root, ".githooks", "commit-msg"),
-      "#!/bin/sh\nexit 0\n"
+      "#!/bin/sh\nexit 0\n",
     );
     gitWithHookEnv(root, "add", ".githooks");
     gitWithHookEnv(root, "commit", "-q", "-m", "oops weakened hook");

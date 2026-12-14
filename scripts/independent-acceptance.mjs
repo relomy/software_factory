@@ -10,8 +10,10 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gitChildEnv } from "../coordinator/git-env.ts";
+import { hostGit } from "../coordinator/host-git.ts";
 import { runIndependentAcceptance } from "../coordinator/independent-acceptance.mjs";
 import { createGitPublisher } from "../coordinator/publication.ts";
+import { errorMessageText } from "../coordinator/error-output.ts";
 
 const args = process.argv.slice(2);
 const keep = args.includes("--keep");
@@ -24,7 +26,7 @@ const run = (cwd, command, ...rest) =>
     env: gitChildEnv(),
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
-const git = (cwd, ...rest) => run(cwd, "git", ...rest);
+const git = hostGit;
 
 const root = await mkdtemp(join(tmpdir(), "factory-acceptance-"));
 const remote = join(root, "remote.git");
@@ -32,7 +34,7 @@ let failed = false;
 try {
   git(root, "init", "--quiet", "--bare", "-b", "main", remote);
   const config = JSON.parse(
-    await readFile(join(sourcePath, ".factory.json"), "utf8")
+    await readFile(join(sourcePath, ".factory.json"), "utf8"),
   );
   const evidence = await runIndependentAcceptance({
     sourcePath,
@@ -50,7 +52,7 @@ try {
 } catch (error) {
   failed = true;
   console.error(
-    `Independent run acceptance FAILED: ${error instanceof Error ? error.message : String(error)}`
+    `Independent run acceptance FAILED: ${errorMessageText(error)}`,
   );
 } finally {
   if (keep) console.error(`Kept disposable remote and storage: ${root}`);

@@ -14,6 +14,7 @@ import {
   type WriterFailureInput,
   missingActivityLabelError,
   safeWriterFailureReason,
+  forbiddenDetail,
   safeApiOperation,
 } from "../writer-failure.ts";
 import { isSandboxReadable } from "./sandbox-read-roots.ts";
@@ -51,12 +52,12 @@ function assertGitAuth(repositoryPath: string) {
       .split("\n")
       .some((key) =>
         /^(?:url\..+\.(?:insteadof|pushinsteadof)|http(?:\..+)?\.cookiefile|http\..+\.followredirects)$/iu.test(
-          key
-        )
+          key,
+        ),
       )
   )
     throw new Error(
-      "Unattended git refuses URL rewrites, cookies or redirects"
+      "Unattended git refuses URL rewrites, cookies or redirects",
     );
 }
 
@@ -67,7 +68,7 @@ const privateOwned = (info: { mode: number; uid: number }) =>
 async function readKeyFile(
   file: string,
   args: string[],
-  stateDirectory: string
+  stateDirectory: string,
 ) {
   const value = (flag: string) => args[args.indexOf(flag) + 1]!;
   const path = await realpath(file);
@@ -75,7 +76,7 @@ async function readKeyFile(
   const parent = await stat(dirname(path));
   if (!entry.isFile() || entry.isSymbolicLink() || !privateOwned(parent))
     throw new Error(
-      "Writer App key file and parent must be owner-only and operator-owned; no symlinks"
+      "Writer App key file and parent must be owner-only and operator-owned; no symlinks",
     );
   if (
     await isSandboxReadable(path, [
@@ -86,17 +87,17 @@ async function readKeyFile(
     ])
   )
     throw new Error(
-      "Writer App key must be outside repositories, temporary directories and sandbox/evidence storage or sandbox read roots"
+      "Writer App key must be outside repositories, temporary directories and sandbox/evidence storage or sandbox read roots",
     );
   const handle = await open(
     file,
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   );
   try {
     const info = await handle.stat();
     if (!info.isFile() || !privateOwned(info) || !(info.mode & 0o400))
       throw new Error(
-        "Writer App key file must be readable, owner-only and operator-owned"
+        "Writer App key file must be readable, owner-only and operator-owned",
       );
     return await handle.readFile("utf8");
   } finally {
@@ -127,11 +128,11 @@ export async function openAppSession({
 }: AppSessionInput): Promise<WriterSession> {
   if (!refresh && !["run", "review", "explore"].includes(args[0]!))
     throw new Error(
-      "Writer credential flags apply only to run, review and explore"
+      "Writer credential flags apply only to run, review and explore",
     );
   if (!app)
     throw new Error(
-      "--unattended requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug"
+      "--unattended requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug",
     );
   if (!args.includes("--repo"))
     throw new Error("The GitHub App writer requires --repo");
@@ -143,7 +144,7 @@ export async function openAppSession({
   ])
     if (args.filter((arg: string) => arg === flag).length > 1)
       throw new Error(
-        `Duplicate ${flag} is not allowed with writer credential flags`
+        `Duplicate ${flag} is not allowed with writer credential flags`,
       );
   const repo = resolve(args[args.indexOf("--repo") + 1]!);
   const key = parseAppKey(await readKeyFile(app.keyFile, args, stateDirectory));
@@ -151,7 +152,7 @@ export async function openAppSession({
   const url = hostGit(repo, "remote", "get-url", "origin");
   if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url.trim()))
     throw new Error(
-      "Unattended access requires an HTTPS github.com origin without embedded credentials"
+      "Unattended access requires an HTTPS github.com origin without embedded credentials",
     );
   // Minted once per process: a resumed or retried run is a new process and mints its own token.
   const minted = await mintInstallationToken({
@@ -167,7 +168,7 @@ export async function openAppSession({
   const assertActive = (repositoryPath?: string) => {
     if (stopped)
       throw new Error(
-        `Unattended GitHub access stopped after ${rejection?.category ?? "failure"}${rejection?.detail ? `: ${rejection.detail}` : ""}`
+        `Unattended GitHub access stopped after ${rejection?.category ?? "failure"}${rejection?.detail ? `: ${rejection.detail}` : ""}`,
       );
     if (repositoryPath) {
       try {
@@ -186,7 +187,7 @@ export async function openAppSession({
       Date.now() >= minted.expiresAt
         ? safeDetail.replace(
             /^(?:HTTP status 401|HTTP credential rejection)(?=; |$)/u,
-            "installation token expired"
+            "installation token expired",
           )
         : safeDetail;
     // A closed reason leads the detail (`hook failure`, `credential rejection`, `HTTP status <code>`). Later calls name
@@ -194,12 +195,12 @@ export async function openAppSession({
     const [lead, ...rest] = message.split("; ");
     const named =
       /^(?:hook failure|(?:HTTP )?credential rejection|installation token expired|HTTP status \d{3})$/u.test(
-        lead!
+        lead!,
       );
     const category = named ? lead! : "GitHub access failure";
     const remainder = named ? rest.join("; ") : message;
     const error = new Error(
-      `Unattended GitHub access failed${message ? ` (${message})` : ""}; no further GitHub calls permitted`
+      `Unattended GitHub access failed${message ? ` (${message})` : ""}; no further GitHub calls permitted`,
     );
     rejection = { category, detail: remainder };
     controller.abort(error);
@@ -244,7 +245,7 @@ export async function openAppSession({
     secrets: () => secretsOf(token),
     gh: async (
       commandArgs,
-      { operation: label, activityLabel, ...options } = {}
+      { operation: label, activityLabel, ...options } = {},
     ) => {
       assertActive();
       try {
@@ -263,14 +264,16 @@ export async function openAppSession({
         });
       } catch (error) {
         // Only allowlisted metadata crosses this boundary: no raw error, output,
-        // endpoint, argument, credential or path is retained, even as a cause.
+        // header, credential or path is retained, even as a cause. A 403 alone
+        // also keeps its request line and GitHub's own reason, scrubbed and
+        // capped (`forbiddenDetail`).
         const operation = safeApiOperation(commandArgs, label);
         if (
           !options.signal?.aborted &&
           isMissingActivityLabel(
             error as WriterFailureInput,
             operation,
-            activityLabel
+            activityLabel,
           )
         )
           throw missingActivityLabelError();
@@ -280,9 +283,22 @@ export async function openAppSession({
             isRefusedReferenceRead(error as WriterFailureInput, operation))
         )
           throw refusedConversationLockError(error as WriterFailureInput);
-        throw reject(
-          safeWriterFailureReason(error as WriterFailureInput, operation)
+        const reason = safeWriterFailureReason(
+          error as WriterFailureInput,
+          operation,
         );
+        const forbidden = forbiddenDetail(
+          error as WriterFailureInput,
+          commandArgs,
+          secretsOf(token),
+        );
+        const rejected = reject(forbidden ? `${reason}; ${forbidden}` : reason);
+        // The Actions summary takes a 403's detail from this field of the access signal's reason, never from error text.
+        if (forbidden)
+          Object.assign(rejected, {
+            githubRefusal: `gh ${operation}; ${forbidden}`,
+          });
+        throw rejected;
       }
     },
   };

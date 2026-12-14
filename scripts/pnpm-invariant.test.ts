@@ -37,8 +37,8 @@ test("no npm lockfile is tracked in a pnpm project", () => {
   const offenders = tracked.filter((path) =>
     pnpmProjects.some(
       (project) =>
-        path === (project === "." ? "" : `${project}/`) + "package-lock.json"
-    )
+        path === (project === "." ? "" : `${project}/`) + "package-lock.json",
+    ),
   );
   assert.deepEqual(offenders, []);
 });
@@ -70,7 +70,7 @@ for (const project of pinnedProjects) {
   test(`${project} preinstall guard accepts pnpm`, () => {
     const result = preinstall(
       prefix,
-      "pnpm/12.26.0 npm/? node/v24 darwin arm64"
+      "pnpm/12.26.0 npm/? node/v24 darwin arm64",
     );
     assert.equal(result.status, 0, result.stderr);
   });
@@ -124,7 +124,7 @@ function npmInScratch(prefix: string, args: string[], declareVendor: boolean) {
     mkdirSync(join(dir, "vendor/x"), { recursive: true });
     writeFileSync(
       join(dir, "vendor/x/package.json"),
-      '{"name":"x","version":"1.0.0"}\n'
+      '{"name":"x","version":"1.0.0"}\n',
     );
     const result = spawnSync("npm", args, {
       cwd: dir,

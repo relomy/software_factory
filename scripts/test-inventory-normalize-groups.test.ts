@@ -56,7 +56,7 @@ for (const [name, base, head] of NORMALIZED) {
     passes(added.output, added.exitCode, 1);
     assert.match(
       added.output,
-      /\[normalized redundant parentheses\] a\.mjs:\d+: removed from the head/
+      /\[normalized redundant parentheses\] a\.mjs:\d+: removed from the head/,
     );
     const removed = whole(t, head, base);
     passes(removed.output, removed.exitCode, 1);
@@ -71,7 +71,7 @@ test("a pair of redundant parentheses beside a trailing comma are both normalize
   const { exitCode, output } = whole(
     t,
     "const a = f((b + c));\n",
-    "const a = f(\n  b + c,\n);\n"
+    "const a = f(\n  b + c,\n);\n",
   );
   passes(output, exitCode, 2);
 });
@@ -158,7 +158,7 @@ test("a block comparison reads the same normalization", (t) => {
   f.write({
     "cli.mjs": STEPS_HEAD,
     "extract.mjs": extractModule(
-      STEPS_BODY.replace("prepare(options)", "prepare((options))")
+      STEPS_BODY.replace("prepare(options)", "prepare((options))"),
     ),
   });
   const { exitCode, output } = prove(f, [

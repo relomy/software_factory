@@ -32,7 +32,7 @@ test("unavailable: a hooks path whose generated directory was never created in t
     assert.equal(outcome.directory, ".husky/_");
     assert.match(
       text(outcome.reason, "reason"),
-      /does not exist in the source checkout/
+      /does not exist in the source checkout/,
     );
     await assert.rejects(stat(join(f.worktree, ".husky")), { code: "ENOENT" });
   } finally {
@@ -68,7 +68,7 @@ test("unavailable: hooks that name the source checkout's absolute path would fai
     assert.equal(outcome.outcome, "unavailable");
     assert.match(
       text(outcome.reason, "reason"),
-      /absolute path of the source checkout/
+      /absolute path of the source checkout/,
     );
     assert.match(text(outcome.reason, "reason"), /pre-commit/);
     await assert.rejects(stat(join(f.worktree, ".husky")), { code: "ENOENT" });
@@ -166,7 +166,7 @@ test("unavailable: a symlink inside the source hooks directory is refused, not c
     assert.equal(outcome.directory, ".husky/_");
     assert.match(
       text(outcome.reason, "reason"),
-      /symlink.*alias|alias.*symlink/
+      /symlink.*alias|alias.*symlink/,
     );
     await assert.rejects(stat(join(f.worktree, ".husky")), { code: "ENOENT" });
   } finally {
@@ -230,5 +230,5 @@ test(
     } finally {
       await rm(f.root, { recursive: true, force: true });
     }
-  }
+  },
 );

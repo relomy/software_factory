@@ -21,7 +21,7 @@ test("refuses any other value, naming it and the allowed entries", () => {
 test("holds one allowlisted default per operation", () => {
   assert.deepEqual(DEFAULT_MODELS, {
     implement: "claude/claude-sonnet-5-5",
-    explore: "codex/gpt-6-luna",
+    explore: "claude/claude-sonnet-5-5",
     review: "claude/claude-sonnet-5-5",
   });
   for (const value of Object.values(DEFAULT_MODELS))

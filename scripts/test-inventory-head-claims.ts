@@ -35,7 +35,7 @@ export function claimedByOthers(pairs: HeadPair[]): Set<Token>[] {
     throw new Error(
       `${head.file} declares ${name}, claimed by pairs ${indexes
         .map((index) => index + 1)
-        .join(" and ")}: each declaration of a head file belongs to one pair`
+        .join(" and ")}: each declaration of a head file belongs to one pair`,
     );
   }
   return pairs.map((mine, index) => {
@@ -45,8 +45,8 @@ export function claimedByOthers(pairs: HeadPair[]): Set<Token>[] {
       const { statements, trailing } = mine.head;
       return new Set(
         [...statements.flatMap((s) => s.tokens), ...trailing].filter(
-          (token) => !own.has(token)
-        )
+          (token) => !own.has(token),
+        ),
       );
     }
     const theirs = new Set<Token>();
@@ -67,7 +67,7 @@ function claimsOf({ pair, head, homes }: HeadPair): Statement[] {
   const named = head.statements.filter(
     (s) =>
       s.symbols.some((name) => symbols.includes(name)) ||
-      s.titles.some((title) => pair.tests.includes(title))
+      s.titles.some((title) => pair.tests.includes(title)),
   );
   return [...new Set([...named, ...homes])];
 }

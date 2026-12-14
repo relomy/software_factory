@@ -40,7 +40,7 @@ export async function observeCodexTurn(observe, sequence, work, findSession) {
     end = now();
     try {
       const sessions = new Set(
-        result.iterations?.map(({ sessionId }) => sessionId).filter(Boolean)
+        result.iterations?.map(({ sessionId }) => sessionId).filter(Boolean),
       );
       if (sessions.size === 1) {
         const session = await findSession(sessions.values().next().value);

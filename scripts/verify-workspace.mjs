@@ -1,9 +1,10 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import { isMissing } from "../coordinator/missing-file.ts";
 
 try {
   const { workspace, group, run } = JSON.parse(
-    readFileSync(process.argv[2], "utf8")
+    readFileSync(process.argv[2], "utf8"),
   );
   if (
     !isAbsolute(workspace) ||
@@ -20,11 +21,11 @@ try {
     console.error(`Run ${run}: workspace ${workspace} present`);
     failed = true;
   } catch (error) {
-    if (error.code === "ENOENT")
+    if (isMissing(error))
       console.error(`Run ${run}: workspace ${workspace} absent`);
     else {
       console.error(
-        `Run ${run}: workspace ${workspace} unknown: ${error.code}`
+        `Run ${run}: workspace ${workspace} unknown: ${error.code}`,
       );
       failed = true;
     }

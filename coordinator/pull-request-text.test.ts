@@ -20,7 +20,7 @@ test("the coordinator writes the three template headings, in order, around the m
   assert.equal(rendered.prTitle, "feat(scope): do a thing");
   assert.equal(
     rendered.prBody,
-    "## Summary\n\nDoes a thing.\n\n## Evidence\n\nTests pass.\n\n## Merge Danger\n\n**Door:** two-way\n"
+    "## Summary\n\nDoes a thing.\n\n## Evidence\n\nTests pass.\n\n## Merge Danger\n\n**Door:** two-way\n",
   );
   assert.deepEqual(rendered.normalizations, []);
 });
@@ -28,7 +28,7 @@ test("the coordinator writes the three template headings, in order, around the m
 test("a title with several lines keeps its first line and records it", () => {
   const rendered = renderPullRequestText(
     { ...fields, prTitle: "feat: first line\n\nBody-like text\nmore" },
-    { title: true }
+    { title: true },
   );
   assert.equal(rendered.prTitle, "feat: first line");
   assert.deepEqual(rendered.normalizations, [
@@ -92,23 +92,23 @@ for (const [name, change, message] of [
   test(`rendering rejects ${name}`, () => {
     assert.throws(
       () => renderPullRequestText({ ...fields, ...change }, { title: true }),
-      { message }
+      { message },
     );
   });
 
 test("a field's own leading template heading is dropped, not rejected", () => {
   const rendered = renderPullRequestText(
     { ...fields, prSummary: "## Summary\n\nDoes a thing." },
-    { title: true }
+    { title: true },
   );
   assert.equal(
     rendered.prBody.match(/^## Summary$/gmu)?.length,
     1,
-    rendered.prBody
+    rendered.prBody,
   );
   assert.match(
     rendered.prBody,
-    /^## Summary\n\nDoes a thing\.\n\n## Evidence/u
+    /^## Summary\n\nDoes a thing\.\n\n## Evidence/u,
   );
   assert.deepEqual(rendered.normalizations, [
     "prSummary: dropped its own leading heading",
@@ -131,12 +131,12 @@ for (const verb of [
       const directive = `  ${verb[0]!.toUpperCase()}${verb.slice(1)} ${reference}`;
       const rendered = renderPullRequestText(
         { ...fields, prSummary: `Does a thing.\n${directive}\nMore prose.` },
-        { title: true }
+        { title: true },
       );
       assert.equal(rendered.prBody.includes(reference), false);
       assert.match(
         rendered.prBody,
-        /^## Summary\n\nDoes a thing\.\nMore prose\.\n\n## Evidence/u
+        /^## Summary\n\nDoes a thing\.\nMore prose\.\n\n## Evidence/u,
       );
       assert.deepEqual(rendered.normalizations, [
         `prSummary: stripped the issue-closing directive "${directive.trim()}"`,
@@ -146,7 +146,7 @@ for (const verb of [
 test("a non-closing issue reference stays", () => {
   const rendered = renderPullRequestText(
     { ...fields, prSummary: "Refs #42 and Part of #7. Closes nothing here." },
-    { title: true }
+    { title: true },
   );
   assert.match(rendered.prBody, /Refs #42 and Part of #7/u);
   assert.deepEqual(rendered.normalizations, []);
@@ -157,17 +157,17 @@ test("an implementation needs every field; the problem names the first rule brok
     pullRequestTextProblem(
       "implementation",
       { result: "implemented", ...fields },
-      { required: true, committed: true }
+      { required: true, committed: true },
     ),
-    undefined
+    undefined,
   );
   assert.equal(
     pullRequestTextProblem(
       "implementation",
       { result: "implemented", ...fields, prEvidence: "" },
-      { required: true, committed: true }
+      { required: true, committed: true },
     ),
-    "Result requires a non-empty prEvidence"
+    "Result requires a non-empty prEvidence",
   );
 });
 
@@ -180,7 +180,7 @@ test("a run without publication, a question, a blocker and a correction need no 
   ] as const)
     assert.equal(
       pullRequestTextProblem(phase, value, { required, committed: true }),
-      undefined
+      undefined,
     );
 });
 
@@ -191,21 +191,21 @@ test("a review needs PR text when it committed, and only then", () => {
       required: true,
       committed: true,
     }) ?? "",
-    /prSummary, prEvidence and prMergeDanger/u
+    /prSummary, prEvidence and prMergeDanger/u,
   );
   assert.equal(
     pullRequestTextProblem("review", reviewed, {
       required: true,
       committed: false,
     }),
-    undefined
+    undefined,
   );
   assert.equal(
     pullRequestTextProblem("review", reviewed, {
       required: false,
       committed: true,
     }),
-    undefined
+    undefined,
   );
 });
 
@@ -214,8 +214,8 @@ test("a review that gives some of the fields must give all of them", () => {
     pullRequestTextProblem(
       "review",
       { result: "reviewed", prSummary: "x", prEvidence: "y" },
-      { required: false, committed: false }
+      { required: false, committed: false },
     ),
-    "Result requires a non-empty prMergeDanger"
+    "Result requires a non-empty prMergeDanger",
   );
 });

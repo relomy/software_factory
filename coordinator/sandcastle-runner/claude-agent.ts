@@ -11,12 +11,15 @@ export function factoryClaudeAgent(
   sessionStorage: { hostProjectsDir: string },
   agentTempDirectory: string,
   token: string,
-  resultSchema?: ResultSchema
+  resultSchema?: ResultSchema,
 ) {
   return claudeCode(model, {
-    ...(resultSchema
-      ? { extraArgs: ["--json-schema", JSON.stringify(resultSchema)] }
-      : {}),
+    // Sandcastle renders `config` as inline `--settings`. Blank attribution adds no `Co-Authored-By` trailer; commits
+    // keep the factory host account's git identity (ADR 0013).
+    config: { attribution: { commit: "", pr: "" } },
+    extraArgs: resultSchema
+      ? ["--json-schema", JSON.stringify(resultSchema)]
+      : undefined,
     captureSessions: true,
     sessionStorage,
     permissionMode: "bypassPermissions",

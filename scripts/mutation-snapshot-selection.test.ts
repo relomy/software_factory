@@ -35,11 +35,11 @@ test("staged snapshot preserves partial staging, tests and source git state", as
   await exportSnapshot(root, selected, destination);
   assert.equal(
     readFileSync(join(destination, "scripts/value.mjs"), "utf8"),
-    "export const value = 2;\n"
+    "export const value = 2;\n",
   );
   assert.equal(
     readFileSync(join(destination, "scripts/value.test.mjs"), "utf8"),
-    "staged test\n"
+    "staged test\n",
   );
   assert.equal(existsSync(join(destination, "scripts/untracked.mjs")), false);
   rmSync(destination, { recursive: true });
@@ -48,7 +48,7 @@ test("staged snapshot preserves partial staging, tests and source git state", as
   assert.equal(git("show-ref"), refs);
   assert.equal(
     git("diff", "--cached", "--name-only").trim().split("\n").length,
-    2
+    2,
   );
 });
 
@@ -69,7 +69,7 @@ test("diff uses pinned head and merge base, handles rename, deletion and unusual
   ]);
   assert.deepEqual(
     selectSnapshot(root, { mode: "diff", base, head: "HEAD" }).files,
-    []
+    [],
   );
   assert.deepEqual(selectSnapshot(root, { mode: "staged" }).files, []);
   assert.throws(() => selectSnapshot(root, { mode: "diff", head }), /base/);
@@ -78,13 +78,13 @@ test("diff uses pinned head and merge base, handles rename, deletion and unusual
   git("add", ".");
   writeFileSync(
     join(root, "scripts/renamed [x]\nfile.mjs"),
-    "export const value = 1;\n"
+    "export const value = 1;\n",
   );
   git("add", ".");
   git("commit", "-qm", "diverge");
   assert.equal(
     selectSnapshot(root, { mode: "diff", base: "HEAD", head }).comparisonBase,
-    base
+    base,
   );
   assert.deepEqual(
     selectSnapshot(root, {
@@ -93,7 +93,7 @@ test("diff uses pinned head and merge base, handles rename, deletion and unusual
       head,
       comparison: "direct",
     }).files,
-    []
+    [],
   );
 });
 
@@ -114,7 +114,7 @@ test("staged renames select the destination and staged deletions select nothing"
         head: "HEAD",
         comparison: "unknown",
       }),
-    /comparison/
+    /comparison/,
   );
 });
 
@@ -123,11 +123,11 @@ test("a changed index aborts selection", () => {
   assertIndexUnchanged([entry], [{ ...entry }]);
   assert.throws(
     () => assertIndexUnchanged([entry], [{ ...entry, oid: "b" }]),
-    /Index changed/
+    /Index changed/,
   );
   assert.throws(
     () => assertIndexUnchanged([entry], []),
-    /retry mutation testing/
+    /retry mutation testing/,
   );
 });
 
@@ -139,14 +139,14 @@ test("shallow history only blocks diff mode, and diff reads the commit, not the 
   execFileSync(
     "git",
     ["clone", "-q", "--depth", "1", `file://${root}`, shallow],
-    { env: gitChildEnv() }
+    { env: gitChildEnv() },
   );
   const staged = selectSnapshot(shallow, { mode: "staged" });
   assert.equal(staged.comparison, "index");
   assert.equal(staged.comparisonBase, staged.assessedCommit);
   assert.throws(
     () => selectSnapshot(shallow, { mode: "diff", base: "HEAD", head: "HEAD" }),
-    /unshallow/
+    /unshallow/,
   );
 
   const base = git("rev-parse", "HEAD^").trim();
@@ -162,15 +162,15 @@ test("shallow history only blocks diff mode, and diff reads the commit, not the 
   assert.equal(
     selectSnapshot(root, { mode: "diff", base, head, comparison: "direct" })
       .comparison,
-    "direct"
+    "direct",
   );
   assert.throws(
     () => selectSnapshot(root, { mode: "diff", head }),
-    /--base and --head/
+    /--base and --head/,
   );
   assert.throws(
     () => selectSnapshot(root, { mode: "diff", base }),
-    /--base and --head/
+    /--base and --head/,
   );
 });
 
@@ -180,7 +180,7 @@ test("shallow diff selection refuses incomplete history with fetch guidance", (t
   git("clone", "-q", "--depth=1", pathToFileURL(root).href, shallow);
   assert.throws(
     () => selectSnapshot(shallow, { mode: "diff", base: "HEAD", head: "HEAD" }),
-    /full history.*unshallow/
+    /full history.*unshallow/,
   );
 });
 

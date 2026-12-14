@@ -18,12 +18,12 @@ test("product clone sends ephemeral authorization to the repository", async () =
   const server = createServer((request, response) => {
     authorization = request.headers.authorization;
     const workspace = readdirSync(root).find((name) =>
-      name.startsWith("product-ci-")
+      name.startsWith("product-ci-"),
     );
     if (workspace)
       config = readFileSync(
         join(root, workspace, "product/.git/config"),
-        "utf8"
+        "utf8",
       );
     if (
       authorization !==
@@ -38,7 +38,7 @@ test("product clone sends ephemeral authorization to the repository", async () =
       if (!path.startsWith("/owner/repo.git/") || path.includes(".."))
         throw new Error("invalid path");
       response.end(
-        readFileSync(join(repo, path.slice("/owner/repo.git/".length)))
+        readFileSync(join(repo, path.slice("/owner/repo.git/".length))),
       );
     } catch {
       response.writeHead(404);
@@ -62,17 +62,17 @@ test("product clone sends ephemeral authorization to the repository", async () =
           GIT_TERMINAL_PROMPT: "0",
         },
         stdio: "ignore",
-      }
+      },
     );
     await new Promise((done) => child.on("close", done));
     assert.equal(
       authorization,
-      `basic ${Buffer.from("x-access-token:fixture-token").toString("base64")}`
+      `basic ${Buffer.from("x-access-token:fixture-token").toString("base64")}`,
     );
     assert.match(config!, /owner\/repo\.git/);
     assert.doesNotMatch(
       config!,
-      /fixture-token|extraheader|eC1hY2Nlc3MtdG9rZW4/
+      /fixture-token|extraheader|eC1hY2Nlc3MtdG9rZW4/,
     );
   } finally {
     server.close();

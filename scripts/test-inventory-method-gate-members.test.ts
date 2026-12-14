@@ -39,7 +39,7 @@ function dropped(t: test.TestContext, describe: string, capture = captureFn()) {
       }),
     ],
     [],
-    STRIP
+    STRIP,
   );
 }
 
@@ -60,7 +60,7 @@ test("--drop-method: a changed, dropped or inserted statement fails under --stri
   const caller = dropped(
     t,
     describeFn(),
-    captureFn("describe(runner, extra, built)")
+    captureFn("describe(runner, extra, built)"),
   );
   assert.equal(caller.exitCode, 1, caller.output);
 });
@@ -68,7 +68,7 @@ test("--drop-method: a changed, dropped or inserted statement fails under --stri
 test("--drop-method: the erased and the tolerated stay advisory", (t) => {
   const typed = describeFn().replace(
     "export function describe(runner, prefix, suffix",
-    "export function describe(runner: { name: string }, prefix: string, suffix"
+    "export function describe(runner: { name: string }, prefix: string, suffix",
   );
   const { exitCode, output } = dropped(t, typed);
   passes(output, exitCode, 2);
@@ -90,7 +90,7 @@ function constructed(t: test.TestContext, body?: string, pattern?: string) {
       }),
     ],
     [],
-    STRIP
+    STRIP,
   );
 }
 

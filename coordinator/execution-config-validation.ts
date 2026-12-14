@@ -4,6 +4,8 @@
 // format is unchanged.
 import type { ModelSelection } from "./cli-options.ts";
 import type { ExecutionConfig } from "./execution-inputs.ts";
+import { parseHandoffRules } from "./factory-config.ts";
+import type { HandoffConfig } from "./handoff-tier.ts";
 import {
   anything,
   fail,
@@ -44,11 +46,16 @@ function modelSelection(value: unknown, at: string): ModelSelection {
   };
 }
 
+const handoffRules: Parse<HandoffConfig> = (value, at) =>
+  parseHandoffRules(value, at, (problem) => {
+    throw new ShapeError(problem);
+  });
+
 // A field present in the record is parsed; an absent one stays absent.
 function present<T>(
   config: Record<string, unknown>,
   key: string,
-  parse: Parse<T>
+  parse: Parse<T>,
 ): { [name: string]: T } {
   const value = config[key];
   return value === undefined
@@ -58,7 +65,7 @@ function present<T>(
 
 /** Checks a saved run's execution configuration and returns it typed (absent, or `null`, is absent), refusing a wrong field. */
 export function parseExecutionConfig(
-  value: unknown
+  value: unknown,
 ): ExecutionConfig | undefined {
   if (value === undefined || value === null) return undefined;
   try {
@@ -74,6 +81,7 @@ export function parseExecutionConfig(
       ...present(config, "checkCommands", anything),
       ...present(config, "setupCommands", anything),
       ...present(config, "factoryConfigCommit", textOrNull),
+      ...present(config, "handoff", handoffRules),
       ...present(config, "authDirectory", textOrNull),
       ...present(config, "repositoryPath", textOrNull),
       ...present(config, "branch", textOrNull),
@@ -83,7 +91,7 @@ export function parseExecutionConfig(
     if (!(error instanceof ShapeError)) throw error;
     throw new Error(
       `The saved execution configuration is not valid: ${error.message}`,
-      { cause: error }
+      { cause: error },
     );
   }
 }

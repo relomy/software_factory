@@ -2,6 +2,7 @@ import { open, readFile, rm, writeFile } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { isMissing } from "./missing-file.ts";
 
 export interface Lease {
   path: string;
@@ -20,7 +21,7 @@ interface LeaseRecord {
 
 export async function acquireLease(
   stateDirectory: string,
-  taskId: string
+  taskId: string,
 ): Promise<Lease> {
   const path = join(stateDirectory, "active-task.lock");
   const token = randomUUID();
@@ -38,7 +39,7 @@ export async function acquireLease(
       }
       throw new Error(
         `Another task holds the single-active-task lease (${owner})`,
-        { cause: error }
+        { cause: error },
       );
     }
     throw error;
@@ -49,7 +50,7 @@ export async function acquireLease(
       pid: process.pid,
       token,
       acquiredAt: new Date().toISOString(),
-    })
+    }),
   );
   await handle.close();
   return { path, token };
@@ -63,13 +64,13 @@ export async function releaseLease(lock: Lease, taskId: string) {
         await writeFile(
           lock.path,
           JSON.stringify({ ...owner, cleanupError: lock.cleanupError }),
-          { mode: 0o600 }
+          { mode: 0o600 },
         );
         return;
       }
       await rm(lock.path);
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+    if (!isMissing(error)) throw error;
   }
 }

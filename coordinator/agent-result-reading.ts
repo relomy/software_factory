@@ -76,7 +76,7 @@ function findEnforcedObject(stdout: string) {
 export function readAgentResult(
   stdout: string,
   phase: string,
-  shape: { architectureReview?: boolean } = {}
+  shape: { architectureReview?: boolean } = {},
 ) {
   const enforced = findEnforcedObject(stdout);
   if (enforced) {
@@ -139,7 +139,7 @@ export function invalidResultPrompt(read: { error: string; cause?: unknown }) {
   if (read.cause) {
     feedback =
       read.error.match(
-        /^Unexpected non-whitespace character after JSON at position [0-9]+/
+        /^Unexpected non-whitespace character after JSON at position [0-9]+/,
       )?.[0] ?? "The block content is not valid JSON";
   } else if (feedback.startsWith("Unsupported ")) {
     feedback =

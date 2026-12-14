@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { oxlintSource, parseOxlintJson } from "./ratchet-oxlint.ts";
+import {
+  oxlintSource,
+  oxlintThreadArgs,
+  parseOxlintJson,
+} from "./ratchet-oxlint.ts";
 
 // Captured from `oxlint --format json`, trimmed to one count-rule error, one
 // warning and one error.
 const captured = readFileSync(
   join(import.meta.dirname, "test-support", "oxlint-output.json"),
-  "utf8"
+  "utf8",
 );
 
 test("parses captured oxlint JSON, warnings and errors alike", () => {
@@ -39,7 +43,7 @@ test("parses captured oxlint JSON, warnings and errors alike", () => {
 
 test("a diagnostic without labels is positioned at the start of the file", () => {
   const [violation] = parseOxlintJson(
-    '{"diagnostics":[{"message":"m","code":"c","filename":"f.mjs"}]}'
+    '{"diagnostics":[{"message":"m","code":"c","filename":"f.mjs"}]}',
   );
   assert.deepEqual(violation, {
     file: "f.mjs",
@@ -53,7 +57,7 @@ test("a diagnostic without labels is positioned at the start of the file", () =>
 test("absolute diagnostic paths are mapped to allowance-relative paths", () => {
   const [violation] = parseOxlintJson(
     '{"diagnostics":[{"message":"m","code":"c","filename":"/repo/src/a.ts"}]}',
-    "/repo"
+    "/repo",
   );
   assert.equal(violation?.file, "src/a.ts");
 });
@@ -67,7 +71,7 @@ test("rejects output that is not oxlint JSON", () => {
   assert.throws(() => parseOxlintJson("not json"));
   assert.throws(
     () => parseOxlintJson('{"diagnostics":[{"message":"x"}]}'),
-    /lacks a filename, code or message/
+    /lacks a filename, code or message/,
   );
 });
 
@@ -94,4 +98,26 @@ test("the source passes a file list through and skips oxlint for an empty one", 
   assert.deepEqual(source(["a.mjs", "b.ts"]), []);
   assert.deepEqual(source([]), []);
   assert.deepEqual(calls, [["--format", "json", "a.mjs", "b.ts"]]);
+});
+
+test("oxlint gets no thread argument unless RATCHET_OXLINT_THREADS is set", () => {
+  assert.deepEqual(oxlintThreadArgs({}), []);
+  assert.deepEqual(oxlintThreadArgs({ RATCHET_OXLINT_THREADS: "1" }), [
+    "--threads",
+    "1",
+  ]);
+  assert.deepEqual(oxlintThreadArgs({ RATCHET_OXLINT_THREADS: "12" }), [
+    "--threads",
+    "12",
+  ]);
+});
+
+test("a malformed RATCHET_OXLINT_THREADS is an error, not a silent default", () => {
+  for (const value of ["", "0", "-1", "1.5", "two", " 1"]) {
+    assert.throws(
+      () => oxlintThreadArgs({ RATCHET_OXLINT_THREADS: value }),
+      /RATCHET_OXLINT_THREADS must be a positive integer/,
+      JSON.stringify(value),
+    );
+  }
 });

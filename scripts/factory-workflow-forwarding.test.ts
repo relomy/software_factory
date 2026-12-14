@@ -10,16 +10,16 @@ import { fileURLToPath } from "node:url";
 // (scripts/forwarded-request.ts): the App mint and the `.factory.json` read.
 const lines = readFileSync(
   fileURLToPath(new URL("../.github/workflows/factory.yml", import.meta.url)),
-  "utf8"
+  "utf8",
 ).split("\n");
 const workflow = lines.join("\n");
 
 function validationScript() {
   const start = lines.findIndex(
-    (line) => line.trim() === "- name: Validate the request"
+    (line) => line.trim() === "- name: Validate the request",
   );
   const end = lines.findIndex(
-    (line, index) => index > start && line.trim() === "- name: Check out main"
+    (line, index) => index > start && line.trim() === "- name: Check out main",
   );
   assert.ok(start !== -1 && end !== -1, "the validation step is missing");
   const [run, ...body] = lines.slice(start + 1, end);
@@ -33,7 +33,7 @@ function accepts(
   repository: string,
   operation: string,
   event = "workflow_dispatch",
-  labelEventId = ""
+  labelEventId = "",
 ) {
   return (
     spawnSync("bash", ["-eo", "pipefail", "-c", script], {
@@ -53,8 +53,8 @@ function accepts(
 const forwarded = ["relomy/dk_dashboard", "relomy/nba_sheet"].flatMap(
   (repository) =>
     ["implement", "explore", "review"].map(
-      (operation) => [repository, operation] as const
-    )
+      (operation) => [repository, operation] as const,
+    ),
 );
 
 function step(name: string) {
@@ -79,7 +79,7 @@ test("the validation step checks the shape of a forwarded request, not the repos
 test("the workflow starts only by manual dispatch, never from a label", () => {
   const on = /^on:\n((?:(?: .*)?\n)+)/mu.exec(workflow)?.[1] ?? "";
   const events = [...on.matchAll(/^ {2}([\w-]+):/gmu)].map(
-    ([, event]) => event
+    ([, event]) => event,
   );
   assert.deepEqual(events, ["workflow_dispatch"]);
 });
@@ -102,11 +102,11 @@ test("the forwarded-repo registry and its resolution step are gone", () => {
   assert.doesNotMatch(workflow, /Resolve the forwarded repository/u);
   assert.doesNotMatch(
     workflow,
-    /forwarded-repos|steps\.resolved|toJSON\(vars\)/u
+    /forwarded-repos|steps\.resolved|toJSON\(vars\)/u,
   );
   for (const file of ["forwarded-repos.ts", "forwarded-repos.test.ts"])
     assert.ok(
-      !existsSync(fileURLToPath(new URL(`./${file}`, import.meta.url)))
+      !existsSync(fileURLToPath(new URL(`./${file}`, import.meta.url))),
     );
 });
 
@@ -125,31 +125,33 @@ test("the receiver step takes the App settings from the repository variables and
       receiver,
       new RegExp(
         `\\n {10}FORWARDED_APP_${name}: \\$\\{\\{ vars\\.FACTORY_APP_${name} \\}\\}\\n`,
-        "u"
-      )
+        "u",
+      ),
     );
   assert.match(
     step("Run the coordinator"),
-    /FORWARDED_CHECKOUT: \$\{\{ steps\.forwarded\.outputs\.checkout \}\}/u
+    /FORWARDED_CHECKOUT: \$\{\{ steps\.forwarded\.outputs\.checkout \}\}/u,
   );
 });
 
 test("docs/ci.md has no forwarded operation table and names the standard checkout", () => {
   const ciDoc = readFileSync(
     fileURLToPath(new URL("../docs/ci.md", import.meta.url)),
-    "utf8"
+    "utf8",
   );
   assert.doesNotMatch(ciDoc, /^\| `relomy\/[^`]+`\s+\| `\w+`\s+\|/mu);
   assert.doesNotMatch(ciDoc, /forwarded-repos|registry/u);
   assert.ok(
-    ciDoc.includes("`~/.local/share/software-factory/checkouts/<owner>/<repo>`")
+    ciDoc.includes(
+      "`~/.local/share/software-factory/checkouts/<owner>/<repo>`",
+    ),
   );
 });
 
 test("only the repository owner can start the factory job", () => {
   assert.ok(
     lines.some((line) =>
-      line.includes("github.actor == github.repository_owner &&")
-    )
+      line.includes("github.actor == github.repository_owner &&"),
+    ),
   );
 });

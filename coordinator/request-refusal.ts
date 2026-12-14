@@ -49,7 +49,7 @@ export type RefusalCommentStatus = "posted" | "already-present" | "failed";
 /** The issue comments, as far as the refusal reads them: the writer's tracker. */
 interface CommentClient {
   listComments(
-    issue: number
+    issue: number,
   ): Promise<readonly { id?: number; body?: string | null }[]>;
   createComment(issue: number, body: string): Promise<unknown>;
 }
@@ -97,13 +97,13 @@ function commentClientOf(tracker: unknown): CommentClient {
  */
 export async function reportRequestRefusal(
   facts: RequestRefusalFacts,
-  tracker: () => Promise<unknown>
+  tracker: () => Promise<unknown>,
 ): Promise<RefusalCommentStatus> {
   try {
     const client = commentClientOf(await tracker());
     const existing = findByMarker(
       await client.listComments(facts.issue),
-      refusalMarker(facts)
+      refusalMarker(facts),
     );
     if (existing) return "already-present";
     await client.createComment(facts.issue, renderRefusalComment(facts));

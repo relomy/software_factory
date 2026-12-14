@@ -23,17 +23,17 @@ test("authenticated clone does not persist its header or token in git config", (
   writeFileSync(
     join(bin, "git"),
     `#!/bin/sh\nif [ "$1" = clone ]; then\n  [ -n "$GIT_CONFIG_VALUE_0" ] || exit 8\n  exec "${git}" clone --no-checkout "$SOURCE_REPO" "$4"\nfi\nexit 0\n`,
-    { mode: 0o755 }
+    { mode: 0o755 },
   );
   writeFileSync(
     join(bin, "npm"),
     `#!/bin/sh\n"${git}" config --local --list\n`,
-    { mode: 0o755 }
+    { mode: 0o755 },
   );
   writeFileSync(
     join(bin, "node"),
     `#!/bin/sh\n[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"\n`,
-    { mode: 0o755 }
+    { mode: 0o755 },
   );
   try {
     const result = spawnSync(
@@ -51,13 +51,13 @@ test("authenticated clone does not persist its header or token in git config", (
           PRODUCT_CHECKOUT_TOKEN: "unique-clone-secret",
         },
         encoding: "utf8",
-      }
+      },
     );
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /remote\.origin\.url=/);
     assert.doesNotMatch(
       result.stdout,
-      /extraheader|unique-clone-secret|AUTHORIZATION/i
+      /extraheader|unique-clone-secret|AUTHORIZATION/i,
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -71,7 +71,7 @@ test("cancellation during clone removes the allocated workspace", async () => {
   writeFileSync(
     join(bin, "git"),
     '#!/bin/sh\nprintf "clone-ready\\n"\nexec sleep 60\n',
-    { mode: 0o755 }
+    { mode: 0o755 },
   );
   const child = spawn("sh", [resolve("scripts/prepare-product-ci.sh"), "pin"], {
     env: {

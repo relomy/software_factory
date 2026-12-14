@@ -22,7 +22,7 @@ const twoViolations = (n: number) =>
 function oldMjs(
   t: Parameters<typeof fixture>[0],
   content: string,
-  rules: Record<string, number>
+  rules: Record<string, number>,
 ) {
   const repo = fixture(t);
   repo.write("old.mjs", content);
@@ -59,13 +59,13 @@ test("sole typescript-only transfer refuses a dissimilar delete and add before w
   git("add", "new.ts");
   assert.equal(
     git("diff", "--cached", "-M", "--diff-filter=R", "--name-only"),
-    ""
+    "",
   );
   const transfer = run("--transfer", "old.mjs", "new.ts");
   assert.equal(transfer.status, 1, transfer.stderr);
   assert.match(
     transfer.stderr,
-    /Git must detect old\.mjs as a rename to new\.ts/
+    /Git must detect old\.mjs as a rename to new\.ts/,
   );
   assert.equal(readFileSync(path, "utf8"), before);
   // The later checks cannot see the pairing: a hand-deleted entry passes, so the

@@ -50,13 +50,13 @@ export function createGuardedGit({
     cwd = repositoryPath,
     {
       transport = "ordinary",
-    }: { transport?: "ordinary" | "validated-push" } = {}
+    }: { transport?: "ordinary" | "validated-push" } = {},
   ): Promise<GitResult> => {
-    const network = ["push", "ls-remote"].includes(args[0]);
+    const network = ["push", "ls-remote", "fetch"].includes(args[0]);
     if (network) {
       access?.assertActive(cwd);
       if (access) {
-        const destinationIndex = args[0] === "ls-remote" ? 1 : args.length - 2;
+        const destinationIndex = args[0] === "push" ? args.length - 2 : 1;
         const destination = args[destinationIndex] as string;
         const url =
           destination === remote
@@ -64,7 +64,7 @@ export function createGuardedGit({
                 await execFileAsync(
                   "git",
                   ["remote", "get-url", "--push", "--all", remote],
-                  { cwd: repositoryPath, env: gitChildEnv() }
+                  { cwd: repositoryPath, env: gitChildEnv() },
                 )
               ).stdout.trim()
             : destination;
@@ -122,7 +122,7 @@ export function createGuardedGit({
           ? `; push-output=${(error as GitFailure).stderrOutputPath}`
           : "";
         throw access.reject(
-          `${reason ? `${reason}; ` : ""}git ${args[0]}; category=${category}; exit=${exit}${(error as GitFailure).prePush ? `; pre-push=${(error as GitFailure).prePush}` : ""}${stderrDiagnostics}${diagnostics}`
+          `${reason ? `${reason}; ` : ""}git ${args[0]}; category=${category}; exit=${exit}${(error as GitFailure).prePush ? `; pre-push=${(error as GitFailure).prePush}` : ""}${stderrDiagnostics}${diagnostics}`,
         );
       }
       if (transport === "validated-push")

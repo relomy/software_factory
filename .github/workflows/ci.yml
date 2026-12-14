@@ -95,5 +95,19 @@ jobs:
         run: npm run boundaries
       - name: Check documentation paths
         run: npm run docs:paths
+      - name: Record host load before the tests
+        # Diagnostic only (docs/ci.md): never fails the job.
+        continue-on-error: true
+        run: |
+          date -u +%FT%TZ || true
+          uptime || true
       - name: Run deterministic tests
         run: npm run test:unit
+      - name: Record host load after the tests
+        # Diagnostic only (docs/ci.md): runs after a failed or cancelled test
+        # step too, and never fails the job.
+        if: always()
+        continue-on-error: true
+        run: |
+          date -u +%FT%TZ || true
+          uptime || true

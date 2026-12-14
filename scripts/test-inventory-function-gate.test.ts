@@ -49,7 +49,7 @@ test("an unchanged typed function passes under --strip-types, in every covered f
       t,
       form,
       { body: BASE },
-      { body: BASE, params: "turn: { name: string }" }
+      { body: BASE, params: "turn: { name: string }" },
     );
     assert.equal(exitCode, 0, `${what}\n${output}`);
     passes(output, exitCode);
@@ -63,7 +63,7 @@ test("a changed, dropped, inserted or reordered statement in a moved function fa
     inserted: BASE.replace("return name;", "log(turn);\n  return name;"),
     reordered: BASE.replace(
       "const name = turn.name;\n  log(name, turn);",
-      "log(name, turn);\n  const name = turn.name;"
+      "log(name, turn);\n  const name = turn.name;",
     ),
     "a changed literal": BASE.replace("return name;", 'return "name";'),
   };
@@ -91,7 +91,7 @@ test("a changed parameter list or default in a moved function fails, in every co
       {
         params: typed("1"),
         body: BASE,
-      }
+      },
     );
     passes(same.output, same.exitCode);
     for (const [what, head] of Object.entries({
@@ -106,7 +106,7 @@ test("a changed parameter list or default in a moved function fails, in every co
         {
           params: head,
           body: BASE,
-        }
+        },
       );
       const label = `${form}, ${what}\n${output}`;
       assert.equal(exitCode, 1, label);
@@ -122,7 +122,7 @@ test("a difference outside the moved function stays advisory", (t) => {
       t,
       form,
       { body: BASE },
-      { body: BASE, top: "const helper = 1;\n" }
+      { body: BASE, top: "const helper = 1;\n" },
     );
     passes(output, exitCode, 1);
     assert.match(output, /runtime difference: added/);

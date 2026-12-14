@@ -64,7 +64,7 @@ export async function runOnboardCli(
     fetch: Fetch;
     dispatchTokenFile: string;
     write: (text: string) => void;
-  }
+  },
 ) {
   const flags = args.filter((arg) => arg.startsWith("--"));
   const [repository, ...extra] = args.filter((arg) => !arg.startsWith("--"));
@@ -79,7 +79,9 @@ export async function runOnboardCli(
     }
     const report = await refreshSecrets({ gh, fetch, dispatchTokenFile });
     write(
-      json ? `${JSON.stringify(report, undefined, 2)}\n` : formatRefresh(report)
+      json
+        ? `${JSON.stringify(report, undefined, 2)}\n`
+        : formatRefresh(report),
     );
     return refreshPasses(report) ? 0 : 1;
   }
@@ -95,7 +97,7 @@ export async function runOnboardCli(
   const report = await onboard(
     repository,
     flags.includes("--check") ? "check" : "fix",
-    { gh, fetch, dispatchTokenFile }
+    { gh, fetch, dispatchTokenFile },
   );
   write(json ? `${JSON.stringify(report, undefined, 2)}\n` : format(report));
   return reportPasses(report) ? 0 : 1;
@@ -116,7 +118,7 @@ if (
     })
     .catch((error: unknown) => {
       console.error(
-        error instanceof Error ? error.message : "Onboarding failed"
+        error instanceof Error ? error.message : "Onboarding failed",
       );
       process.exitCode = 1;
     });

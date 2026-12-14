@@ -12,6 +12,7 @@ import type { Finding } from "./test-inventory-finding.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
 import { castParentheses } from "./test-inventory-normalize.ts";
 import type { MoveComparison } from "./test-inventory-move.ts";
+import { errorMessageText } from "../coordinator/error-output.ts";
 
 const TYPESCRIPT = /\.[cm]?ts$/;
 // A `!` after one of these words is the logical not of what follows.
@@ -52,7 +53,7 @@ export function stripTypes(text: string): string {
 export function prepareHead(
   path: string,
   text: string,
-  enabled: boolean
+  enabled: boolean,
 ): HeadText {
   if (!enabled || !TYPESCRIPT.test(path)) {
     return { text, stripped: false, flags: [] };
@@ -66,7 +67,7 @@ export function prepareHead(
     };
   } catch (error) {
     const code = (error as { code?: string }).code;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessageText(error);
     const reason = message.split(/\r?\n/)[0]?.trim() ?? message;
     return {
       text,
@@ -84,7 +85,7 @@ export function prepareHead(
 export function advise(
   result: MoveComparison,
   heads: HeadText[],
-  gated: ReadonlySet<Finding> = new Set()
+  gated: ReadonlySet<Finding> = new Set(),
 ): MoveComparison {
   if (!heads.some((head) => head.stripped)) return result;
   return {
@@ -142,7 +143,7 @@ function erasures(path: string, text: string): Finding[] {
 function erased(
   token: Token,
   before: Token | undefined,
-  after: Token | undefined
+  after: Token | undefined,
 ): string | undefined {
   if (token.kind === "punct" && token.text === "!" && before) {
     const operand =

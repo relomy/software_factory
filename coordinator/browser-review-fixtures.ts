@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { sandcastleRunner } from "./browser-review-runner.ts";
 import type { BrowserTools } from "./browser-tools.ts";
 import { gitChildEnv } from "./git-env.ts";
+import { hostGit } from "./host-git.ts";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
 
 export const DASHBOARD_ORIGIN = "https://github.com/relomy/dk_dashboard.git";
@@ -58,6 +59,8 @@ export interface Script {
   setup?: (position: number) => ExecResult;
   // The browser startup probe; ready unless a test says otherwise.
   startup?: () => Promise<ExecResult>;
+  // The listing of the change's paths; empty unless a test says otherwise.
+  diff?: () => ExecResult;
   // The agent turn; a completed review unless a test says otherwise. `closed` settles when its sandbox is closed.
   agent?: (run: AgentRun, closed: Promise<void>) => Promise<unknown>;
 }
@@ -109,7 +112,7 @@ export const FIXTURE_TOOLS = {
 
 export async function withBrowserRunner(
   setup: Setup,
-  body: (harness: Awaited<ReturnType<typeof openHarness>>) => Promise<void>
+  body: (harness: Awaited<ReturnType<typeof openHarness>>) => Promise<void>,
 ) {
   const harness = await openHarness(setup);
   try {
@@ -136,11 +139,7 @@ async function openHarness({
     head: string;
   };
   const root = await realpath(fixture.root);
-  execFileSync(
-    "git",
-    ["-C", fixture.source, "remote", "add", "origin", origin],
-    { env: gitChildEnv() }
-  );
+  hostGit(fixture.source, "remote", "add", "origin", origin);
   const sandboxes: FakeSandbox[] = [];
   const createSandbox = async ({
     sandbox: provider,
@@ -169,6 +168,8 @@ async function openHarness({
             script.startup ?? (async () => ok("FACTORY_BROWSER_READY\n"))
           )();
         if (command === "npm ci") return script.setup?.(position) ?? ok();
+        if (command.startsWith("git diff --name-only"))
+          return script.diff?.() ?? ok();
         if (command === "git rev-parse HEAD") return ok(`${fixture.head}\n`);
         if (command.includes("zsh -c")) return ok("factory-heredoc-probe\n");
         if (command.startsWith("node -e")) return ok("[]");
@@ -182,7 +183,8 @@ async function openHarness({
           commits: [],
           iterations: [],
           ...((await script.agent?.(run, closed.promise)) as
-            object | undefined),
+            | object
+            | undefined),
         };
       },
       async close() {
@@ -200,7 +202,7 @@ async function openHarness({
       encoding: "utf8",
       env: gitChildEnv(),
     }).trim(),
-    gitTool
+    gitTool,
   );
   const stateDirectory = join(root, "state");
   const taskId = "review-7";
@@ -232,11 +234,12 @@ async function openHarness({
       resolveGitTool: () => gitTool,
       sandboxProvider: (options: SandboxOptions) => ({ options }),
     },
-    { locateTools, supportsGrant, startupTimeoutMs }
+    { locateTools, supportsGrant, startupTimeoutMs },
   );
   const evidence: Record<string, unknown>[] = [];
   const context = (extra: ContextExtra = {}) => ({
     currentHead: fixture.head,
+    startingCommit: fixture.head,
     captureEvidence: async (item: Record<string, unknown>) => {
       evidence.push(item);
       return { path: `evidence-${evidence.length}`, absolutePath: "unused" };

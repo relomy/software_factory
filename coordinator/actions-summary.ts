@@ -1,5 +1,9 @@
 import { appendFile } from "node:fs/promises";
-import { issueNeedsAttention } from "./activity.ts";
+import {
+  describeActivityTarget,
+  issueNeedsAttention,
+  savedActivityTarget,
+} from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
 import { closedRefusalCode, REQUEST_NEXT_ACTION } from "./request-refusal.ts";
 import { closedRetryFacts } from "./retry-text.ts";
@@ -15,6 +19,8 @@ interface PublicationSummaryState {
   publicationNeedsAttention?: unknown;
   status?: string;
   cleanupError?: unknown;
+  sourceAssociation?: unknown;
+  activityTarget?: unknown;
   activity?: {
     managesAttention?: unknown;
     policy?: string;
@@ -36,9 +42,12 @@ interface PublicationSummary extends SummaryTarget {
   recoverability?: string;
   next?: string;
   needsAttention?: boolean;
+  /** What stopped the run's unattended GitHub access; after a 403 it holds the refused call and GitHub's reason. */
+  stopReason?: unknown;
 }
 
-// Use closed workflow facts. Error strings, paths, report bodies and check output belong in private evidence.
+// Use closed workflow facts. Error strings, paths, report bodies and check output belong in private evidence. The one
+// GitHub text here is a 403's reason, which the writer session scrubbed and capped (`forbiddenDetail`, #987).
 export async function writePublicationSummary({
   taskId,
   state,
@@ -46,6 +55,7 @@ export async function writePublicationSummary({
   recoverability = "could not be determined",
   next,
   needsAttention = issueNeedsAttention(state),
+  stopReason,
   env = process.env,
   append = appendFile,
 }: PublicationSummary) {
@@ -59,10 +69,16 @@ export async function writePublicationSummary({
       (attention && !confirmed(attention)) ||
       (needsAttention &&
         (attention?.operation !== "add" || !confirmed(attention))));
+  const refusal = (stopReason as { githubRefusal?: unknown } | undefined)
+    ?.githubRefusal;
   const lines = [
     "### Implementation publication",
     "",
     `Stopped at: ${stoppedAt}`,
+    // A code span, so GitHub's text cannot render as a link or a mention.
+    ...(typeof refusal === "string"
+      ? [`GitHub refused (HTTP 403): \`${refusal.replaceAll("`", "'")}\``]
+      : []),
     `Exact commit recoverability: ${recoverability}`,
     `Next action: ${next}`,
   ];
@@ -73,13 +89,15 @@ export async function writePublicationSummary({
       : attention
         ? " and any stale `agent:needs-attention` label"
         : "";
+    const target = savedActivityTarget(state);
+    const where = target ? ` on ${describeActivityTarget(target)}` : "";
     lines.push(
       "",
-      `After \`status\` shows execution \`${taskId}\` ended (or after \`abandon\`), remove its stale \`agent:in-progress\` label in GitHub${attentionLabel}.`
+      `After \`status\` shows execution \`${taskId}\` ended (or after \`abandon\`), remove its stale \`agent:in-progress\` label${where} in GitHub${attentionLabel}.`,
     );
   }
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>
-    console.error("Could not write the Actions publication summary")
+    console.error("Could not write the Actions publication summary"),
   );
 }
 
@@ -123,7 +141,7 @@ export async function writeRequestSummary({
     `Next action: ${REQUEST_NEXT_ACTION[refusal]}`,
   ];
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>
-    console.error("Could not write the Actions request summary")
+    console.error("Could not write the Actions request summary"),
   );
 }
 

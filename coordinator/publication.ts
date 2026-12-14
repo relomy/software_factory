@@ -9,6 +9,7 @@ import {
 } from "./publication/pull-request.ts";
 import {
   closingReference,
+  pullRequestBody,
   runMarker,
 } from "./publication/pull-request-body.ts";
 
@@ -16,10 +17,14 @@ export {
   closingReference,
   publicationBranch,
   publishDraftPullRequest,
+  pullRequestBody,
   resolveFactoryPullRequest,
   runMarker,
 };
-export { createGitPublisher } from "./publication/git-publisher.ts";
+export {
+  createGitPublisher,
+  type ChangedFile,
+} from "./publication/git-publisher.ts";
 export {
   checksFailedMarker,
   completeReview,

@@ -55,11 +55,11 @@ interface PublicationGithub {
   identity?: ActiveWriterIdentity | null;
   listComments: (issue: number) => Promise<ListedComment[]>;
   getIssue: (
-    issue: number
+    issue: number,
   ) => Promise<Parameters<typeof validateExploreTarget>[0]>;
   createComment: (
     issue: number,
-    body: string
+    body: string,
   ) => Promise<PublicationComment | undefined>;
   createIssue: ExploreGithub["createIssue"];
   listIssuesCreatedBy: ExploreGithub["listIssuesCreatedBy"];
@@ -74,7 +74,7 @@ type CreatePublicationGithub = (options: {
 // The identity a saved report may be republished under. `none` wrote nothing and an unrecognised saved identity names
 // no writer, so neither has one.
 function republishableIdentity(
-  saved: SavedWriterIdentity
+  saved: SavedWriterIdentity,
 ): ActiveWriterIdentity | undefined {
   if (saved === "unrecognised") return undefined;
   switch (saved.mode) {
@@ -87,7 +87,7 @@ function republishableIdentity(
     default: {
       const unhandled: never = saved;
       throw new Error(
-        `Unhandled writer identity: ${JSON.stringify(unhandled)}`
+        `Unhandled writer identity: ${JSON.stringify(unhandled)}`,
       );
     }
   }
@@ -96,7 +96,7 @@ function republishableIdentity(
 export async function publishExploreRun(
   options: PublicationOptions,
   repo: string,
-  createGithub: CreatePublicationGithub
+  createGithub: CreatePublicationGithub,
 ) {
   if (!/^explore-[a-f0-9-]+$/u.test(options.runId ?? ""))
     throw new Error("explore publish requires --run-id <saved Explore run>");
@@ -111,21 +111,21 @@ export async function publishExploreRun(
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(new Error("Explore publication timed out")),
-    30_000
+    30_000,
   );
   let abort: (() => void) | undefined;
   try {
     state = JSON.parse(readFileSync(statePath, "utf8")) as SavedExploreRun;
     if (state.cleanupError)
       throw new Error(
-        "Previous execution termination is unconfirmed; verify all children stopped before publication recovery"
+        "Previous execution termination is unconfirmed; verify all children stopped before publication recovery",
       );
     resolveModelSelection(
       { ...options, runner: state.executionConfig?.runner ?? "sandcastle" },
       {
         saved: state.executionConfig,
         recovery: true,
-      } as Parameters<typeof resolveModelSelection>[1]
+      } as Parameters<typeof resolveModelSelection>[1],
     );
     if (
       state.kind !== "explore" ||
@@ -135,15 +135,15 @@ export async function publishExploreRun(
       state.issue !== options.issue
     )
       throw new Error(
-        "Saved Explore run does not match the requested repository, issue and run identity"
+        "Saved Explore run does not match the requested repository, issue and run identity",
       );
     const savedIdentity = republishableIdentity(
-      parseSavedWriterIdentity(state.writerIdentity)
+      parseSavedWriterIdentity(state.writerIdentity),
     );
     if (
       typeof state.report !== "string" ||
       !state.report.startsWith(
-        `<!-- software-factory-explore:${state.runId} -->\n`
+        `<!-- software-factory-explore:${state.runId} -->\n`,
       ) ||
       state.report.length > 60_000 ||
       !savedIdentity ||
@@ -156,7 +156,7 @@ export async function publishExploreRun(
       ].includes(state.publication?.status)
     )
       throw new Error(
-        "Saved Explore run has no usable report, publication status or writer identity"
+        "Saved Explore run has no usable report, publication status or writer identity",
       );
     const expired = new Promise<never>((_, reject) => {
       abort = () => reject(controller.signal.reason);
@@ -173,7 +173,7 @@ export async function publishExploreRun(
       if (!controller.signal.aborted) return;
       retainExecutionLease(
         lease,
-        new Error("Publication aborted; termination is unconfirmed")
+        new Error("Publication aborted; termination is unconfirmed"),
       );
       state.cleanupError = lease.cleanupError;
     };
@@ -192,15 +192,15 @@ export async function publishExploreRun(
           comments.some((comment) => typeof comment.body !== "string")
         )
           throw new Error(
-            "Complete publication discussion could not be loaded"
+            "Complete publication discussion could not be loaded",
           );
         const matches = comments.filter((comment) =>
-          comment.body?.includes(marker)
+          comment.body?.includes(marker),
         );
         const previousId = state.publication.comment?.id;
         const existing = previousId
           ? comments.find(
-              (comment) => String(comment.id) === String(previousId)
+              (comment) => String(comment.id) === String(previousId),
             )
           : matches[0];
         if (
@@ -211,7 +211,7 @@ export async function publishExploreRun(
               (matches[0] && String(matches[0].id) !== String(existing.id))))
         ) {
           const error: Error & { code?: string } = new Error(
-            "Explore publication conflict: comment was edited, removed or its run marker changed/duplicated"
+            "Explore publication conflict: comment was edited, removed or its run marker changed/duplicated",
           );
           error.code = "EXPLORE_PUBLICATION_CONFLICT";
           throw error;
@@ -222,12 +222,12 @@ export async function publishExploreRun(
             github.identity?.login !== savedIdentity!.login)
         )
           throw new Error(
-            `Explore publication writer identity changed (saved ${savedIdentity!.mode} ${savedIdentity!.login}, current ${github.identity?.mode} ${github.identity?.login}); restore the saved writer identity before retrying`
+            `Explore publication writer identity changed (saved ${savedIdentity!.mode} ${savedIdentity!.login}, current ${github.identity?.mode} ${github.identity?.login}); restore the saved writer identity before retrying`,
           );
         if (!existing) {
           validateExploreTarget(
             await github.getIssue(state.issue),
-            state.issue
+            state.issue,
           );
           controller.signal.throwIfAborted();
           state.publication = {
@@ -242,7 +242,7 @@ export async function publishExploreRun(
         controller.signal.throwIfAborted();
         if (!comment?.id)
           throw new Error(
-            "GitHub publication returned no comment identity; publication is unconfirmed"
+            "GitHub publication returned no comment identity; publication is unconfirmed",
           );
         const { error: _previousError, ...publication } = state.publication;
         state.publication = { ...publication, status: "published", comment };

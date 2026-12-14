@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { closeExecution } from "../coordinator/execution-cleanup.ts";
-import { gitChildEnv } from "../coordinator/git-env.ts";
+import { hostGit } from "../coordinator/host-git.ts";
 
 export function induceMissingFirstResult(sandbox) {
   const run = sandbox.run.bind(sandbox);
@@ -38,33 +38,33 @@ export function verifyExploreSmoke({ result, selection, evidence, session }) {
   const tools = session
     .filter((entry) => entry.type === "assistant")
     .flatMap((entry) =>
-      Array.isArray(entry.message?.content) ? entry.message.content : []
+      Array.isArray(entry.message?.content) ? entry.message.content : [],
     )
     .filter(
-      (part) => part.type === "tool_use" && part.name === "Bash" && part.id
+      (part) => part.type === "tool_use" && part.name === "Bash" && part.id,
     );
   assert.ok(
     session
       .filter((entry) => entry.type === "user")
       .flatMap((entry) =>
-        Array.isArray(entry.message?.content) ? entry.message.content : []
+        Array.isArray(entry.message?.content) ? entry.message.content : [],
       )
       .some(
         (part) =>
           part.type === "tool_result" &&
           !part.is_error &&
           tools.some((tool) => tool.id === part.tool_use_id) &&
-          JSON.stringify(part.content).includes("native-shell-ok")
+          JSON.stringify(part.content).includes("native-shell-ok"),
       ),
-    "successful Bash witness result required"
+    "successful Bash witness result required",
   );
   assert.ok(
     session.some(
       (entry) =>
         entry.type === "user" &&
-        JSON.stringify(entry.message).includes("You ended without")
+        JSON.stringify(entry.message).includes("You ended without"),
     ),
-    "native repair prompt required"
+    "native repair prompt required",
   );
 }
 
@@ -76,7 +76,7 @@ async function main() {
     (scenario === "explore" && !suppliedToken)
   )
     throw new Error(
-      "Usage: node scripts/claude-acceptance.mjs explore <model> <private-token-file> | invalid-auth <model>"
+      "Usage: node scripts/claude-acceptance.mjs explore <model> <private-token-file> | invalid-auth <model>",
     );
   if (process.platform !== "darwin") throw new Error("macOS Seatbelt required");
   process.umask(0o077);
@@ -89,34 +89,29 @@ async function main() {
       !parentInfo.isSymbolicLink() &&
       !(parentInfo.mode & 0o077) &&
       parentInfo.uid === process.getuid(),
-    "acceptance storage must be an owner-only operator-owned directory"
+    "acceptance storage must be an owner-only operator-owned directory",
   );
   const root = await mkdtemp(join(parent, "claude-"));
   const source = join(root, "source");
   await mkdir(source);
   const git = (...args) =>
-    execFileSync(
-      "git",
-      [
-        "-C",
-        source,
-        "-c",
-        "user.name=Acceptance",
-        "-c",
-        "user.email=acceptance@example.invalid",
-        ...args,
-      ],
-      { encoding: "utf8", env: gitChildEnv() }
-    ).trim();
+    hostGit(
+      source,
+      "-c",
+      "user.name=Acceptance",
+      "-c",
+      "user.email=acceptance@example.invalid",
+      ...args,
+    );
   git("init", "--quiet", "--initial-branch=main");
   await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
   await writeFile(
     join(source, "probe.cjs"),
-    "require('node:fs').writeFileSync('shell-witness.txt', 'native-shell-ok');\nconsole.log('native-shell-ok');\n"
+    "require('node:fs').writeFileSync('shell-witness.txt', 'native-shell-ok');\nconsole.log('native-shell-ok');\n",
   );
   await writeFile(
     join(source, "README.md"),
-    "Disposable local acceptance repository. No remote or publication.\n"
+    "Disposable local acceptance repository. No remote or publication.\n",
   );
   git("add", ".");
   git("commit", "--quiet", "-m", "test: initialize local acceptance");
@@ -159,13 +154,9 @@ async function main() {
       scenario === "explore" ? "induced missing result" : "none",
     modelSelection: selection,
     resolvedModel: null,
-    factoryHead: execFileSync("git", ["rev-parse", "HEAD"], {
-      encoding: "utf8",
-    }).trim(),
+    factoryHead: hostGit(process.cwd(), "rev-parse", "HEAD"),
     factoryDirty: Boolean(
-      execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
-        encoding: "utf8",
-      }).trim()
+      hostGit(process.cwd(), "status", "--porcelain", "--untracked-files=all"),
     ),
     node: process.version,
     claude: execFileSync("claude", ["--version"], { encoding: "utf8" }).trim(),
@@ -173,10 +164,10 @@ async function main() {
       await readFile(
         new URL(
           "../coordinator/node_modules/@ai-hero/sandcastle/package.json",
-          import.meta.url
+          import.meta.url,
         ),
-        "utf8"
-      )
+        "utf8",
+      ),
     ).version,
     deadlineMs: 300000,
     cleanupBoundMs: 30000,
@@ -212,7 +203,7 @@ async function main() {
     summary.result = result.result;
     if (scenario === "invalid-auth")
       throw new Error(
-        "Invalid auth unexpectedly returned a result; inspect private evidence before any further scenario"
+        "Invalid auth unexpectedly returned a result; inspect private evidence before any further scenario",
       );
     const session = (
       await readFile(evidence[1].promptEvidence.sessionPath, "utf8")
@@ -237,7 +228,7 @@ async function main() {
       /token file must contain one nonblank token/u.test(message)
         ? "token-format"
         : /must be owner-only|outside repositories|symlinks are refused/u.test(
-              message
+              message,
             )
           ? "token-policy"
           : /aborted|timeout|timed out/u.test(message)
@@ -245,7 +236,7 @@ async function main() {
             : /Claude invocation failed/u.test(message)
               ? "native-invocation"
               : /AssertionError|expected|required/u.test(
-                    `${error?.name ?? ""} ${message}`
+                    `${error?.name ?? ""} ${message}`,
                   )
                 ? "validation"
                 : "other";
@@ -266,7 +257,7 @@ async function main() {
     await writeFile(
       join(root, "summary.json"),
       JSON.stringify(summary, null, 2),
-      { mode: 0o600 }
+      { mode: 0o600 },
     );
     console.log(JSON.stringify({ ...summary, privateEvidence: root }, null, 2));
   }

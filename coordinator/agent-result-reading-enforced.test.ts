@@ -36,7 +36,7 @@ test("Codex's turn, prose then the object with no separator, is read from the ob
 test("members a provider filled with null are dropped, so an absent field reads as absent", () => {
   const read = readAgentResult(
     enforced({ result: "blocked", blocker: "Stuck", summary: null }),
-    "implementation"
+    "implementation",
   );
   assert.equal(read.kind, "valid");
   assert.deepEqual(read.output, { result: "blocked", blocker: "Stuck" });
@@ -45,12 +45,12 @@ test("members a provider filled with null are dropped, so an absent field reads 
 test("a report that fails the shape check is invalid, with the shape check's own text", () => {
   const read = readAgentResult(
     enforced({ result: "blocked", blocker: " " }),
-    "implementation"
+    "implementation",
   );
   assert.equal(read.kind, "invalid");
   assert.equal(
     read.error,
-    'implementation blocked result needs a non-empty "blocker"'
+    'implementation blocked result needs a non-empty "blocker"',
   );
 });
 
@@ -63,22 +63,22 @@ test("a braced string that quotes a closing tag or a nested object does not end 
   assert.equal(read.kind, "valid");
   assert.equal(
     (read.output as Record<string, unknown>).summary,
-    report.summary
+    report.summary,
   );
 });
 
 test("an object without a report member is not an enforced result: the turn is read as before", () => {
   assert.equal(
     readAgentResult('{"result":"implemented"}', "implementation").kind,
-    "missing"
+    "missing",
   );
   assert.equal(readAgentResult(block(REPORT), "implementation").kind, "valid");
   assert.equal(
     readAgentResult(
       `${block({ result: "blocked", blocker: "b" })} then ${enforced(REPORT)}`,
-      "implementation"
+      "implementation",
     ).kind,
-    "valid"
+    "valid",
   );
 });
 
@@ -93,7 +93,7 @@ test("a report that is not an object is invalid", () => {
 test("prose with no object, as Claude ends a turn it could not make schema-valid, is missing", () => {
   const read = readAgentResult(
     "The StructuredOutput tool rejected my output; I cannot proceed.",
-    "implementation"
+    "implementation",
   );
   assert.equal(read.kind, "missing");
 });

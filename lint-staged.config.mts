@@ -6,7 +6,7 @@ const markdown = /\.md$/;
 
 export default {
   "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}": [
-    "prettier --write",
+    "oxfmt --no-error-on-unmatched-pattern",
     "node scripts/ratchet-cli.ts",
     // Same command as `npm run typecheck`; it checks the working tree, and CI checks the commit.
     (files: string[]) =>
@@ -15,7 +15,7 @@ export default {
         : [],
   ],
   "!(*.{js,mjs,cjs,jsx,ts,mts,cts,tsx})": [
-    "prettier --ignore-unknown --write",
+    "oxfmt --no-error-on-unmatched-pattern",
     // Same command as `npm run docs:paths`.
     (files: string[]) =>
       files.some((file) => markdown.test(file))

@@ -127,24 +127,24 @@ function repositoryHandlers(name: string, options: Served) {
 export async function servedAccount(
   t: TestContext,
   repositories: Record<string, AccountRepository>,
-  appOptions?: FakeGithubAppOptions
+  appOptions?: FakeGithubAppOptions,
 ) {
   const names = Object.keys(repositories);
   const app = fakeGithubApp(
     appOptions ?? {
       installedOn: names.filter(
-        (name) => repositories[name]?.installed !== false
+        (name) => repositories[name]?.installed !== false,
       ),
-    }
+    },
   );
   const keyFile = await app.writeKey(await privateDirectory(t));
   const dispatchTokenFile = join(
     await privateDirectory(t),
     "config",
-    "dispatch-token"
+    "dispatch-token",
   );
   const each = names.map((name) =>
-    repositoryHandlers(name, repositories[name] ?? {})
+    repositoryHandlers(name, repositories[name] ?? {}),
   );
   const gh = fakeGh({
     // Before `api user`, which this call's arguments also contain.
@@ -162,11 +162,11 @@ export async function servedAccount(
     "api user": (args: string[]) =>
       args.length === 2 ? OPERATOR : new Error(`unexpected gh call`),
     ...(Object.fromEntries(
-      each.flatMap(({ handlers }) => Object.entries(handlers))
+      each.flatMap(({ handlers }) => Object.entries(handlers)),
     ) as NonNullable<Parameters<typeof fakeGh>[0]>),
   });
   const forwarders = Object.fromEntries(
-    names.map((name, index) => [name, each[index]?.forwarder])
+    names.map((name, index) => [name, each[index]?.forwarder]),
   );
   // The App fake fails every lookup or none; a repository's `lookupStatus` fails its own.
   const fetch: typeof app.fetch = async (input, init) => {
@@ -185,7 +185,7 @@ export async function served(t: TestContext, options: Served = {}) {
   const { forwarders, ...account } = await servedAccount(
     t,
     { [repository]: options },
-    options.app ?? { installedOn: [repository] }
+    options.app ?? { installedOn: [repository] },
   );
   return {
     ...account,
@@ -197,7 +197,7 @@ export async function served(t: TestContext, options: Served = {}) {
 export async function writeDispatchToken(
   file: string,
   mode = 0o600,
-  value = `github_pat_${randomBytes(30).toString("base64url")}`
+  value = `github_pat_${randomBytes(30).toString("base64url")}`,
 ) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, `${value}\n`, { mode });
@@ -221,16 +221,16 @@ export function assertNoWrites({
     assert.ok(
       ["api", "variable"].includes(args[0] ?? "") &&
         !args.some((arg) =>
-          ["--method", "-X", "-f", "-F", "--field", "--input"].includes(arg)
+          ["--method", "-X", "-f", "-F", "--field", "--input"].includes(arg),
         ) &&
         (args[0] !== "variable" || args[1] === "list"),
-      `gh write: ${args.join(" ")}`
+      `gh write: ${args.join(" ")}`,
     );
   }
   for (const { method, path } of app.requests)
     assert.ok(
       method === "GET" ||
         /^\/app\/installations\/\d+\/access_tokens$/u.test(path),
-      `App write: ${method} ${path}`
+      `App write: ${method} ${path}`,
     );
 }

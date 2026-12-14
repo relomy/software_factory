@@ -15,7 +15,7 @@ export function createHostGitExecutor(gitToolPath: string) {
 
 export async function captureRepositorySnapshot(
   repositoryPath: string,
-  gitToolPath: string
+  gitToolPath: string,
 ) {
   const git = (args: string[]) =>
     execFileSync(gitToolPath, args, {
@@ -54,7 +54,7 @@ export function ensureLocalBranch(
   gitToolPath: string,
   repositoryPath: string,
   branch: string,
-  startPoint: string = `refs/remotes/origin/${branch}`
+  startPoint: string = `refs/remotes/origin/${branch}`,
 ) {
   const localRefs = execFileSync(
     gitToolPath,
@@ -63,7 +63,7 @@ export function ensureLocalBranch(
       cwd: repositoryPath,
       encoding: "utf8",
       env: gitChildEnv(),
-    }
+    },
   )
     .trim()
     .split("\n")
@@ -81,7 +81,7 @@ export function ensureLocalBranch(
     }).trim();
     if (actualHead !== expectedHead)
       throw new Error(
-        `Task branch ${branch} is at ${actualHead}, expected pinned base ${expectedHead}`
+        `Task branch ${branch} is at ${actualHead}, expected pinned base ${expectedHead}`,
       );
     return;
   }

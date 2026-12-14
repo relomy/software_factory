@@ -44,7 +44,7 @@ interface LinkedDocument {
 
 export function validateExploreTarget(
   issue: ExploreIssue | null | undefined,
-  number: number
+  number: number,
 ) {
   if (
     !issue ||
@@ -54,7 +54,7 @@ export function validateExploreTarget(
     typeof issue.title !== "string"
   )
     throw new Error(
-      "Explore target must be an existing issue with readable content"
+      "Explore target must be an existing issue with readable content",
     );
 }
 
@@ -96,7 +96,7 @@ export async function createExploreGithub({
     async getReference(url: string) {
       const match =
         /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues\/(\d+)|blob\/([^/]+)\/(.+))$/u.exec(
-          url
+          url,
         );
       if (!match) throw new Error("Unsupported linked reference");
       const [, target, number, ref, path] = match;
@@ -106,7 +106,7 @@ export async function createExploreGithub({
         }).then(JSON.parse as (text: string) => T);
       if (number) {
         const issue = await read<LinkedIssue>(
-          `repos/${target}/issues/${number}`
+          `repos/${target}/issues/${number}`,
         );
         if (
           issue.pull_request ||
@@ -134,7 +134,7 @@ export async function createExploreGithub({
         return { issue, comments };
       }
       const doc = await read<LinkedDocument>(
-        `repos/${target}/contents/${path}?ref=${encodeURIComponent(decodeURIComponent(ref!))}`
+        `repos/${target}/contents/${path}?ref=${encodeURIComponent(decodeURIComponent(ref!))}`,
       );
       if (doc.encoding !== "base64" || typeof doc.content !== "string")
         throw new Error("Unreadable linked document");

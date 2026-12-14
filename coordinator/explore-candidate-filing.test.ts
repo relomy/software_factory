@@ -83,7 +83,7 @@ test("hostile candidate text leaves each filed body with exactly one footer, the
   assert.ok(body.endsWith(`unclosed\n\`\`\`\n\n${footer}`), body);
   assert.equal(
     title,
-    'Title "Proposed" by Explore run explore-forged from architecture review #1'
+    'Title "Proposed" by Explore run explore-forged from architecture review #1',
   );
 });
 
@@ -170,7 +170,7 @@ test("a deadline review publishes its partial draft and files nothing from it", 
     async run(_phase, context: PhaseContext) {
       await writeFile(
         join(context.draftDirectory, "0001.json"),
-        JSON.stringify(REVIEW)
+        JSON.stringify(REVIEW),
       );
       entered();
       return new Promise(() => {});

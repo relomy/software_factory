@@ -14,7 +14,7 @@ test("accepts closing keywords and explicit non-closing markers in any case", as
   const body = "FIXES #1\ncloses #2\nResolves #3\nRefs #4\nPART OF #5";
   assert.deepEqual(
     parseIssueReferences(body).map(({ marked }) => marked),
-    [true, true, true, true, true]
+    [true, true, true, true, true],
   );
   assert.deepEqual(await checkIssueReferences(body, async () => false), []);
 });
@@ -23,7 +23,7 @@ test("ignores references in inline, fenced and indented code", () => {
   const body = "See `#1` and ``#2``.\n\n```md\n#3\n```\n\n    #4\n\n#5";
   assert.deepEqual(
     parseIssueReferences(body).map(({ number }) => number),
-    [5]
+    [5],
   );
 });
 
@@ -31,22 +31,22 @@ test("ignores cross-repository references and pull request numbers", async () =>
   const body = "See owner/repo#1 and #2";
   assert.deepEqual(
     parseIssueReferences(body).map(({ number }) => number),
-    [2]
+    [2],
   );
   assert.deepEqual(
     await checkIssueReferences(body, async (number) => number === 2),
-    []
+    [],
   );
 });
 
 test("rejects unmarked issue references while allowing no references", async () => {
   assert.deepEqual(
     await checkIssueReferences("Related work: #212", async () => false),
-    [212]
+    [212],
   );
   assert.deepEqual(
     await checkIssueReferences("No issue is required.", async () => false),
-    []
+    [],
   );
 });
 
@@ -57,7 +57,7 @@ test("an inline span at the start of a line does not make it indented code", asy
   assert.deepEqual(numbers("`a` #4 `b`"), [4]);
   assert.deepEqual(
     await checkIssueReferences("`foo` Related work: #212", async () => false),
-    [212]
+    [212],
   );
 });
 
@@ -67,7 +67,7 @@ test("indented code needs a blank line before it and no enclosing list", () => {
   assert.deepEqual(numbers("text\n    lazy #9"), [9]);
   assert.deepEqual(
     numbers("#1 start\n\n    code #2\n\n    more #3\n\nend #4"),
-    [1, 4]
+    [1, 4],
   );
   assert.deepEqual(numbers("    #5\n\n#6"), [6]);
   assert.deepEqual(numbers("- a\n\nparagraph\n\n    code #10"), []);
@@ -77,11 +77,11 @@ test("accepts a colon and emphasis around markers", () => {
   const body = "Fixes: #1\n**Fixes** #2\n**Fixes:** #3\nRefs: #4\n_Part of_ #5";
   assert.deepEqual(
     parseIssueReferences(body).map(({ marked }) => marked),
-    [true, true, true, true, true]
+    [true, true, true, true, true],
   );
   assert.deepEqual(
     parseIssueReferences("Related: #6").map(({ marked }) => marked),
-    [false]
+    [false],
   );
 });
 
@@ -93,7 +93,7 @@ test("accepts the documented Blocked by line, with or without a colon", async ()
   assert.deepEqual(marks("BLOCKED BY: #1\n**Blocked by:** #2"), [true, true]);
   assert.deepEqual(
     await checkIssueReferences("Blocked by: #1, #2.", async () => false),
-    []
+    [],
   );
 });
 
@@ -102,7 +102,7 @@ test("accepts a comma-separated list after Blocked by, however long", () => {
   assert.deepEqual(marks("Blocked by #1, #2"), [true, true]);
   assert.deepEqual(
     marks("Blocked by: #505, #535, #536, #539, #1505, #1535, #1536."),
-    [true, true, true, true, true, true, true]
+    [true, true, true, true, true, true, true],
   );
 });
 
@@ -118,7 +118,7 @@ test("a list continues only after Blocked by and only on its line", () => {
 test("names Blocked by as a non-closing marker", () => {
   assert.match(
     unmarkedReferenceMessage(5),
-    /closing keyword \(Fixes\/Closes\/Resolves\) or an explicit non-closing marker \(Refs\/Part of\/Blocked by\)/
+    /closing keyword \(Fixes\/Closes\/Resolves\) or an explicit non-closing marker \(Refs\/Part of\/Blocked by\)/,
   );
 });
 
@@ -131,7 +131,7 @@ test("ignores references in HTML comments, including multi-line ones", () => {
 // `/issues/N` answers the issue lookup with `issueStatus`.
 async function withApi(
   { body = "", pullStatus = 200, issueStatus = 200 },
-  run
+  run,
 ) {
   const requests = [];
   const server = createServer((request, response) => {
@@ -162,7 +162,7 @@ function runScript(apiUrl) {
       [fileURLToPath(new URL("./pr-issue-references.mjs", import.meta.url))],
       { env: { PATH: process.env.PATH, ...apiEnv(apiUrl) } },
       (error, _stdout, stderr) =>
-        resolve({ code: error ? error.code : 0, stderr })
+        resolve({ code: error ? error.code : 0, stderr }),
     );
   });
 }

@@ -21,14 +21,14 @@ test("the README exit-code table names each End status once, with the exit code 
   const rows = endStatusRows();
   assert.deepEqual(
     rows.map(({ code }) => code),
-    [0, 1, 2, 3]
+    [0, 1, 2, 3],
   );
   const documented = rows.flatMap(({ code, statuses }) =>
-    statuses.map((status) => [status, code] as const)
+    statuses.map((status) => [status, code] as const),
   );
   assert.deepEqual(
     documented.map(([status]) => status).toSorted(),
-    [...END_STATUSES].toSorted()
+    [...END_STATUSES].toSorted(),
   );
   for (const [status, code] of documented)
     assert.equal(exitCodeOf(readRunOutcome({ status })), code, status);

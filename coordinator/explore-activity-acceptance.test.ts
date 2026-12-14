@@ -19,10 +19,10 @@ import {
 
 const readRecord = async (directory: string) => {
   const name = (await readdir(directory)).find((item) =>
-    /^explore-.*\.json$/u.test(item)
+    /^explore-.*\.json$/u.test(item),
   );
   return JSON.parse(
-    await readFile(join(directory, name!), "utf8")
+    await readFile(join(directory, name!), "utf8"),
   ) as SavedExplore;
 };
 
@@ -72,6 +72,14 @@ test("an accepted canonical investigation adds the label after durable acceptanc
     // Accepted lifecycle, association, attempt correlation and policy are durable before the add.
     const accepted = seen.add.record;
     assert.deepEqual(accepted.sourceAssociation, EXPLORE_SOURCE);
+    assert.deepEqual(
+      (accepted as { activityTarget?: unknown }).activityTarget,
+      {
+        repo: EXPLORE_SOURCE.repo,
+        number: EXPLORE_SOURCE.issue,
+        kind: "issue",
+      },
+    );
     assert.equal(accepted.terminationReason, null);
     assert.equal(accepted.activity!.policy, "enabled");
     assert.equal(accepted.events!.at(-1)!.type, "activity-attempt-started");
@@ -87,7 +95,7 @@ test("an accepted canonical investigation adds the label after durable acceptanc
     assert.equal(exploreFinalEnded(seen.remove.record), true);
     assert.match(
       seen.remove.record.runRepository!.currentHead!,
-      /^[0-9a-f]{40}$/u
+      /^[0-9a-f]{40}$/u,
     );
     assert.deepEqual(tracker.labels, ["bug"]);
     const final = await fixture.savedExplore();

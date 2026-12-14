@@ -59,7 +59,7 @@ export function correctionRun({
       {
         async run(phase: string, context: CorrectionContext) {
           calls.push(
-            phase === "checks" ? `checks@${context.head.slice(0, 1)}` : phase
+            phase === "checks" ? `checks@${context.head.slice(0, 1)}` : phase,
           );
 
           if (phase === "implementation")
@@ -87,7 +87,7 @@ export function correctionRun({
         },
       },
       stateDirectory,
-      { coordinatorIdentity, report: { local: true }, ...options }
+      { coordinatorIdentity, report: { local: true }, ...options },
     );
     return { state, calls, prompts };
   };
@@ -100,7 +100,7 @@ export const failing = (...findings: string[]) => ({
 export const passed = { result: "passed" };
 
 export async function inTemporaryState(
-  body: (stateDirectory: string) => Promise<void>
+  body: (stateDirectory: string) => Promise<void>,
 ) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-correction-"));
   try {
@@ -117,7 +117,7 @@ type CheckAttempt = SavedRun["checkAttempts"][number];
 
 // The saved run types its report `unknown`; these tests read its body, so a run without one fails here.
 export function assertReport(
-  state: SavedRun
+  state: SavedRun,
 ): asserts state is SavedRun & { report: { body: string } } {
   const { report } = state;
   assert.ok(
@@ -125,13 +125,13 @@ export function assertReport(
       report !== null &&
       "body" in report &&
       typeof report.body === "string",
-    "the run has a report body"
+    "the run has a report body",
   );
 }
 
 // A run whose first check attempt a test reads; a run without one fails here.
 export function assertCheckAttempt(
-  state: SavedRun
+  state: SavedRun,
 ): asserts state is SavedRun & {
   checkAttempts: [CheckAttempt, ...CheckAttempt[]];
 } {

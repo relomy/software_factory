@@ -4,6 +4,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -13,8 +14,9 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { main } from "./cli.ts";
 import { fakeTracker } from "./activity-fixtures.ts";
 import {
@@ -31,7 +33,7 @@ async function commitFile(repository, name, contents, message) {
 
 async function withReview(body) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-act-review-"))
+    await mkdtemp(join(tmpdir(), "factory-act-review-")),
   );
   const home = process.env.HOME;
   try {
@@ -46,7 +48,7 @@ async function withReview(body) {
       repository,
       ".factory.json",
       JSON.stringify({ checks: ["base"] }),
-      "base"
+      "base",
     );
     git(repository, "push", "-q", "origin", "main");
     git(repository, "checkout", "-q", "-b", "factory/original");
@@ -64,7 +66,7 @@ async function withReview(body) {
         title: "Review",
         request: "r",
         input: {},
-      })
+      }),
     );
     const tracker = fakeTracker();
     const pullRequest = {
@@ -115,9 +117,10 @@ async function withReview(body) {
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     await body({
+      root,
       tracker,
       created,
       locked,
@@ -166,7 +169,7 @@ async function runCli(args, deps) {
 const savedReview = async (canonical) =>
   JSON.parse(await readFile(join(canonical, "review-7.json"), "utf8"));
 
-test("a PR review with an explicit --source-issue reports activity for that issue, not for the pull request", () =>
+test("a PR review with an explicit --source-issue labels the pull request and keeps the issue as its association", () =>
   withReview(async ({ tracker, created, deps, canonical, args }) => {
     const out = await runCli(args("--source-issue", "o/r#12"), deps);
     assert.equal(out.thrown, undefined);
@@ -176,29 +179,153 @@ test("a PR review with an explicit --source-issue reports activity for that issu
     assert.equal(saved.activity.policy, "enabled");
     assert.equal(saved.activity.sync.status, "confirmed");
     assert.deepEqual(created, []);
+    assert.deepEqual(saved.activityTarget, {
+      repo: "o/r",
+      number: 7,
+      kind: "pull-request",
+    });
     assert.deepEqual(
       [...new Set(tracker.calls.map((call) => call.issue))],
-      [12]
+      [7],
     );
     assert.deepEqual(tracker.labels, ["bug"]);
   }));
 
-test("a PR review without a source issue runs with a visible skip: the PR number is never an association", () =>
+test("a PR review without a source issue labels the pull request: it is not skipped", () =>
   withReview(async ({ tracker, created, deps, canonical, args }) => {
     const out = await runCli(args(), deps);
     assert.equal(out.thrown, undefined);
-    assert.match(out.err.join("\n"), /skipped \(missing-association/);
+    assert.doesNotMatch(out.err.join("\n"), /missing-association/);
     const saved = await savedReview(canonical);
     assert.equal(saved.sourceAssociation, undefined);
-    assert.equal(saved.activity.skipReason, "missing-association");
+    assert.equal(saved.activity.policy, "enabled");
+    assert.deepEqual(saved.activityTarget, {
+      repo: "o/r",
+      number: 7,
+      kind: "pull-request",
+    });
     assert.deepEqual(created, []);
-    assert.deepEqual(tracker.calls, []);
+    assert.deepEqual(
+      [...new Set(tracker.calls.map((call) => call.issue))],
+      [7],
+    );
+    const summary = JSON.parse(out.out[0]);
+    assert.deepEqual(summary.activity.target, {
+      repo: "o/r",
+      number: 7,
+      kind: "pull-request",
+    });
   }));
 
-test("a PR review locks the pull request's conversation once it is accepted", () =>
-  withReview(async ({ locked, deps, args }) => {
-    await runCli(args(), deps);
-    assert.deepEqual(locked, [7]);
+test("a PR review of a hand-opened pull request is refused at admission by an unresolved canonical record and saves nothing", () =>
+  withReview(async ({ tracker, deps, canonical, args }) => {
+    await mkdir(canonical, { recursive: true });
+    await writeFile(
+      join(canonical, "older.json"),
+      JSON.stringify({
+        taskId: "older",
+        status: "running",
+        history: [],
+        events: [],
+      }),
+    );
+    const out = await runCli(args(), deps);
+    assert.match(String(out.thrown), /unresolved running execution/);
+    assert.deepEqual(tracker.calls, []);
+    await assert.rejects(readFile(join(canonical, "review-7.json"), "utf8"));
+  }));
+
+test("the CLI entry point exits 1 when an unresolved canonical record refuses a PR review, and saves nothing", () =>
+  withReview(async ({ root, pullRequest, canonical, args }) => {
+    await mkdir(canonical, { recursive: true });
+    await writeFile(
+      join(canonical, "older.json"),
+      JSON.stringify({
+        taskId: "older",
+        status: "running",
+        history: [],
+        events: [],
+      }),
+    );
+    // The reads a review makes before admission; any other `gh` call, a label write included, fails.
+    const view = JSON.stringify({
+      number: 7,
+      url: pullRequest.url,
+      isDraft: true,
+      state: "OPEN",
+      headRefName: pullRequest.branch,
+      headRefOid: pullRequest.head,
+      baseRefName: "main",
+      isCrossRepository: false,
+      title: "Review me",
+      body: "Human authored",
+    });
+    const issue = JSON.stringify({
+      locked: true,
+      user: { login: "operator" },
+      author_association: "OWNER",
+    });
+    await writeFile(join(root, "view.json"), view);
+    await writeFile(join(root, "issue.json"), issue);
+    await writeFile(
+      join(root, "gh"),
+      `#!/bin/sh
+case "$*" in
+"api user --jq .login") echo operator ;;
+"pr view 7 "*) cat "${root}/view.json" ;;
+"api repos/o/r/issues/7") cat "${root}/issue.json" ;;
+*) echo "unexpected gh call: $*" >&2; exit 2 ;;
+esac
+`,
+      { mode: 0o700 },
+    );
+    const env = {
+      ...process.env,
+      PATH: `${root}${delimiter}${process.env.PATH}`,
+    };
+    delete env.FACTORY_WRITER_TOKEN;
+    const result = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("./cli.ts", import.meta.url)),
+        ...args("--branch", "factory/review"),
+      ],
+      { encoding: "utf8", env },
+    );
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /unresolved running execution/);
+    assert.doesNotMatch(result.stderr, /unexpected gh call/);
+    await assert.rejects(readFile(join(canonical, "review-7.json"), "utf8"));
+  }));
+
+test("an issue run locks its issue's conversation and a PR review locks none, through the same tracker", () =>
+  withReview(async ({ root, locked, deps, args }) => {
+    await runCli(
+      [
+        "run",
+        "--implement-from-main",
+        "--issue",
+        "12",
+        "--repo",
+        join(root, "repo"),
+        "--state-dir",
+        join(root, "issue-state"),
+        "--runner",
+        "sandcastle",
+        "--model",
+        "m",
+        "--codex-home",
+        join(root, "codex-home"),
+      ],
+      {
+        ...deps,
+        fetchIssue: async () => ({ title: "Issue title", body: "Work" }),
+      },
+    );
+    assert.deepEqual(locked.splice(0), [12]);
+    const review = await runCli(args(), deps);
+    assert.equal(review.thrown, undefined);
+    assert.deepEqual(locked, []);
   }));
 
 test("a PR review of a pull request written by an untrusted author is refused and its conversation is not locked", () =>

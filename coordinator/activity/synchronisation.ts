@@ -2,6 +2,7 @@
 // Reporting is ancillary: every failure here is contained and never changes how an execution ends.
 import { stat } from "node:fs/promises";
 import type { WriterIdentity } from "../writer-session.ts";
+import { isMissing } from "../missing-file.ts";
 
 export const ACTIVITY_LABEL = "agent:in-progress";
 export const ATTENTION_LABEL = "agent:needs-attention";
@@ -58,7 +59,7 @@ export type SavedDiagnostic = Diagnostic & { at?: string; attempt?: string };
  * for one run alone. Returns `{ tracker, identity? }` (identity as `{ mode, login }`), or undefined for no tracker.
  */
 export function normalizeCreatedTracker(
-  made: CreatedTracker | null | undefined
+  made: CreatedTracker | null | undefined,
 ) {
   if (!made) return undefined;
   if (typeof made.readIssueLabels === "function")
@@ -122,7 +123,7 @@ export async function synchronizeActivity({
   const budget = new AbortController();
   const timer = setTimeout(
     () => budget.abort(new Error(`synchronization exceeded ${budgetMs} ms`)),
-    budgetMs
+    budgetMs,
   );
   const { signal } = budget;
   const save = async (diagnostic: Diagnostic) => {
@@ -149,7 +150,7 @@ export async function synchronizeActivity({
       const request = { repo: source.repo, issue: source.issue, signal };
       // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
       const current = await within(signal, () =>
-        tracker.readIssueLabels(request)
+        tracker.readIssueLabels(request),
       );
       if (current.includes(label) === want) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
@@ -169,7 +170,7 @@ export async function synchronizeActivity({
         await within(signal, () =>
           want
             ? tracker.addIssueLabel({ ...request, label })
-            : tracker.removeIssueLabel({ ...request, label })
+            : tracker.removeIssueLabel({ ...request, label }),
         );
       } catch (error) {
         // The effect may have happened: only the next observation decides, never a replay.
@@ -178,7 +179,7 @@ export async function synchronizeActivity({
       }
       // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
       const verified = await within(signal, () =>
-        tracker.readIssueLabels(request)
+        tracker.readIssueLabels(request),
       );
       uncertain = false;
       if (verified.includes(label) === want) {
@@ -219,10 +220,7 @@ export async function resolveActivityScope({
   try {
     canonical = await stat(canonicalDirectory, { bigint: true });
   } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException)?.code === "ENOENT" ||
-      (error as NodeJS.ErrnoException)?.code === "ENOTDIR"
-    )
+    if (isMissing(error, { notADirectory: true }))
       return { managed: false, reason: "alternate-state-directory" };
     return { managed: false, reason: "scope-unverifiable" };
   }

@@ -29,7 +29,7 @@ test("deadline publication failures retain the report and deadline reason withou
           runs++;
           await writeFile(
             join(context.draftDirectory, "0001.json"),
-            JSON.stringify(report)
+            JSON.stringify(report),
           );
           entered();
           return new Promise(() => {});
@@ -114,7 +114,7 @@ test("deadline during target lookup validates with the fresh publisher before wr
       assert.equal(state.terminationReason, "deadline");
       assert.equal(
         state.publication.status,
-        target === "issue" ? "published" : "failed"
+        target === "issue" ? "published" : "failed",
       );
       assert.match(state.report, /No usable partial report/);
     });

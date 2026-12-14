@@ -49,7 +49,7 @@ test("run cap allows runs one and two and refuses run three", () => {
   for (const runNumber of [undefined, 1, 2])
     assert.deepEqual(
       retryProblem(record("question", { runNumber }), { task: task() }),
-      { basis: "question" }
+      { basis: "question" },
     );
   const result = retryProblem(record("question", { runNumber: 3 }), {
     task: task(),
@@ -62,18 +62,18 @@ test("question retry requires a changed non-report comment", () => {
   const old = record("question");
   assert.equal(
     retryProblem(old, { task: task(["old"]) }).refusal,
-    "no-new-input"
+    "no-new-input",
   );
   assert.deepEqual(retryProblem(old, { task: task() }), { basis: "question" });
   assert.equal(
     retryProblem(old, {
       task: task(["old", `report ${REPORT_MARKER_PREFIX}x`]),
     }).refusal,
-    "no-new-input"
+    "no-new-input",
   );
   assert.equal(
     retryProblem({ ...old, request: undefined }, { task: task() }).refusal,
-    "unavailable-record"
+    "unavailable-record",
   );
   assert.equal(
     retryProblem(
@@ -81,9 +81,9 @@ test("question retry requires a changed non-report comment", () => {
         ...old,
         request: { ...old.request, title: "changed", request: "changed" },
       },
-      { task: task(["old"]) }
+      { task: task(["old"]) },
     ).refusal,
-    "no-new-input"
+    "no-new-input",
   );
   const reportOnlySaved = {
     ...old,
@@ -94,7 +94,7 @@ test("question retry requires a changed non-report comment", () => {
   };
   assert.equal(
     retryProblem(reportOnlySaved, { task: task(["old"]) }).refusal,
-    "no-new-input"
+    "no-new-input",
   );
 });
 
@@ -102,7 +102,7 @@ test("pre-existing retry accepts either new comments or a moved main tip", () =>
   const old = record("pre-existing");
   assert.equal(
     retryProblem(old, { task: task(["old"]) }).refusal,
-    "no-new-input"
+    "no-new-input",
   );
   assert.deepEqual(retryProblem(old, { task: task(["old"], "b".repeat(40)) }), {
     basis: "pre-existing",

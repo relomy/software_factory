@@ -13,7 +13,7 @@ export const MAX_EDITS = 2000;
 export function editScript(
   base: string[],
   head: string[],
-  maxEdits = MAX_EDITS
+  maxEdits = MAX_EDITS,
 ): Op[] | undefined {
   let start = 0;
   while (
@@ -34,7 +34,7 @@ export function editScript(
   const middle = shortest(
     base.slice(start, base.length - end),
     head.slice(start, head.length - end),
-    maxEdits
+    maxEdits,
   );
   if (!middle) return undefined;
   const ops: Op[] = [];
@@ -56,7 +56,7 @@ export function editScript(
 function shortest(
   a: string[],
   b: string[],
-  maxEdits: number
+  maxEdits: number,
 ): Op[] | undefined {
   const n = a.length;
   const m = b.length;
@@ -99,7 +99,7 @@ function backtrack(
   edits: number,
   n: number,
   m: number,
-  offset: number
+  offset: number,
 ): Op[] {
   const ops: Op[] = [];
   let x = n;

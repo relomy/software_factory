@@ -31,7 +31,7 @@ test("a GitHub command does not inherit Langfuse variables", async () => {
     "LANGFUSE_ENABLED",
   ];
   const saved = Object.fromEntries(
-    names.map((name) => [name, process.env[name]])
+    names.map((name) => [name, process.env[name]]),
   );
   for (const name of names) process.env[name] = "synthetic-value";
   try {
@@ -54,7 +54,7 @@ test("real runner executes the configured gh executable with env and stdin", asy
     const script = join(dir, "gh");
     await writeFile(
       script,
-      '#!/bin/sh\nprintf "%s|%s|" "$GH_TOKEN" "$*"\ncat\n'
+      '#!/bin/sh\nprintf "%s|%s|" "$GH_TOKEN" "$*"\ncat\n',
     );
     await chmod(script, 0o755);
     const run = createGhRunner({ command: script, env: { GH_TOKEN: "abc" } });
@@ -74,7 +74,7 @@ test("real runner exposes a bounded HTTP status without changing the failure mes
     const failing = join(dir, "bad");
     await writeFile(
       failing,
-      "#!/bin/sh\necho 'gh: Not Found (HTTP 404)' >&2\nexit 1\n"
+      "#!/bin/sh\necho 'gh: Not Found (HTTP 404)' >&2\nexit 1\n",
     );
     await chmod(failing, 0o755);
     await assert.rejects(
@@ -84,12 +84,12 @@ test("real runner exposes a bounded HTTP status without changing the failure mes
         assert.equal(error.exitCode, 1);
         assert.match(error.message, /gh: Not Found \(HTTP 404\)/);
         return true;
-      }
+      },
     );
     const noCode = join(dir, "no-code");
     await writeFile(
       noCode,
-      "#!/bin/sh\necho 'permission denied' >&2\nexit 1\n"
+      "#!/bin/sh\necho 'permission denied' >&2\nexit 1\n",
     );
     await chmod(noCode, 0o755);
     await assert.rejects(
@@ -98,7 +98,7 @@ test("real runner exposes a bounded HTTP status without changing the failure mes
         assert.equal(Object.hasOwn(error, "status"), false);
         assert.equal(error.exitCode, 1);
         return true;
-      }
+      },
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -133,7 +133,7 @@ test("real runner exposes GitHub's request ID of the failed request from gh's AP
         const stderr = `${log}gh: Forbidden (HTTP 403)\n`;
         await writeFile(
           failing,
-          `#!${process.execPath}\nprocess.stderr.write(${JSON.stringify(stderr)});\nprocess.exitCode = 1;\n`
+          `#!${process.execPath}\nprocess.stderr.write(${JSON.stringify(stderr)});\nprocess.exitCode = 1;\n`,
         );
         await chmod(failing, 0o755);
         await assert.rejects(
@@ -144,14 +144,78 @@ test("real runner exposes GitHub's request ID of the failed request from gh's AP
               assert.equal(Object.hasOwn(error, "requestId"), false);
             else assert.equal(error.requestId, expected);
             return true;
-          }
+          },
         );
-      })
+      }),
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+const FORBIDDEN = "Resource not accessible by integration";
+const DOCS = "https://docs.github.com/rest";
+const BODY = JSON.stringify({ message: FORBIDDEN, documentation_url: DOCS });
+
+// What the installed `gh` prints for a 403: `gh api` puts the response body on stdout (wrapped in an array with
+// `--slurp`) and `gh: … (HTTP 403)` on stderr; the `pr` subcommands print `HTTP 403: … (<url>)` and no body.
+for (const { name, args, stdout, stderr, documentationUrl } of [
+  {
+    name: "a pr subcommand's HTTP 403 line",
+    args: ["pr", "ready"],
+    stdout: "",
+    stderr: `* Request took 1ms\nHTTP 403: ${FORBIDDEN} (https://api.github.com/graphql)`,
+    documentationUrl: undefined,
+  },
+  {
+    name: "a gh: line with no response body",
+    args: ["pr", "edit"],
+    stdout: "",
+    stderr: `gh: ${FORBIDDEN} (HTTP 403)`,
+    documentationUrl: undefined,
+  },
+  {
+    name: "a paginated, slurped api body",
+    args: ["api"],
+    stdout: `[${BODY}]`,
+    stderr: `gh: ${FORBIDDEN} (HTTP 403)`,
+    documentationUrl: DOCS,
+  },
+  {
+    name: "a slurped api body after a good page",
+    args: ["api"],
+    stdout: `[[{"id":1}],${BODY}]`,
+    stderr: `gh: ${FORBIDDEN} (HTTP 403)`,
+    documentationUrl: DOCS,
+  },
+])
+  test(`real runner reads GitHub's 403 reason from ${name}`, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "fake-gh-forbidden-"));
+    try {
+      const failing = join(dir, "bad");
+      await writeFile(
+        failing,
+        `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(stdout)});\nprocess.stderr.write(${JSON.stringify(`${stderr}\n`)});\nprocess.exitCode = 1;\n`,
+      );
+      await chmod(failing, 0o755);
+      await assert.rejects(
+        createGhRunner({ command: failing })(args),
+        (
+          error: GhFailure & {
+            githubMessage?: string;
+            documentationUrl?: string;
+          },
+        ) => {
+          assert.equal(error.status, 403);
+          assert.equal(error.githubMessage, FORBIDDEN);
+          assert.equal(error.documentationUrl, documentationUrl);
+          return true;
+        },
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 
 test("real runner parses only a trailing bounded HTTP marker", async () => {
   const dir = await mkdtemp(join(tmpdir(), "fake-gh-status-trailing-"));
@@ -170,7 +234,7 @@ test("real runner parses only a trailing bounded HTTP marker", async () => {
         const failing = join(dir, name as string);
         await writeFile(
           failing,
-          `#!/bin/sh\nprintf '%b\\n' '${stderr}' >&2\nexit 1\n`
+          `#!/bin/sh\nprintf '%b\\n' '${stderr}' >&2\nexit 1\n`,
         );
         await chmod(failing, 0o755);
         await assert.rejects(
@@ -180,9 +244,9 @@ test("real runner parses only a trailing bounded HTTP marker", async () => {
               assert.equal(Object.hasOwn(error, "status"), false);
             else assert.equal(error.status, expected);
             return true;
-          }
+          },
         );
-      })
+      }),
     );
   } finally {
     await rm(dir, { recursive: true, force: true });

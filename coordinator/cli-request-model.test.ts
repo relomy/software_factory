@@ -58,14 +58,14 @@ const withIssueRun = (body: (run: IssueRun) => Promise<void>) =>
       repository,
       ".factory.json",
       '{"checks":["true"]}',
-      "seed"
+      "seed",
     );
     git(
       repository,
       "remote",
       "add",
       "origin",
-      "https://github.com/owner/repo.git"
+      "https://github.com/owner/repo.git",
     );
     const runners: RunnerArguments[0][] = [];
     const comments: string[] = [];
@@ -136,7 +136,7 @@ for (const [name, issueBody, selection, source] of [
     withIssueRun(async ({ args, dependencies, runners, saved }) => {
       assert.equal(
         await runCli(args("--no-writers"), dependencies(issueBody)),
-        3
+        3,
       );
       const state = await saved();
       assert.deepEqual(state.executionConfig.modelSelection, selection);
@@ -144,18 +144,18 @@ for (const [name, issueBody, selection, source] of [
       assert.deepEqual(runners[0]!.modelSelection, selection);
       assert.ok(
         state.report?.body?.includes(
-          `Requested model: ${selection.provider} / ${selection.model} (${source})\n`
+          `Requested model: ${selection.provider} / ${selection.model} (${source})\n`,
         ),
-        state.report?.body
+        state.report?.body,
       );
       // The runner gets the chosen provider's credential and not the other.
       assert.equal(
         runners[0]!.codexHome,
-        selection.provider === "codex" ? "/private/codex-home" : undefined
+        selection.provider === "codex" ? "/private/codex-home" : undefined,
       );
       assert.equal(
         runners[0]!.claudeTokenFile,
-        selection.provider === "claude" ? "/private/token" : undefined
+        selection.provider === "claude" ? "/private/token" : undefined,
       );
     }));
 
@@ -164,14 +164,14 @@ test("explicit flags win over the footer and skip the allowlist", () =>
     const code = await runCli(
       [
         ...args("--no-writers").filter(
-          (arg) => !["--claude-token-file", "/private/token"].includes(arg)
+          (arg) => !["--claude-token-file", "/private/token"].includes(arg),
         ),
         "--provider",
         "codex",
         "--model",
         "anything-at-all",
       ],
-      dependencies("Model: `codex/gpt-nope`")
+      dependencies("Model: `codex/gpt-nope`"),
     );
     assert.equal(code, 3);
     const selection = { provider: "codex", model: "anything-at-all" };
@@ -181,7 +181,7 @@ test("explicit flags win over the footer and skip the allowlist", () =>
     assert.equal(state.executionConfig.modelSelectionSource, undefined);
     assert.match(
       state.report!.body!,
-      /Requested model: codex \/ anything-at-all\n/u
+      /Requested model: codex \/ anything-at-all\n/u,
     );
   }));
 
@@ -230,7 +230,7 @@ for (const [name, issueBody, reason] of [
           // oxlint-disable-next-line eslint/no-await-in-loop -- The second request reads the first one's comment.
           await assert.rejects(
             runCli(args(), dependencies(issueBody)),
-            (error) => (error as Error).message.startsWith(reason)
+            (error) => (error as Error).message.startsWith(reason),
           );
         assert.equal(runners.length, 0);
         assert.equal(await exists(stateDir), false);
@@ -238,17 +238,17 @@ for (const [name, issueBody, reason] of [
         assert.match(comments[0]!, /^<!-- software-factory-request-refusal:/u);
         assert.ok(
           comments[0]!.includes("Refusal: `model-not-allowed`\n"),
-          comments[0]
+          comments[0],
         );
         assert.ok(
           comments[0]!.includes(
-            `Reason: ${reason} Allowed entries: ${ALLOWED}.\n`
+            `Reason: ${reason} Allowed entries: ${ALLOWED}.\n`,
           ),
-          comments[0]
+          comments[0],
         );
         if (reason.includes("value is malformed"))
           assert.doesNotMatch(comments[0]!, /gpt nope|sonnet`|xxxx/u);
-      }
+      },
     ));
 
 test("a refused --no-writers run writes no comment", () =>
@@ -258,7 +258,7 @@ test("a refused --no-writers run writes no comment", () =>
         ...dependencies("Model: `codex/gpt-nope`"),
         createWriters: unusedWriters,
       }),
-      /not allowed/u
+      /not allowed/u,
     );
     assert.equal(runners.length, 0);
   }));
@@ -276,11 +276,11 @@ test("an untrusted author's Model: entry selects nothing; the request is refused
               user: { login: "mallory" },
               author_association: "NONE",
             }),
-      { trust: async () => ({}) }
+      { trust: async () => ({}) },
     );
     await assert.rejects(
       runCli(args(), { ...dependencies("unused"), fetchIssue }),
-      /issue #7 was written by mallory/u
+      /issue #7 was written by mallory/u,
     );
     assert.equal(runners.length, 0);
     assert.equal(comments.length, 0);
@@ -296,7 +296,7 @@ for (const [flag, issueBody] of [
       all.splice(all.indexOf(flag), 2);
       await assert.rejects(
         runCli(all, dependencies(issueBody)),
-        new RegExp(`requires ${flag}`, "u")
+        new RegExp(`requires ${flag}`, "u"),
       );
       assert.equal(runners.length, 0);
     }));
@@ -327,7 +327,7 @@ test("review --pr takes its own default and ignores the source issue's footer", 
             run: async () => ({ result: "failed", findings: ["red"] }),
           };
         },
-      }
+      },
     );
     assert.equal(out.thrown, undefined);
     const selection = { provider: "claude", model: "claude-sonnet-5-5" };
@@ -337,6 +337,6 @@ test("review --pr takes its own default and ignores the source issue's footer", 
     assert.deepEqual(saved.executionConfig.modelSelection, selection);
     assert.equal(
       saved.executionConfig.modelSelectionSource,
-      "default for review"
+      "default for review",
     );
   }));

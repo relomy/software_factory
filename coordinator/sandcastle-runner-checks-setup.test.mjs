@@ -67,15 +67,15 @@ test("fixture: a checks attempt re-runs setup in its own sandbox first, so a cor
     const context = { currentHead: testFixture.head };
     assert.equal(
       (await runner.run("checks", { ...context, checkAttempt: 1 })).result,
-      "passed"
+      "passed",
     );
     assert.equal(
       (await runner.run("checks", { ...context, checkAttempt: 2 })).result,
-      "passed"
+      "passed",
     );
     assert.deepEqual(
       sandbox.commands.map((command) => command.replace(/^TMPDIR=\S+ /, "")),
-      ["npm ci", "true", "npm ci", "true"]
+      ["npm ci", "true", "npm ci", "true"],
     );
     await runner.close();
   } finally {
@@ -132,7 +132,7 @@ test("fixture: a setup that times out in the checks sandbox is a `setup` finding
     assert.equal(result.result, "failed");
     assert.match(
       result.findings[0],
-      /^setup timed out after 5ms: npm ci\nfetching packages$/
+      /^setup timed out after 5ms: npm ci\nfetching packages$/,
     );
     assert.equal(result.setupFailure.timedOut, true);
     assert.equal(result.setupFailure.timeoutMs, 5);

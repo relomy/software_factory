@@ -84,7 +84,7 @@ export function parseBlockSpec(value: string): BlockSpec {
       `\`${symbol} > try > catch\``,
     ];
     throw new Error(
-      `--block path \`${[symbol, ...path].join(" > ")}\` is not a statement list; the paths are ${paths.join(", ")} and \`${symbol} > try > finally\`; \`${symbol} > try[N]\`, \`${symbol} > try[N] > catch\` and \`${symbol} > try[N] > finally\` select the Nth of several try statements`
+      `--block path \`${[symbol, ...path].join(" > ")}\` is not a statement list; the paths are ${paths.join(", ")} and \`${symbol} > try > finally\`; \`${symbol} > try[N]\`, \`${symbol} > try[N] > catch\` and \`${symbol} > try[N] > finally\` select the Nth of several try statements`,
     );
   }
   const ends = value
@@ -111,7 +111,7 @@ export function parseSubstitution(value: string): Substitution {
   const [from, to] = [value.slice(0, at).trim(), value.slice(at + 1).trim()];
   if (at <= 0 || !PATH.test(from) || !PATH.test(to)) {
     throw new Error(
-      "--rename takes <from>=<to>, each an identifier or a dotted path"
+      "--rename takes <from>=<to>, each an identifier or a dotted path",
     );
   }
   return { from, to };
@@ -127,7 +127,7 @@ export function guardBlockConflicts(
     symbols: string[];
     tests: string[];
     blocks: BlockSpec[];
-  }[]
+  }[],
 ): void {
   for (const pair of pairs) {
     for (const { symbol } of pair.blocks) {
@@ -142,7 +142,7 @@ export function guardBlockConflicts(
         pairs.some((p) => p.base === pair.base && p.symbols.includes(owner))
       ) {
         throw new Error(
-          `block in ${symbol}: the whole class is also selected by --symbol`
+          `block in ${symbol}: the whole class is also selected by --symbol`,
         );
       }
     }
@@ -154,7 +154,7 @@ export function guardBlockConflicts(
 
 export function selectBlocks(
   parsed: ParsedSource,
-  pair: { base: string; blocks: BlockSpec[] }
+  pair: { base: string; blocks: BlockSpec[] },
 ): Block[] {
   return pair.blocks.map((spec) => {
     const { declaration, inner } = bodyOf(parsed, spec.symbol, pair.base);
@@ -165,7 +165,7 @@ export function selectBlocks(
           spec.symbol,
           pair.base,
           spec.within,
-          spec.index
+          spec.index,
         )
       : undefined;
     const list = found?.list ?? inner;
@@ -202,7 +202,7 @@ const tryName = ({ at }: Block) => `try[${(at ?? 0) + 1}]`;
 export function guardBlockOverlaps(path: string, blocks: Block[]): void {
   const overlap = ({ spec }: Block) => {
     throw new Error(
-      `overlapping --block selections in ${spec.symbol} in ${path}: "${spec.first}" starts in an already selected block`
+      `overlapping --block selections in ${spec.symbol} in ${path}: "${spec.first}" starts in an already selected block`,
     );
   };
   // One `try` statement of a function per run: the source comparison opens a
@@ -213,11 +213,11 @@ export function guardBlockOverlaps(path: string, blocks: Block[]): void {
         b.declaration === block.declaration &&
         b.at !== undefined &&
         block.at !== undefined &&
-        b.at !== block.at
+        b.at !== block.at,
     );
     if (other) {
       throw new Error(
-        `--block selections in ${block.spec.symbol} in ${path} take different try statements (${tryName(block)} and ${tryName(other)}); select the blocks of one try statement at a time`
+        `--block selections in ${block.spec.symbol} in ${path} take different try statements (${tryName(block)} and ${tryName(other)}); select the blocks of one try statement at a time`,
       );
     }
   }
@@ -247,7 +247,7 @@ export function guardBlockOverlaps(path: string, blocks: Block[]): void {
           ? covers(block, nested.inner, top)
           : nested.outer !== undefined &&
             block.spec.within === "try" &&
-            covers(block, block.list, nested.container))
+            covers(block, block.list, nested.container)),
     );
     if (covering) overlap(nested);
   }
@@ -258,7 +258,7 @@ function matching(
   anchor: string,
   end: "start" | "end",
   symbol: string,
-  place: string
+  place: string,
 ): number {
   const keys = normalizeTokens(lex(anchor, "block"))
     .filter((token) => token.kind !== "comment")
@@ -266,7 +266,7 @@ function matching(
   const found = statements.flatMap((statement, index) =>
     keys.length > 0 && keys.every((key, i) => statement.code[i]?.key === key)
       ? [index]
-      : []
+      : [],
   );
   const where = end === "start" ? place : `after the block start in ${symbol}`;
   const name = `block ${end} \`${anchor}\``;
@@ -275,7 +275,7 @@ function matching(
   }
   if (found.length > 1) {
     throw new Error(
-      `${name} matches ${found.length} statements ${where}; lengthen it`
+      `${name} matches ${found.length} statements ${where}; lengthen it`,
     );
   }
   return found[0] as number;
