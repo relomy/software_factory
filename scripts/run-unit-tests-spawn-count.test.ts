@@ -221,6 +221,10 @@ test("passes, then removes its own file", () => { rmSync(new URL(import.meta.url
   const result = runWithOptions(vanishing, "{}");
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(
+    result.stderr,
+    /^spawn report: cannot resolve .*vanishing\.test\.mjs: .+\n/mu,
+  );
 });
 
 test("a copy of the records that cannot be written does not fail a passing run", (t) => {

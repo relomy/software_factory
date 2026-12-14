@@ -251,11 +251,14 @@ export async function runUnitTests(
             reportSpawns({
               dir: spawnCounts,
               // The name the preload gives the file, from the same function.
-              // A file that cannot be resolved is left out of the report.
+              // A file that cannot be resolved is left out, with a warning naming it.
               files: files.flatMap((file) => {
                 try {
                   return [owningTestFileName(resolve(file))];
-                } catch {
+                } catch (error) {
+                  console.error(
+                    `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
+                  );
                   return [];
                 }
               }),
