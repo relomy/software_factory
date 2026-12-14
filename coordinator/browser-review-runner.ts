@@ -15,7 +15,11 @@ import {
   type Sandbox,
   type SandcastleRunner,
 } from "./browser-review-base.ts";
-import { readyGuidance, unavailableGuidance } from "./browser-guidance.ts";
+import {
+  noBrowserNotice,
+  readyGuidance,
+  unavailableGuidance,
+} from "./browser-guidance.ts";
 import {
   createScreenshotDirectory,
   MAX_SCREENSHOT_BYTES,
@@ -71,6 +75,14 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
   }
 
   override async runAgentPhase(phase: string, context: PhaseContext) {
+    // The browser is review-only (ADR 0014), so the implementer is told not to claim screenshots it cannot take.
+    if (phase === "implementation") {
+      const implementation: PhaseContext = {
+        ...context,
+        noBrowserNotice: await noBrowserNotice(),
+      };
+      return super.runAgentPhase(phase, implementation);
+    }
     if (phase !== "review") return super.runAgentPhase(phase, context);
     let tools: BrowserTools;
     try {

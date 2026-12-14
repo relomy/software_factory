@@ -2,6 +2,8 @@
 
 A review of an allowlisted repository can drive headless Chromium against the head under review. This covers a standalone pull request review (`review --pr`, or `run --review-pr`) and the review inside an implementation run (`run --issue` or `run --task`), whose head is the one that passed checks, after any correction. Each review attempt gets its own review sandbox and screenshot directory and is told to start a fresh fixture server. Explore and a publication recovery, which only runs checks, have no review and never opt in. The decision and its limits are in [ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md).
 
+The implementation phase has no browser. For an allowlisted repository its prompt says so (`coordinator/prompts/implementation-no-browser.md`) and, where the repository's rules ask for screenshots, has the pull request text say `Screenshots: pending review (implementation has no browser)`.
+
 ## Opt-in
 
 The allowlist is coordinator code, `coordinator/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. Today it holds `relomy/dk_dashboard`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.

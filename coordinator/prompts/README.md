@@ -36,6 +36,7 @@ conditional prose.
   `blocked` (the model could not proceed) and `question` (a human decision is needed) are exclusive; when both apply,
   the model asks the question and gives the blocker as context. `correction.md` offers the same three results.
 - Added a conditional pointer to CODING_STANDARDS.md, AGENTS.md, CLAUDE.md, GLOSSARY and ADRs.
+- Added a `{{noBrowserNotice}}` argument after `{{prTemplate}}` (#1015). It is empty except for a repository on the browser validation allowlist, where the coordinator fills it from `implementation-no-browser.md`: the phase has no browser, and required screenshots are written as pending review.
 
 ## Deviations from the Sandcastle text (review.md)
 
