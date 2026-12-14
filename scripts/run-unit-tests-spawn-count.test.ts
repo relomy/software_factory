@@ -321,3 +321,28 @@ test("leaves a marker", () => { writeFileSync(${JSON.stringify(marker)}, "ran");
   assert.equal(readFileSync(allowancePath, "utf8"), '{"other.test.ts": 3}\n');
   assert.ok(!existsSync(marker), "a test ran");
 });
+
+test("--no-spawn-count with --update-spawn-allowance is an error, not a silent skip", (t) => {
+  const root = scratch(t);
+  const marker = join(root, "ran");
+  const probe = join(root, "marker.test.mjs");
+  writeFileSync(
+    probe,
+    `import { writeFileSync } from "node:fs";
+import { test } from "node:test";
+test("leaves a marker", () => { writeFileSync(${JSON.stringify(marker)}, "ran"); });
+`,
+  );
+  const result = runRunner([
+    "--no-spawn-count",
+    "--update-spawn-allowance",
+    probe,
+  ]);
+  assert.ifError(result.error);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(
+    result.stderr,
+    /--update-spawn-allowance .*--no-spawn-count|--no-spawn-count .*--update-spawn-allowance/u,
+  );
+  assert.ok(!existsSync(marker), "a test ran");
+});

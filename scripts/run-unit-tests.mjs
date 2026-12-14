@@ -387,6 +387,14 @@ export function parseArguments(argv) {
     (argument) => argument.startsWith("--") && !KNOWN_FLAGS.has(argument),
   );
   if (unknown !== undefined) throw new Error(`Unknown option ${unknown}`);
+  if (
+    argv.includes("--no-spawn-count") &&
+    argv.includes("--update-spawn-allowance")
+  ) {
+    throw new Error(
+      "--update-spawn-allowance needs the spawn counts that --no-spawn-count turns off",
+    );
+  }
   return {
     files: argv.filter((argument) => !argument.startsWith("--")),
     flags: new Set(argv.filter((argument) => argument.startsWith("--"))),
