@@ -85,6 +85,8 @@ async function withNativeRun(body) {
   let runner;
   try {
     const source = await sourceWithHuskyOnHost(root);
+    // Before the run repository and the sandbox hook copy exist: neither may write the source's local config.
+    const sourceConfigBefore = git(source, "config", "--list", "--local");
     const head = git(source, "rev-parse", "main");
     const codexHome = join(root, "codex-home");
     await mkdir(codexHome, { mode: 0o700 });
@@ -123,7 +125,14 @@ async function withNativeRun(body) {
         cacheDirectory,
         runtimeDirectory: join(root, "state", "runtime", "independent-phases"),
       }));
-    await body({ root, source, head, runRepository, makeRunner });
+    await body({
+      root,
+      source,
+      head,
+      runRepository,
+      makeRunner,
+      sourceConfigBefore,
+    });
   } finally {
     if (runner) await runner.close();
     await rm(root, { recursive: true, force: true });
@@ -133,112 +142,178 @@ async function withNativeRun(body) {
 const commit = (subject) =>
   `git -c user.name=T -c user.email=t@example.com commit -m '${subject}'`;
 
+// The model sandbox has no host /tmp (ADR 0004), so the hooks here run without it: a staged `debugger;` is
+// rejected by lint-staged's oxlint, a bad subject by commit-msg, and a valid commit is formatted by oxfmt.
+async function assertModelSandboxHooks(sandbox) {
+  await sandbox.exec(`printf 'debugger;\\n' > hooks-probe.ts`);
+  await sandbox.exec("git add hooks-probe.ts");
+  const lintRejected = await sandbox.exec(commit("feat: add probe file"));
+  assert.notEqual(lintRejected.exitCode, 0);
+  assert.match(`${lintRejected.stdout}${lintRejected.stderr}`, /no-debugger/u);
+
+  await sandbox.exec(`printf 'export const   a  =  {b:1}\\n' > hooks-probe.ts`);
+  await sandbox.exec("git add hooks-probe.ts");
+  const rejected = await sandbox.exec(commit("bad subject here"));
+  assert.notEqual(rejected.exitCode, 0, rejected.stdout);
+  assert.match(
+    `${rejected.stdout}${rejected.stderr}`,
+    /commit subject must match/u,
+  );
+  const accepted = await sandbox.exec(commit("feat: add probe file"));
+  assert.equal(accepted.exitCode, 0, `${accepted.stdout}${accepted.stderr}`);
+  // lint-staged ran oxfmt on the staged file before the commit was made.
+  assert.equal(
+    (await sandbox.exec("git show HEAD:hooks-probe.ts")).stdout,
+    "export const a = { b: 1 };\n",
+  );
+  // The host-side copy is ignored, so it did not dirty the worktree.
+  assert.equal((await sandbox.exec("git status --porcelain")).stdout, "");
+}
+
 test(
   "checks run in the run repository: source writes are denied, hooks reject and accept commits, source refs stay put",
   { skip: skipReason() },
   async () => {
-    await withNativeRun(async ({ source, head, runRepository, makeRunner }) => {
-      const sourceBefore = git(source, "for-each-ref");
-      const sourceConfig = git(source, "config", "--list", "--local");
-      const runner = makeRunner([
-        `touch '${source}/forbidden' && exit 1 || true`,
-        "printf 'export const   a  =  {b:1}\\n' > probe.ts && git add probe.ts",
-        `${commit("bad subject here")} && exit 1 || true`,
-        commit("feat: add probe file"),
-        'test -z "$(git status --porcelain)"',
-      ]);
-      const recorded = [];
-      const result = await runner.run("checks", {
+    await withNativeRun(
+      async ({
+        source,
+        head,
         runRepository,
-        recordTaskWorkspace: (path) => recorded.push(path),
-        currentHead: head,
-        checkAttempt: 1,
-      });
-      assert.equal(result.result, "passed", JSON.stringify(result));
+        makeRunner,
+        sourceConfigBefore,
+      }) => {
+        const sourceBefore = git(source, "for-each-ref");
+        const runner = makeRunner([
+          `touch '${source}/forbidden' && exit 1 || true`,
+          "printf 'export const   a  =  {b:1}\\n' > probe.ts && git add probe.ts",
+          `${commit("bad subject here")} && exit 1 || true`,
+          commit("feat: add probe file"),
+          'test -z "$(git status --porcelain)"',
+        ]);
+        const recorded = [];
+        const result = await runner.run("checks", {
+          runRepository,
+          recordTaskWorkspace: (path) => recorded.push(path),
+          currentHead: head,
+          checkAttempt: 1,
+        });
+        assert.equal(result.result, "passed", JSON.stringify(result));
 
-      // The valid task commit exists in the run repository only, formatted by lint-staged.
-      const workspace = recorded[0];
-      assert.ok(workspace.startsWith(`${runRepository.repositoryPath}/`));
-      const taskHead = git(
-        runRepository.repositoryPath,
-        "rev-parse",
-        runRepository.taskRef,
-      );
-      assert.notEqual(taskHead, head);
-      assert.equal(
-        git(runRepository.repositoryPath, "show", `${taskHead}:probe.ts`),
-        "export const a = { b: 1 };",
-      );
-      assert.throws(() =>
-        git(source, "cat-file", "-e", `${taskHead}^{commit}`),
-      );
-      assert.equal(git(source, "for-each-ref"), sourceBefore);
-      assert.equal(git(source, "config", "--list", "--local"), sourceConfig);
-      await assert.rejects(readFile(join(source, "forbidden")), {
-        code: "ENOENT",
-      });
-    });
+        // The valid task commit exists in the run repository only, formatted by lint-staged.
+        const workspace = recorded[0];
+        assert.ok(workspace.startsWith(`${runRepository.repositoryPath}/`));
+        const taskHead = git(
+          runRepository.repositoryPath,
+          "rev-parse",
+          runRepository.taskRef,
+        );
+        assert.notEqual(taskHead, head);
+        assert.equal(
+          git(runRepository.repositoryPath, "show", `${taskHead}:probe.ts`),
+          "export const a = { b: 1 };",
+        );
+        assert.throws(() =>
+          git(source, "cat-file", "-e", `${taskHead}^{commit}`),
+        );
+        assert.equal(git(source, "for-each-ref"), sourceBefore);
+        assert.equal(
+          git(source, "config", "--list", "--local"),
+          sourceConfigBefore,
+        );
+        await assert.rejects(readFile(join(source, "forbidden")), {
+          code: "ENOENT",
+        });
+      },
+    );
   },
 );
 
 test(
-  "runtime guard tolerates source checkpoint refs, detects forged runtime refs, and a failed phase keeps all work",
+  "in the model sandbox, hooks reject and accept commits, the runtime guard tolerates source checkpoint refs, detects forged runtime refs, and a failed phase keeps all work",
   { skip: skipReason() },
   async () => {
-    await withNativeRun(async ({ source, head, runRepository, makeRunner }) => {
-      const runner = makeRunner(["true"]);
-      const workspaces = [];
-      runner.adoptRunRepository({
+    await withNativeRun(
+      async ({
+        source,
+        head,
         runRepository,
-        recordTaskWorkspace: (path) => workspaces.push(path),
-      });
-      await runner.open(undefined, head);
-      const guard = await runner.sourceGitGuard();
-      await guard.around(async () => {
-        git(source, "update-ref", "refs/checkpoints/host", head);
-        const result = await runner.sandbox.exec(
-          "git commit --allow-empty -q -m 'feat: native work'",
+        makeRunner,
+        sourceConfigBefore,
+      }) => {
+        const runner = makeRunner(["true"]);
+        const workspaces = [];
+        const recordedHooks = [];
+        runner.adoptRunRepository({
+          runRepository,
+          recordTaskWorkspace: (path) => workspaces.push(path),
+        });
+        await runner.open(undefined, head, {
+          recordSandboxHooks: async (outcome) => recordedHooks.push(outcome),
+        });
+        // The coordinator copied husky's generated hooks into the model sandbox's worktree.
+        assert.equal(
+          recordedHooks[0]?.outcome,
+          "copied",
+          JSON.stringify(recordedHooks),
         );
-        assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-      });
-      for (const ref of [
-        "refs/checkpoints/forged",
-        "refs/tags/forged",
-        "refs/stash",
-        "refs/heads/forged",
-      ])
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-        await assert.rejects(
-          guard.around(async () => {
-            const result = await runner.sandbox.exec(
-              `git update-ref ${ref} HEAD`,
-            );
-            assert.equal(result.exitCode, 0, result.stderr);
-          }),
-          /git data/u,
-        );
-      await runner.sandbox.exec(
-        "echo retained > untracked.txt && echo dirty > package.json",
-      );
-      // Closing after a failure keeps committed, dirty and untracked work in the run repository.
-      await runner.close({ discard: true });
-      const [workspace] = workspaces;
-      assert.ok(workspace.startsWith(`${runRepository.repositoryPath}/`));
-      assert.equal(
-        await readFile(join(workspace, "untracked.txt"), "utf8"),
-        "retained\n",
-      );
-      assert.match(git(workspace, "status", "--porcelain"), /package\.json/u);
-      assert.equal(
-        git(
-          runRepository.repositoryPath,
-          "rev-parse",
+        assert.equal(recordedHooks[0].directory, ".husky/_");
+        const guard = await runner.sourceGitGuard();
+        await guard.around(async () => {
+          git(source, "update-ref", "refs/checkpoints/host", head);
+          const result = await runner.sandbox.exec(
+            "git commit --allow-empty -q -m 'feat: native work'",
+          );
+          assert.equal(result.exitCode, 0, result.stdout + result.stderr);
+        });
+        await assertModelSandboxHooks(runner.sandbox);
+        for (const ref of [
           "refs/checkpoints/forged",
-        ),
-        git(runRepository.repositoryPath, "rev-parse", runRepository.taskRef),
-      );
-      assert.equal(git(source, "rev-parse", "refs/checkpoints/host"), head);
-    });
+          "refs/tags/forged",
+          "refs/stash",
+          "refs/heads/forged",
+        ])
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+          await assert.rejects(
+            guard.around(async () => {
+              const result = await runner.sandbox.exec(
+                `git update-ref ${ref} HEAD`,
+              );
+              assert.equal(result.exitCode, 0, result.stderr);
+            }),
+            /git data/u,
+          );
+        await runner.sandbox.exec(
+          "echo retained > untracked.txt && echo dirty > package.json",
+        );
+        // Closing after a failure keeps committed, dirty and untracked work in the run repository.
+        await runner.close({ discard: true });
+        const [workspace] = workspaces;
+        assert.ok(workspace.startsWith(`${runRepository.repositoryPath}/`));
+        assert.equal(
+          await readFile(join(workspace, "untracked.txt"), "utf8"),
+          "retained\n",
+        );
+        assert.match(git(workspace, "status", "--porcelain"), /package\.json/u);
+        assert.equal(
+          git(
+            runRepository.repositoryPath,
+            "rev-parse",
+            "refs/checkpoints/forged",
+          ),
+          git(runRepository.repositoryPath, "rev-parse", runRepository.taskRef),
+        );
+        assert.equal(git(source, "rev-parse", "refs/checkpoints/host"), head);
+        // The hook copy and the run repository left the source's configuration as it was, key for key.
+        assert.equal(
+          git(source, "config", "--list", "--local"),
+          sourceConfigBefore,
+        );
+        assert.equal(
+          git(source, "config", "--get", "core.hooksPath"),
+          ".husky/_",
+        );
+      },
+    );
   },
 );
 
