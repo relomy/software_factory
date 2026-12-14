@@ -51,6 +51,8 @@ test("a conversion renamed from .mjs seeds its typed counts and passes every com
   ok(run("--staged"));
   ok(run());
   git("commit", "-qm", "convert old.mjs");
+  // The committed comparison reads HEAD, not the index: with the file out of the index, only HEAD still holds the rename.
+  git("rm", "-q", "--cached", "new.ts");
   ok(run("--committed", base));
 });
 
