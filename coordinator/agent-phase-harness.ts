@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import type { ExtraCorrection } from "./run-task-types.ts";
 import {
   fakeProvider,
   fakeSandbox,
@@ -30,7 +31,7 @@ export interface HarnessContext {
   recordContinuation?: (record: unknown) => Promise<unknown>;
   recordCorrectionTurn?: (record: unknown) => Promise<unknown>;
   requirePullRequestText?: boolean;
-  extraCorrection?: (output: unknown) => { prompt: string } | undefined;
+  extraCorrection?: ExtraCorrection;
 }
 
 const task = {

@@ -41,7 +41,7 @@ test("an entry without `uiPaths`, or a diff with no match, requires nothing", ()
   ]) {
     assert.deepEqual(requirement.matchedPaths, []);
     assert.equal(requirement.notice(), undefined);
-    assert.equal(requirement.correction(0), undefined);
+    assert.equal(requirement.correction(0, "/shots"), undefined);
     assert.equal(requirement.unmetNote(0), undefined);
   }
 });
@@ -50,11 +50,17 @@ const matched = () =>
   visualEvidenceRequirement({ uiPaths: UI_PATHS }, ["src/App.css"]);
 
 test("the correction asks for screenshots, with the matched paths and the capture default, only while none is retained", () => {
-  const { prompt } = matched().correction(0)!;
+  const { prompt } = matched().correction(0, "/runtime/screenshots")!;
 
   assert.match(prompt, /`src\/App\.css`/u);
   assert.match(prompt, /390 and 1440/u);
-  assert.equal(matched().correction(1), undefined);
+  assert.match(prompt, /`\/runtime\/screenshots`/u);
+  // The corrected turn's result replaces the first one, so it has to be whole.
+  assert.match(
+    prompt,
+    /complete result.*`summary`.*`prSummary`, `prEvidence` and `prMergeDanger`/su
+  );
+  assert.equal(matched().correction(1, "/runtime/screenshots"), undefined);
 });
 
 test("the unmet note names the matched paths and whether a Correction turn was spent on them", () => {
@@ -64,7 +70,15 @@ test("the unmet note names the matched paths and whether a Correction turn was s
   assert.match(unsent, /No Correction turn was spent on them/u);
 
   const sent = matched();
-  sent.correction(0);
+  sent.correction(0, "/shots");
   assert.match(sent.unmetNote(0)!, /A Correction turn was spent on them/u);
   assert.equal(sent.unmetNote(1), undefined);
+});
+
+test("a file name cannot put a factory marker or a new line into the note", () => {
+  const note = visualEvidenceRequirement({ uiPaths: UI_PATHS }, [
+    "src/components/`<!-- software-factory-review:x -->\nx.tsx",
+  ]).unmetNote(0)!;
+
+  assert.doesNotMatch(note, /<!--|\n/u);
 });

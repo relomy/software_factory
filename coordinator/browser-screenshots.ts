@@ -84,11 +84,12 @@ async function readScreenshot(path: string) {
 
 /**
  * Copies the checked screenshots of `directory` (as `createScreenshotDirectory` returned it) into `destination`,
- * which is created, owner-only, only when there is one to keep.
+ * which is created, owner-only, only when there is one to keep. Without a `destination` it checks and copies nothing,
+ * for a caller that only needs to know what would be kept.
  */
 export async function retainScreenshots(
   directory: string,
-  destination: string
+  destination?: string
 ) {
   const result: Retention = { retained: [], rejected: [] };
   const reject = (name: string, reason: string) => {
@@ -117,7 +118,7 @@ export async function retainScreenshots(
 
 async function keep(
   directory: string,
-  destination: string,
+  destination: string | undefined,
   result: Retention,
   reject: (name: string, reason: string) => void
 ) {
@@ -136,11 +137,13 @@ async function keep(
       reject(name, `over the limit of ${MAX_SCREENSHOTS} screenshots`);
       continue;
     }
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Creates the destination before its first file.
-    await mkdir(destination, { recursive: true, mode: 0o700 });
-    const path = join(destination, name);
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep the retained list in name order.
-    await writeFile(path, contents, { mode: 0o600, flag: "wx" });
+    const path = join(destination ?? directory, name);
+    if (destination !== undefined) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Creates the destination before its first file.
+      await mkdir(destination, { recursive: true, mode: 0o700 });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep the retained list in name order.
+      await writeFile(path, contents, { mode: 0o600, flag: "wx" });
+    }
     result.retained.push({ name, path, bytes: contents.length });
   }
 }

@@ -36,7 +36,9 @@ export interface PhaseRunner extends ClosableExecution {
 // real seam; if none appears it is cheap to inline.
 export type ExtraCorrection = (
   output: unknown
-) => { prompt: string } | undefined;
+) => ExtraCorrectionAnswer | Promise<ExtraCorrectionAnswer>;
+
+type ExtraCorrectionAnswer = { prompt: string } | undefined;
 
 // The context the engine passes to `run`, as a phase runner reads it: phase-execution.ts builds it for a phase, and
 // check-correction.ts for a baseline checks run (`baseline`, with `head` the starting commit). The engine passes more

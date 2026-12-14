@@ -145,12 +145,14 @@ export async function runAgentTurns(
   // model's session is resumed once more. Its own budget: a phase that spent the Continuation still gets it. What stays
   // wrong after it is reported as before.
   const correctTurn = async (latest: ModelTurn): Promise<ModelTurn> => {
+    // Checked first: the hook's caller may record that the turn was spent, so it is only asked when there is one.
+    if (typeof latest.resume !== "function") return latest;
     const problem =
       correctionProblem(phase, read, {
         required: context.requirePullRequestText === true,
         committed: latest.commits.length > 0,
-      }) ?? extraCorrectionProblem(read, context.extraCorrection);
-    if (!problem || typeof latest.resume !== "function") return latest;
+      }) ?? (await extraCorrectionProblem(read, context.extraCorrection));
+    if (!problem) return latest;
     const priorRead = read;
     const priorEvidence = await captureTurnEvidence(
       runner,

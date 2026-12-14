@@ -121,3 +121,39 @@ for (const [kind, stdout] of [
       await harness.cleanup();
     }
   });
+
+test("the hook may answer asynchronously", async () => {
+  const harness = await continuationHarness({
+    first: () => ({ stdout: reviewed("first") }),
+    resumed: () => ({ stdout: reviewed("second") }),
+  });
+  harness.context.extraCorrection = async () => ({ prompt: PROMPT });
+  try {
+    const result = await run(harness);
+    assert.equal(result.summary, "second");
+    assert.deepEqual(prompts(harness), [PROMPT]);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+// The hook's caller may record that its turn was spent, so it is only asked when there is a turn to spend.
+test("a turn that cannot be resumed is not offered to the hook", async () => {
+  // No `corrected` turn, so the resumed turn has no resume of its own.
+  const harness = await continuationHarness({
+    first: () => ({ stdout: "no result" }),
+    resumed: () => ({ stdout: reviewed("second") }),
+  });
+  let consulted = 0;
+  harness.context.extraCorrection = () => {
+    consulted += 1;
+    return { prompt: PROMPT };
+  };
+  try {
+    const result = await run(harness);
+    assert.equal(result.summary, "second");
+    assert.equal(consulted, 0);
+  } finally {
+    await harness.cleanup();
+  }
+});

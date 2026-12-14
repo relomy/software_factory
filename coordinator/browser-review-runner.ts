@@ -35,7 +35,11 @@ import {
 import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { visualEvidenceRequirement } from "./visual-evidence.ts";
+import type { ExtraCorrection } from "./run-task-types.ts";
+import {
+  visualEvidenceRequirement,
+  type VisualEvidenceRequirement,
+} from "./visual-evidence.ts";
 
 const STARTUP_TIMEOUT_MS = 60_000;
 
@@ -58,6 +62,26 @@ interface SourceGitGuard {
 type ReviewOutcome =
   | { startup: Extract<BrowserStartup, { ready: false }>; review?: undefined }
   | { review: unknown; startup?: undefined };
+
+// Sends a `reviewed` result that still owes screenshots back once. The sandbox is still open and nothing is retained
+// yet, so this counts what retention would keep. A `blocked` or `question` result is the reviewer's to give.
+const screenshotCorrection =
+  (evidence: VisualEvidenceRequirement, directory: string): ExtraCorrection =>
+  async (output) => {
+    if ((output as { result?: unknown }).result !== "reviewed")
+      return undefined;
+    const { retained } = await retainScreenshots(directory);
+    return evidence.correction(retained.length, directory);
+  };
+
+// The unmet visual evidence note, in the evidence record only when there is one.
+function noteEvidence(
+  requirement: VisualEvidenceRequirement,
+  retained: number
+) {
+  const unmetNote = requirement.unmetNote(retained);
+  return unmetNote ? { unmetNote } : {};
+}
 
 class BrowserReviewRunner extends SandcastlePhaseRunner {
   private settings: BrowserReviewSettings;
@@ -128,6 +152,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                 review: await this.reviewIn(sandbox, {
                   ...context,
                   browserValidation: guidance,
+                  extraCorrection: screenshotCorrection(evidence, screenshots),
                 }),
               };
             },
@@ -144,10 +169,14 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       process.env.PATH = hostPath;
       // Once the sandbox has closed; a review that failed keeps the screenshots it got to.
       if (reviewed)
-        await this.recordScreenshots(context, tools.version, screenshots);
+        await this.recordScreenshots(context, {
+          playwright: tools.version,
+          directory: screenshots,
+          evidence,
+        });
     }
     if (outcome.startup)
-      return this.reviewWithoutBrowser(context, outcome.startup);
+      return this.reviewWithoutBrowser(context, outcome.startup, evidence);
     return outcome.review;
   }
 
@@ -164,8 +193,15 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
 
   private async recordScreenshots(
     context: PhaseContext,
-    playwright: string,
-    directory: string
+    {
+      playwright,
+      directory,
+      evidence,
+    }: {
+      playwright: string;
+      directory: string;
+      evidence: VisualEvidenceRequirement;
+    }
   ) {
     const destination = join(
       this.settings.stateDirectory,
@@ -189,6 +225,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           bytes,
         })),
         rejected,
+        ...noteEvidence(evidence, retained.length),
       },
     });
   }
@@ -209,7 +246,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
 
   private async reviewWithoutBrowser(
     context: PhaseContext,
-    { error, output }: { error: string; output?: string }
+    { error, output }: { error: string; output?: string },
+    evidence: VisualEvidenceRequirement
   ) {
     // On stderr too, so an operator watching the run sees the gap before the report is read.
     console.error(`Browser validation unavailable: ${error}`);
@@ -224,6 +262,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
         repository: this.settings.target.repository,
         error,
         ...(diagnostic ? { diagnostic } : {}),
+        // No browser, so no screenshots and nothing to send back.
+        ...noteEvidence(evidence, 0),
       },
     });
     const unavailable: PhaseContext = {

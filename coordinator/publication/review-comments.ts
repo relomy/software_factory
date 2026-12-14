@@ -198,6 +198,7 @@ export async function completeReview({
   onPost,
   onPush = undefined as (() => Promise<void>) | undefined,
   screenshots = [],
+  unmetNote,
 }: {
   publication: Publication & { tracker: ReviewTracker };
   task: { id: string };
@@ -206,6 +207,8 @@ export async function completeReview({
   onPush?: () => Promise<void>;
   // The review's retained screenshots, published to the pull request when the publication can.
   screenshots?: { name: string; path: string }[];
+  // Set when the review owed screenshots and has none (visual-evidence.ts).
+  unmetNote?: string;
 }) {
   const { tracker } = publication;
   const priorPublication = state.publication;
@@ -243,7 +246,7 @@ export async function completeReview({
   }
   const marker = reviewMarker(task.id);
   const body =
-    buildReviewCommentBody({ marker, state, published, task }) +
+    buildReviewCommentBody({ marker, state, published, task, unmetNote }) +
     (await screenshotSection(publication, published.pullRequest, screenshots));
   const comment = await tracker.postReviewComment({
     pullRequest: published.pullRequest,

@@ -29,6 +29,7 @@ import {
   fakeFileSandbox,
   fakeWorktrees,
   type Agent,
+  type AgentTurn,
   type FileSandbox,
 } from "./browser-run-sandbox-fakes.ts";
 import { gitChildEnv } from "./git-env.ts";
@@ -65,6 +66,9 @@ export interface RunScript {
   // The browser startup probe; ready unless a test says otherwise.
   startup?: () => ExecResult | Promise<ExecResult>;
   review?: (turn: ReviewTurn) => Promise<FactoryResult>;
+  // Each resumed turn of the review (the Correction turn, and a Continuation before it); without it a resumed turn
+  // repeats the result before it.
+  resume?: (turn: ReviewTurn & { prompt: string }) => Promise<FactoryResult>;
   // The review leaves a commit that undoes the correction, so the final checks send the run back to correction.
   reviewerBreaksChecks?: boolean;
 }
@@ -236,6 +240,36 @@ async function runCoordinator(
 ) {
   const github = fakeGitHub(pullRequest);
   const sandboxes: FileSandbox[] = [];
+  // The prompt of every resumed review turn, in order.
+  const resumePrompts: string[] = [];
+  // One turn of the review session. A commit the script made in the worktree is the turn's commit.
+  const reviewTurn = async (
+    guidance: string,
+    worktree: string,
+    answer: (turn: ReviewTurn) => Promise<FactoryResult>
+  ): Promise<AgentTurn> => {
+    const before = git(worktree, "rev-parse", "HEAD");
+    const result = await answer({ guidance, worktree, head: before });
+    if (script.reviewerBreaksChecks) {
+      git(worktree, "rm", "-q", "fixed.txt");
+      git(worktree, "commit", "-q", "-m", "fix: undo the correction");
+    }
+    const head = git(worktree, "rev-parse", "HEAD");
+    return {
+      commits: head === before ? [] : [{ sha: head }],
+      stdout: factoryResult(
+        script.reviewerBreaksChecks
+          ? { ...result, ...reviewPrTextFields }
+          : result
+      ),
+      resume: async (prompt) => {
+        resumePrompts.push(prompt);
+        return reviewTurn(guidance, worktree, async (turn) =>
+          script.resume ? script.resume({ ...turn, prompt }) : result
+        );
+      },
+    };
+  };
   const commit = async (worktree: string, file: string, changes?: Changes) => {
     await writeFile(join(worktree, file), `${file}\n`);
     await applyChanges(worktree, changes);
@@ -251,19 +285,15 @@ async function runCoordinator(
           : commit(worktree, "fixed.txt")),
         stdout: factoryResult({ result: "implemented", ...PR_TEXT }),
       };
-    const head = git(worktree, "rev-parse", "HEAD");
-    const result = (await script.review?.({ guidance, worktree, head })) ?? {
-      result: "reviewed",
-      summary: "checked",
-    };
-    if (!script.reviewerBreaksChecks)
-      return { stdout: factoryResult(result), commits: [] };
-    git(worktree, "rm", "-q", "fixed.txt");
-    git(worktree, "commit", "-q", "-m", "fix: undo the correction");
-    return {
-      commits: [{ sha: git(worktree, "rev-parse", "HEAD") }],
-      stdout: factoryResult({ ...result, ...reviewPrTextFields }),
-    };
+    return reviewTurn(
+      guidance,
+      worktree,
+      async (turn) =>
+        (await script.review?.(turn)) ?? {
+          result: "reviewed",
+          summary: "checked",
+        }
+    );
   };
 
   const log = console.log;
@@ -323,6 +353,7 @@ async function runCoordinator(
     state,
     sandboxes,
     stderr,
+    resumePrompts,
     comments: github.comments,
     screenshots: github.screenshots,
     // The `browserValidation` records of the review phase's evidence files.

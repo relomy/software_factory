@@ -2,10 +2,15 @@
 // Correction turn when there are none, and the unmet note. The rule is host-side (ADR 0012, ADR 0014): the allowlist
 // entry names the UI paths, and a changed path under one of them is a match no reviewer may waive.
 
+import { neutralizeMarkers } from "./markers.ts";
+
 export interface VisualEvidenceRequirement {
   readonly matchedPaths: readonly string[]; // empty means not required
   notice: () => string | undefined;
-  correction: (retainedCount: number) => { prompt: string } | undefined;
+  correction: (
+    retainedCount: number,
+    screenshotDirectory: string
+  ) => { prompt: string } | undefined;
   unmetNote: (retainedCount: number) => string | undefined;
 }
 
@@ -13,11 +18,12 @@ export interface VisualEvidenceRequirement {
 const matches = (uiPath: string, path: string) =>
   uiPath.endsWith("/") ? path.startsWith(uiPath) : path === uiPath;
 
-// File names are the head's own text: nothing in one may break out of its code span or its line.
+// File names are the head's own text: nothing in one may break out of its code span or its line, or pass for a
+// factory marker in a comment.
+const code = (path: string) =>
+  `\`${neutralizeMarkers(path.replaceAll(/[`\p{Cc}]/gu, " "))}\``;
 const listed = (paths: readonly string[]) =>
-  paths
-    .map((path) => `- \`${path.replaceAll(/[`\p{Cc}]/gu, " ")}\``)
-    .join("\n");
+  paths.map((path) => `- ${code(path)}`).join("\n");
 
 export function visualEvidenceRequirement(
   { uiPaths = [] }: { uiPaths?: readonly string[] },
@@ -36,16 +42,16 @@ export function visualEvidenceRequirement(
       matchedPaths.length === 0
         ? undefined
         : `**Screenshots are required for this review.** The change touches these UI paths, and explaining why you did not use the browser does not waive the requirement:\n\n${listed(matchedPaths)}`,
-    correction: (retainedCount) => {
+    correction: (retainedCount, screenshotDirectory) => {
       if (!unmet(retainedCount)) return undefined;
       correctionSent = true;
       return {
-        prompt: `Screenshots are required for this review and none were retained. The change touches these UI paths:\n\n${listed(matchedPaths)}\n\nTake them now, of each changed route at 390 and 1440 pixels wide unless the issue asks otherwise, save them as PNG files in the screenshot directory, and return your result again.`,
+        prompt: `Screenshots are required for this review and none were retained. The change touches these UI paths:\n\n${listed(matchedPaths)}\n\nTake them now, of each changed route at 390 and 1440 pixels wide unless the issue asks otherwise, and save them as PNG files in \`${screenshotDirectory}\`. If the browser or the app does not run, return \`blocked\` with that as the \`blocker\`.\n\nThe result you give now replaces your earlier one, so give exactly one complete result as your final output, in its \`report\` member: the verdict, \`summary\` and \`details\`, and, if you committed, \`prSummary\`, \`prEvidence\` and \`prMergeDanger\`.`,
       };
     },
     unmetNote: (retainedCount) =>
       unmet(retainedCount)
-        ? `**Unmet visual evidence.** No screenshots were retained, and they are required because the change touches these UI paths. ${correctionSent ? "A Correction turn was spent on them." : "No Correction turn was spent on them."}\n\n${listed(matchedPaths)}`
+        ? `**Unmet visual evidence.** No screenshots were retained. ${correctionSent ? "A Correction turn was spent on them." : "No Correction turn was spent on them."} They are required because the change touches these UI paths: ${matchedPaths.map(code).join(", ")}`
         : undefined,
   };
 }

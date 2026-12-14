@@ -57,12 +57,12 @@ export function correctionProblem(
 
 // The caller's claim on the turn, asked only when `correctionProblem` found nothing. The prompt is opaque here, so the
 // recorded reason is the coordinator's own.
-export function extraCorrectionProblem(
+export async function extraCorrectionProblem(
   read: ResultRead,
   extraCorrection: ExtraCorrection | undefined
-): CorrectionProblem | undefined {
+): Promise<CorrectionProblem | undefined> {
   if (read.kind !== "valid") return undefined;
-  const extra = extraCorrection?.(read.output);
+  const extra = await extraCorrection?.(read.output);
   return (
     extra && {
       kind: "extra",
