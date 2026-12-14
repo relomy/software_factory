@@ -21,6 +21,7 @@ import {
   withEnvironment,
 } from "./engine-run-repository-fixtures.ts";
 import { runHandoff } from "./handoff-tier.ts";
+import { reviewMarker } from "./publication.ts";
 import {
   edited,
   implemented,
@@ -200,6 +201,61 @@ test("a publication-recovery end has no review verdict and is full-review", () =
       head: editedHead,
     });
   }));
+
+// The first visible lines of the posted review comment, and the line the saved tier makes.
+const openingOf = (comment = "") => comment.split("\n").slice(0, 4);
+function savedTierOpening(saved: unknown) {
+  const { tier, reasons, head } = handoffOf(saved) as ReturnType<
+    typeof runHandoff
+  >;
+  return [
+    reviewMarker("stopped-review"),
+    "",
+    `**Handoff tier: ${tier}** for commit ${head}: ${reasons.join("; ")}`,
+    "",
+  ];
+}
+
+test("the review comment of a fast-lane run opens with the saved tier, reasons and head", async () => {
+  const { comments, saved } = await runReview(reviewed, {
+    mode: "implementation",
+    changedFiles: small,
+  });
+  assert.deepEqual(handoffOf(saved), { ...FAST_LANE, head: implemented });
+  assert.equal(comments.length, 1);
+  assert.deepEqual(openingOf(comments[0]), savedTierOpening(saved));
+});
+
+test("the review comment of a full-review run opens with the saved tier, for the reviewer's head", async () => {
+  const { comments, saved } = await runReview(
+    { ...reviewed, head: edited, ...prText },
+    {
+      mode: "implementation",
+      changedFiles: [{ path: "AGENTS.md", added: 1, deleted: 0 }],
+    }
+  );
+  assert.deepEqual(handoffOf(saved), {
+    tier: "full-review",
+    reasons: [
+      "the reviewer committed a change",
+      "sensitive path changed: AGENTS.md",
+    ],
+    head: edited,
+  });
+  assert.equal(comments.length, 1);
+  assert.deepEqual(openingOf(comments[0]), savedTierOpening(saved));
+});
+
+test("a review-only run posts its review comment with no tier line", async () => {
+  const head = "1".repeat(40);
+  const { comments } = await runReview(
+    { result: "reviewed", reviewedHead: head },
+    { changedFiles: small }
+  );
+  assert.deepEqual(comments, [
+    `${reviewMarker("stopped-review")}\n\nFinal review of run \`stopped-review\` completed on commit ${head}; final checks passed on that commit.\n`,
+  ]);
+});
 
 // The saved run of an end that would be fast-lane, as `runHandoff` reads it.
 const head = "3".repeat(40);
