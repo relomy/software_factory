@@ -12,8 +12,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { createWorktree } from "@ai-hero/sandcastle";
-import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { diffBaseEnv } from "./diff-base.ts";
 import {
   createHostGitExecutor,
@@ -67,6 +65,10 @@ export async function validatePublication({
   rejectHook?: (message: string) => Error;
   git: (cwd: string, ...args: string[]) => string;
 }) {
+  // Loaded here, before any side effect, so 167 test files that only import this module do not pay for Sandcastle.
+  // A failed import rejects this call before the scratch root exists, where a static import failed at module load.
+  const { createWorktree } = await import("@ai-hero/sandcastle");
+  const { seatbelt } = await import("@ai-hero/sandcastle/sandboxes/seatbelt");
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "factory-validation-")),
   );
