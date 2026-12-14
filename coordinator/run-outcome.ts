@@ -4,7 +4,11 @@ import type { ReportTarget, RunReportState } from "./report.ts";
 import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import { checksFailedKind } from "./checks-failed-kind.ts";
-import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
+import {
+  runHandoff,
+  type HandoffRun,
+  type RunHandoff,
+} from "./handoff-tier.ts";
 import type { CheckFacts } from "./checks-failed-kind.ts";
 import type { ChecksFailedKind, FaultKind, ReasonKind } from "./reason-kind.ts";
 import type { HumanStopResult } from "./result-shape.ts";
@@ -76,7 +80,7 @@ interface OutcomeState {
   status?: string;
   // An existing pull request under review: the run is review-only.
   pullRequestReview?: unknown;
-  handoff?: ReturnType<typeof runHandoff>;
+  handoff?: RunHandoff;
   currentPhase?: string;
   startedAt?: string;
   finishedAt?: string;

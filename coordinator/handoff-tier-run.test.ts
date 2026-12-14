@@ -3,7 +3,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -20,7 +20,7 @@ import {
   task as recoveryTask,
   withEnvironment,
 } from "./engine-run-repository-fixtures.ts";
-import { runHandoff } from "./handoff-tier.ts";
+import { runHandoff, type RunHandoff } from "./handoff-tier.ts";
 import { reviewMarker } from "./publication.ts";
 import {
   edited,
@@ -28,6 +28,7 @@ import {
   prText,
   runReview,
 } from "./review-report-fixture.ts";
+import { finish } from "./run-outcome.ts";
 import type { RunTaskOptions } from "./run-task-types.ts";
 import {
   implementedHead,
@@ -222,9 +223,7 @@ test("a publication-recovery end has no review verdict and is full-review", () =
 // The first visible lines of the posted review comment, and the line the saved tier makes.
 const openingOf = (comment = "") => comment.split("\n").slice(0, 4);
 function savedTierOpening(saved: unknown) {
-  const { tier, reasons, head } = handoffOf(saved) as ReturnType<
-    typeof runHandoff
-  >;
+  const { tier, reasons, head } = handoffOf(saved) as RunHandoff;
   return [
     reviewMarker("stopped-review"),
     "",
@@ -308,6 +307,28 @@ test("a commit a review phase left before it failed counts as a reviewer commit"
   assert.deepEqual(reasons, ["the reviewer committed a change"]);
 });
 
+test("a commit a failed implementation or correction left is not the reviewer's", () => {
+  const history = ["implementation", "correction"].map((phase) => ({
+    phase,
+    modelWork: { head: "5".repeat(40) },
+  }));
+  assert.equal(runHandoff({ ...record, history }).tier, "fast-lane");
+});
+
+test("finishing a run again drops the handoff of its earlier end", () =>
+  withState(async (stateDirectory) => {
+    const statePath = join(stateDirectory, "run.json");
+    const state = await finish(
+      statePath,
+      { ...record, events: [] },
+      "human-review"
+    );
+    assert.equal(handoffOf(state) === undefined, false);
+    await finish(statePath, state, "failed");
+    assert.equal("handoff" in state, false);
+    assert.doesNotMatch(await readFile(statePath, "utf8"), /"handoff"/u);
+  }));
+
 test("a head reconciled after an interruption may be the reviewer's, so that fact is unknown", () => {
   const { reasons } = runHandoff({
     ...record,
@@ -321,11 +342,23 @@ test("diff facts saved for another head, or malformed, are unknown", () => {
     { head: "9".repeat(40), files: small },
     { head, files: "none" },
     { head, files: [{ path: "a.ts" }] },
+    ...[
+      { added: -1, deleted: 0 },
+      { added: 0, deleted: -1 },
+      { added: 1.5, deleted: 0 },
+      { added: 0, deleted: 1.5 },
+      { added: "1", deleted: 0 },
+      { binary: "yes" },
+      { binary: false, added: 1, deleted: 0 },
+      { binary: 1, added: 1, deleted: 0 },
+    ].map((counts) => ({ head, files: [{ path: "a.ts", ...counts }] })),
     undefined,
   ])
-    assert.deepEqual(runHandoff({ ...record, publishedChanges }).reasons, [
-      "the changed files are unknown",
-    ]);
+    assert.deepEqual(
+      runHandoff({ ...record, publishedChanges }).reasons,
+      ["the changed files are unknown"],
+      JSON.stringify(publishedChanges)
+    );
 });
 
 async function withState<Result>(body: (directory: string) => Promise<Result>) {

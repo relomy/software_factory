@@ -32,6 +32,11 @@ export interface Handoff {
   reasons: string[];
 }
 
+/** The tier as a run saves and reports it, with the head it was computed for. */
+export type RunHandoff = Handoff & { head: string };
+
+type CountedFile = Extract<ChangedFile, { added: number }>;
+
 // A repository adds to these and cannot remove one.
 const SENSITIVE_PATHS = [
   ".github/workflows/**",
@@ -85,14 +90,15 @@ export function handoffTier(
 ): Handoff {
   const reasons = blockers(facts, sensitivePaths);
   if (reasons.length > 0) return { tier: "full-review", reasons };
-  const lines = facts.changedFiles!.reduce(
-    (total, file) =>
-      "binary" in file ? total : total + file.added + file.deleted,
+  // `blockers` returned a reason for any binary file and for unknown files, so every file here has its counts.
+  const changed = facts.changedFiles as readonly CountedFile[];
+  const lines = changed.reduce(
+    (total, file) => total + file.added + file.deleted,
     0
   );
   const underLimit = lines < lineLimit;
   // The lint/config exception waives only the limit, and only when every changed path matches.
-  const lintOnly = facts.changedFiles!.every(({ path }) =>
+  const lintOnly = changed.every(({ path }) =>
     matchesAny(path, lintConfigPaths)
   );
   if (!underLimit && !lintOnly)
@@ -117,7 +123,7 @@ export function handoffTier(
 export interface HandoffRun {
   currentHead: string;
   reviewedHeads: { head: string; resultHead?: string }[];
-  history: { phase: string; modelWork?: unknown }[];
+  history: { phase: string; modelWork?: { head?: string | null } | null }[];
   events: { type: string }[];
   unreadableReview?: unknown;
   publishedChanges?: unknown;
@@ -134,9 +140,7 @@ function reviewerCommitOf({ reviewedHeads, history, events }: HandoffRun) {
       ({ head, resultHead }) => resultHead && resultHead !== head
     ) ||
     history.some(
-      (entry) =>
-        entry.phase === "review" &&
-        Boolean((entry.modelWork as { head?: string } | undefined)?.head)
+      (entry) => entry.phase === "review" && Boolean(entry.modelWork?.head)
     )
   )
     return true;
@@ -145,13 +149,15 @@ function reviewerCommitOf({ reviewedHeads, history, events }: HandoffRun) {
     : false;
 }
 
+const isLineCount = (value: unknown) =>
+  Number.isInteger(value) && (value as number) >= 0;
+
 function isChangedFile(value: unknown) {
   const file = value as Record<string, unknown> | null;
-  return (
-    typeof file?.path === "string" &&
-    (file.binary === true ||
-      (Number.isInteger(file.added) && Number.isInteger(file.deleted)))
-  );
+  if (typeof file?.path !== "string") return false;
+  return "binary" in file
+    ? file.binary === true
+    : isLineCount(file.added) && isLineCount(file.deleted);
 }
 
 // The diff saved at publication describes one commit; for any other head it is unknown.
@@ -169,7 +175,7 @@ const savedRules = ({ executionConfig }: HandoffRun) =>
   (executionConfig as { handoff?: HandoffConfig } | undefined)?.handoff;
 
 /** The handoff to save for an implement run that ends `human-review`, with the head it was computed for. */
-export function runHandoff(run: HandoffRun) {
+export function runHandoff(run: HandoffRun): RunHandoff {
   return {
     ...handoffTier(
       {

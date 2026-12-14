@@ -25,11 +25,57 @@ export class FactoryConfigError extends Error {
   }
 }
 
+type Fail = (problem: string) => never;
+
+function strings(
+  fail: Fail,
+  field: string,
+  value: unknown,
+  { nonEmpty = false } = {}
+): string[] {
+  if (!Array.isArray(value) || (nonEmpty && value.length === 0))
+    fail(
+      `"${field}" must be ${nonEmpty ? "a non-empty" : "an"} array of non-blank strings`
+    );
+  value.forEach((entry, index) => {
+    if (typeof entry !== "string" || entry.trim() === "")
+      fail(`"${field}[${index}]" must be a non-blank string`);
+  });
+  return value;
+}
+
+// The one check of the handoff tier rules (handoff-tier.ts), for .factory.json and for a saved run. `name` is the
+// section's name in a problem; `defaults` supplies the fields the section may leave out. An unknown field is refused,
+// so a typo cannot silently disable a rule.
+export function parseHandoffRules(
+  value: unknown,
+  name: string,
+  fail: Fail,
+  defaults: Partial<HandoffConfig> = {}
+): HandoffConfig {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    fail(`"${name}" must be a JSON object`);
+  const section: Record<string, unknown> = { ...defaults, ...value };
+  for (const key of Object.keys(section))
+    if (!Object.hasOwn(DEFAULT_HANDOFF_CONFIG, key))
+      fail(`unknown field "${name}.${key}"`);
+  const { lineLimit } = section;
+  if (!Number.isSafeInteger(lineLimit) || (lineLimit as number) < 1)
+    fail(`"${name}.lineLimit" must be a positive whole number`);
+  const patterns = (key: "lintConfigPaths" | "sensitivePaths") =>
+    strings(fail, `${name}.${key}`, section[key]);
+  return {
+    lineLimit: lineLimit as number,
+    lintConfigPaths: patterns("lintConfigPaths"),
+    sensitivePaths: patterns("sensitivePaths"),
+  };
+}
+
 export async function loadFactoryConfig(
   { commit }: { commit: string },
   { readFileAtCommit }: { readFileAtCommit: ReadFileAtCommit }
 ) {
-  const fail: (problem: string) => never = (problem) => {
+  const fail: Fail = (problem) => {
     throw new FactoryConfigError(
       `${FACTORY_CONFIG_PATH} at ${commit.slice(0, 7)}: ${problem}`
     );
@@ -47,46 +93,19 @@ export async function loadFactoryConfig(
   for (const key of Object.keys(config))
     if (!KNOWN_FIELDS.has(key)) fail(`unknown field "${key}"`);
 
-  const strings = (
-    field: string,
-    value: unknown,
-    { required }: { required: boolean }
-  ): string[] => {
-    if (value === undefined && !required) return [];
-    const kind = required ? "non-empty array" : "array";
-    if (!Array.isArray(value) || (required && value.length === 0))
-      fail(`"${field}" must be a ${kind} of non-blank strings`);
-    value.forEach((entry, index) => {
-      if (typeof entry !== "string" || entry.trim() === "")
-        fail(`"${field}[${index}]" must be a non-blank string`);
-    });
-    return value;
-  };
-  // The repository's tier rules (handoff-tier.ts). An absent field takes its default; an unknown one is refused, so
-  // a typo cannot silently disable a rule.
-  const handoffRules = (value: unknown): HandoffConfig => {
-    if (value === undefined) return DEFAULT_HANDOFF_CONFIG;
-    if (value === null || typeof value !== "object" || Array.isArray(value))
-      fail('"handoff" must be a JSON object');
-    const section = value as Record<string, unknown>;
-    for (const key of Object.keys(section))
-      if (!Object.hasOwn(DEFAULT_HANDOFF_CONFIG, key))
-        fail(`unknown field "handoff.${key}"`);
-    const { lineLimit = DEFAULT_HANDOFF_CONFIG.lineLimit } = section;
-    if (!Number.isSafeInteger(lineLimit) || (lineLimit as number) < 1)
-      fail('"handoff.lineLimit" must be a positive whole number');
-    const patterns = (key: "lintConfigPaths" | "sensitivePaths") =>
-      strings(`handoff.${key}`, section[key], { required: false });
-    return {
-      lineLimit: lineLimit as number,
-      lintConfigPaths: patterns("lintConfigPaths"),
-      sensitivePaths: patterns("sensitivePaths"),
-    };
-  };
   return {
-    setup: strings("setup", config.setup, { required: false }),
-    checks: strings("checks", config.checks, { required: true }),
-    handoff: handoffRules(config.handoff),
+    setup:
+      config.setup === undefined ? [] : strings(fail, "setup", config.setup),
+    checks: strings(fail, "checks", config.checks, { nonEmpty: true }),
+    handoff:
+      config.handoff === undefined
+        ? DEFAULT_HANDOFF_CONFIG
+        : parseHandoffRules(
+            config.handoff,
+            "handoff",
+            fail,
+            DEFAULT_HANDOFF_CONFIG
+          ),
   };
 }
 

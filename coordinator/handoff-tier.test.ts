@@ -249,6 +249,12 @@ test("a path cannot break out of its reason line or forge a factory marker", () 
   );
 });
 
+test("no control character in a path reaches its reason line", () => {
+  assert.deepEqual(tierOf(changed("docs/adr/a\rb\tc\u001bd", 1)).reasons, [
+    "sensitive path changed: docs/adr/a b c d",
+  ]);
+});
+
 test("this repository's .factory.json makes its credential, writer-session and upstream-sourced files sensitive", async () => {
   const { handoff } = await loadFactoryConfig(
     { commit: "a".repeat(40) },
