@@ -1,8 +1,9 @@
 import cp from "node:child_process";
-import { appendFileSync, realpathSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { basename, join, relative } from "node:path";
+import { basename, join } from "node:path";
 import { promisify } from "node:util";
+import { owningTestFileName } from "./owning-test-file.ts";
 
 // Counts the processes this Node process starts, per owning test file, for
 // scripts/spawn-report.ts. The unit runner preloads it next to the fetch guard
@@ -30,10 +31,14 @@ function owningTestFile(): string | undefined {
   if (entry === undefined || !/\.test\.(?:m?js|ts)$/u.test(entry)) {
     return undefined;
   }
-  // The temporary directory is a symlink on macOS; resolve both sides so the name is stable.
-  const file = relative(realpathSync(process.cwd()), realpathSync(entry));
-  process.env.FACTORY_SPAWN_COUNT_FILE = file;
-  return file;
+  try {
+    const file = owningTestFileName(entry);
+    process.env.FACTORY_SPAWN_COUNT_FILE = file;
+    return file;
+  } catch {
+    // An entry that cannot be resolved is not counted; counting never fails a process.
+    return undefined;
+  }
 }
 
 function commandName(kind: string, command: unknown): string {

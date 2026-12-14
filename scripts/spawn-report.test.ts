@@ -9,9 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
 import {
   compareSpawnCounts,
   formatSpawnReport,
+  treeState,
   readSpawnCounts,
   reportSpawns,
   updatedAllowance,
@@ -213,4 +215,77 @@ test("a corrupt allowance file is reported as such and does not throw", (t) => {
     allowancePath,
   });
   assert.match(report, /^spawn allowance unreadable: /u);
+});
+
+test("on a dirty tree the files over allowance are labelled not comparable, not as growth", () => {
+  const comparison = compareSpawnCounts(
+    { "over.test.ts": 12 },
+    { "over.test.ts": 10 },
+    ["over.test.ts"],
+  );
+  assert.equal(
+    formatSpawnReport(comparison, { tree: "dirty" }),
+    [
+      "spawns: 12 from 1 files · allowance 10 · over 1 (dirty tree) · under 0 · no entry 0",
+      "over allowance (not comparable, dirty tree):",
+      "  over.test.ts 12 (allowed 10)",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("a tree is dirty with a modified, staged or untracked file, and clean otherwise", (t) => {
+  const repo = createScratchRepo(join(scratch(t), "repo"));
+  writeFileSync(join(repo, "a.txt"), "a\n");
+  git(repo, "add", "a.txt");
+  git(repo, "commit", "-q", "-m", "a");
+  assert.equal(treeState(repo), "clean");
+  writeFileSync(join(repo, "untracked.txt"), "x\n");
+  assert.equal(treeState(repo), "dirty");
+  rmSync(join(repo, "untracked.txt"));
+  writeFileSync(join(repo, "a.txt"), "changed\n");
+  assert.equal(treeState(repo), "dirty");
+  git(repo, "add", "a.txt");
+  assert.equal(treeState(repo), "dirty");
+});
+
+test("a directory that is not a repository, or a git that cannot run, is unknown", (t) => {
+  const root = scratch(t);
+  assert.equal(treeState(root), "unknown");
+  const repo = createScratchRepo(join(root, "repo"));
+  assert.equal(treeState(repo, join(root, "no-such-git")), "unknown");
+});
+
+test("an unknown tree is labelled not comparable too", () => {
+  const comparison = compareSpawnCounts(
+    { "over.test.ts": 12 },
+    { "over.test.ts": 10 },
+    ["over.test.ts"],
+  );
+  assert.equal(
+    formatSpawnReport(comparison, { tree: "unknown" }),
+    [
+      "spawns: 12 from 1 files · allowance 10 · over 1 (tree state unknown) · under 0 · no entry 0",
+      "over allowance (not comparable, tree state unknown):",
+      "  over.test.ts 12 (allowed 10)",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("an update is refused unless the tree is clean, and writes nothing", (t) => {
+  const root = scratch(t);
+  const allowancePath = join(root, "allowance.json");
+  writeFileSync(allowancePath, '{"a.test.ts": 1}\n');
+  for (const tree of ["dirty", "unknown"] as const) {
+    const report = reportSpawns({
+      dir: join(root, "none"),
+      files: ["a.test.ts"],
+      allowancePath,
+      update: true,
+      tree,
+    });
+    assert.match(report, /refus.*(dirty tree|tree state unknown)/iu, report);
+    assert.equal(readFileSync(allowancePath, "utf8"), '{"a.test.ts": 1}\n');
+  }
 });

@@ -2,8 +2,10 @@
 // (scripts/spawn-allowance.json). The unit runner records the counts
 // (scripts/run-unit-tests/spawn-count-preload.ts) and prints this report after
 // the run. It reports only: nothing here fails a run.
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { gitChildEnv } from "../coordinator/git-env.ts";
 
 export type SpawnCounts = Record<string, number>;
 export type SpawnAllowance = Record<string, number>;
@@ -94,13 +96,50 @@ function section(title: string, lines: string[]): string[] {
   return [title, ...shown];
 }
 
-export function formatSpawnReport(comparison: SpawnComparison): string {
+export type TreeState = "clean" | "dirty" | "unknown";
+
+// Some tests probe the source checkout, so a tree with uncommitted changes starts
+// more git processes than the clean tree the allowance came from. One
+// `git status --porcelain` (tracked changes and untracked files, nothing ignored)
+// answers it, run with the git the caller names (the runner passes the one its
+// tests use). Anything git cannot answer (an error, a timeout, no binary, no
+// repository) is "unknown", which is treated like dirty: not comparable.
+export function treeState(cwd: string, git = "git"): TreeState {
+  try {
+    const status = execFileSync(git, ["status", "--porcelain"], {
+      cwd,
+      env: gitChildEnv(),
+      encoding: "utf8",
+      timeout: 10_000,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return status.trim() === "" ? "clean" : "dirty";
+  } catch {
+    return "unknown";
+  }
+}
+
+export const NOT_COMPARABLE: Record<Exclude<TreeState, "clean">, string> = {
+  dirty: "dirty tree",
+  unknown: "tree state unknown",
+};
+
+export function formatSpawnReport(
+  comparison: SpawnComparison,
+  { tree = "clean" }: { tree?: TreeState } = {},
+): string {
   const { over, under, missing } = comparison;
+  const reason = tree === "clean" ? undefined : NOT_COMPARABLE[tree];
   const entry = ({ file, count, allowed }: Entry) =>
     `${file} ${count} (allowed ${allowed})`;
   return `${[
-    `spawns: ${comparison.total} from ${comparison.files} files · allowance ${comparison.allowedTotal} · over ${over.length} · under ${under.length} · no entry ${missing.length}`,
-    ...section("over allowance:", over.map(entry)),
+    `spawns: ${comparison.total} from ${comparison.files} files · allowance ${comparison.allowedTotal} · over ${over.length}${reason !== undefined && over.length > 0 ? ` (${reason})` : ""} · under ${under.length} · no entry ${missing.length}`,
+    ...section(
+      reason === undefined
+        ? "over allowance:"
+        : `over allowance (not comparable, ${reason}):`,
+      over.map(entry),
+    ),
     ...section(
       "no allowance entry:",
       missing.map(({ file, count }) => `${file} ${count}`),
@@ -143,13 +182,18 @@ export function reportSpawns({
   allowancePath = SPAWN_ALLOWANCE_PATH,
   update = false,
   exists,
+  tree = "clean",
 }: {
   dir: string;
   files: string[];
   allowancePath?: string;
   update?: boolean;
   exists?: (file: string) => boolean;
+  tree?: TreeState;
 }): string {
+  if (update && tree !== "clean") {
+    return `spawn allowance not updated: refusing to write counts from a tree that is not clean (${NOT_COMPARABLE[tree]})\n`;
+  }
   try {
     const counts = readSpawnCounts(dir);
     let allowance = readAllowance(allowancePath);
@@ -157,7 +201,9 @@ export function reportSpawns({
       allowance = updatedAllowance(allowance, counts, files, exists);
       writeFileSync(allowancePath, `${JSON.stringify(allowance, null, 2)}\n`);
     }
-    return formatSpawnReport(compareSpawnCounts(counts, allowance, files));
+    return formatSpawnReport(compareSpawnCounts(counts, allowance, files), {
+      tree,
+    });
   } catch (error) {
     return `spawn allowance unreadable: ${error instanceof Error ? error.message : String(error)}\n`;
   }

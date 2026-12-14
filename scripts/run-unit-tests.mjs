@@ -16,7 +16,13 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { resolveCommandLineToolsGit } from "../coordinator/host-git-tool.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
-import { reportSpawns, SPAWN_ALLOWANCE_PATH } from "./spawn-report.ts";
+import { owningTestFileName } from "./run-unit-tests/owning-test-file.ts";
+import {
+  NOT_COMPARABLE,
+  reportSpawns,
+  SPAWN_ALLOWANCE_PATH,
+  treeState,
+} from "./spawn-report.ts";
 
 const reporter = fileURLToPath(
   new URL("./test-summary-reporter.ts", import.meta.url),
@@ -86,6 +92,27 @@ export function directGitEnv(
   };
 }
 
+// The git the tests run, resolved once per run: the Command Line Tools git on
+// darwin (see directGitEnv), plain `git` elsewhere. A failure is kept, not
+// thrown: the tree check then reads "unknown" and directGitEnv throws it.
+function resolveTestGit() {
+  if (process.platform !== "darwin") return { git: "git" };
+  try {
+    return { git: resolveCommandLineToolsGit() };
+  } catch (error) {
+    return { error };
+  }
+}
+
+// Whether the checkout has uncommitted changes, asked of the git the tests use,
+// not the xcode-select shim first on PATH. "unknown" when that git cannot be
+// resolved or cannot answer.
+export function checkoutState(resolution, cwd = process.cwd()) {
+  return resolution.error === undefined
+    ? treeState(cwd, resolution.git)
+    : "unknown";
+}
+
 export async function runUnitTests(
   files,
   {
@@ -102,6 +129,16 @@ export async function runUnitTests(
     spawnLogDir = undefined,
   } = {},
 ) {
+  // Read before any test runs, so what tests create does not count.
+  const testGit = resolveTestGit();
+  const tree = countSpawns ? checkoutState(testGit) : "clean";
+  // The allowance is the clean-tree baseline: never rewrite it from anything else.
+  if (updateSpawnAllowance && tree !== "clean") {
+    console.error(
+      `Refusing --update-spawn-allowance: the checkout is not known to be clean (${NOT_COMPARABLE[tree]}). Run it from a full run on a clean tree.`,
+    );
+    return 1;
+  }
   const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
   const temporary = join(root, "tmp");
   const home = join(root, "home");
@@ -155,7 +192,13 @@ export async function runUnitTests(
           TEMP: temporary,
           TMP: temporary,
           TMPDIR: temporary,
-          ...directGitEnv(root, { path: childEnv.PATH }),
+          ...directGitEnv(root, {
+            path: childEnv.PATH,
+            resolveGit: () => {
+              if (testGit.error !== undefined) throw testGit.error;
+              return testGit.git;
+            },
+          }),
         },
         detached: true,
         stdio: ["inherit", "inherit", "inherit", "ipc"],
@@ -216,24 +259,41 @@ export async function runUnitTests(
           .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
         console.log(`slowest files: ${slowest.join(" · ")}`);
       }
+      // Counting and reporting never decide the result: a failure here is one
+      // warning line, and the suite's status stands.
       if (countSpawns && !stopped) {
-        console.log(
-          reportSpawns({
-            dir: spawnCounts,
-            // The same name the preload gives the file: both sides resolved.
-            files: files.map((file) =>
-              relative(
-                realpathSync(process.cwd()),
-                realpathSync(resolve(file)),
-              ),
-            ),
-            allowancePath: spawnAllowancePath,
-            update: updateSpawnAllowance,
-          }).trimEnd(),
-        );
+        try {
+          console.log(
+            reportSpawns({
+              dir: spawnCounts,
+              // The name the preload gives the file, from the same function.
+              // A file that cannot be resolved is left out, with a warning naming it.
+              files: files.flatMap((file) => {
+                try {
+                  return [owningTestFileName(resolve(file))];
+                } catch (error) {
+                  console.error(
+                    `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
+                  );
+                  return [];
+                }
+              }),
+              allowancePath: spawnAllowancePath,
+              update: updateSpawnAllowance,
+              tree,
+            }).trimEnd(),
+          );
+        } catch (error) {
+          console.error(`spawn report skipped: ${error.message}`);
+        }
       }
-      if (spawnLogDir !== undefined)
-        cpSync(spawnCounts, spawnLogDir, { recursive: true });
+      if (spawnLogDir !== undefined) {
+        try {
+          cpSync(spawnCounts, spawnLogDir, { recursive: true });
+        } catch (error) {
+          console.error(`spawn records not copied: ${error.message}`);
+        }
+      }
       return stopped ? 1 : (status ?? 1);
     } finally {
       process.removeListener("SIGINT", stop);
@@ -334,15 +394,39 @@ function killGroup(group) {
   }
 }
 
+const KNOWN_FLAGS = new Set(["--no-spawn-count", "--update-spawn-allowance"]);
+
+// Only the flags above are accepted: any other `--*` argument would otherwise be
+// dropped silently, where it used to reach node --test as a missing file.
+export function parseArguments(argv) {
+  const unknown = argv.find(
+    (argument) => argument.startsWith("--") && !KNOWN_FLAGS.has(argument),
+  );
+  if (unknown !== undefined) throw new Error(`Unknown option ${unknown}`);
+  if (
+    argv.includes("--no-spawn-count") &&
+    argv.includes("--update-spawn-allowance")
+  ) {
+    throw new Error(
+      "--update-spawn-allowance needs the spawn counts that --no-spawn-count turns off",
+    );
+  }
+  return {
+    files: argv.filter((argument) => !argument.startsWith("--")),
+    flags: new Set(argv.filter((argument) => argument.startsWith("--"))),
+  };
+}
+
 if (import.meta.main) {
-  const flags = new Set(
-    process.argv.slice(2).filter((argument) => argument.startsWith("--")),
-  );
-  process.exitCode = await runUnitTests(
-    process.argv.slice(2).filter((argument) => !argument.startsWith("--")),
-    {
-      countSpawns: !flags.has("--no-spawn-count"),
-      updateSpawnAllowance: flags.has("--update-spawn-allowance"),
-    },
-  );
+  let parsed;
+  try {
+    parsed = parseArguments(process.argv.slice(2));
+  } catch (error) {
+    console.error(`${error.message} (known: ${[...KNOWN_FLAGS].join(", ")})`);
+    process.exit(2);
+  }
+  process.exitCode = await runUnitTests(parsed.files, {
+    countSpawns: !parsed.flags.has("--no-spawn-count"),
+    updateSpawnAllowance: parsed.flags.has("--update-spawn-allowance"),
+  });
 }
