@@ -15,6 +15,7 @@ export type PhaseContext = Parameters<
   SandcastlePhaseRunner["runAgentPhase"]
 >[1] & {
   browserValidation?: string;
+  noBrowserNotice?: string;
   captureEvidence?: (evidence: {
     browserValidation: Record<string, unknown>;
   }) => Promise<unknown>;
