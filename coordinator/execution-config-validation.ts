@@ -4,11 +4,14 @@
 // format is unchanged.
 import type { ModelSelection } from "./cli-options.ts";
 import type { ExecutionConfig } from "./execution-inputs.ts";
+import type { HandoffConfig } from "./handoff-tier.ts";
 import {
   anything,
+  count,
   fail,
   fields,
   flag,
+  list,
   ShapeError,
   text,
   type Parse,
@@ -44,6 +47,16 @@ function modelSelection(value: unknown, at: string): ModelSelection {
   };
 }
 
+function handoffRules(value: unknown, at: string): HandoffConfig {
+  const rules = fields(value, at);
+  return {
+    ...rules,
+    lineLimit: count(rules.lineLimit, `${at}.lineLimit`),
+    lintConfigPaths: list(rules.lintConfigPaths, `${at}.lintConfigPaths`, text),
+    sensitivePaths: list(rules.sensitivePaths, `${at}.sensitivePaths`, text),
+  };
+}
+
 // A field present in the record is parsed; an absent one stays absent.
 function present<T>(
   config: Record<string, unknown>,
@@ -74,6 +87,7 @@ export function parseExecutionConfig(
       ...present(config, "checkCommands", anything),
       ...present(config, "setupCommands", anything),
       ...present(config, "factoryConfigCommit", textOrNull),
+      ...present(config, "handoff", handoffRules),
       ...present(config, "authDirectory", textOrNull),
       ...present(config, "repositoryPath", textOrNull),
       ...present(config, "branch", textOrNull),

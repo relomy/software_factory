@@ -1,14 +1,17 @@
 // The handoff tier rules, through `handoffTier`: plain facts in, a tier and its reasons out.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { loadFactoryConfig } from "./factory-config.ts";
 import {
   DEFAULT_HANDOFF_CONFIG,
   handoffTier,
+  type HandoffConfig,
   type HandoffFacts,
 } from "./handoff-tier.ts";
 
-const tierOf = (facts: HandoffFacts) =>
-  handoffTier(facts, DEFAULT_HANDOFF_CONFIG);
+const tierOf = (facts: HandoffFacts, rules: Partial<HandoffConfig> = {}) =>
+  handoffTier(facts, { ...DEFAULT_HANDOFF_CONFIG, ...rules });
 const clean: HandoffFacts = {
   verdictReadable: true,
   reviewerCommitted: false,
@@ -49,7 +52,11 @@ test("49 changed lines is fast-lane and 50 is not, counting added and deleted li
 });
 
 test("the line limit comes from the config", () => {
-  assert.equal(handoffTier(clean, { lineLimit: 4 }).tier, "full-review");
+  assert.equal(tierOf(clean, { lineLimit: 4 }).tier, "full-review");
+  assert.equal(
+    tierOf(changed("a.ts", 200), { lineLimit: 201 }).tier,
+    "fast-lane"
+  );
 });
 
 test("a 49-line coordinator/prompts edit stays full-review", () => {
@@ -79,6 +86,91 @@ test("a path that only resembles a built-in one is not sensitive", () => {
     "test/fixtures/GLOSSARY.md",
   ])
     assert.equal(tierOf(changed(path, 1)).tier, "fast-lane", path);
+});
+
+test("a nested AGENTS.md or CLAUDE.md is sensitive too, since it steers agents", () => {
+  for (const path of [
+    "coordinator/AGENTS.md",
+    "a/b/CLAUDE.md",
+    ".claude/CLAUDE.md",
+  ])
+    assert.deepEqual(tierOf(changed(path, 1)), {
+      tier: "full-review",
+      reasons: [`sensitive path changed: ${path}`],
+    });
+});
+
+const files = (...paths: string[]) => ({
+  ...clean,
+  changedFiles: paths.map((path) => ({ path, added: 40, deleted: 0 })),
+});
+const lint = { lintConfigPaths: [".oxlintrc.json", "lint/**", "**/*.yml"] };
+
+test("a change over the limit that touches only lint/config paths is fast-lane", () => {
+  assert.deepEqual(
+    tierOf(files(".oxlintrc.json", "lint/.hidden", ".ci/deep/a.yml"), lint),
+    {
+      tier: "fast-lane",
+      reasons: [
+        "the review verdict is readable",
+        "the reviewer committed nothing",
+        "no changed path is sensitive or binary",
+        "120 changed lines, but every changed path is lint/config-only",
+      ],
+    }
+  );
+});
+
+test("lint/config paths plus one other path are held to the limit", () => {
+  assert.deepEqual(tierOf(files(".oxlintrc.json", "a.ts"), lint), {
+    tier: "full-review",
+    reasons: ["80 changed lines, not under the limit of 50"],
+  });
+});
+
+test("a lint/config-only change is still full-review for a reviewer commit, a sensitive path or a binary file", () => {
+  const anything = { lintConfigPaths: ["**"] };
+  assert.deepEqual(
+    tierOf({ ...files("a.ts"), reviewerCommitted: true }, anything),
+    { tier: "full-review", reasons: ["the reviewer committed a change"] }
+  );
+  assert.deepEqual(tierOf(files(".github/workflows/ci.yml"), lint), {
+    tier: "full-review",
+    reasons: ["sensitive path changed: .github/workflows/ci.yml"],
+  });
+  assert.equal(
+    tierOf({ ...clean, changedFiles: [{ path: "a.yml", binary: true }] }, lint)
+      .tier,
+    "full-review"
+  );
+});
+
+test("a repository's sensitive paths are added, dot files included", () => {
+  const rules = {
+    sensitivePaths: [".github/**", "src/*.ts", "**/secret*"],
+    lintConfigPaths: ["**"],
+  };
+  for (const path of [
+    ".github/dependabot.yml",
+    ".github/actions/.cache/x",
+    "src/.hidden.ts",
+    ".config/secrets.json",
+  ])
+    assert.deepEqual(tierOf(changed(path, 1), rules), {
+      tier: "full-review",
+      reasons: [`sensitive path changed: ${path}`],
+    });
+  assert.equal(tierOf(changed("src/deep/a.ts", 1), rules).tier, "fast-lane");
+});
+
+test("no repository setting removes a built-in sensitive path", () => {
+  const rules = {
+    lineLimit: 1_000_000,
+    lintConfigPaths: ["**"],
+    sensitivePaths: ["!AGENTS.md", "!**"],
+  };
+  for (const path of ["AGENTS.md", ".factory.json", "docs/adr/0001-one.md"])
+    assert.equal(tierOf(changed(path, 1), rules).tier, "full-review", path);
 });
 
 test("a sensitive path whose changes cancel out is still full-review", () => {
@@ -155,4 +247,23 @@ test("a path cannot break out of its reason line or forge a factory marker", () 
     reason,
     "sensitive path changed: docs/adr/a <\\!-- software-factory-run:x -->"
   );
+});
+
+test("this repository's .factory.json makes its credential, writer-session and upstream-sourced files sensitive", async () => {
+  const { handoff } = await loadFactoryConfig(
+    { commit: "a".repeat(40) },
+    {
+      readFileAtCommit: () =>
+        readFile(new URL("../.factory.json", import.meta.url), "utf8"),
+    }
+  );
+  for (const path of [
+    "coordinator/writer-session/github-app.ts",
+    "coordinator/writer-session.ts",
+    "coordinator/provider-credentials.ts",
+    "scripts/credential-probe.mjs",
+    "scripts/onboard/dispatch-token.ts",
+    "docs/agents/domain.md",
+  ])
+    assert.equal(tierOf(changed(path, 1), handoff).tier, "full-review", path);
 });

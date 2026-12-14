@@ -41,13 +41,16 @@ interface ReviewFixtureOptions {
   implementationSummary?: string;
   failure?: Error;
   failPreflight?: boolean;
-  failChecks?: boolean;
+  // `true` fails the reviewer's head and the baseline; "every-head" fails every check of the first run.
+  failChecks?: boolean | "every-head";
   failPush?: boolean;
   failUpdate?: boolean;
   failReady?: boolean;
   resume?: ReviewReply | Error | "push-error";
   // What the published commits change.
   changedFiles?: ChangedFile[];
+  // The execution config both the first run and a resume record; a resume must match the saved one.
+  executionConfig?: RunTaskOptions["executionConfig"];
 }
 
 export async function runReview(
@@ -64,6 +67,7 @@ export async function runReview(
     failReady = false,
     resume,
     changedFiles = [],
+    executionConfig,
   }: ReviewFixtureOptions = {}
 ) {
   const dir = await mkdtemp(join(tmpdir(), "factory-stopped-review-"));
@@ -159,7 +163,12 @@ export async function runReview(
               return review;
             }
             assert.equal(phase, "checks");
-            if (!resuming && failChecks && (head === edited || baseline))
+            const failing = head === edited || baseline;
+            if (
+              !resuming &&
+              (failChecks === "every-head" || failing) &&
+              failChecks
+            )
               return { result: "failed", findings: ["loader check failed"] };
             return { result: "passed" };
           },
@@ -190,6 +199,7 @@ export async function runReview(
             dirty: false,
             dirtyDigest: null,
           },
+          ...(executionConfig && { executionConfig }),
           ...(mode === "review" && {
             reviewPullRequest: {
               ...pullRequest,
