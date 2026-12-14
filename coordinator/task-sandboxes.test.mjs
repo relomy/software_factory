@@ -75,6 +75,32 @@ test("close ends a checks sandbox still in use, the model sandbox and then the w
   ]);
 });
 
+test("close with discard removes a task worktree that is not preserved, and never one that is preserved", async () => {
+  const discarded = [];
+  const discardWorktree = async (target) => discarded.push(target);
+
+  const plain = recorder();
+  const removable = await openTaskSandboxes({
+    ...plain.request,
+    discardWorktree,
+  });
+  await removable.close({ discard: true });
+  assert.ok(plain.events.includes("close worktree"));
+  assert.equal(discarded.length, 1);
+
+  discarded.length = 0;
+  const kept = recorder();
+  const preserved = await openTaskSandboxes({
+    ...kept.request,
+    discardWorktree,
+    preserveWorktree: true,
+  });
+  await preserved.close({ discard: true });
+  // A preserved worktree (a run repository's retained work) survives a discarding close.
+  assert.ok(!kept.events.includes("close worktree"));
+  assert.deepEqual(discarded, []);
+});
+
 test("failed sandbox cleanup retains the worktree and remains failed on repeated close", async () => {
   const { events, request, worktree } = recorder();
   const create = worktree.createSandbox;
