@@ -13,7 +13,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
@@ -120,12 +120,16 @@ test(
   },
 );
 
-async function xdgFixture(root, { pnpm }) {
+async function xdgFixture(root, { pnpm, dotnet = false }) {
   const source = join(root, "app");
   const codexHome = join(root, "codex-home");
   createScratchRepo(source);
   await writeFile(join(source, ".gitignore"), ".sandcastle/\nnode_modules/\n");
   if (pnpm) writeFileDependencyProject(source);
+  if (dotnet) {
+    await writeFile(join(source, ".gitignore"), ".sandcastle/\nobj/\nbin/\n");
+    await writeFile(join(source, "probe.csproj"), dotnetProject);
+  }
   git(source, "add", ".");
   git(source, "commit", "--quiet", "-m", "fixture");
   const head = git(source, "rev-parse", "main");
@@ -133,6 +137,18 @@ async function xdgFixture(root, { pnpm }) {
   await chmod(codexHome, 0o700);
   await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
   return { source, codexHome, head };
+}
+
+const dotnetProject =
+  '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>\n';
+
+function dotnetAvailable() {
+  try {
+    execFileSync("dotnet", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const lockProbe = [
@@ -217,6 +233,52 @@ test(
       const listing = await runner.sandbox.exec("ls /tmp");
       assert.notEqual(listing.exitCode, 0);
       assert.match(listing.stderr, /Operation not permitted/);
+    } finally {
+      if (runner) await runner.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "a dotnet restore runs as setup in the model sandbox with the home directory denied and writes only the task-owned dotnet paths",
+  {
+    skip: skipReason() || (dotnetAvailable() ? false : "dotnet unavailable"),
+    timeout: 240_000,
+  },
+  async () => {
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "factory-dotnet-seatbelt-test-")),
+    );
+    let runner;
+    try {
+      const { source, codexHome, head } = await xdgFixture(root, {
+        pnpm: false,
+        dotnet: true,
+      });
+      runner = new SandcastlePhaseRunner({
+        task: { id: "dotnet-home", request: "x", input: { head } },
+        repositoryPath: source,
+        branch: "factory/dotnet-home",
+        model: "none",
+        codexHome,
+        setup: ["dotnet restore probe.csproj"],
+        checks: ["true"],
+        diagnosticsDirectory: join(root, "diagnostics"),
+        cacheDirectory: join(root, "cache"),
+        runtimeDirectory: join(root, "runtime"),
+      });
+      const result = await runner.run("checks", { currentHead: head });
+      assert.equal(result.result, "passed", JSON.stringify(result.findings));
+      // The sandbox's $HOME is a scratch directory it may read, so probe the operator's real home. The test runner
+      // sets HOME to a temp directory, hence userInfo() rather than homedir().
+      const home = await runner.sandbox.exec(`ls '${userInfo().homedir}'`);
+      assert.notEqual(home.exitCode, 0, "the home directory must be denied");
+      const cliHome = join(root, "cache", "dotnet", "cli-home");
+      // A package-free restore creates only the CLI home: it needs no package, so the NuGet packages and
+      // http-cache directories are neither written nor asserted. Without the dotnet env this path stays empty.
+      await stat(join(cliHome, ".dotnet"));
+      await stat(join(cliHome, ".nuget"));
     } finally {
       if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
