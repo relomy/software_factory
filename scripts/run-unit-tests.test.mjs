@@ -386,3 +386,32 @@ test("provider variables are absent", () => {
   const result = runRunner([probe], { env });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
+
+test("tests get a Node compile cache inside the per-run isolated root", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const probe = join(root, "compile-cache.test.mjs");
+  writeFileSync(
+    probe,
+    `import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+
+test("compile cache lives in the isolated root and reaches child nodes", () => {
+  const isolatedRoot = dirname(process.env.TMPDIR);
+  assert.equal(process.env.NODE_COMPILE_CACHE, join(isolatedRoot, "compile-cache"));
+  const child = spawnSync(
+    process.execPath,
+    ["-p", "process.env.NODE_COMPILE_CACHE"],
+    { encoding: "utf8" },
+  );
+  assert.equal(child.stdout.trim(), process.env.NODE_COMPILE_CACHE);
+});
+`,
+  );
+  const env = { ...process.env, NODE_COMPILE_CACHE: "/nonexistent/host-cache" };
+  const result = runRunner([probe], { env });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+});

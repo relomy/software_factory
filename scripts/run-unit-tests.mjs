@@ -79,6 +79,9 @@ export async function runUnitTests(
           ...childEnv,
           GIT_CONFIG_GLOBAL: gitConfig,
           HOME: home,
+          // Compiled TypeScript is cached per run, inside the isolated root, so
+          // it is removed with the root and never shared with the host.
+          NODE_COMPILE_CACHE: join(root, "compile-cache"),
           NODE_OPTIONS: [
             process.env.NODE_OPTIONS,
             `--import=${fetchGuard.href}`,
