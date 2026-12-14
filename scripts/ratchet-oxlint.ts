@@ -65,3 +65,21 @@ export function oxlintSource(options: {
     );
   };
 }
+
+// Test-only seam. The ratchet CLI tests run dozens of type-aware oxlint
+// processes, and a single oxlint thread costs about 45% less CPU for the same
+// diagnostics on their small fixtures. They set `RATCHET_OXLINT_THREADS=1`;
+// `npm run lint`, the pre-commit hook and CI do not, and then oxlint keeps its
+// own default.
+export function oxlintThreadArgs(env: NodeJS.ProcessEnv): string[] {
+  const threads = env.RATCHET_OXLINT_THREADS;
+  if (threads === undefined) {
+    return [];
+  }
+  if (!/^[1-9][0-9]*$/.test(threads)) {
+    throw new Error(
+      `RATCHET_OXLINT_THREADS must be a positive integer, got ${JSON.stringify(threads)}`,
+    );
+  }
+  return ["--threads", threads];
+}

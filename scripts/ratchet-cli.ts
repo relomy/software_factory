@@ -18,7 +18,11 @@ import {
   seedConversion,
   typeScriptTransferRefusal,
 } from "./ratchet-transfer.ts";
-import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
+import {
+  oxlintSource,
+  oxlintThreadArgs,
+  type OxlintRun,
+} from "./ratchet-oxlint.ts";
 import { formatRatchetFailures, transferNote } from "./ratchet-hints.ts";
 import {
   checkTypeScript,
@@ -36,11 +40,15 @@ const root = join(import.meta.dirname, "..");
 const allowancePath = join(root, allowanceFile);
 
 const runOxlint: OxlintRun = (args) => {
-  const result = spawnSync(join(root, "node_modules", ".bin", "oxlint"), args, {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const result = spawnSync(
+    join(root, "node_modules", ".bin", "oxlint"),
+    [...args, ...oxlintThreadArgs(process.env)],
+    {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
   if (result.error) {
     throw result.error;
   }
