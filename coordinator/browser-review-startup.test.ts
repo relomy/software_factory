@@ -130,26 +130,6 @@ test("a browser that fails to start leaves the primary error, an evidence record
     );
   }));
 
-test("unprovisioned tooling opens no review sandbox and tells the reviewer why", () =>
-  withBrowserRunner(
-    {
-      locateTools: () => {
-        throw new Error("Browser tooling is not provisioned at /host/tools");
-      },
-    },
-    async (harness) => {
-      await harness.review();
-
-      assert.equal(harness.sandboxes.length, 1);
-      assert.deepEqual(harness.granted(), []);
-      assert.ok(
-        guidance(harness.sandboxes[0]!).includes(
-          "Browser tooling is not provisioned at /host/tools"
-        )
-      );
-    }
-  ));
-
 test("a startup that hangs is ended by the host's own deadline, which closes the sandbox", () =>
   withBrowserRunner(
     {

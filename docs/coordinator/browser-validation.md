@@ -8,7 +8,7 @@ The implementation phase has no browser. For an allowlisted repository its promp
 
 The allowlist is coordinator code, `coordinator/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. Today it holds `relomy/dk_dashboard`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.
 
-If the installed Sandcastle lacks the native `machServices` option, an opted-in run stops before its first phase, an implementation run before implementation, with an error that says to run `npm run setup` ([ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md)).
+If the installed Sandcastle lacks the native `machServices` option, an opted-in run stops before its first phase, an implementation run before implementation, with an error that says to run `npm run setup` ([ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md)). It stops there too when the browser tooling is not [provisioned](#provisioning).
 
 ## Provisioning
 
@@ -18,7 +18,7 @@ Once per factory host and pinned version, from a coordinator checkout set up wit
 node coordinator/browser-tools.ts
 ```
 
-It installs the Playwright pinned in `coordinator/browser-tools/package.json` and its lockfile, with the matching headless Chromium, into `~/.local/share/software-factory/browser-tools/playwright-<version>`. The directory appears only when both downloads succeeded, and a second run does nothing. It is outside every state directory, and reviews mount it read-only. A review never downloads anything: on an unprovisioned host it runs without a browser and says so.
+It installs the Playwright pinned in `coordinator/browser-tools/package.json` and its lockfile, with the matching headless Chromium, into `~/.local/share/software-factory/browser-tools/playwright-<version>`. The directory appears only when both downloads succeeded, and a second run does nothing. It is outside every state directory, and reviews mount it read-only. A review never downloads anything. The tooling is per account, so provision it as the one that runs the factory, which need not be the operator's. When it is missing, an opted-in run stops before its first phase, with an error that names the home directory it checked and this command. A run of a repository off the allowlist does not look for it.
 
 To change the version, edit the manifest, regenerate its lockfile (`pnpm install --lockfile-only` in `coordinator/browser-tools/`; it writes `pnpm-lock.yaml`) and provision again.
 
@@ -35,7 +35,7 @@ Browser profiles and temporary files go to the agent's task-owned `TMPDIR`. The 
 
 ## When the browser is unavailable
 
-Before the model starts, the host launches Chromium in the review sandbox, renders a page and takes a screenshot, under its own 60 second deadline. If the tooling is not provisioned, the launch fails or the deadline passes, the review runs in the model sandbox without the grant. Its prompt carries the primary error (the Playwright error and the browser log line that explains it, not the launch command), asks it to record what it could not verify, and to return `blocked` for a material criterion that stays unverified, with the criterion and the missing evidence as the `blocker`. The coordinator also prints the error on stderr, records it in the phase evidence and keeps the full probe output in `<state-dir>/diagnostics/<task-id>/<task-id>-review-<attempt>-browser-startup.log`.
+Before the model starts, the host launches Chromium in the review sandbox, renders a page and takes a screenshot, under its own 60 second deadline. If the launch fails or the deadline passes, the review runs in the model sandbox without the grant. Missing tooling does not take this path: it has already [stopped the run](#provisioning). Its prompt carries the primary error (the Playwright error and the browser log line that explains it, not the launch command), asks it to record what it could not verify, and to return `blocked` for a material criterion that stays unverified, with the criterion and the missing evidence as the `blocker`. The coordinator also prints the error on stderr, records it in the phase evidence and keeps the full probe output in `<state-dir>/diagnostics/<task-id>/<task-id>-review-<attempt>-browser-startup.log`.
 
 A setup command that fails in the review sandbox ends the run as any setup failure does, naming the commit that sandbox set up.
 
