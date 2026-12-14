@@ -1,8 +1,9 @@
 // The Sandcastle runner of an opted-in review: the review phase runs its agent in a review-only sandbox that has the
-// browser grant. Every other phase, and every other run, uses `SandcastlePhaseRunner` unchanged. A browser that
-// cannot start costs the review its evidence, not the phase: the reviewer then runs in the model sandbox, without the
-// grant, and is told the primary error.
+// browser grant. Every other phase, and every other run, uses `SandcastlePhaseRunner` unchanged. Missing browser
+// tooling stops an opted-in run before its first phase. A provisioned browser that cannot start costs the review its
+// evidence, not the phase: the reviewer then runs in the model sandbox, without the grant, and is told the primary error.
 import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
   type GrantableOptions,
@@ -36,7 +37,7 @@ const STARTUP_TIMEOUT_MS = 60_000;
 interface BrowserReviewSettings {
   stateDirectory: string;
   target: BrowserTarget;
-  locateTools: () => BrowserTools;
+  tools: BrowserTools;
   startupTimeoutMs: number;
 }
 
@@ -72,14 +73,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
 
   override async runAgentPhase(phase: string, context: PhaseContext) {
     if (phase !== "review") return super.runAgentPhase(phase, context);
-    let tools: BrowserTools;
-    try {
-      tools = this.settings.locateTools();
-    } catch (error) {
-      return this.reviewWithoutBrowser(context, {
-        error: errorMessageText(error),
-      });
-    }
+    const { tools } = this.settings;
     const screenshots = await createScreenshotDirectory(this.runtimeDirectory);
     const guidance = await readyGuidance({
       playwrightVersion: tools.version,
@@ -237,10 +231,21 @@ export function sandcastleRunner(
     throw new Error(
       `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle does not support the \`machServices\` option (0.15.0 or later). Run \`npm run setup\` in the coordinator checkout to install the pinned version, then request the run again.`
     );
+  // Looked up now, so a host that cannot run the review does not first spend implementation and checks.
+  let tools: BrowserTools;
+  try {
+    tools = locateTools();
+  } catch (error) {
+    // The tooling is per user, and the operator's home is not the factory user's.
+    throw new Error(
+      `${target.repository} is on the browser validation allowlist, but the browser tooling check under the home directory ${homedir()} failed: ${errorMessageText(error)}`,
+      { cause: error }
+    );
+  }
   return new BrowserReviewRunner(runnerArguments, {
     stateDirectory: resolve(stateDirectory),
     target,
-    locateTools,
+    tools,
     startupTimeoutMs,
   });
 }
