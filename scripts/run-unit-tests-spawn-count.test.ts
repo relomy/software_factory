@@ -258,3 +258,38 @@ test("leaves a marker", () => { writeFileSync(${JSON.stringify(marker)}, "ran");
   assert.match(result.stderr, /unknown option --no-spawn-cont/iu);
   assert.ok(!existsSync(marker), "a test ran");
 });
+
+// The runner reads the tree before the tests and hands it to the report. The
+// repository is a fixture, so the result does not depend on the factory checkout.
+test("the runner passes its reading of a dirty tree through to the report", (t) => {
+  const root = scratch(t);
+  const repo = committedRepo(root, { "spawner.test.mjs": oneSpawn });
+  writeFileSync(join(repo, "uncommitted.txt"), "not committed\n");
+  const allowancePath = join(root, "allowance.json");
+  writeFileSync(allowancePath, '{"spawner.test.mjs": 0}\n');
+  const result = runIn(
+    repo,
+    ["spawner.test.mjs"],
+    `{ spawnAllowancePath: ${JSON.stringify(allowancePath)} }`,
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(
+    result.stdout,
+    /over 1 \(dirty tree\)[^\n]*\nover allowance \(not comparable, dirty tree\):\n {2}spawner\.test\.mjs 1 \(allowed 0\)\n/u,
+  );
+});
+
+test("the same run on a clean tree reports the file as plainly over allowance", (t) => {
+  const root = scratch(t);
+  const repo = committedRepo(root, { "spawner.test.mjs": oneSpawn });
+  const allowancePath = join(root, "allowance.json");
+  writeFileSync(allowancePath, '{"spawner.test.mjs": 0}\n');
+  const result = runIn(
+    repo,
+    ["spawner.test.mjs"],
+    `{ spawnAllowancePath: ${JSON.stringify(allowancePath)} }`,
+  );
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /over 1 · [^\n]*\nover allowance:\n/u);
+});
