@@ -9,7 +9,7 @@ import { normalizeResult as normalizeResultByName } from "./phase-result.ts";
 const normalizeResult = normalizeResultByName as (
   phase: string,
   value: { result: string },
-  options?: { requirePullRequest?: boolean }
+  options?: { requirePullRequest?: boolean },
 ) => unknown;
 
 const head = "a".repeat(40);
@@ -39,7 +39,7 @@ interface Rejected {
 function tables(
   phase: string,
   accepted: Accepted[],
-  rejected: Rejected[]
+  rejected: Rejected[],
 ): void {
   for (const { name, value, expected, options } of accepted)
     test(`${phase}: accepts ${name}`, () => {
@@ -47,16 +47,16 @@ function tables(
         normalizeResult(
           phase,
           value as { result: string },
-          options as { requirePullRequest?: boolean }
+          options as { requirePullRequest?: boolean },
         ),
-        expected
+        expected,
       );
     });
   for (const { name, value, message, options } of rejected)
     test(`${phase}: rejects ${name}`, () => {
       assert.throws(
         () => normalizeResult(phase, value as { result: string }, options),
-        { message }
+        { message },
       );
     });
 }
@@ -309,7 +309,7 @@ for (const phase of ["implementation", "correction"])
         value: { result: "implemented", head, summary: 3 },
         message: `${phase} summary must be a string`,
       },
-    ]
+    ],
   );
 
 tables(
@@ -575,7 +575,7 @@ tables(
       message:
         "review head must be a full 40- or 64-character lowercase Git object id",
     },
-  ]
+  ],
 );
 
 tables(
@@ -642,7 +642,7 @@ tables(
       value: { result: "failed", diagnostics: [3] },
       message: "check diagnostics must be an array of non-empty strings",
     },
-  ]
+  ],
 );
 
 test("normalizeResult rejects a phase that is not a run phase", () => {
@@ -652,6 +652,6 @@ test("normalizeResult rejects a phase that is not a run phase", () => {
   assert.throws(
     () => normalizeResult("exploration", { result: "complete" }),
     (error: Error) =>
-      /^exploration requires non-empty question$/.test(error.message)
+      /^exploration requires non-empty question$/.test(error.message),
   );
 });

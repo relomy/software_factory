@@ -55,7 +55,7 @@ const handoffRules: Parse<HandoffConfig> = (value, at) =>
 function present<T>(
   config: Record<string, unknown>,
   key: string,
-  parse: Parse<T>
+  parse: Parse<T>,
 ): { [name: string]: T } {
   const value = config[key];
   return value === undefined
@@ -65,7 +65,7 @@ function present<T>(
 
 /** Checks a saved run's execution configuration and returns it typed (absent, or `null`, is absent), refusing a wrong field. */
 export function parseExecutionConfig(
-  value: unknown
+  value: unknown,
 ): ExecutionConfig | undefined {
   if (value === undefined || value === null) return undefined;
   try {
@@ -91,7 +91,7 @@ export function parseExecutionConfig(
     if (!(error instanceof ShapeError)) throw error;
     throw new Error(
       `The saved execution configuration is not valid: ${error.message}`,
-      { cause: error }
+      { cause: error },
     );
   }
 }

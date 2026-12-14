@@ -25,7 +25,7 @@ function sendHttp(endpoint, headers, body, signal) {
         response.destroy();
         if (response.statusCode >= 200 && response.statusCode < 300) resolve();
         else reject(new Error("delivery"));
-      }
+      },
     );
     req.on("socket", (socket) => socket.unref());
     req.on("error", reject);
@@ -145,7 +145,7 @@ export function createObserver({
       facts.runId,
       facts.invocationId,
       phase,
-      facts.attempt
+      facts.attempt,
     ).slice(0, 16);
     const detail = kind === "detail" ? detailMetadata(facts) : null;
     if (kind === "detail" && !detail) return;
@@ -169,7 +169,7 @@ export function createObserver({
           "attempt-correlation",
           facts.runId,
           phase,
-          facts.attempt
+          facts.attempt,
         ).slice(0, 32),
         phase,
         attempt_number: facts.attempt,
@@ -196,7 +196,7 @@ export function createObserver({
                   attemptSpan,
                   detail.scope ?? null,
                   detail.turn ?? null,
-                  detail.sequence
+                  detail.sequence,
                 ).slice(0, 16),
       ...(kind !== "run"
         ? {
@@ -216,7 +216,7 @@ export function createObserver({
         attr("langfuse.observation.type", "span"),
         attr("langfuse.trace.name", "software-factory"),
         ...Object.entries(metadata).map(([key, value]) =>
-          attr(`langfuse.observation.metadata.${key}`, value)
+          attr(`langfuse.observation.metadata.${key}`, value),
         ),
       ],
       // Error status follows the run outcome's `failed` fact: a span whose outcome is `failed` or `checks-failed`.
@@ -257,7 +257,7 @@ export function createObserver({
       for (const span of queue)
         if (span.name === "factory.run" || span.name === "factory.attempt")
           span.attributes.push(
-            attr("langfuse.observation.metadata.spans_dropped", dropped)
+            attr("langfuse.observation.metadata.spans_dropped", dropped),
           );
     const body = {
       resourceSpans: [

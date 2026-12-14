@@ -58,7 +58,7 @@ export async function environment(
     remote: string;
     work: string;
     stateDirectory: string;
-  }) => Promise<void>
+  }) => Promise<void>,
 ) {
   const root = await mkdtemp(join(tmpdir(), "factory-publication-"));
   try {
@@ -84,7 +84,7 @@ export async function commitChange(work: string, text: string) {
 
 export function fakeTracker(
   calls: Call[],
-  existing: FixturePullRequest | null = null
+  existing: FixturePullRequest | null = null,
 ) {
   return {
     async findPullRequest(args: TrackerRequest) {
@@ -137,7 +137,7 @@ export const reviewable = (
     startingCommit?: string;
     // A review's saved comparison is typed more strictly by `completeReview`; no caller passes one.
     state?: Partial<Omit<PublishState, "pullRequestReview">>;
-  } = {}
+  } = {},
 ) => ({
   task,
   state: {

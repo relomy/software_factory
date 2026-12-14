@@ -34,7 +34,7 @@ const asRunState = (state: unknown) => state as RunState;
 // `runWithRealRunner`, with the state and the tracker calls typed as these tests read them.
 async function runWithRealRunnerTyped(
   phase: string,
-  reply: (context: PhaseContext) => ModelReply
+  reply: (context: PhaseContext) => ModelReply,
 ) {
   const { state, calls } = await runWithRealRunner(phase, reply);
   return { state: asRunState(state), calls: calls as Call[] };
@@ -83,7 +83,7 @@ test("implementation PR text that breaks a rule is corrected in-session and the 
     () => ({
       ...implemented({ prEvidence: "" }),
       then: implemented({ summary: "Did it, text fixed." }),
-    })
+    }),
   );
   assert.equal(state.status, "human-review");
   assert.equal(created(calls).length, 1);
@@ -92,7 +92,7 @@ test("implementation PR text that breaks a rule is corrected in-session and the 
   assert.equal(entry(state, "implementation").correctionTurn?.kind, "pr-text");
   assert.equal(
     state.history.filter((item) => item.phase === "implementation").length,
-    1
+    1,
   );
 });
 
@@ -102,7 +102,7 @@ test("implementation PR text that is still broken after the correction turn ends
     () => ({
       ...implemented({ prEvidence: "" }),
       then: implemented({ prEvidence: "" }),
-    })
+    }),
   );
   assert.equal(state.status, "needs-human");
   assert.equal(state.reasonKind, "invalid-pr-text");
@@ -134,14 +134,14 @@ test("a reviewer commit without PR text is sent back once, and ends invalid-pr-t
   assert.equal(state.reasonPhase, "review");
   assert.equal(
     calls.some(([kind]) => kind === "edit"),
-    false
+    false,
   );
   assert.equal(entry(state, "review").correctionTurn?.kind, "pr-text");
 });
 
 test("a reviewer's closing directive is stripped, with no correction turn, and the strip is recorded", async () => {
   const { state, calls } = await runWithRealRunnerTyped("review", () =>
-    reviewed({ prSummary: "Reviewed change\nCloses #5" })
+    reviewed({ prSummary: "Reviewed change\nCloses #5" }),
   );
   assert.equal(state.status, "human-review");
   const edit = editOf(calls);
@@ -169,7 +169,7 @@ test("an invalid result that survives the Continuation is fixed by the correctio
     () => ({
       ...BROKEN_BLOCK,
       then: { ...BROKEN_BLOCK, then: implemented() },
-    })
+    }),
   );
   assert.equal(state.status, "human-review");
   assert.equal(created(calls).length, 1);
@@ -180,7 +180,7 @@ test("an invalid result that survives the Continuation is fixed by the correctio
   assert.equal(
     state.history.filter((candidate) => candidate.phase === "implementation")
       .length,
-    1
+    1,
   );
 });
 
@@ -190,7 +190,7 @@ test("an invalid result that also survives the correction turn ends invalid-resu
     () => ({
       ...BROKEN_BLOCK,
       then: { ...BROKEN_BLOCK, then: BROKEN_BLOCK },
-    })
+    }),
   );
   assert.equal(state.status, "failed");
   assert.equal(state.reasonKind, "invalid-result");
@@ -221,11 +221,11 @@ test("the report says a phase was corrected and what the coordinator normalized"
   });
   assert.match(
     report,
-    /resumed once more to correct its pull request text \(Result requires a non-empty prEvidence\)/u
+    /resumed once more to correct its pull request text \(Result requires a non-empty prEvidence\)/u,
   );
   assert.match(
     report,
-    /normalized the pull request text: prTitle: kept its first line only/u
+    /normalized the pull request text: prTitle: kept its first line only/u,
   );
 });
 
@@ -247,6 +247,6 @@ test("the report does not call a result unusable when the phase asked for an ext
   });
   assert.match(
     report,
-    /resumed once more to correct its result \(the phase asked for a follow-up\)/u
+    /resumed once more to correct its result \(the phase asked for a follow-up\)/u,
   );
 });

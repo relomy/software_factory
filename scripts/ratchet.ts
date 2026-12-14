@@ -16,7 +16,7 @@ export type Violation = {
 // A source reports the violations for the listed files, or for the whole tree
 // when `files` is undefined.
 export type Source = (
-  files: readonly string[] | undefined
+  files: readonly string[] | undefined,
 ) => readonly Violation[];
 
 // Per file, per rule: how many violations are tolerated.
@@ -75,7 +75,7 @@ export type RatchetResult = {
 
 function collect(
   sources: readonly Source[],
-  files: readonly string[] | undefined
+  files: readonly string[] | undefined,
 ): Violation[] {
   const scope = files === undefined ? undefined : new Set(files);
   return sources
@@ -102,9 +102,9 @@ function exemptions(allowance: Allowance, counts?: CountCheck): Allowance {
         Object.entries(rules).map(([rule, amount]) => [
           rule,
           rule in counts.rules ? 1 : amount,
-        ])
+        ]),
       ),
-    ])
+    ]),
   );
 }
 
@@ -115,7 +115,7 @@ function sorted(allowance: Allowance): Allowance {
     result[file] = Object.fromEntries(
       Object.keys(rules)
         .sort()
-        .map((rule) => [rule, rules[rule] ?? 0])
+        .map((rule) => [rule, rules[rule] ?? 0]),
     );
   }
   return result;
@@ -186,7 +186,7 @@ export function runRatchet(input: RatchetInput): RatchetResult {
       failures: [],
       report: {
         rules: Object.fromEntries(
-          Object.entries(rules).sort(([a], [b]) => a.localeCompare(b))
+          Object.entries(rules).sort(([a], [b]) => a.localeCompare(b)),
         ),
       },
     };
@@ -222,7 +222,7 @@ export function runRatchet(input: RatchetInput): RatchetResult {
       Object.entries(source).flatMap(([rule, n]) => {
         const amount = Math.min(n, live[to]?.[rule] ?? 0);
         return amount > 0 ? [[rule, amount]] : [];
-      })
+      }),
     );
     if (Object.keys(carried).length === 0) {
       return refuse(`${to} has no live violation of the rules in ${from}`);
@@ -254,7 +254,7 @@ export function runRatchet(input: RatchetInput): RatchetResult {
         a.file.localeCompare(b.file) ||
         a.line - b.line ||
         a.column - b.column ||
-        a.rule.localeCompare(b.rule)
+        a.rule.localeCompare(b.rule),
     );
   const growth = allowanceGrowth(input, live);
   // A new Allowance entry already fails the growth guard; report it once.
@@ -262,12 +262,12 @@ export function runRatchet(input: RatchetInput): RatchetResult {
     ...countGrowth(input).filter(
       (failure) =>
         !growth.some(
-          ({ file, rule }) => file === failure.file && rule === failure.rule
-        )
-    )
+          ({ file, rule }) => file === failure.file && rule === failure.rule,
+        ),
+    ),
   );
   growth.sort(
-    (a, b) => a.file.localeCompare(b.file) || a.rule.localeCompare(b.rule)
+    (a, b) => a.file.localeCompare(b.file) || a.rule.localeCompare(b.rule),
   );
   return {
     ok: failures.length === 0 && growth.length === 0,

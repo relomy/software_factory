@@ -19,7 +19,7 @@ const coordinatorIdentity = {
 
 async function makeSourceRepository() {
   const repository = createScratchRepo(
-    await mkdtemp(join(tmpdir(), "factory-direct-source-"))
+    await mkdtemp(join(tmpdir(), "factory-direct-source-")),
   );
   await writeFile(join(repository, "file.txt"), "one\n");
   git(repository, "add", ".");
@@ -84,7 +84,7 @@ test("direct implementation run starts at the main tip without uncommitted work"
       {
         coordinatorIdentity,
         startFromMain: { repositoryPath: repository },
-      }
+      },
     );
 
     assert.deepEqual(calls, ["implementation", "checks", "review"]);
@@ -100,14 +100,14 @@ test("direct implementation run starts at the main tip without uncommitted work"
     });
     assert.equal(state.implementationParent, undefined);
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "direct-task.json"), "utf8")
+      await readFile(join(stateDirectory, "direct-task.json"), "utf8"),
     );
     assert.equal(saved.startingCommit, mainTip);
     assert.equal(saved.currentHead, "4".repeat(40));
     // The source checkout's uncommitted work was neither consumed nor altered.
     assert.equal(
       await readFile(join(repository, "file.txt"), "utf8"),
-      "uncommitted edit\n"
+      "uncommitted edit\n",
     );
   }));
 
@@ -132,12 +132,12 @@ test("each new direct run re-resolves the current main tip and preserves earlier
       {
         coordinatorIdentity,
         startFromMain: { repositoryPath: repository },
-      }
+      },
     );
     assert.equal(second.startingCommit, secondTip);
     assert.deepEqual(
       await readFile(join(stateDirectory, "direct-task.json")),
-      firstBytes
+      firstBytes,
     );
   }));
 
@@ -154,7 +154,7 @@ test("direct run fails before invoking a runner when main cannot be resolved", (
         assert.match(error.message, /Cannot resolve main/);
         assert.equal(error.cause, undefined);
         return true;
-      }
+      },
     );
     assert.deepEqual(calls, []);
     await assert.rejects(readFile(join(stateDirectory, "direct-task.json")), {
@@ -166,7 +166,7 @@ test("direct run fails before invoking a runner when main cannot be resolved", (
         coordinatorIdentity,
         startFromMain: { repositoryPath: repository, ref: "trunk" },
       }),
-      /Cannot resolve main/
+      /Cannot resolve main/,
     );
     // The single-active-run lease was released, so a corrected invocation can proceed.
     git(repository, "branch", "-m", "trunk", "main");
@@ -187,7 +187,7 @@ test("direct run cannot be combined with resume modes", () =>
           startFromMain: { repositoryPath: "/nonexistent" },
           ...extra,
         }),
-        /Direct implementation/
+        /Direct implementation/,
       );
     }
   }));
@@ -202,8 +202,8 @@ test("a task head that is not the current main tip is refused", () =>
         {
           coordinatorIdentity,
           startFromMain: { repositoryPath: repository },
-        }
+        },
       ),
-      /current main tip/
+      /current main tip/,
     );
   }));

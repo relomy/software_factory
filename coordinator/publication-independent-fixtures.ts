@@ -12,7 +12,7 @@ import {
 // A source checkout whose origin is a disposable bare remote, and an independent run repository cloned from it.
 export async function fixture(
   t: TestContext,
-  { hook, ignore }: { hook?: string; ignore?: string } = {}
+  { hook, ignore }: { hook?: string; ignore?: string } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "factory-publish-independent-"));
   t.after(() => rm(root, { recursive: true, force: true }));

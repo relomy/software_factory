@@ -34,7 +34,7 @@ function requireText(value, name) {
     value.length > OPERATOR_TEXT_LIMIT
   )
     throw new Error(
-      `Abandonment requires a nonempty ${name} of at most ${OPERATOR_TEXT_LIMIT} characters`
+      `Abandonment requires a nonempty ${name} of at most ${OPERATOR_TEXT_LIMIT} characters`,
     );
   return value.trim();
 }
@@ -68,11 +68,11 @@ export async function abandonExecution({
   const evidenceReference = evidence;
   if (attestStopped !== true)
     throw new Error(
-      "Abandonment requires the explicit attestation that the selected coordinator and its descendant and sandbox work stopped"
+      "Abandonment requires the explicit attestation that the selected coordinator and its descendant and sandbox work stopped",
     );
   if (typeof expectedDigest !== "string" || !SHA256.test(expectedDigest))
     throw new Error(
-      "Abandonment requires the expected content digest of the selected saved record (shown by status)"
+      "Abandonment requires the expected content digest of the selected saved record (shown by status)",
     );
   const directory = resolve(stateDirectory);
   // The command's own owner name: the lease it holds is never the selected execution's old lease.
@@ -102,7 +102,7 @@ export async function abandonExecution({
     const digest = contentDigest(raw);
     if (digest !== expectedDigest)
       throw new Error(
-        `The saved record for task ${taskId} changed since it was inspected (digest ${digest}); inspect it again`
+        `The saved record for task ${taskId} changed since it was inspected (digest ${digest}); inspect it again`,
       );
     let state;
     try {
@@ -114,7 +114,7 @@ export async function abandonExecution({
       throw new Error(`The saved record for task ${taskId} is not an object`);
     if (state.taskId !== taskId)
       throw new Error(
-        `The saved record's task identity does not match task ${taskId}`
+        `The saved record's task identity does not match task ${taskId}`,
       );
     const kind = recordKind(state);
     if (
@@ -122,7 +122,7 @@ export async function abandonExecution({
       (state.kind !== undefined || typeof state.status !== "string")
     )
       throw new Error(
-        `The saved record for task ${taskId} is neither an engine nor an Explore execution`
+        `The saved record for task ${taskId} is neither an engine nor an Explore execution`,
       );
     if (
       kind === "explore" &&
@@ -131,7 +131,7 @@ export async function abandonExecution({
           typeof state.terminationReason !== "string"))
     )
       throw new Error(
-        `The saved Explore record for task ${taskId} has an unrecognized run identity or termination`
+        `The saved Explore record for task ${taskId} has an unrecognized run identity or termination`,
       );
     if (ambiguousExecutionRun(state, taskId))
       throw new Error("The saved record's execution identity is ambiguous");
@@ -140,7 +140,7 @@ export async function abandonExecution({
       throw new Error(
         runId
           ? `The saved record's execution identity is ${runId}; supply it as --expected-run-id`
-          : "The saved record carries no execution identity to match --expected-run-id"
+          : "The saved record carries no execution identity to match --expected-run-id",
       );
     if (operatorAbandonment(state))
       throw new Error(`Task ${taskId} was already abandoned by the operator`);
@@ -255,8 +255,8 @@ export async function runAbandonCommand(args, dependencies = {}) {
           note: "Saved locally only. No label, report, model or storage was touched, and nothing here proves the processes or cleanup stopped.",
         },
         null,
-        2
-      )
+        2,
+      ),
     );
     return 0;
   } catch (error) {

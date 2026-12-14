@@ -7,7 +7,7 @@ import { DISALLOWED_PROVIDER_ENV } from "../provider-credentials.ts";
 // not provider configuration, and the agent turn overrides it, so only the other names are refused here.
 const SANDCASTLE_DEFAULT_ENV = new Set(["CLAUDE_CODE_TMPDIR"]);
 const SANDBOX_DISALLOWED_ENV = DISALLOWED_PROVIDER_ENV.filter(
-  (name) => !SANDCASTLE_DEFAULT_ENV.has(name)
+  (name) => !SANDCASTLE_DEFAULT_ENV.has(name),
 );
 
 // What the checks read and, on failure, close.
@@ -28,7 +28,7 @@ interface Expectation {
 
 export async function checkOpenedWorkspace(
   workspace: OpenedWorkspace,
-  { signal, expectedHead, reopened, setupCommands }: Expectation
+  { signal, expectedHead, reopened, setupCommands }: Expectation,
 ) {
   // Sandcastle keeps a dirty worktree and its branch on close; set when they are of no further use.
   let discardOnClose = false;
@@ -37,33 +37,33 @@ export async function checkOpenedWorkspace(
     const actualHead = await workspace.readHead();
     if (actualHead !== expectedHead) {
       throw new Error(
-        `Sandcastle worktree started at ${actualHead}, expected ${expectedHead}`
+        `Sandcastle worktree started at ${actualHead}, expected ${expectedHead}`,
       );
     }
     const dirty = await workspace.readWorkingTreeStatus();
     if (dirty && reopened)
       // A reopened run workspace holds work from before the interruption: never clean, reset or discard it.
       throw new Error(
-        `The run repository's task workspace has uncommitted or untracked work, which is retained untouched:\n${dirty}`
+        `The run repository's task workspace has uncommitted or untracked work, which is retained untouched:\n${dirty}`,
       );
     if (dirty && setupCommands > 0) {
       // Setup output must be ignored before a new run can use this repository.
       discardOnClose = true;
       throw new Error(
-        `Setup left uncommitted changes in the new worktree; the setup output must be gitignored:\n${dirty}`
+        `Setup left uncommitted changes in the new worktree; the setup output must be gitignored:\n${dirty}`,
       );
     }
     if (dirty) throw new Error("New Sandcastle worktree is not clean");
     const envResult = await workspace.exec(
-      `node -e 'process.stdout.write(JSON.stringify(${JSON.stringify(SANDBOX_DISALLOWED_ENV)}.filter((key)=>Boolean(process.env[key]))) )'`
+      `node -e 'process.stdout.write(JSON.stringify(${JSON.stringify(SANDBOX_DISALLOWED_ENV)}.filter((key)=>Boolean(process.env[key]))) )'`,
     );
     const presentKeys = parseJson(
       envResult.stdout,
-      "sandbox API-key preflight"
+      "sandbox API-key preflight",
     );
     if (!Array.isArray(presentKeys) || presentKeys.length > 0) {
       throw new Error(
-        "Sandbox environment contains disallowed provider configuration"
+        "Sandbox environment contains disallowed provider configuration",
       );
     }
   } catch (error) {

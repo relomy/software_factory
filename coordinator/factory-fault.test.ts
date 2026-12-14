@@ -78,7 +78,7 @@ interface Ended {
 // Runs the task with a scripted runner and reads the three outputs of the end.
 async function endOf(
   script: (phase: string, context: PhaseContext, work: string) => unknown,
-  setup: (work: string) => Promise<unknown> = async () => undefined
+  setup: (work: string) => Promise<unknown> = async () => undefined,
 ) {
   let ended: { state: Ended; summary: unknown; bodies: string[] } | undefined;
   await environment(async ({ work, stateDirectory }) => {
@@ -93,7 +93,7 @@ async function endOf(
         },
       },
       stateDirectory,
-      options(work, fakeTracker([]), report)
+      options(work, fakeTracker([]), report),
     );
     ended = {
       state,
@@ -106,7 +106,7 @@ async function endOf(
 
 function assertFault(
   { state, summary, bodies }: Awaited<ReturnType<typeof endOf>>,
-  reasonKind: string
+  reasonKind: string,
 ) {
   assert.equal(state.status, "failed");
   assert.equal(state.reasonKind, reasonKind);
@@ -138,7 +138,7 @@ test("a correction result still invalid after the resume ends failed", async () 
     },
     async (work) => {
       implemented = await commit(work, "two\n");
-    }
+    },
   );
   assertFault(ended, "invalid-result");
 });
@@ -156,7 +156,7 @@ test("a review with a reviewer commit that is still invalid ends failed", async 
     },
     async (work) => {
       implemented = await commit(work, "two\n");
-    }
+    },
   );
   assertFault(ended, "invalid-result");
 });
@@ -172,7 +172,7 @@ test("a reviewer commit with an unusable pull request body ends failed", async (
     },
     async (work) => {
       implemented = await commit(work, "two\n");
-    }
+    },
   );
   assertFault(ended, "invalid-pr-text");
   assert.match(text(ended.bodies[0], "body"), /pull request body it returned/);

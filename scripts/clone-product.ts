@@ -15,7 +15,7 @@ function signalGroup(signal: NodeJS.Signals | 0) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
     console.error(
-      `Cannot signal clone process group: ${(error as Error).message}`
+      `Cannot signal clone process group: ${(error as Error).message}`,
     );
     return true;
   }
@@ -42,11 +42,11 @@ child = spawn(
   {
     detached: true,
     stdio: "inherit",
-  }
+  },
 );
 child.on("error", (error) => console.error(error.message));
 const result = await new Promise<number | null>((resolve) =>
-  child.on("close", (code) => resolve(code))
+  child.on("close", (code) => resolve(code)),
 );
 signalGroup("SIGKILL");
 const until = Date.now() + 5000;

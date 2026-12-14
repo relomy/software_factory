@@ -15,7 +15,7 @@ const CREDENTIAL_URL = `https://x-access-token:${INSTALLATION_TOKEN}@github.com/
 async function validatedPushFixture(
   t: Parameters<typeof fixture>[0],
   stderr: string,
-  exit: number
+  exit: number,
 ) {
   const f = await fixture(t);
   git(
@@ -23,7 +23,7 @@ async function validatedPushFixture(
     "remote",
     "set-url",
     "origin",
-    "https://github.com/example/fixture.git"
+    "https://github.com/example/fixture.git",
   );
   const bin = join(f.root, "bin");
   await mkdir(bin);
@@ -41,7 +41,7 @@ if (args[0] === "push" && args.includes("--porcelain") && args.includes("--no-ve
 if (args[0] === "push") process.exit(93);
 process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
 `,
-    { mode: 0o700 }
+    { mode: 0o700 },
   );
   const controller = new AbortController();
   const diagnosticsDirectory = join(f.root, "diagnostics");
@@ -80,17 +80,17 @@ test("a rejected validated push stores redacted stderr", async (t) => {
   const { publish, diagnosticsDirectory } = await validatedPushFixture(
     t,
     `remote: rejected ${INSTALLATION_TOKEN}\nfatal: unable to access '${CREDENTIAL_URL}/'\nAuthorization: Bearer header-secret ${CREDENTIAL_URL}`,
-    1
+    1,
   );
   await assert.rejects(publish(), /push-output=/u);
   const output = await readFile(
     join(diagnosticsDirectory, "push-output-tail.log"),
-    "utf8"
+    "utf8",
   );
   assert.match(output, /remote: rejected \[REDACTED\]/u);
   assert.match(
     output,
-    /fatal: unable to access 'https:\/\/\[REDACTED\]@github\.com/u
+    /fatal: unable to access 'https:\/\/\[REDACTED\]@github\.com/u,
   );
   for (const secret of ["ghs_", "x-access-token", "header-secret", "stdout"])
     assert.ok(!output.includes(secret), `${secret} survived`);
@@ -100,12 +100,12 @@ test("a successful validated push stores no stderr", async (t) => {
   const { publish, diagnosticsDirectory } = await validatedPushFixture(
     t,
     `remote: accepted ${INSTALLATION_TOKEN}`,
-    0
+    0,
   );
   await publish();
   await assert.rejects(
     readFile(join(diagnosticsDirectory, "push-output-tail.log")),
-    { code: "ENOENT" }
+    { code: "ENOENT" },
   );
 });
 
@@ -120,7 +120,7 @@ for (const [stderr, reason] of [
       "remote",
       "set-url",
       "origin",
-      "https://github.com/example/fixture.git"
+      "https://github.com/example/fixture.git",
     );
     const bin = join(f.root, "bin");
     await mkdir(bin);
@@ -138,7 +138,7 @@ if (args[0] === "push" && args.includes("--porcelain") && args.includes("--no-ve
 if (args[0] === "push") process.exit(93);
 process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
 `,
-      { mode: 0o700 }
+      { mode: 0o700 },
     );
     const controller = new AbortController();
     const diagnosticsDirectory = join(f.root, "diagnostics");
@@ -170,20 +170,20 @@ process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
           assert.ok(error instanceof Error);
           assert.equal(
             error.message,
-            `${reason}; git push; category=process-exit; exit=128; pre-push=absent; hook-exit=unknown; hook-signal=unknown; push-output=${join(diagnosticsDirectory, "push-output-tail.log")}`
+            `${reason}; git push; category=process-exit; exit=128; pre-push=absent; hook-exit=unknown; hook-signal=unknown; push-output=${join(diagnosticsDirectory, "push-output-tail.log")}`,
           );
           assert.equal(controller.signal.reason, error);
           assert.equal(error.cause, undefined);
           assert.deepEqual(Object.keys(error), []);
           return true;
-        }
+        },
       );
       assert.match(
         await readFile(
           join(diagnosticsDirectory, "push-output-tail.log"),
-          "utf8"
+          "utf8",
         ),
-        /fixture-secret-stderr/u
+        /fixture-secret-stderr/u,
       );
     } finally {
       process.env.PATH = previous;

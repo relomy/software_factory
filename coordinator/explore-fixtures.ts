@@ -40,7 +40,7 @@ interface FixtureDependencies extends Omit<
 > {
   get createExploreGithub(): typeof createExploreGithub;
   set createExploreGithub(
-    create: (options: GithubOptions) => Promise<FixtureGithub>
+    create: (options: GithubOptions) => Promise<FixtureGithub>,
   );
   createPhaseRunner: NonNullable<MainDependencies["createPhaseRunner"]>;
 }
@@ -105,7 +105,7 @@ export interface ExploreFixture {
 
 // `exploreFixture` is untyped JavaScript whose results are `any`; this gives the tests the shape they read.
 export const exploreFixture = untypedExploreFixture as (
-  t: TestContext
+  t: TestContext,
 ) => Promise<ExploreFixture>;
 
 // The linked context Explore records, read through the shape parsers: each reference's status and the count of the
@@ -118,7 +118,7 @@ export function linkedContext(value: unknown) {
       "linkedContext.references",
       (reference, at) => ({
         status: text(fields(reference, at).status, `${at}.status`),
-      })
+      }),
     ),
     additionalOmissions: context.additionalOmissions,
   };

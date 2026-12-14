@@ -38,7 +38,7 @@ for (const provider of ["codex", "claude"])
             assert.equal(context.startingCommit, prHead);
             assert.equal(
               context.pullRequest.body,
-              pullRequest(prHead, comparisonFor()).body
+              pullRequest(prHead, comparisonFor()).body,
             );
             await writeFile(join(work, "f.txt"), "three\n");
             git(work, "commit", "-q", "-am", "three");
@@ -66,7 +66,7 @@ for (const provider of ["codex", "claude"])
               }),
               tracker: fakeTracker(events),
             },
-          }
+          },
         );
         assertReviewedRun(state);
         assert.deepEqual(phases, ["checks", "review", "checks"]);
@@ -77,15 +77,15 @@ for (const provider of ["codex", "claude"])
         assert.equal(state.prTitle, undefined);
         assert.equal(
           git(remote, "rev-parse", "refs/heads/factory/original"),
-          reviewed
+          reviewed,
         );
         assert.deepEqual(
           events.map((event) => (Array.isArray(event) ? event[0] : event)),
-          ["edit", "comment", "ready"]
+          ["edit", "comment", "ready"],
         );
         assert.equal(state.pullRequestReview.factoryOwned, true);
         assert.equal(state.publication.pullRequest.number, 7);
-      }
+      },
     ));
 
 for (const provider of ["codex", "claude"])
@@ -137,7 +137,7 @@ for (const provider of ["codex", "claude"])
       assert.equal(state.publication.pullRequest.draft, false);
       assert.deepEqual(
         events.map((event) => event[0] ?? event),
-        ["comment"]
+        ["comment"],
       );
       assert.ok(Array.isArray(events[0]));
       const { body } = events[0][1];
@@ -152,7 +152,7 @@ test("a PR-head run requires writers and cannot combine with other start modes",
         coordinatorIdentity,
         reviewPullRequest: pullRequest(prHead, comparisonFor()),
       }),
-      /publication/
+      /publication/,
     );
     await assert.rejects(
       runTask(task, { async run() {} }, stateDirectory, {
@@ -162,7 +162,7 @@ test("a PR-head run requires writers and cannot combine with other start modes",
         // @ts-expect-error TS2741: publication without a git publisher, on purpose
         publication: {},
       }),
-      /cannot be combined/
+      /cannot be combined/,
     );
     await assert.rejects(
       runTask(task, { async run() {} }, stateDirectory, {
@@ -175,6 +175,6 @@ test("a PR-head run requires writers and cannot combine with other start modes",
         // @ts-expect-error TS2741: publication without a git publisher, on purpose
         publication: {},
       }),
-      /review comparison/
+      /review comparison/,
     );
   }));

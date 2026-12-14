@@ -57,23 +57,23 @@ for (const leak of [undefined, "raw", "basic"]) {
                       leak === "raw"
                         ? token
                         : Buffer.from(`x-access-token:${token}`).toString(
-                            "base64"
+                            "base64",
                           ),
                   }
                 : {}),
             },
             encoding: "utf8",
             timeout: 15000,
-          }
+          },
         );
         assert.equal(
           result.status,
           leak ? 1 : 0,
-          result.stdout + result.stderr
+          result.stdout + result.stderr,
         );
         assert.equal(
           result.stdout,
-          `supervisor ${leak ? "fail" : "pass"}\nproduct ${leak ? "fail" : "pass"}\n`
+          `supervisor ${leak ? "fail" : "pass"}\nproduct ${leak ? "fail" : "pass"}\n`,
         );
         // The diagnostic names the failed check, never a value.
         const failed = leak === "raw" ? "token" : "basic";
@@ -86,7 +86,7 @@ for (const leak of [undefined, "raw", "basic"]) {
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
-    }
+    },
   );
 }
 
@@ -108,7 +108,7 @@ for (const [label, token, accepted] of [
             GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
           },
           encoding: "utf8",
-        }
+        },
       );
       const proof = join(root, ".credential-proof");
       assert.equal(result.status, accepted ? 0 : 1, result.stderr);
@@ -117,7 +117,7 @@ for (const [label, token, accepted] of [
         // The diagnostic names the failed check, never a value.
         for (const role of ["supervisor", "product"])
           assert.ok(
-            result.stderr.includes(`${role} check failed: token-too-short`)
+            result.stderr.includes(`${role} check failed: token-too-short`),
           );
         assert.equal(result.stdout, "supervisor fail\nproduct fail\n");
       }
@@ -153,7 +153,7 @@ psTest(
         {
           env: environment,
           stdio: ["ignore", "pipe", "ignore"],
-        }
+        },
       );
       try {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -172,11 +172,11 @@ psTest(
         };
         assert.equal(
           probeLaunch(options),
-          Object.keys(environment).length === 1
+          Object.keys(environment).length === 1,
         );
         assert.equal(
           probeLaunch({ ...options, script: "wrong-process" }),
-          false
+          false,
         );
         assert.equal(probeLaunch({ ...options, parent: 1 }), false);
         assert.equal(
@@ -186,7 +186,7 @@ psTest(
               throw new Error("uninspectable");
             },
           }),
-          false
+          false,
         );
         const ended = new Promise((done) => child.once("close", done));
         child.kill();
@@ -197,5 +197,5 @@ psTest(
         child.kill();
       }
     }
-  }
+  },
 );

@@ -179,7 +179,7 @@ export async function postUnparsedReview<Recorded extends PullRequest>({
 // repository is not mistaken for one here).
 function reportLocation(
   state: ReviewCommentState,
-  reportTarget: ReportTarget | undefined
+  reportTarget: ReportTarget | undefined,
 ) {
   const { repo, issue } = reportTarget ?? {};
   if (issue === undefined) return "See the run report for details.";
@@ -220,7 +220,7 @@ export async function completeReview({
     factoryOwned && Boolean(state.prEditRequired || headChanged);
   if (editRequired && !tracker.updatePullRequest)
     throw new Error(
-      "Publication tracker cannot update the reviewed pull request"
+      "Publication tracker cannot update the reviewed pull request",
     );
   const published = (await publishDraftPullRequest({
     publication,
@@ -273,7 +273,7 @@ export async function completeReview({
 async function screenshotSection(
   publication: { git?: object },
   pullRequest: PullRequest,
-  screenshots: { name: string; path: string }[]
+  screenshots: { name: string; path: string }[],
 ) {
   if (screenshots.length === 0) return "";
   const { publishScreenshots } = publication.git as {
@@ -289,7 +289,7 @@ async function screenshotSection(
       files: screenshots,
     });
     const images = screenshots.map(
-      ({ name }, index) => `![${name}](${urls[index]})`
+      ({ name }, index) => `![${name}](${urls[index]})`,
     );
     return `\n### Browser validation screenshots\n\n${images.join("\n\n")}\n`;
   } catch {

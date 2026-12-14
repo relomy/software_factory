@@ -30,7 +30,7 @@ const BAD_BLOCK =
 
 async function failure(
   harness: Awaited<ReturnType<typeof agentPhaseHarness>>,
-  phase = "implementation"
+  phase = "implementation",
 ): Promise<Error> {
   try {
     await harness.runner.run(phase, harness.context as PhaseContext);
@@ -94,7 +94,7 @@ test("a failed resume names only the resumed turn's output, not the first turn's
       commits: [],
       resume: async (
         _prompt: string,
-        resumeOptions: Parameters<ModelTurn>[0]
+        resumeOptions: Parameters<ModelTurn>[0],
       ) => {
         raw(resumeOptions, usageEvent(USAGE));
         throw new Error(BANNER);
@@ -125,7 +125,7 @@ test("Claude's fixed failure message gets no stream text, even when stream event
       modelSelection: { provider: "claude", model: "sonnet" },
       codexHome: undefined,
       claudeTokenFile,
-    }
+    },
   );
   try {
     const error = await failure(harness);
@@ -142,7 +142,7 @@ test("a banner line does not hide the tail of the stream when no event carries a
     raw(options, "Reading prompt from stdin...");
     raw(
       options,
-      JSON.stringify({ type: "item.completed", text: "last words" })
+      JSON.stringify({ type: "item.completed", text: "last words" }),
     );
     throw new Error("codex exited with code 1:\n");
   });
@@ -195,9 +195,9 @@ test("a long stream keeps only the bounded end, in the message and the diagnosti
     const text = await readFile(
       join(
         harness.runner.diagnosticsDirectory,
-        "check-retention-test-implementation-1-model-error.txt"
+        "check-retention-test-implementation-1-model-error.txt",
       ),
-      "utf8"
+      "utf8",
     );
     const stream = text.split("stdout stream:\n")[1] as string;
     assert.ok(stream.length <= ERROR_EXCERPT_LIMIT);
@@ -216,7 +216,7 @@ test("the diagnostic file is written for real, owner-only, with both channels", 
     await failure(harness);
     const path = join(
       harness.runner.diagnosticsDirectory,
-      "check-retention-test-implementation-1-model-error.txt"
+      "check-retention-test-implementation-1-model-error.txt",
     );
     assert.equal((await stat(path)).mode & 0o777, 0o600);
     const text = await readFile(path, "utf8");
@@ -237,9 +237,9 @@ test("a failing diagnostic write cannot mask the original failure", async () => 
   await mkdir(
     join(
       harness.runner.diagnosticsDirectory,
-      "check-retention-test-implementation-1-model-error.txt"
+      "check-retention-test-implementation-1-model-error.txt",
     ),
-    { recursive: true }
+    { recursive: true },
   );
   try {
     const error = await failure(harness);

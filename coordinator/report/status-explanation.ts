@@ -63,7 +63,7 @@ export function appendStatusExplanation(
   lines: string[],
   state: StatusExplanationState,
   technical: boolean,
-  model: ModelReport
+  model: ModelReport,
 ) {
   const bypass = state.hookBypass?.detected
     ? hookBypassLines(state.hookBypass.evidence)
@@ -80,7 +80,7 @@ export function appendStatusExplanation(
     lines.push(
       ...bypass,
       ...(bypass.length > 0 && reason.length > 0 ? [""] : []),
-      ...reason
+      ...reason,
     );
   } else if (bypass.length > 0) {
     lines.push(...bypass);
@@ -94,7 +94,7 @@ export function appendStatusExplanation(
   } else if (technical) {
     // The error can carry model output, so it is untrusted: marker-neutralized, bounded after that, and fenced.
     const error = errorExcerpt(
-      neutralizeMarkers(String(state.error ?? "no error was recorded"))
+      neutralizeMarkers(String(state.error ?? "no error was recorded")),
     );
     const fence = fenceFor(error);
     lines.push(
@@ -102,7 +102,7 @@ export function appendStatusExplanation(
       "",
       fence,
       error,
-      fence
+      fence,
     );
   } else if (outcome.status === "checks-failed" && state.setupFailure) {
     lines.push(...setupFailureLines(state.setupFailure));
@@ -116,14 +116,14 @@ export function appendStatusExplanation(
     lines.push(
       state.failedStage === "final-checks"
         ? `The final checks, run after the independent review, did not pass. ${consequence}`
-        : "Implementation checks did not pass."
+        : "Implementation checks did not pass.",
     );
     lines.push(...mainAlreadyRedLines(state));
   } else if (outcome.status === "human-review" && outcome.unreadableReview) {
     lines.push(...unreadableReviewLines(state));
   } else if (outcome.status === "human-review" && state.publicationRecovered) {
     lines.push(
-      "Publication recovered at the retained commit. Request Review on the pull request to continue."
+      "Publication recovered at the retained commit. Request Review on the pull request to continue.",
     );
   } else if (outcome.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
@@ -158,7 +158,7 @@ function automaticRetryLines(state: StatusExplanationState, failed: boolean) {
 function needsHumanLines(
   kind: ReasonKind | FaultKind,
   state: StatusExplanationState,
-  model: ModelReport
+  model: ModelReport,
 ): string[] {
   switch (kind) {
     case "question":
@@ -231,7 +231,7 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
     lines.push(
       "",
       "Questions:",
-      ...state.questions.map((question) => `- ${question}`)
+      ...state.questions.map((question) => `- ${question}`),
     );
   return lines;
 }
@@ -251,7 +251,7 @@ function blockedLines(state: StatusExplanationState, model: ModelReport) {
 function mainAlreadyRedLines(state: StatusExplanationState) {
   const attribution = state.checkAttempts?.at(-1)?.attribution ?? [];
   const preExisting = attribution.filter(
-    (a) => a.attribution === "pre-existing"
+    (a) => a.attribution === "pre-existing",
   );
   if (preExisting.length === 0 || preExisting.length !== attribution.length)
     return [];

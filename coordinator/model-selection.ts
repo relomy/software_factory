@@ -23,7 +23,7 @@ export function resolveModelSelection(
     saved?: Selection & { modelSelection?: Selection | null };
     recovery?: boolean;
     historicalSelection?: Selection | null;
-  } = {}
+  } = {},
 ) {
   if (
     options.provider !== undefined &&
@@ -33,7 +33,7 @@ export function resolveModelSelection(
   if (options.runner === "fixture") {
     if (options.claudeTokenFile !== undefined)
       throw new Error(
-        "--claude-token-file requires the sandcastle runner and claude provider"
+        "--claude-token-file requires the sandcastle runner and claude provider",
       );
     if (options.provider !== undefined)
       throw new Error("--provider requires the sandcastle runner");
@@ -66,14 +66,14 @@ export function resolveModelSelection(
     for (const key of ["provider", "model"] as const)
       if (options[key] !== undefined && options[key] !== selection[key])
         throw new Error(
-          `Conflicting --${key}; saved requested ${key} is ${selection[key]}; start a new run to change selection`
+          `Conflicting --${key}; saved requested ${key} is ${selection[key]}; start a new run to change selection`,
         );
   } else if (
     options.provider !== undefined ||
     (options.model !== undefined && options.model !== saved?.model)
   ) {
     throw new Error(
-      "Historical provider/model identity is unknown; CLI overrides cannot establish history; start a new run for model work"
+      "Historical provider/model identity is unknown; CLI overrides cannot establish history; start a new run for model work",
     );
   }
   return selection;
@@ -87,7 +87,7 @@ export function namesModel(options: Selection): boolean {
 /** The options a run holds once its model is settled: the selection and only its provider's credential. */
 export function selectedModelOptions(
   options: { codexHome?: string; claudeTokenFile?: string },
-  selection: { provider: string; model: string }
+  selection: { provider: string; model: string },
 ) {
   const codex = selection.provider === "codex";
   return {
@@ -98,7 +98,7 @@ export function selectedModelOptions(
 }
 
 export function assertModelSelection(
-  selection: Selection | null | undefined
+  selection: Selection | null | undefined,
 ): asserts selection is { provider: string; model: string } {
   if (
     !selection ||
@@ -108,6 +108,6 @@ export function assertModelSelection(
     /[\r\n\0]/u.test(selection.model)
   )
     throw new Error(
-      "Model work requires reliable provider identity and an explicit --model; start a new run when historical identity is unknown"
+      "Model work requires reliable provider identity and an explicit --model; start a new run when historical identity is unknown",
     );
 }

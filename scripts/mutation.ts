@@ -128,7 +128,7 @@ export async function runMutation({
     await exportSnapshot(
       root,
       { ...metadata, entries: snapshotEntries },
-      snapshot
+      snapshot,
     );
     // Install serially to avoid two pnpm processes competing with the test suite.
     for (const project of INSTALL_PROJECTS) {
@@ -139,7 +139,7 @@ export async function runMutation({
         // declares dependencies would otherwise fail later as a bad baseline.
         if (declaresDependencies(directory))
           throw new Error(
-            `Snapshot project "${project}" declares dependencies but has no ${install.lockfile}`
+            `Snapshot project "${project}" declares dependencies but has no ${install.lockfile}`,
           );
         continue;
       }
@@ -151,8 +151,8 @@ export async function runMutation({
         remaining(),
         join(
           output,
-          project === "." ? "install.log" : "coordinator-install.log"
-        )
+          project === "." ? "install.log" : "coordinator-install.log",
+        ),
       );
     }
     const outcomes = join(output, "baseline.json");
@@ -163,12 +163,12 @@ export async function runMutation({
         [script, "evaluate", "--output", outcomes],
         snapshot,
         Math.min(120_000, remaining()),
-        join(output, "baseline.log")
+        join(output, "baseline.log"),
       );
     } catch (error) {
       throw new Error(
         `Clean test baseline failed; mutation testing stopped: ${(error as Error).message}`,
-        { cause: error }
+        { cause: error },
       );
     }
     result.baselineMs = Date.now() - baselineStart;
@@ -187,10 +187,10 @@ export async function runMutation({
       [script, "worker", "--config", configPath],
       snapshot,
       remaining(),
-      join(output, "mutation.log")
+      join(output, "mutation.log"),
     );
     const report = JSON.parse(
-      readFileSync(join(output, "mutations.json"), "utf8")
+      readFileSync(join(output, "mutations.json"), "utf8"),
     ) as Report;
     assertReportedFiles(report, selection.files);
     result.undetected = undetectedMutations(report);
@@ -205,7 +205,7 @@ export async function runMutation({
     result.elapsedMs = Date.now() - started;
     writeFileSync(
       join(output, "summary.json"),
-      JSON.stringify(result, null, 2) + "\n"
+      JSON.stringify(result, null, 2) + "\n",
     );
     const summary = summaryMarkdown(result);
     writeFileSync(join(output, "summary.md"), summary);
@@ -215,7 +215,7 @@ export async function runMutation({
 
 export async function main(
   argv = process.argv.slice(2),
-  { cwd = process.cwd(), log = console.log } = {}
+  { cwd = process.cwd(), log = console.log } = {},
 ) {
   const { positionals, values } = parseArgs({
     args: argv,
@@ -234,7 +234,7 @@ export async function main(
   if (positionals[0] === "worker") {
     const { Stryker } = await import("@stryker-mutator/core");
     const config = JSON.parse(
-      readFileSync(values.config!, "utf8")
+      readFileSync(values.config!, "utf8"),
     ) as StrykerOptions;
     config.plugins = [
       fileURLToPath(new URL("./mutation-node-runner.ts", import.meta.url)),
@@ -270,6 +270,6 @@ if (isEntryPoint(process.argv[1], script)) {
     (error) => {
       console.error((error as Error).message);
       process.exitCode = 1;
-    }
+    },
   );
 }

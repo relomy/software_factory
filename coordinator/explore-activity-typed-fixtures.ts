@@ -21,11 +21,11 @@ interface TrackerOptions {
 }
 
 export const fakeTracker = untypedFakeTracker as (
-  options?: TrackerOptions
+  options?: TrackerOptions,
 ) => FakeTracker;
 
 export const operations = untypedOperations as (
-  tracker: FakeTracker
+  tracker: FakeTracker,
 ) => string[];
 
 interface Issue {
@@ -120,19 +120,19 @@ export interface ExploreActivityFixture {
     (
       args: string[],
       dependencies: ActivityDependencies,
-      options: RunOptions & { rejects: true }
+      options: RunOptions & { rejects: true },
     ): Promise<RejectedRun>;
     (
       args: string[],
       dependencies: ActivityDependencies,
-      options?: RunOptions
+      options?: RunOptions,
     ): Promise<RunResult>;
   };
   savedExplore: (directory?: string) => Promise<SavedExplore>;
 }
 
 export const withExploreFixture = untypedWithExploreFixture as (
-  body: (fixture: ExploreActivityFixture) => Promise<void>
+  body: (fixture: ExploreActivityFixture) => Promise<void>,
 ) => Promise<void>;
 
 export const gitConfig = (fixture: ExploreActivityFixture, ...args: string[]) =>

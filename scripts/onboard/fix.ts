@@ -13,7 +13,7 @@ import { openForwarderPullRequest, type ForwarderState } from "./forwarder.ts";
 async function createLabels(
   repository: string,
   labels: string[],
-  { gh, mint }: { gh: Gh; mint: Mint }
+  { gh, mint }: { gh: Gh; mint: Mint },
 ): Promise<Piece> {
   const created: string[] = [];
   let label = "the installation token";
@@ -64,7 +64,7 @@ export async function fixPieces(
     labels: string[];
     forwarder?: ForwarderState;
     dispatchTokenFile: string;
-  }
+  },
 ): Promise<{ pieces: Piece[]; stopped: boolean }> {
   let token: string | undefined;
   // A forwarder is replaced only with state that has a blob, and state exists only while its piece is missing.
@@ -93,7 +93,7 @@ export async function fixPieces(
     // Without state the assessment found an open onboarding pull request: nothing to write.
     else if (piece.piece === "forwarder-workflow" && forwarder)
       fixed.push(
-        await openForwarderPullRequest(repository, forwarder, { gh, mint })
+        await openForwarderPullRequest(repository, forwarder, { gh, mint }),
       );
     else fixed.push(piece);
     // oxlint-enable eslint/no-await-in-loop

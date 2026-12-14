@@ -32,7 +32,7 @@ export function schemaAccepts(schema: Schema, value: unknown): boolean {
       throw new Error(`Unsupported schema keyword: ${keyword}`);
   if (schema.anyOf !== undefined)
     return (schema.anyOf as Schema[]).some((branch) =>
-      schemaAccepts(branch, value)
+      schemaAccepts(branch, value),
     );
   if (schema.type !== undefined) {
     const types = ([] as unknown[]).concat(schema.type);

@@ -35,7 +35,7 @@ test("a block moved verbatim into an untyped function passes without an advisory
 test("a changed statement in the moved block fails and is named", (t) => {
   const { exitCode, output } = steps(
     t,
-    extractModule(STEPS_BODY.replace("finish(first)", "finish(other)"))
+    extractModule(STEPS_BODY.replace("finish(first)", "finish(other)")),
   );
   assert.equal(exitCode, 1, output);
   // The block was found and the call site listed: only the named line fails.
@@ -49,7 +49,7 @@ test("a changed statement in the moved block fails and is named", (t) => {
 test("a dropped statement in the moved block fails and is named", (t) => {
   const { exitCode, output } = steps(
     t,
-    extractModule("  const second = finish(first);\n")
+    extractModule("  const second = finish(first);\n"),
   );
   assert.equal(exitCode, 1, output);
   // The block was found and the call site listed: only the named line fails.
@@ -63,8 +63,8 @@ test("two reordered statements in the moved block fail and are named", (t) => {
   const { exitCode, output } = steps(
     t,
     extractModule(
-      "  const second = finish(first);\n  const first = prepare(options);\n"
-    )
+      "  const second = finish(first);\n  const first = prepare(options);\n",
+    ),
   );
   assert.equal(exitCode, 1, output);
   // The block was found and the call site listed: only the named line fails.
@@ -77,8 +77,8 @@ test("a statement inserted inside the moved block fails as added", (t) => {
   const { exitCode, output } = steps(
     t,
     extractModule(
-      "  const first = prepare(options);\n  audit(first);\n  const second = finish(first);\n"
-    )
+      "  const first = prepare(options);\n  audit(first);\n  const second = finish(first);\n",
+    ),
   );
   assert.equal(exitCode, 1, output);
   // The block was found and the call site listed: only the named line fails.
@@ -91,7 +91,7 @@ test("a statement removed from the function and absent from the head module fail
   const { exitCode, output } = steps(
     t,
     extractModule(STEPS_BODY),
-    STEPS_HEAD.replace("  console.log(label, second);\n", "")
+    STEPS_HEAD.replace("  console.log(label, second);\n", ""),
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /\[(removed|changed)\]/);
@@ -102,13 +102,13 @@ test("a statement removed from the function and absent from the head module fail
 test("a statement outside the block's anchors that moved with it fails until the anchors cover it", (t) => {
   const base = STEPS_BASE.replace(
     "  const first",
-    "  const extra = options.extra;\n  const first"
+    "  const extra = options.extra;\n  const first",
   );
   const f = fixture(t, { "cli.mjs": base });
   f.write({
     "cli.mjs": STEPS_HEAD,
     "extract.mjs": extractModule(
-      `  const extra = options.extra;\n${STEPS_BODY}`
+      `  const extra = options.extra;\n${STEPS_BODY}`,
     ),
   });
   const run = (first: string) =>
@@ -127,7 +127,7 @@ test("a block of one statement passes", (t) => {
   f.write({
     "cli.mjs": STEPS_HEAD.replace(
       "  const second = extract(options);",
-      "  const first = prepare(options);\n  const second = extract(first);"
+      "  const first = prepare(options);\n  const second = extract(first);",
     ),
     "extract.mjs":
       "export function extract(first) {\n  const second = finish(first);\n  return second;\n}\n",
@@ -145,7 +145,7 @@ test("a block with no call site at its place fails", (t) => {
   const { exitCode, output } = steps(
     t,
     extractModule(STEPS_BODY),
-    STEPS_HEAD.replace("  const second = extract(options);\n", "")
+    STEPS_HEAD.replace("  const second = extract(options);\n", ""),
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /\[block without call site\] executeRun/);
@@ -194,8 +194,8 @@ export function second() { finish(); }
   const swapped = run(
     head.replace(
       "first();\n  audit();\n  second();",
-      "second();\n  audit();\n  first();"
-    )
+      "second();\n  audit();\n  first();",
+    ),
   );
   assert.equal(swapped.exitCode, 1, swapped.output);
   assert.equal(swapped.output.match(/\[block without call site\]/g)?.length, 2);
@@ -210,8 +210,8 @@ ${STEPS_BODY}  return { second };
 `,
     STEPS_HEAD.replace(
       "const second = extract(options);",
-      "let { second } = await extract({ ...options });"
-    )
+      "let { second } = await extract({ ...options });",
+    ),
   );
   passes(output, exitCode);
   assert.match(output, /\[added call site\]/);
@@ -246,7 +246,7 @@ for (const duplicate of [false, true]) {
                 'import { first, second } from "./extract.mjs";\nfunction run() { first(); second(); }\n',
               "extract.mjs":
                 "export function first() { prepare(); audit(); }\nexport function second() { audit(); finish(); }\n",
-            }
+            },
       );
       const pairs = duplicate
         ? [
@@ -256,9 +256,9 @@ for (const duplicate of [false, true]) {
         : [pair("cli.mjs", "extract.mjs", { blocks: [first, second] })];
       assert.throws(
         () => prove(f, pairs),
-        /overlapping --block selections in run in cli\.mjs/
+        /overlapping --block selections in run in cli\.mjs/,
       );
-    }
+    },
   );
 }
 

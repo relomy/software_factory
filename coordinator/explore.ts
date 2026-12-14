@@ -52,7 +52,7 @@ export async function runExploreCommand(
     // The persistence for the accepted record, label diagnostics and the final-end save: one atomic file replace.
     saveRecord = saveRecordAtomically,
     canonicalDirectory = defaultStateDirectory(),
-  }: ExploreDependencies
+  }: ExploreDependencies,
 ) {
   const { publishing, options, repo } = parseExploreOptions(args);
   if (publishing) return publishExploreRun(options, repo, createGithub);
@@ -60,12 +60,13 @@ export async function runExploreCommand(
   // issue's author.
   if (options.runner !== "sandcastle" || namesModel(options)) {
     options.modelSelection = resolveModelSelection(options) as
-      ModelSelection | undefined;
+      | ModelSelection
+      | undefined;
     if (options.modelSelection) {
       assertModelSelection(options.modelSelection);
       Object.assign(
         options,
-        selectedModelOptions(options, options.modelSelection)
+        selectedModelOptions(options, options.modelSelection),
       );
     }
   }
@@ -204,7 +205,7 @@ export async function runExploreCommand(
           renderDeadlineReport,
         },
         error,
-        deadlineExpired
+        deadlineExpired,
       );
     } finally {
       await finalizeExplore({
@@ -239,8 +240,8 @@ export async function runExploreCommand(
     JSON.stringify(
       { ...state, statePath: join(directory, `${id}.json`), exitCode },
       null,
-      2
-    )
+      2,
+    ),
   );
   return exitCode;
 }

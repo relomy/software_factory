@@ -68,7 +68,7 @@ export function runSupervised({
 
   const appendEvent = (
     event: string,
-    details: Record<string, unknown> = {}
+    details: Record<string, unknown> = {},
   ) => {
     appendPrivate(
       eventsPath,
@@ -79,7 +79,7 @@ export function runSupervised({
         childPid,
         event,
         ...details,
-      })}\n`
+      })}\n`,
     );
   };
 
@@ -180,7 +180,7 @@ if (
     try {
       const { readFileSync } = await import("node:fs");
       const config = JSON.parse(
-        readFileSync(configPath, "utf8")
+        readFileSync(configPath, "utf8"),
       ) as SupervisedRun;
       const result = await runSupervised(config);
       if (result.spawnError) process.exitCode = 1;

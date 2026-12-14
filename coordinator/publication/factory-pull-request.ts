@@ -41,11 +41,11 @@ export async function resolveFactoryPullRequest({
   const pr = await tracker.getPullRequest({ number });
   if (pr.state !== "open")
     throw new Error(
-      `Pull request #${number} is ${pr.state}; only an open pull request can be reviewed`
+      `Pull request #${number} is ${pr.state}; only an open pull request can be reviewed`,
     );
   if (pr.crossRepository !== false)
     throw new Error(
-      `Pull request #${number} head is in a different repository or its repository could not be confirmed; only same-repository pull requests can be reviewed`
+      `Pull request #${number} head is in a different repository or its repository could not be confirmed; only same-repository pull requests can be reviewed`,
     );
   assertTrustedRequestAuthor(`pull request #${number}`, pr.author ?? {}, trust);
   return {

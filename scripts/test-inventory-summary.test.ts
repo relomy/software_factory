@@ -33,7 +33,7 @@ test("--summary keeps the tolerated counts and drops their source lines", (t) =>
       "move proof: 1 pair, 0 differences, 2 tolerated",
       "RESULT: PASS",
       "",
-    ].join("\n")
+    ].join("\n"),
   );
 });
 
@@ -105,7 +105,7 @@ test("the command line takes --summary and documents it in the usage", (t) => {
     spawnSync(
       process.execPath,
       [cli, "--base", "HEAD", "--pair", "a.mjs=b.ts", ...flags],
-      { cwd: f.root, encoding: "utf8" }
+      { cwd: f.root, encoding: "utf8" },
     );
   const full = run();
   const summary = run("--summary");

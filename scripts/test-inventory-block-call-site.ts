@@ -7,7 +7,7 @@ const DECLARATIONS = new Set(["const", "let", "var"]);
 /** The slot permits only a direct call and its result binding or return. */
 export function calls(
   { code }: Statement,
-  callee: string | undefined
+  callee: string | undefined,
 ): boolean {
   if (callee === undefined) return false;
   const end = code.at(-1)?.text === ";" ? code.length - 1 : code.length;
@@ -35,7 +35,7 @@ function destructuringInitializer(
   code: Token[],
   start: number,
   end: number,
-  callee: string
+  callee: string,
 ): boolean {
   const pattern = patternEnd(code, start);
   if (code[pattern]?.text !== "=" || code[pattern + 1]?.text !== "await") {

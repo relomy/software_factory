@@ -47,7 +47,7 @@ const questions: ResultSchema = {
 // field out by giving null for a nullable one.
 function branch(
   results: readonly string[],
-  fields: Record<string, ResultSchema>
+  fields: Record<string, ResultSchema>,
 ): ResultSchema {
   return {
     type: "object",
@@ -72,7 +72,7 @@ const bounded = (maxLength: number): ResultSchema => ({
   maxLength,
 });
 const boundedFields = <Name extends keyof typeof REVIEW_LIMITS>(
-  names: readonly Name[]
+  names: readonly Name[],
 ) =>
   Object.fromEntries(names.map((name) => [name, bounded(REVIEW_LIMITS[name])]));
 
@@ -168,7 +168,7 @@ export function phaseResultSchema(phase: string): ResultSchema | undefined {
 /** The result an enforced turn's final object holds: its `report` member, without the members the provider filled
  * with null, or the reason it holds none. */
 export function unwrapReport(
-  value: unknown
+  value: unknown,
 ): { result: ResultValue } | { error: string } {
   const report =
     value && typeof value === "object"
@@ -180,7 +180,7 @@ export function unwrapReport(
     };
   return {
     result: Object.fromEntries(
-      Object.entries(report).filter(([, member]) => member !== null)
+      Object.entries(report).filter(([, member]) => member !== null),
     ),
   };
 }

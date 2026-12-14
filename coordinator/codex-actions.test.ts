@@ -14,7 +14,7 @@ import {
 
 const read = (
   records: Parameters<typeof codexActions>[0],
-  window = { start, end }
+  window = { start, end },
 ) => codexActions(records, window);
 
 test("a matched Codex command exports its reviewed name and observed result interval", () => {
@@ -37,7 +37,7 @@ test("a matched Codex command exports its reviewed name and observed result inte
           timing: "call-to-result",
         },
       ],
-    }
+    },
   );
 });
 
@@ -114,7 +114,7 @@ test("a failed command keeps its exit code and a single-quoted call form still m
         ...call,
         input: "tools.exec_command({cmd:'sh ./acceptance-check.sh'})",
       },
-      5
+      5,
     ),
     record(withItem({ status: "failed", exit_code: 2 }), 10, "event_msg"),
     record(output, 15),
@@ -143,7 +143,7 @@ test("repeated reviewed commands are each sequenced without implying a retry", (
       [1, "npm-test"],
       [2, "npm-test"],
       [3, "git-status"],
-    ]
+    ],
   );
 });
 
@@ -178,7 +178,7 @@ test("exec calls beyond the 32-action cap are dropped and the turn is partial", 
   assert.equal(actions.length, 32);
   assert.deepEqual(
     actions.map(({ sequence }) => sequence),
-    Array.from({ length: 32 }, (_, index) => index + 1)
+    Array.from({ length: 32 }, (_, index) => index + 1),
   );
   assert.equal(partial, true);
 });
@@ -201,7 +201,7 @@ test("an ignored non-exec tool marks the turn partial without adding an action",
         call_id: "x",
         input: "private",
       },
-      3
+      3,
     ),
     ...exchange("c1", "npm test", 5),
   ]);
@@ -218,7 +218,7 @@ test("a call outside the measured window does not make the turn partial", () => 
         call_id: "x",
         input: "p",
       },
-      -50
+      -50,
     ),
     ...exchange("c1", "npm test", 5),
   ]);

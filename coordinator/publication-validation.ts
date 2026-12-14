@@ -68,7 +68,7 @@ export async function validatePublication({
   git: (cwd: string, ...args: string[]) => string;
 }) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-validation-"))
+    await mkdtemp(join(tmpdir(), "factory-validation-")),
   );
   try {
     const gitTool = resolveCommandLineToolsGit();
@@ -123,7 +123,7 @@ export async function validatePublication({
         git(checkout, "status", "--porcelain", "--untracked-files=all")
       )
         throw new Error(
-          `Publication validation requires a clean checkout of ${commit}`
+          `Publication validation requires a clean checkout of ${commit}`,
         );
       const input = setupCommands.length
         ? await createSetupPreparer({
@@ -144,7 +144,7 @@ export async function validatePublication({
         (error: NodeJS.ErrnoException) => {
           if (isMissing(error)) return false;
           throw error;
-        }
+        },
       );
       if (hasMetadata) await copyFile(checkoutMetadata, metadata);
       const sandbox = await worktree.createSandbox({
@@ -174,11 +174,11 @@ export async function validatePublication({
             {
               exec: (
                 script: string,
-                options: Parameters<typeof sandbox.exec>[1]
+                options: Parameters<typeof sandbox.exec>[1],
               ) =>
                 sandbox.exec(
                   `${toolchain}\nexport npm_config_ignore_scripts=true\nexport pnpm_config_ignore_scripts=true\n${script}`,
-                  options
+                  options,
                 ),
             },
             command,
@@ -205,7 +205,7 @@ export async function validatePublication({
                 output.retain(Buffer.from(record.stderr ?? ""));
                 setupOutput = output.redacted(secrets()).trim();
               },
-            }
+            },
           ).catch(async (error: unknown) => {
             if (error instanceof Error && "setupFailure" in error) {
               const { hint, output } = error.setupFailure as {
@@ -215,12 +215,12 @@ export async function validatePublication({
               const path = await writePrivateOutputTail(
                 diagnosticsDirectory,
                 "publication-setup-output-tail.log",
-                hint ? setupOutput : ""
+                hint ? setupOutput : "",
               );
               const detail =
                 hint ?? (output ? setupOutput.slice(-output.length) : "");
               throw new Error(
-                `${error.message}${detail ? `\n${detail}` : ""}${path ? `\nSetup output at ${path}` : ""}`
+                `${error.message}${detail ? `\n${detail}` : ""}${path ? `\nSetup output at ${path}` : ""}`,
               );
             }
             throw error;
@@ -229,7 +229,7 @@ export async function validatePublication({
         const available = hook !== undefined && (await executable(hook));
         if (hadExecutable && !available)
           throw new Error(
-            "Publication required pre-push hook is unavailable after setup"
+            "Publication required pre-push hook is unavailable after setup",
           );
         if (hook && available) {
           const stdin =
@@ -238,7 +238,7 @@ export async function validatePublication({
               : `${commit} ${commit} ${ref} ${old ?? "0".repeat(commit.length)}\n`;
           const result = await sandbox.exec(
             `${toolchain}\nexec ${quote(hook)} ${quote(destination)} ${quote(destination)}`,
-            { stdin }
+            { stdin },
           );
           const prePushHook = { checkout, exitCode: result.exitCode };
           if (result.exitCode !== 0) {
@@ -247,17 +247,17 @@ export async function validatePublication({
             output.retain(Buffer.from(result.stderr ?? ""));
             const path = await writeHookOutputTail(
               diagnosticsDirectory,
-              output.redacted(secrets())
+              output.redacted(secrets()),
             );
             if (rejectHook)
               throw rejectHook(
-                `hook failure; publication validation; exit=${result.exitCode}${path ? `; hook-output=${path}` : ""}`
+                `hook failure; publication validation; exit=${result.exitCode}${path ? `; hook-output=${path}` : ""}`,
               );
             throw Object.assign(
               new Error(
-                `Publication pre-push hook exited with code ${result.exitCode}${path ? `. Hook output at ${path}` : ""}`
+                `Publication pre-push hook exited with code ${result.exitCode}${path ? `. Hook output at ${path}` : ""}`,
               ),
-              { prePushHook }
+              { prePushHook },
             );
           }
           return prePushHook;
@@ -279,8 +279,8 @@ async function executable(path: string) {
       entry.isFile() &&
       access(path, constants.X_OK).then(
         () => true,
-        () => false
+        () => false,
       ),
-    () => false
+    () => false,
   );
 }

@@ -47,7 +47,7 @@ test("recovery refuses an abandoned run before its repository is reopened or any
             return saved;
           },
           ...extra,
-        }
+        },
       );
     const calls: string[] = [];
     const reopened: unknown[] = [];
@@ -85,7 +85,7 @@ test("recovery refuses an abandoned terminal checks-failed run before reopening 
           reopenRunRepository() {
             assert.fail("the repository must not be reopened");
           },
-        }
+        },
       );
     const saved = await readFile(path, "utf8");
     await abandon(stateDirectory);
@@ -95,7 +95,7 @@ test("recovery refuses an abandoned terminal checks-failed run before reopening 
     await assert.rejects(resume(), /abandoned by the operator/u);
     assert.equal(
       await readFile(path, "utf8"),
-      JSON.stringify(after, null, 2) + "\n"
+      JSON.stringify(after, null, 2) + "\n",
     );
   }));
 
@@ -117,7 +117,7 @@ test("the recovery classifier reports an abandoned attempt ineligible in every s
     assert.match(
       text(verdict.unrecoverable, "unrecoverable"),
       /abandoned by the operator/u,
-      status
+      status,
     );
   }
   // Non-abandoned classification is unchanged.
@@ -128,6 +128,6 @@ test("the recovery classifier reports an abandoned attempt ineligible in every s
       ...report,
       events: [{ type: "retry" }],
     }),
-    { interrupted: true, unrecoverable: undefined }
+    { interrupted: true, unrecoverable: undefined },
   );
 });

@@ -30,7 +30,7 @@ type Prepared = Awaited<ReturnType<typeof prepareReview>>;
 export async function runWithOptions(
   options: CliOptions,
   request: Prepared["request"] | undefined,
-  dependencies: MainRunDependencies
+  dependencies: MainRunDependencies,
 ) {
   const summarizeInActions =
     (options.issue !== undefined || options.reviewPullRequest !== undefined) &&
@@ -61,7 +61,7 @@ export async function runWithOptions(
 async function executeRun(
   options: CliOptions,
   request: Prepared["request"] | undefined,
-  { createWriters, fetchIssue, ...execution }: RunDependencies
+  { createWriters, fetchIssue, ...execution }: RunDependencies,
 ) {
   const { hostAccess } = execution;
   validateRunOptions(options, { hasRequest: Boolean(request) });
@@ -82,7 +82,7 @@ async function executeRun(
             stateDirectory,
             createWriters,
           })
-        )?.tracker
+        )?.tracker,
     );
   const admitted = await admitRun(options, request, {
     fetchIssue,
@@ -96,7 +96,7 @@ async function executeRun(
       ...admitted,
       options,
       hostAccess,
-    }
+    },
   ).catch(async (error: unknown) => {
     // Only an implementation request reads a footer, so a model refusal always has an issue.
     if (!(error instanceof ModelRefusal) || options.issue === undefined)
@@ -112,7 +112,7 @@ async function executeRun(
         runId: await readSavedState(stateDirectory, taskId)
           .then(
             (record: Parameters<typeof executionRun>[0] | undefined) =>
-              executionRun(record ?? {}, taskId).runId
+              executionRun(record ?? {}, taskId).runId,
           )
           .catch(() => null),
         issue: options.issue,
@@ -160,6 +160,6 @@ async function executeRun(
           savedState?.pullRequestReview,
       }),
     },
-    execution
+    execution,
   );
 }

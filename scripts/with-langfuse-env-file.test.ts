@@ -57,7 +57,7 @@ test(
       assert.equal(result.status, 0, result.stderr);
       assert.ok(result.stderr.includes(file));
       assertNoValues(result, SECRET, PUBLIC);
-    })
+    }),
 );
 
 test("a group- or world-readable file warns by path and mode and still loads", () =>
@@ -89,5 +89,5 @@ test(
     assert.equal(result.status, 0, result.stderr);
     assert.ok(result.stderr.includes("/etc/hosts"));
     assert.ok(result.stderr.includes("another user"));
-  }
+  },
 );

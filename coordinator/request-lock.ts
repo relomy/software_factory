@@ -17,14 +17,14 @@ export interface ConversationLocker {
 export async function lockRequestConversation(
   tracker: ConversationLocker,
   { number }: { number: number },
-  report: (line: string) => void = (line) => console.error(line)
+  report: (line: string) => void = (line) => console.error(line),
 ): Promise<void> {
   try {
     await tracker.lockConversation({ number });
   } catch (error) {
     const reason = error instanceof Error ? error.message : "unknown failure";
     report(
-      `Could not lock the conversation of issue #${number} (${reason}); the run continues, and only trusted authors' text reaches the model`
+      `Could not lock the conversation of issue #${number} (${reason}); the run continues, and only trusted authors' text reaches the model`,
     );
   }
 }

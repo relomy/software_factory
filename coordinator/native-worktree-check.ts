@@ -30,7 +30,7 @@ const git = (cwd: string, ...args: string[]) =>
     "user.name=Check",
     "-c",
     "user.email=check@example.com",
-    ...args
+    ...args,
   );
 
 interface StepEvidence {
@@ -63,7 +63,7 @@ interface NativeCheckEvidence {
 }
 
 const root = await realpath(
-  await mkdtemp(join(tmpdir(), "factory-native-check-"))
+  await mkdtemp(join(tmpdir(), "factory-native-check-")),
 );
 const evidence: NativeCheckEvidence = {
   check: "native-worktree-seatbelt",
@@ -79,7 +79,7 @@ try {
   git(source, "init", "--quiet", "--initial-branch=main");
   await writeFile(
     join(source, "package.json"),
-    '{ "name": "probe", "version": "0.0.0", "private": true }\n'
+    '{ "name": "probe", "version": "0.0.0", "private": true }\n',
   );
   await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
   git(source, "add", ".");
@@ -114,7 +114,7 @@ try {
   await runner.open(undefined, head);
   evidence.worktreePath = runner.sandbox!.worktreePath;
   evidence.nestedUnderCheckout = runner.sandbox!.worktreePath.startsWith(
-    `${source}/.sandcastle/worktrees/`
+    `${source}/.sandcastle/worktrees/`,
   );
   const record = async (name: string, command: string) => {
     const result = await runner!.sandbox!.exec(command);
@@ -129,14 +129,14 @@ try {
   };
   const access = await record(
     "checkout access",
-    "pwd && cat package.json && git rev-parse HEAD"
+    "pwd && cat package.json && git rev-parse HEAD",
   );
   const versions = await record("tools", "which node && node --version");
   const checks = await (
     runner as SandcastlePhaseRunner & {
       run(
         phase: "checks",
-        context: Omit<PhaseContext, "observation" | "recordSourceGitNotes">
+        context: Omit<PhaseContext, "observation" | "recordSourceGitNotes">,
       ): Promise<ChecksTurn>;
     }
   ).run("checks", {
@@ -145,7 +145,7 @@ try {
   });
   const checkStdout = await readFile(
     join(diagnosticsDirectory, checks.diagnostics[0]!),
-    "utf8"
+    "utf8",
   );
   evidence.steps.push({
     name: "node check (via runner checks phase)",

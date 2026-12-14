@@ -52,7 +52,7 @@ export const task = {
 const editedHead = "4".repeat(40);
 
 export async function withEnvironment(
-  body: (environment: Environment) => Promise<void>
+  body: (environment: Environment) => Promise<void>,
 ) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-abandon-"));
   const source = await mkdtemp(join(tmpdir(), "factory-abandon-source-"));
@@ -86,7 +86,7 @@ export const lockPathOf = (stateDirectory: string) =>
 export const exists = (path: string) =>
   stat(path).then(
     () => true,
-    () => false
+    () => false,
   );
 
 export const hookGate = async () => ({
@@ -127,9 +127,9 @@ export async function strandedRunningRun({
           await record(metadata);
           return metadata;
         },
-      }
+      },
     ),
-    /simulated crash/u
+    /simulated crash/u,
   );
   assert.ok(snapshot !== undefined);
   await writeFile(path, snapshot);
@@ -165,7 +165,7 @@ export async function savedChecksFailedRun({
         await record(metadata);
         return metadata;
       },
-    }
+    },
   );
   assert.equal(state.status, "checks-failed");
   return statePathOf(stateDirectory);

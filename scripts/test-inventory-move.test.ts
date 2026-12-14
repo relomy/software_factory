@@ -125,7 +125,7 @@ test("import specifier edits are listed and fail, a replaced side-effect import 
   assert.match(output, /\[import specifier edit\] \.\/g\.mjs -> \.\/g\.ts/);
   assert.match(
     output,
-    /\[import specifier edit\] \.\/side\.mjs -> \.\/other\.mjs/
+    /\[import specifier edit\] \.\/side\.mjs -> \.\/other\.mjs/,
   );
 });
 
@@ -191,7 +191,7 @@ test("files that differ throughout are reported as not lined up", (t) => {
   assert.match(output, /differ by more than \d+ tokens; nothing is lined up/);
   assert.match(
     lastLine(output)!,
-    /^RESULT: FAIL \(exit 1\): move proof: 1 pair not lined up$/
+    /^RESULT: FAIL \(exit 1\): move proof: 1 pair not lined up$/,
   );
   assert.doesNotMatch(output, /\b0 differences/);
 });

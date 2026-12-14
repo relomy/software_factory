@@ -17,7 +17,7 @@ type GuardFailure = Error & { sourceGitChanges: string[]; cause: Error };
 
 // A throwaway source repo on `main` with a second commit available, and the guard watching it for `factory/t`.
 async function withGuard(
-  body: (fixture: { repo: string; guard: Guard }) => Promise<void>
+  body: (fixture: { repo: string; guard: Guard }) => Promise<void>,
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "source-guard-")));
   try {
@@ -47,7 +47,7 @@ const changesDuring = async (guard: Guard, change: () => Promise<unknown>) => {
 test("moving the task branch and leaving everything else alone is not a change", async () => {
   await withGuard(async ({ repo, guard }) => {
     const changes = await changesDuring(guard, async () =>
-      git(repo, "update-ref", "refs/heads/factory/t", "main~1")
+      git(repo, "update-ref", "refs/heads/factory/t", "main~1"),
     );
     assert.deepEqual(changes, []);
   });
@@ -64,7 +64,7 @@ test("a forced move of another branch is reported with both ids", async () => {
     const old = git(repo, "rev-parse", "main");
     const target = git(repo, "rev-parse", "main~1");
     const changes = await changesDuring(guard, async () =>
-      git(repo, "update-ref", "refs/heads/main", target)
+      git(repo, "update-ref", "refs/heads/main", target),
     );
     assert.deepEqual(changes, [`refs/heads/main: ${old} -> ${target}`]);
   });
@@ -88,7 +88,7 @@ test("created and deleted refs are reported, including tags", async () => {
 test("redirecting HEAD is reported", async () => {
   await withGuard(async ({ repo, guard }) => {
     const changes = await changesDuring(guard, async () =>
-      git(repo, "symbolic-ref", "HEAD", "refs/heads/factory/t")
+      git(repo, "symbolic-ref", "HEAD", "refs/heads/factory/t"),
     );
     assert.deepEqual(changes, [
       'HEAD: "ref: refs/heads/main" -> "ref: refs/heads/factory/t"',
@@ -100,7 +100,7 @@ test("a line added to packed-refs is reported", async () => {
   await withGuard(async ({ repo, guard }) => {
     const path = join(repo, ".git", "packed-refs");
     const changes = await changesDuring(guard, async () =>
-      writeFile(path, "# probe\n")
+      writeFile(path, "# probe\n"),
     );
     assert.deepEqual(changes, [
       "refs: unreadable after the phase (fatal: unexpected line in .git/packed-refs: # probe)",
@@ -119,7 +119,7 @@ test("a phase that throws after changing the source reports the change, not its 
       (error: GuardFailure) =>
         error.sourceGitChanges.length === 1 &&
         /model crashed/.test(error.cause.message) &&
-        /source repository's git data/.test(error.message)
+        /source repository's git data/.test(error.message),
     );
   });
 });
@@ -130,7 +130,7 @@ test("a phase that throws without touching the source keeps its own error", asyn
       guard.around(async () => {
         throw new Error("model crashed");
       }),
-      /^Error: model crashed$/
+      /^Error: model crashed$/,
     );
   });
 });
@@ -153,7 +153,7 @@ test("a fetch-style refs/remotes change passes and is recorded as informational"
   await withGuard(async ({ repo, guard }) => {
     const main = git(repo, "rev-parse", "main");
     const { changes, notes } = await guarded(guard, async () =>
-      git(repo, "update-ref", "refs/remotes/origin/main", main)
+      git(repo, "update-ref", "refs/remotes/origin/main", main),
     );
     assert.deepEqual(changes, []);
     assert.deepEqual(notes, [`refs/remotes/origin/main: created at ${main}`]);
@@ -200,7 +200,7 @@ test("a corrupted packed-refs fails even when the refs around it are remotes", a
     git(repo, "pack-refs", "--all");
     const path = join(repo, ".git", "packed-refs");
     const { changes } = await guarded(guard, async () =>
-      appendFile(path, "junk line\n")
+      appendFile(path, "junk line\n"),
     );
     assert.ok(changes.includes("packed-refs: unparseable line: junk line"));
   });

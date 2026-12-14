@@ -23,7 +23,8 @@ const PROBE = `try {
 }`;
 
 export type BrowserStartup =
-  { ready: true } | { ready: false; error: string; output: string };
+  | { ready: true }
+  | { ready: false; error: string; output: string };
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
@@ -36,7 +37,7 @@ export function primaryStartupError(output: string) {
     .filter((line) => line && !line.includes("<launching>"));
   const headline = lines.find((line) => /error|browserType\./iu.test(line));
   const cause = lines.find((line) =>
-    /FATAL|\[err\]|permission denied|bootstrap_/iu.test(line)
+    /FATAL|\[err\]|permission denied|bootstrap_/iu.test(line),
   );
   const primary = [...new Set([headline ?? lines[0], cause])]
     .filter((line) => line !== undefined)
@@ -51,7 +52,7 @@ function failed(error: string, output = error): BrowserStartup {
 // What the probe reads of a sandbox: the command's exit code and output.
 interface ProbeSandbox {
   exec(
-    command: string
+    command: string,
   ): Promise<{ exitCode: number; stdout: string; stderr?: string }>;
 }
 
@@ -59,7 +60,7 @@ interface ProbeSandbox {
 export async function probeBrowserStartup(
   sandbox: ProbeSandbox,
   tools: BrowserTools,
-  { timeoutMs, signal }: { timeoutMs: number; signal?: AbortSignal }
+  { timeoutMs, signal }: { timeoutMs: number; signal?: AbortSignal },
 ): Promise<BrowserStartup> {
   let timer: NodeJS.Timeout | undefined;
   let onAbort: (() => void) | undefined;
@@ -67,7 +68,7 @@ export async function probeBrowserStartup(
     timer = setTimeout(
       () =>
         resolve(failed(`Browser startup did not finish within ${timeoutMs}ms`)),
-      timeoutMs
+      timeoutMs,
     );
     onAbort = () => reject(signal!.reason as Error);
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -75,7 +76,7 @@ export async function probeBrowserStartup(
   });
   const probe = async (): Promise<BrowserStartup> => {
     const result = await sandbox.exec(
-      `node --input-type=module -e ${quote(PROBE)} -- ${quote(tools.playwrightModule)}`
+      `node --input-type=module -e ${quote(PROBE)} -- ${quote(tools.playwrightModule)}`,
     );
     if (result.exitCode === 0 && result.stdout.includes(READY))
       return { ready: true };
@@ -83,11 +84,11 @@ export async function probeBrowserStartup(
     return failed(
       primaryStartupError(output) ||
         `Browser startup exited with code ${result.exitCode} and no output`,
-      output
+      output,
     );
   };
   const running = probe().catch((error: unknown) =>
-    failed(errorMessageText(error))
+    failed(errorMessageText(error)),
   );
   try {
     const startup = await Promise.race([running, interrupted]);

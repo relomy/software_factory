@@ -52,7 +52,7 @@ export async function prepareReview(
   }: {
     createWriters: CreateWriters;
     fetchIssue: (repo: string, issue: number) => Promise<unknown>;
-  }
+  },
 ) {
   const { pullRequest, runArguments } = parseReviewArguments(args);
   const options = parseOptions([
@@ -86,7 +86,7 @@ export async function prepareReview(
     options.sourceIssue = describeSourceIssue(provenance.source);
     const source = (await fetchIssue(
       provenance.source.repo,
-      provenance.source.issue
+      provenance.source.issue,
     ).catch((error: unknown) => {
       // The source issue's title and body reach the model: one written by an untrusted author refuses the review.
       throw error instanceof UntrustedAuthorError
@@ -128,7 +128,7 @@ export async function writeReviewRefusalSummary(refusal: { code: string }) {
     return;
   await appendFile(
     process.env.GITHUB_STEP_SUMMARY,
-    `## Review request\n\nRefusal: \`${refusal.code}\`\nNext action: inspect the pull request eligibility and reapply agent:review if appropriate.\n`
+    `## Review request\n\nRefusal: \`${refusal.code}\`\nNext action: inspect the pull request eligibility and reapply agent:review if appropriate.\n`,
   ).catch(() => console.error("Could not write the Review request summary"));
 }
 
@@ -205,7 +205,7 @@ export async function resolveReviewPullRequest({
       resolve(options.repositoryPath),
       reviewPullRequest.head,
       "Pull request head",
-      hostAccess
+      hostAccess,
     );
     task = { ...task, input: { ...task.input, head: reviewPullRequest.head } };
     // The target branch is fetched once: its tip supplies the commands (never the PR head; the checks still

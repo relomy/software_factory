@@ -73,9 +73,9 @@ export async function admitRun(
     summarizeInActions: boolean;
     // Leaves the refusal's issue comment (see `reportRequestRefusal`); it never throws.
     reportRefusal: (
-      refusal: RequestRefusalFacts & { stateDirectory: string }
+      refusal: RequestRefusalFacts & { stateDirectory: string },
     ) => Promise<unknown>;
-  }
+  },
 ): Promise<Admission> {
   // Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
   const routingInputUnavailable = {
@@ -109,7 +109,7 @@ export async function admitRun(
         issue: options.issue,
         noWriters: options.noWriters,
       },
-      { fetchIssue }
+      { fetchIssue },
     );
   if (options.routeSavedState) {
     requestRoute = routeImplementRequest(savedRecord);
@@ -147,7 +147,7 @@ export async function admitRun(
           route:
             requestRoute?.route ??
             (options.recoverPublication ? "recover-publication" : "first"),
-        }
+        },
   );
   const savedPublication =
     options.recoverPublication || requestRoute?.route === "recover-publication"
@@ -177,7 +177,7 @@ export async function admitRun(
       savedPublication.executionConfig?.runner !== "sandcastle")
   )
     throw new Error(
-      "Publication recovery requires the Sandcastle runner and the saved check commands"
+      "Publication recovery requires the Sandcastle runner and the saved check commands",
     );
   const suppliedTask = request
     ? request.task

@@ -36,7 +36,7 @@ function checkAttempt(value: unknown, at: string) {
           attribution: list(
             attempt.attribution,
             `${at}.attribution`,
-            attributedFailure
+            attributedFailure,
           ),
         }),
   });
@@ -175,7 +175,7 @@ function savedRunRecord(value: unknown) {
           automaticRetries: list(
             run.automaticRetries,
             "automaticRetries",
-            automaticRetry
+            automaticRetry,
           ),
         }),
     ...(run.currentPhase === undefined
@@ -187,7 +187,7 @@ function savedRunRecord(value: unknown) {
       : {
           unmetVisualEvidenceNote: text(
             run.unmetVisualEvidenceNote,
-            "unmetVisualEvidenceNote"
+            "unmetVisualEvidenceNote",
           ),
         }),
     ...(run.publication === undefined
@@ -198,7 +198,7 @@ function savedRunRecord(value: unknown) {
       : {
           runRepository: runRepositoryRecord(
             run.runRepository,
-            "runRepository"
+            "runRepository",
           ),
         }),
     ...(run.hookBypass === undefined
@@ -209,7 +209,7 @@ function savedRunRecord(value: unknown) {
       : {
           executionConfig: executionConfigRecord(
             run.executionConfig,
-            "executionConfig"
+            "executionConfig",
           ),
         }),
     ...(run.pullRequestReview === undefined
@@ -223,7 +223,7 @@ function savedRunRecord(value: unknown) {
           sourceGitInformational: list(
             run.sourceGitInformational,
             "sourceGitInformational",
-            text
+            text,
           ),
         }),
   });
@@ -247,7 +247,7 @@ export type RecordedRunRepository = ReturnType<
  */
 export function parseSavedRun(
   value: unknown,
-  { taskId, origin }: { taskId: string; origin: "loaded" | "new" }
+  { taskId, origin }: { taskId: string; origin: "loaded" | "new" },
 ): SavedRun {
   try {
     return savedRunRecord(value);
@@ -257,7 +257,7 @@ export function parseSavedRun(
       origin === "loaded"
         ? `Saved run for task ${taskId} is not a valid run record: ${error.message}; inspect the saved run, which is left untouched`
         : `The new run record for task ${taskId} is not valid: ${error.message}; nothing was saved`,
-      { cause: error }
+      { cause: error },
     );
   }
 }
@@ -270,7 +270,7 @@ function checkedRunRepository<T>(parse: () => T): T {
     if (!(error instanceof ShapeError)) throw error;
     throw new Error(
       `Run repository metadata is not valid: ${error.message}; storage retained`,
-      { cause: error }
+      { cause: error },
     );
   }
 }
@@ -278,7 +278,7 @@ function checkedRunRepository<T>(parse: () => T): T {
 /** Checks the run repository metadata the engine is about to record, with the shape a saved run is loaded against. */
 export function parseRunRepository(metadata: unknown): SavedRunRepository {
   return checkedRunRepository(() =>
-    runRepositoryRecord(metadata, "runRepository")
+    runRepositoryRecord(metadata, "runRepository"),
   );
 }
 
@@ -287,9 +287,9 @@ export function parseRunRepository(metadata: unknown): SavedRunRepository {
  * ref and task workspace the reopen reads. Loading a saved run does not require these; reopening it does.
  */
 export function parseRecordedRunRepository(
-  metadata: unknown
+  metadata: unknown,
 ): RecordedRunRepository {
   return checkedRunRepository(() =>
-    recordedRunRepositoryRecord(metadata, "runRepository")
+    recordedRunRepositoryRecord(metadata, "runRepository"),
   );
 }

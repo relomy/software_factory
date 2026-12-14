@@ -34,7 +34,7 @@ export const listed = entries({ "big.ts": { [rule]: 1 } });
 export const lines = (n: number, tag = "line") => `// ${tag}\n`.repeat(n);
 export const grew = (from: number, to: number, file = "big.ts") =>
   new RegExp(
-    `${file}:1:1: ${rule.replace(/[()]/g, "\\$&")}: grew from ${from} to ${to} lines`
+    `${file}:1:1: ${rule.replace(/[()]/g, "\\$&")}: grew from ${from} to ${to} lines`,
   );
 
 // A scratch repository with a comment-only source file and a base Allowance.

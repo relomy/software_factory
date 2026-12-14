@@ -42,7 +42,7 @@ export function compareExtraction(
   blocks: Block[],
   substitutions: Substitution[],
   head: ParsedSource,
-  drops?: Rewriter
+  drops?: Rewriter,
 ): Comparison {
   const rules = compileRules(substitutions, blocks);
   const findings: Finding[] = [];
@@ -56,13 +56,13 @@ export function compareExtraction(
     const wanted = block.statements.map((s) =>
       substitute(
         { tokens: drops?.rewrite(s.tokens, className) ?? s.tokens },
-        rules
-      )
+        rules,
+      ),
     );
     const candidates = functionsOf(head).flatMap((fn) => {
       const plan = align(
         wanted.map((tokens) => keyOf(tokens.map((token) => token.key))),
-        fn.inner.map(plain)
+        fn.inner.map(plain),
       );
       return plan && plan.equal.length > 0 ? [{ fn, plan }] : [];
     });
@@ -80,8 +80,8 @@ export function compareExtraction(
           "block",
           block.tokens[0] as Token,
           block.tokens,
-          wanted.flat()
-        )
+          wanted.flat(),
+        ),
       );
     }
     block.callee = found.fn.name;
@@ -103,7 +103,7 @@ export function compareExtraction(
 function extraction(
   wanted: Token[][],
   fn: FunctionBody,
-  plan: Alignment
+  plan: Alignment,
 ): Finding[] {
   const findings: Finding[] = [];
   const wrapper: Token[] = [];

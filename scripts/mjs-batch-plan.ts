@@ -86,7 +86,7 @@ const isTest = (path: string) => /\.test\.(?:mjs|ts)$/.test(path);
 
 function resolveImports(path: string, source: string): string[] {
   return parseImports(source).map((specifier) =>
-    normalize(join(dirname(path), specifier))
+    normalize(join(dirname(path), specifier)),
   );
 }
 
@@ -99,7 +99,7 @@ export function planBatches(
   {
     maxTokens = DEFAULT_MAX_TOKENS,
     outOfScope = OUT_OF_SCOPE,
-  }: PlanOptions = {}
+  }: PlanOptions = {},
 ): Plan {
   const imports = new Map<string, string[]>();
   for (const [path, source] of sources) {
@@ -107,7 +107,7 @@ export function planBatches(
   }
   const modules = [...sources.keys()].filter((path) => path.endsWith(".mjs"));
   const tokens = new Map(
-    modules.map((path) => [path, estimateTokens(sources.get(path) ?? "")])
+    modules.map((path) => [path, estimateTokens(sources.get(path) ?? "")]),
   );
   const excluded: ExcludedFile[] = [];
   const unitOf = new Map<string, string[]>();
@@ -141,7 +141,7 @@ export function planBatches(
       .filter(
         ([path, targets]) =>
           !files.includes(path) &&
-          targets.some((target) => files.includes(target))
+          targets.some((target) => files.includes(target)),
       )
       .map(([path]) => path);
     const module = files.find((file) => !isTest(file));
@@ -163,26 +163,26 @@ export function planBatches(
         ...new Set(
           files.flatMap((file) =>
             (imports.get(file) ?? []).filter(
-              (target) => target.endsWith(".mjs") && sources.has(target)
-            )
-          )
+              (target) => target.endsWith(".mjs") && sources.has(target),
+            ),
+          ),
         ),
       ].filter((target) => !files.includes(target)),
-    ])
+    ]),
   );
   const layerOf = new Map<string, number>();
   const layers: LayeredUnit[][] = [];
   let pending = units;
   for (;;) {
     const ready = pending.filter((files) =>
-      (dependencies.get(files) ?? []).every((target) => layerOf.has(target))
+      (dependencies.get(files) ?? []).every((target) => layerOf.has(target)),
     );
     if (!ready.length) break;
     for (const files of ready) {
       for (const file of files) layerOf.set(file, layers.length);
     }
     layers.push(
-      ready.map((files) => describe(files, { layer: layers.length }))
+      ready.map((files) => describe(files, { layer: layers.length })),
     );
     pending = pending.filter((files) => !ready.includes(files));
   }
@@ -191,7 +191,7 @@ export function planBatches(
       waitsOn: (dependencies.get(files) ?? [])
         .filter((target) => !layerOf.has(target))
         .toSorted(),
-    })
+    }),
   );
   return { layers, waiting, excluded };
 }
@@ -213,7 +213,7 @@ const totalTokens = (units: Unit[]) =>
   units.reduce(
     (sum, unit) =>
       sum + unit.files.reduce((unitSum, file) => unitSum + file.tokens, 0),
-    0
+    0,
   );
 
 export function formatPlan({ layers, waiting, excluded }: Plan): string {
@@ -225,7 +225,7 @@ export function formatPlan({ layers, waiting, excluded }: Plan): string {
     sections.push([
       `not layered: ${waiting.length} units, ${totalTokens(waiting)} tokens`,
       ...waiting.map(
-        (unit) => `${describeUnit(unit)} waits on ${unit.waitsOn.join(", ")}`
+        (unit) => `${describeUnit(unit)} waits on ${unit.waitsOn.join(", ")}`,
       ),
     ]);
   }
@@ -262,7 +262,7 @@ export function readTrackedSources(root: string): Map<string, string> {
     .split("\0")
     .filter(Boolean);
   return new Map(
-    paths.map((path) => [path, readFileSync(join(root, path), "utf8")])
+    paths.map((path) => [path, readFileSync(join(root, path), "utf8")]),
   );
 }
 
@@ -272,7 +272,7 @@ if (import.meta.main) {
     formatPlan(
       planBatches(readTrackedSources(root), {
         maxTokens: parseMaxTokens(process.argv.slice(2)),
-      })
-    )
+      }),
+    ),
   );
 }

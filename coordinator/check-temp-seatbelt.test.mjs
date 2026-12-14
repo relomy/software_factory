@@ -50,7 +50,7 @@ function seatbeltAvailable() {
     execFileSync(
       "/usr/bin/sandbox-exec",
       ["-p", "(version 1)(allow default)", "/usr/bin/true"],
-      { stdio: "ignore" }
+      { stdio: "ignore" },
     );
     execFileSync("python3", ["--version"], { stdio: "ignore" });
     return true;
@@ -68,7 +68,7 @@ test(
   { skip: skipReason() },
   async () => {
     const root = await realpath(
-      await mkdtemp(join(tmpdir(), "factory-check-temp-test-"))
+      await mkdtemp(join(tmpdir(), "factory-check-temp-test-")),
     );
     let runner;
     try {
@@ -92,7 +92,7 @@ test(
         codexHome,
         checks: [
           scrubbedChild(
-            "import tempfile; d = tempfile.TemporaryDirectory(prefix='factory-'); open(d.name + '/f', 'w').write('x'); d.cleanup()"
+            "import tempfile; d = tempfile.TemporaryDirectory(prefix='factory-'); open(d.name + '/f', 'w').write('x'); d.cleanup()",
           ),
           `sh -c "! touch ${outside} 2>/dev/null"`,
           'sh -c "! touch /var/tmp/factory-check-temp-denied 2>/dev/null"',
@@ -117,7 +117,7 @@ test(
       if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
     }
-  }
+  },
 );
 
 async function xdgFixture(root, { pnpm }) {
@@ -148,7 +148,7 @@ test(
   { skip: skipReason() },
   async () => {
     const root = await realpath(
-      await mkdtemp(join(tmpdir(), "factory-xdg-seatbelt-test-"))
+      await mkdtemp(join(tmpdir(), "factory-xdg-seatbelt-test-")),
     );
     let runner;
     try {
@@ -168,7 +168,7 @@ test(
       });
       await runner.run("checks", { currentHead: head });
       const probe = await runner.sandbox.exec(
-        `printf '%s\\n' "$XDG_RUNTIME_DIR"; stat -f '%u %Lp' "$XDG_RUNTIME_DIR"; python3 -c ${JSON.stringify(lockProbe)} && echo locked`
+        `printf '%s\\n' "$XDG_RUNTIME_DIR"; stat -f '%u %Lp' "$XDG_RUNTIME_DIR"; python3 -c ${JSON.stringify(lockProbe)} && echo locked`,
       );
       assert.equal(probe.exitCode, 0, probe.stderr);
       const [directory, owner, locked] = probe.stdout.trim().split("\n");
@@ -182,7 +182,7 @@ test(
       if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
     }
-  }
+  },
 );
 
 test(
@@ -193,7 +193,7 @@ test(
   },
   async () => {
     const root = await realpath(
-      await mkdtemp(join(tmpdir(), "factory-pnpm-seatbelt-test-"))
+      await mkdtemp(join(tmpdir(), "factory-pnpm-seatbelt-test-")),
     );
     let runner;
     try {
@@ -221,5 +221,5 @@ test(
       if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
     }
-  }
+  },
 );

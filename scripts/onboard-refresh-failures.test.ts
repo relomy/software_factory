@@ -80,7 +80,7 @@ test("--refresh-secrets leaves out an empty repository, which has no .factory.js
 
   assert.deepEqual(
     statuses(report).map(({ repository }) => repository),
-    ["relomy/bravo"]
+    ["relomy/bravo"],
   );
   assert.ok(refreshPasses(report));
 });
@@ -103,16 +103,16 @@ test("--refresh-secrets re-sets the secret where the forwarder exists but differ
     [
       { onboarded: true, status: "fixed" },
       { onboarded: true, status: "fixed" },
-    ]
+    ],
   );
   assert.match(
     report.repositories[0]?.piece.hint ?? "",
     /^Run npm run onboard -- relomy\/alpha to open a pull request that replaces it/u,
-    "the stale forwarder is still flagged"
+    "the stale forwarder is still flagged",
   );
   assert.match(
     report.repositories[1]?.piece.hint ?? "",
-    /^Review and merge https:\/\/github\.com\/relomy\/bravo\/pull\/10$/u
+    /^Review and merge https:\/\/github\.com\/relomy\/bravo\/pull\/10$/u,
   );
   assert.ok(refreshPasses(report));
 });
@@ -161,7 +161,7 @@ test("--refresh-secrets stops before listing any repository when the App key is 
   assert.deepEqual(report.repositories, []);
   assert.ok(
     !fixture.gh.calls.some(({ args }) => args.join(" ").includes("user/repos")),
-    "no repository listed"
+    "no repository listed",
   );
   assert.deepEqual(secretSets(fixture), []);
   assert.ok(!refreshPasses(report));
@@ -178,14 +178,14 @@ test("--refresh-secrets assesses no repository whose name the receiver would ref
 
   assert.deepEqual(
     statuses(report).map(({ repository }) => repository),
-    ["relomy/alpha"]
+    ["relomy/alpha"],
   );
   assert.ok(
     !fixture.gh.calls.some(({ args }) => args.join(" ").includes("-bad")),
-    "never read or written"
+    "never read or written",
   );
   assert.ok(
     !fixture.app.requests.some(({ path }) => path.includes("-bad")),
-    "never looked up"
+    "never looked up",
   );
 });

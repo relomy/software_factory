@@ -41,7 +41,7 @@ test("checks-only resume continues the saved head into independent review", asyn
         },
       },
       stateDirectory,
-      { coordinatorIdentity, signal: aborted.signal }
+      { coordinatorIdentity, signal: aborted.signal },
     );
 
     assert.equal(failed.status, "checks-failed");
@@ -75,18 +75,18 @@ test("checks-only resume continues the saved head into independent review", asyn
         resumeChecks: true,
         coordinatorIdentity,
         intervention: "corrected isolated check path",
-      }
+      },
     );
 
     assert.equal(completed.status, "human-review");
     assert.equal(completed.currentHead, implementedHead);
     assert.deepEqual(resumedCalls, ["checks", "review"]);
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.equal(
       saved.history.filter((entry) => entry.phase === "implementation").length,
-      1
+      1,
     );
     assert.equal(saved.reviewedHeads[0].head, implementedHead);
     assert.deepEqual(saved.inputIdentity, {
@@ -100,11 +100,11 @@ test("checks-only resume continues the saved head into independent review", asyn
       [
         { attempt: 1, result: "failed" },
         { attempt: 2, result: "passed" },
-      ]
+      ],
     );
     assert.deepEqual(
       saved.checkAttempts.map(({ diagnostics }) => diagnostics),
-      [["attempt-1.stdout"], ["attempt-2.stdout"]]
+      [["attempt-1.stdout"], ["attempt-2.stdout"]],
     );
     const checkEvidence = saved.history
       .filter((entry) => entry.phase === "checks")
@@ -113,13 +113,13 @@ test("checks-only resume continues the saved head into independent review", asyn
     assert.notEqual(checkEvidence[0].path, checkEvidence[1].path);
     assert.equal(
       JSON.parse(
-        await readFile(join(stateDirectory, checkEvidence[1].path), "utf8")
+        await readFile(join(stateDirectory, checkEvidence[1].path), "utf8"),
       ).returned.iterations[0].usage.inputTokens,
-      9
+      9,
     );
     assert.deepEqual(
       saved.events.map(({ type }) => type),
-      ["task-started", "resume"]
+      ["task-started", "resume"],
     );
     assert.equal(saved.events[1].intervention, "corrected isolated check path");
   } finally {
@@ -144,7 +144,7 @@ test("checks-only resume rejects changed task content even when the Git object i
         },
       },
       stateDirectory,
-      { coordinatorIdentity, signal: aborted.signal }
+      { coordinatorIdentity, signal: aborted.signal },
     );
 
     let calls = 0;
@@ -158,9 +158,9 @@ test("checks-only resume rejects changed task content even when the Git object i
           },
         },
         stateDirectory,
-        { resumeChecks: true, coordinatorIdentity }
+        { resumeChecks: true, coordinatorIdentity },
       ),
-      /matching task identity/
+      /matching task identity/,
     );
     assert.equal(calls, 0);
     await assert.rejects(
@@ -180,9 +180,9 @@ test("checks-only resume rejects changed task content even when the Git object i
             dirty: false,
             dirtyDigest: null,
           },
-        }
+        },
       ),
-      /matching task identity/
+      /matching task identity/,
     );
     await assert.rejects(
       runTask(
@@ -202,9 +202,9 @@ test("checks-only resume rejects changed task content even when the Git object i
             model: "gpt-6-luna",
             checkCommands: ["uv run --locked pytest"],
           },
-        }
+        },
       ),
-      /matching task identity/
+      /matching task identity/,
     );
     assert.equal(calls, 0);
   } finally {

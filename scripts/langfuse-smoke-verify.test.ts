@@ -56,7 +56,7 @@ test("a complete synthetic Codex trace passes every check", () => {
   assert.equal(result.ok, true);
   assert.deepEqual(
     result.checks.filter((check) => !check.ok),
-    []
+    [],
   );
 });
 
@@ -67,7 +67,7 @@ test("metadata under the Langfuse attribute prefix is read the same way", () => 
       Object.entries(observation.metadata).map(([key, value]) => [
         `langfuse.observation.metadata.${key}`,
         value,
-      ])
+      ]),
     );
   assert.equal(verifySmokeTrace(prefixed).ok, true);
 });

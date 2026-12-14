@@ -34,7 +34,7 @@ test("a setup that leaves unignored changes is refused as a non-retryable failur
       sourceGit("worktree", "list", "--porcelain")
         .split("\n")
         .filter((line) => line.startsWith("worktree ")).length,
-      1
+      1,
     );
   } finally {
     await rm(testFixture.root, { recursive: true, force: true });
@@ -58,7 +58,7 @@ test("a setup whose output is gitignored leaves the worktree and branch in place
     assert.ok((await stat(worktreePath)).isDirectory());
     assert.match(
       sourceGit("branch", "--list", "factory/native-test"),
-      /native-test/
+      /native-test/,
     );
     await runner.close();
   } finally {
@@ -90,9 +90,9 @@ test("the generated hooks reach the task worktree before setup runs, and the out
     assert.deepEqual(outcomes, [expected]);
     assert.deepEqual(
       warn.mock.calls.filter((call) =>
-        call.arguments.join(" ").includes("Git hooks")
+        call.arguments.join(" ").includes("Git hooks"),
       ),
-      []
+      [],
     );
     assert.ok((await stat(join(worktreePath, ".husky/_/pre-commit"))).isFile()); // oxlint-disable-line standards/no-untracked-test-input -- the fixture generates this `.husky/_` in its own temporary tree
     const [diagnostic] = (
@@ -102,10 +102,10 @@ test("the generated hooks reach the task worktree before setup runs, and the out
       JSON.parse(
         await readFile(
           join(testFixture.root, "diagnostics", diagnostic),
-          "utf8"
-        )
+          "utf8",
+        ),
       ),
-      { taskId: task.id, ...expected }
+      { taskId: task.id, ...expected },
     );
     await runner.close();
   } finally {
@@ -121,7 +121,7 @@ test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the
     beforeWorktree: async () => {
       existedAtWorktree = await stat(ignoreFile).then(
         () => true,
-        () => false
+        () => false,
       );
     },
   });
@@ -135,7 +135,7 @@ test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the
     assert.deepEqual(outcomes, [{ outcome: "created" }]);
     assert.equal(
       await readFile(ignoreFile, "utf8"),
-      ".gitignore\n.env\nlogs/\nworktrees/\n"
+      ".gitignore\n.env\nlogs/\nworktrees/\n",
     );
     const [diagnostic] = (
       await readdir(join(testFixture.root, "diagnostics"))
@@ -144,10 +144,10 @@ test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the
       JSON.parse(
         await readFile(
           join(testFixture.root, "diagnostics", diagnostic),
-          "utf8"
-        )
+          "utf8",
+        ),
       ),
-      { taskId: task.id, outcome: "created" }
+      { taskId: task.id, outcome: "created" },
     );
     await runner.close();
   } finally {
@@ -162,7 +162,7 @@ test("hooks that are configured but absent from the source are recorded as unava
     execFileSync(
       "git",
       ["-C", testFixture.source, "config", "core.hooksPath", ".husky/_"],
-      { stdio: "ignore" }
+      { stdio: "ignore" },
     );
     const outcomes = [];
     await runner.open(undefined, testFixture.head, {

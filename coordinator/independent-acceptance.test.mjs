@@ -63,7 +63,7 @@ function hooklessPublisher(f, skipFor) {
           "push",
           "--no-verify",
           f.remote,
-          `${commit}:refs/heads/${branch}`
+          `${commit}:refs/heads/${branch}`,
         );
         return { branch, commit };
       },
@@ -82,7 +82,7 @@ test("publishes an approved head through the fixture pre-push hook, rejects a fa
   assert.notEqual(evidence.approvedCommit, sourceHead);
   assert.equal(
     git(f.remote, "rev-parse", `refs/heads/${evidence.branch}`),
-    evidence.approvedCommit
+    evidence.approvedCommit,
   );
   assert.equal(evidence.remoteHead, evidence.approvedCommit);
   assert.equal(evidence.hook.exitCode, 0);
@@ -91,15 +91,15 @@ test("publishes an approved head through the fixture pre-push hook, rejects a fa
   assert.equal(evidence.rejected.hookExitCode, 1);
   assert.match(
     evidence.rejected.error,
-    /Publication pre-push hook exited with code 1/u
+    /Publication pre-push hook exited with code 1/u,
   );
   assert.doesNotMatch(
     evidence.rejected.error,
-    /deliberate failure|TAP version/u
+    /deliberate failure|TAP version/u,
   );
   assert.equal(
     git(f.remote, "for-each-ref", `refs/heads/${evidence.rejected.branch}`),
-    ""
+    "",
   );
   assert.equal(evidence.environment.platform, process.platform);
   assert.ok(evidence.storage.runRepositoryBytes > 0);
@@ -119,7 +119,7 @@ it("fails when publication does not run the pre-push hook", async (t) => {
       ...f.options,
       createPublisher: hooklessPublisher(f, [""]),
     }),
-    /did not run the fixture tests/u
+    /did not run the fixture tests/u,
   );
 });
 
@@ -130,6 +130,6 @@ test("fails when the rejected candidate is published", async (t) => {
       ...f.options,
       createPublisher: hooklessPublisher(f, ["-rejected"]),
     }),
-    /rejected candidate was published/u
+    /rejected candidate was published/u,
   );
 });

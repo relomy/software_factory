@@ -32,7 +32,7 @@ const expectation = {
 test("the sandbox probe accepts Sandcastle's default CLAUDE_CODE_TMPDIR", async () => {
   await checkOpenedWorkspace(
     workspaceWith({ CLAUDE_CODE_TMPDIR: "/private/sandbox/tmp" }),
-    expectation
+    expectation,
   );
 });
 
@@ -46,9 +46,9 @@ for (const name of [
     await assert.rejects(
       checkOpenedWorkspace(
         workspaceWith({ [name]: "x", CLAUDE_CODE_TMPDIR: "/t" }),
-        expectation
+        expectation,
       ),
-      /disallowed provider configuration/u
+      /disallowed provider configuration/u,
     );
   });
 
@@ -68,7 +68,7 @@ test("the host-ambient check still refuses CLAUDE_CODE_TMPDIR for a Claude run",
         runtimeDirectory: join(root, "r"),
         claudeSessionStorage: { hostProjectsDir: join(root, "p") },
       }),
-      /Remove ambient provider credentials\/overrides before running: .*CLAUDE_CODE_TMPDIR/u
+      /Remove ambient provider credentials\/overrides before running: .*CLAUDE_CODE_TMPDIR/u,
     );
   } finally {
     if (previous === undefined) delete process.env.CLAUDE_CODE_TMPDIR;
@@ -83,11 +83,11 @@ test("the .sandcastle/.env check still refuses CLAUDE_CODE_TMPDIR", async () => 
     await mkdir(join(root, ".sandcastle"));
     await writeFile(
       join(root, ".sandcastle", ".env"),
-      "CLAUDE_CODE_TMPDIR=/somewhere\n"
+      "CLAUDE_CODE_TMPDIR=/somewhere\n",
     );
     await assert.rejects(
       assertNoApiKeysInSandcastleEnv(root),
-      /Remove provider credentials\/overrides from \.sandcastle\/\.env before running: CLAUDE_CODE_TMPDIR/u
+      /Remove provider credentials\/overrides from \.sandcastle\/\.env before running: CLAUDE_CODE_TMPDIR/u,
     );
   } finally {
     await rm(root, { recursive: true, force: true });

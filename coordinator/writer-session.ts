@@ -78,7 +78,7 @@ export interface WriterSessionOptions {
 function openAttendedSession(
   remaining: string[],
   gh: Gh,
-  token: string | undefined
+  token: string | undefined,
 ): WriterSession {
   if (remaining.includes("--no-writers"))
     return {
@@ -129,7 +129,7 @@ export async function openWriterSession(
     forwardedRequest,
     refresh,
     env = process.env,
-  }: WriterSessionOptions
+  }: WriterSessionOptions,
 ): Promise<WriterSession> {
   let unattended = false;
   const flags: GithubAppFlags = {};
@@ -146,7 +146,7 @@ export async function openWriterSession(
   preflight?.(remaining);
   if (unattended && remaining.includes("--no-writers"))
     throw new Error(
-      "--unattended cannot be combined with --no-writers: an unattended run always writes as the GitHub App"
+      "--unattended cannot be combined with --no-writers: an unattended run always writes as the GitHub App",
     );
   const app = githubAppSettings(flags, args[0], unattended, {
     forwardedRequest,
@@ -158,7 +158,7 @@ export async function openWriterSession(
     return openAttendedSession(
       remaining,
       gh,
-      attendedToken(env[WRITER_TOKEN_ENV])
+      attendedToken(env[WRITER_TOKEN_ENV]),
     );
   return openAppSession({
     args,

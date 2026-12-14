@@ -21,18 +21,18 @@ import {
 // later edit cannot take the choice back into the workflow.
 const workflow = readFileSync(
   fileURLToPath(new URL("../.github/workflows/factory.yml", import.meta.url)),
-  "utf8"
+  "utf8",
 );
 
 // The `run:` script of the coordinator step, with its indentation removed.
 function coordinatorScript(text: string) {
   const lines = text.split("\n");
   const start = lines.findIndex(
-    (line) => line.trim() === "- name: Run the coordinator"
+    (line) => line.trim() === "- name: Run the coordinator",
   );
   assert.notEqual(start, -1, "the Run the coordinator step is missing");
   const runAt = lines.findIndex(
-    (line, index) => index > start && line.trim() === "run: |"
+    (line, index) => index > start && line.trim() === "run: |",
   );
   assert.notEqual(runAt, -1, "the coordinator step has no run block");
   const indent = lines[runAt]!.match(/^ */)![0].length + 2;
@@ -62,7 +62,7 @@ function runCoordinatorStep(operation: string, env: NodeJS.ProcessEnv = {}) {
         NUMBER: "7",
         ...env,
       },
-    }
+    },
   );
 }
 
@@ -73,10 +73,10 @@ function modelFlags(operation: string, env: NodeJS.ProcessEnv = {}) {
   const args = stdout.split("\n");
   return args.flatMap((arg, index) =>
     ["--provider", "--model", "--codex-home", "--claude-token-file"].includes(
-      arg
+      arg,
     )
       ? [arg, args[index + 1]]
-      : []
+      : [],
   );
 }
 
@@ -91,7 +91,7 @@ test("the coordinator command names no model and passes both credentials, whatev
   for (const operation of ["implement", "explore", "review"])
     assert.deepEqual(
       modelFlags(operation, { CLAUDE_TOKEN_FILE: "/private dir/token" }),
-      credentialFlags
+      credentialFlags,
     );
 });
 
@@ -105,7 +105,7 @@ test("without the token file variable the command passes only the Codex home", (
 test("the coordinator step takes the Claude token file path from the repository variable", () => {
   assert.match(
     workflow,
-    /\n {10}CLAUDE_TOKEN_FILE: \$\{\{ vars\.FACTORY_CLAUDE_TOKEN_FILE \}\}\n/u
+    /\n {10}CLAUDE_TOKEN_FILE: \$\{\{ vars\.FACTORY_CLAUDE_TOKEN_FILE \}\}\n/u,
   );
 });
 
@@ -123,7 +123,7 @@ function coordinatorCommandPrefixLines(langfuseEnvFile: string | undefined) {
       "-c",
       `${script.slice(begin, end)}\nprintf '%s\\n' "\${langfuse_prefix[@]}"`,
     ],
-    { encoding: "utf8", env }
+    { encoding: "utf8", env },
   );
   assert.equal(result.status, 0, result.stderr);
   return result.stdout;
@@ -133,7 +133,7 @@ test("the Langfuse env file variable reaches only the coordinator step", () => {
   assert.equal(
     workflow.match(/FACTORY_LANGFUSE_ENV_FILE/g)?.length,
     1,
-    "the variable must appear once, in the coordinator step"
+    "the variable must appear once, in the coordinator step",
   );
   const stepAt = workflow.indexOf("- name: Run the coordinator");
   const nextAt = workflow.indexOf("- name: Summarize the outcome");
@@ -141,18 +141,18 @@ test("the Langfuse env file variable reaches only the coordinator step", () => {
   assert.ok(stepAt < variableAt && variableAt < nextAt);
   assert.match(
     workflow,
-    /LANGFUSE_ENV_FILE: \$\{\{ vars\.FACTORY_LANGFUSE_ENV_FILE \}\}/
+    /LANGFUSE_ENV_FILE: \$\{\{ vars\.FACTORY_LANGFUSE_ENV_FILE \}\}/,
   );
 });
 
 test("a set Langfuse env file wraps the coordinator with the loader", () => {
   assert.equal(
     coordinatorCommandPrefixLines("/synthetic/env"),
-    "node\nscripts/with-langfuse-env.mjs\n/synthetic/env\n--\n"
+    "node\nscripts/with-langfuse-env.mjs\n/synthetic/env\n--\n",
   );
   assert.match(
     script,
-    /"\$\{langfuse_prefix\[@\]\}" node coordinator\/cli\.ts/
+    /"\$\{langfuse_prefix\[@\]\}" node coordinator\/cli\.ts/,
   );
 });
 
@@ -182,7 +182,7 @@ function writerArgs(env: NodeJS.ProcessEnv) {
     {
       env: { PATH: process.env.PATH, GITHUB_WORKSPACE: "/local", ...env },
       encoding: "utf8",
-    }
+    },
   );
   assert.equal(status, 0, stderr);
   return stdout.trimEnd().split("\n");
@@ -215,7 +215,7 @@ test("every forwarded repository's request runs unattended as the App", () => {
         FORWARDED_CHECKOUT: checkout,
         GITHUB_EVENT_NAME: "workflow_dispatch",
       }),
-      [checkout, ...appArgs]
+      [checkout, ...appArgs],
     );
 });
 
@@ -230,7 +230,7 @@ test("Software Factory's own label requests run unattended as the App", () => {
 test("a local manual dispatch runs unattended as the App", () => {
   assert.deepEqual(
     writerArgs({ ...app, GITHUB_EVENT_NAME: "workflow_dispatch" }),
-    ["/local", ...appArgs]
+    ["/local", ...appArgs],
   );
 });
 
@@ -240,8 +240,8 @@ test("the coordinator step takes the App configuration from the repository varia
       workflow,
       new RegExp(
         `\\n {10}APP_${name}: \\$\\{\\{ vars\\.FACTORY_APP_${name} \\}\\}\\n`,
-        "u"
-      )
+        "u",
+      ),
     );
   assert.doesNotMatch(workflow, /writer[-_]token/iu);
 });
@@ -249,7 +249,7 @@ test("the coordinator step takes the App configuration from the repository varia
 test("only label-triggered Review turns eligibility refusal into job success", () => {
   assert.match(
     script,
-    /status.*-eq 4.*GITHUB_EVENT_NAME.*pull_request_target/s
+    /status.*-eq 4.*GITHUB_EVENT_NAME.*pull_request_target/s,
   );
   assert.match(script, /exit 0/);
   assert.match(script, /exit "\$status"/);
@@ -322,7 +322,7 @@ for (const [association, trusted] of [
     assert.deepEqual(selections, [selection]);
     const record = `${issueTaskId(results.replace("/", "-"), 5)}.json`;
     const saved = JSON.parse(
-      await readFile(join(defaultStateDirectory(), record), "utf8")
+      await readFile(join(defaultStateDirectory(), record), "utf8"),
     ) as { executionConfig: Record<string, unknown> };
     assert.equal(saved.executionConfig.modelSelectionSource, "request footer");
   });

@@ -35,7 +35,7 @@ export class Runner {
 
 /** The parent after the move: the one-statement wrapper and the import. */
 export const classHead = (
-  wrapper = "constructor(options) {\n    configureRunner(this, options);\n  }"
+  wrapper = "constructor(options) {\n    configureRunner(this, options);\n  }",
 ) => `import { configureRunner } from "./configure.mjs";
 
 export class Runner {
@@ -57,7 +57,7 @@ export const configure = (
   runner.name = name;
   runner.timeout = timeout;
   runner.isReady = isReady;`,
-  pattern = PATTERN
+  pattern = PATTERN,
 ) => `import { DEFAULT_TIMEOUT } from "./defaults.mjs";
 
 export function configureRunner(runner, ${pattern}) {
@@ -75,7 +75,7 @@ export function moved(
   t: test.TestContext,
   head: Record<string, string>,
   extra: Parameters<typeof prove>[3] = {},
-  symbols = [CONSTRUCTOR]
+  symbols = [CONSTRUCTOR],
 ) {
   const f = fixture(t, FILES);
   f.write({ "cli.mjs": classHead(), "configure.mjs": configure(), ...head });
@@ -83,6 +83,6 @@ export function moved(
     f,
     [pair("cli.mjs", "configure.mjs", { symbols, renames: RENAME })],
     [],
-    extra
+    extra,
   );
 }

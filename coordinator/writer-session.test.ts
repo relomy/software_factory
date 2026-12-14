@@ -19,14 +19,14 @@ const AMBIENT_TOKEN_CLEARED = {
 
 async function openMode(
   t: Parameters<typeof appFixture>[0],
-  mode: "github-app" | "explicit-credential" | "gh-fallback" | "none"
+  mode: "github-app" | "explicit-credential" | "gh-fallback" | "none",
 ) {
   const f = await appFixture(t);
   const attendedArgs = ["run", "--repo", f.repo, "--issue", "1"];
   const calls: { args: string[]; env?: Record<string, string> }[] = [];
   const gh = async (
     args: string[],
-    { env }: { env?: Record<string, string> } = {}
+    { env }: { env?: Record<string, string> } = {},
   ) => {
     calls.push({ args, env });
     return "octo\n";
@@ -43,7 +43,7 @@ async function openMode(
               mode === "explicit-credential"
                 ? { FACTORY_WRITER_TOKEN: ATTENDED_TOKEN }
                 : {},
-          }
+          },
         );
   return { f, session, calls };
 }
@@ -172,7 +172,7 @@ test("attended --no-writers wins over FACTORY_WRITER_TOKEN: the session is none 
       },
       stateDirectory: f.state,
       env: { FACTORY_WRITER_TOKEN: ATTENDED_TOKEN },
-    }
+    },
   );
   assert.equal(session.mode, "none");
   assert.deepEqual(await session.identity(), { mode: "none" });
@@ -186,7 +186,7 @@ test("opening a session refuses --unattended --no-writers with the App flags bef
   const f = await appFixture(t);
   await assert.rejects(
     f.access([...f.request("run"), "--no-writers"]),
-    REFUSAL
+    REFUSAL,
   );
   assert.equal(f.calls.length, 0);
   assert.equal(f.app.requests.length, 0);
@@ -199,7 +199,7 @@ test("the CLI refuses run --implement-from-main --no-writers --unattended with t
       gh: f.gh,
       fetch: f.app.fetch,
     }),
-    REFUSAL
+    REFUSAL,
   );
   assert.equal(f.calls.length, 0);
   assert.equal(f.app.requests.length, 0);

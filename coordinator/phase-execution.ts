@@ -39,10 +39,11 @@ function closesOf(publication: unknown) {
 function reviewPullRequest(
   state: SavedRun,
   task: { id: string },
-  closes: string | undefined
+  closes: string | undefined,
 ) {
   const pullRequest = (state.publication?.pullRequest ?? undefined) as
-    { title?: string; body?: string } | undefined;
+    | { title?: string; body?: string }
+    | undefined;
   if (!pullRequest || pullRequest.body !== undefined) return pullRequest;
   const { prTitle, prBody, startingCommit } = state;
   const commit = state.publication?.commit;
@@ -125,7 +126,7 @@ export function makePhaseExecution({
   const recordTaskWorkspace = async (path: string) => {
     if (!state.runRepository)
       throw new Error(
-        `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`
+        `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`,
       );
     state.runRepository.taskWorkspace = path;
     await persist(statePath, state);
@@ -133,13 +134,13 @@ export function makePhaseExecution({
   // One overload per family, as `PhaseCall` states them; the implementation returns the union of them.
   function phase(
     name: "implementation" | "correction",
-    context?: PhaseContext
+    context?: PhaseContext,
   ): Promise<ChangeResult>;
   function phase(name: "review", context?: PhaseContext): Promise<ReviewResult>;
   function phase(name: "checks", context?: PhaseContext): Promise<ChecksResult>;
   async function phase(
     name: PhaseName,
-    context: PhaseContext = {}
+    context: PhaseContext = {},
   ): Promise<PhaseResult> {
     // Where the phase starts: the attempt it will be and the head it works from, read before it can change either.
     const attempt =
@@ -192,7 +193,7 @@ export function makePhaseExecution({
 
   async function runPhase(
     name: PhaseName,
-    context: PhaseContext
+    context: PhaseContext,
   ): Promise<PhaseResult> {
     const modelSelection =
       state.executionConfig?.modelSelection ?? options.modelSelection ?? null;
@@ -274,7 +275,7 @@ export function makePhaseExecution({
                 ({ name: file, path }) => ({
                   name: file,
                   path: resolve(stateDirectory, path),
-                })
+                }),
               );
           // And opens its comment with the runner's note that required screenshots are missing.
           if (name === "review" && evidence.browserValidation?.unmetNote)
@@ -282,14 +283,14 @@ export function makePhaseExecution({
               evidence.browserValidation.unmetNote;
           if (evidence.resolvedModel)
             (historyEntry.modelObservations ??= []).push(
-              evidence.resolvedModel
+              evidence.resolvedModel,
             );
           const evidenceRef = await writePhaseEvidence(
             stateDirectory,
             task.id,
             name,
             historyEntry.attempt,
-            evidence
+            evidence,
           );
           historyEntry.evidence ??= [];
           historyEntry.evidence.push(evidenceRef);
@@ -390,7 +391,7 @@ export function makePhaseExecution({
         task.id,
         name,
         historyEntry.attempt,
-        { error }
+        { error },
       );
       historyEntry.evidence ??= [];
       historyEntry.evidence.push(evidenceRef);
@@ -412,7 +413,7 @@ export function makePhaseExecution({
               error: caughtError,
               blocks,
               ...(evidence ? { evidence: evidence.path } : {}),
-            })
+            }),
           ),
         };
       }

@@ -130,24 +130,24 @@ for (const [name, stage] of Object.entries(stages))
         runnerOptions(root, fakeWorktrees(() => model).createWorktreeImpl, {
           runId: "run-1",
           ...extra,
-        })
+        }),
       );
       await assert.rejects(
         runner.run(
           "implementation",
-          phaseContext(root.head, { signal: controller.signal })
+          phaseContext(root.head, { signal: controller.signal }),
         ),
         (error) => {
           assert.match(String(error), stage.error);
           return true;
-        }
+        },
       );
       await runner.close();
       const boundary = await readJsonRecord(
         join(
           root.diagnostics,
-          `${TASK_ID}-implementation-attempt-001-preflight.json`
-        )
+          `${TASK_ID}-implementation-attempt-001-preflight.json`,
+        ),
       );
       assert.deepEqual(Object.keys(boundary), [
         "invocation",
@@ -190,9 +190,9 @@ for (const [name, stage] of Object.entries(stages))
       }
       assert.deepEqual(
         (await diagnosticNames(root.diagnostics)).filter((file) =>
-          file.endsWith("-error.txt")
+          file.endsWith("-error.txt"),
         ),
-        stage.errorFiles
+        stage.errorFiles,
       );
     } finally {
       await root.cleanup();

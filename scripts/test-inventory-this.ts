@@ -17,7 +17,7 @@ export function readsThisInNestedScope(tokens: Token[]): boolean {
     (token, i) =>
       ["function", "class"].includes(token.text) &&
       token.kind === "word" &&
-      tokens[i - 1]?.text !== "."
+      tokens[i - 1]?.text !== ".",
   );
   return nested && tokens.some((_, i) => isThis(tokens, i));
 }
@@ -31,7 +31,7 @@ export function thisGuards(
   kind: "method" | "block",
   anchor: Token,
   source: Token[],
-  moved: Token[]
+  moved: Token[],
 ): Finding[] {
   const guard = (label: string, detail: string): Finding => ({
     label,
@@ -44,7 +44,7 @@ export function thisGuards(
     return [
       guard(
         `this left in a moved ${kind}`,
-        "a function has no `this`; declare --rename this=<leading parameter>"
+        "a function has no `this`; declare --rename this=<leading parameter>",
       ),
     ];
   }
@@ -52,7 +52,7 @@ export function thisGuards(
     ? [
         guard(
           "this in a nested function or class",
-          "the rename reads `this` of an inner function as the outer one; review and move by hand"
+          "the rename reads `this` of an inner function as the outer one; review and move by hand",
         ),
       ]
     : [];

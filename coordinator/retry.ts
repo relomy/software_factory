@@ -99,7 +99,7 @@ function commentsChanged(state: RetryCandidate, task: RetryTask | undefined) {
       (body) =>
         typeof body === "string" &&
         !body.includes(REPORT_MARKER_PREFIX) &&
-        !body.includes(REFUSAL_MARKER_PREFIX)
+        !body.includes(REFUSAL_MARKER_PREFIX),
     );
   return (
     JSON.stringify(filtered(saved).sort()) !==
@@ -111,7 +111,7 @@ function commentsChanged(state: RetryCandidate, task: RetryTask | undefined) {
 // (`sourceGitDiff`): a retry starts a new run repository and leaves the old one untouched.
 export function retryProblem(
   state: RetryCandidate,
-  { task }: { task?: RetryTask } = {}
+  { task }: { task?: RetryTask } = {},
 ): RetryDecision {
   const eligibility = retryEligibilityOf(readRunOutcome(state));
   if (
@@ -122,7 +122,7 @@ export function retryProblem(
   if (state?.cleanupError)
     return refusal(
       "cleanup-unconfirmed",
-      "Execution termination is unconfirmed"
+      "Execution termination is unconfirmed",
     );
   if (
     state?.kind === "explore" ||
@@ -131,7 +131,7 @@ export function retryProblem(
   )
     return refusal(
       "unavailable-record",
-      "Retry requires an initialized engine record with a saved source association"
+      "Retry requires an initialized engine record with a saved source association",
     );
   if (!state.request || !Array.isArray(state.request.comments))
     return refusal("unavailable-record", "Retry requires a saved request");
@@ -144,7 +144,7 @@ export function retryProblem(
   )
     return refusal(
       "unavailable-record",
-      "Retry requires valid saved events and history"
+      "Retry requires valid saved events and history",
     );
   if (
     !TASK_ID.test(state?.taskId ?? "") ||
@@ -159,7 +159,7 @@ export function retryProblem(
   )
     return refusal(
       "not-retryable",
-      "The saved record has source changes or publication activity"
+      "The saved record has source changes or publication activity",
     );
   // A blocked run retries exactly like a question; the basis keeps the kind so the retry names it. Invalid PR text from
   // the implementation is a model mistake a rerun can fix. A reviewer's is a `failed` end that reached review, refused
@@ -174,7 +174,7 @@ export function retryProblem(
   if (!basis)
     return refusal(
       "not-retryable",
-      `Saved status ${state?.status ?? "unknown"} is not retryable`
+      `Saved status ${state?.status ?? "unknown"} is not retryable`,
     );
   if ((state.runNumber ?? 1) >= 3)
     return refusal("cap-reached", "A task is limited to 3 total runs");
@@ -188,7 +188,7 @@ export function retryProblem(
     )
       return refusal(
         "no-new-input",
-        "No new input to act on; post a comment on the issue, then reapply the label"
+        "No new input to act on; post a comment on the issue, then reapply the label",
       );
   }
   return { basis };

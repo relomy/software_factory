@@ -36,11 +36,12 @@ export interface PhaseRunner extends ClosableExecution {
 // real seam; if none appears it is cheap to inline. The result it was asked about stays the phase's result when the
 // reply cannot be used, and `onUnusableReply` tells the caller so.
 export type ExtraCorrection = (
-  output: unknown
+  output: unknown,
 ) => ExtraCorrectionAnswer | Promise<ExtraCorrectionAnswer>;
 
 type ExtraCorrectionAnswer =
-  { prompt: string; onUnusableReply?: () => void } | undefined;
+  | { prompt: string; onUnusableReply?: () => void }
+  | undefined;
 
 // The context the engine passes to `run`, as a phase runner reads it: phase-execution.ts builds it for a phase, and
 // check-correction.ts for a baseline checks run (`baseline`, with `head` the starting commit). The engine passes more
@@ -57,7 +58,7 @@ export interface PhaseContext {
   readyForFirstTurn?: () => Promise<void>;
   // A method, so a runner wrapper that reads a narrower evidence still fits (`induceCheckFailure` in scripts/claude-task-acceptance/task-run.ts).
   captureEvidence?(
-    evidence: unknown
+    evidence: unknown,
   ): Promise<{ path?: string; absolutePath?: string } | undefined>;
   recordContinuation?: (record: unknown) => Promise<void>;
   recordCorrectionTurn?: (record: unknown) => Promise<void>;

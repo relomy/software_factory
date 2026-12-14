@@ -8,7 +8,7 @@ import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 test("normal task completion records pinned identities and a passing check attempt", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-complete-test-")
+    join(tmpdir(), "factory-complete-test-"),
   );
   const calls = [];
   try {
@@ -31,7 +31,7 @@ test("normal task completion records pinned identities and a passing check attem
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity },
     );
 
     assert.equal(state.status, "human-review");
@@ -48,7 +48,7 @@ test("normal task completion records pinned identities and a passing check attem
 
 test("phase evidence keeps the full returned object apart from normalized policy results", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-evidence-test-")
+    join(tmpdir(), "factory-evidence-test-"),
   );
   const raw = {
     iterations: [
@@ -96,21 +96,21 @@ test("phase evidence keeps the full returned object apart from normalized policy
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity },
     );
     const reference = state.history[0].evidence[0];
     assert.equal(
       reference.path.startsWith(
-        "evidence/pilot-task/implementation-attempt-001-"
+        "evidence/pilot-task/implementation-attempt-001-",
       ),
-      true
+      true,
     );
     const artifact = JSON.parse(
-      await readFile(join(stateDirectory, reference.path), "utf8")
+      await readFile(join(stateDirectory, reference.path), "utf8"),
     );
     assert.deepEqual(
       artifact.returned.iterations[0].usage,
-      raw.iterations[0].usage
+      raw.iterations[0].usage,
     );
     assert.equal(artifact.returned.sessionId, undefined);
     assert.equal(artifact.returned.futureField.retained, true);

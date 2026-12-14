@@ -24,16 +24,16 @@ test("copied: a generated, ignored hooks directory missing from the worktree is 
     });
     assert.equal(
       await readFile(join(f.worktree, ".husky/_/pre-commit"), "utf8"),
-      shims["pre-commit"]
+      shims["pre-commit"],
     );
     assert.ok(
       (await stat(join(f.worktree, ".husky/_/h"))).mode & 0o100,
-      "the copied shim stays executable"
+      "the copied shim stays executable",
     );
     assert.equal(git(f.worktree, "status", "--porcelain"), "");
     assert.deepEqual(
       await readFile(join(f.source, ".git", "config")),
-      configBefore
+      configBefore,
     );
   } finally {
     await rm(f.root, { recursive: true, force: true });
@@ -66,7 +66,7 @@ test("present: a tracked hooks directory is already in the worktree and is left 
     });
     assert.equal(
       await readFile(join(f.worktree, ".githooks/pre-commit"), "utf8"),
-      "#!/bin/sh\nexit 0\n"
+      "#!/bin/sh\nexit 0\n",
     );
   } finally {
     await rm(f.root, { recursive: true, force: true });
@@ -82,7 +82,7 @@ test("present: a hooks directory already in the worktree is never overwritten, e
     assert.equal(outcome.outcome, "present");
     assert.equal(
       await readFile(join(f.worktree, ".husky/_/h"), "utf8"),
-      "worktree copy\n"
+      "worktree copy\n",
     );
     await assert.rejects(stat(join(f.worktree, ".husky/_/pre-commit")), {
       code: "ENOENT",
@@ -115,7 +115,7 @@ test("none: no hooks path and only git's sample hooks means no hooks are configu
   try {
     await writeFile(
       join(f.source, ".git", "hooks", "pre-commit.sample"),
-      "sample\n"
+      "sample\n",
     );
     assert.deepEqual(await f.provision(), { outcome: "none" });
   } finally {
@@ -130,7 +130,7 @@ test("each outcome is described in one line, and only unavailable asks for atten
       directory: ".husky/_",
       files: 3,
     }),
-    "Git hooks: copied the generated .husky/_ (3 files) from the source checkout into the sandbox worktree, so commits there run the repository's hooks"
+    "Git hooks: copied the generated .husky/_ (3 files) from the source checkout into the sandbox worktree, so commits there run the repository's hooks",
   );
   assert.match(
     text(
@@ -139,9 +139,9 @@ test("each outcome is described in one line, and only unavailable asks for atten
         directory: ".githooks",
         location: "worktree",
       }),
-      "description"
+      "description",
     ),
-    /already in the sandbox worktree/
+    /already in the sandbox worktree/,
   );
   assert.match(
     text(
@@ -150,17 +150,17 @@ test("each outcome is described in one line, and only unavailable asks for atten
         directory: ".git/hooks",
         location: "git-directory",
       }),
-      "description"
+      "description",
     ),
-    /native hooks.*shared git directory/
+    /native hooks.*shared git directory/,
   );
   assert.match(
     text(describeSandboxHooks({ outcome: "none" }), "description"),
-    /no hooks configured/
+    /no hooks configured/,
   );
   assert.match(
     text(describeSandboxHooks({ outcome: "not-run" }), "description"),
-    /not checked.*sandbox never opened/
+    /not checked.*sandbox never opened/,
   );
   assert.equal(
     describeSandboxHooks({
@@ -168,7 +168,7 @@ test("each outcome is described in one line, and only unavailable asks for atten
       directory: ".husky/_",
       reason: "it does not exist in the source checkout",
     }),
-    "Git hooks UNAVAILABLE in the sandbox: .husky/_ is configured but it does not exist in the source checkout, so model commits there ran without the repository's hooks (the hook gate still re-runs them on the host)"
+    "Git hooks UNAVAILABLE in the sandbox: .husky/_ is configured but it does not exist in the source checkout, so model commits there ran without the repository's hooks (the hook gate still re-runs them on the host)",
   );
 });
 

@@ -9,7 +9,7 @@ import type { PhaseContext } from "./run-task-types.ts";
 
 test("invalid phase verdict preserves returned evidence and records structured failure with unknown usage", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-invalid-evidence-test-")
+    join(tmpdir(), "factory-invalid-evidence-test-"),
   );
   const raw = {
     stdout: "invalid verdict",
@@ -32,25 +32,25 @@ test("invalid phase verdict preserves returned evidence and records structured f
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /Unsupported implementation result/
+      /Unsupported implementation result/,
     );
     const state = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     const refs = state.history[0].evidence;
     assert.equal(refs.length, 2);
     const returnedArtifact = JSON.parse(
-      await readFile(join(stateDirectory, refs[0].path), "utf8")
+      await readFile(join(stateDirectory, refs[0].path), "utf8"),
     );
     assert.deepEqual(returnedArtifact.returned, raw);
     const failureArtifact = JSON.parse(
-      await readFile(join(stateDirectory, refs[1].path), "utf8")
+      await readFile(join(stateDirectory, refs[1].path), "utf8"),
     );
     assert.match(
       failureArtifact.error.fields.message,
-      /Unsupported implementation result/
+      /Unsupported implementation result/,
     );
     assert.equal(state.history[0].result, undefined);
   } finally {
@@ -60,7 +60,7 @@ test("invalid phase verdict preserves returned evidence and records structured f
 
 test("thrown errors retain non-enumerable partial data without inventing usage", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-thrown-evidence-test-")
+    join(tmpdir(), "factory-thrown-evidence-test-"),
   );
   const error = new Error("transport stopped");
   Object.defineProperty(error, "partialResult", {
@@ -79,30 +79,30 @@ test("thrown errors retain non-enumerable partial data without inventing usage",
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /transport stopped/
+      /transport stopped/,
     );
     const state = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     const evidence = JSON.parse(
       await readFile(
         join(stateDirectory, state.history[0].evidence[0].path),
-        "utf8"
-      )
+        "utf8",
+      ),
     );
     assert.equal(
       evidence.error.fields.partialResult.stdout,
-      "partial response"
+      "partial response",
     );
     assert.equal(
       evidence.error.fields.partialResult.iterations[0].usage,
-      undefined
+      undefined,
     );
     assert.equal(
       evidence.error.fields.partialResult.iterations[0].sessionId,
-      "partial-session"
+      "partial-session",
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -111,7 +111,7 @@ test("thrown errors retain non-enumerable partial data without inventing usage",
 
 test("check errors preserve diagnostic filenames and structured failure metadata", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-check-error-test-")
+    join(tmpdir(), "factory-check-error-test-"),
   );
   const diagnostic = {
     result: "error",
@@ -145,13 +145,13 @@ test("check errors preserve diagnostic filenames and structured failure metadata
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /Run aborted/
+      /Run aborted/,
     );
 
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.equal(saved.checkAttempts[0].result, "error");
     assert.deepEqual(saved.checkAttempts[0].diagnostics, [

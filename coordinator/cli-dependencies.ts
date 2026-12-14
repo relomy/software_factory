@@ -20,13 +20,13 @@ type MadeTracker = Parameters<typeof normalizeCreatedTracker>[0];
 
 export interface MainDependencies {
   createWriters?: (
-    options: WithSession<Parameters<CreateWriters>[0]>
+    options: WithSession<Parameters<CreateWriters>[0]>,
   ) => ReturnType<CreateWriters>;
   createPhaseRunner?: ExecutionDeps["createPhaseRunner"];
   createExploreGithub?: typeof createExploreGithub;
   /** Builds the label transport for a source issue: a bare tracker, or `{ tracker, identity }`. */
   createActivityTracker?: (
-    target: WithSession<{ repo: string; issue?: number }>
+    target: WithSession<{ repo: string; issue?: number }>,
   ) => MadeTracker | Promise<MadeTracker>;
   gh?: Gh;
   fetchIssue?: FetchIssue;

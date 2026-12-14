@@ -18,11 +18,11 @@ test("publication uses the approved checkout without loading its Sandcastle envi
   await mkdir(join(f.repo, ".sandcastle"));
   await writeFile(
     join(f.repo, ".sandcastle", ".env"),
-    "CANDIDATE_SETTING=fixture-value\n"
+    "CANDIDATE_SETTING=fixture-value\n",
   );
   await writeFile(
     join(f.repo, "pyproject.toml"),
-    '[project]\nname = "fixture"\n'
+    '[project]\nname = "fixture"\n',
   );
   git(f.repo, "add", "-f", ".sandcastle/.env");
   git(f.repo, "add", "pyproject.toml");
@@ -68,7 +68,7 @@ test("production publication uses prepared Git config on a read-only setup mount
           "--bare",
           "--no-hardlinks",
           f.repo,
-          directory
+          directory,
         );
         preparedDirectory = await realpath(directory);
         const gitConfig = join(preparedDirectory, "gitconfig");
@@ -78,7 +78,7 @@ test("production publication uses prepared Git config on a read-only setup mount
           "--file",
           gitConfig,
           `url.file://${preparedDirectory}.insteadOf`,
-          dependencyUrl
+          dependencyUrl,
         );
         return {
           directory: preparedDirectory,
@@ -116,7 +116,7 @@ test("publication reports when the approved commit arrives after validation", as
   };
   await assert.rejects(
     f.publisher.publishBranch({ ...args, expectedRemoteSha: f.startingCommit }),
-    /Publication destination changed/u
+    /Publication destination changed/u,
   );
   const bin = join(f.root, "bin");
   await mkdir(bin);
@@ -131,14 +131,14 @@ if (args[0] === "push") {
 }
 process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
 `,
-    { mode: 0o700 }
+    { mode: 0o700 },
   );
   const previous = process.env.PATH;
   process.env.PATH = `${bin}:${previous}`;
   try {
     await assert.rejects(
       f.publisher.publishBranch(args),
-      /the approved commit arrived during validation/u
+      /the approved commit arrived during validation/u,
     );
   } finally {
     process.env.PATH = previous;
@@ -154,7 +154,7 @@ it("remote inspection and publication reject embedded HTTPS credentials before t
     "remote",
     "set-url",
     "origin",
-    "https://fixture-user:fixture-pass@example.invalid/repo"
+    "https://fixture-user:fixture-pass@example.invalid/repo",
   );
   const args = { branch: "factory/issue-8", runRepository: f.runRepository };
   const safeError = (error: unknown) =>
@@ -168,7 +168,7 @@ it("remote inspection and publication reject embedded HTTPS credentials before t
       commit: head,
       startingCommit: f.startingCommit,
     }),
-    safeError
+    safeError,
   );
 });
 
@@ -179,7 +179,7 @@ test("independent unattended validation rejects a failed hook and stops later Gi
   await writeFile(
     join(home, ".git", "hooks", "pre-push"),
     "#!/bin/sh\necho fixture-hook-output >&2\nexit 7\n",
-    { mode: 0o700 }
+    { mode: 0o700 },
   );
   const bin = join(root, "bin");
   await mkdir(bin);
@@ -192,14 +192,14 @@ if (args[0] === "ls-remote") process.exit(0);
 if (args[0] === "push") process.exit(93);
 process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
 `,
-    { mode: 0o700 }
+    { mode: 0o700 },
   );
   git(
     repo,
     "remote",
     "set-url",
     "origin",
-    "https://github.com/example/fixture.git"
+    "https://github.com/example/fixture.git",
   );
   const access = {
     assertActive: () => controller.signal.throwIfAborted(),
@@ -232,11 +232,11 @@ process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
         assert.equal(controller.signal.reason, error);
         assert.match(
           error.message,
-          /hook failure; publication validation; exit=7/u
+          /hook failure; publication validation; exit=7/u,
         );
         assert.doesNotMatch(error.message, /fixture-hook-output/u);
         return true;
-      }
+      },
     );
     assert.throws(() => access.assertActive(), /hook failure/u);
   } finally {

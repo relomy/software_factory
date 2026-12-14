@@ -48,7 +48,7 @@ test("publication setup suppresses npm lifecycle scripts and pre-push runs them"
         pretest: "echo pretest-rejected >&2 && exit 13",
         test: "true",
       },
-    })
+    }),
   );
   git(f.repo, "add", "package.json");
   await writeFile(join(f.hooks, "pre-push"), "#!/bin/sh\nexec npm test\n", {
@@ -58,9 +58,9 @@ test("publication setup suppresses npm lifecycle scripts and pre-push runs them"
   assert.match(
     await readFile(
       join(f.diagnosticsDirectory, "push-hook-output-tail.log"),
-      "utf8"
+      "utf8",
     ),
-    /pretest-rejected/u
+    /pretest-rejected/u,
   );
   f.assertUnpublished();
 });
@@ -74,18 +74,18 @@ console.error("checkout=" + process.cwd());
 console.error("Authorization: synthetic-secret");
 console.error(${JSON.stringify(uvFetchDiagnostic("https://github.com/example/dependency.git"))});
 process.exit(3);
-`
+`,
   );
   git(f.repo, "add", "fail-setup.mjs");
   const path = join(
     f.diagnosticsDirectory,
-    "publication-setup-output-tail.log"
+    "publication-setup-output-tail.log",
   );
   await assert.rejects(f.publish(["node fail-setup.mjs"]), (error: Error) => {
     assert.match(error.message, /Setup command failed.*exit code 3/u);
     assert.match(
       error.message,
-      /uv could not fetch GitHub repository example\/dependency/u
+      /uv could not fetch GitHub repository example\/dependency/u,
     );
     assert.ok(error.message.includes(path));
     assert.doesNotMatch(error.message, /raw-output-fixture|synthetic-secret/u);
@@ -112,19 +112,19 @@ test("publication preserves native pre-push helpers and their executable modes",
   await writeFile(
     join(f.hooks, "support", "check"),
     '#!/bin/sh\ntest "$(cat package-marker)" = ready\n',
-    { mode: 0o700 }
+    { mode: 0o700 },
   );
   await writeFile(
     join(f.hooks, "pre-push"),
     '#!/bin/sh\nexec "$(dirname "$0")/support/check"\n',
-    { mode: 0o700 }
+    { mode: 0o700 },
   );
   await writeFile(join(f.repo, "package-marker"), "ready\n");
   git(f.repo, "add", "package-marker");
   await f.publish();
   assert.equal(
     git(f.remote, "rev-parse", ref),
-    git(f.repo, "rev-parse", "HEAD")
+    git(f.repo, "rev-parse", "HEAD"),
   );
 });
 

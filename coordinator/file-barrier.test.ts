@@ -103,7 +103,7 @@ test("a barrier that is never released fails after its timeout instead of hangin
     });
     await assert.rejects(
       barrier("here"),
-      /50 ms waiting for .*p1\.here\.release/
+      /50 ms waiting for .*p1\.here\.release/,
     );
   }));
 
@@ -111,6 +111,6 @@ test("waiting for a file that never appears fails after its timeout", () =>
   withShared(async (shared) => {
     await assert.rejects(
       waitForFile(join(shared, "never"), { timeoutMs: 50 }),
-      /50 ms waiting for .*never/
+      /50 ms waiting for .*never/,
     );
   }));

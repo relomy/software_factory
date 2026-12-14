@@ -38,7 +38,7 @@ test("prepared task does not pass its handoff to a nested supervisor", () => {
         },
         encoding: "utf8",
         timeout: 8000,
-      }
+      },
     );
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(readdirSync(root), ["record"]);
@@ -54,7 +54,7 @@ for (const code of [0, 7]) {
       const result = spawnSync(
         process.execPath,
         [runner, process.execPath, "-e", `process.exit(${code})`],
-        { env: { ...process.env, RUNNER_TEMP: root }, timeout: 10000 }
+        { env: { ...process.env, RUNNER_TEMP: root }, timeout: 10000 },
       );
       assert.equal(result.status, code);
       assert.deepEqual(readdirSync(root), []);
@@ -80,7 +80,7 @@ test("cancellation terminates descendants and removes only the task workspace", 
     {
       env: { ...process.env, RUNNER_TEMP: root },
       stdio: ["ignore", "pipe", "inherit"],
-    }
+    },
   );
   try {
     const pid = await new Promise<number | undefined>((fulfill, reject) => {
@@ -96,8 +96,8 @@ test("cancellation terminates descendants and removes only the task workspace", 
       const fail = (reason: string) =>
         finish(
           new Error(
-            `Descendant PID handshake ${reason}; expected a positive integer followed by a newline; fixture stdout prefix: ${JSON.stringify(output.slice(0, 160))}`
-          )
+            `Descendant PID handshake ${reason}; expected a positive integer followed by a newline; fixture stdout prefix: ${JSON.stringify(output.slice(0, 160))}`,
+          ),
         );
       const onData = (data: Buffer) => {
         output += data.toString();
@@ -119,7 +119,7 @@ test("cancellation terminates descendants and removes only the task workspace", 
         fail(`could not start (${error.code})`);
       const onClose = (code: number | null, signal: NodeJS.Signals | null) =>
         fail(
-          `closed before a complete PID line (code ${code}, signal ${signal})`
+          `closed before a complete PID line (code ${code}, signal ${signal})`,
         );
       const timer = setTimeout(() => fail("timed out after 5 seconds"), 5000);
       child.stdout.on("data", onData);
@@ -149,7 +149,7 @@ test("deadline terminates a running task and removes its workspace", () => {
       {
         env: { ...process.env, RUNNER_TEMP: root },
         timeout: 10000,
-      }
+      },
     );
     assert.equal(result.status, 143, result.stderr.toString());
     assert.deepEqual(readdirSync(root), []);
@@ -168,7 +168,7 @@ test("cleanup waits for a stubborn group member after its leader exits", () => {
       {
         env: { ...process.env, RUNNER_TEMP: root },
         timeout: 10000,
-      }
+      },
     );
     assert.equal(result.status, 0, result.stderr.toString());
     assert.deepEqual(readdirSync(root), []);

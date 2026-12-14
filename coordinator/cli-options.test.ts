@@ -16,14 +16,14 @@ test("a run without --review-pr passes the review checks, and --no-writers appli
   assert.doesNotThrow(() => validate({}));
   assert.throws(
     () => validate({ noWriters: true }),
-    /--issue and --no-writers apply only to --implement-from-main/
+    /--issue and --no-writers apply only to --implement-from-main/,
   );
   assert.doesNotThrow(() =>
     validate({
       implementFromMain: true,
       repositoryPath: "/repo",
       noWriters: true,
-    })
+    }),
   );
 });
 
@@ -33,15 +33,15 @@ test("a --review-pr run needs a pull request number and --repo, and refuses writ
   for (const reviewPullRequest of [0, -1, 1.5, Number.NaN])
     assert.throws(
       () => validate({ ...review, reviewPullRequest }),
-      /--review-pr requires a pull request number/
+      /--review-pr requires a pull request number/,
     );
   assert.throws(
     () => validate({ reviewPullRequest: 7 }),
-    /--review-pr requires --repo/
+    /--review-pr requires --repo/,
   );
   assert.throws(
     () => validate({ ...review, noWriters: true }),
-    /--review-pr cannot be combined with --no-writers/
+    /--review-pr cannot be combined with --no-writers/,
   );
   for (const extra of [
     { implementFromMain: true },
@@ -50,6 +50,6 @@ test("a --review-pr run needs a pull request number and --repo, and refuses writ
   ])
     assert.throws(
       () => validate({ ...review, ...extra }),
-      /--review-pr cannot be combined with --implement-from-main, --issue, or resume options/
+      /--review-pr cannot be combined with --implement-from-main, --issue, or resume options/,
     );
 });

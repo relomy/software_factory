@@ -57,7 +57,7 @@ export async function fixture({
 export async function generatedHooks(
   source: string,
   directory: string,
-  files: Record<string, string>
+  files: Record<string, string>,
 ) {
   for (const [name, contents] of Object.entries(files)) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.

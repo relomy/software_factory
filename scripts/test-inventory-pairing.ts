@@ -28,7 +28,7 @@ export type Pairing = { origin?: string; at: number; findings: Finding[] };
 export function pairHead(
   head: HeadFile,
   base: BaseSide,
-  renames: ReadonlyMap<string, string>
+  renames: ReadonlyMap<string, string>,
 ): Pairing {
   const path = head.parsed[0]?.file ?? "(none)";
   const keys = head.side.tokens
@@ -57,7 +57,7 @@ export function pairHead(
   }
   const renamed = renames.get(path);
   const origin = [renamed, path].find(
-    (candidate) => candidate !== undefined && base.paths.has(candidate)
+    (candidate) => candidate !== undefined && base.paths.has(candidate),
   );
   const sharing =
     origin === undefined ? sharesImports(head, base, renames) : [];
@@ -69,7 +69,7 @@ export function pairHead(
         ? [
             finding(
               "ambiguous pairing",
-              `${path}: no origin, and it shares imports with ${sharing.join(", ")}`
+              `${path}: no origin, and it shares imports with ${sharing.join(", ")}`,
             ),
           ]
         : [],
@@ -102,7 +102,7 @@ function startsOf(needle: string[], keys: string[]): number[] {
 function otherSources(
   head: string[],
   base: BaseSide,
-  origin: string
+  origin: string,
 ): string[] {
   const sizes = new Map<string, number>();
   for (const token of base.body) {
@@ -125,7 +125,7 @@ function otherSources(
       const supplied = new Set(
         [...counts]
           .filter(([file, c]) => c >= Math.min(NEEDLE, sizes.get(file) ?? 0))
-          .map(([file]) => file)
+          .map(([file]) => file),
       );
       if (n > length) best = [];
       length = n;
@@ -143,7 +143,7 @@ function otherSources(
 function sharesImports(
   head: HeadFile,
   base: BaseSide,
-  renames: ReadonlyMap<string, string>
+  renames: ReadonlyMap<string, string>,
 ): string[] {
   const wanted = new Set<string>();
   for (const targets of firstRequests(head.side.imports).values()) {
@@ -152,7 +152,7 @@ function sharesImports(
   return [...firstRequests(base.imports, renames)]
     .filter(
       ([, targets]) =>
-        [...targets.keys()].filter((t) => wanted.has(t)).length >= 2
+        [...targets.keys()].filter((t) => wanted.has(t)).length >= 2,
     )
     .map(([file]) => file)
     .sort();

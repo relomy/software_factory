@@ -92,7 +92,7 @@ export const SUPPORTED = SCENARIOS.slice(3);
 // The source is preserved; only this invocation's exclusive copy is removed.
 export async function withNormalizedToken<T>(
   source: string,
-  action: (token: string) => Promise<T>
+  action: (token: string) => Promise<T>,
 ) {
   const parent = join(homedir(), ".factory-provider-acceptance");
   await mkdir(parent, { recursive: true, mode: 0o700 });
@@ -101,7 +101,7 @@ export async function withNormalizedToken<T>(
     info.isDirectory() &&
       !info.isSymbolicLink() &&
       !(info.mode & 0o077) &&
-      info.uid === process.getuid?.()
+      info.uid === process.getuid?.(),
   );
   const directory = await mkdtemp(join(parent, "auth-"));
   const token = join(directory, "token");
@@ -109,7 +109,7 @@ export async function withNormalizedToken<T>(
     const value = (await readFile(source, "utf8")).replace(/\s/gu, "");
     assert.ok(
       value.length > 0 && !/[\s\0]/u.test(value),
-      "Invalid private credential"
+      "Invalid private credential",
     );
     await writeFile(token, value, { mode: 0o600, flag: "wx" });
     return await action(token);
@@ -142,7 +142,7 @@ export function observeWorktrees<
 >(
   create: (...args: Args) => Promise<Worktree>,
   onEvent: (event: StreamEvent) => void,
-  trustedProbe?: TrustedProbe
+  trustedProbe?: TrustedProbe,
 ) {
   return async (...args: Args) => {
     const worktree = await create(...args);
@@ -160,16 +160,16 @@ export function observeWorktrees<
         if (trustedProbe) {
           assert.ok(
             callOptions.promptFile,
-            "Explore's trusted probe needs the production prompt file"
+            "Explore's trusted probe needs the production prompt file",
           );
           const promptFile = join(
             trustedProbe.directory,
-            `trusted-probe-${randomUUID()}.md`
+            `trusted-probe-${randomUUID()}.md`,
           );
           writeFileSync(
             promptFile,
             `${trustedProbe.preamble}\n\n${readFileSync(callOptions.promptFile, "utf8")}`,
-            { mode: 0o600, flag: "wx" }
+            { mode: 0o600, flag: "wx" },
           );
           prompt = { promptFile };
         }
@@ -249,13 +249,13 @@ export async function createSource(root: string) {
       "user.name=Acceptance",
       "-c",
       "user.email=acceptance@example.invalid",
-      ...args
+      ...args,
     );
   git("init", "--quiet", "--initial-branch=main");
   await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
   await writeFile(
     join(source, "README.md"),
-    "Disposable failure acceptance repository.\n"
+    "Disposable failure acceptance repository.\n",
   );
   git("add", ".");
   git("commit", "--quiet", "-m", "test: initialize acceptance");
@@ -264,7 +264,7 @@ export async function createSource(root: string) {
     "remote",
     "add",
     "origin",
-    "https://github.com/acceptance/disposable.git"
+    "https://github.com/acceptance/disposable.git",
   );
   return { source, head: git("rev-parse", "HEAD") };
 }

@@ -48,9 +48,9 @@ test(
         assert.equal(inside[rendezvous], OK);
         for (const probe of answering)
           assert.equal(inside[probe], DENIED, probe);
-      }
+      },
     );
-  }
+  },
 );
 
 test(
@@ -61,7 +61,7 @@ test(
       const inside = await sandbox.mach([rendezvous]);
       assert.equal(inside[rendezvous], DENIED);
     });
-  }
+  },
 );
 
 // Sandcastle itself accepts a wide name such as `com.apple.*`; the factory's check (browser-grant.test.ts) is what keeps
@@ -79,7 +79,7 @@ test(
           "lookup:com.apple.system.opendirectoryd.api",
         ]);
         assert.equal(inside["lookup:com.apple.system.opendirectoryd.api"], OK);
-      }
+      },
     );
-  }
+  },
 );

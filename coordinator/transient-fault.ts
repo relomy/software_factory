@@ -35,7 +35,7 @@ export class TransientFaultError extends Error {
   constructor(
     transientCause: TransientCause,
     message: string,
-    options?: ErrorOptions
+    options?: ErrorOptions,
   ) {
     super(message, options);
     this.name = "TransientFaultError";

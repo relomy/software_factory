@@ -58,7 +58,7 @@ export interface GithubAppSettings {
 
 export type Fetch = (
   input: string,
-  init: RequestInit
+  init: RequestInit,
 ) => Promise<Pick<Response, "ok" | "status" | "json" | "headers">>;
 
 // The App flags of one writer request, validated before any file or GitHub access; undefined without them.
@@ -66,13 +66,13 @@ export function githubAppSettings(
   { keyFile, clientId, slug }: GithubAppFlags,
   command: string | undefined,
   unattended: boolean,
-  { forwardedRequest = false, refresh = false } = {}
+  { forwardedRequest = false, refresh = false } = {},
 ): GithubAppSettings | undefined {
   if (keyFile === undefined && clientId === undefined && slug === undefined)
     return undefined;
   if (!keyFile || !clientId || !slug)
     throw new Error(
-      "The GitHub App writer requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug"
+      "The GitHub App writer requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug",
     );
   if (!unattended)
     throw new Error("The GitHub App writer requires --unattended");
@@ -83,7 +83,7 @@ export function githubAppSettings(
       : undefined;
   if (!permissions)
     throw new Error(
-      "The GitHub App writer applies only to run, explore and review"
+      "The GitHub App writer applies only to run, explore and review",
     );
   if (!/^[A-Za-z0-9.]+$/u.test(clientId))
     throw new Error("--writer-app-client-id must be the App's client ID");
@@ -116,7 +116,7 @@ export const APP_NOT_INSTALLED = "APP_NOT_INSTALLED";
 
 const appFailure = (stage: string, repository: string, reason: string) =>
   new Error(
-    `GitHub App writer ${stage} failed for ${repository}: ${reason}; no other writer identity is tried`
+    `GitHub App writer ${stage} failed for ${repository}: ${reason}; no other writer identity is tried`,
   );
 
 // GitHub accepts an App JWT whose `exp` is at most 10 minutes ahead; `iat` 60 s back absorbs clock drift.
@@ -169,7 +169,7 @@ export async function mintInstallationToken({
   async function request<T>(
     stage: string,
     path: string,
-    { bearer = jwt, ...init }: RequestInit & { bearer?: string } = {}
+    { bearer = jwt, ...init }: RequestInit & { bearer?: string } = {},
   ) {
     let response;
     try {
@@ -188,7 +188,7 @@ export async function mintInstallationToken({
       throw appFailure(stage, repository, "request failed");
     }
     const requestId = githubRequestId(
-      response.headers.get("x-github-request-id")
+      response.headers.get("x-github-request-id"),
     );
     const id = requestId ? `; request-id=${requestId}` : "";
     if (response.status === 404 && stage === "installation lookup")
@@ -196,15 +196,15 @@ export async function mintInstallationToken({
         appFailure(
           stage,
           repository,
-          `the App is not installed on ${repository}${id}`
+          `the App is not installed on ${repository}${id}`,
         ),
-        { code: APP_NOT_INSTALLED }
+        { code: APP_NOT_INSTALLED },
       );
     if (!response.ok)
       throw appFailure(
         stage,
         repository,
-        `HTTP status ${response.status}${id}`
+        `HTTP status ${response.status}${id}`,
       );
     try {
       return (await response.json()) as T;
@@ -214,7 +214,7 @@ export async function mintInstallationToken({
   }
   const installation = await request<Installation | null>(
     "installation lookup",
-    `/repos/${repository}/installation`
+    `/repos/${repository}/installation`,
   );
   if (!installation || !Number.isSafeInteger(installation.id))
     throw appFailure("installation lookup", repository, "malformed response");
@@ -222,7 +222,7 @@ export async function mintInstallationToken({
     throw appFailure(
       "installation lookup",
       repository,
-      "the installed App is not --writer-app-slug"
+      "the installed App is not --writer-app-slug",
     );
   const exchange = await request<Exchange | null>(
     "token exchange",
@@ -233,7 +233,7 @@ export async function mintInstallationToken({
         repositories: [repository.split("/")[1]],
         permissions,
       }),
-    }
+    },
   );
   const token = exchange?.token;
   const expiresAt = Date.parse(String(exchange?.expires_at));
@@ -254,14 +254,14 @@ export async function mintInstallationToken({
     throw appFailure(
       "token exchange",
       repository,
-      `the token was not minted for exactly ${repository}`
+      `the token was not minted for exactly ${repository}`,
     );
   const login = `${slug}[bot]`;
   // A public profile read with the new installation token; the App JWT reaches only `/app` endpoints.
   const bot = await request<BotUser | null>(
     "bot lookup",
     `/users/${encodeURIComponent(login)}`,
-    { bearer: token }
+    { bearer: token },
   );
   const botId = bot?.id;
   if (

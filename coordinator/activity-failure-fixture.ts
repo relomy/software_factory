@@ -20,7 +20,7 @@ export const LABEL = "agent:in-progress";
 export const never = (): Promise<never> => new Promise(() => {});
 
 export async function withDirectories(
-  body: (directories: { root: string; state: string }) => Promise<void>
+  body: (directories: { root: string; state: string }) => Promise<void>,
 ) {
   const root = await mkdtemp(join(tmpdir(), "factory-activity-fail-"));
   try {
@@ -34,7 +34,7 @@ export async function withDirectories(
 export const request = (
   state: string,
   tracker: unknown,
-  extra: Partial<ActivityRequest> = {}
+  extra: Partial<ActivityRequest> = {},
 ) => {
   const warnings: string[] = [];
   return {
@@ -53,7 +53,7 @@ export const request = (
 export async function runWith(
   state: string,
   options: RunTaskOptions,
-  runner: PhaseRunner = scenario("human-review")
+  runner: PhaseRunner = scenario("human-review"),
 ): Promise<RunOutcome> {
   return runTask(taskNamed("activity-task"), runner, state, {
     coordinatorIdentity,

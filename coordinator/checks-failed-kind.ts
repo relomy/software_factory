@@ -47,7 +47,7 @@ export const CHECKS_FAILED_BASES = Object.values(CHECKS_FAILED_KIND_BASIS);
  * retryable cause established. */
 export function checksFailedKind(
   facts: CheckFacts,
-  { budgetSpent }: { budgetSpent: boolean }
+  { budgetSpent }: { budgetSpent: boolean },
 ): ChecksFailedKind {
   const basis = checkFactsBasis(facts);
   const named = (
@@ -86,14 +86,14 @@ export function setupOnStartingCommit(facts: CheckFacts): boolean {
     COMMIT.test(facts.startingCommit) &&
     facts.currentHead === facts.startingCommit &&
     !facts.history?.some(
-      (item) => item.phase === "implementation" && item.status === "completed"
+      (item) => item.phase === "implementation" && item.status === "completed",
     )
   );
 }
 
 function isSetupFailure(
   failure: SavedSetupFailure | undefined,
-  startingCommit: string | undefined
+  startingCommit: string | undefined,
 ) {
   const { command, output, commit, timedOut, exitCode, timeoutMs } =
     failure ?? {};

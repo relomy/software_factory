@@ -175,7 +175,7 @@ for (const [reply, stdout] of [
               result: "reviewed",
               summary: "first",
               ...reviewPrTextFields,
-            })
+            }),
           ),
           commits: [{ sha: committed }],
         };

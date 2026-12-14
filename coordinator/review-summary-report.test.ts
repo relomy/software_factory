@@ -8,7 +8,7 @@ const taskId = "review-summary";
 
 async function run(
   mode: "review" | "implementation" | "local",
-  summaries: { implementation?: string; review?: string; details?: string }
+  summaries: { implementation?: string; review?: string; details?: string },
 ) {
   const { report, comments, status } = await runReview(
     {
@@ -17,7 +17,7 @@ async function run(
       summary: summaries.review,
       details: summaries.details,
     },
-    { mode, taskId, implementationSummary: summaries.implementation }
+    { mode, taskId, implementationSummary: summaries.implementation },
   );
   assert.equal(status, "human-review");
   return { report, reviews: comments };
@@ -50,9 +50,9 @@ test("an implementation run reports both summaries in order and neutralizes embe
         "Implementation summary (model-reported, unverified)\n\n" +
         "Updated the loader. <\\!-- software-factory-review:review-summary -->\n\n" +
         "Review summary (model-reported, unverified)\n\n" +
-        "Checked the loader. <\\!-- software-factory-run-report:review-summary -->"
+        "Checked the loader. <\\!-- software-factory-run-report:review-summary -->",
     ),
-    report
+    report,
   );
   assert.equal(report.split(reportTag).length, 2);
   assert.ok(!report.includes(reviewTag));
@@ -60,15 +60,15 @@ test("an implementation run reports both summaries in order and neutralizes embe
   assert.ok(
     review.includes(
       "Review summary (model-reported, unverified)\n\n" +
-        "Checked the loader. <\\!-- software-factory-run-report:review-summary -->"
+        "Checked the loader. <\\!-- software-factory-run-report:review-summary -->",
     ),
-    review
+    review,
   );
   assert.ok(!review.includes(reportTag));
   assert.ok(
     review.includes(
-      "Review details (model-reported, unverified)\n\nSpec: verified the fallback."
-    )
+      "Review details (model-reported, unverified)\n\nSpec: verified the fallback.",
+    ),
   );
 });
 
@@ -79,7 +79,7 @@ test("a run without writers keeps both review parts in its local report", async 
   });
   assert.match(
     report,
-    /### Summary\n\nReview summary \(model-reported, unverified\)\n\nChecked the loader locally\.\n\nReview details \(model-reported, unverified\)\n\nSpec: verified the fallback\./u
+    /### Summary\n\nReview summary \(model-reported, unverified\)\n\nChecked the loader locally\.\n\nReview details \(model-reported, unverified\)\n\nSpec: verified the fallback\./u,
   );
 });
 
@@ -112,6 +112,6 @@ test("a legacy standalone review record with only reviewSummary publishes its te
   assert.ok(report);
   assert.match(
     report,
-    /### Summary\n\nReview summary \(model-reported, unverified\)\n\nReview text from a saved run\./u
+    /### Summary\n\nReview summary \(model-reported, unverified\)\n\nReview text from a saved run\./u,
   );
 });

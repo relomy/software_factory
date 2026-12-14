@@ -37,7 +37,7 @@ export function cleanEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
 export function git(
   cwd: string,
   args: string[],
-  env: NodeJS.ProcessEnv = {}
+  env: NodeJS.ProcessEnv = {},
 ): string {
   return execFileSync("git", args, {
     cwd,
@@ -51,7 +51,7 @@ export function git(
 export function withBaseWorktree<T>(
   repo: string,
   baseRef: string,
-  use: (baseRoot: string) => T
+  use: (baseRoot: string) => T,
 ): T {
   const commit = git(repo, [
     "rev-parse",
@@ -93,7 +93,7 @@ function provideDependencies(
   repo: string,
   commit: string,
   baseRoot: string,
-  dir: string
+  dir: string,
 ): void {
   const { lockfile, command, args } = projectInstall(dir);
   const baseLock = lockAtBase(repo, commit, dir, lockfile);
@@ -119,7 +119,7 @@ function lockAtBase(
   repo: string,
   commit: string,
   dir: string,
-  lockfile: string
+  lockfile: string,
 ): string | undefined {
   const path = dir === "." ? lockfile : `${dir}/${lockfile}`;
   try {

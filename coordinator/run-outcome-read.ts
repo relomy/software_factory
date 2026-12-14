@@ -64,7 +64,7 @@ const IS_SAVED_STATUS: Readonly<Record<SavedStatus, true>> = {
 };
 /** Every status a saved record can hold, in the order the table above names them. */
 export const SAVED_STATUSES = Object.keys(
-  IS_SAVED_STATUS
+  IS_SAVED_STATUS,
 ) as readonly SavedStatus[];
 const REASON_KINDS: Readonly<Record<ReasonKind, true>> = {
   question: true,
@@ -179,11 +179,18 @@ export function endedOnInvalidResult(outcome: RunOutcome): boolean {
  * the factory included), pre-existing check failures, setup failing on the starting commit, or a spent correction
  * budget or unattributed check failures (`NewInputBasis`). */
 export type RetryBasis =
-  HumanStop | "invalid-pr-text" | "failed" | CheckFactsBasis | NewInputBasis;
+  | HumanStop
+  | "invalid-pr-text"
+  | "failed"
+  | CheckFactsBasis
+  | NewInputBasis;
 
 /** The retry refusals the run outcome decides; retry adds its own refusals that are not about the outcome. */
 export type OutcomeRefusal =
-  "running" | "human-review" | "published" | "not-retryable";
+  | "running"
+  | "human-review"
+  | "published"
+  | "not-retryable";
 
 /** What an outcome decides about a retry: refused (with the refusal code retry reports), eligible on a basis, or, for a
  * `checks-failed` record saved before reason kinds, eligible only if the last check attempt and the setup facts give a
@@ -213,7 +220,7 @@ const NEEDS_HUMAN_RETRY: Readonly<
 // A checks-failed kind is retried on the basis it names (`CHECKS_FAILED_KIND_BASIS`). One this code does not know is
 // never retried.
 function checksFailedRetry(
-  kind: ChecksFailedKind | BeforeReasonKinds | UnrecognizedKind
+  kind: ChecksFailedKind | BeforeReasonKinds | UnrecognizedKind,
 ): RetryEligibility {
   if (kind === "before-reason-kinds") return { retry: "from-check-facts" };
   if (kind === "unrecognized") return NOT_RETRYABLE;
@@ -249,7 +256,7 @@ function savedField(record: unknown, field: string): unknown {
 
 function isMember<Key extends string>(
   table: Readonly<Record<Key, unknown>>,
-  value: unknown
+  value: unknown,
 ): value is Key {
   return typeof value === "string" && Object.hasOwn(table, value);
 }

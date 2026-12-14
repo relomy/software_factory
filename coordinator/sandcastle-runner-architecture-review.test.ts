@@ -23,7 +23,7 @@ test("a review turn without Areas examined is resumed and told why", async () =>
         commit: false,
       },
     }),
-    { issueBody: REVIEW_FOOTER }
+    { issueBody: REVIEW_FOOTER },
   );
   assert.match(JSON.stringify(state.continuations), /non-empty areasExamined/u);
   assert.match(comments(calls)[0]!, /### Areas examined\n\n- Startup/u);
@@ -38,6 +38,6 @@ test("an ordinary turn with ill-formed review members is accepted as it is, with
   assert.equal(state.terminationReason, "normal");
   assert.doesNotMatch(
     comments(calls)[0]!,
-    /Proposed candidates|Areas examined/u
+    /Proposed candidates|Areas examined/u,
   );
 });

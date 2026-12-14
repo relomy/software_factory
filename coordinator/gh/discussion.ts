@@ -61,7 +61,7 @@ export function createDiscussionReader({
         `repos/${repo}/issues/${issue}`,
       ]);
       const comments = await pages<GhDiscussionEntry>(
-        `repos/${repo}/issues/${issue}/comments`
+        `repos/${repo}/issues/${issue}/comments`,
       );
       const kept = trusted(`issue #${issue}`, [
         ...(body ? [body] : []),
@@ -71,37 +71,37 @@ export function createDiscussionReader({
         lines.push(
           entry === body
             ? `issue #${issue} (${who(entry)}): ${entry.body.trim()}`
-            : `issue #${issue} comment (${who(entry)}): ${entry.body.trim()}`
+            : `issue #${issue} comment (${who(entry)}): ${entry.body.trim()}`,
         );
     }
     if (pullRequest?.number !== undefined) {
       const n = pullRequest.number;
       const conversation = await pages<GhDiscussionEntry>(
-        `repos/${repo}/issues/${n}/comments`
+        `repos/${repo}/issues/${n}/comments`,
       );
       const inline = await pages<GhDiscussionEntry>(
-        `repos/${repo}/pulls/${n}/comments`
+        `repos/${repo}/pulls/${n}/comments`,
       );
       const reviews = await pages<GhDiscussionEntry>(
-        `repos/${repo}/pulls/${n}/reviews`
+        `repos/${repo}/pulls/${n}/reviews`,
       );
       const kept = new Set(
-        trusted(`pull request #${n}`, [...conversation, ...inline, ...reviews])
+        trusted(`pull request #${n}`, [...conversation, ...inline, ...reviews]),
       );
       for (const comment of conversation)
         if (kept.has(comment as Visible))
           lines.push(
-            `pull request #${n} comment (${who(comment)}): ${comment.body!.trim()}`
+            `pull request #${n} comment (${who(comment)}): ${comment.body!.trim()}`,
           );
       for (const comment of inline)
         if (kept.has(comment as Visible))
           lines.push(
-            `pull request #${n} inline comment (${who(comment)})${comment.path ? ` on ${comment.path}` : ""}: ${comment.body!.trim()}`
+            `pull request #${n} inline comment (${who(comment)})${comment.path ? ` on ${comment.path}` : ""}: ${comment.body!.trim()}`,
           );
       for (const review of reviews)
         if (kept.has(review as Visible))
           lines.push(
-            `pull request #${n} review ${review.state} (${who(review)}): ${review.body!.trim()}`
+            `pull request #${n} review ${review.state} (${who(review)}): ${review.body!.trim()}`,
           );
     }
     return lines;

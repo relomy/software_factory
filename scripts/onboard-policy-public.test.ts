@@ -45,7 +45,7 @@ for (const { name, policies } of [
     assert.doesNotMatch(row?.detail ?? "", /policy 20712/u);
     assert.match(
       row?.hint ?? "",
-      /^Create a policy .*\.github\/workflows\/factory-dispatch\.yml as its only workflow path/u
+      /^Create a policy .*\.github\/workflows\/factory-dispatch\.yml as its only workflow path/u,
     );
     assert.match(row?.hint ?? "", settings);
     assert.equal(reportPasses(report), false);
@@ -76,17 +76,17 @@ test("check names a disabled policy for the forwarder, with why it does not qual
   assert.match(row?.detail ?? "", /it is disabled, not active/u);
   assert.match(
     row?.detail ?? "",
-    /does not allow the event issues, the event pull_request_target/u
+    /does not allow the event issues, the event pull_request_target/u,
   );
   assert.doesNotMatch(row?.detail ?? "", /the operator|installation 4242/u);
   assert.match(row?.hint ?? "", /^Fix the policy in the browser/u);
   assert.match(
     row?.hint ?? "",
-    /\.github\/workflows\/factory-dispatch\.yml as its only workflow path/u
+    /\.github\/workflows\/factory-dispatch\.yml as its only workflow path/u,
   );
   assert.match(
     row?.hint ?? "",
-    /https:\/\/github\.com\/relomy\/served\/settings\/actions\/rules\/24346/u
+    /https:\/\/github\.com\/relomy\/served\/settings\/actions\/rules\/24346/u,
   );
   assert.doesNotMatch(row?.hint ?? "", /Create/u);
   assert.equal(reportPasses(report), false);
@@ -190,11 +190,11 @@ for (const mode of ["check", "fix"] as const)
     assert.equal(row?.status, "present");
     assert.match(
       row?.detail ?? "",
-      /policy 20712 \(policy 20712\) applies to workflows besides the forwarder \(workflow paths: ~ALL\)/u
+      /policy 20712 \(policy 20712\) applies to workflows besides the forwarder \(workflow paths: ~ALL\)/u,
     );
     assert.match(
       row?.hint ?? "",
-      /Scope the policy's workflow path to \.github\/workflows\/factory-dispatch\.yml alone/u
+      /Scope the policy's workflow path to \.github\/workflows\/factory-dispatch\.yml alone/u,
     );
     assert.match(row?.hint ?? "", /settings\/actions\/rules\/20712/u);
     assert.equal(reportPasses(report), true);
@@ -242,7 +242,7 @@ for (const mode of ["check", "fix"] as const) {
     assert.match(row?.detail ?? "", /policy 20712/u);
     assert.match(
       row?.detail ?? "",
-      /does not allow the factory-fixture installation 4242/u
+      /does not allow the factory-fixture installation 4242/u,
     );
     assert.doesNotMatch(row?.detail ?? "", /the operator/u);
     assert.equal(reportPasses(report), false);
@@ -276,7 +276,7 @@ test("a public repository whose policy allows the operator and the App is presen
 
   assert.equal(
     policyRow(await onboard(repository, "check", fixture))?.status,
-    "present"
+    "present",
   );
 });
 

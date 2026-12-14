@@ -25,7 +25,7 @@ test("every phase prompt's result example is accepted through the real runner an
     if (
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       (await readFile(join(promptDirectory, file), "utf8")).includes(
-        '{"result":'
+        '{"result":',
       )
     )
       phases.push(file.slice(0, -".md".length));
@@ -70,11 +70,11 @@ test("every phase prompt's result example is accepted through the real runner an
       phase,
       { ...task, input: { head: "1".repeat(40), issue: variantIssue } },
       variantContext,
-      ["npm test"]
+      ["npm test"],
     );
     const rendered = built.template.replace(
       /\{\{\s*(\w+)\s*\}\}/gu,
-      (_, candidateName) => built.arguments[candidateName] ?? ""
+      (_, candidateName) => built.arguments[candidateName] ?? "",
     );
     const examples = resultExamples(rendered);
     assert.ok(examples.length > 0, `${name} prompt gives a result example`);
@@ -82,37 +82,37 @@ test("every phase prompt's result example is accepted through the real runner an
       assert.match(
         rendered,
         /wrong title under "Check before merging" in `summary`/u,
-        name
+        name,
       );
       assert.match(
         rendered,
         /including any material criterion marked `partial`, and any material `inferred` criterion no test can reach/u,
-        name
+        name,
       );
       assert.match(
         rendered,
         /List each finding once, in the first section where it applies/u,
-        name
+        name,
       );
       assert.match(
         rendered,
         /check commands you ran and their results in `details`/u,
-        name
+        name,
       );
       // A stuck reviewer is blocked; only an ambiguous requirement is a question for a human.
       assert.match(
         rendered,
         /correctness finding is unresolved[^.]*`blocked` result/u,
-        name
+        name,
       );
       assert.match(
         rendered,
         /material requirement is ambiguous[^.]*`question` result/u,
-        name
+        name,
       );
       assert.ok(
         examples.some((example) => example.result === "blocked"),
-        `${name} prompt gives a blocked example`
+        `${name} prompt gives a blocked example`,
       );
     }
     for (const example of examples) {
@@ -122,7 +122,7 @@ test("every phase prompt's result example is accepted through the real runner an
       if (phase === "correction")
         assert.ok(
           !("prTitle" in example) && !("prSummary" in example),
-          `${label} carries no PR text`
+          `${label} carries no PR text`,
         );
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const { state } = await runWithRealRunner(
@@ -134,7 +134,7 @@ test("every phase prompt's result example is accepted through the real runner an
             (phase === "review" && filled.prSummary !== undefined),
         }),
         // A variant's example is run against an issue that selects it, so its own result rules apply.
-        variantIssue ? { issueBody: variantIssue.body } : {}
+        variantIssue ? { issueBody: variantIssue.body } : {},
       );
       if (phase === "exploration") {
         assert.equal(state.investigationOutcome, filled.result, label);
@@ -144,7 +144,7 @@ test("every phase prompt's result example is accepted through the real runner an
         assert.equal(
           state.status,
           stops[filled.result] ?? "human-review",
-          `${label} ended ${state.status}: ${JSON.stringify(state.questions ?? state.blocker ?? "")}`
+          `${label} ended ${state.status}: ${JSON.stringify(state.questions ?? state.blocker ?? "")}`,
         );
       }
       // Wherever an example carries PR text, it must reach the run state.
@@ -159,7 +159,7 @@ test("every phase prompt's result example is accepted through the real runner an
         assert.equal(
           state.prBody,
           renderPullRequestText(filled, { title: false }).prBody,
-          label
+          label,
         );
         assert.equal(state.prTitle, "fixture: implementation title", label);
       } else if (filled.prTitle !== undefined) {
@@ -189,7 +189,7 @@ test("the invalid-result continuation's review example preserves both review fie
   assert.equal(state.reviewDetails, read.output.details);
   assert.equal(
     state.prBody,
-    renderPullRequestText(read.output, { title: false }).prBody
+    renderPullRequestText(read.output, { title: false }).prBody,
   );
 });
 

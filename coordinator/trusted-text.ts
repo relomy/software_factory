@@ -47,7 +47,7 @@ export function restAuthor(entry: RestEntry | null | undefined): TextAuthor {
 
 /** The trust policy of a run that writes as `identity`: the App's login when it writes as the App, no App otherwise. */
 export function trustPolicyOf(
-  identity: { mode: string; login?: string | null } | null | undefined
+  identity: { mode: string; login?: string | null } | null | undefined,
 ): TrustPolicy {
   return {
     appLogin:
@@ -59,7 +59,7 @@ export function trustPolicyOf(
 
 function isTrustedAuthor(
   author: TextAuthor | null | undefined,
-  { appLogin }: TrustPolicy
+  { appLogin }: TrustPolicy,
 ): boolean {
   if (author?.association && TRUSTED_ASSOCIATIONS.has(author.association))
     return true;
@@ -67,7 +67,7 @@ function isTrustedAuthor(
     appLogin &&
     appLogin.endsWith("[bot]") &&
     author?.login === appLogin &&
-    author.type === "Bot"
+    author.type === "Bot",
   );
 }
 
@@ -75,7 +75,7 @@ function isTrustedAuthor(
 export function keepTrusted<T>(
   entries: readonly T[],
   authorOf: (entry: T) => TextAuthor | null | undefined,
-  policy: TrustPolicy
+  policy: TrustPolicy,
 ): { kept: T[]; dropped: DroppedText } {
   const kept: T[] = [];
   const counts = new Map<string, number>();
@@ -104,7 +104,7 @@ export function readTrusted<T extends RestEntry>(
   source: string,
   entries: readonly T[],
   policy: TrustPolicy,
-  report?: (line: string) => void
+  report?: (line: string) => void,
 ): T[] {
   const { kept, dropped } = keepTrusted(entries, restAuthor, policy);
   reportDropped(source, dropped, report);
@@ -118,7 +118,7 @@ function reportableLogin(login: string | null | undefined): string {
 /** One line for the run's output, or undefined when nothing was dropped. `source` names where the text was read. */
 function describeDropped(
   source: string,
-  dropped: DroppedText
+  dropped: DroppedText,
 ): string | undefined {
   if (dropped.count === 0) return undefined;
   const authors = dropped.authors
@@ -131,7 +131,7 @@ function describeDropped(
 export function reportDropped(
   source: string,
   dropped: DroppedText,
-  write: (line: string) => void = (line) => console.error(line)
+  write: (line: string) => void = (line) => console.error(line),
 ): void {
   const line = describeDropped(source, dropped);
   if (line) write(line);
@@ -152,10 +152,10 @@ export class UntrustedAuthorError extends Error {
 export function assertTrustedRequestAuthor(
   target: string,
   author: TextAuthor,
-  policy: TrustPolicy
+  policy: TrustPolicy,
 ): void {
   if (isTrustedAuthor(author, policy)) return;
   throw new UntrustedAuthorError(
-    `${target} was written by ${reportableLogin(author.login)}, who is not an owner, a collaborator or the factory's App; the factory runs only requests written by trusted authors`
+    `${target} was written by ${reportableLogin(author.login)}, who is not an owner, a collaborator or the factory's App; the factory runs only requests written by trusted authors`,
   );
 }

@@ -26,7 +26,7 @@ export function parseRunnerResult(value: unknown, phase: string): RunnerResult {
     if (!(error instanceof ShapeError)) throw error;
     throw new Error(
       `The ${phase} phase runner returned a result that is not valid: ${error.message}`,
-      { cause: error }
+      { cause: error },
     );
   }
 }

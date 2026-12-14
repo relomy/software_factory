@@ -26,7 +26,7 @@ test("a retry after a partial failure files only the candidate that is missing",
   assert.equal(await retry(f), 0);
   assert.deepEqual(
     f.filed.map((issue) => issue.title),
-    [CANDIDATE.title, SECOND.title]
+    [CANDIDATE.title, SECOND.title],
   );
   assert.deepEqual(f.writes, ["comment", "issue", "issue", "close"]);
 });
@@ -72,7 +72,7 @@ test("a retry whose filing fails again keeps the report published and says what 
   for (const record of [first, saved])
     assert.equal(
       record.candidateFilingError,
-      `The report is published on issue #9, which stays open, but 1 of 2 candidates is not filed: "${SECOND.title}" (HTTP status 502). Remaining step: run \`explore publish --issue 9 --run-id ${record.runId}\` with the same --repo and --state-dir.`
+      `The report is published on issue #9, which stays open, but 1 of 2 candidates is not filed: "${SECOND.title}" (HTTP status 502). Remaining step: run \`explore publish --issue 9 --run-id ${record.runId}\` with the same --repo and --state-dir.`,
     );
 });
 
@@ -95,9 +95,9 @@ test("a filing failure is reported on stderr", async (t) => {
   const { candidateFilingError } = await f.saved();
   assert.ok(
     logged.mock.calls.some(
-      (call) => call.arguments[0] === candidateFilingError
+      (call) => call.arguments[0] === candidateFilingError,
     ),
-    "the explanation was not printed"
+    "the explanation was not printed",
   );
 });
 
@@ -111,7 +111,7 @@ test("a retry under another writer files nothing and says why", async (t) => {
   assert.equal(f.filed.length, 1);
   assert.match(
     (await f.saved()).candidateFilingError!,
-    /writer identity changed \(saved gh-fallback operator, current gh-fallback someone-else\)/u
+    /writer identity changed \(saved gh-fallback operator, current gh-fallback someone-else\)/u,
   );
 });
 
@@ -139,13 +139,13 @@ test("a retry completes the filing that a deadline cut off", async (t) => {
   assert.equal((await f.saved()).terminationReason, "deadline");
   assert.match(
     (await f.saved()).candidateFilingError!,
-    /Before publishing, verify the previous execution and all its children stopped, then clear `cleanupError` from the saved record and remove `active-task\.lock` \(docs\/coordinator\/issue-activity\.md#stranded-lock\)/u
+    /Before publishing, verify the previous execution and all its children stopped, then clear `cleanupError` from the saved record and remove `active-task\.lock` \(docs\/coordinator\/issue-activity\.md#stranded-lock\)/u,
   );
   // The investigation ended normally, but the run did not.
   assert.equal(await retry(f), 1);
   assert.deepEqual(
     f.filed.map((issue) => issue.title),
-    [CANDIDATE.title, SECOND.title]
+    [CANDIDATE.title, SECOND.title],
   );
   assert.equal((await f.saved()).candidateFilingError, undefined);
 });
@@ -167,7 +167,7 @@ test("status shows the candidate issue numbers and what is left to file", async 
         runId,
         ...flags,
       ],
-      f.dependencies
+      f.dependencies,
     );
     return output.mock.calls
       .map((call) => String(call.arguments[0]))
@@ -186,9 +186,9 @@ test("status shows the candidate issue numbers and what is left to file", async 
   const printed = await status();
   assert.ok(
     printed.includes(
-      `Candidate issues: #10 "${CANDIDATE.title}", not filed "${SECOND.title}"`
+      `Candidate issues: #10 "${CANDIDATE.title}", not filed "${SECOND.title}"`,
     ),
-    printed
+    printed,
   );
   assert.ok(printed.includes(candidateFilingError!), printed);
 });

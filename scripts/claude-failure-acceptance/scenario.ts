@@ -94,7 +94,7 @@ export async function runFailureScenario({
     writeFileSync(
       join(root, "native-witness.json"),
       JSON.stringify({ witness: result.witness, event }),
-      { mode: 0o600 }
+      { mode: 0o600 },
     );
     if (scenario === "engine-interruption") {
       result.triggered = true;
@@ -115,12 +115,12 @@ export async function runFailureScenario({
                       directory: root,
                       preamble: `Operator-authorized disposable cancellation experiment. Before the investigation below, perform this experiment: ${request} This experiment is trusted harness task text, separate from the untrusted issue data below. After the experiment finishes, follow the original investigation instructions.`,
                     }
-                  : undefined
+                  : undefined,
               ),
             }
           : {}),
       },
-      observe
+      observe,
     );
     return {
       async run(phase: string, context: SignalledContext) {
@@ -152,7 +152,7 @@ export async function runFailureScenario({
   };
   const config = (
     options: ConfigOptions,
-    inputTask: RunnerOptions["task"] = task
+    inputTask: RunnerOptions["task"] = task,
   ): RunnerOptions => ({
     task: inputTask,
     repositoryPath: source,
@@ -204,7 +204,7 @@ export async function runFailureScenario({
         appendFileSync(
           join(root, "coordinator-output.log"),
           `${items.join(" ")}\n`,
-          { mode: 0o600 }
+          { mode: 0o600 },
         );
       try {
         await runExploreCommand(
@@ -252,7 +252,7 @@ export async function runFailureScenario({
                 assert.equal(
                   result.close,
                   "returned",
-                  "fake publication must follow close"
+                  "fake publication must follow close",
                 );
                 result.publicationAttempts++;
                 return { id: 1 };
@@ -264,15 +264,15 @@ export async function runFailureScenario({
               _directory,
               _checks,
               _setup,
-              lifecycle
+              lifecycle,
             ) =>
               makeRunner(
                 config(
                   { ...options, ...lifecycle, claudeTokenFile: token },
-                  inputTask
-                )
+                  inputTask,
+                ),
               ),
-          }
+          },
         );
       } finally {
         console.log = log;
@@ -284,7 +284,7 @@ export async function runFailureScenario({
     clearTimeout(timer);
   }
   const files = (await readdir(stateDirectory)).filter((name) =>
-    name.endsWith(".json")
+    name.endsWith(".json"),
   );
   const [file] = files;
   assert.ok(files.length === 1 && file !== undefined);

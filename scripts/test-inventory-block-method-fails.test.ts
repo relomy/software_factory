@@ -28,7 +28,7 @@ test("a changed statement inside the block fails, with or without --strip-types"
         "recover.mjs": RECOVER.replace("output ??=", "output ||="),
       },
       [CATCH_PAIR],
-      { stripTypes }
+      { stripTypes },
     );
     assert.equal(changed.exitCode, 1, changed.output);
     assert.match(changed.output, /RESULT: FAIL \(exit 1\)/);
@@ -41,14 +41,14 @@ test("a dropped, added or reordered statement of the block fails", (t) => {
     RECOVER.replace("  context.log", "  runner.touch();\n  context.log"),
     RECOVER.replace(
       "  output ??= result?.output;\n  finalEvidence ??= await runner.capture(error);\n",
-      "  finalEvidence ??= await runner.capture(error);\n  output ??= result?.output;\n"
+      "  finalEvidence ??= await runner.capture(error);\n  output ??= result?.output;\n",
     ),
   ];
   for (const recover of cases) {
     const { exitCode, output } = proveMethod(
       t,
       { "cli.mjs": head(["catch"]), "recover.mjs": recover },
-      [CATCH_PAIR]
+      [CATCH_PAIR],
     );
     assert.equal(exitCode, 1, output);
   }
@@ -60,21 +60,21 @@ test("a change in the method outside the block fails", (t) => {
       "signature",
       head(["catch"]).replace(
         "runPhase(options, context)",
-        "runPhase(options)"
+        "runPhase(options)",
       ),
     ],
     [
       "sibling statement",
       head(["catch"]).replace(
         "const label = this.name;",
-        "const label = this.id;"
+        "const label = this.id;",
       ),
     ],
     [
       "frame",
       head(["catch"]).replace(
         "} finally {",
-        "} catch (other) {\n    } finally {"
+        "} catch (other) {\n    } finally {",
       ),
     ],
     ["no call", head(["catch"]).replace(/ {6}await recover\(.*\n/, "")],
@@ -87,7 +87,7 @@ test("a change in the method outside the block fails", (t) => {
     const { exitCode, output } = proveMethod(
       t,
       { "cli.mjs": parent, "recover.mjs": RECOVER },
-      [CATCH_PAIR]
+      [CATCH_PAIR],
     );
     assert.equal(exitCode, 1, `${name}: ${output}`);
   }
@@ -99,11 +99,11 @@ test("a call site that names another function is a block without a call site", (
     {
       "cli.mjs": head(["body"]).replace(
         "await runTurns(this,",
-        "await runOther(this,"
+        "await runOther(this,",
       ),
       "turns.mjs": TURNS,
     },
-    [BODY_PAIR]
+    [BODY_PAIR],
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /\[block without call site\]/);
@@ -116,11 +116,11 @@ test("the destructuring call site must bind a plain pattern", (t) => {
       {
         "cli.mjs": head(["body"]).replace(
           "const { result, output, finalEvidence } =",
-          binding
+          binding,
         ),
         "turns.mjs": TURNS,
       },
-      [BODY_PAIR]
+      [BODY_PAIR],
     );
   passes(call("const { result, output, finalEvidence: kept } =").output, 0, 1);
   const member = call("const { result, output, finalEvidence: this.kept } =");
@@ -134,7 +134,7 @@ test("a block that reads this without --rename this fails, as does one that leav
       "cli.mjs": head(["finally"]),
       "release.mjs": RELEASE_THIS,
     },
-    [{ ...FINALLY_PAIR, renames: [] }]
+    [{ ...FINALLY_PAIR, renames: [] }],
   );
   assert.equal(left.exitCode, 1, left.output);
   assert.match(left.output, /\[this left in a moved block\] Runner\.runPhase/);
@@ -142,7 +142,7 @@ test("a block that reads this without --rename this fails, as does one that leav
   const still = proveMethod(
     t,
     { "cli.mjs": head(["finally"]), "release.mjs": RELEASE_THIS },
-    [FINALLY_PAIR]
+    [FINALLY_PAIR],
   );
   assert.equal(still.exitCode, 1, still.output);
   assert.match(still.output, /\[removed\]/);
@@ -151,7 +151,7 @@ test("a block that reads this without --rename this fails, as does one that leav
     t,
     { "cli.mjs": head(["finally"]), "release.mjs": RELEASE_THIS },
     [FINALLY_PAIR],
-    { stripTypes: true }
+    { stripTypes: true },
   );
   assert.equal(stripped.exitCode, 1, stripped.output);
 });
@@ -159,11 +159,11 @@ test("a block that reads this without --rename this fails, as does one that leav
 test("a rename of this inside a nested function of the block is refused", (t) => {
   const nested = BASE.replace(
     "await this.release(label);",
-    "await [label].map(function (l) { return this.release(l); })[0];"
+    "await [label].map(function (l) { return this.release(l); })[0];",
   );
   const parent = head(["finally"]).replace(
     "      await release(this, label);\n",
-    "      await release(this, label);\n"
+    "      await release(this, label);\n",
   );
   const { exitCode, output } = proveMethod(
     t,
@@ -185,12 +185,12 @@ test("a rename of this inside a nested function of the block is refused", (t) =>
         ],
       },
     ],
-    { base: nested }
+    { base: nested },
   );
   assert.equal(exitCode, 1, output);
   assert.match(
     output,
-    /\[this in a nested function or class\] Runner\.runPhase/
+    /\[this in a nested function or class\] Runner\.runPhase/,
   );
 });
 
@@ -199,7 +199,7 @@ test("--no-advisory fails the declared rename", (t) => {
     t,
     { "cli.mjs": head(["finally"]), "release.mjs": FILES["release.mjs"] },
     [FINALLY_PAIR],
-    { noAdvisory: true }
+    { noAdvisory: true },
   );
   assert.equal(exitCode, 1, output);
   assert.match(output, /advisory/);

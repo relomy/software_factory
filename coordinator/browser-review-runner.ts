@@ -57,7 +57,7 @@ interface BrowserReviewSettings {
 interface SourceGitGuard {
   around<Result>(
     work: () => Promise<Result>,
-    options: { onInformational?: (lines: string[]) => unknown }
+    options: { onInformational?: (lines: string[]) => unknown },
   ): Promise<Result>;
 }
 
@@ -77,13 +77,13 @@ const screenshotCorrection =
   (
     evidence: VisualEvidenceRequirement,
     directory: string,
-    record: (correctionTurn: CorrectionTurn) => void
+    record: (correctionTurn: CorrectionTurn) => void,
   ): ExtraCorrection =>
   async (output) => {
     if (!isReviewed(output)) return undefined;
     const asked = evidence.correction(
       await countScreenshots(directory),
-      directory
+      directory,
     );
     if (!asked) return undefined;
     record("spent");
@@ -97,7 +97,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
 
   constructor(
     runnerArguments: RunnerArguments,
-    settings: BrowserReviewSettings
+    settings: BrowserReviewSettings,
   ) {
     super(runnerArguments);
     this.settings = settings;
@@ -121,7 +121,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     const screenshots = await createScreenshotDirectory(this.runtimeDirectory);
     const evidence = visualEvidenceRequirement(
       this.settings.target,
-      await this.changedPaths(context)
+      await this.changedPaths(context),
     );
     const guidance = await readyGuidance({
       visualEvidenceNotice: evidence.notice(),
@@ -163,14 +163,14 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                   extraCorrection: screenshotCorrection(
                     evidence,
                     screenshots,
-                    (turn) => (correctionTurn = turn)
+                    (turn) => (correctionTurn = turn),
                   ),
                 }),
               };
             },
-            { reviewSignal: context.signal }
+            { reviewSignal: context.signal },
           ),
-        { onInformational: context.recordSourceGitNotes }
+        { onInformational: context.recordSourceGitNotes },
       );
     } catch (error) {
       // The only setup run after the model sandbox's, so it may be on a later head than the run started from.
@@ -206,7 +206,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     } catch (error) {
       throw new Error(
         `Cannot tell whether screenshots are required: \`${command}\` failed: ${errorMessageText(error)}`,
-        { cause: error }
+        { cause: error },
       );
     }
   }
@@ -225,18 +225,18 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       evidence: VisualEvidenceRequirement;
       correctionTurn: CorrectionTurn;
       result: unknown;
-    }
+    },
   ) {
     const destination = join(
       this.settings.stateDirectory,
       "evidence",
       this.task.id,
       "screenshots",
-      `review-attempt-${String(context.phaseAttempt ?? 1).padStart(3, "0")}-${randomUUID()}`
+      `review-attempt-${String(context.phaseAttempt ?? 1).padStart(3, "0")}-${randomUUID()}`,
     );
     const { retained, rejected } = await retainScreenshots(
       directory,
-      destination
+      destination,
     );
     const unmetNote = isReviewed(result)
       ? evidence.unmetNote(retained.length, correctionTurn)
@@ -274,7 +274,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
   private async reviewWithoutBrowser(
     context: PhaseContext,
     { error, output }: { error: string; output?: string },
-    evidence: VisualEvidenceRequirement
+    evidence: VisualEvidenceRequirement,
   ) {
     // On stderr too, so an operator watching the run sees the gap before the report is read.
     console.error(`Browser validation unavailable: ${error}`);
@@ -322,7 +322,7 @@ export function sandcastleRunner(
     locateTools?: () => BrowserTools;
     supportsGrant?: () => boolean;
     startupTimeoutMs?: number;
-  } = {}
+  } = {},
 ): SandcastleRunner {
   // Explore, and a publication recovery, which only runs checks, never reach a review.
   const target =
@@ -334,7 +334,7 @@ export function sandcastleRunner(
   // Not a gap the review can carry: this is the factory's own install, and its operator has to repair it.
   if (!supportsGrant())
     throw new Error(
-      `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle does not support the \`machServices\` option (0.15.0 or later). Run \`npm run setup\` in the coordinator checkout to install the pinned version, then request the run again.`
+      `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle does not support the \`machServices\` option (0.15.0 or later). Run \`npm run setup\` in the coordinator checkout to install the pinned version, then request the run again.`,
     );
   // Looked up now, so a host that cannot run the review does not first spend implementation and checks.
   let tools: BrowserTools;
@@ -344,7 +344,7 @@ export function sandcastleRunner(
     // The tooling is per user, and the operator's home is not the factory user's.
     throw new Error(
       `${target.repository} is on the browser validation allowlist, but the browser tooling check under the home directory ${homedir()} failed: ${errorMessageText(error)}`,
-      { cause: error }
+      { cause: error },
     );
   }
   return new BrowserReviewRunner(runnerArguments, {

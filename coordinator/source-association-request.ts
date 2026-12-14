@@ -39,17 +39,17 @@ export function resolveSourceIssue({
       issue: options.issue,
     });
   const fromTask = taskSourceIssue(
-    task as Parameters<typeof taskSourceIssue>[0]
+    task as Parameters<typeof taskSourceIssue>[0],
   );
   if (options.sourceIssue === undefined) return fromTask;
   const fromFlag = parseSourceIssueFlag(options.sourceIssue, () =>
     options.repositoryPath
       ? repositorySlug(resolve(options.repositoryPath))
-      : undefined
+      : undefined,
   );
   if (fromTask && !sameSourceIssue(fromTask, fromFlag))
     throw new Error(
-      `--source-issue ${describeSourceIssue(fromFlag)} differs from the task file's input.sourceIssue ${describeSourceIssue(fromTask)}`
+      `--source-issue ${describeSourceIssue(fromFlag)} differs from the task file's input.sourceIssue ${describeSourceIssue(fromTask)}`,
     );
   return fromFlag;
 }
@@ -96,8 +96,8 @@ export function issueActivity({
             review,
             supplied: effective?.target ?? reviewed,
             source: effective?.source ?? source,
-          })
-        )
+          }),
+        ),
       ).catch((error) => {
         built = undefined;
         throw error;

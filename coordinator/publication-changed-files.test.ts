@@ -33,7 +33,7 @@ test("each changed path carries its net added and deleted line counts, not the s
     const head = await commitFile(
       work,
       "edited.txt",
-      "one\n2\nthree\nfour\nfive\n"
+      "one\n2\nthree\nfour\nfive\n",
     );
 
     assert.deepEqual(await changedFiles(work, startingCommit, head), [

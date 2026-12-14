@@ -68,7 +68,7 @@ export async function runReview(
     resume,
     changedFiles = [],
     executionConfig,
-  }: ReviewFixtureOptions = {}
+  }: ReviewFixtureOptions = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "factory-stopped-review-"));
   const reports: string[] = [];
@@ -145,7 +145,7 @@ export async function runReview(
         {
           async run(
             phase,
-            { head, baseline }: { head?: string; baseline?: boolean }
+            { head, baseline }: { head?: string; baseline?: boolean },
           ) {
             if (phase === "implementation") {
               return {
@@ -222,7 +222,7 @@ export async function runReview(
                   },
                 },
               },
-        }
+        },
       );
     const expectedError =
       failure ??
@@ -266,7 +266,7 @@ export async function runReview(
     const report = reports.at(-1);
     assert.ok(report);
     const saved: unknown = JSON.parse(
-      await readFile(join(dir, `${taskId}.json`), "utf8")
+      await readFile(join(dir, `${taskId}.json`), "utf8"),
     );
     return { report, firstReport, status, comments, pushes, state, saved };
   } finally {

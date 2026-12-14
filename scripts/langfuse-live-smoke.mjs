@@ -17,7 +17,7 @@ const required = [
 const missing = required.filter((name) => !process.env[name]);
 if (missing.length || process.env.LANGFUSE_ENABLED !== "1") {
   console.error(
-    `Missing host configuration: ${missing.join(", ") || "LANGFUSE_ENABLED must be 1"}`
+    `Missing host configuration: ${missing.join(", ") || "LANGFUSE_ENABLED must be 1"}`,
   );
   process.exit(2);
 }

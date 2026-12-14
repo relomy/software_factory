@@ -41,8 +41,8 @@ test("the reviewer gets the tooling, a loopback fixture server, a private screen
       assert.ok(text.includes(FIXTURE_TOOLS.playwrightModule));
       assert.ok(
         text.includes(
-          "VITE_USE_MOCK=true node node_modules/vite/bin/vite.js --host 127.0.0.1"
-        )
+          "VITE_USE_MOCK=true node node_modules/vite/bin/vite.js --host 127.0.0.1",
+        ),
       );
       assert.match(text, /fixture.*flow.*viewport/su);
       assert.match(text, /Open the image and look at it/u);
@@ -52,9 +52,9 @@ test("the reviewer gets the tooling, a loopback fixture server, a private screen
       assert.equal(mode, 0o700);
       assert.ok(
         !relative(harness.runtimeDirectory, directory).startsWith(".."),
-        directory
+        directory,
       );
-    }
+    },
   );
 });
 
@@ -66,7 +66,7 @@ test("the review prompt carries the guidance where an opted-in run supplies it, 
       phase,
       task,
       { ...context, ...extra },
-      []
+      [],
     );
     return {
       template: prompt.template,
@@ -78,7 +78,7 @@ test("the review prompt carries the guidance where an opted-in run supplies it, 
   assert.equal(plain.arguments.browserValidation, "");
   assert.doesNotMatch(
     plain.template,
-    /playwright|chromium|browser validation/iu
+    /playwright|chromium|browser validation/iu,
   );
   const opted = await built("review", supplied);
   assert.equal(opted.arguments.browserValidation, "## Browser validation");
@@ -112,7 +112,7 @@ test("a browser that fails to start leaves the primary error, an evidence record
           error: PRIMARY,
           diagnostic: "review-7-review-1-browser-startup.log",
         },
-      ]
+      ],
     );
     assert.ok(
       (
@@ -121,12 +121,12 @@ test("a browser that fails to start leaves the primary error, an evidence record
             harness.stateDirectory,
             "diagnostics",
             harness.taskId,
-            "review-7-review-1-browser-startup.log"
+            "review-7-review-1-browser-startup.log",
           ),
-          "utf8"
+          "utf8",
         )
       ).includes(CHROMIUM_OUTPUT.trim()),
-      "the whole output is kept privately"
+      "the whole output is kept privately",
     );
   }));
 
@@ -143,9 +143,9 @@ test("a startup that hangs is ended by the host's own deadline, which closes the
       assert.equal(review!.closed, true);
       assert.deepEqual(harness.agentSandboxes(), [model]);
       assert.ok(
-        guidance(model!).includes("Browser startup did not finish within 50ms")
+        guidance(model!).includes("Browser startup did not finish within 50ms"),
       );
-    }
+    },
   ));
 
 test("a run aborted during browser startup ends with the abort, without starting the reviewer", () => {
@@ -162,11 +162,11 @@ test("a run aborted during browser startup ends with the abort, without starting
     async (harness) => {
       await assert.rejects(
         harness.review({ signal: controller.signal }),
-        /Run exceeded its deadline/u
+        /Run exceeded its deadline/u,
       );
       assert.equal(harness.sandboxes[1]!.closed, true);
       assert.deepEqual(harness.agentSandboxes(), []);
-    }
+    },
   );
 });
 
@@ -186,11 +186,11 @@ test("the run's deadline closes the review sandbox from the host while the revie
     async (harness) => {
       await assert.rejects(
         harness.review({ signal: controller.signal }),
-        /Run exceeded its deadline|agent process was killed/u
+        /Run exceeded its deadline|agent process was killed/u,
       );
       assert.equal(harness.sandboxes[1]!.closed, true);
       assert.equal(harness.sandboxes[0]!.closed, false);
-    }
+    },
   );
 });
 
@@ -213,9 +213,9 @@ test("closing the runner during a review closes the review sandbox too", () => {
       await review;
       assert.deepEqual(
         harness.sandboxes.map((sandbox) => sandbox.closed),
-        [true, true]
+        [true, true],
       );
-    }
+    },
   );
 });
 
@@ -235,14 +235,14 @@ test("a setup failure in the review sandbox names the commit it set up, not the 
       const failure = await harness.review().then(
         () => assert.fail("the review must not run"),
         (error: unknown) =>
-          error as Error & { setupFailure?: { commit?: string } }
+          error as Error & { setupFailure?: { commit?: string } },
       );
 
       assert.match(failure.message, /failed in the review sandbox/u);
       assert.equal(failure.setupFailure?.commit, harness.context().currentHead);
       assert.deepEqual(harness.agentSandboxes(), []);
       assert.equal(harness.sandboxes[1]!.closed, true);
-    }
+    },
   ));
 
 // An unlisted change is not a change that requires nothing.
@@ -256,8 +256,8 @@ test("a change whose paths cannot be listed fails the review before the reviewer
     async (harness) => {
       await assert.rejects(
         harness.review(),
-        /Cannot tell whether screenshots are required: `git diff --name-only --no-renames -z [a-f0-9]{40}\.\.\.HEAD` failed/u
+        /Cannot tell whether screenshots are required: `git diff --name-only --no-renames -z [a-f0-9]{40}\.\.\.HEAD` failed/u,
       );
       assert.deepEqual(harness.agentSandboxes(), []);
-    }
+    },
   ));

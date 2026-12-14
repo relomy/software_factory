@@ -26,12 +26,12 @@ test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets
   ]);
   assert.ok(
     options.mounts.some(
-      (mount) => mount.hostPath === "/task/runtime" && !mount.readonly
-    )
+      (mount) => mount.hostPath === "/task/runtime" && !mount.readonly,
+    ),
   );
   assert.ok(
     !options.mounts.some((mount) => mount.hostPath === "/tmp"),
-    "the model sandbox has no host /tmp"
+    "the model sandbox has no host /tmp",
   );
 });
 
@@ -42,7 +42,7 @@ test("fixture: every scope gets the same XDG_RUNTIME_DIR inside the task runtime
       cacheDirectory: "/task/cache",
       runtimeDirectory: "/task/runtime",
       hostTemp,
-    })
+    }),
   );
   assert.equal(scopes[0].env.XDG_RUNTIME_DIR, "/task/runtime/xdg-runtime");
   assert.equal(scopes[1].env.XDG_RUNTIME_DIR, scopes[0].env.XDG_RUNTIME_DIR);
@@ -85,7 +85,7 @@ test("fixture: commands in the model, checks, baseline and review sandboxes see 
         return sandbox;
       },
       [],
-      { diffBase: fixture.head }
+      { diffBase: fixture.head },
     );
     await runner.open();
     const seen = async (sandbox) =>
@@ -94,11 +94,11 @@ test("fixture: commands in the model, checks, baseline and review sandboxes see 
     const checks = await runner.taskSandboxes.withChecks(seen);
     const baseline = await runner.taskSandboxes.withBaselineChecks(
       fixture.head,
-      seen
+      seen,
     );
     const review = await runner.taskSandboxes.withReviewSandbox(
       (options) => options,
-      seen
+      seen,
     );
     assert.equal(opened.length, 4);
     assert.match(fixture.head, /^[a-f0-9]{40}$/);
@@ -109,7 +109,7 @@ test("fixture: commands in the model, checks, baseline and review sandboxes see 
         checks: fixture.head,
         baseline: fixture.head,
         review: fixture.head,
-      }
+      },
     );
     await runner.close();
   } finally {
@@ -142,7 +142,7 @@ test("fixture: preparing the check environment on a Node-only worktree runs no p
     assert.equal((await stat(tempRoot)).mode & 0o777, 0o700);
     assert.ok(
       commands.every((command) => !/python|venv/.test(command)),
-      commands.join("\n")
+      commands.join("\n"),
     );
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
@@ -189,7 +189,7 @@ test("fixture: model-phase sandbox options contain no host /tmp mount; only the 
     // The two sandboxes differ only by that mount.
     assert.deepEqual(
       checksOptions.mounts.filter((mount) => mount.hostPath !== "/tmp"),
-      modelOptions.mounts
+      modelOptions.mounts,
     );
     assert.deepEqual(checksOptions.env, modelOptions.env);
     // Automatic gc is off in both sandboxes (git env config), merged with the existing env.
@@ -219,7 +219,7 @@ test("fixture: the host xcrun cache file is mounted read-only so the /usr/bin/gi
         sandboxPath: "/var/folders/ab/T/xcrun_db",
         readonly: true,
       },
-    ]
+    ],
   );
   const without = nativeSandboxOptions({
     codexHome: "/task/codex-home",
@@ -227,7 +227,7 @@ test("fixture: the host xcrun cache file is mounted read-only so the /usr/bin/gi
     runtimeDirectory: "/task/runtime",
   });
   assert.ok(
-    !without.mounts.some((mount) => mount.hostPath.endsWith("xcrun_db"))
+    !without.mounts.some((mount) => mount.hostPath.endsWith("xcrun_db")),
   );
 });
 
@@ -246,7 +246,7 @@ test("fixture: uv workspace metadata above the managed worktree is mounted read-
         sandboxPath: "/app/pyproject.toml",
         readonly: true,
       },
-    ]
+    ],
   );
   assert.ok(!options.mounts.some((mount) => mount.hostPath === "/app"));
 });
@@ -283,7 +283,7 @@ test("fixture: both sandboxes mount the source HEAD, packed-refs and description
           hostPath: join(gitDir, name),
           sandboxPath: join(gitDir, name),
           readonly: true,
-        }))
+        })),
       );
     }
     await runner.close();

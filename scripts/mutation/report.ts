@@ -75,7 +75,7 @@ export function assessReport(report: MutationReport) {
 
 export async function evaluate(
   output: string,
-  { cwd, sink = process }: { cwd?: string; sink?: OutputSink } = {}
+  { cwd, sink = process }: { cwd?: string; sink?: OutputSink } = {},
 ) {
   const child = spawn("npm", ["run", "test:unit"], {
     cwd,
@@ -96,7 +96,7 @@ export async function evaluate(
   }>((done) => {
     child.on("error", () => done({ code: null, signal: "spawn-error" }));
     child.on("close", (exitCode, exitSignal) =>
-      done({ code: exitCode, signal: exitSignal })
+      done({ code: exitCode, signal: exitSignal }),
     );
   });
   const kind = baselineKind(text, code, signal);
@@ -108,14 +108,14 @@ export async function evaluate(
 export function baselineKind(
   text: string,
   code: number | null,
-  signal: string | null
+  signal: string | null,
 ) {
   const summary =
     /^tests (\d+) · pass (\d+) · fail (\d+) · skipped \d+ · todo \d+(?: · cancelled (\d+))?$/m.exec(
-      text
+      text,
     ) ??
     /^# tests (\d+)\r?\n# suites \d+\r?\n# pass (\d+)\r?\n# fail (\d+)\r?\n# cancelled (\d+)/m.exec(
-      text
+      text,
     );
   const valid =
     !signal &&
@@ -134,7 +134,7 @@ export function baselineKind(
 
 export function assertReportedFiles(
   report: MutationReport,
-  selected: string[]
+  selected: string[],
 ) {
   const reported = Object.keys(report.files);
   if (
@@ -142,7 +142,7 @@ export function assertReportedFiles(
     selected.some((path) => !reported.includes(path))
   ) {
     throw new Error(
-      "Mutation report target files differ from the selected files"
+      "Mutation report target files differ from the selected files",
     );
   }
 }
@@ -157,7 +157,7 @@ export function undetectedMutations(report: MutationReport) {
         status: mutant.status,
         location: mutant.location,
         replacement: mutant.replacement,
-      }))
+      })),
   );
 }
 

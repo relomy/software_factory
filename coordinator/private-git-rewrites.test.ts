@@ -42,7 +42,7 @@ test("prepared Git rewrites preserve prefix-sharing locked Git origins", async (
   await writeFile(
     join(grantsDirectory, "grants.json"),
     JSON.stringify({ "fixture/consumer": { dep: grant, alias: grant } }),
-    { mode: 0o600 }
+    { mode: 0o600 },
   );
   const fetches: string[] = [];
   const prepare = privateGitSetup({
@@ -65,9 +65,9 @@ test("prepared Git rewrites preserve prefix-sharing locked Git origins", async (
       lock("alias", `HTTPS://GITHUB.COM/Fixture/Dependency.git#${pin}`) +
       lock(
         "tools",
-        `HTTPS://GITHUB.COM:443/fixture/dependency-tools?rev=main#${pin}`
+        `HTTPS://GITHUB.COM:443/fixture/dependency-tools?rev=main#${pin}`,
       ) +
-      lock("extra", `${siblingWithSuffix}@main#${pin}`)
+      lock("extra", `${siblingWithSuffix}@main#${pin}`),
   );
   const input = await prepare(request);
   assert.ok(input);
@@ -81,7 +81,7 @@ test("prepared Git rewrites preserve prefix-sharing locked Git origins", async (
   for (const [index, url] of [origin, alternate].entries()) {
     assert.equal(
       resolve(url),
-      pathToFileURL(join(input.directory, `input-${index}.git`)).href
+      pathToFileURL(join(input.directory, `input-${index}.git`)).href,
     );
   }
   assert.equal(resolve(sibling), sibling);

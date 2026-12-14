@@ -61,7 +61,7 @@ export interface UnattendedFixture {
 // openWriterSession for `run --unattended`, whose session always carries guarded git access; narrowed here once.
 export async function unattendedWriterAccess(
   args: string[],
-  options: Parameters<typeof openWriterSession>[1]
+  options: Parameters<typeof openWriterSession>[1],
 ) {
   const session = await openWriterSession(args, options);
   const { gitAccess } = session;
@@ -75,13 +75,13 @@ export async function unattendedWriterAccess(
 export async function fixture(
   body: (fixture: UnattendedFixture) => Promise<void>,
   parent = tmpdir(),
-  keyParent = homedir()
+  keyParent = homedir(),
 ) {
   const root = await realpath(
-    await mkdtemp(join(parent, ".factory-writer-test-"))
+    await mkdtemp(join(parent, ".factory-writer-test-")),
   );
   const writerRoot = await mkdtemp(
-    join(keyParent, ".factory-writer-key-test-")
+    join(keyParent, ".factory-writer-key-test-"),
   );
   try {
     const repo = createScratchRepo(join(root, "source"));
@@ -92,11 +92,11 @@ export async function fixture(
       "remote",
       "add",
       "origin",
-      "https://github.com/example/fixture.git"
+      "https://github.com/example/fixture.git",
     );
     await writeFile(
       join(repo, ".factory.json"),
-      JSON.stringify({ checks: ["true"] })
+      JSON.stringify({ checks: ["true"] }),
     );
     git(repo, "add", ".");
     git(repo, "commit", "-qm", "seed");
@@ -148,7 +148,7 @@ export async function huskyDispatcher(root: string, name: string) {
       "-e",
       `import husky from ${JSON.stringify(import.meta.resolve("husky"))}; const failure = husky(".husky"); if (failure) { console.error(failure); process.exit(1); }`,
     ],
-    { cwd: scratch, env: gitChildEnv(env), encoding: "utf8" }
+    { cwd: scratch, env: gitChildEnv(env), encoding: "utf8" },
   );
   assert.equal(generated.status, 0, generated.stderr);
   return readFile(join(scratch, ".husky", "_", name));

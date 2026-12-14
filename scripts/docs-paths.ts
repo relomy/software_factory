@@ -52,7 +52,7 @@ export function scanMarkdown(source: string, text: string, files: Set<string>) {
   const topDirectories = new Set(
     [...tracked]
       .filter((file) => file.includes("/"))
-      .map((file) => file.split("/")[0])
+      .map((file) => file.split("/")[0]),
   );
   const lines = text.split(/\r?\n/);
   const hits: PathHit[] = [];
@@ -110,7 +110,7 @@ export function scanMarkdown(source: string, text: string, files: Set<string>) {
       (whole: string, _label: string, target: string) => {
         check(target, index + 1, "link");
         return " ".repeat(whole.length);
-      }
+      },
     );
     const reference = remaining.match(/^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?/);
     if (reference) {
@@ -123,7 +123,7 @@ export function scanMarkdown(source: string, text: string, files: Set<string>) {
         for (const token of span.trim().split(/\s+/))
           check(token, index + 1, context);
         return " ".repeat(whole.length);
-      }
+      },
     );
     for (const match of remaining.matchAll(/(?:^|\s)([^\s`]+)/g))
       check(match[1]!, index + 1, context);
@@ -138,7 +138,7 @@ export function main({
   const files = execFileSync(
     "git",
     ["ls-files", "-z", "--", "*.md", "**/*.md"],
-    { cwd: root }
+    { cwd: root },
   )
     .toString()
     .split("\0")
@@ -147,14 +147,14 @@ export function main({
     execFileSync("git", ["ls-files", "-z"], { cwd: root })
       .toString()
       .split("\0")
-      .filter(Boolean)
+      .filter(Boolean),
   );
   let total = 0;
   for (const file of files) {
     const hits = scanMarkdown(
       file,
       readFileSync(resolve(root, file), "utf8"),
-      tracked
+      tracked,
     );
     total += hits.length;
     for (const hit of hits)

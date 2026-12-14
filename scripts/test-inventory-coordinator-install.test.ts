@@ -48,7 +48,7 @@ test("a changed coordinator pnpm lockfile gets its own pnpm install at base", (t
       {
         cwd: join(f.root, "coordinator"),
         stdio: "pipe",
-      }
+      },
     );
   };
   install();

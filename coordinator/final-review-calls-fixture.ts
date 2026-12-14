@@ -8,7 +8,7 @@ export function commentAt(events: readonly TrackerEvent[], index: number) {
   const event = events[index];
   assert.ok(
     Array.isArray(event) && event[0] === "comment",
-    `call ${index} is a review comment`
+    `call ${index} is a review comment`,
   );
   return event[1];
 }
@@ -18,7 +18,7 @@ export function editAt(events: readonly TrackerEvent[], index: number) {
   const event = events[index];
   assert.ok(
     Array.isArray(event) && event[0] === "edit",
-    `call ${index} is a pull request edit`
+    `call ${index} is a pull request edit`,
   );
   return event[1];
 }

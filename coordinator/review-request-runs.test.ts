@@ -56,7 +56,7 @@ test("a review request passes the saved association to the review path, so admis
     const [name] = await reviewRecords(canonical);
     assert.ok(name);
     const saved: unknown = JSON.parse(
-      await readFile(join(canonical, name), "utf8")
+      await readFile(join(canonical, name), "utf8"),
     );
     assert.ok(isReviewRecord(saved));
     const id = name.replace(/\.json$/u, "");
@@ -87,7 +87,7 @@ test("a review request passes the saved association to the review path, so admis
     });
     assert.deepEqual(
       [...new Set(tracker.calls.map((call) => call.issue))],
-      [7]
+      [7],
     );
     assert.equal(saved.publication.pullRequest.number, 7);
     assert.equal(saved.publication.branch, `factory/${SAVED_ID}`);
@@ -118,7 +118,7 @@ test("a review request supplies source issue text to the phase task while labell
       createPhaseRunner: async () => ({
         async run(
           phase: string,
-          options: { task: { title?: string; request?: string } }
+          options: { task: { title?: string; request?: string } },
         ) {
           seen = options.task;
           if (phase === "checks") return { result: "passed" };
@@ -132,7 +132,7 @@ test("a review request supplies source issue text to the phase task while labell
       assert.deepEqual(discussionSource, { repo: "o/r", issue: 12 });
       assert.deepEqual(
         [...new Set(tracker.calls.map((call) => call.issue))],
-        [7]
+        [7],
       );
     });
   }));
@@ -145,12 +145,12 @@ test("a review of a pull request written by an untrusted author is refused befor
       assert.equal(out.code, 4);
       assert.match(
         out.err.join("\n"),
-        /pull request #7 was written by mallory, who is not an owner, a collaborator or the factory's App/u
+        /pull request #7 was written by mallory, who is not an owner, a collaborator or the factory's App/u,
       );
       assert.deepEqual(phases, []);
       // A refused request is not accepted, so its conversation is left alone.
       assert.deepEqual(locked, []);
-    }
+    },
   ));
 
 test("a review of a pull request written by the factory's App still runs", () =>
@@ -177,7 +177,7 @@ test("a review of a pull request written by the factory's App still runs", () =>
       const out = await runCli(args(), withApp);
       assert.equal(out.thrown, undefined);
       assert.ok(phases.length > 0);
-    }
+    },
   ));
 
 test("a review whose source issue was written by an untrusted author is refused", () =>
@@ -186,7 +186,7 @@ test("a review whose source issue was written by an untrusted author is refused"
       ...deps,
       fetchIssue: async () => {
         throw new UntrustedAuthorError(
-          "issue #12 was written by mallory, who is not an owner, a collaborator or the factory's App; the factory runs only requests written by trusted authors"
+          "issue #12 was written by mallory, who is not an owner, a collaborator or the factory's App; the factory runs only requests written by trusted authors",
         );
       },
     });
@@ -217,7 +217,7 @@ test("an unmarked PR review says no source issue is available", () =>
     await runCli(args(), withoutIssue);
     assert.equal(
       request,
-      "No source issue is available for this pull request."
+      "No source issue is available for this pull request.",
     );
   }));
 
@@ -236,14 +236,14 @@ test("a review request is refused by admission while another unresolved record e
       const out = await runCli(args(), deps);
       assert.match(
         thrownMessage(out),
-        /stuck\.json.*unresolved running execution/u
+        /stuck\.json.*unresolved running execution/u,
       );
       assert.deepEqual(out.out, []);
       assert.deepEqual(phases, []);
       assert.deepEqual(created, []);
       assert.deepEqual(locked, []);
       assert.deepEqual(await reviewRecords(canonical), []);
-    }
+    },
   ));
 
 test("repeated review requests mint new review task ids and modify no existing record, report or retained work", () =>
@@ -254,7 +254,7 @@ test("repeated review requests mint new review task ids and modify no existing r
     assert.equal(first.thrown, undefined);
     assert.equal(second.thrown, undefined);
     const ids = (await reviewRecords(canonical)).map((name) =>
-      name.replace(/\.json$/u, "")
+      name.replace(/\.json$/u, ""),
     );
     assert.equal(new Set(ids).size, 2, "each request is a new review task");
     const after = await snapshot(canonical);
@@ -287,7 +287,7 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
         "remote",
         "set-url",
         "origin",
-        "https://github.com/o/r.git"
+        "https://github.com/o/r.git",
       );
       const bin = join(root, "bin");
       await mkdir(bin);
@@ -295,11 +295,11 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
       await writeFile(
         join(repository, ".git", "hooks", "pre-push"),
         `#!${process.execPath}\nprocess.stderr.write('hook-tail-marker\\n');\nprocess.exitCode = 1;\n`,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       // openWriterSession refuses an App key under a temporary directory, so it lives in the operator's real home.
       const tokenDirectory = await mkdtemp(
-        join(operatorHome, ".factory-review-key-test-")
+        join(operatorHome, ".factory-review-key-test-"),
       );
       const app = fakeGithubApp({
         installedOn: ["o/r"],
@@ -307,7 +307,8 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
       });
       const keyFile = await app.writeKey(tokenDirectory);
       let writers:
-        Awaited<ReturnType<typeof createImplementationWriters>> | undefined;
+        | Awaited<ReturnType<typeof createImplementationWriters>>
+        | undefined;
       const unattended = {
         ...deps,
         fetch: app.fetch,
@@ -321,12 +322,12 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
                       body: "Source request",
                       user: { login: "operator" },
                       author_association: "OWNER",
-                    }
+                    },
               )
             : "fixture-writer",
         // Real writers (so the real publisher), reading the pull request through the fixture's tracker.
         createWriters: async (
-          options: WithSession<Parameters<CreateWriters>[0]>
+          options: WithSession<Parameters<CreateWriters>[0]>,
         ) => {
           writers = await createImplementationWriters(options);
           return { ...writers, tracker: (await deps.createWriters()).tracker };
@@ -340,9 +341,9 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
             "--unattended",
             ...["--writer-app-key-file", keyFile],
             ...["--writer-app-client-id", app.clientId],
-            ...["--writer-app-slug", app.slug]
+            ...["--writer-app-slug", app.slug],
           ),
-          unattended
+          unattended,
         );
         assert.equal(out.thrown, undefined);
         assert.ok(writers);
@@ -358,22 +359,22 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
             assert.match(error.message, /hook failure; git push/u);
             tailPath = /hook-output=(\S+)\)/u.exec(error.message)?.[1];
             return true;
-          }
+          },
         );
         assert.ok(tailPath, "the failure reports hook-output=");
         assert.match(
           tailPath,
           new RegExp(
             `^${join(canonical, "diagnostics", "review-7-").replaceAll(".", "\\.")}[0-9a-f]{8}/push-hook-output-tail\\.log$`,
-            "u"
-          )
+            "u",
+          ),
         );
         assert.match(await readFile(tailPath, "utf8"), /hook-tail-marker/u);
       } finally {
         process.env.PATH = previous;
         await rm(tokenDirectory, { recursive: true, force: true });
       }
-    }
+    },
   ));
 
 const REFUSAL =
@@ -394,18 +395,18 @@ test("a 403 on the review comment reaches the run error, the ended-run report an
         "remote",
         "set-url",
         "origin",
-        "https://github.com/o/r.git"
+        "https://github.com/o/r.git",
       );
       const bin = join(root, "bin");
       await mkdir(bin);
       await writeFile(join(bin, "git"), gitStandIn(remote), { mode: 0o700 });
       // openWriterSession refuses an App key under a temporary directory, so it lives in the operator's real home.
       const keyDirectory = await mkdtemp(
-        join(operatorHome, ".factory-review-key-test-")
+        join(operatorHome, ".factory-review-key-test-"),
       );
       const summaryPath = join(root, "summary.md");
       const saved = ACTIONS_ENV.map(
-        (name) => [name, process.env[name]] as const
+        (name) => [name, process.env[name]] as const,
       );
       const previousPath = process.env.PATH;
       process.env.PATH = `${bin}:${previousPath}`;
@@ -423,7 +424,7 @@ test("a 403 on the review comment reaches the run error, the ended-run report an
             "--unattended",
             ...["--writer-app-key-file", keyFile],
             ...["--writer-app-client-id", app.clientId],
-            ...["--writer-app-slug", app.slug]
+            ...["--writer-app-slug", app.slug],
           ),
           {
             ...deps,
@@ -445,11 +446,11 @@ test("a 403 on the review comment reaches the run error, the ended-run report an
                       body: "Source request",
                       user: { login: "operator" },
                       author_association: "OWNER",
-                    }
+                    },
               );
             },
             createWriters: async (
-              options: WithSession<Parameters<CreateWriters>[0]>
+              options: WithSession<Parameters<CreateWriters>[0]>,
             ) => {
               const writers = await deps.createWriters();
               const real = createGhTracker({
@@ -481,12 +482,12 @@ test("a 403 on the review comment reaches the run error, the ended-run report an
                   : { result: "reviewed", summary: "ok", reviewedHead: prHead };
               },
             }),
-          }
+          },
         );
         assert.equal(
           out.code,
           1,
-          `${String(out.thrown)}\n${out.err.join("\n")}`
+          `${String(out.thrown)}\n${out.err.join("\n")}`,
         );
         const [summaryJson, report] = out.out
           .join("\n")
@@ -495,9 +496,9 @@ test("a 403 on the review comment reaches the run error, the ended-run report an
         assert.ok(report?.includes(REFUSAL), "ended-run report");
         assert.ok(
           (await readFile(summaryPath, "utf8")).includes(
-            `GitHub refused (HTTP 403): \`${REFUSAL}\``
+            `GitHub refused (HTTP 403): \`${REFUSAL}\``,
           ),
-          "Actions summary"
+          "Actions summary",
         );
       } finally {
         process.env.PATH = previousPath;
@@ -506,5 +507,5 @@ test("a 403 on the review comment reaches the run error, the ended-run report an
           else process.env[name] = value;
         await rm(keyDirectory, { recursive: true, force: true });
       }
-    }
+    },
   ));

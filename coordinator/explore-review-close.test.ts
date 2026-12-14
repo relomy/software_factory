@@ -54,7 +54,7 @@ async function deadlineReview(f: ExploreFixture, t: TestContext) {
     async run(_phase, context: PhaseContext) {
       await writeFile(
         join(context.draftDirectory, "0001.json"),
-        JSON.stringify(REVIEW)
+        JSON.stringify(REVIEW),
       );
       entered();
       return new Promise(() => {});
@@ -155,13 +155,13 @@ for (const [name, closeIssue, reason] of [
     assert.equal(failed.reviewIssueClosed, false);
     assert.equal(
       failed.reviewCloseError,
-      `The report is published and every candidate is filed, but review issue #9 is still open (${reason}). Remaining step: run \`explore publish --issue 9 --run-id ${failed.runId}\` with the same --repo and --state-dir.`
+      `The report is published and every candidate is filed, but review issue #9 is still open (${reason}). Remaining step: run \`explore publish --issue 9 --run-id ${failed.runId}\` with the same --repo and --state-dir.`,
     );
     assert.ok(
       logged.mock.calls.some(
-        (call) => call.arguments[0] === failed.reviewCloseError
+        (call) => call.arguments[0] === failed.reviewCloseError,
       ),
-      "the explanation was not printed"
+      "the explanation was not printed",
     );
     assert.equal(await retry(f), 1);
     f.github.closeIssue = close;
@@ -183,13 +183,13 @@ for (const [name, result] of [
           return new Promise(() => {});
         };
       },
-      result
+      result,
     );
     const cut = await f.saved();
     assert.equal(cut.terminationReason, "deadline");
     assert.match(
       cut.reviewCloseError!,
-      /Before publishing, verify .* then clear `cleanupError` from the saved record and remove `active-task\.lock`/u
+      /Before publishing, verify .* then clear `cleanupError` from the saved record and remove `active-task\.lock`/u,
     );
     // The investigation ended normally, but the run did not.
     assert.equal(await retry(f), 1);
@@ -220,7 +220,7 @@ async function statusOf(f: ExploreFixture, t: TestContext) {
         runId,
         ...flags,
       ],
-      f.dependencies
+      f.dependencies,
     );
     return output.mock.calls
       .map((call) => String(call.arguments[0]))
@@ -241,7 +241,7 @@ test("status shows a closed review issue and the filed issues", async (t) => {
   assert.equal(saved.reviewIssueClosed, true);
   assert.match(
     printed,
-    /Candidate issues: #10 "Deepen config loading", #11 "Give the parser one seam"\n {4}Review issue: closed/u
+    /Candidate issues: #10 "Deepen config loading", #11 "Give the parser one seam"\n {4}Review issue: closed/u,
   );
 });
 
@@ -265,7 +265,7 @@ test("the ended run's printed summary records every filed issue and the closure"
   const output = t.mock.method(console, "log", () => {});
   await main(f.args, f.dependencies);
   const summary = JSON.parse(
-    String(output.mock.calls.at(-1)!.arguments[0])
+    String(output.mock.calls.at(-1)!.arguments[0]),
   ) as Record<string, unknown>;
   assert.deepEqual(summary.candidateIssues, [
     { title: "Deepen config loading", number: 10 },
@@ -293,6 +293,6 @@ test("a retry under another writer leaves the review issue open and says why", a
   assert.deepEqual(f.closed, []);
   assert.match(
     (await f.saved()).reviewCloseError!,
-    /writer identity changed \(saved gh-fallback operator, current gh-fallback someone-else\)/u
+    /writer identity changed \(saved gh-fallback operator, current gh-fallback someone-else\)/u,
   );
 });

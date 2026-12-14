@@ -16,8 +16,8 @@ function forwardedRows() {
   const condition = /^ {4}if: >-\n((?: {6}.*\n)+)/mu.exec(template)?.[1] ?? "";
   const operations = new Map(
     [...template.matchAll(/'(agent:[\w-]+)': '(\w+)'/gu)].map(
-      ([, label, operation]) => [label, operation]
-    )
+      ([, label, operation]) => [label, operation],
+    ),
   );
   return condition
     .split("github.event_name == '")
@@ -25,7 +25,7 @@ function forwardedRows() {
     .flatMap((branch) => {
       const event = branch.slice(0, branch.indexOf("'"));
       return [...branch.matchAll(/label\.name == '([^']+)'/gu)].map(
-        ([, label]) => `${event} ${label} ${operations.get(label ?? "")}`
+        ([, label]) => `${event} ${label} ${operations.get(label ?? "")}`,
       );
     })
     .toSorted();
@@ -47,14 +47,14 @@ test("the template forwards on pull_request_target, for this repository", () => 
   assert.match(template, /^on:\n {2}issues:\n {4}types: \[labeled\]\n/mu);
   assert.match(
     template,
-    /^ {2}pull_request_target:\n {4}types: \[labeled\]\n/mu
+    /^ {2}pull_request_target:\n {4}types: \[labeled\]\n/mu,
   );
   assert.doesNotMatch(template, /^ {2}pull_request:/mu);
   assert.match(template, /^permissions: \{\}$/mu);
   assert.match(
     template,
     /target_repo: `\$\{context\.repo\.owner\}\/\$\{context\.repo\.repo\}`/u,
-    "the target repository comes from the repository, not a literal"
+    "the target repository comes from the repository, not a literal",
   );
   assert.deepEqual(forwardedRows(), [
     "issues agent:explore explore",
@@ -94,7 +94,7 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
   assert.ok(section.includes("`scripts/onboard/factory-dispatch.yml`"));
   const secret = /secrets\.(\w+)/u.exec(template)?.[1];
   const dispatch = /actions\/workflows\/([\w.-]+)\/dispatches/u.exec(
-    template
+    template,
   )?.[1];
   const ref = /ref: '(\w+)'/u.exec(template)?.[1];
   assert.ok(secret && dispatch && ref);
@@ -102,18 +102,18 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
   const prose = section.replace(/\s+/gu, " ");
   assert.ok(
     prose.includes("The forwarder uses `pull_request_target`"),
-    "says the forwarder uses pull_request_target"
+    "says the forwarder uses pull_request_target",
   );
   assert.match(
     prose,
     /public repository.*blocks `pull_request_target` by default.*repository Actions policy that allows `pull_request_target`/u,
-    "says a public source repository needs an Actions policy"
+    "says a public source repository needs an Actions policy",
   );
   assert.ok(
     prose.includes(
-      "Scope the policy's workflow path to `.github/workflows/factory-dispatch.yml` alone"
+      "Scope the policy's workflow path to `.github/workflows/factory-dispatch.yml` alone",
     ),
-    "says to scope the Actions policy to the forwarder"
+    "says to scope the Actions policy to the forwarder",
   );
   const runnerVariable = /vars\.(\w+)/u.exec(runsOn(template).join())?.[1];
   assert.ok(runnerVariable, "the template's runner reads a variable");
@@ -124,14 +124,14 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
   assert.equal(
     template.includes("github.event.sender.login == github.repository_owner"),
     prose.includes("sender is the repository owner"),
-    "the owner gate is described exactly when the template has it"
+    "the owner gate is described exactly when the template has it",
   );
   assert.equal(
     template.includes(
-      "github.event.pull_request.head.repo.full_name == github.repository"
+      "github.event.pull_request.head.repo.full_name == github.repository",
     ),
     prose.includes("same-repository head"),
-    "the head check is described exactly when the template has it"
+    "the head check is described exactly when the template has it",
   );
 });
 
@@ -151,11 +151,11 @@ test("docs/ci.md names the repository the template dispatches, and not Software 
     let prose = docSection(heading).replace(/\s+/gu, " ");
     assert.ok(
       prose.includes(`\`${repository}\``),
-      `${heading} names ${repository}`
+      `${heading} names ${repository}`,
     );
     for (const phrase of NOT_THE_RECEIVER) prose = prose.replaceAll(phrase, "");
     return [...prose.matchAll(/.{0,40}software[ _]factory.{0,20}/giu)].map(
-      ([excerpt]) => `${heading}: ${excerpt}`
+      ([excerpt]) => `${heading}: ${excerpt}`,
     );
   });
   assert.deepEqual(stale, []);

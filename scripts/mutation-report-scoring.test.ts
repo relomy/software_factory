@@ -51,17 +51,17 @@ test("the 80% threshold is inclusive and invalid, timeout and infrastructure out
   assert.equal(
     assessReport(report(...nine, "Killed", "Killed", "Survived", "Survived"))
       .score,
-    80
+    80,
   );
   assert.equal(
     assessReport(report(...nine, "Killed", "Killed", "Survived", "Survived"))
       .passed,
-    true
+    true,
   );
   assert.equal(
     assessReport(report(...nine, "Killed", "Survived", "Survived", "Survived"))
       .passed,
-    false
+    false,
   );
   const many = Array<string>(99).fill("Killed");
   for (const status of ["CompileError", "Timeout", "RuntimeError"])
@@ -103,11 +103,11 @@ test("reported files must match the selection exactly", () => {
   assertReportedFiles(files("a.mjs", "b.mjs"), ["b.mjs", "a.mjs"]);
   assert.throws(
     () => assertReportedFiles(files("a.mjs"), ["a.mjs", "b.mjs"]),
-    /differ/
+    /differ/,
   );
   assert.throws(
     () => assertReportedFiles(files("a.mjs", "c.mjs"), ["a.mjs"]),
-    /differ/
+    /differ/,
   );
 });
 
@@ -146,7 +146,7 @@ test("summary names the commit, base, files, counts and the first twenty survivo
   assert.equal(
     (JSON.parse(text.split("```json\n")[1]!.split("\n```")[0]!) as unknown[])
       .length,
-    20
+    20,
   );
   const explicit = summaryMarkdown({
     status: "passed",
@@ -172,10 +172,10 @@ test("an empty report fails and a summary without a score still renders", () => 
   assert.equal(assessReport({ files: {} }).passed, false);
   assert.equal(
     assessReport({ files: { "a.mjs": { mutants: [] } } }).passed,
-    false
+    false,
   );
   assert.ok(
-    summaryMarkdown({ status: "error" }).startsWith("Mutation gate: error")
+    summaryMarkdown({ status: "error" }).startsWith("Mutation gate: error"),
   );
 });
 
@@ -204,11 +204,11 @@ test("score counts only kills and fails closed on invalid, timeout and infrastru
   assert.equal(
     assessReport(report("Killed", "Killed", "Killed", "Killed", "Survived"))
       .passed,
-    true
+    true,
   );
   for (const status of ["Timeout", "CompileError", "RuntimeError", "Pending"]) {
     const result = assessReport(
-      report("Killed", "Killed", "Killed", "Killed", status)
+      report("Killed", "Killed", "Killed", "Killed", status),
     );
     assert.equal(result.score, 80);
     assert.equal(result.passed, false, status);

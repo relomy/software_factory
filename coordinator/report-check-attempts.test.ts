@@ -21,8 +21,8 @@ test("contradictory model counts remain unverified beside the recorded passing c
     body
       .split("\n")
       .includes(
-        `- Checks passed for commit ${NEXT} (coordinator check attempt 1)`
-      )
+        `- Checks passed for commit ${NEXT} (coordinator check attempt 1)`,
+      ),
   );
 });
 
@@ -38,8 +38,8 @@ test("later passing check attempt explains a re-check after a passing attempt", 
   });
   assert.ok(
     body.includes(
-      `Checks passed for commit ${NEXT} (re-checked after review commit; attempt 1 passed on ${HEAD})`
-    )
+      `Checks passed for commit ${NEXT} (re-checked after review commit; attempt 1 passed on ${HEAD})`,
+    ),
   );
 });
 
@@ -57,9 +57,9 @@ test("a passing check on a new commit reports a re-check without a linked review
     body
       .split("\n")
       .includes(
-        `- Checks passed for commit ${NEXT} (re-checked; attempt 1 passed on ${HEAD})`
+        `- Checks passed for commit ${NEXT} (re-checked; attempt 1 passed on ${HEAD})`,
       ),
-    body
+    body,
   );
 });
 
@@ -89,8 +89,8 @@ test("later passing check attempt says it follows a failed attempt", () => {
   });
   assert.ok(
     body.includes(
-      `Checks passed for commit ${NEXT} (coordinator check attempt 2, after failed attempt 1)`
-    )
+      `Checks passed for commit ${NEXT} (coordinator check attempt 2, after failed attempt 1)`,
+    ),
   );
 });
 
@@ -102,8 +102,8 @@ test("first check attempt keeps the coordinator attempt wording", () => {
   });
   assert.ok(
     body.includes(
-      `Checks passed for commit ${NEXT} (coordinator check attempt 1)`
-    )
+      `Checks passed for commit ${NEXT} (coordinator check attempt 1)`,
+    ),
   );
 });
 
@@ -117,16 +117,16 @@ test("a numbered check without a predecessor reports its attempt number", () => 
     body
       .split("\n")
       .includes(
-        `- Checks passed for commit ${NEXT} (coordinator check attempt 2)`
+        `- Checks passed for commit ${NEXT} (coordinator check attempt 2)`,
       ),
-    body
+    body,
   );
 });
 
 // A checks-failed state whose only failure is unknown for the given reason, as the engine records it.
 function unknownState(
   reason: string | undefined,
-  evidence: unknown
+  evidence: unknown,
 ): ChecksFailedRun {
   return {
     taskId: "unknown-task",
@@ -176,7 +176,7 @@ test("an unknown failure is reported in plain words with its reason and evidence
   ];
   for (const [reason, evidence, line] of expected) {
     const body = buildRunReport(
-      unknownState(reason, evidence) as RunReportState
+      unknownState(reason, evidence) as RunReportState,
     );
     assert.ok(body.includes(line), `${reason}: ${line}\n${body}`);
     assert.doesNotMatch(body, /Main is already red|main is red/i);
@@ -198,7 +198,7 @@ test("a recorded baseline-question reason reports as unknown with no reason", ()
   const body = buildRunReport(
     unknownState("baseline-question", {
       commit: "1".repeat(40),
-    }) as RunReportState
+    }) as RunReportState,
   );
   assert.match(body, /- Failing check check-02: unknown at commit 3{40}$/m);
   assert.doesNotMatch(body, /asked a question/u);

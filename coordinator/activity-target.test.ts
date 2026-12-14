@@ -20,7 +20,7 @@ const PR = { repo: "o/r", number: 99, kind: "pull-request" } as const;
 const reviewActivity = (
   state: string,
   tracker: unknown,
-  extra: Record<string, unknown> = {}
+  extra: Record<string, unknown> = {},
 ) =>
   activityFor(state, tracker, {
     source: { repo: "o/r", issue: 12 },
@@ -43,7 +43,7 @@ test("a review labels its pull request and never the source issue, which stays t
     assert.deepEqual(saved.sourceAssociation, { repo: "o/r", issue: 12 });
     assert.deepEqual(
       (saved as { activityTarget?: unknown }).activityTarget,
-      PR
+      PR,
     );
   }));
 
@@ -60,7 +60,7 @@ test("a hand-opened pull request with no source association is labelled, not ski
     assert.deepEqual(warnings, []);
     assert.deepEqual(
       tracker.calls.filter((c) => c.operation === "add").map((c) => c.issue),
-      [99]
+      [99],
     );
     assert.deepEqual(tracker.labels, ["bug"]);
   }));
@@ -101,9 +101,9 @@ test("a review whose pull request cannot be resolved skips as missing-associatio
     assert.deepEqual(saved.sourceAssociation, SOURCE);
     assert.equal(
       activityModule.savedActivityTarget(
-        saved as { sourceAssociation?: unknown }
+        saved as { sourceAssociation?: unknown },
       ),
-      undefined
+      undefined,
     );
   }));
 
@@ -117,9 +117,9 @@ for (const status of ["checks-failed", "human-review"]) {
       assert.deepEqual(tracker.labels, ["bug"]);
       assert.equal(
         tracker.calls.some(
-          (c) => c.operation === "add" && c.label === ATTENTION
+          (c) => c.operation === "add" && c.label === ATTENTION,
         ),
-        false
+        false,
       );
     }));
 }
@@ -138,7 +138,7 @@ test("a stale attention label on the pull request is cleared at start", () =>
       tracker.calls
         .filter((c) => c.operation === "remove" && c.label === ATTENTION)
         .map((c) => c.issue),
-      [99]
+      [99],
     );
   }));
 
@@ -161,7 +161,7 @@ test("a failed label write on the pull request leaves the outcome unchanged and 
     assert.equal(result.status, control);
     assert.match(
       warnings.join("\n"),
-      /agent:in-progress on pull request o\/r#99 add/
+      /agent:in-progress on pull request o\/r#99 add/,
     );
   }));
 
@@ -182,11 +182,11 @@ test("a failed label removal on the pull request leaves the outcome and report u
     const { result } = await run("human-review", state, { activity });
     assert.deepEqual(
       outcomeOf(result as never),
-      outcomeOf(control.result as never)
+      outcomeOf(control.result as never),
     );
     assert.match(
       warnings.join("\n"),
-      /agent:in-progress on pull request o\/r#99 removal .*remove the stale agent:in-progress label/
+      /agent:in-progress on pull request o\/r#99 removal .*remove the stale agent:in-progress label/,
     );
   }));
 
@@ -208,7 +208,7 @@ test("an implementation keeps labelling its source issue as an issue target", ()
 test("a record saved before targets existed reads as an issue target equal to its source association", () => {
   assert.deepEqual(
     activityModule.savedActivityTarget({ sourceAssociation: SOURCE }),
-    { repo: "o/r", number: 7, kind: "issue" }
+    { repo: "o/r", number: 7, kind: "issue" },
   );
   assert.equal(activityModule.savedActivityTarget({}), undefined);
 });
@@ -220,7 +220,7 @@ test("resuming a record saved without a target labels and unlabels its source is
     });
     const path = join(state, "activity-task.json");
     const { activityTarget: _, ...legacy } = JSON.parse(
-      await readFile(path, "utf8")
+      await readFile(path, "utf8"),
     ) as Record<string, unknown>;
     await writeFile(path, JSON.stringify(legacy));
     const tracker = fakeTracker({ labels: ["bug"] });
@@ -239,7 +239,7 @@ test("resuming a record saved without a target labels and unlabels its source is
       [
         ["add", 7, "agent:in-progress"],
         ["remove", 7, "agent:in-progress"],
-      ]
+      ],
     );
     assert.deepEqual(tracker.labels, ["bug"]);
     assert.deepEqual(warnings, []);
@@ -263,11 +263,11 @@ test("a resume that supplies a different target is refused before anything chang
     assert.ok(result.error instanceof Error);
     assert.match(
       result.error.message,
-      /activity target pull request o\/r#99 but pull request o\/r#100 was supplied/
+      /activity target pull request o\/r#99 but pull request o\/r#100 was supplied/,
     );
     assert.equal(
       await readFile(join(state, "activity-task.json"), "utf8"),
-      bytes
+      bytes,
     );
     assert.equal(tracker.calls.length, before);
   }));
@@ -282,7 +282,7 @@ test("a review refused at admission by an unresolved canonical record saves noth
         status: "running",
         history: [],
         events: [],
-      })
+      }),
     );
     const tracker = fakeTracker();
     const { activity } = reviewActivity(state, tracker, { source: undefined });

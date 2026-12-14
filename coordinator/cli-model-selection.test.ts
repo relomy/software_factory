@@ -18,7 +18,7 @@ test("model commands reject unknown providers, omitted models and fixture provid
       repository,
       ".factory.json",
       '{"checks":["true"]}',
-      "seed"
+      "seed",
     );
     const taskPath = await writeTask(root, {
       id: "invalid-selection",
@@ -77,9 +77,9 @@ test("model commands reject unknown providers, omitted models and fixture provid
           {
             createPhaseRunner: () =>
               assert.fail("invalid selection invoked a runner"),
-          }
+          },
         ),
-        error
+        error,
       );
   }));
 
@@ -90,7 +90,7 @@ for (const provider of ["codex", "claude"])
         repository,
         ".factory.json",
         '{"checks":["true"]}',
-        "seed"
+        "seed",
       );
       const taskPath = await writeTask(root, {
         id: "selection",
@@ -127,22 +127,22 @@ for (const provider of ["codex", "claude"])
               async run(phase: string, context: PhaseContext) {
                 assert.equal(phase, "implementation");
                 const saved = JSON.parse(
-                  await readFile(join(stateDir, "selection.json"), "utf8")
+                  await readFile(join(stateDir, "selection.json"), "utf8"),
                 );
                 assert.deepEqual(
                   saved.executionConfig.modelSelection,
-                  selection
+                  selection,
                 );
                 assert.equal(
                   JSON.stringify(saved).includes("/private/auth-input"),
-                  false
+                  false,
                 );
                 assert.deepEqual(context.modelSelection, selection);
                 return { result: "question", questions: ["Which behavior?"] };
               },
             };
           },
-        }
+        },
       );
       assert.equal(code, 3);
     }));
@@ -180,14 +180,14 @@ for (const provider of ["codex", "claude"])
                 },
               };
             },
-          }
+          },
         );
         assert.equal(code, 3);
         assert.deepEqual(phases, ["checks", "review"]);
         const saved = JSON.parse(
-          await readFile(join(stateDir, "review-7.json"), "utf8")
+          await readFile(join(stateDir, "review-7.json"), "utf8"),
         );
         assert.deepEqual(saved.executionConfig.modelSelection, selection);
       },
-      { baseConfig: factoryJson({ checks: ["base-check"] }) }
+      { baseConfig: factoryJson({ checks: ["base-check"] }) },
     ));

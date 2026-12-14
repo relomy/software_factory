@@ -11,7 +11,7 @@ export function factoryClaudeAgent(
   sessionStorage: { hostProjectsDir: string },
   agentTempDirectory: string,
   token: string,
-  resultSchema?: ResultSchema
+  resultSchema?: ResultSchema,
 ) {
   return claudeCode(model, {
     // Sandcastle renders `config` as inline `--settings`. Blank attribution adds no `Co-Authored-By` trailer; commits

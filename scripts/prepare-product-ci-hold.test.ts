@@ -21,10 +21,10 @@ test("Actions shell cancellation cleans the task workspace", async () => {
   const record = join(root, "record.json");
   const workflow = readFileSync(
     ".github/workflows/manual-product-ci.yml",
-    "utf8"
+    "utf8",
   );
   const command = workflow.match(
-    /^        run: (.*prepare-product-ci\.sh.*)$/m
+    /^        run: (.*prepare-product-ci\.sh.*)$/m,
   )?.[1];
   assert.ok(command !== undefined);
   const shellFile = join(root, "step.sh");
@@ -64,7 +64,7 @@ test("Actions shell cancellation cleans the task workspace", async () => {
         if (data.toString().includes("phase cancellation-hold")) fulfill();
       });
       child.once("close", () =>
-        reject(new Error("hold not reached: " + diagnostics))
+        reject(new Error("hold not reached: " + diagnostics)),
       );
     });
     const ended = new Promise((fulfill) => child.once("exit", fulfill));
@@ -76,7 +76,7 @@ test("Actions shell cancellation cleans the task workspace", async () => {
         new Promise((_, reject) => {
           timeout = setTimeout(
             () => reject(new Error("shell did not exit")),
-            8000
+            8000,
           );
         }),
       ]);
@@ -86,7 +86,7 @@ test("Actions shell cancellation cleans the task workspace", async () => {
     const verified = spawnSync(
       process.execPath,
       [resolve("scripts/verify-workspace.mjs"), record, "123.1"],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.equal(verified.status, 0, verified.stderr + diagnostics);
   } finally {
@@ -136,7 +136,7 @@ psTest(
           PATH: `${bin}:${process.env.PATH}`,
         },
         stdio: ["ignore", "pipe", "pipe"],
-      }
+      },
     );
     let diagnostics = "";
     child.stderr.on("data", (data: Buffer) => {
@@ -152,9 +152,9 @@ psTest(
         child.once("close", (code, signal) =>
           reject(
             new Error(
-              `hold not reached (code ${code}, signal ${signal}); stdout: ${output}; stderr: ${diagnostics}`
-            )
-          )
+              `hold not reached (code ${code}, signal ${signal}); stdout: ${output}; stderr: ${diagnostics}`,
+            ),
+          ),
         );
       });
       const ended = new Promise((fulfill) => child.once("close", fulfill));
@@ -163,7 +163,7 @@ psTest(
       const verified = spawnSync(
         process.execPath,
         [resolve("scripts/verify-workspace.mjs"), record, "123.1"],
-        { encoding: "utf8" }
+        { encoding: "utf8" },
       );
       assert.equal(verified.status, 0, verified.stderr);
       for (const identity of [undefined, "456.1"]) {
@@ -179,5 +179,5 @@ psTest(
       child.kill("SIGKILL");
       rmSync(root, { recursive: true, force: true });
     }
-  }
+  },
 );

@@ -18,13 +18,13 @@ import { splitFolders, unparsableFiles } from "./dependency-cruiser.config.ts";
 const { commandDeadline } = hangBounds();
 
 const configPath = fileURLToPath(
-  new URL("./dependency-cruiser.config.ts", import.meta.url)
+  new URL("./dependency-cruiser.config.ts", import.meta.url),
 );
 const cruiser = fileURLToPath(
   new URL(
     "../node_modules/dependency-cruiser/bin/dependency-cruiser.mjs",
-    import.meta.url
-  )
+    import.meta.url,
+  ),
 );
 interface CruiseReport {
   summary: {
@@ -37,14 +37,14 @@ interface CruiseReport {
 // `importer -> imported`.
 function violatingImporters(
   files: Record<string, string>,
-  rule = "split-folder-is-private-to-its-parent"
+  rule = "split-folder-is-private-to-its-parent",
 ): string[] {
   const root = mkdtempSync(join(tmpdir(), "split-folder-boundary-"));
   try {
     const repository = createScratchRepo(join(root, "repository"));
     writeFileSync(
       join(repository, "tsconfig.scripts.json"),
-      JSON.stringify({ compilerOptions: { allowImportingTsExtensions: true } })
+      JSON.stringify({ compilerOptions: { allowImportingTsExtensions: true } }),
     );
     for (const directory of ["coordinator", "scripts"]) {
       mkdirSync(join(repository, directory));
@@ -64,7 +64,7 @@ function violatingImporters(
         "coordinator",
         "scripts",
       ],
-      { cwd: repository, encoding: "utf8", timeout: commandDeadline }
+      { cwd: repository, encoding: "utf8", timeout: commandDeadline },
     );
     assert.equal(result.error, undefined);
     // The JSON reporter exits 0 whatever it found; a crash prints no report.
@@ -94,7 +94,7 @@ test("a repository without the split folders passes", () => {
       "coordinator/publication.mjs": leaf,
       "coordinator/other.mjs": importing("./publication.mjs"),
     }),
-    []
+    [],
   );
 });
 
@@ -113,7 +113,7 @@ test("coordinator/report: only report.ts, its tests and the folder may import it
     [
       "coordinator/report-fixtures.ts -> coordinator/report/issue-reporter.ts",
       "coordinator/run-report-summary.ts -> coordinator/report/issue-reporter.ts",
-    ]
+    ],
   );
 });
 
@@ -133,7 +133,7 @@ for (const folder of splitFolders) {
         [`${parentDirectory}/${name}-extra.test.ts`]:
           importing(targetFromParent),
       }),
-      []
+      [],
     );
   });
 
@@ -143,7 +143,7 @@ for (const folder of splitFolders) {
         [target]: leaf,
         [`${parentDirectory}/${name}.ts`]: importing(targetFromParent),
       }),
-      []
+      [],
     );
   });
 
@@ -161,7 +161,7 @@ for (const folder of splitFolders) {
         `${parentDirectory}/${name}-helper.mjs -> ${target}`,
         `${parentDirectory}/stranger.mjs -> ${target}`,
         `${parentDirectory}/stranger.ts -> ${target}`,
-      ].sort()
+      ].sort(),
     );
   });
 
@@ -182,7 +182,7 @@ for (const folder of splitFolders) {
     }
     assert.deepEqual(
       violatingImporters(files),
-      importers.map((importer) => `${importer} -> ${target}`).sort()
+      importers.map((importer) => `${importer} -> ${target}`).sort(),
     );
   });
 }
@@ -199,19 +199,19 @@ test("coordinator may import only the shared test support from scripts", () => {
         "coordinator/engine.ts": importing("../scripts/tool.ts"),
         "coordinator/engine.test.ts": importing("../scripts/tool.ts"),
         "coordinator/engine-fixtures.ts": importing(
-          "../scripts/test-support/scratch.ts"
+          "../scripts/test-support/scratch.ts",
         ),
         "coordinator/other.test.mjs": importing(
-          "../scripts/test-support/scratch.ts"
+          "../scripts/test-support/scratch.ts",
         ),
         "scripts/consumer.ts": importing("./tool.ts"),
       },
-      "coordinator-does-not-import-scripts"
+      "coordinator-does-not-import-scripts",
     ),
     [
       "coordinator/engine.test.ts -> scripts/tool.ts",
       "coordinator/engine.ts -> scripts/tool.ts",
-    ]
+    ],
   );
 });
 
@@ -239,7 +239,7 @@ test("production code fails on each kind of test-only file, test-only files pass
   };
   for (const file of testOnlyFiles) files[file] = leaf;
   files["coordinator/fixtures/explore.mjs"] = importing(
-    "../engine-fixtures.ts"
+    "../engine-fixtures.ts",
   );
   files["coordinator/other.test.ts"] = importing("./engine-fixtures.ts");
   assert.deepEqual(
@@ -247,7 +247,7 @@ test("production code fails on each kind of test-only file, test-only files pass
     [
       "coordinator/production-types.ts -> coordinator/engine-fixtures.ts",
       ...testOnlyFiles.map((file) => `coordinator/production.ts -> ${file}`),
-    ].sort()
+    ].sort(),
   );
 });
 
@@ -261,9 +261,9 @@ test("the fixture phase runner and the test tooling are production code", () => 
         "scripts/test-inventory-run.ts": importing("./ratchet-fakes.ts"),
         "scripts/ratchet-fakes.ts": leaf,
       },
-      "production-does-not-import-test-only-files"
+      "production-does-not-import-test-only-files",
     ),
-    ["scripts/test-inventory-run.ts -> scripts/ratchet-fakes.ts"]
+    ["scripts/test-inventory-run.ts -> scripts/ratchet-fakes.ts"],
   );
 });
 
@@ -273,7 +273,7 @@ test("each file the cruise skips still has a `using` declaration", () => {
     assert.match(
       readFileSync(join(root, file), "utf8"),
       /^\s*(?:await )?using\s+\w+\s*=/m,
-      `${file} no longer needs to be skipped`
+      `${file} no longer needs to be skipped`,
     );
   }
 });

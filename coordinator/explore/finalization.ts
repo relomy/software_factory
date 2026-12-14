@@ -51,7 +51,7 @@ export async function finalizeExplore(run: FinalizationRun) {
         state.runRepository.currentHead = hostGitPassthroughStderr(
           state.runRepository.repositoryPath,
           "rev-parse",
-          state.runRepository.taskRef
+          state.runRepository.taskRef,
         );
       } catch (error) {
         state.repositoryError = `Cannot record retained run head: ${(error as Error).message}`;

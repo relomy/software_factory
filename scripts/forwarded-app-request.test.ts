@@ -23,7 +23,7 @@ test("A first DK Results request creates the checkout at the standard path with 
   assert.equal(await run(), true);
   assert.equal(
     git(checkout, "remote", "get-url", "--all", "origin"),
-    `https://github.com/${results}.git`
+    `https://github.com/${results}.git`,
   );
   assert.equal(git(checkout, "symbolic-ref", "HEAD"), "refs/heads/main");
   assert.deepEqual(prepared, [[results, checkout]]);
@@ -95,7 +95,7 @@ for (const exchangeRepositories of [
     });
     await assert.rejects(
       run,
-      /token was not minted for exactly relomy\/dk_results/u
+      /token was not minted for exactly relomy\/dk_results/u,
     );
     assert.deepEqual(calls, []);
   });

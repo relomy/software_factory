@@ -16,7 +16,7 @@ export async function command(
   args: string[],
   cwd: string,
   milliseconds: number,
-  log: string
+  log: string,
 ) {
   await new Promise<void>((resolveCommand, reject) => {
     const env = gitChildEnv();
@@ -61,8 +61,8 @@ export async function command(
       if (expired || code !== 0)
         reject(
           new Error(
-            `${program} ${args.join(" ")} ${expired ? "exceeded runtime budget" : `failed (${signal ?? code})`}; see ${log}`
-          )
+            `${program} ${args.join(" ")} ${expired ? "exceeded runtime budget" : `failed (${signal ?? code})`}; see ${log}`,
+          ),
         );
       else resolveCommand();
     });
@@ -82,7 +82,7 @@ export function strykerConfiguration({
 }) {
   return {
     mutate: files.map((path) =>
-      path.replace(/[*?[\]{}()]/g, (character) => `[${character}]`)
+      path.replace(/[*?[\]{}()]/g, (character) => `[${character}]`),
     ),
     testRunner: "native-node",
     coverageAnalysis: "perTest",
@@ -103,12 +103,12 @@ export function strykerConfiguration({
 export function remainingMilliseconds(
   budgetMs: number,
   started: number,
-  now = Date.now()
+  now = Date.now(),
 ) {
   const ms = budgetMs - (now - started);
   if (ms <= 0)
     throw new Error(
-      `Mutation run exceeded its ${budgetMs / 60_000}-minute runtime budget`
+      `Mutation run exceeded its ${budgetMs / 60_000}-minute runtime budget`,
     );
   return ms;
 }

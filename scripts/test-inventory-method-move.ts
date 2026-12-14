@@ -64,20 +64,20 @@ const isConstructor = (method: Method): boolean =>
 function functionForm(
   method: Method,
   lead: string,
-  source: Token[] = method.tokens
+  source: Token[] = method.tokens,
 ): Token[] {
   const tokens = [...source];
   if (method.params.length > 0) {
     tokens.splice(
       tokens.indexOf(method.open) + 1,
       0,
-      ...written(`${lead} ,`, method.open)
+      ...written(`${lead} ,`, method.open),
     );
   } else {
     tokens.splice(
       tokens.indexOf(method.open) + 1,
       0,
-      ...written(lead, method.open)
+      ...written(lead, method.open),
     );
   }
   const before = method.star ?? method.nameToken;
@@ -86,7 +86,7 @@ function functionForm(
   tokens.splice(
     tokens.indexOf(before),
     isConstructor(method) ? 1 : 0,
-    ...written(named, before)
+    ...written(named, before),
   );
   return tokens;
 }
@@ -108,7 +108,7 @@ export function movedMethods(
   methods: Method[],
   renames: Substitution[],
   drops?: Rewriter,
-  head?: ParsedSource
+  head?: ParsedSource,
 ): MovedMethods {
   if (methods.length === 0) {
     return {
@@ -121,12 +121,12 @@ export function movedMethods(
   const lead = named ?? DEFAULT_LEAD;
   if (!/^[\w$]+$/.test(lead)) {
     throw new Error(
-      `--rename this=${lead}: the leading parameter is a plain name`
+      `--rename this=${lead}: the leading parameter is a plain name`,
     );
   }
   const rules = compileRules(
     renames,
-    methods.map((method) => ({ statements: [{ tokens: method.tokens }] }))
+    methods.map((method) => ({ statements: [{ tokens: method.tokens }] })),
   );
   const tokens: Token[] = [];
   const guards: Finding[] = [];
@@ -134,7 +134,7 @@ export function movedMethods(
     const read = drops?.rewrite(method.tokens, method.className);
     const moved = substitute(
       { tokens: functionForm(method, lead, read) },
-      rules
+      rules,
     );
     tokens.push(...moved);
     guards.push(
@@ -143,10 +143,10 @@ export function movedMethods(
         "method",
         method.nameToken,
         method.tokens,
-        moved
+        moved,
       ),
       ...superGuards(method, moved),
-      ...(isConstructor(method) ? assignmentGuards(method, head) : [])
+      ...(isConstructor(method) ? assignmentGuards(method, head) : []),
     );
   }
   const findings = [
@@ -185,7 +185,7 @@ export type KeptMethods = {
 function replaced(
   tokens: Token[],
   gone: Set<Token>,
-  wrappers: Map<Token, Token[]>
+  wrappers: Map<Token, Token[]>,
 ): Token[] {
   const kept: Token[] = [];
   for (const token of tokens) {
@@ -203,7 +203,7 @@ function replaced(
 export function wrapperBody(
   method: Method,
   awaited: boolean,
-  id = "options"
+  id = "options",
 ): Token[] {
   const ctor = isConstructor(method);
   const args = ["this", ...(ctor ? [id] : forwarded(method))].join(" , ");
@@ -220,7 +220,7 @@ export const sameTokens = (a: Token[], b: Token[]): boolean =>
 export function keptMethods(
   side: Side,
   methods: Method[],
-  head: ParsedSource | undefined
+  head: ParsedSource | undefined,
 ): KeptMethods {
   if (methods.length === 0) {
     return { side, findings: [], settle: () => undefined };

@@ -5,7 +5,10 @@
 // held to it by `retry-reason-kinds.test.ts`), so a new kind fails typecheck until it is read, has a retry decision,
 // report wording and retry-text wording. A kind that is the factory's fault, not a human decision, is a `FaultKind`.
 export type ReasonKind =
-  "question" | "blocked" | "correction-exhausted" | "invalid-pr-text";
+  | "question"
+  | "blocked"
+  | "correction-exhausted"
+  | "invalid-pr-text";
 
 /** What broke when a `failed` end names a fault: the model's result report was unusable after the resume
  * (`invalid-result`), or a reviewer's pull request body was unusable (`invalid-pr-text`). Saved in the same

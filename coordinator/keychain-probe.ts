@@ -167,7 +167,7 @@ export async function runProbe() {
         "user.name=Probe",
         "-c",
         "user.email=probe@example.invalid",
-        ...args
+        ...args,
       );
     git("init", "--quiet", "--initial-branch=main");
     git("commit", "--quiet", "--allow-empty", "-m", "probe");

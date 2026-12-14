@@ -45,7 +45,10 @@ interface ReadyArgs {
 
 /** One tracker call in the order it was made: a bare name, or a name with its arguments. */
 export type TrackerEvent =
-  string | ["comment", CommentArgs] | ["edit", EditArgs] | ["ready", ReadyArgs];
+  | string
+  | ["comment", CommentArgs]
+  | ["edit", EditArgs]
+  | ["ready", ReadyArgs];
 
 /** The fake tracker; a test may delete or replace `updatePullRequest`. */
 export interface FakeTracker {
@@ -71,7 +74,7 @@ export const prText = prTextFields;
 export const reviewPrText = reviewPrTextFields;
 
 export async function environment(
-  body: (environment: Environment) => Promise<void>
+  body: (environment: Environment) => Promise<void>,
 ) {
   const root = await mkdtemp(join(tmpdir(), "factory-final-review-"));
   try {

@@ -35,13 +35,13 @@ test(
           "test:unit":
             "node -e \"console.log('tests 1 · pass 1 · fail 0 · skipped 0 · todo 0')\"",
         },
-      })
+      }),
     );
     const output = join(dir, "baseline.json");
     assert.equal(await main(["evaluate", "--output", output], { cwd: dir }), 0);
     writeFileSync(
       join(dir, "package.json"),
-      JSON.stringify({ scripts: { "test:unit": 'node -e "process.exit(1)"' } })
+      JSON.stringify({ scripts: { "test:unit": 'node -e "process.exit(1)"' } }),
     );
     assert.equal(await main(["evaluate", "--output", output], { cwd: dir }), 1);
 
@@ -53,19 +53,19 @@ test(
         cwd: join(root, "scripts"),
         log: (line) => lines.push(line),
       }),
-      0
+      0,
     );
     assert.deepEqual(lines, [
       `Mutation gate: no-targets; report: ${report}`,
       "No production mutation targets were selected",
     ]);
     const summary = JSON.parse(
-      readFileSync(join(report, "summary.json"), "utf8")
+      readFileSync(join(report, "summary.json"), "utf8"),
     );
     assert.equal(summary.mode, "staged");
     assert.equal(summary.budgetMinutes, 30);
     await assert.rejects(main(["bogus"], { cwd: root }), /explicitly/);
-  }
+  },
 );
 
 test(
@@ -79,21 +79,21 @@ test(
         cwd: root,
         log: () => {},
       }),
-      0
+      0,
     );
     assert.equal(
       JSON.parse(readFileSync(join(report, "summary.json"), "utf8"))
         .budgetMinutes,
-      7
+      7,
     );
     await assert.rejects(
       main(
         ["staged", "--output", join(report, "other"), "--budget-minutes", "0"],
-        { cwd: root, log: () => {} }
+        { cwd: root, log: () => {} },
       ),
-      /--budget-minutes/
+      /--budget-minutes/,
     );
-  }
+  },
 );
 
 test(
@@ -111,11 +111,11 @@ test(
         cwd: root,
         log: (line) => lines.push(line),
       }),
-      1
+      1,
     );
     assert.equal(lines[0], `Mutation gate: error; report: ${report}`);
     assert.match(lines[1], /Clean test baseline failed/);
-  }
+  },
 );
 
 test(
@@ -148,9 +148,9 @@ test(
         output: join(root, "inside"),
         budgetMinutes: 5,
       }),
-      /outside the source repository/
+      /outside the source repository/,
     );
-  }
+  },
 );
 
 test("the entry-point test matches only the module's own path", () => {
@@ -177,7 +177,7 @@ test(
         JSON.stringify({
           name: "x",
           scripts: { "test:unit": 'node -e "process.exit(1)"' },
-        })
+        }),
       );
     }
     writeFileSync(join(root, "scripts/value.mjs"), "export const value = 2;\n");
@@ -191,7 +191,7 @@ test(
     assert.match(result.message, /Clean test baseline failed/);
     assert.equal(existsSync(join(output, "install.log")), true);
     assert.equal(existsSync(join(output, "coordinator-install.log")), true);
-  }
+  },
 );
 
 test(
@@ -201,7 +201,7 @@ test(
     const { root, git } = repository(t);
     writeFileSync(
       join(root, "package.json"),
-      JSON.stringify({ name: "x", devDependencies: { left: "1.0.0" } })
+      JSON.stringify({ name: "x", devDependencies: { left: "1.0.0" } }),
     );
     writeFileSync(join(root, "scripts/value.mjs"), "export const value = 2;\n");
     git("add", ".");
@@ -213,7 +213,7 @@ test(
     assert.equal(result.status, "error");
     assert.match(result.message, /pnpm-lock\.yaml/);
     assert.doesNotMatch(result.message, /Clean test baseline/);
-  }
+  },
 );
 
 test(
@@ -233,12 +233,12 @@ test(
           "5",
           "scripts/value.mjs",
         ],
-        { cwd: root, log: () => {} }
+        { cwd: root, log: () => {} },
       ),
-      1
+      1,
     );
     const summary = JSON.parse(
-      readFileSync(join(report, "summary.json"), "utf8")
+      readFileSync(join(report, "summary.json"), "utf8"),
     );
     assert.equal(summary.mode, "paths");
     assert.deepEqual(summary.paths, ["scripts/value.mjs"]);
@@ -251,7 +251,7 @@ test(
         cwd: root,
         log: () => {},
       }),
-      /glob/
+      /glob/,
     );
-  }
+  },
 );

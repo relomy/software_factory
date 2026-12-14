@@ -62,16 +62,16 @@ test("a human-review end records the tier, its reasons and the head in state and
       [
         `- Handoff tier: fast-lane, for commit ${implemented}`,
         ...FAST_LANE.reasons.map((reason) => `  - ${reason}`),
-      ].join("\n")
+      ].join("\n"),
     ),
-    report
+    report,
   );
 });
 
 test("a reviewer commit makes the end full-review, for the reviewer's head", async () => {
   const { saved } = await runReview(
     { ...reviewed, head: edited, ...prText },
-    { mode: "implementation", changedFiles: small }
+    { mode: "implementation", changedFiles: small },
   );
   assert.deepEqual(handoffOf(saved), {
     tier: "full-review",
@@ -117,8 +117,8 @@ test("--no-writers: the end after an approved verdict carries a tier", async () 
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
-    )
+      { coordinatorIdentity },
+    ),
   );
   assert.equal(state.status, "human-review");
   assert.deepEqual(state.handoff, {
@@ -131,7 +131,7 @@ test("--no-writers: the end after an approved verdict carries a tier", async () 
 test("an unreadable review ends full-review", async () => {
   const { saved } = await run(
     MODES["implementation run with writers"],
-    invalidReview(undefined)
+    invalidReview(undefined),
   );
   assert.equal(saved.status, "human-review");
   assert.deepEqual(handoffOf(saved), {
@@ -144,7 +144,7 @@ test("an unreadable review ends full-review", async () => {
 test("a review-only run has no tier", async () => {
   const { status, saved, report } = await runReview(
     { result: "reviewed", reviewedHead: "1".repeat(40) },
-    { changedFiles: small }
+    { changedFiles: small },
   );
   assert.equal(status, "human-review");
   assert.equal(handoffOf(saved), undefined);
@@ -179,13 +179,13 @@ test("a publication-recovery end has no review verdict and is full-review", () =
           tracker: {},
         } as RunTaskOptions["publication"],
       }),
-      /push interrupted/u
+      /push interrupted/u,
     );
     const saved = await read(stateDirectory);
     saved.sourceAssociation = activity!.source;
     await writeFile(
       join(stateDirectory, `${recoveryTask.id}.json`),
-      JSON.stringify(saved)
+      JSON.stringify(saved),
     );
     const recovered = await runTask(
       {
@@ -210,7 +210,7 @@ test("a publication-recovery end has no review verdict and is full-review", () =
             }),
           },
         } as RunTaskOptions["publication"],
-      }
+      },
     );
     assert.equal(recovered.status, "human-review");
     assert.deepEqual(recovered.handoff, {
@@ -248,7 +248,7 @@ test("the review comment of a full-review run opens with the saved tier, for the
     {
       mode: "implementation",
       changedFiles: [{ path: "AGENTS.md", added: 1, deleted: 0 }],
-    }
+    },
   );
   assert.deepEqual(handoffOf(saved), {
     tier: "full-review",
@@ -266,7 +266,7 @@ test("a review-only run posts its review comment with no tier line", async () =>
   const head = "1".repeat(40);
   const { comments } = await runReview(
     { result: "reviewed", reviewedHead: head },
-    { changedFiles: small }
+    { changedFiles: small },
   );
   assert.deepEqual(comments, [
     `${reviewMarker("stopped-review")}\n\nFinal review of run \`stopped-review\` completed on commit ${head}; final checks passed on that commit.\n`,
@@ -295,7 +295,7 @@ test("the rules saved with a run apply to its facts", () => {
   };
   assert.deepEqual(
     runHandoff({ ...record, executionConfig: { handoff } }).reasons,
-    ["sensitive path changed: coordinator/cli.ts"]
+    ["sensitive path changed: coordinator/cli.ts"],
   );
 });
 
@@ -321,7 +321,7 @@ test("finishing a run again drops the handoff of its earlier end", () =>
     const state = await finish(
       statePath,
       { ...record, events: [] },
-      "human-review"
+      "human-review",
     );
     assert.equal(handoffOf(state) === undefined, false);
     await finish(statePath, state, "failed");
@@ -357,7 +357,7 @@ test("diff facts saved for another head, or malformed, are unknown", () => {
     assert.deepEqual(
       runHandoff({ ...record, publishedChanges }).reasons,
       ["the changed files are unknown"],
-      JSON.stringify(publishedChanges)
+      JSON.stringify(publishedChanges),
     );
 });
 

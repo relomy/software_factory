@@ -78,7 +78,7 @@ test("an unchanged move into an existing file that imports what it needs passes"
   passes(output, exitCode);
   assert.match(
     output,
-    /existing code of publisher\.ts -> publisher\.ts\n  tolerated: 1 moved-in import\n\s+\[moved-in import\] check from \.\/validation\.ts/
+    /existing code of publisher\.ts -> publisher\.ts\n  tolerated: 1 moved-in import\n\s+\[moved-in import\] check from \.\/validation\.ts/,
   );
   assert.match(output, /move proof: 1 pair, 0 differences/);
 });
@@ -89,7 +89,7 @@ test("without --into-existing the destination's own code still counts as added",
   assert.equal(exitCode, 1, output);
   assert.match(
     output,
-    /\[added\]\n\s+\+ publisher\.ts:\d+: export function publish/
+    /\[added\]\n\s+\+ publisher\.ts:\d+: export function publish/,
   );
 });
 
@@ -104,7 +104,7 @@ test("a changed statement in the moved body fails under the moved symbol", (t) =
     assert.equal(exitCode, 1, output);
     assert.match(
       output,
-      /pair 1: validation\.ts \(symbols check\) -> publisher\.ts\n  \[[^\]]+\][^\n]*\n\s+\+ publisher\.ts:7:   return helper\.call/
+      /pair 1: validation\.ts \(symbols check\) -> publisher\.ts\n  \[[^\]]+\][^\n]*\n\s+\+ publisher\.ts:7:   return helper\.call/,
     );
     assert.doesNotMatch(output, /existing code of [^]*\[(added|changed)\]/);
   }
@@ -116,11 +116,11 @@ test("a change to the destination's own code fails", (t) => {
   assert.equal(exitCode, 1, output);
   assert.match(
     output,
-    /existing code of publisher\.ts -> publisher\.ts\n[^]*?\n  \[added\]\n\s+\+ publisher\.ts:\d+:   helper\(destination\);/
+    /existing code of publisher\.ts -> publisher\.ts\n[^]*?\n  \[added\]\n\s+\+ publisher\.ts:\d+:   helper\(destination\);/,
   );
   assert.match(
     lastLine(output) ?? "",
-    /RESULT: FAIL \(exit 1\): move proof: 1 difference/
+    /RESULT: FAIL \(exit 1\): move proof: 1 difference/,
   );
 });
 
@@ -129,20 +129,20 @@ test("an import the destination changes beyond the move fails", (t) => {
     t,
     publisherWith(CHECK).replace(
       'import { helper } from "./helper.ts";',
-      'import { helper } from "./other.ts";'
-    )
+      'import { helper } from "./other.ts";',
+    ),
   );
   f.write({ "other.ts": "export function helper() {}\n" });
   const { exitCode, output } = prove(f, [into()], [], { noAdvisory: true });
   assert.equal(exitCode, 1, output);
   assert.match(
     output,
-    /existing code of publisher\.ts -> publisher\.ts\n[^]*\[import specifier edit\] \.\/helper\.ts -> \.\/other\.ts/
+    /existing code of publisher\.ts -> publisher\.ts\n[^]*\[import specifier edit\] \.\/helper\.ts -> \.\/other\.ts/,
   );
   // The moved code reads helper too, so its own pair reports the new target.
   assert.match(
     output,
-    /pair 1: validation\.ts \(symbols check\)[^]*\[import specifier edit\]/
+    /pair 1: validation\.ts \(symbols check\)[^]*\[import specifier edit\]/,
   );
 });
 
@@ -179,21 +179,21 @@ test("a strip flag of the destination's own code is listed once, under that code
     "validation.ts": VALIDATION,
     "publisher.ts": PUBLISHER.replace(
       "return validate(helper(destination));",
-      `validate(helper(destination));${cast}`
+      `validate(helper(destination));${cast}`,
     ),
   });
   f.write({
     "validation.ts": MOVED_VALIDATION,
     "publisher.ts": publisherWith(CHECK, cast).replace(
       "return validate(helper(destination));",
-      "validate(helper(destination));"
+      "validate(helper(destination));",
     ),
   });
   const { exitCode, output } = prove(f, [into()], [], { stripTypes: true });
   passes(output, exitCode, 1);
   assert.match(
     output,
-    /pair 1: validation\.ts \(symbols check\) -> publisher\.ts\nexisting code of publisher\.ts -> publisher\.ts\n[^]*\[erased cast parentheses\] publisher\.ts:\d+/
+    /pair 1: validation\.ts \(symbols check\) -> publisher\.ts\nexisting code of publisher\.ts -> publisher\.ts\n[^]*\[erased cast parentheses\] publisher\.ts:\d+/,
   );
 });
 
@@ -224,7 +224,7 @@ export function publish(destination) {
   assert.equal(exitCode, 1, output);
   assert.match(
     output,
-    /pair 1: validation\.ts \(symbols check\)[^]*\[import specifier edit\] \.\/helper\.ts -> \.\/other\.ts/
+    /pair 1: validation\.ts \(symbols check\)[^]*\[import specifier edit\] \.\/helper\.ts -> \.\/other\.ts/,
   );
 });
 
@@ -233,15 +233,15 @@ test("--into-existing refuses a new head, a missing selection, and a head paired
   f.write({ "fresh.ts": CHECK });
   assert.throws(
     () => prove(f, [into({ head: "fresh.ts" })]),
-    /--into-existing: fresh\.ts is not in HEAD; a new head file needs no --into-existing/
+    /--into-existing: fresh\.ts is not in HEAD; a new head file needs no --into-existing/,
   );
   assert.throws(
     () => prove(f, [into({ symbols: [] })]),
-    /--into-existing needs a --symbol or --test on its --pair/
+    /--into-existing needs a --symbol or --test on its --pair/,
   );
   assert.throws(
     () => prove(f, [into(), pair("publisher.ts", "publisher.ts")]),
-    /--into-existing already compares publisher\.ts with itself at HEAD; drop --pair publisher\.ts=publisher\.ts/
+    /--into-existing already compares publisher\.ts with itself at HEAD; drop --pair publisher\.ts=publisher\.ts/,
   );
   assert.throws(
     () =>
@@ -249,7 +249,7 @@ test("--into-existing refuses a new head, a missing selection, and a head paired
         into(),
         pair("publisher.ts", "validation.ts", { symbols: ["publish"] }),
       ]),
-    /--into-existing: publisher\.ts is also the base file of a --pair/
+    /--into-existing: publisher\.ts is also the base file of a --pair/,
   );
   assert.throws(
     () =>
@@ -257,7 +257,7 @@ test("--into-existing refuses a new head, a missing selection, and a head paired
         into(),
         pair("validation.ts", "publisher.ts", { symbols: ["validate"] }),
       ]),
-    /--into-existing: every --pair into publisher\.ts needs it; add it to --pair validation\.ts=publisher\.ts/
+    /--into-existing: every --pair into publisher\.ts needs it; add it to --pair validation\.ts=publisher\.ts/,
   );
 });
 
@@ -275,7 +275,7 @@ test("the command line takes --into-existing after a --pair", (t) => {
     "validation.ts=publisher.ts",
     "--symbol",
     "check",
-    "--into-existing"
+    "--into-existing",
   );
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.equal(lastLine(ok.stdout), "RESULT: PASS");

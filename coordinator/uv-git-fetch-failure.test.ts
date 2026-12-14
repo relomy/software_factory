@@ -19,13 +19,13 @@ test("the hint uses the failed fetch remote even when another dependency was upd
   const diagnostic = failure("https://github.com/Fixture/Dependency.git");
   assert.equal(
     ungrantedUvGitFetchHint(diagnostic, ["https://github.com/fixture/other"]),
-    "uv could not fetch GitHub repository fixture/dependency. If it is private, check the operator's setup grant configuration."
+    "uv could not fetch GitHub repository fixture/dependency. If it is private, check the operator's setup grant configuration.",
   );
   assert.equal(
     ungrantedUvGitFetchHint(diagnostic, [
       "https://github.com/Fixture/Dependency.git",
     ]),
-    undefined
+    undefined,
   );
 });
 
@@ -44,16 +44,16 @@ test("ambiguous failures and remotes without a safe GitHub repository identity g
   const diagnostic = failure("https://github.com/fixture/dependency");
   assert.equal(
     ungrantedUvGitFetchHint(diagnostic + "\n" + diagnostic),
-    generic
+    generic,
   );
   assert.equal(
     ungrantedUvGitFetchHint(diagnostic + "\n" + "x".repeat(16_384)),
-    undefined
+    undefined,
   );
   assert.equal(
     ungrantedUvGitFetchHint(
-      diagnostic.replace("Git operation failed", "unrelated error")
+      diagnostic.replace("Git operation failed", "unrelated error"),
     ),
-    undefined
+    undefined,
   );
 });

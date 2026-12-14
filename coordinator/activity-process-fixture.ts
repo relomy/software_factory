@@ -44,12 +44,12 @@ export interface ProcessFixture {
   launch: (
     name: string,
     args: string[],
-    options?: { barriers?: string[]; env?: Record<string, string> }
+    options?: { barriers?: string[]; env?: Record<string, string> },
   ) => Launched;
   start: (
     name: string,
     issue: number,
-    options?: { barriers?: string[]; stateDir?: string }
+    options?: { barriers?: string[]; stateDir?: string },
   ) => Launched;
   labels: () => Promise<string[]>;
   calls: () => Promise<string[]>;
@@ -58,11 +58,11 @@ export interface ProcessFixture {
 export const exists = (path: string) =>
   access(path).then(
     () => true,
-    () => false
+    () => false,
   );
 
 export async function withFixture(
-  body: (fixture: ProcessFixture) => Promise<void>
+  body: (fixture: ProcessFixture) => Promise<void>,
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-procs-")));
   try {
@@ -83,7 +83,7 @@ export async function withFixture(
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     await mkdir(canonical, { recursive: true });
     // An alias of the canonical directory through an ancestor symlink and a parent traversal.
@@ -95,7 +95,7 @@ export async function withFixture(
         ".local",
         "share",
         "software-factory",
-        "coordinator"
+        "coordinator",
       ),
       join(canonical, "..", "coordinator"),
     ];
@@ -103,7 +103,7 @@ export async function withFixture(
     const launch: ProcessFixture["launch"] = (
       name,
       args,
-      { barriers = [], env = {} } = {}
+      { barriers = [], env = {} } = {},
     ) => {
       const proc = spawn(process.execPath, [child, ...args], {
         env: {
@@ -125,7 +125,7 @@ export async function withFixture(
         stdout: string;
         stderr: string;
       }>((resolve) =>
-        proc.on("close", (code) => resolve({ code, stdout, stderr }))
+        proc.on("close", (code) => resolve({ code, stdout, stderr })),
       );
       processes.push(proc);
       return {
@@ -141,7 +141,7 @@ export async function withFixture(
     const start: ProcessFixture["start"] = (
       name,
       issue,
-      { barriers = [], stateDir } = {}
+      { barriers = [], stateDir } = {},
     ) =>
       launch(
         name,
@@ -159,7 +159,7 @@ export async function withFixture(
           codexHome,
           ...(stateDir ? ["--state-dir", stateDir] : []),
         ],
-        { barriers }
+        { barriers },
       );
     try {
       await body({

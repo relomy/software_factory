@@ -59,7 +59,7 @@ export function forwarded(method: Method): string[] {
     const text = argument(entry);
     if (text === undefined) {
       throw new Error(
-        `${method.qualified}: the parameter \`${entry.map((t) => t.text).join(" ")}\` cannot be forwarded by the wrapper; move the method by hand`
+        `${method.qualified}: the parameter \`${entry.map((t) => t.text).join(" ")}\` cannot be forwarded by the wrapper; move the method by hand`,
       );
     }
     return text;

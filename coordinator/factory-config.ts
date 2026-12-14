@@ -31,11 +31,11 @@ function strings(
   fail: Fail,
   field: string,
   value: unknown,
-  { nonEmpty = false } = {}
+  { nonEmpty = false } = {},
 ): string[] {
   if (!Array.isArray(value) || (nonEmpty && value.length === 0))
     fail(
-      `"${field}" must be ${nonEmpty ? "a non-empty" : "an"} array of non-blank strings`
+      `"${field}" must be ${nonEmpty ? "a non-empty" : "an"} array of non-blank strings`,
     );
   value.forEach((entry, index) => {
     if (typeof entry !== "string" || entry.trim() === "")
@@ -51,7 +51,7 @@ export function parseHandoffRules(
   value: unknown,
   name: string,
   fail: Fail,
-  defaults: Partial<HandoffConfig> = {}
+  defaults: Partial<HandoffConfig> = {},
 ): HandoffConfig {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     fail(`"${name}" must be a JSON object`);
@@ -73,11 +73,11 @@ export function parseHandoffRules(
 
 export async function loadFactoryConfig(
   { commit }: { commit: string },
-  { readFileAtCommit }: { readFileAtCommit: ReadFileAtCommit }
+  { readFileAtCommit }: { readFileAtCommit: ReadFileAtCommit },
 ) {
   const fail: Fail = (problem) => {
     throw new FactoryConfigError(
-      `${FACTORY_CONFIG_PATH} at ${commit.slice(0, 7)}: ${problem}`
+      `${FACTORY_CONFIG_PATH} at ${commit.slice(0, 7)}: ${problem}`,
     );
   };
   const text = await readFileAtCommit({ commit, path: FACTORY_CONFIG_PATH });
@@ -104,7 +104,7 @@ export async function loadFactoryConfig(
             config.handoff,
             "handoff",
             fail,
-            DEFAULT_HANDOFF_CONFIG
+            DEFAULT_HANDOFF_CONFIG,
           ),
   };
 }

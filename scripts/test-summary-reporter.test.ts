@@ -78,7 +78,7 @@ test("reports cancelled tests only when there are some", async () => {
 
   assert.equal(
     output,
-    "tests 3 · pass 2 · fail 0 · skipped 0 · todo 0 · cancelled 1\n"
+    "tests 3 · pass 2 · fail 0 · skipped 0 · todo 0 · cancelled 1\n",
   );
 });
 

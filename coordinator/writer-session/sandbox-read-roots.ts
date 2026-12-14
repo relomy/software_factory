@@ -23,7 +23,7 @@ async function sandboxReadRoots() {
     tmpdir(),
   ];
   const developer = await realpath("/var/db/xcode_select_link").catch(
-    () => null
+    () => null,
   );
   if (developer) roots.push(developer);
   for (const entry of (process.env.PATH ?? "").split(":")) {
@@ -57,7 +57,7 @@ async function sandboxReadRoots() {
 
 export async function isSandboxReadable(
   path: string,
-  additionalRoots: string[]
+  additionalRoots: string[],
 ) {
   for (const root of [
     ...(await sandboxReadRoots()),

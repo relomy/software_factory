@@ -5,7 +5,13 @@
 // the compiler API is not available in TypeScript 7.
 
 export type TokenKind =
-  "word" | "number" | "string" | "template" | "regex" | "comment" | "punct";
+  | "word"
+  | "number"
+  | "string"
+  | "template"
+  | "regex"
+  | "comment"
+  | "punct";
 
 export type Token = {
   kind: TokenKind;
@@ -181,7 +187,7 @@ export function lex(source: string, file: string): Token[] {
       push(
         "number",
         pos,
-        pos + (NUMBER.exec(text.slice(pos))?.[0].length ?? 1)
+        pos + (NUMBER.exec(text.slice(pos))?.[0].length ?? 1),
       );
     } else if (WORD_START.test(char)) {
       let end = pos + 1;

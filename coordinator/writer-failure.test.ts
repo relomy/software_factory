@@ -7,7 +7,7 @@ const detail = (githubMessage: string, secrets: readonly string[] = []) =>
   forbiddenDetail(
     { status: 403, githubMessage },
     ["api", "repos/o/r/issues/1"],
-    secrets
+    secrets,
   );
 
 // Synthetic, never issued. A stateless installation token is JWT-like after its prefix: `-` and an inner `.`.
@@ -61,7 +61,7 @@ for (const [name, message, expected, secrets = []] of [
   test(`403 detail ${name}`, () => {
     assert.equal(
       detail(message, secrets),
-      `GET repos/o/r/issues/1; message: ${expected}`
+      `GET repos/o/r/issues/1; message: ${expected}`,
     );
   });
 
@@ -73,7 +73,7 @@ test("403 detail is bounded as a whole, not per part", () => {
       documentationUrl: `https://docs.github.com/${"d".repeat(1000)}`,
     },
     ["api", `repos/o/r/${"e".repeat(1000)}`],
-    []
+    [],
   );
   assert.equal(out.length, 500);
 });
@@ -83,8 +83,8 @@ test("403 detail is empty for any other status", () => {
     forbiddenDetail(
       { status: 404, githubMessage: "Not Found" },
       ["api", "repos/o/r"],
-      []
+      [],
     ),
-    ""
+    "",
   );
 });

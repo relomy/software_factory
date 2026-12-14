@@ -38,7 +38,7 @@ const output = {
       "conclusion",
       "baseline",
       "missingEvidence",
-    ].map((key) => [key, "fixture observation"])
+    ].map((key) => [key, "fixture observation"]),
   ),
 };
 
@@ -52,7 +52,7 @@ for (const phase of ["exploration", "implementation", "review", "correction"])
       },
       async () => {
         const temporaryRoot = await realpath(
-          await mkdtemp(join(tmpdir(), "factory-claude-native-"))
+          await mkdtemp(join(tmpdir(), "factory-claude-native-")),
         );
         // Exercise native capture/resume above the project-directory hash boundary.
         const root = join(temporaryRoot, "long-project-path-".repeat(10));
@@ -85,7 +85,7 @@ process.stdin.on('end',()=>{
  console.log(JSON.stringify({type:'system',subtype:'init',session_id:'native-fixture-session'}));
  console.log(JSON.stringify({type:'result',is_error:false,result:resumed ? ${JSON.stringify(JSON.stringify({ report: phase === "exploration" ? output : { result: "question", questions: ["Fixture product question"], blocker: null, ...(phase === "review" ? { summary: null, details: null } : {}) } }))} : ${JSON.stringify(firstTurn === "missing" ? "Missing result deliberately" : '{"report":{"result":"wrong"}}')}}));
 });
-`
+`,
           );
           git(source, "add", ".");
           git(source, "commit", "--quiet", "-m", "fixture");
@@ -115,10 +115,10 @@ process.stdin.on('end',()=>{
           assert.equal((await runner.sandbox.exec(absent)).exitCode, 0);
           assert.notEqual((await runner.sandbox.exec("ls /tmp")).exitCode, 0);
           await runner.taskSandboxes.withChecks(async (sandbox) =>
-            assert.equal((await sandbox.exec(absent)).exitCode, 0)
+            assert.equal((await sandbox.exec(absent)).exitCode, 0),
           );
           await runner.taskSandboxes.withBaselineChecks(head, async (sandbox) =>
-            assert.equal((await sandbox.exec(absent)).exitCode, 0)
+            assert.equal((await sandbox.exec(absent)).exitCode, 0),
           );
           const nativeRun = runner.sandbox.run.bind(runner.sandbox);
           runner.sandbox.run = (options) => {
@@ -131,13 +131,13 @@ process.stdin.on('end',()=>{
                   const built = agent.buildPrintCommand(args);
                   assert.match(
                     built.command,
-                    /--permission-mode bypassPermissions/
+                    /--permission-mode bypassPermissions/,
                   );
                   return {
                     ...built,
                     command: built.command.replace(
                       /^claude /,
-                      `${JSON.stringify(process.execPath)} fixture.cjs `
+                      `${JSON.stringify(process.execPath)} fixture.cjs `,
                     ),
                   };
                 },
@@ -163,27 +163,27 @@ process.stdin.on('end',()=>{
                   join(
                     root,
                     "diagnostics",
-                    `claude-native-${phase}-1-native-error.txt`
+                    `claude-native-${phase}-1-native-error.txt`,
                   ),
-                  "utf8"
-                ).catch(() => error.message)
+                  "utf8",
+                ).catch(() => error.message),
               );
             });
           assert.equal(
             result.result,
-            phase === "exploration" ? "complete" : "question"
+            phase === "exploration" ? "complete" : "question",
           );
           assert.equal(evidence.length, 2);
           for (const item of evidence) {
             assert.equal(item.promptEvidence.form, "native-session");
             assert.equal(
               item.promptEvidence.sessionId,
-              "native-fixture-session"
+              "native-fixture-session",
             );
             assert.ok(
               item.promptEvidence.sessionPath.startsWith(
-                join(root, "diagnostics", "claude-sessions")
-              )
+                join(root, "diagnostics", "claude-sessions"),
+              ),
             );
             assert.equal(item.resolvedModel.model, "fixture-resolved");
             assert.deepEqual(item.modelSelection, {
@@ -193,29 +193,30 @@ process.stdin.on('end',()=>{
             assert.equal(
               // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
               (await stat(item.promptEvidence.sessionPath)).mode & 0o777,
-              0o600
+              0o600,
             );
           }
           const text = await readFile(
             evidence[1].promptEvidence.sessionPath,
-            "utf8"
+            "utf8",
           );
           assert.match(text, /Investigate native fixture/);
           assert.match(
             text,
             firstTurn === "missing"
               ? /You ended without/
-              : /Give exactly one corrected result/
+              : /Give exactly one corrected result/,
           );
           assert.doesNotMatch(text, /fake-native-canary/);
           await runner.close();
           assert.ok(
-            (await readdir(join(root, "diagnostics", "claude-sessions"))).length
+            (await readdir(join(root, "diagnostics", "claude-sessions")))
+              .length,
           );
         } finally {
           if (runner) await runner.close().catch(() => {});
           // Fixture has no descendants and both native command invocations have exited.
           await rm(temporaryRoot, { recursive: true, force: true });
         }
-      }
+      },
     );

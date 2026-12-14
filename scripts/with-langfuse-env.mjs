@@ -53,27 +53,27 @@ function langfuseEnvFor(path, warn) {
     }
   } catch {
     warn(
-      `warning: Langfuse env file ${path} is missing or unreadable; running without telemetry`
+      `warning: Langfuse env file ${path} is missing or unreadable; running without telemetry`,
     );
     return {};
   }
   if (typeof process.getuid === "function" && owner !== process.getuid()) {
     warn(
-      `warning: Langfuse env file ${path} is owned by another user; running without telemetry`
+      `warning: Langfuse env file ${path} is owned by another user; running without telemetry`,
     );
     return {};
   }
   if ((mode & 0o077) !== 0) {
     // The mode only: never the content.
     warn(
-      `warning: Langfuse env file ${path} has mode 0${(mode & 0o777).toString(8)}, readable beyond its owner; loading it anyway`
+      `warning: Langfuse env file ${path} has mode 0${(mode & 0o777).toString(8)}, readable beyond its owner; loading it anyway`,
     );
   }
   const found = parseLangfuseEnv(text);
   const missing = KEYS.filter((key) => !(key in found));
   if (missing.length > 0) {
     warn(
-      `warning: Langfuse env file ${path} lacks ${missing.join(", ")}; running without telemetry`
+      `warning: Langfuse env file ${path} lacks ${missing.join(", ")}; running without telemetry`,
     );
     return {};
   }
@@ -84,19 +84,19 @@ function main(argv) {
   const [file, separator, command, ...args] = argv;
   if (!file || separator !== "--" || !command) {
     process.stderr.write(
-      "usage: with-langfuse-env.mjs <env-file> -- <command> [args...]\n"
+      "usage: with-langfuse-env.mjs <env-file> -- <command> [args...]\n",
     );
     return 2;
   }
   const overlay = langfuseEnvFor(file, (message) =>
-    process.stderr.write(`${message}\n`)
+    process.stderr.write(`${message}\n`),
   );
   // Inherited LANGFUSE_* variables never reach the command: with a usable file
   // the file's keys replace them, otherwise the command runs without telemetry.
   const inherited = Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) => !name.startsWith("LANGFUSE_")
-    )
+      ([name]) => !name.startsWith("LANGFUSE_"),
+    ),
   );
   const child = spawn(command, args, {
     stdio: "inherit",

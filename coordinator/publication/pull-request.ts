@@ -99,7 +99,7 @@ export interface PublishState extends SavedDiffBaseInputs {
 // that was closed is not an earlier run's and keeps refusing.
 function isSuperseded(
   pullRequest: PullRequest | null | undefined,
-  saved: PullRequest | null | undefined
+  saved: PullRequest | null | undefined,
 ) {
   return pullRequest?.state === "closed" && !saved;
 }
@@ -185,7 +185,7 @@ export async function publishDraftPullRequest({
   if (recovery) {
     if (remoteSha && remoteSha !== commit)
       throw new Error(
-        "The remote publication branch points to a different commit; inspect the branch before retrying"
+        "The remote publication branch points to a different commit; inspect the branch before retrying",
       );
     recoveredPullRequest = await tracker.findPullRequest({
       branch,
@@ -206,11 +206,11 @@ export async function publishDraftPullRequest({
           recoveredPullRequest.number !== prior.pullRequest.number))
     )
       throw new Error(
-        "The existing pull request conflicts with saved publication; inspect it before retrying"
+        "The existing pull request conflicts with saved publication; inspect it before retrying",
       );
     if ((prior?.pullRequest || reportOnly) && !recoveredPullRequest)
       throw new Error(
-        "The saved pull request could not be reconciled; inspect it before retrying"
+        "The saved pull request could not be reconciled; inspect it before retrying",
       );
     if (
       reportOnly &&
@@ -221,7 +221,7 @@ export async function publishDraftPullRequest({
         recoveredPullRequest!.draft !== prior!.pullRequest!.draft)
     )
       throw new Error(
-        "The published pull request no longer matches the saved outcome; inspect it before retrying"
+        "The published pull request no longer matches the saved outcome; inspect it before retrying",
       );
     if (reportOnly) return prior;
   }
@@ -229,14 +229,14 @@ export async function publishDraftPullRequest({
   if (prior) {
     if (remoteSha !== commit && remoteSha !== prior.commit) {
       throw new Error(
-        `Remote branch ${branch} moved to ${remoteSha ?? "nothing"} since publication at ${prior.commit}; refusing to overwrite it`
+        `Remote branch ${branch} moved to ${remoteSha ?? "nothing"} since publication at ${prior.commit}; refusing to overwrite it`,
       );
     }
     expectedRemoteSha = prior.commit;
   } else if (update) {
     if (!remoteSha)
       throw new Error(
-        `There is no remote branch ${branch} to update; refusing an unguarded force push`
+        `There is no remote branch ${branch} to update; refusing an unguarded force push`,
       );
     expectedRemoteSha = remoteSha;
   }
@@ -259,7 +259,7 @@ export async function publishDraftPullRequest({
   const verified = await git.remoteBranchSha({ branch, ...independent });
   if (verified !== commit)
     throw new Error(
-      `Remote branch ${branch} is at ${verified ?? "nothing"} after publishing, expected ${commit}`
+      `Remote branch ${branch} is at ${verified ?? "nothing"} after publishing, expected ${commit}`,
     );
   if (!recovery && prior && prior.commit === commit && prior.pullRequest)
     return prior;
@@ -277,7 +277,7 @@ export async function publishDraftPullRequest({
     ["closed", "merged"].includes(pullRequest.state as string)
   ) {
     throw new Error(
-      `Pull request #${pullRequest.number} for run ${task.id} is ${pullRequest.state}; not creating a duplicate`
+      `Pull request #${pullRequest.number} for run ${task.id} is ${pullRequest.state}; not creating a duplicate`,
     );
   }
   if (!pullRequest) {
@@ -285,7 +285,7 @@ export async function publishDraftPullRequest({
     const { prTitle, prBody } = state;
     if (typeof prTitle !== "string" || typeof prBody !== "string")
       throw new Error(
-        "Publication requires the run's pull request title and body"
+        "Publication requires the run's pull request title and body",
       );
     // GitHub closes the source issue when this pull request merges into the default branch.
     pullRequest = await tracker.createDraftPullRequest({

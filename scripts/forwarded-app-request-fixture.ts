@@ -70,7 +70,7 @@ export async function forwardedRequest(
     origin?: string | null;
     operation?: string;
     upstream?: { factoryJson?: string };
-  } = {}
+  } = {},
 ) {
   const endpoint = `repos/${repository}/issues/5`;
   const f = await writerFixture(t);
@@ -78,7 +78,7 @@ export async function forwardedRequest(
   const checkout = join(
     home,
     ".local/share/software-factory/checkouts",
-    repository
+    repository,
   );
   if (origin !== null) {
     git(
@@ -86,7 +86,7 @@ export async function forwardedRequest(
       "remote",
       "set-url",
       "origin",
-      `https://github.com/${origin}.git`
+      `https://github.com/${origin}.git`,
     );
     await mkdir(dirname(checkout), { recursive: true });
     await rename(f.repo, checkout);
@@ -168,7 +168,7 @@ export async function forwardedRequest(
         ...overrides,
       }),
       openSession,
-      prepare
+      prepare,
     );
   return {
     app,

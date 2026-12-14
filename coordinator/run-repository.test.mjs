@@ -45,22 +45,22 @@ test("Explore executes from durable independent storage pinned before source mov
       await realpath(
         resolve(
           options.repositoryPath,
-          git(options.repositoryPath, "rev-parse", "--git-common-dir")
-        )
+          git(options.repositoryPath, "rev-parse", "--git-common-dir"),
+        ),
       ),
       await realpath(
-        resolve(source, git(source, "rev-parse", "--git-common-dir"))
-      )
+        resolve(source, git(source, "rev-parse", "--git-common-dir")),
+      ),
     );
     assert.equal(git(options.repositoryPath, "rev-parse", "HEAD"), f.head);
     assert.equal(git(options.repositoryPath, "status", "--porcelain"), "");
     assert.equal(
       await readFile(join(options.repositoryPath, "tracked.txt"), "utf8"),
-      "clean pinned contents\n"
+      "clean pinned contents\n",
     );
     const objects = resolve(
       options.repositoryPath,
-      git(options.repositoryPath, "rev-parse", "--git-path", "objects")
+      git(options.repositoryPath, "rev-parse", "--git-path", "objects"),
     );
     await assert.rejects(readFile(join(objects, "info", "alternates")), {
       code: "ENOENT",
@@ -69,7 +69,7 @@ test("Explore executes from durable independent storage pinned before source mov
     // Fetch may pack objects; fsck must work with the source unavailable either way.
     await stat(loose).then(
       (entry) => assert.equal(entry.nlink, 1),
-      () => {}
+      () => {},
     );
     return {
       async run() {
@@ -91,7 +91,7 @@ test(
     await mkdir(join(source, ".hooks"));
     await writeFile(
       join(source, ".hooks", "commit-msg"),
-      '#!/bin/sh\ncase "$(cat "$1")" in feat:*) exit 0;; *) exit 1;; esac\n'
+      '#!/bin/sh\ncase "$(cat "$1")" in feat:*) exit 0;; *) exit 1;; esac\n',
     );
     await chmod(join(source, ".hooks", "commit-msg"), 0o755);
     await writeFile(join(source, "tracked.txt"), "original\n");
@@ -108,7 +108,7 @@ test(
       directory,
       checks,
       setup,
-      correlation
+      correlation,
     ) => {
       const runner = new SandcastlePhaseRunner({
         task,
@@ -130,25 +130,25 @@ test(
           await runner.open(undefined, f.head);
           const guard = await runner.sourceGitGuard();
           const denied = await runner.sandbox.exec(
-            `touch '${source}/forbidden'`
+            `touch '${source}/forbidden'`,
           );
           assert.notEqual(denied.exitCode, 0);
           assert.match(
             denied.stderr,
-            /Operation not permitted|Permission denied/
+            /Operation not permitted|Permission denied/,
           );
           const invalid = await runner.sandbox.exec(
-            "git -c user.name=T -c user.email=t@example.com commit --allow-empty -m invalid"
+            "git -c user.name=T -c user.email=t@example.com commit --allow-empty -m invalid",
           );
           assert.notEqual(
             invalid.exitCode,
             0,
-            "required commit hook must reject invalid subject"
+            "required commit hook must reject invalid subject",
           );
           await guard.around(async () => {
             git(source, "update-ref", "refs/checkpoints/host", f.head);
             const result = await runner.sandbox.exec(
-              "git -c user.name=T -c user.email=t@example.com commit --allow-empty -m 'feat: native work'"
+              "git -c user.name=T -c user.email=t@example.com commit --allow-empty -m 'feat: native work'",
             );
             assert.equal(result.exitCode, 0, result.stderr);
           });
@@ -162,15 +162,15 @@ test(
             await assert.rejects(
               guard.around(async () => {
                 const result = await runner.sandbox.exec(
-                  `git update-ref ${ref} HEAD`
+                  `git update-ref ${ref} HEAD`,
                 );
                 assert.equal(result.exitCode, 0, result.stderr);
               }),
-              /git.*changed|git.*change/iu
+              /git.*changed|git.*change/iu,
             );
           }
           const result = await runner.sandbox.exec(
-            "echo retained > untracked.txt && echo dirty > tracked.txt"
+            "echo retained > untracked.txt && echo dirty > tracked.txt",
           );
           assert.equal(result.exitCode, 0, result.stderr);
           throw new Error("intentional native failure");
@@ -184,38 +184,38 @@ test(
     const storage = state.runRepository;
     assert.equal(
       await readFile(join(storage.taskWorkspace, "untracked.txt"), "utf8"),
-      "retained\n"
+      "retained\n",
     );
     assert.equal(
       await readFile(join(storage.taskWorkspace, "tracked.txt"), "utf8"),
-      "dirty\n"
+      "dirty\n",
     );
     assert.equal(
       git(storage.repositoryPath, "rev-parse", "refs/checkpoints/forged"),
-      storage.currentHead
+      storage.currentHead,
     );
     assert.notEqual(storage.currentHead, f.head);
     // Reopen must not consult source storage.
     await rename(join(source, ".git"), join(source, "saved-source-git"));
     assert.equal(
       reopenRunRepository(storage, { git }).currentHead,
-      storage.currentHead
+      storage.currentHead,
     );
     assert.throws(
       () => reopenRunRepository({ ...storage, currentHead: f.head }, { git }),
-      /recorded task head differs/
+      /recorded task head differs/,
     );
     const alternates = join(
       storage.repositoryPath,
       ".git",
       "objects",
       "info",
-      "alternates"
+      "alternates",
     );
     await writeFile(alternates, "/unavailable/objects\n");
     assert.throws(
       () => reopenRunRepository(storage, { git }),
-      /shared object dependencies/
+      /shared object dependencies/,
     );
     await unlink(alternates);
     const objects = join(storage.repositoryPath, ".git", "objects");
@@ -223,35 +223,35 @@ test(
     await symlink(`${objects}-retained`, objects);
     assert.throws(
       () => reopenRunRepository(storage, { git }),
-      /linked object storage/
+      /linked object storage/,
     );
     await unlink(objects);
     await rename(`${objects}-retained`, objects);
     await writeFile(
       join(storage.repositoryPath, ".git", "factory-owner.json"),
-      "{}"
+      "{}",
     );
     assert.throws(
       () => reopenRunRepository(storage, { git }),
-      /ownership mismatch/
+      /ownership mismatch/,
     );
     assert.equal(
       await readFile(join(storage.taskWorkspace, "untracked.txt"), "utf8"),
-      "retained\n"
+      "retained\n",
     );
     // A missing workspace or repository is an actionable validation failure naming the retained storage.
     await rename(storage.taskWorkspace, `${storage.taskWorkspace}-moved`);
     assert.throws(
       () => reopenRunRepository(storage, { git }),
-      /Run repository validation failed at .*: .*storage retained/
+      /Run repository validation failed at .*: .*storage retained/,
     );
     await rename(`${storage.taskWorkspace}-moved`, storage.taskWorkspace);
     await rename(storage.repositoryPath, `${storage.repositoryPath}-moved`);
     assert.throws(
       () => reopenRunRepository(storage, { git }),
-      /Run repository validation failed at .*: .*storage retained/
+      /Run repository validation failed at .*: .*storage retained/,
     );
-  }
+  },
 );
 
 test("unavailable explicit starting commits fail before invocation without substituting HEAD", async (t) => {
@@ -289,9 +289,9 @@ test("unreproducible hooks retain initialized storage and actionable intent befo
   assert.equal(state.runRepository.status, "initializing");
   assert.equal(
     git(state.runRepository.repositoryPath, "rev-parse", "HEAD"),
-    f.head
+    f.head,
   );
   await stat(
-    join(state.runRepository.repositoryPath, ".git", "factory-owner.json")
+    join(state.runRepository.repositoryPath, ".git", "factory-owner.json"),
   );
 });

@@ -26,14 +26,14 @@ const fail = (
   label: string,
   detail: string,
   removed: Token[] = [],
-  added: Token[] = []
+  added: Token[] = [],
 ): Finding => ({ label, fails: true, detail, removed, added });
 
 /** Every `.name`, `?.name` and `["name"]` of the tokens that is not in `skip`. */
 function memberReferences(
   tokens: Token[],
   name: string,
-  skip: ReadonlySet<Token>
+  skip: ReadonlySet<Token>,
 ): Token[] {
   return tokens.filter((token, i) => {
     if (skip.has(token)) return false;
@@ -65,7 +65,7 @@ function dropOne(
   drop: Drop,
   base: ParsedSource,
   head: ParsedSource | undefined,
-  moved: Set<string>
+  moved: Set<string>,
 ): { gone: Token[]; findings: Finding[] } {
   const { world } = ledger;
   const flag = drop.moveTo === undefined ? "--drop-wrapper" : "--drop-method";
@@ -76,7 +76,7 @@ function dropOne(
   });
   if (!method || moved.has(method.qualified)) {
     throw new Error(
-      `${flag} ${drop.qualified}: the method is also selected by --symbol`
+      `${flag} ${drop.qualified}: the method is also selected by --symbol`,
     );
   }
   if (drop.moveTo !== undefined && isWrapper(method)) {
@@ -86,7 +86,7 @@ function dropOne(
         fail(
           "method is a wrapper",
           `${drop.qualified}: its body is \`return ${drop.name}(this, ...)\` at ${ledger.base}, a wrapper has no body to move: use --drop-wrapper`,
-          method.body
+          method.body,
         ),
       ],
     };
@@ -98,7 +98,7 @@ function dropOne(
         fail(
           "wrapper is not droppable",
           `${drop.qualified}: its body is not exactly \`return ${drop.name}(this, ...)\` at ${ledger.base}`,
-          method.body
+          method.body,
         ),
       ],
     };
@@ -112,7 +112,7 @@ function dropOne(
           code: [],
           symbols: [],
           titles: [],
-        }
+        },
       ).filter((member) => member.name === drop.name)
     : [];
   for (const member of kept) {
@@ -121,8 +121,8 @@ function dropOne(
         `dropped ${noun} kept`,
         `${drop.qualified} is still a member of the class at head`,
         [],
-        member.method?.tokens ?? []
-      )
+        member.method?.tokens ?? [],
+      ),
     );
   }
   const all = [...base.statements.flatMap((s) => s.tokens), ...base.trailing];
@@ -132,16 +132,16 @@ function dropOne(
       fail(
         `${noun} still called`,
         `${drop.qualified} is read at ${ledger.base}:${token.line} outside a plain \`this.${drop.name}(...)\` call of the moved selections`,
-        [token]
-      )
+        [token],
+      ),
     );
   }
   for (const place of world.references(drop.name, ledger.base)) {
     findings.push(
       fail(
         `${noun} still called`,
-        `${drop.qualified} is read at ${place}, outside the parent file`
-      )
+        `${drop.qualified} is read at ${place}, outside the parent file`,
+      ),
     );
   }
   findings.push(...importFindings(ledger, drop, base));
@@ -153,19 +153,19 @@ function dropOne(
 function importFindings(
   ledger: DropLedger,
   drop: Drop,
-  base: ParsedSource
+  base: ParsedSource,
 ): Finding[] {
   const heads = [...(ledger.heads.get(drop.qualified) ?? [])];
   if (heads.length === 0) return [];
   if (drop.moveTo !== undefined) return moveImports(ledger, drop, heads);
   const origin = base.imports.find((d) =>
-    d.bindings.some((b) => b.local === drop.name)
+    d.bindings.some((b) => b.local === drop.name),
   );
   if (!origin) {
     return [
       fail(
         "dropped wrapper function not imported",
-        `${drop.qualified}: ${ledger.base} does not import ${drop.name}, so its direct call cannot be traced`
+        `${drop.qualified}: ${ledger.base} does not import ${drop.name}, so its direct call cannot be traced`,
       ),
     ];
   }
@@ -175,7 +175,7 @@ function importFindings(
     const imported = source.imports.some(
       (d) =>
         d.bindings.some((b) => b.local === drop.name) &&
-        targetOf(d) === targetOf(origin, ledger.world.renames)
+        targetOf(d) === targetOf(origin, ledger.world.renames),
     );
     const declared =
       source.statements.some((s) => s.symbols.includes(drop.name)) &&
@@ -186,7 +186,7 @@ function importFindings(
       : [
           fail(
             "dropped wrapper function not imported",
-            `${path} calls ${drop.name}(...) but does not import it from ${origin.specifier} as ${ledger.base} does`
+            `${path} calls ${drop.name}(...) but does not import it from ${origin.specifier} as ${ledger.base} does`,
           ),
         ];
   });
@@ -196,7 +196,7 @@ function importFindings(
 function moveImports(
   ledger: DropLedger,
   drop: Drop,
-  heads: string[]
+  heads: string[],
 ): Finding[] {
   return heads.flatMap((path) => {
     const imported = ledger.world
@@ -204,14 +204,14 @@ function moveImports(
       .imports.some(
         (d) =>
           d.bindings.some((b) => b.local === drop.name) &&
-          localImportPath(d) === drop.moveTo
+          localImportPath(d) === drop.moveTo,
       );
     return path === drop.moveTo || imported
       ? []
       : [
           fail(
             "dropped method function not imported",
-            `${path} calls ${drop.name}(...) but does not import it from ${drop.moveTo}, where ${drop.qualified} moved`
+            `${path} calls ${drop.name}(...) but does not import it from ${drop.moveTo}, where ${drop.qualified} moved`,
           ),
         ];
   });
@@ -223,25 +223,25 @@ export function keptClass(
   methods: Method[],
   head: ParsedSource | undefined,
   base: ParsedSource,
-  ledger: DropLedger | undefined
+  ledger: DropLedger | undefined,
 ): KeptMethods {
   const dropped = new Set(
-    ledger?.drops.filter((d) => d.moveTo !== undefined).map((d) => d.qualified)
+    ledger?.drops.filter((d) => d.moveTo !== undefined).map((d) => d.qualified),
   );
   // A method moved and deleted keeps no wrapper: it leaves with its comments.
   const kept = keptMethods(
     side,
     methods.filter((method) => !dropped.has(method.qualified)),
-    head
+    head,
   );
   if (!ledger) return kept;
   const moved = new Set(
     methods
       .filter((method) => !dropped.has(method.qualified))
-      .map((method) => method.qualified)
+      .map((method) => method.qualified),
   );
   const results = ledger.drops.map((drop) =>
-    dropOne(ledger, drop, base, head, moved)
+    dropOne(ledger, drop, base, head, moved),
   );
   const gone = new Set(results.flatMap((r) => r.gone));
   return {

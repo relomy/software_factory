@@ -86,7 +86,7 @@ export async function openSourceGitGuard({
       work: () => Promise<Result>,
       {
         onInformational,
-      }: { onInformational?: (lines: string[]) => unknown } = {}
+      }: { onInformational?: (lines: string[]) => unknown } = {},
     ) {
       const before = await snapshot();
       let outcome: { value?: Result; error?: unknown };
@@ -98,16 +98,16 @@ export async function openSourceGitGuard({
       const { changes, informational } = diffSnapshots(
         before,
         await snapshot(),
-        taskRef
+        taskRef,
       );
       if (informational.length > 0) await onInformational?.(informational);
       if (changes.length > 0) {
         throw Object.assign(
           new Error(
             `A sandboxed phase changed the source repository's git data (${changes.length} change${changes.length === 1 ? "" : "s"}); nothing was restored`,
-            outcome.error ? { cause: outcome.error } : undefined
+            outcome.error ? { cause: outcome.error } : undefined,
           ),
-          { sourceGitChanges: changes }
+          { sourceGitChanges: changes },
         );
       }
       if (outcome.error) throw outcome.error;
@@ -135,7 +135,7 @@ async function readOrNull(path: string) {
 
 // A corrupted ref store (a junk packed-refs line) makes git itself fail; that is a finding, not a crash.
 async function readRefs(
-  git: RunGit
+  git: RunGit,
 ): Promise<{ refs?: Record<string, string>; refsError?: string }> {
   try {
     const output = await git([
@@ -147,12 +147,12 @@ async function readRefs(
         output
           .split("\n")
           .filter(Boolean)
-          .map((line) => line.split(" ") as [string, string])
+          .map((line) => line.split(" ") as [string, string]),
       ),
     };
   } catch (error) {
     const text = String(
-      (error as GitFailure)?.stderr ?? (error as GitFailure)?.message ?? error
+      (error as GitFailure)?.stderr ?? (error as GitFailure)?.message ?? error,
     ).trim();
     return { refsError: text.split("\n")[0] };
   }
@@ -185,14 +185,14 @@ function diffSnapshots(before: Snapshot, after: Snapshot, taskRef: string) {
   if (before.refsError || after.refsError) {
     if (before.refsError !== after.refsError)
       changes.push(
-        `refs: unreadable ${after.refsError ? `after the phase (${after.refsError})` : "before the phase, readable after"}`
+        `refs: unreadable ${after.refsError ? `after the phase (${after.refsError})` : "before the phase, readable after"}`,
       );
   } else
     for (const line of diffRefs(before.refs!, after.refs!, taskRef))
       (line.startsWith(REMOTES) ? informational : changes).push(line);
   if (before.head !== after.head)
     changes.push(
-      `HEAD: ${JSON.stringify(before.head?.trim() ?? null)} -> ${JSON.stringify(after.head?.trim() ?? null)}`
+      `HEAD: ${JSON.stringify(before.head?.trim() ?? null)} -> ${JSON.stringify(after.head?.trim() ?? null)}`,
     );
   changes.push(...diffPackedRefs(before.packed, after.packed, taskRef));
   return { changes, informational };
@@ -201,7 +201,7 @@ function diffSnapshots(before: Snapshot, after: Snapshot, taskRef: string) {
 function diffRefs(
   beforeRefs: Record<string, string>,
   afterRefs: Record<string, string>,
-  taskRef: string
+  taskRef: string,
 ) {
   const changes: string[] = [];
   const names = new Set([
@@ -225,7 +225,7 @@ function diffRefs(
 function diffPackedRefs(
   before: PackedRefs,
   after: PackedRefs,
-  taskRef: string
+  taskRef: string,
 ) {
   if (after.error && after.raw !== before.raw)
     return [`packed-refs: unparseable line: ${after.error}`];
@@ -234,8 +234,8 @@ function diffPackedRefs(
   const guarded = (refs: Record<string, string>) =>
     Object.fromEntries(
       Object.entries(refs).filter(
-        ([name]) => name !== taskRef && !name.startsWith(REMOTES)
-      )
+        ([name]) => name !== taskRef && !name.startsWith(REMOTES),
+      ),
     );
   const old = guarded(before.refs);
   const now = guarded(after.refs);
@@ -246,7 +246,7 @@ function diffPackedRefs(
     if (old[name] !== now[name]) diff.push(`+ ${now[name]}`);
   return diff
     .flatMap((entry) =>
-      entry.split("\n").map((line, i) => (i ? `  ${line}` : line))
+      entry.split("\n").map((line, i) => (i ? `  ${line}` : line)),
     )
     .map((line) => `packed-refs: ${line}`);
 }

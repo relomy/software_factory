@@ -51,29 +51,29 @@ test("checks, baselines and guards root in the run repository and grant the orig
     // The task worktree and the baseline worktree both come from the run repository.
     assert.deepEqual(
       worktrees.map((worktree) => worktree.cwd),
-      [metadata.repositoryPath, metadata.repositoryPath]
+      [metadata.repositoryPath, metadata.repositoryPath],
     );
     assert.deepEqual(recorded, [join(fixture.root, "worktree-1")]);
     // The source repository is never a root, mount or guard location; the run repository's refs are guarded.
     const grants = providers.flatMap((options) =>
-      options.mounts.map((mount) => mount.hostPath)
+      options.mounts.map((mount) => mount.hostPath),
     );
     assert.ok(grants.length > 0);
     for (const hostPath of grants)
       assert.ok(
         !hostPath.startsWith(`${fixture.source}/`) &&
           hostPath !== fixture.source,
-        `unexpected source mount ${hostPath}`
+        `unexpected source mount ${hostPath}`,
       );
     assert.ok(
       grants.some((hostPath) =>
-        hostPath.startsWith(join(metadata.repositoryPath, ".git"))
+        hostPath.startsWith(join(metadata.repositoryPath, ".git")),
       ),
-      "guard mounts are in the run repository"
+      "guard mounts are in the run repository",
     );
     assert.equal(
       (await runner.sourceGitGuard()) && runner.sourceRepositoryPath,
-      metadata.repositoryPath
+      metadata.repositoryPath,
     );
     // The retained task worktree is not closed away; only the throwaway baseline one is.
     assert.deepEqual(closes, [join(fixture.root, "worktree-2")]);
@@ -109,14 +109,14 @@ test("a setup or open failure keeps the run repository and its worktree, never r
         currentHead: fixture.head,
         checkAttempt: 1,
       }),
-      /started at/
+      /started at/,
     );
     assert.equal(worktrees[0]?.cwd, metadata.repositoryPath);
     assert.equal(recorded.length, 1);
     assert.deepEqual(closes, [], "the run's worktree is retained");
     assert.equal(
       git(metadata.repositoryPath, "rev-parse", metadata.taskRef),
-      fixture.head
+      fixture.head,
     );
     assert.equal(git(fixture.source, "for-each-ref"), sourceRefs);
   }));
@@ -137,7 +137,7 @@ test("a runner already open without a run repository refuses to continue in one"
         currentHead: fixture.head,
         checkAttempt: 1,
       }),
-      /not rooted in run repository/
+      /not rooted in run repository/,
     );
     assert.equal(runner.sourceRepositoryPath, fixture.source);
   }));

@@ -93,12 +93,12 @@ async function run({
         },
       };
     },
-    claude ? await claudeRunner(tokenDirectory) : {}
+    claude ? await claudeRunner(tokenDirectory) : {},
   );
   try {
     const result = (await harness.runner.run(
       phase,
-      phaseContext(harness.head, { captureEvidence: async () => undefined })
+      phaseContext(harness.head, { captureEvidence: async () => undefined }),
     )) as { result: string };
     return { result, commands, files, agent: seen.agent!, harness };
   } finally {
@@ -120,7 +120,7 @@ async function claudeRunner(directory: string) {
 }
 
 const claudeOptions = async (
-  t: Parameters<typeof withoutClaudeCodeTmpdir>[0]
+  t: Parameters<typeof withoutClaudeCodeTmpdir>[0],
 ) => {
   withoutClaudeCodeTmpdir(t);
 };
@@ -158,7 +158,7 @@ for (const phase of ["implementation", "review", "correction"] as const) {
 
   test(`${phase}: a schema-valid result gives the same phase result as the <factory-result> block with that content`, async () => {
     const withoutNulls = Object.fromEntries(
-      Object.entries(report).filter(([, value]) => value !== null)
+      Object.entries(report).filter(([, value]) => value !== null),
     );
     const fromSchema = await run({
       phase,
@@ -175,11 +175,11 @@ for (const phase of ["implementation", "review", "correction"] as const) {
     // Each run has its own scratch repository, so the head a review records as reviewed differs between them.
     const withoutReviewedHead = (read: Record<string, unknown>) =>
       Object.fromEntries(
-        Object.entries(read).filter(([name]) => name !== "reviewedHead")
+        Object.entries(read).filter(([name]) => name !== "reviewedHead"),
       );
     assert.deepEqual(
       withoutReviewedHead(fromSchema.result as Record<string, unknown>),
-      withoutReviewedHead(fromBlock.result as Record<string, unknown>)
+      withoutReviewedHead(fromBlock.result as Record<string, unknown>),
     );
     // No Continuation was needed: only the first turn's command was built.
     assert.equal(fromSchema.commands.length, 1);
@@ -198,7 +198,7 @@ for (const phase of ["implementation", "review", "correction"] as const) {
       assert.deepEqual(found.schema, phaseResultSchema(phase));
     assert.match(
       commands[1]!,
-      / --resume 'sess-1' '--settings' '[^']*' '--json-schema' /u
+      / --resume 'sess-1' '--settings' '[^']*' '--json-schema' /u,
     );
     assert.equal(result.result, report.result);
   });

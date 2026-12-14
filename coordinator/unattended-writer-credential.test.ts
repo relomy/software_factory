@@ -35,7 +35,7 @@ test("unattended records the App's bot identity and blocks report calls after a 
         },
         createPhaseRunner: async (options) => {
           assert.ok(
-            !JSON.stringify(options).includes("synthetic-writer-canary")
+            !JSON.stringify(options).includes("synthetic-writer-canary"),
           );
           // Neither the token nor the App key path reaches runner options.
           assert.ok(!JSON.stringify(options).includes(file));
@@ -50,11 +50,13 @@ test("unattended records the App's bot identity and blocks report calls after a 
       const saved: unknown = JSON.parse(
         await readFile(
           join(state, "github-example-fixture-issue-1.json"),
-          "utf8"
-        )
+          "utf8",
+        ),
       );
       assert.ok(
-        typeof saved === "object" && saved !== null && "writerIdentity" in saved
+        typeof saved === "object" &&
+          saved !== null &&
+          "writerIdentity" in saved,
       );
       assert.deepEqual(saved.writerIdentity, {
         mode: "github-app",
@@ -70,7 +72,10 @@ test("unattended records the App's bot identity and blocks report calls after a 
   }));
 
 for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
-  "discussion" | "labels" | "PR" | "report"
+  | "discussion"
+  | "labels"
+  | "PR"
+  | "report"
 )[])
   test(`a rejected ${operation} blocks every subsequent transport including push`, () =>
     fixture(async ({ args, fetch }) => {
@@ -103,7 +108,7 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
             const stoppedAt = calls;
             await assert.rejects(
               writers.tracker.createComment(1, "later report"),
-              /stopped/
+              /stopped/,
             );
             await assert.rejects(
               writers.tracker.removeIssueLabel({
@@ -111,26 +116,26 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
                 issue: 1,
                 label: "agent:in-progress",
               }),
-              /stopped/
+              /stopped/,
             );
             await assert.rejects(
               writers.publication.git.remoteBranchSha({
                 branch: "factory/test",
               }),
-              /stopped/
+              /stopped/,
             );
             await assert.rejects(
               writers.publication.git.publishBranch({
                 branch: "factory/test",
                 commit: "x",
                 startingCommit: "x",
-              })
+              }),
             );
             assert.equal(calls, stoppedAt);
             throw new Error("verified stop");
           },
         }),
-        /verified stop/
+        /verified stop/,
       );
       assert.equal(calls, 3);
     }));
@@ -158,7 +163,7 @@ test("an unattended question records and reports only the App writer despite amb
               typeof posted === "object" &&
                 posted !== null &&
                 "body" in posted &&
-                typeof posted.body === "string"
+                typeof posted.body === "string",
             );
             assert.match(posted.body, /github-app/);
             return JSON.stringify({ id: 1 });
@@ -175,11 +180,13 @@ test("an unattended question records and reports only the App writer despite amb
       const saved: unknown = JSON.parse(
         await readFile(
           join(state, "github-example-fixture-issue-1.json"),
-          "utf8"
-        )
+          "utf8",
+        ),
       );
       assert.ok(
-        typeof saved === "object" && saved !== null && "writerIdentity" in saved
+        typeof saved === "object" &&
+          saved !== null &&
+          "writerIdentity" in saved,
       );
       assert.deepEqual(saved.writerIdentity, {
         mode: "github-app",
@@ -228,16 +235,16 @@ test(
         assert.ok(runner.sandbox && runner.taskSandboxes);
         assert.equal((await runner.sandbox.exec(probe)).exitCode, 0);
         await runner.taskSandboxes.withChecks(async (sandbox: Sandbox) =>
-          assert.equal((await sandbox.exec(probe)).exitCode, 0)
+          assert.equal((await sandbox.exec(probe)).exitCode, 0),
         );
         await runner.taskSandboxes.withBaselineChecks(
           head,
           async (sandbox: Sandbox) =>
-            assert.equal((await sandbox.exec(probe)).exitCode, 0)
+            assert.equal((await sandbox.exec(probe)).exitCode, 0),
         );
       } finally {
         await runner.close();
         await rm(privateProxies, { recursive: true, force: true });
       }
-    })
+    }),
 );

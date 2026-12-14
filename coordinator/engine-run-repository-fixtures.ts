@@ -32,7 +32,7 @@ export const task = {
 export const editedHead = "4".repeat(40);
 
 export async function withEnvironment(
-  body: (environment: RunEnvironment) => Promise<void>
+  body: (environment: RunEnvironment) => Promise<void>,
 ) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-run-repo-"));
   const source = await mkdtemp(join(tmpdir(), "factory-run-repo-source-"));
@@ -60,7 +60,7 @@ export async function withEnvironment(
 
 export const read = async (stateDirectory: string) =>
   JSON.parse(
-    await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+    await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
   ) as Record<string, unknown>;
 
 // A run that reached checks-failed in its independent repository, and the options that resume it.
@@ -87,7 +87,7 @@ export async function savedFailedRun({
     {
       async run(
         phase: string,
-        context: { recordTaskWorkspace(path: string): Promise<unknown> }
+        context: { recordTaskWorkspace(path: string): Promise<unknown> },
       ) {
         if (phase === "implementation") {
           await context.recordTaskWorkspace("/run/repository/workspace");
@@ -98,7 +98,7 @@ export async function savedFailedRun({
       },
     },
     stateDirectory,
-    { ...runOptions, signal: aborted.signal }
+    { ...runOptions, signal: aborted.signal },
   );
   assert.equal(state.status, "checks-failed");
   return join(stateDirectory, `${task.id}.json`);
@@ -107,7 +107,7 @@ export async function savedFailedRun({
 // The saved run of savedFailedRun, rewritten as the interrupted shape under test.
 export async function interruptedRun(
   environment: RunEnvironment,
-  edit: (saved: Record<string, unknown>) => void = () => {}
+  edit: (saved: Record<string, unknown>) => void = () => {},
 ) {
   const path = await savedFailedRun(environment);
   const saved = JSON.parse(await readFile(path, "utf8")) as Record<
@@ -125,11 +125,11 @@ export async function interruptedRun(
 export const resumeInterrupted = (
   environment: RunEnvironment,
   runner: PhaseRunner,
-  extra?: RunTaskOptions
+  extra?: RunTaskOptions,
 ) =>
   runTask(
     { ...task, input: { head: environment.startingCommit } },
     runner,
     environment.stateDirectory,
-    { coordinatorIdentity, resumeChecks: true, ...extra }
+    { coordinatorIdentity, resumeChecks: true, ...extra },
   );

@@ -46,7 +46,7 @@ function invalidRunsOn(workflow: string, name?: string) {
       ? [...RUNNER_MODES, FORWARDER_RUNS_ON]
       : RUNNER_MODES;
   return runsOnValues(workflow).filter(
-    (value) => !allowed.includes(value) && !SELF_HOSTED.test(value)
+    (value) => !allowed.includes(value) && !SELF_HOSTED.test(value),
   );
 }
 
@@ -62,21 +62,21 @@ test("flags a hard-coded hosted runner label", () => {
 test("flags block-style and empty runs-on values", () => {
   assert.deepEqual(
     invalidRunsOn(
-      "  job:\n    runs-on:\n      - ubuntu-latest\n    steps: []\n"
+      "  job:\n    runs-on:\n      - ubuntu-latest\n    steps: []\n",
     ),
-    ["[ubuntu-latest]"]
+    ["[ubuntu-latest]"],
   );
   assert.deepEqual(invalidRunsOn("    runs-on:\n    steps: []\n"), [""]);
   assert.deepEqual(
     invalidRunsOn("    runs-on:\n      - self-hosted\n      - macOS\n"),
-    []
+    [],
   );
 });
 
 test("tolerates a trailing comment", () => {
   assert.deepEqual(
     invalidRunsOn("runs-on: [self-hosted, macOS] # the Mac\n"),
-    []
+    [],
   );
   assert.deepEqual(invalidRunsOn("runs-on: ubuntu-latest # hosted\n"), [
     "ubuntu-latest",
@@ -87,11 +87,11 @@ test("accepts only the exact CI_RUNNER_MODE expression and self-hosted label arr
   assert.deepEqual(invalidRunsOn(`runs-on: ${RUNNER_MODE}`), []);
   assert.deepEqual(
     invalidRunsOn(`runs-on: ${RUNNER_MODE_WITH_DISPATCH_INPUT}`),
-    []
+    [],
   );
   assert.deepEqual(
     invalidRunsOn("runs-on: [self-hosted, macOS, ARM64, software-factory-ci]"),
-    []
+    [],
   );
   const loose = "${{ vars.CI_RUNNER_MODE && 'ubuntu-latest' }}";
   assert.deepEqual(invalidRunsOn(`runs-on: ${loose}`), [loose]);
@@ -108,7 +108,7 @@ test("accepts the forwarder's runner expression in the forwarder only", () => {
 
 test("every workflow job selects its runner through CI_RUNNER_MODE or self-hosted labels", () => {
   const directory = fileURLToPath(
-    new URL("../.github/workflows", import.meta.url)
+    new URL("../.github/workflows", import.meta.url),
   );
   const files = readdirSync(directory).filter((name) => /\.ya?ml$/.test(name));
   assert.notEqual(files.length, 0);
@@ -117,7 +117,7 @@ test("every workflow job selects its runner through CI_RUNNER_MODE or self-hoste
     assert.deepEqual(
       invalidRunsOn(workflow, name),
       [],
-      `${name}: copy runs-on from ci.yml or use self-hosted labels (docs/ci.md)`
+      `${name}: copy runs-on from ci.yml or use self-hosted labels (docs/ci.md)`,
     );
   }
 });
@@ -157,7 +157,7 @@ function jobIds(workflow: string) {
 // actual inventory (file name -> job ids) equals the expected one.
 function inventoryProblems(
   actual: Record<string, string[]>,
-  expected: Record<string, string[]>
+  expected: Record<string, string[]>,
 ) {
   const problems: string[] = [];
   for (const name of Object.keys(actual)) {
@@ -201,11 +201,11 @@ test("inventoryProblems names an added file, an added job and a removed job", ()
   assert.deepEqual(inventoryProblems(expected, expected), []);
   assert.deepEqual(
     inventoryProblems({ "ci.yml": ["test"], "scratch.yml": ["x"] }, expected),
-    ["added workflow file scratch.yml"]
+    ["added workflow file scratch.yml"],
   );
   assert.deepEqual(
     inventoryProblems({ "ci.yml": ["test", "lint"] }, expected),
-    ['added job "lint" in ci.yml']
+    ['added job "lint" in ci.yml'],
   );
   assert.deepEqual(inventoryProblems({ "ci.yml": [] }, expected), [
     'removed job "test" in ci.yml',
@@ -215,13 +215,13 @@ test("inventoryProblems names an added file, an added job and a removed job", ()
   ]);
   assert.match(
     inventoryFailure(["added workflow file scratch.yml"]),
-    /added workflow file scratch\.yml.*new CI checks are steps in the existing `ci\.yml` job/
+    /added workflow file scratch\.yml.*new CI checks are steps in the existing `ci\.yml` job/,
   );
 });
 
 test("the workflow and job inventory matches WORKFLOW_INVENTORY (docs/ci.md)", () => {
   const directory = fileURLToPath(
-    new URL("../.github/workflows", import.meta.url)
+    new URL("../.github/workflows", import.meta.url),
   );
   const actual: Record<string, string[]> = {};
   for (const name of readdirSync(directory).filter((n) => /\.ya?ml$/.test(n))) {

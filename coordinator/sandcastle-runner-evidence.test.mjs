@@ -16,7 +16,7 @@ test("a completed attempt retains prompt evidence labeled with the form that exi
         '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
       commits: [],
       iterations: [{}],
-    })
+    }),
   );
   try {
     await runner.run("implementation", context);
@@ -36,7 +36,7 @@ test("a completed attempt references the native session record when it holds the
     await agentPhaseHarness(async ({ promptArgs }) => {
       await writeFile(
         sessionPath,
-        `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: promptArgs.request }] } })}\n`
+        `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: promptArgs.request }] } })}\n`,
       );
       return {
         stdout:
@@ -94,7 +94,7 @@ test("resolved identity is attributable optional metadata and never changes a su
       const sessionPath = join(
         codexHome,
         "sessions",
-        "rollout-1-sess-identity.jsonl"
+        "rollout-1-sess-identity.jsonl",
       );
       // The extractor fails on a session record it finds but cannot read.
       if (!records) await writeFile(sessionPath, "", { mode: 0o000 });
@@ -112,15 +112,15 @@ test("resolved identity is attributable optional metadata and never changes a su
             ...records,
           ]
             .map(JSON.stringify)
-            .join("\n")
+            .join("\n"),
         );
       try {
         assert.equal(
           (await runner.run("implementation", context)).result,
-          "question"
+          "question",
         );
         const item = evidence.find(
-          (candidateItem) => candidateItem.returnedState === "available"
+          (candidateItem) => candidateItem.returnedState === "available",
         );
         assert.deepEqual(item.modelSelection, {
           provider: "codex",
@@ -140,12 +140,12 @@ test("an abrupt model failure reports prompt evidence as unavailable", async () 
   const { runner, context, evidence, cleanup } = await agentPhaseHarness(
     async () => {
       throw new Error("model crashed");
-    }
+    },
   );
   try {
     await assert.rejects(
       runner.run("implementation", context),
-      /model crashed/
+      /model crashed/,
     );
     const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
     assert.equal(prompt.form, "unavailable");
@@ -179,7 +179,7 @@ test("Claude metadata stays unknown for missing, ambiguous or malformed native i
           modelSelection: { provider: "claude", model: "sonnet" },
           claudeTokenFile: tokenFile,
           codexHome: undefined,
-        }
+        },
       );
       try {
         const directory = harness.runner.claudeSessionStorage.hostProjectsDir;
@@ -194,11 +194,11 @@ test("Claude metadata stays unknown for missing, ambiguous or malformed native i
             })),
           ]
             .map(JSON.stringify)
-            .join("\n")
+            .join("\n"),
         );
         assert.equal(
           (await harness.runner.run("implementation", harness.context)).result,
-          "question"
+          "question",
         );
         assert.equal(calls, 1);
         assert.equal(harness.evidence[0].resolvedModel.status, "unknown");

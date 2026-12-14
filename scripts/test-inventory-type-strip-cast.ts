@@ -74,7 +74,7 @@ function closer(code: Token[], from: number): number | undefined {
 export function castParentheses(
   path: string,
   original: string,
-  stripped: string
+  stripped: string,
 ): CastParentheses {
   if (original.length !== stripped.length) return { text: stripped, flags: [] };
   const raw = lexerOffsets(original);

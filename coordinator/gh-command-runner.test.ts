@@ -31,7 +31,7 @@ test("a GitHub command does not inherit Langfuse variables", async () => {
     "LANGFUSE_ENABLED",
   ];
   const saved = Object.fromEntries(
-    names.map((name) => [name, process.env[name]])
+    names.map((name) => [name, process.env[name]]),
   );
   for (const name of names) process.env[name] = "synthetic-value";
   try {
@@ -54,7 +54,7 @@ test("real runner executes the configured gh executable with env and stdin", asy
     const script = join(dir, "gh");
     await writeFile(
       script,
-      '#!/bin/sh\nprintf "%s|%s|" "$GH_TOKEN" "$*"\ncat\n'
+      '#!/bin/sh\nprintf "%s|%s|" "$GH_TOKEN" "$*"\ncat\n',
     );
     await chmod(script, 0o755);
     const run = createGhRunner({ command: script, env: { GH_TOKEN: "abc" } });
@@ -74,7 +74,7 @@ test("real runner exposes a bounded HTTP status without changing the failure mes
     const failing = join(dir, "bad");
     await writeFile(
       failing,
-      "#!/bin/sh\necho 'gh: Not Found (HTTP 404)' >&2\nexit 1\n"
+      "#!/bin/sh\necho 'gh: Not Found (HTTP 404)' >&2\nexit 1\n",
     );
     await chmod(failing, 0o755);
     await assert.rejects(
@@ -84,12 +84,12 @@ test("real runner exposes a bounded HTTP status without changing the failure mes
         assert.equal(error.exitCode, 1);
         assert.match(error.message, /gh: Not Found \(HTTP 404\)/);
         return true;
-      }
+      },
     );
     const noCode = join(dir, "no-code");
     await writeFile(
       noCode,
-      "#!/bin/sh\necho 'permission denied' >&2\nexit 1\n"
+      "#!/bin/sh\necho 'permission denied' >&2\nexit 1\n",
     );
     await chmod(noCode, 0o755);
     await assert.rejects(
@@ -98,7 +98,7 @@ test("real runner exposes a bounded HTTP status without changing the failure mes
         assert.equal(Object.hasOwn(error, "status"), false);
         assert.equal(error.exitCode, 1);
         return true;
-      }
+      },
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -133,7 +133,7 @@ test("real runner exposes GitHub's request ID of the failed request from gh's AP
         const stderr = `${log}gh: Forbidden (HTTP 403)\n`;
         await writeFile(
           failing,
-          `#!${process.execPath}\nprocess.stderr.write(${JSON.stringify(stderr)});\nprocess.exitCode = 1;\n`
+          `#!${process.execPath}\nprocess.stderr.write(${JSON.stringify(stderr)});\nprocess.exitCode = 1;\n`,
         );
         await chmod(failing, 0o755);
         await assert.rejects(
@@ -144,9 +144,9 @@ test("real runner exposes GitHub's request ID of the failed request from gh's AP
               assert.equal(Object.hasOwn(error, "requestId"), false);
             else assert.equal(error.requestId, expected);
             return true;
-          }
+          },
         );
-      })
+      }),
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -195,7 +195,7 @@ for (const { name, args, stdout, stderr, documentationUrl } of [
       const failing = join(dir, "bad");
       await writeFile(
         failing,
-        `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(stdout)});\nprocess.stderr.write(${JSON.stringify(`${stderr}\n`)});\nprocess.exitCode = 1;\n`
+        `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(stdout)});\nprocess.stderr.write(${JSON.stringify(`${stderr}\n`)});\nprocess.exitCode = 1;\n`,
       );
       await chmod(failing, 0o755);
       await assert.rejects(
@@ -204,13 +204,13 @@ for (const { name, args, stdout, stderr, documentationUrl } of [
           error: GhFailure & {
             githubMessage?: string;
             documentationUrl?: string;
-          }
+          },
         ) => {
           assert.equal(error.status, 403);
           assert.equal(error.githubMessage, FORBIDDEN);
           assert.equal(error.documentationUrl, documentationUrl);
           return true;
-        }
+        },
       );
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -234,7 +234,7 @@ test("real runner parses only a trailing bounded HTTP marker", async () => {
         const failing = join(dir, name as string);
         await writeFile(
           failing,
-          `#!/bin/sh\nprintf '%b\\n' '${stderr}' >&2\nexit 1\n`
+          `#!/bin/sh\nprintf '%b\\n' '${stderr}' >&2\nexit 1\n`,
         );
         await chmod(failing, 0o755);
         await assert.rejects(
@@ -244,9 +244,9 @@ test("real runner parses only a trailing bounded HTTP marker", async () => {
               assert.equal(Object.hasOwn(error, "status"), false);
             else assert.equal(error.status, expected);
             return true;
-          }
+          },
         );
-      })
+      }),
     );
   } finally {
     await rm(dir, { recursive: true, force: true });

@@ -33,7 +33,7 @@ test("exports the three keys, enables telemetry and ignores other keys", () =>
         "UNRELATED_KEY=ignored",
         "LANGFUSE_ENABLED=0",
         "",
-      ].join("\n")
+      ].join("\n"),
     );
     const result = run(file, ["-e", CHILD, SECRET, PUBLIC, BASE]);
     assert.equal(result.status, 0, result.stderr);
@@ -45,7 +45,7 @@ test("accepts CRLF lines and one pair of surrounding quotes", () =>
     const file = join(dir, "env");
     writePrivate(
       file,
-      `LANGFUSE_SECRET_KEY="${SECRET}"\r\nLANGFUSE_PUBLIC_KEY='${PUBLIC}'\r\nLANGFUSE_BASE_URL=${BASE}\r\n`
+      `LANGFUSE_SECRET_KEY="${SECRET}"\r\nLANGFUSE_PUBLIC_KEY='${PUBLIC}'\r\nLANGFUSE_BASE_URL=${BASE}\r\n`,
     );
     const result = run(file, ["-e", CHILD, SECRET, PUBLIC, BASE]);
     assert.equal(result.status, 0, result.stderr);
@@ -64,7 +64,7 @@ test("shell metacharacters in values are data, never executed", () =>
         `LANGFUSE_BASE_URL=${BASE}`,
         `touch ${marker}`,
         "",
-      ].join("\n")
+      ].join("\n"),
     );
     const result = run(file, ["-e", CHILD, secret, PUBLIC, BASE]);
     assert.equal(result.status, 0, result.stderr);
@@ -124,7 +124,7 @@ test("the file's keys replace inherited Langfuse variables", () =>
     const file = join(dir, "env");
     writePrivate(
       file,
-      `LANGFUSE_SECRET_KEY=${SECRET}\nLANGFUSE_PUBLIC_KEY=${PUBLIC}\nLANGFUSE_BASE_URL=${BASE}\n`
+      `LANGFUSE_SECRET_KEY=${SECRET}\nLANGFUSE_PUBLIC_KEY=${PUBLIC}\nLANGFUSE_BASE_URL=${BASE}\n`,
     );
     const result = run(file, ["-e", CHILD, SECRET, PUBLIC, BASE], {
       ...INHERITED,
@@ -164,7 +164,7 @@ test("SIGTERM to the wrapper reaches the command", () =>
           {
             stdio: ["ignore", "pipe", "ignore"],
             env: { PATH: process.env.PATH },
-          }
+          },
         );
         child.on("error", reject);
         child.stdout.once("data", () => child.kill("SIGTERM"));
@@ -176,5 +176,5 @@ test("SIGTERM to the wrapper reaches the command", () =>
             reject(error);
           }
         });
-      })
+      }),
   ));

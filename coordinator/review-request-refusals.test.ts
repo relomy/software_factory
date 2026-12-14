@@ -24,7 +24,7 @@ import type {
 async function assertRefused(
   fixture: ReviewRequestFixture,
   reason: RegExp,
-  extraArgs: string[] = []
+  extraArgs: string[] = [],
 ) {
   const { deps, canonical, created, phases, args } = fixture;
   const before = await snapshot(canonical);
@@ -38,7 +38,7 @@ async function assertRefused(
   assert.deepEqual(
     await snapshot(canonical),
     before,
-    "no lease, record, diagnostics or runtime was created or changed"
+    "no lease, record, diagnostics or runtime was created or changed",
   );
 }
 
@@ -203,7 +203,7 @@ test("review --pr refuses a non-numeric pull request before reading anything", (
   withReviewRequest({}, async ({ deps, args }) => {
     const out = await runCli(
       ["review", "--pr", "seven", ...args().slice(3)],
-      deps
+      deps,
     );
     assert.match(thrownMessage(out), /--pr requires a pull request/u);
     assert.deepEqual(out.out, []);

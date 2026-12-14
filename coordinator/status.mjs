@@ -11,7 +11,7 @@ export async function runStatusCommand(args, dependencies = {}) {
     options = parse(args);
   } catch {
     console.error(
-      "Usage: node coordinator/cli.ts status [--state-dir <path>] [--task-id <id>] [--json]"
+      "Usage: node coordinator/cli.ts status [--state-dir <path>] [--task-id <id>] [--json]",
     );
     return 2;
   }
@@ -38,7 +38,7 @@ export async function runStatusCommand(args, dependencies = {}) {
     .filter(
       (item) =>
         item.endsWith(".json") &&
-        (!options.taskId || item === `${options.taskId}.json`)
+        (!options.taskId || item === `${options.taskId}.json`),
     )
     .sort()) {
     const path = join(directory, name);
@@ -66,7 +66,7 @@ export async function runStatusCommand(args, dependencies = {}) {
         leaseErrors,
         errors,
         observe: dependencies.observeProcess,
-      })
+      }),
     );
   }
   tasks.sort((a, b) => {
@@ -147,7 +147,7 @@ function printHuman(result) {
     console.log(
       result.requestedTaskId
         ? `No local task matches ${result.requestedTaskId}.`
-        : "No local state."
+        : "No local state.",
     );
   for (const group of [
     "Needs attention",
@@ -160,20 +160,20 @@ function printHuman(result) {
     const shown = group === "Recent outcomes" ? entries.slice(0, 10) : entries;
     for (const task of shown) {
       console.log(
-        `  ${task.taskId} (run ${task.runId ?? "unknown"}; outcome ${task.saved.outcome ?? "unknown"}; time ${task.executionTimestamp ?? "unknown"})`
+        `  ${task.taskId} (run ${task.runId ?? "unknown"}; outcome ${task.saved.outcome ?? "unknown"}; time ${task.executionTimestamp ?? "unknown"})`,
       );
       const showOwnership =
         result.requestedTaskId ||
         task.group === "Potentially in flight" ||
         task.reasons.includes(
-          "Nonterminal ownership is uncertain or contradictory"
+          "Nonterminal ownership is uncertain or contradictory",
         ) ||
         task.ownership.confidence === "contradictory";
       console.log(
-        `    ${task.reasons.join("; ")}${showOwnership ? `; ownership ${task.ownership.confidence}: ${task.ownership.reasons.join("; ")}` : ""}`
+        `    ${task.reasons.join("; ")}${showOwnership ? `; ownership ${task.ownership.confidence}: ${task.ownership.reasons.join("; ")}` : ""}`,
       );
       console.log(
-        `    State: ${task.statePath}\n    Inspect: ${task.drilldown}`
+        `    State: ${task.statePath}\n    Inspect: ${task.drilldown}`,
       );
       const {
         candidateIssues,
@@ -183,42 +183,42 @@ function printHuman(result) {
       } = task.saved;
       if (candidateIssues)
         console.log(
-          `    Candidate issues: ${candidateIssues.map(({ number, title }) => `${number ? `#${number}` : "not filed"} "${title}"`).join(", ") || "none"}`
+          `    Candidate issues: ${candidateIssues.map(({ number, title }) => `${number ? `#${number}` : "not filed"} "${title}"`).join(", ") || "none"}`,
         );
       if (reviewIssueClosed !== undefined)
         console.log(
-          `    Review issue: ${reviewIssueClosed ? "closed" : "open"}`
+          `    Review issue: ${reviewIssueClosed ? "closed" : "open"}`,
         );
       if (candidateFilingError) console.log(`    ${candidateFilingError}`);
       if (reviewCloseError) console.log(`    ${reviewCloseError}`);
       if (task.suggestedAbandon)
         console.log(
-          `    Inspect and stop the coordinator, its descendants and sandbox work first.\n    Abandon: ${task.suggestedAbandon.command}`
+          `    Inspect and stop the coordinator, its descendants and sandbox work first.\n    Abandon: ${task.suggestedAbandon.command}`,
         );
       if (task.operatorAbandonment) {
         const decision = task.operatorAbandonment;
         console.log(
-          `    Operator abandoned this execution at ${decision.at ?? "unknown time"} (reason: ${decision.reason ?? "unknown"}; evidence: ${decision.evidence ?? "unknown"}; prior outcome ${decision.priorOutcome ?? "unknown"}, prior phase ${decision.priorPhase ?? "unknown"}); the saved outcome is retained and this decision is not proof that processes or cleanup stopped`
+          `    Operator abandoned this execution at ${decision.at ?? "unknown time"} (reason: ${decision.reason ?? "unknown"}; evidence: ${decision.evidence ?? "unknown"}; prior outcome ${decision.priorOutcome ?? "unknown"}, prior phase ${decision.priorPhase ?? "unknown"}); the saved outcome is retained and this decision is not proof that processes or cleanup stopped`,
         );
       }
       if (result.requestedTaskId) {
         console.log(`    Content digest: ${task.contentDigest ?? "unknown"}`);
         console.log(
-          `    Phase: ${task.saved.phase ?? "unknown"}; activity: ${task.activity ? `at ${task.activity.at} (${task.activity.source})` : "unknown"}`
+          `    Phase: ${task.saved.phase ?? "unknown"}; activity: ${task.activity ? `at ${task.activity.at} (${task.activity.source})` : "unknown"}`,
         );
         for (const evidence of task.evidencePaths)
           console.log(
-            `    Evidence: ${evidence.path} (${evidence.limitation})`
+            `    Evidence: ${evidence.path} (${evidence.limitation})`,
           );
         for (const [name, assessment] of Object.entries(task.prerequisites))
           console.log(
-            `    ${name}: ${assessment.assessment} (source ${assessment.path ?? "none"}; ${assessment.limitation})`
+            `    ${name}: ${assessment.assessment} (source ${assessment.path ?? "none"}; ${assessment.limitation})`,
           );
       }
     }
     if (entries.length > shown.length)
       console.log(
-        `  ${entries.length - shown.length} recent outcomes omitted.`
+        `  ${entries.length - shown.length} recent outcomes omitted.`,
       );
   }
 }

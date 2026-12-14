@@ -32,7 +32,7 @@ const answering =
     await writeFile(options.logging.path, "model output\n");
     const resume = async (
       _prompt: string,
-      { logging }: { logging: { path: string } }
+      { logging }: { logging: { path: string } },
     ) => {
       await writeFile(logging.path, "resumed output\n");
       return { stdout: resumed, commits: [], iterations: [] };
@@ -87,7 +87,7 @@ test("C1: a run with setup, checks that pass, fail and time out, a continuation 
         runId: "run-1",
         setup: ["npm ci"],
         checks: ["pass-check", "fail-check", "slow-check"],
-      })
+      }),
     );
     const continuations: unknown[] = [];
     assert.partialDeepStrictEqual(
@@ -97,25 +97,25 @@ test("C1: a run with setup, checks that pass, fail and time out, a continuation 
           recordContinuation: async (record: unknown) => {
             continuations.push(record);
           },
-        })
+        }),
       ),
-      { result: "question" }
+      { result: "question" },
     );
     // One record when the model is resumed, one more once the resumed turn's evidence is kept.
     assert.equal(continuations.length, 2);
     assert.partialDeepStrictEqual(
       await runner.run("checks", phaseContext(root.head, { checkAttempt: 1 })),
-      { result: "failed" }
+      { result: "failed" },
     );
     assert.partialDeepStrictEqual(
       await runner.run("checks", phaseContext(root.head, { checkAttempt: 2 })),
-      { result: "failed" }
+      { result: "failed" },
     );
     // The third attempt's slow check reaches the five-minute deadline.
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const timedOut = runner.run(
       "checks",
-      phaseContext(root.head, { checkAttempt: 3 })
+      phaseContext(root.head, { checkAttempt: 3 }),
     );
     await started;
     t.mock.timers.tick(5 * 60 * 1000);
@@ -133,26 +133,26 @@ test("C1: a run with setup, checks that pass, fail and time out, a continuation 
             run: async () => {
               throw new Error("native failure text");
             },
-          })
+          }),
         ).createWorktreeImpl,
         {
           runId: "run-2",
           modelSelection: { provider: "claude", model: "sonnet" },
           codexHome: undefined,
           claudeTokenFile: tokenFile,
-        }
-      )
+        },
+      ),
     );
     await assert.rejects(
       claude.run("review", phaseContext(root.head, {})),
-      /^Error: Claude invocation failed; /
+      /^Error: Claude invocation failed; /,
     );
     await claude.close();
 
     const setup = (scope: string, attempt: string) =>
       [".events.jsonl", ".json", ".stderr", ".stdout"].map(
         (suffix) =>
-          `runner-test-setup-${scope}-run-run-1-pid-PID-attempt-${attempt}-command-01${suffix}`
+          `runner-test-setup-${scope}-run-run-1-pid-PID-attempt-${attempt}-command-01${suffix}`,
       );
     const checks = (attempt: string, ...names: string[]) =>
       names.map((name) => `check-attempt-${attempt}-${name}`);
@@ -193,11 +193,11 @@ test("C7: agent phases count their attempts per phase, and a phase attempt from 
       head: root.head,
       run: async (options) =>
         answering(options.name === "factory-review" ? REVIEWED : QUESTION)(
-          options
+          options,
         ),
     });
     const runner = new SandcastlePhaseRunner(
-      runnerOptions(root, fakeWorktrees(() => model).createWorktreeImpl)
+      runnerOptions(root, fakeWorktrees(() => model).createWorktreeImpl),
     );
     for (const [phase, phaseAttempt] of [
       ["implementation", undefined],
@@ -210,7 +210,7 @@ test("C7: agent phases count their attempts per phase, and a phase attempt from 
       // oxlint-disable-next-line eslint/no-await-in-loop -- Phases of one runner run one after another.
       await runner.run(
         phase,
-        phaseContext(root.head, phaseAttempt ? { phaseAttempt } : {})
+        phaseContext(root.head, phaseAttempt ? { phaseAttempt } : {}),
       );
     await runner.close();
     const attempt = (phase: string, count: number) => [
@@ -223,7 +223,7 @@ test("C7: agent phases count their attempts per phase, and a phase attempt from 
     assert.deepEqual(await diagnosticNames(root.diagnostics), [
       ...[1, 2, 5, 6].flatMap((count) => attempt("implementation", count)),
       ...["001", "002", "005", "006"].map((count) =>
-        preflight("implementation", count)
+        preflight("implementation", count),
       ),
       ...[1, 2].flatMap((count) => attempt("review", count)),
       preflight("review", "001"),

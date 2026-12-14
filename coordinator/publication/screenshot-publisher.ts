@@ -68,7 +68,7 @@ export async function publishScreenshots({
           "push",
           "--no-verify",
           destination,
-          `${tip}:refs/heads/${SCREENSHOT_BRANCH}`
+          `${tip}:refs/heads/${SCREENSHOT_BRANCH}`,
         );
         // oxlint-disable-next-line eslint/no-await-in-loop -- Sequential by nature.
         await verify(git, destination, folder, files);
@@ -81,7 +81,7 @@ export async function publishScreenshots({
       branch: SCREENSHOT_BRANCH,
       folder,
       urls: files.map(({ name }) =>
-        screenshotUrl(repo, pullNumber as number, name)
+        screenshotUrl(repo, pullNumber as number, name),
       ),
     };
   } finally {
@@ -95,7 +95,7 @@ async function recreate(
   destination: string,
   folder: string,
   files: ScreenshotFile[],
-  scratch: string
+  scratch: string,
 ) {
   const remote = (
     await git("ls-remote", destination, `refs/heads/${SCREENSHOT_BRANCH}`)
@@ -108,7 +108,7 @@ async function recreate(
       "fetch",
       destination,
       `refs/heads/${SCREENSHOT_BRANCH}`,
-      "--quiet"
+      "--quiet",
     );
     await git("read-tree", remote);
     await git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", folder);
@@ -133,7 +133,7 @@ async function recreate(
     tree,
     ...(remote ? ["-p", remote] : []),
     "-m",
-    `Screenshots of pull request ${folder.slice(3)}`
+    `Screenshots of pull request ${folder.slice(3)}`,
   );
   return commit.stdout.trim();
 }
@@ -143,7 +143,7 @@ async function verify(
   git: (...args: [string, ...string[]]) => Promise<GitResult>,
   destination: string,
   folder: string,
-  files: ScreenshotFile[]
+  files: ScreenshotFile[],
 ) {
   const remote = (
     await git("ls-remote", destination, `refs/heads/${SCREENSHOT_BRANCH}`)

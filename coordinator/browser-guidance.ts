@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 async function fill(name: string, values: Record<string, string>) {
   const template = await readFile(
     new URL(`prompts/${name}`, import.meta.url),
-    "utf8"
+    "utf8",
   );
   return template.replace(/\{\{(\w+)\}\}/gu, (_, key: string) => {
     const value = values[key];

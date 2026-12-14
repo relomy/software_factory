@@ -22,7 +22,7 @@ function readHeredoc(
   source: string,
   start: number,
   delimiter: string,
-  stripTabs: boolean
+  stripTabs: boolean,
 ): { body: string; end: number } {
   const lines: string[] = [];
   let position = start;
@@ -104,7 +104,7 @@ export function tokenize(source: string): Segment[] {
           source,
           index,
           heredoc.delimiter,
-          heredoc.stripTabs
+          heredoc.stripTabs,
         );
         heredoc.segment.stdin = read.body;
         index = read.end;
@@ -167,7 +167,7 @@ export function tokenize(source: string): Segment[] {
               source,
               index + heredoc[0].length,
               heredoc[3] as string,
-              heredoc[1] === "-"
+              heredoc[1] === "-",
             );
             const rest = /^\s*\)/.exec(source.slice(read.end));
             if (rest) {

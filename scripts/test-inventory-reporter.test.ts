@@ -8,7 +8,7 @@ function ev(
   type: "test:pass" | "test:fail",
   name: string,
   nesting: number,
-  extra: Record<string, unknown> = {}
+  extra: Record<string, unknown> = {},
 ): InventoryEvent {
   return {
     type,

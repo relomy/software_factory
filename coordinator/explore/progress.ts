@@ -112,7 +112,7 @@ export interface ExploreGithub {
   }) => Promise<"locked" | "already-locked">;
   createComment: (
     issue: number,
-    body: string
+    body: string,
   ) => Promise<{ id?: unknown } | undefined>;
   createIssue: (issue: NewIssue) => Promise<{ number?: unknown } | undefined>;
   listIssuesCreatedBy: (login: string) => Promise<ListedIssue[]>;
@@ -123,7 +123,7 @@ export interface ExploreRunner {
   reportsReadiness?: boolean;
   run: (
     phase: string,
-    request: Record<string, unknown>
+    request: Record<string, unknown>,
   ) => Promise<ExploreOutput & { result: string }>;
 }
 

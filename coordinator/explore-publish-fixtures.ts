@@ -48,12 +48,12 @@ interface ExploreFixture {
 
 // `exploreFixture` is untyped JavaScript whose results are `any`; this gives the tests the shape they read.
 export const exploreFixture = untypedExploreFixture as (
-  t: TestContext
+  t: TestContext,
 ) => Promise<ExploreFixture>;
 
 export function publishArgs(
   f: Pick<ExploreFixture, "args">,
-  state: Pick<SavedExploreRun, "runId">
+  state: Pick<SavedExploreRun, "runId">,
 ) {
   return [
     "explore",

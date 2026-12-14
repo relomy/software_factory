@@ -31,7 +31,7 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
   process.env.HOME = join(root, "home");
   const tools = join(
     process.env.HOME,
-    ".local/share/software-factory/browser-tools/playwright-1.65.1"
+    ".local/share/software-factory/browser-tools/playwright-1.65.1",
   );
   try {
     await mkdir(join(tools, "node_modules/playwright"), { recursive: true });
@@ -40,7 +40,7 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
     execFileSync(
       "git",
       ["-C", fixture.source, "remote", "add", "origin", DASHBOARD_ORIGIN],
-      { env: gitChildEnv() }
+      { env: gitChildEnv() },
     );
     // The CLI's options and task carry much more than a review's runner reads.
     const cliOptions: Partial<CliOptions> = {
@@ -62,7 +62,7 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
       task,
       join(root, "state"),
       ["true"],
-      []
+      [],
     )) as SandcastleRunner;
     const opened: Options[] = [];
     const answer = (command: string) => {
@@ -108,7 +108,7 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
     return {
       tools,
       grants: opened.flatMap((options) =>
-        options.machServices ? [options.env.PLAYWRIGHT_BROWSERS_PATH] : []
+        options.machServices ? [options.env.PLAYWRIGHT_BROWSERS_PATH] : [],
       ),
     };
   } finally {

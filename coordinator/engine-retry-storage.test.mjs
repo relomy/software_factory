@@ -64,7 +64,7 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
             repo,
             "update-ref",
             `refs/heads/factory/${task.id}`,
-            git(repo, "rev-parse", "HEAD")
+            git(repo, "rev-parse", "HEAD"),
           );
           return {
             result: "question",
@@ -82,7 +82,7 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
       activity,
       diagnosticsRunId: runIds[0],
       initializeRunRepository: init(runIds[0]),
-    }
+    },
   );
   const old = first.runRepository;
   const oldPath = old.repositoryPath;
@@ -107,7 +107,7 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
       retryEnded: true,
       diagnosticsRunId: runIds[1],
       initializeRunRepository: init(runIds[1]),
-    }
+    },
   );
   assert.notEqual(retry.runRepository.repositoryPath, oldPath);
   assert.equal(git(oldPath, "rev-parse", old.taskRef), taskRefBefore);
@@ -120,15 +120,15 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
   assert.equal(headBefore, recordedHeadBefore);
   assert.equal(
     reopenRunRepository(old, { git }).currentHead,
-    recordedHeadBefore
+    recordedHeadBefore,
   );
   assert.equal(
     (
       await readFile(
         join(stateDirectory, "archive", task.id, `${runIds[0]}.json`),
-        "utf8"
+        "utf8",
       )
     ).includes(headBefore),
-    true
+    true,
   );
 });

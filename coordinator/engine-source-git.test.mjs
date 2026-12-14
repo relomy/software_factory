@@ -72,7 +72,7 @@ for (const { stage, expectedCalls, run } of guardedChecksCases) {
     t.after(() => rm(stateDirectory, { recursive: true, force: true }));
     const changes = Array.from(
       { length: 12 },
-      (_, index) => `refs/tags/t${index}: created at ${implementedHead}`
+      (_, index) => `refs/tags/t${index}: created at ${implementedHead}`,
     );
     const guardError = Object.assign(new Error("source git data changed"), {
       sourceGitChanges: changes,
@@ -86,7 +86,7 @@ for (const { stage, expectedCalls, run } of guardedChecksCases) {
           publicationCalls.push(method);
           assert.fail(`unexpected publication method ${String(method)}`);
         },
-      }
+      },
     );
     await assert.rejects(
       runTask(
@@ -104,19 +104,19 @@ for (const { stage, expectedCalls, run } of guardedChecksCases) {
             git: unexpectedPublication,
             tracker: unexpectedPublication,
           },
-        }
+        },
       ),
-      (error) => error === guardError
+      (error) => error === guardError,
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.equal(saved.status, "failed");
     assert.equal(saved.failedPhase, "checks");
     assert.deepEqual(saved.sourceGitChanges, changes.slice(0, 10));
     assert.equal(saved.sourceGitDiff.lines, changes.length);
     const diff = JSON.parse(
-      await readFile(join(stateDirectory, saved.sourceGitDiff.path), "utf8")
+      await readFile(join(stateDirectory, saved.sourceGitDiff.path), "utf8"),
     );
     assert.deepEqual(diff.changes, changes);
     assert.deepEqual(calls, expectedCalls);
@@ -126,7 +126,7 @@ for (const { stage, expectedCalls, run } of guardedChecksCases) {
 
 test("a source git change ends the run failed with the diff in state and report", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-source-git-test-")
+    join(tmpdir(), "factory-source-git-test-"),
   );
   const changes = ["refs/heads/main: aaa -> bbb", 'HEAD: "x" -> "y"'];
   try {
@@ -141,18 +141,18 @@ test("a source git change ends the run failed with the diff in state and report"
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /source git data changed/
+      /source git data changed/,
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.equal(saved.status, "failed");
     assert.deepEqual(saved.sourceGitChanges, changes);
     assert.match(
       buildRunReport(saved),
-      /Source repository git changes[\s\S]*- refs\/heads\/main: aaa -> bbb[\s\S]*- HEAD: "x" -> "y"/
+      /Source repository git changes[\s\S]*- refs\/heads\/main: aaa -> bbb[\s\S]*- HEAD: "x" -> "y"/,
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -161,7 +161,7 @@ test("a source git change ends the run failed with the diff in state and report"
 
 test("informational source git notes are recorded in state and the report without failing the run", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-source-git-notes-test-")
+    join(tmpdir(), "factory-source-git-notes-test-"),
   );
   const note = "refs/remotes/origin/main: aaa -> bbb";
   try {
@@ -175,18 +175,18 @@ test("informational source git notes are recorded in state and the report withou
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /later failure/
+      /later failure/,
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.deepEqual(saved.sourceGitInformational, [note]);
     assert.equal(saved.sourceGitChanges, undefined);
     assert.match(
       buildRunReport(saved),
-      /Remote-tracking refs changed[\s\S]*- refs\/remotes\/origin\/main: aaa -> bbb/
+      /Remote-tracking refs changed[\s\S]*- refs\/remotes\/origin\/main: aaa -> bbb/,
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -195,11 +195,11 @@ test("informational source git notes are recorded in state and the report withou
 
 test("a source git change set longer than the preview is stored in full as run evidence, and the state and report keep a preview and a pointer", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-source-git-full-test-")
+    join(tmpdir(), "factory-source-git-full-test-"),
   );
   const changes = Array.from(
     { length: 25 },
-    (_, i) => `packed-refs: + ${String(i).padStart(40, "0")} refs/tags/t${i}`
+    (_, i) => `packed-refs: + ${String(i).padStart(40, "0")} refs/tags/t${i}`,
   );
   try {
     await assert.rejects(
@@ -213,24 +213,24 @@ test("a source git change set longer than the preview is stored in full as run e
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /source git data changed/
+      /source git data changed/,
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.deepEqual(saved.sourceGitChanges, changes.slice(0, 10));
     assert.equal(saved.sourceGitDiff.lines, 25);
     const stored = JSON.parse(
-      await readFile(join(stateDirectory, saved.sourceGitDiff.path), "utf8")
+      await readFile(join(stateDirectory, saved.sourceGitDiff.path), "utf8"),
     );
     assert.deepEqual(stored.changes, changes);
     // The failed phase lists it with its other evidence, which the CLI prints.
     assert.ok(
       saved.history
         .at(-1)
-        .evidence.some((item) => item.path === saved.sourceGitDiff.path)
+        .evidence.some((item) => item.path === saved.sourceGitDiff.path),
     );
     const report = buildRunReport(saved);
     assert.match(report, /15 more lines/);

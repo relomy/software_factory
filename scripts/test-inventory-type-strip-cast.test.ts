@@ -25,12 +25,12 @@ function plain(t: test.TestContext, head: string) {
 test("a cast of a name in grouping parentheses is proven equal and flagged, in code and in a template", (t) => {
   const { exitCode, output } = plain(
     t,
-    "const a = (error as Error).message;\nconst b = `x ${(error as { code?: string }).code}`;\n"
+    "const a = (error as Error).message;\nconst b = `x ${(error as { code?: string }).code}`;\n",
   );
   passes(output, exitCode, 2);
   assert.match(
     output,
-    /\[erased cast parentheses\] a\.ts:1: .*\(error as Error\)\.message/
+    /\[erased cast parentheses\] a\.ts:1: .*\(error as Error\)\.message/,
   );
   assert.match(output, /\[erased cast parentheses\] a\.ts:2: /);
   assert.doesNotMatch(output, /\[runtime difference/);

@@ -10,24 +10,24 @@ import { normalizeResult as normalizeResultByName } from "./phase-result.ts";
 const normalizeResult = normalizeResultByName as (
   phase: string,
   value: { result: string; [key: string]: unknown },
-  options?: { requirePullRequest?: boolean }
+  options?: { requirePullRequest?: boolean },
 ) => unknown;
 
 for (const phase of ["implementation", "correction", "review"])
   test(`${phase}: a blocked result fits with a non-empty blocker, and has an error without one`, () => {
     assert.equal(
       resultShapeError(phase, { result: "blocked", blocker: "Hook rejects." }),
-      undefined
+      undefined,
     );
     for (const blocker of [undefined, "", "  "])
       assert.equal(
         resultShapeError(phase, { result: "blocked", blocker }),
         `${phase} blocked result needs a non-empty "blocker"`,
-        JSON.stringify(blocker)
+        JSON.stringify(blocker),
       );
     assert.equal(
       resultShapeError(phase, { result: "blocked", blocker: 3 }),
-      `${phase} blocker must be a string`
+      `${phase} blocker must be a string`,
     );
   });
 
@@ -47,7 +47,7 @@ for (const phase of ["implementation", "correction"])
   test(`${phase}: the engine parses a human stop into its own fields, and nothing of the other kind`, () => {
     assert.deepEqual(
       normalizeResult(phase, { result: "blocked", blocker: "Hook rejects." }),
-      { result: "blocked", blocker: "Hook rejects." }
+      { result: "blocked", blocker: "Hook rejects." },
     );
     assert.deepEqual(
       normalizeResult(phase, {
@@ -59,7 +59,7 @@ for (const phase of ["implementation", "correction"])
         result: "question",
         questions: ["Which format?"],
         blocker: "Two are documented.",
-      }
+      },
     );
   });
 
@@ -80,7 +80,7 @@ test("review: the engine keeps a blocked review's blocker, the head it left and 
       head,
       summary: "**No code changed:** 0 fixes",
       details: "Correctness\n- Unresolved: double charge.",
-    }
+    },
   );
   assert.deepEqual(normalizeResult("review", { result: "blocked", blocker }), {
     result: "blocked",

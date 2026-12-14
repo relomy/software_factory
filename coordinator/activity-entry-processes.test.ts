@@ -21,7 +21,7 @@ test(
           title: "Manual",
           request: "Do it.",
           input: { head, sourceIssue: { repo: "o/r", issue: 7 } },
-        })
+        }),
       );
       await mkdir(join(root, "alt"));
       const manual = (...extra: string[]) => [
@@ -56,28 +56,28 @@ test(
       assert.match(failed.stderr, /skipped \(alternate-state-directory/);
       const resumed = await launch(
         "u2",
-        manual("--resume-checks", ...alternate)
+        manual("--resume-checks", ...alternate),
       ).done;
       assert.equal(resumed.code, 0, resumed.stderr);
       assert.match(resumed.stderr, /skipped \(alternate-state-directory/);
       const saved = JSON.parse(
-        await readFile(join(root, "alt", "manual-one.json"), "utf8")
+        await readFile(join(root, "alt", "manual-one.json"), "utf8"),
       );
       assert.equal(saved.status, "human-review");
       assert.equal(saved.activityHistory.length, 1);
       assert.deepEqual(
         (await readdir(join(root, "alt"))).includes("active-task.lock"),
-        false
+        false,
       );
       // No transport and no label call for either unmanaged run; the managed label stays.
       assert.equal(
         (await calls()).some((line) => /^(x|u1|u2) /.test(line)),
-        false
+        false,
       );
       assert.equal((await labels()).includes(LABEL), true);
 
       await managed.release("accepted");
       assert.equal((await managed.done).code, 0);
       assert.deepEqual(await labels(), ["bug"]);
-    })
+    }),
 );

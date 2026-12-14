@@ -24,23 +24,23 @@ test("a path that is not a statement list, or a list the function lacks, is an e
     ]);
   assert.throws(
     run({ symbol: "nope" }),
-    /block function nope is not declared at top level in cli\.mjs/
+    /block function nope is not declared at top level in cli\.mjs/,
   );
   assert.throws(
     run({ first: "const missing =" }),
-    /block start `const missing =` matches no statement in the try block of runTask in cli\.mjs/
+    /block start `const missing =` matches no statement in the try block of runTask in cli\.mjs/,
   );
   assert.throws(
     run({ first: "const" }),
-    /block start `const` matches 3 statements in the try block of runTask in cli\.mjs; lengthen it/
+    /block start `const` matches 3 statements in the try block of runTask in cli\.mjs; lengthen it/,
   );
   assert.throws(
     run({ last: "const label =" }),
-    /block end `const label =` matches no statement after the block start in runTask > try/
+    /block end `const label =` matches no statement after the block start in runTask > try/,
   );
   assert.throws(
     run({ last: "const" }),
-    /block end `const` matches 3 statements after the block start in runTask > try; lengthen it/
+    /block end `const` matches 3 statements after the block start in runTask > try; lengthen it/,
   );
 });
 
@@ -52,9 +52,9 @@ test("a function without a try, or with two, cannot be selected into", (t) => {
         t,
         { "cli.mjs": none, "recorders.ts": MODULE },
         [factoryPair({ ...BLOCK, symbol: "plain" })],
-        { base: none }
+        { base: none },
       ),
-    /block path `plain > try`: the body of plain in cli\.mjs has no try statement/
+    /block path `plain > try`: the body of plain in cli\.mjs has no try statement/,
   );
   const two = `export function twice(options) {
   try {
@@ -82,9 +82,9 @@ test("a function without a try, or with two, cannot be selected into", (t) => {
             last: "const a = 1;",
           }),
         ],
-        { base: two }
+        { base: two },
       ),
-    /block path `twice > try`: the body of twice in cli\.mjs has 2 try statements/
+    /block path `twice > try`: the body of twice in cli\.mjs has 2 try statements/,
   );
 });
 
@@ -96,7 +96,7 @@ test("a nested selection may not start inside a block that also selects the whol
           blocks: [BLOCK, { symbol: "runTask", first: "try {", last: "try {" }],
         }),
       ]),
-    /overlapping --block selections in runTask in cli\.mjs/
+    /overlapping --block selections in runTask in cli\.mjs/,
   );
 });
 
@@ -116,7 +116,7 @@ test("the command line takes a nested block as <function> > try: <first> .. <las
         block,
         "--strip-types",
       ],
-      { cwd: f.root, encoding: "utf8" }
+      { cwd: f.root, encoding: "utf8" },
     );
   const ok = run("runTask > try: const recordStart = .. const recordStop =");
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
@@ -125,31 +125,31 @@ test("the command line takes a nested block as <function> > try: <first> .. <las
   assert.equal(nowhere.status, 2);
   assert.match(
     nowhere.stderr,
-    /--block path `runTask > catch` is not a statement list; the paths are `runTask > try`, `runTask > finally`, `runTask > try > try`, `runTask > try > catch` and `runTask > try > finally`/
+    /--block path `runTask > catch` is not a statement list; the paths are `runTask > try`, `runTask > finally`, `runTask > try > try`, `runTask > try > catch` and `runTask > try > finally`/,
   );
   const deeper = run("runTask > try > try > try: const recordStart =");
   assert.equal(deeper.status, 2);
   assert.match(
     deeper.stderr,
-    /--block path `runTask > try > try > try` is not a statement list/
+    /--block path `runTask > try > try > try` is not a statement list/,
   );
   const innerCatch = run("runTask > catch > try: const recordStart =");
   assert.equal(innerCatch.status, 2);
   assert.match(
     innerCatch.stderr,
-    /--block path `runTask > catch > try` is not a statement list/
+    /--block path `runTask > catch > try` is not a statement list/,
   );
   const noInner = run("runTask > try > try: const recordStart =");
   assert.equal(noInner.status, 2);
   assert.match(
     noInner.stderr,
-    /block path `runTask > try > try`: the try block of runTask in cli\.mjs has no try statement/
+    /block path `runTask > try > try`: the try block of runTask in cli\.mjs has no try statement/,
   );
   const missing = run("runTask > try: const missing =");
   assert.equal(missing.status, 2);
   assert.match(
     missing.stderr,
-    /block start `const missing =` matches no statement in the try block of runTask in cli\.mjs/
+    /block start `const missing =` matches no statement in the try block of runTask in cli\.mjs/,
   );
 });
 

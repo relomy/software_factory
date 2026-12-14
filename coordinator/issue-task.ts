@@ -16,7 +16,7 @@ export async function taskFromIssue(
   }: { repo: string; issue: number | undefined; noWriters?: boolean },
   {
     fetchIssue,
-  }: { fetchIssue?: (repo: string, issue: number) => Promise<unknown> }
+  }: { fetchIssue?: (repo: string, issue: number) => Promise<unknown> },
 ) {
   if (!fetchIssue) throw new Error("An issue fetch adapter is required");
   const number = Number(issue);
@@ -27,7 +27,7 @@ export async function taskFromIssue(
   // request number is refused before any state, writer or runner exists.
   if (isPullRequest(captured))
     throw new Error(
-      `#${number} is a pull request, not an issue; run --issue implements an issue (review a pull request with --review-pr)`
+      `#${number} is a pull request, not an issue; run --issue implements an issue (review a pull request with --review-pr)`,
     );
   const id = issueTaskId(repo.replaceAll("/", "-"), number, { noWriters });
   return {
@@ -37,7 +37,7 @@ export async function taskFromIssue(
     input: {
       head: "",
       comments: (captured.comments ?? []).map((comment) =>
-        typeof comment === "string" ? comment : (comment.body ?? "")
+        typeof comment === "string" ? comment : (comment.body ?? ""),
       ),
     },
   };
@@ -46,13 +46,13 @@ export async function taskFromIssue(
 export function issueTaskId(
   repo: string,
   issue: number | undefined,
-  { noWriters = false }: { noWriters?: boolean } = {}
+  { noWriters = false }: { noWriters?: boolean } = {},
 ): string {
   const number = Number(issue);
   const normalized =
     `github-${repo.toLowerCase().replace(/[^a-z0-9-]/g, "-")}-issue-${number}${noWriters ? "-dry" : ""}`.replace(
       /-+/g,
-      "-"
+      "-",
     );
   if (normalized.length <= 64) return normalized;
   const hash = createHash("sha256")
@@ -66,6 +66,6 @@ export function issueTaskId(
 // The issue endpoint also resolves a pull request number; its URL names the kind.
 function isPullRequest(captured: CapturedIssue | null | undefined): boolean {
   return /^https:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+$/u.test(
-    captured?.url ?? ""
+    captured?.url ?? "",
   );
 }

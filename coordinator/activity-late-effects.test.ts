@@ -75,7 +75,7 @@ test("a delayed local completion never mutates the saved record after the run", 
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(
       await readFile(join(state, "activity-task.json"), "utf8"),
-      before
+      before,
     );
   }));
 
@@ -116,7 +116,7 @@ test("a runner close failure is preserved, and the label still ends from the sav
     assert.equal(tracker.labels.includes(LABEL), false);
     assert.deepEqual(
       outcomeOf(await savedRecord(state, "activity-task")),
-      outcomeOf(await savedRecord(join(root, "control"), "activity-task"))
+      outcomeOf(await savedRecord(join(root, "control"), "activity-task")),
     );
   }));
 
@@ -163,7 +163,7 @@ test("a tracker built in time has its writer identity saved with the first recor
     assert.deepEqual(atAdd, identity);
     assert.deepEqual(
       (await savedRecord(state, "activity-task")).writerIdentity,
-      identity
+      identity,
     );
   }));
 
@@ -187,7 +187,7 @@ test("a diagnostic whose save failed is never left in memory where the terminal 
 // removal needs an ended one.
 const rewriteSaved = async (
   state: string,
-  change: (saved: ActivityRecord) => void
+  change: (saved: ActivityRecord) => void,
 ) => {
   const { writeFile } = await import("node:fs/promises");
   const saved = await savedRecord(state, "activity-task");

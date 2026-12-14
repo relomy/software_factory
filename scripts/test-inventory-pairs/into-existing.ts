@@ -23,13 +23,13 @@ import type { HeadText } from "../test-inventory-type-strip.ts";
 /** Checks each --into-existing and appends the destination pair of each existing head file. */
 export function destinations(
   pairs: PairSpec[],
-  sources: Pick<PairSources, "baseRef" | "readBase">
+  sources: Pick<PairSources, "baseRef" | "readBase">,
 ): PairSpec[] {
   const into = pairs.filter((pair) => pair.intoExisting);
   for (const pair of into) {
     if (pair.symbols.length + pair.tests.length === 0 || pair.blocks.length) {
       throw new Error(
-        `--into-existing needs a --symbol or --test on its --pair (not a --block): --pair ${pair.base}=${pair.head}`
+        `--into-existing needs a --symbol or --test on its --pair (not a --block): --pair ${pair.base}=${pair.head}`,
       );
     }
   }
@@ -38,23 +38,23 @@ export function destinations(
     const whole = pairs.find((p) => !isSelection(p) && p.head === head);
     if (whole) {
       throw new Error(
-        `--into-existing already compares ${head} with itself at ${sources.baseRef}; drop --pair ${whole.base}=${whole.head}`
+        `--into-existing already compares ${head} with itself at ${sources.baseRef}; drop --pair ${whole.base}=${whole.head}`,
       );
     }
     if (pairs.some((p) => p.base === head)) {
       throw new Error(
-        `--into-existing: ${head} is also the base file of a --pair`
+        `--into-existing: ${head} is also the base file of a --pair`,
       );
     }
     if (sources.readBase(head) === undefined) {
       throw new Error(
-        `--into-existing: ${head} is not in ${sources.baseRef}; a new head file needs no --into-existing`
+        `--into-existing: ${head} is not in ${sources.baseRef}; a new head file needs no --into-existing`,
       );
     }
     const unmarked = pairs.find((p) => p.head === head && !p.intoExisting);
     if (unmarked) {
       throw new Error(
-        `--into-existing: every --pair into ${head} needs it; add it to --pair ${unmarked.base}=${unmarked.head}`
+        `--into-existing: every --pair into ${head} needs it; add it to --pair ${unmarked.base}=${unmarked.head}`,
       );
     }
   }
@@ -98,7 +98,7 @@ export function headView(
   index: number,
   head: { side: Side; prepared: HeadText },
   claimed: ReadonlySet<Token> | undefined,
-  baseOf: (path: string) => ParsedSource
+  baseOf: (path: string) => ParsedSource,
 ): HeadView {
   const pair = pairs[index] as PairSpec;
   const title = isDestination(pair)
@@ -128,7 +128,7 @@ export function headView(
   const imports = importsOfMove(
     head.side.imports,
     baseOf(pair.head).imports,
-    nameReferences(own)
+    nameReferences(own),
   );
   return { ...view, prepared, side: { ...head.side, imports } };
 }
@@ -140,12 +140,12 @@ export function headView(
 function importsOfMove(
   head: ImportDeclaration[],
   before: ImportDeclaration[],
-  reads: ReadonlySet<string>
+  reads: ReadonlySet<string>,
 ): ImportDeclaration[] {
   return head.flatMap((declaration) => {
     if (declaration.sideEffect) return [];
     const bindings = declaration.bindings.filter((binding) =>
-      reads.has(binding.local)
+      reads.has(binding.local),
     );
     if (bindings.length === 0) return [];
     // Comments on an import the file already had are its own code's.

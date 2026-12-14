@@ -53,9 +53,9 @@ test("abandonment through the command line uses no runner, writer, GitHub or mod
             createPhaseRunner: forbidden("phase runner"),
             createExploreGithub: forbidden("GitHub"),
             fetchIssue: forbidden("issue fetch"),
-          }
+          },
         ),
-        0
+        0,
       );
     } finally {
       console.log = log;
@@ -76,7 +76,7 @@ test("abandonment through the command line uses no runner, writer, GitHub or mod
     }
     assert.match(
       text(errors[0], "errors[0]"),
-      /Abandonment not recorded: .*requires/u
+      /Abandonment not recorded: .*requires/u,
     );
     assert.match(text(errors[1], "errors[1]"), /^Usage: .*abandon/u);
   }));
@@ -95,7 +95,7 @@ for (const [name, args] of [
     assert.equal(await runAbandonCommand(args), 2);
     assert.match(
       text(errors.mock.calls[0]?.arguments[0], "the usage"),
-      /Usage: .* abandon /u
+      /Usage: .* abandon /u,
     );
   });
 
@@ -117,7 +117,7 @@ test("status shows the operator decision beside the preserved outcome, stays rea
             task.id,
             ...extra,
           ],
-          { observeProcess: () => ({ exists: false, startedAt: null }) }
+          { observeProcess: () => ({ exists: false, startedAt: null }) },
         );
       } finally {
         console.log = log;
@@ -128,7 +128,7 @@ test("status shows the operator decision beside the preserved outcome, stays rea
     assert.equal(before.operatorAbandonment, null);
     assert.equal(
       before.contentDigest,
-      contentDigest(await readFile(path, "utf8"))
+      contentDigest(await readFile(path, "utf8")),
     );
     await abandon(stateDirectory);
     const saved = await readFile(path, "utf8");
@@ -136,17 +136,17 @@ test("status shows the operator decision beside the preserved outcome, stays rea
     assert.equal(json.saved.outcome, "failed");
     assert.equal(
       json.operatorAbandonment.reason,
-      "coordinator crashed; inspected and stopped"
+      "coordinator crashed; inspected and stopped",
     );
     assert.equal(json.operatorAbandonment.priorOutcome, "running");
     assert.equal(json.operatorAbandonment.priorPhase, "review");
     assert.equal(
       json.operatorAbandonment.evidence,
-      "operator-notes/2026-11-15"
+      "operator-notes/2026-11-15",
     );
     assert.match(
       text(json.operatorAbandonment.limitation, "limitation"),
-      /does not prove/u
+      /does not prove/u,
     );
     assert.equal(json.contentDigest, contentDigest(saved));
     const human = await status();

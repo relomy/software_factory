@@ -40,7 +40,7 @@ ${wrapper}
 `;
 
 const PREPARE = (
-  call = "describe(runner, label, options)"
+  call = "describe(runner, label, options)",
 ) => `import { describe } from "./describe.mjs";
 
 export async function prepare(runner, options) {
@@ -58,7 +58,7 @@ const FILES = {
 function prepared(
   t: test.TestContext,
   files: Record<string, string>,
-  extra: Parameters<typeof prove>[3] = {}
+  extra: Parameters<typeof prove>[3] = {},
 ) {
   const f = fixture(t, FILES);
   f.write({ "cli.mjs": head(), "prepare.mjs": PREPARE(), ...files });
@@ -72,7 +72,7 @@ function prepared(
       }),
     ],
     [],
-    extra
+    extra,
   );
 }
 
@@ -92,7 +92,7 @@ test("a block whose call changed, or a wrapper kept, fails", (t) => {
   assert.equal(changed.exitCode, 1, changed.output);
   const kept = prepared(t, {
     "cli.mjs": head(
-      '\n  describe(prefix, suffix = "!") {\n    return describe(this, prefix, suffix);\n  }\n'
+      '\n  describe(prefix, suffix = "!") {\n    return describe(this, prefix, suffix);\n  }\n',
     ),
   });
   assert.equal(kept.exitCode, 1, kept.output);
@@ -104,13 +104,13 @@ test("a caller of the wrapper left in the class fails", (t) => {
     ...FILES,
     "cli.mjs": BASE.replace(
       "  async run(",
-      "  other() {\n    return this.describe(1);\n  }\n\n  async run("
+      "  other() {\n    return this.describe(1);\n  }\n\n  async run(",
     ),
   });
   f.write({
     "cli.mjs": head().replace(
       "  async run(",
-      "  other() {\n    return this.describe(1);\n  }\n\n  async run("
+      "  other() {\n    return this.describe(1);\n  }\n\n  async run(",
     ),
     "prepare.mjs": PREPARE(),
   });
@@ -124,6 +124,6 @@ test("a caller of the wrapper left in the class fails", (t) => {
   assert.equal(exitCode, 1, output);
   assert.match(
     output,
-    /\[wrapper still called\] Runner\.describe is read at cli\.mjs:/
+    /\[wrapper still called\] Runner\.describe is read at cli\.mjs:/,
   );
 });

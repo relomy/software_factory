@@ -35,7 +35,7 @@ export class Runner {
 
 /** The parent after the move: `capture` is a wrapper, `describe` is gone. */
 export const classHead = (
-  members = ""
+  members = "",
 ) => `import { capture } from "./methods.mjs";
 
 export class Runner {
@@ -55,7 +55,7 @@ ${members}
 
 export const methods = (
   call = "describe(runner, built, extra, rest)",
-  imports = IMPORTS
+  imports = IMPORTS,
 ) => `${imports}
 export async function capture(runner, turn, { built, extra = 1 } = {}, ...rest) {
   const label = runner.name;
@@ -77,7 +77,7 @@ export function dropped(
   t: test.TestContext,
   head: Record<string, string> = {},
   extra: Parameters<typeof prove>[3] = {},
-  options: { base?: string; drops?: string[] } = {}
+  options: { base?: string; drops?: string[] } = {},
 ) {
   const f = fixture(t, { ...FILES, "cli.mjs": options.base ?? classBase() });
   f.write({ "cli.mjs": classHead(), "methods.mjs": methods(), ...head });
@@ -91,6 +91,6 @@ export function dropped(
       }),
     ],
     [],
-    extra
+    extra,
   );
 }

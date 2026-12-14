@@ -116,7 +116,7 @@ export function proveTry(
   t: test.TestContext,
   files: Record<string, string>,
   pairs: PairSpec[],
-  options: { base?: string; stripTypes?: boolean } = {}
+  options: { base?: string; stripTypes?: boolean } = {},
 ) {
   const f = fixture(t, { "cli.mjs": options.base ?? BASE });
   f.write(files);

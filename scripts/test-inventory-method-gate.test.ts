@@ -12,7 +12,7 @@ const STRIP = { stripTypes: true };
 function method(
   t: test.TestContext,
   base: { params?: string; body: string; args?: string },
-  head: { params?: string; body: string; top?: string }
+  head: { params?: string; body: string; top?: string },
 ) {
   const { params = "turn", args = params } = base;
   const f = fixture(t, {
@@ -47,7 +47,7 @@ export class Runner {
       }),
     ],
     [],
-    STRIP
+    STRIP,
   );
 }
 
@@ -58,7 +58,7 @@ test("an unchanged typed method passes under --strip-types", (t) => {
   const { exitCode, output } = method(
     t,
     { body: BASE },
-    { body: HEAD, params: ", turn: string" }
+    { body: HEAD, params: ", turn: string" },
   );
   passes(output, exitCode, 1);
 });
@@ -70,7 +70,7 @@ test("a changed, dropped or inserted statement in a moved method fails and names
     inserted: HEAD.replace("return name;", "log(turn);\n  return name;"),
     reordered: HEAD.replace(
       "const name = runner.name;\n  log(name, turn);",
-      "log(turn);\n  const name = runner.name;"
+      "log(turn);\n  const name = runner.name;",
     ),
     "a changed literal": HEAD.replace("return name;", 'return "name";'),
   };
@@ -92,7 +92,7 @@ test("a changed parameter default or an erased one that is not typed away fails"
     {
       params: ", turn: string, { extra = 1 }: { extra?: number } = {}",
       body: HEAD,
-    }
+    },
   );
   passes(same.output, same.exitCode, 1);
   const changed = method(
@@ -101,7 +101,7 @@ test("a changed parameter default or an erased one that is not typed away fails"
     {
       params: ", turn: string, { extra = 2 }: { extra?: number } = {}",
       body: HEAD,
-    }
+    },
   );
   assert.equal(changed.exitCode, 1, changed.output);
   assert.match(changed.output, /\[(changed|removed|added)\]/);
@@ -114,7 +114,7 @@ test("a difference outside the moved method stays advisory", (t) => {
     {
       body: HEAD,
       top: "const helper = 1;\n",
-    }
+    },
   );
   passes(output, exitCode, 2);
   assert.match(output, /runtime difference: added/);
@@ -209,7 +209,7 @@ for (const item of ARTEFACTS) {
     const { exitCode, output } = method(
       t,
       { params: item.baseParams, body: item.base, args: item.args },
-      { params: item.headParams, body: item.head, top: item.top }
+      { params: item.headParams, body: item.head, top: item.top },
     );
     assert.equal(exitCode, 0, output);
     assert.match(output, /RESULT: PASS( \(\d+ advisory\))?\n?$/);

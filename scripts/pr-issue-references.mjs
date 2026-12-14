@@ -59,7 +59,7 @@ function maskCode(body) {
   const withoutBlocks = body
     .replace(
       /```[^\n]*\n[\s\S]*?(?:```|$)|~~~[^\n]*\n[\s\S]*?(?:~~~|$)|<!--[\s\S]*?(?:-->|$)/g,
-      blank
+      blank,
     )
     .replace(/\r\n?/g, "\n");
   return maskIndentedCode(withoutBlocks).replace(/`+[^`\n]*`+/g, blank);
@@ -69,7 +69,7 @@ const CLOSING_KEYWORD = String.raw`fix(?:es|ed)?|close[sd]?|resolve[sd]?`;
 const NON_CLOSING_MARKER = String.raw`refs|part\s+of|blocked\s+by`;
 const MARKER = new RegExp(
   String.raw`(?<![A-Za-z0-9])(?:${CLOSING_KEYWORD}|${NON_CLOSING_MARKER})[*_]*:?[*_]*\s*$`,
-  "i"
+  "i",
 );
 // The documented `Blocked by: #1, #2` line: a reference later in its
 // comma-separated list counts as marked. Other markers take one reference each,
@@ -84,11 +84,11 @@ export function parseIssueReferences(body) {
   for (const match of text.matchAll(pattern)) {
     const prefix = text.slice(
       Math.max(0, match.index - MARKER_WINDOW),
-      match.index
+      match.index,
     );
     const line = text.slice(
       text.lastIndexOf("\n", match.index) + 1,
-      match.index
+      match.index,
     );
     references.push({
       number: Number(match[1]),
@@ -103,7 +103,7 @@ export async function checkIssueReferences(body, isPullRequest) {
     parseIssueReferences(body).map(async (reference) => ({
       number: reference.number,
       invalid: !reference.marked && !(await isPullRequest(reference.number)),
-    }))
+    })),
   );
   return checks.filter(({ invalid }) => invalid).map(({ number }) => number);
 }
@@ -129,7 +129,7 @@ export function createApi(env, fetchJson = fetch) {
   return (path) => {
     if (!env.GITHUB_REPOSITORY)
       throw new Error(
-        "GITHUB_REPOSITORY (owner/name) is needed to look up an unmarked #N."
+        "GITHUB_REPOSITORY (owner/name) is needed to look up an unmarked #N.",
       );
     return fetchJson(`${apiUrl}/repos/${env.GITHUB_REPOSITORY}/${path}`, {
       headers: {
@@ -153,11 +153,11 @@ export function createIsPullRequest(get, { tokenSet }) {
     const response = await get(`issues/${number}`);
     if (!response.ok && !tokenSet && [401, 403, 404].includes(response.status))
       throw new Error(
-        `Could not resolve #${number}: GitHub returned ${response.status}, and GITHUB_TOKEN is unset. A private repository hides issues from unauthenticated requests, so #${number} may exist. Re-run with a token: GITHUB_TOKEN="$(gh auth token)" node scripts/pr-issue-references.mjs --body-file <path>. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`
+        `Could not resolve #${number}: GitHub returned ${response.status}, and GITHUB_TOKEN is unset. A private repository hides issues from unauthenticated requests, so #${number} may exist. Re-run with a token: GITHUB_TOKEN="$(gh auth token)" node scripts/pr-issue-references.mjs --body-file <path>. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`,
       );
     if (!response.ok)
       throw new Error(
-        `Could not resolve #${number}: GitHub returned ${response.status}. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`
+        `Could not resolve #${number}: GitHub returned ${response.status}. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`,
       );
     return Boolean((await response.json()).pull_request);
   };
@@ -184,7 +184,7 @@ export async function main({
       const pullResponse = await get(`pulls/${env.PR_NUMBER}`);
       if (!pullResponse.ok)
         throw new Error(
-          `Could not read pull request #${env.PR_NUMBER}: GitHub returned ${pullResponse.status}.`
+          `Could not read pull request #${env.PR_NUMBER}: GitHub returned ${pullResponse.status}.`,
         );
       body = (await pullResponse.json()).body ?? "";
     } else {
@@ -192,7 +192,7 @@ export async function main({
     }
     const invalid = await checkIssueReferences(
       body,
-      createIsPullRequest(get, { tokenSet: Boolean(env.GITHUB_TOKEN) })
+      createIsPullRequest(get, { tokenSet: Boolean(env.GITHUB_TOKEN) }),
     );
     for (const number of invalid) error(unmarkedReferenceMessage(number));
     return invalid.length ? 1 : 0;

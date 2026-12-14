@@ -15,7 +15,7 @@ async function cli(
   t: TestContext,
   args: string[],
   options: Parameters<typeof served>[1] = {},
-  dispatchToken = false
+  dispatchToken = false,
 ) {
   const fixture = await served(t, options);
   const token = dispatchToken
@@ -83,7 +83,7 @@ test("--check --json prints the report as structured JSON", async (t) => {
   assert.equal(report.mode, "check");
   assert.equal(
     report.pieces.find(({ piece }) => piece === "request-labels")?.status,
-    "missing"
+    "missing",
   );
 });
 
@@ -116,7 +116,7 @@ test("without --check it fixes what is missing, prints it fixed and exits zero",
     assert.match(run.output, /fixed/u);
     assert.ok(
       run.token && !run.output.includes(run.token),
-      "no dispatch token in output"
+      "no dispatch token in output",
     );
     if (args.length === 1) {
       assert.match(run.output, /Onboarding fix for relomy\/served/u);
@@ -137,7 +137,7 @@ test("without --check it exits non-zero when a piece is blocked", async (t) => {
   assert.equal(report.mode, "fix");
   assert.equal(
     report.pieces.find(({ piece }) => piece === "dispatch-secret")?.status,
-    "blocked"
+    "blocked",
   );
 });
 
@@ -157,7 +157,7 @@ for (const args of [
     assert.equal(run.code, 2);
     assert.match(
       run.output,
-      /Usage: npm run onboard -- <owner\/repo> \[--check\] \[--json\]/u
+      /Usage: npm run onboard -- <owner\/repo> \[--check\] \[--json\]/u,
     );
     assert.deepEqual(run.gh.calls, []);
     assert.deepEqual(run.app.requests, []);
@@ -175,13 +175,13 @@ test("without --check an open onboarding pull request is reported with its URL a
         branches: { "factory/onboard-forwarder": TEMPLATE },
         pulls: ["factory/onboard-forwarder"],
       },
-      true
+      true,
     );
 
     assert.equal(run.code, 0, "waiting on the operator is not a failure");
     assert.match(
       run.output,
-      /https:\/\/github\.com\/relomy\/served\/pull\/10/u
+      /https:\/\/github\.com\/relomy\/served\/pull\/10/u,
     );
     assertNoWrites(run);
   }

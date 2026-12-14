@@ -10,13 +10,13 @@ export type GhCall = (
   input?: string,
   signal?: AbortSignal,
   operation?: string,
-  activityLabel?: string
+  activityLabel?: string,
 ) => Promise<string>;
 
 /** `call`, with the writer secrets replaced in any failure message: gh stderr must never carry the credential. */
 export function redactingCall(
   call: GhCall,
-  secrets: () => readonly string[]
+  secrets: () => readonly string[],
 ): GhCall {
   return async (...args) => {
     try {
@@ -76,7 +76,7 @@ export function issueLabelOperations({
     input?: string,
     signal?: AbortSignal,
     operation?: string,
-    activityLabel?: string
+    activityLabel?: string,
   ) => {
     // GitHub slugs are case-insensitive and the saved association is lower-cased, so the match is too.
     if (String(repoName).toLowerCase() !== repo.toLowerCase())
@@ -98,7 +98,7 @@ export function issueLabelOperations({
         "--slurp",
       ],
       undefined,
-      signal
+      signal,
     );
     const pagesOfLabels = JSON.parse(out || "null") as GhLabel[][] | null;
     const labels = Array.isArray(pagesOfLabels) ? pagesOfLabels.flat() : null;
@@ -120,7 +120,7 @@ export function issueLabelOperations({
         undefined,
         signal,
         "activity label existence read",
-        label
+        label,
       );
     } catch (error) {
       if (signal?.aborted) throw error;
@@ -128,7 +128,7 @@ export function issueLabelOperations({
       throw new Error(
         (error as GhError)?.status === 404
           ? `Repository label ${label} could not be found or accessed; it is not created. If missing, create it with gh label create ${label} (${(error as GhError).message})`
-          : `Repository label ${label} cannot be read; it is not created (${(error as GhError).message})`
+          : `Repository label ${label} cannot be read; it is not created (${(error as GhError).message})`,
       );
     }
     try {
@@ -145,13 +145,13 @@ export function issueLabelOperations({
         JSON.stringify({ labels: [label] }),
         signal,
         "activity label add",
-        label
+        label,
       );
     } catch (error) {
       if (signal?.aborted || (error as GhError)?.status !== 404) throw error;
       // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the label setup guidance without retaining raw transport fields or causes.
       throw new Error(
-        `Repository label ${label} could not be added; if missing, create it with gh label create ${label} (${(error as GhError).message})`
+        `Repository label ${label} could not be added; if missing, create it with gh label create ${label} (${(error as GhError).message})`,
       );
     }
   }
@@ -174,13 +174,13 @@ export function issueLabelOperations({
         undefined,
         signal,
         "activity label remove",
-        label
+        label,
       );
     } catch (error) {
       if (signal?.aborted || (error as GhError)?.status !== 404) throw error;
       // oxlint-disable-next-line eslint/preserve-caught-error -- Preserve the failure summary without retaining raw transport fields or causes.
       throw new Error(
-        `Repository label ${label} could not be removed; it may not be on the issue or may not exist (${(error as GhError).message})`
+        `Repository label ${label} could not be removed; it may not be on the issue or may not exist (${(error as GhError).message})`,
       );
     }
   }

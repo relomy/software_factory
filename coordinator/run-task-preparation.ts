@@ -26,30 +26,30 @@ export function assertRunModes(options: RunModeOptions) {
     (!startFromMain || resumeChecks || resumePublication || reviewPullRequest)
   )
     throw new Error(
-      "Retrying an ended run requires a fresh direct implementation start"
+      "Retrying an ended run requires a fresh direct implementation start",
     );
   if (
     resumePublication &&
     (!publication || resumeChecks || startFromMain || reviewPullRequest)
   )
     throw new Error(
-      "Publication recovery requires implementation publication writers and its own resume mode"
+      "Publication recovery requires implementation publication writers and its own resume mode",
     );
   if (startFromMain && resumeChecks) {
     throw new Error(
-      "Direct implementation runs start a new run and cannot be combined with resume modes"
+      "Direct implementation runs start a new run and cannot be combined with resume modes",
     );
   }
   if (reviewPullRequest && (startFromMain || resumeChecks)) {
     throw new Error(
-      "A PR-head run cannot be combined with direct implementation or resume modes"
+      "A PR-head run cannot be combined with direct implementation or resume modes",
     );
   }
   if (reviewPullRequest && !publication)
     throw new Error("A PR-head run requires publication writers");
   if (reviewPullRequest && !reviewPullRequest.comparison)
     throw new Error(
-      "A PR-head run requires a review comparison (the merge-base with the pull request's target branch)"
+      "A PR-head run requires a review comparison (the merge-base with the pull request's target branch)",
     );
 }
 

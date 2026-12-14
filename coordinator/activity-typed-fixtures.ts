@@ -54,13 +54,13 @@ interface Canonical {
 }
 
 export const fakeTracker = untypedFakeTracker as (
-  options?: TrackerOptions
+  options?: TrackerOptions,
 ) => FakeTracker;
 
 export const operations = untypedOperations as (
-  tracker: FakeTracker
+  tracker: FakeTracker,
 ) => string[];
 
 export const withCanonical = untypedWithCanonical as (
-  body: (fixture: Canonical) => Promise<void>
+  body: (fixture: Canonical) => Promise<void>,
 ) => Promise<void>;

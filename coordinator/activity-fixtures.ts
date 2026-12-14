@@ -24,7 +24,7 @@ interface TrackerOptions {
   hooks?: {
     read?: (
       request: LabelRequest,
-      labels: string[]
+      labels: string[],
     ) => string[] | Promise<string[]>;
     add?: (request: LabelRequest, labels: string[]) => unknown;
     remove?: (request: LabelRequest, labels: string[]) => unknown;
@@ -68,7 +68,7 @@ export const implemented = (head: string) => ({
 export function scenario(name: string, calls: string[] = []) {
   const run = async (
     phase: string,
-    context: { baseline?: boolean; currentHead?: string }
+    context: { baseline?: boolean; currentHead?: string },
   ) => {
     if (!context.baseline) calls.push(phase);
     if (name === "failed") {
@@ -136,13 +136,13 @@ export const operations = (tracker: { calls: { operation: string }[] }) =>
 
 export async function savedState(stateDirectory: string, id: string) {
   return JSON.parse(
-    await readFile(join(stateDirectory, `${id}.json`), "utf8")
+    await readFile(join(stateDirectory, `${id}.json`), "utf8"),
   ) as Record<string, unknown>;
 }
 
 // What must not differ between an activity run and its control: the outcome, work and phase record.
 export function outcomeOf(
-  state: OutcomeState & object
+  state: OutcomeState & object,
 ): Record<string, unknown> {
   return {
     status: state.status,

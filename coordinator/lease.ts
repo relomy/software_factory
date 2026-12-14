@@ -21,7 +21,7 @@ interface LeaseRecord {
 
 export async function acquireLease(
   stateDirectory: string,
-  taskId: string
+  taskId: string,
 ): Promise<Lease> {
   const path = join(stateDirectory, "active-task.lock");
   const token = randomUUID();
@@ -39,7 +39,7 @@ export async function acquireLease(
       }
       throw new Error(
         `Another task holds the single-active-task lease (${owner})`,
-        { cause: error }
+        { cause: error },
       );
     }
     throw error;
@@ -50,7 +50,7 @@ export async function acquireLease(
       pid: process.pid,
       token,
       acquiredAt: new Date().toISOString(),
-    })
+    }),
   );
   await handle.close();
   return { path, token };
@@ -64,7 +64,7 @@ export async function releaseLease(lock: Lease, taskId: string) {
         await writeFile(
           lock.path,
           JSON.stringify({ ...owner, cleanupError: lock.cleanupError }),
-          { mode: 0o600 }
+          { mode: 0o600 },
         );
         return;
       }

@@ -43,7 +43,7 @@ async function openPull(repository: string, gh: Gh) {
     await gh([
       "api",
       `repos/${repository}/pulls?state=open&head=${owner}:${encodeURIComponent(BRANCH)}`,
-    ])
+    ]),
   ) as { number: number; html_url: string }[];
   return pulls[0];
 }
@@ -55,7 +55,7 @@ function missing(detail: string, hint: string): Piece {
 export async function assessForwarder(
   repository: string,
   commit: string,
-  gh: Gh
+  gh: Gh,
 ): Promise<{ piece: Piece; exists: boolean; state?: ForwarderState }> {
   const current = await forwarderAt(repository, commit, gh);
   const exists = current !== undefined;
@@ -74,7 +74,7 @@ export async function assessForwarder(
       exists,
       piece: missing(
         `${FORWARDER_PATH} is not on the default branch; onboarding pull request #${pull.number} is open`,
-        `Review and merge ${pull.html_url}`
+        `Review and merge ${pull.html_url}`,
       ),
     };
   return {
@@ -83,7 +83,7 @@ export async function assessForwarder(
       current
         ? `${FORWARDER_PATH} differs from the template`
         : `${FORWARDER_PATH} does not exist`,
-      `Run npm run onboard -- ${repository} to open a pull request that ${current ? "replaces" : "adds"} it`
+      `Run npm run onboard -- ${repository} to open a pull request that ${current ? "replaces" : "adds"} it`,
     ),
     state: { commit, ...(current ? { blob: current.sha } : {}) },
   };
@@ -97,7 +97,7 @@ const post = (
   gh: Gh,
   path: string,
   body: unknown,
-  env?: Record<string, string>
+  env?: Record<string, string>,
 ) =>
   gh(["api", "--method", "POST", path, "--input", "-"], {
     input: JSON.stringify(body),
@@ -110,7 +110,7 @@ async function pushBranch(
   repository: string,
   state: ForwarderState,
   gh: Gh,
-  message: string
+  message: string,
 ) {
   const text = await template();
   let blob = state.blob;
@@ -141,7 +141,7 @@ async function pushBranch(
         branch: BRANCH,
         ...(blob ? { sha: blob } : {}),
       }),
-    }
+    },
   );
 }
 
@@ -155,7 +155,7 @@ const REPLACE_BODY = `Replaces the existing \`${FORWARDER_PATH}\` with relomy/so
 export async function openForwarderPullRequest(
   repository: string,
   state: ForwarderState,
-  { gh, mint }: { gh: Gh; mint: Mint }
+  { gh, mint }: { gh: Gh; mint: Mint },
 ): Promise<Piece> {
   const replacing = state.blob !== undefined;
   const title = replacing ? REPLACE_TITLE : ADD_TITLE;
@@ -165,13 +165,13 @@ export async function openForwarderPullRequest(
     // gh's errors name the call and GitHub's answer, never a credential.
     return blocked(
       `committing to ${BRANCH}: ${(error as Error).message}`,
-      `Check the operator's gh may push to ${repository} and has the workflow scope (gh auth refresh -s workflow), then run this command again`
+      `Check the operator's gh may push to ${repository} and has the workflow scope (gh auth refresh -s workflow), then run this command again`,
     );
   }
   let pull: { html_url: string };
   try {
     const { default_branch: base } = JSON.parse(
-      await gh(["api", `repos/${repository}`])
+      await gh(["api", `repos/${repository}`]),
     ) as { default_branch: string };
     // Without contents read, GitHub refuses a private repository's pull request: "not all refs are readable".
     const token = await mint({ contents: "read", pull_requests: "write" });
@@ -185,13 +185,13 @@ export async function openForwarderPullRequest(
           base,
           body: replacing ? REPLACE_BODY : PULL_BODY,
         },
-        { GH_TOKEN: token }
-      )
+        { GH_TOKEN: token },
+      ),
     ) as { html_url: string };
   } catch (error) {
     return blocked(
       `pushed ${BRANCH}; opening the pull request: ${(error as Error).message}`,
-      "Fix the cause, then run the command again; it reuses the branch"
+      "Fix the cause, then run the command again; it reuses the branch",
     );
   }
   return {

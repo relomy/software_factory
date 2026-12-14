@@ -23,7 +23,7 @@ test("retry eligibility accepts the documented bases", () => {
       (reasonKind): Case => [
         record("checks-failed", { reasonKind }),
         reasonKind,
-      ]
+      ],
     ),
     [
       record("checks-failed", {
@@ -56,7 +56,7 @@ test("retry eligibility accepts the documented bases", () => {
       retryProblem(state, {
         task: { input: { head: "b".repeat(40), comments: ["new"] } },
       }),
-      { basis }
+      { basis },
     );
 });
 test("retry eligibility refuses unsafe and unsupported saved states with stable codes", () => {
@@ -101,7 +101,7 @@ test("retry eligibility refuses unsafe and unsupported saved states with stable 
       (failedStage): Case => [
         record("checks-failed", { failedStage }),
         "not-retryable",
-      ]
+      ],
     ),
     [
       record("checks-failed", { runRepository: undefined }),
@@ -171,7 +171,7 @@ test("an unrecognised, legacy or failed status, or an unrecognised needs-human r
         refusal: "not-retryable",
         message: `Saved status ${named} is not retryable`,
       },
-      named
+      named,
     );
 });
 
@@ -193,9 +193,9 @@ test("retry refuses malformed setup evidence", () => {
         record("checks-failed", {
           failedStage: "setup",
           setupFailure: malformed,
-        })
+        }),
       ).refusal,
-      "not-retryable"
+      "not-retryable",
     );
   }
 });
@@ -219,7 +219,7 @@ test("a checks-failed record with a saved reason kind is retried on the basis it
       (reasonKind): [RetryCandidate, string] => [
         record("checks-failed", { ...preExisting, reasonKind }),
         reasonKind,
-      ]
+      ],
     ),
   ];
   for (const [state, basis] of cases)
@@ -231,7 +231,7 @@ test("a checks-failed record with a saved reason kind is retried on the basis it
             refusal: "not-retryable",
             message: "Saved status checks-failed is not retryable",
           },
-      state.reasonKind
+      state.reasonKind,
     );
 });
 
@@ -254,7 +254,7 @@ test("a saved setup kind is still refused unless setup failed on the starting co
       {
         refusal: "not-retryable",
         message: "Saved status checks-failed is not retryable",
-      }
+      },
     );
 });
 
@@ -267,13 +267,13 @@ test("a checks-failed record with an unrecognised reason kind is not retried, wh
           checkAttempts: [{ attribution: [{ attribution: "pre-existing" }] }],
           reasonKind,
         }) as RetryCandidate,
-        { task }
+        { task },
       ),
       {
         refusal: "not-retryable",
         message: "Saved status checks-failed is not retryable",
       },
-      String(reasonKind)
+      String(reasonKind),
     );
 });
 
@@ -332,7 +332,7 @@ test("a correction-budget-spent or unknown-failures record needs a new issue com
     assert.deepEqual(
       retryProblem(state, { task: commented }),
       { basis: reasonKind },
-      reasonKind
+      reasonKind,
     );
   }
 });
@@ -344,7 +344,7 @@ test("abandonment alone does not refuse a retry; the saved outcome decides", () 
     retryProblem(record("failed", { events }), { task: moved }),
     {
       basis: "failed",
-    }
+    },
   );
   // One that kept an ended outcome keeps that outcome's input rule.
   const budget = record("checks-failed", {
@@ -357,12 +357,12 @@ test("abandonment alone does not refuse a retry; the saved outcome decides", () 
   });
   assert.deepEqual(
     retryProblem(record("failed", { reasonKind: "invalid-result", events })),
-    { basis: "failed" }
+    { basis: "failed" },
   );
   // Unconfirmed cleanup refuses first, abandoned or not.
   assert.equal(
     retryProblem(record("failed", { events, cleanupError: "unknown" })).refusal,
-    "cleanup-unconfirmed"
+    "cleanup-unconfirmed",
   );
   // Abandonment does not lift a running, published or completed refusal.
   for (const status of ["running", "published", "human-review"])
@@ -398,12 +398,12 @@ test("the cap of 3 runs holds for every basis, and a retried run that ended fail
     assert.deepEqual(
       retryProblem({ ...state, runNumber: 3 }, { task: commented }),
       { refusal: "cap-reached", message: "A task is limited to 3 total runs" },
-      state.status
+      state.status,
     );
     assert.equal(
       retryProblem({ ...state, runNumber: 2 }, { task: commented }).refusal,
       undefined,
-      state.status
+      state.status,
     );
   }
 });

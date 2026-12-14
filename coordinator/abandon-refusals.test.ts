@@ -42,7 +42,7 @@ test("refuses without a reason, attestation, evidence reference or expected dige
           ...operatorInput(before, override),
         }),
         /Abandonment requires/u,
-        name
+        name,
       );
     }
     assert.equal(await readFile(path, "utf8"), before);
@@ -60,27 +60,27 @@ test("refuses a changed record, an unknown or mismatched identity, and a second 
       });
     await assert.rejects(
       attempt({ expectedDigest: "0".repeat(64) }),
-      /changed since it was inspected/u
+      /changed since it was inspected/u,
     );
     await assert.rejects(
       attempt({ taskId: "no-such-task" }),
-      /No saved state record exists for task no-such-task/u
+      /No saved state record exists for task no-such-task/u,
     );
     await assert.rejects(
       abandonExecution({
         stateDirectory: join(environment.stateDirectory, "absent"),
         ...operatorInput(before),
       }),
-      /does not exist/u
+      /does not exist/u,
     );
     assert.equal(
       await exists(join(environment.stateDirectory, "absent")),
-      false
+      false,
     );
     // An expected execution identity that the record does not carry.
     await assert.rejects(
       attempt({ expectedRunId: "someone-else" }),
-      /carries no execution identity/u
+      /carries no execution identity/u,
     );
     for (const [name, edit, pattern] of [
       [
@@ -106,7 +106,7 @@ test("refuses a changed record, an unknown or mismatched identity, and a second 
       await assert.rejects(
         attempt({ expectedDigest: contentDigest(edited) }),
         pattern,
-        name
+        name,
       );
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       assert.equal(await readFile(path, "utf8"), edited, name);
@@ -123,20 +123,20 @@ test("refuses a changed record, an unknown or mismatched identity, and a second 
     await assert.rejects(identified({}), /supply it as --expected-run-id/u);
     await assert.rejects(
       identified({ expectedRunId: "run-2" }),
-      /supply it as --expected-run-id/u
+      /supply it as --expected-run-id/u,
     );
     assert.equal(await readFile(path, "utf8"), linkedText);
     const result = await identified({ expectedRunId: "run-1" });
     assert.equal(result.event.execution.runId, "run-1");
     await assert.rejects(
       abandon(environment.stateDirectory, { expectedRunId: "run-1" }),
-      /already abandoned/u
+      /already abandoned/u,
     );
     assert.equal(
       savedRecord(await readFile(path, "utf8")).events.filter(
-        (event) => event.type === "operator-abandoned"
+        (event) => event.type === "operator-abandoned",
       ).length,
-      1
+      1,
     );
   }));
 
@@ -167,7 +167,7 @@ test("the abandon command refuses a manually supplied ambiguous engine identity"
           "--expected-run-id",
           "run-1",
         ]),
-        1
+        1,
       );
     } finally {
       console.error = original;

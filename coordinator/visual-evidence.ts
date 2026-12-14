@@ -20,11 +20,11 @@ export interface VisualEvidenceRequirement {
   notice: () => string | undefined;
   correction: (
     retainedCount: number,
-    screenshotDirectory: string
+    screenshotDirectory: string,
   ) => { prompt: string } | undefined;
   unmetNote: (
     retainedCount: number,
-    correctionTurn: CorrectionTurn
+    correctionTurn: CorrectionTurn,
   ) => string | undefined;
 }
 
@@ -41,10 +41,10 @@ const listed = (paths: readonly string[]) =>
 
 export function visualEvidenceRequirement(
   { uiPaths = [] }: { uiPaths?: readonly string[] },
-  changedPaths: readonly string[]
+  changedPaths: readonly string[],
 ): VisualEvidenceRequirement {
   const matchedPaths = changedPaths.filter((path) =>
-    uiPaths.some((uiPath) => matches(uiPath, path))
+    uiPaths.some((uiPath) => matches(uiPath, path)),
   );
   // Required, and still not met.
   const unmet = (retainedCount: number) =>

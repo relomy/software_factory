@@ -21,21 +21,21 @@ export function proveScopedMove(
   /** Strip types from `.ts` heads first; what then differs is advisory. */
   stripTypes = false,
   /** Omit the source lines of tolerated findings from the block. */
-  summary = false
+  summary = false,
 ): MoveProof {
   // A `.ts` base is stripped like its head, so both sides are stripped code.
   const preparedBase = base.map((file) =>
-    prepareHead(file.path, file.text, stripTypes)
+    prepareHead(file.path, file.text, stripTypes),
   );
   const baseSide = wholeSide(
     base.map((file, index) => ({
       path: file.path,
       text: preparedBase[index]?.text ?? file.text,
-    }))
+    })),
   );
   // `export` is tolerated on either side, so it takes no part in the search.
   const baseBody = baseSide.side.tokens.filter(
-    (token) => token.role !== "export"
+    (token) => token.role !== "export",
   );
   const pairBase: BaseSide = {
     body: baseBody,
@@ -44,10 +44,10 @@ export function proveScopedMove(
     imports: baseSide.side.imports,
   };
   const prepared = head.map((file) =>
-    prepareHead(file.path, file.text, stripTypes)
+    prepareHead(file.path, file.text, stripTypes),
   );
   const errors = [...preparedBase, ...prepared].flatMap(
-    (file) => file.error ?? []
+    (file) => file.error ?? [],
   );
   if (errors.length > 0) {
     const run = new Tally();
@@ -56,7 +56,7 @@ export function proveScopedMove(
   }
   const heads = head
     .map((file, index) =>
-      wholeSide([{ path: file.path, text: prepared[index]?.text ?? "" }])
+      wholeSide([{ path: file.path, text: prepared[index]?.text ?? "" }]),
     )
     .map((file, index) => {
       const { origin, at, findings } = pairHead(file, pairBase, renames);
@@ -79,7 +79,7 @@ export function proveScopedMove(
   }
   const compared = advise(
     compareMove(baseSide.side, headSide.side, { scopedOrigins }),
-    prepared
+    prepared,
   );
   const result = {
     ...compared,
@@ -94,7 +94,7 @@ export function proveScopedMove(
     `pair 1: ${name(base.map((f) => f.path))} -> ${name(headSide.parsed.map((p) => p.file))}`,
     result,
     baseSide.parsed,
-    headSide.parsed
+    headSide.parsed,
   );
   return run.summary([], 1);
 }

@@ -20,11 +20,11 @@ const maxTransfers = 3;
 function untransferred(
   failure: Failure,
   renames: readonly Rename[],
-  allowance: Allowance
+  allowance: Allowance,
 ): Rename | undefined {
   if (failure.kind !== "violation") return undefined;
   return renames.find(
-    ({ from, to }) => to === failure.file && allowance[from] !== undefined
+    ({ from, to }) => to === failure.file && allowance[from] !== undefined,
   );
 }
 
@@ -43,7 +43,7 @@ function transferHint(moves: readonly Rename[]): string {
 function hints(
   failures: readonly Failure[],
   renames: readonly Rename[],
-  allowance: Allowance
+  allowance: Allowance,
 ): string[] {
   const kinds = new Set<string>();
   const moves = new Map<string, Rename>();
@@ -72,7 +72,7 @@ function hints(
       const hint = failures.some(
         (failure) =>
           failure.rule !== typescriptRule &&
-          renames.some(({ to }) => to === failure.file)
+          renames.some(({ to }) => to === failure.file),
       )
         ? `${growthHint} If renamed, run npm run ratchet:transfer -- <from> <to>.`
         : growthHint;
@@ -85,12 +85,12 @@ function hints(
 export function formatRatchetFailures(
   failures: readonly Failure[],
   renames: readonly Rename[] = [],
-  allowance: Allowance = {}
+  allowance: Allowance = {},
 ): string {
   if (failures.length === 0) return "";
   const lines = failures.map(
     ({ file, line, column, rule, message }) =>
-      `${file}:${line}:${column}: ${rule}: ${message}`
+      `${file}:${line}:${column}: ${rule}: ${message}`,
   );
   lines.push(`ratchet: ${failures.length} check failure(s)`);
   lines.push(...hints(failures, renames, allowance));

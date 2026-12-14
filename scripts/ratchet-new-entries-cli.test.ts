@@ -31,7 +31,7 @@ function converting(t: Parameters<typeof fixture>[0]) {
   repo.write("old.mjs", unsafe);
   repo.write(
     allowance,
-    entries({ "big.ts": { "test/count": 1 }, "old.mjs": { [only]: 1 } })
+    entries({ "big.ts": { "test/count": 1 }, "old.mjs": { [only]: 1 } }),
   );
   repo.git("add", ".");
   repo.git("commit", "-qm", "grandfather old.mjs");
@@ -92,7 +92,7 @@ test("an alias of any derived from JSON.parse fails lint", (t) => {
   const { run, write } = converting(t);
   write(
     "alias.ts",
-    `type Loose = ${looseType};\nexport const read = (value: Loose): number => value.count;\n`
+    `type Loose = ${looseType};\nexport const read = (value: Loose): number => value.count;\n`,
   );
   const result = run();
   assert.equal(result.status, 1, result.stderr);
@@ -110,8 +110,8 @@ const typedOverride = {
   files: ["**/*.ts"],
   rules: Object.fromEntries(
     ["argument", "assignment", "call", "member-access", "return"].map(
-      (name) => [`typescript/no-unsafe-${name}`, "error"]
-    )
+      (name) => [`typescript/no-unsafe-${name}`, "error"],
+    ),
   ),
 };
 
@@ -146,7 +146,7 @@ test("the diff that adds the typed rules seeds them, and a later diff cannot gro
   const seeded = stored(cwd);
   write(
     allowance,
-    json({ ...seeded, "existing.ts": { [call]: (seed[call] ?? 0) + 1 } })
+    json({ ...seeded, "existing.ts": { [call]: (seed[call] ?? 0) + 1 } }),
   );
   const grown = run();
   assert.equal(grown.status, 1, grown.stderr);

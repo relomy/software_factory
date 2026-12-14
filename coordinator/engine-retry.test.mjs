@@ -68,7 +68,7 @@ test("retryEnded replays interrupted staging and replaces the live record withou
   const archivePath = join(archiveDirectory, `${runId}.json`);
   const stagingPath = join(
     archiveDirectory,
-    ".123e4567-e89b-42d3-a456-426614174000.tmp"
+    ".123e4567-e89b-42d3-a456-426614174000.tmp",
   );
   // The normal archive publication interrupted after linking, before cleanup.
   await writeFile(stagingPath, bytes, { mode: 0o600, flag: "wx" });
@@ -91,7 +91,7 @@ test("retryEnded replays interrupted staging and replaces the live record withou
         async run(phase) {
           if (phase === "implementation") {
             const live = JSON.parse(
-              await readFile(join(directory, `${task.id}.json`), "utf8")
+              await readFile(join(directory, `${task.id}.json`), "utf8"),
             );
             assert.equal(live.status, "running");
             assert.equal(executionRun(live, task.id).runId, newRunId);
@@ -107,7 +107,7 @@ test("retryEnded replays interrupted staging and replaces the live record withou
         startFromMain: { repositoryPath: source },
         retryEnded: true,
         diagnosticsRunId: newRunId,
-      }
+      },
     ).finally(() => {
       finished = true;
     }),
@@ -134,7 +134,7 @@ test("retryEnded replays interrupted staging and replaces the live record withou
   assert.equal(state.runNumber, 2);
   assert.equal(
     state.retryOf.digest,
-    createHash("sha256").update(archive).digest("hex")
+    createHash("sha256").update(archive).digest("hex"),
   );
   assert.equal(state.retryOf.archivePath.startsWith("/"), false);
   assert.equal((await stat(join(directory, "archive"))).mode & 0o777, 0o700);
@@ -144,14 +144,14 @@ test("retryEnded replays interrupted staging and replaces the live record withou
         event.type === "retry" &&
         event.fromRunId === runId &&
         event.basis === "question" &&
-        event.previousImplementationEdited === true
-    )
+        event.previousImplementationEdited === true,
+    ),
   );
   assert.equal(state.startingCommit, git(source, "rev-parse", "main"));
   assert.equal(
     JSON.parse(await readFile(join(directory, `${task.id}.json`), "utf8"))
       .status,
-    "needs-human"
+    "needs-human",
   );
 });
 
@@ -189,7 +189,7 @@ test("refused retries preserve the live record and create no archive", async (t)
         diagnosticsRunId: newRunId,
         ...options,
       }),
-      message
+      message,
     );
     assert.equal(await readFile(statePath, "utf8"), bytes);
     await assert.rejects(stat(join(directory, "archive")), { code: "ENOENT" });
@@ -209,7 +209,7 @@ test("refused retries preserve the live record and create no archive", async (t)
   }
   await writeFile(
     join(directory, "other.json"),
-    JSON.stringify({ taskId: "other", status: "running" })
+    JSON.stringify({ taskId: "other", status: "running" }),
   );
   await refuses(eligible, /other.json is an unresolved running execution/, {
     activity: {
@@ -233,7 +233,7 @@ test("retryEnded option guards run before acquiring a lease", async (t) => {
     ].map(async (options) => {
       await assert.rejects(
         runTask(task, {}, directory, options),
-        /Retrying an ended run requires/
+        /Retrying an ended run requires/,
       );
       await assert.rejects(readFile(join(directory, "active-task.lock")), {
         code: "ENOENT",
@@ -289,14 +289,14 @@ test("a failed run that a source-git guard stopped retries: archived byte for by
       startFromMain: { repositoryPath: source },
       retryEnded: true,
       diagnosticsRunId: newRunId,
-    }
+    },
   );
   assert.equal(
     await readFile(
       join(directory, "archive", task.id, `${runId}.json`),
-      "utf8"
+      "utf8",
     ),
-    bytes
+    bytes,
   );
   assert.equal(state.taskId, task.id);
   assert.equal(state.startingCommit, tip);
@@ -309,7 +309,7 @@ test("a failed run that a source-git guard stopped retries: archived byte for by
       (event) =>
         event.type === "retry" &&
         event.fromRunId === runId &&
-        event.basis === "failed"
-    )
+        event.basis === "failed",
+    ),
   );
 });

@@ -58,16 +58,16 @@ export function dashboardSkipReason(): string | false {
 // A directory to put first on PATH, holding a `codex` that runs `browser-seatbelt-agent.ts`.
 export async function scriptedCodex(
   directory: string,
-  mach: { script: string; probes: string[] }
+  mach: { script: string; probes: string[] },
 ) {
   await copyFile(
     new URL("browser-seatbelt-agent.ts", import.meta.url),
-    join(directory, "agent.mts")
+    join(directory, "agent.mts"),
   );
   await writeFile(join(directory, "mach.json"), JSON.stringify(mach));
   await writeFile(
     join(directory, "codex"),
-    `#!/bin/sh\nexec '${process.execPath}' '${join(directory, "agent.mts")}' "$@"\n`
+    `#!/bin/sh\nexec '${process.execPath}' '${join(directory, "agent.mts")}' "$@"\n`,
   );
   await chmod(join(directory, "codex"), 0o755);
   return (mode: "close" | "abandon" | "hang" | "mach-only") =>
@@ -87,7 +87,7 @@ export interface Observation {
 export async function observation(
   runtimeDirectory: string,
   seen: Set<string>,
-  isSettled: () => boolean
+  isSettled: () => boolean,
 ) {
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
@@ -98,7 +98,7 @@ export async function observation(
       // oxlint-disable-next-line eslint/no-await-in-loop -- Polling for the agent's report.
       const report = await readFile(
         join(session, "observation.json"),
-        "utf8"
+        "utf8",
       ).catch(() => undefined);
       if (!report) continue;
       seen.add(name);
@@ -143,9 +143,9 @@ export function reviewProcesses(root: string, pids: number[]) {
   const tracked = new Map(
     table
       .filter(
-        (entry) => pids.includes(entry.pid) || entry.command.includes(root)
+        (entry) => pids.includes(entry.pid) || entry.command.includes(root),
       )
-      .map((entry) => [entry.pid, entry])
+      .map((entry) => [entry.pid, entry]),
   );
   let size;
   do {
@@ -164,8 +164,8 @@ export async function survivors(root: string, tracked: ProcessEntry[]) {
       (entry) =>
         entry.command.includes(root) ||
         tracked.some(
-          (known) => known.pid === entry.pid && known.command === entry.command
-        )
+          (known) => known.pid === entry.pid && known.command === entry.command,
+        ),
     );
     if (left.length === 0 || Date.now() > deadline) return left;
     // oxlint-disable-next-line eslint/no-await-in-loop -- Processes exit shortly after their sandbox closes.

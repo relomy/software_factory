@@ -44,7 +44,7 @@ export async function appSettings(gh: Gh): Promise<AppSettings | Piece> {
         FACTORY_REPOSITORY,
         "--json",
         "name,value",
-      ])
+      ]),
     ) as typeof variables;
   } catch (error) {
     // gh's errors name the call and GitHub's answer, never a credential.
@@ -72,7 +72,7 @@ export async function appSettings(gh: Gh): Promise<AppSettings | Piece> {
 
 export async function appInstallation(
   repository: string,
-  { gh, fetch }: { gh: Gh; fetch: Fetch }
+  { gh, fetch }: { gh: Gh; fetch: Fetch },
 ): Promise<{ piece: Piece; mint?: Mint; app?: AppActor }> {
   const settings = await appSettings(gh);
   if ("piece" in settings) return { piece: settings };
@@ -97,7 +97,7 @@ export async function appInstallation(
 async function installationPiece(
   repository: string,
   slug: string,
-  mint: Mint
+  mint: Mint,
 ): Promise<Piece> {
   try {
     // The narrowest permission: the token is never used, only the lookup it requires.

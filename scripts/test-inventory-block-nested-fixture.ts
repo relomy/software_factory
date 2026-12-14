@@ -72,7 +72,7 @@ export function nested(
   t: test.TestContext,
   head: Files,
   pairs: PairSpec[],
-  options: { base?: string; stripTypes?: boolean } = {}
+  options: { base?: string; stripTypes?: boolean } = {},
 ) {
   const f = fixture(t, { "cli.mjs": options.base ?? BASE });
   f.write(head);

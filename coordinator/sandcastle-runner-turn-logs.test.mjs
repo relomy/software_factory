@@ -13,7 +13,7 @@ for (const [name, stdout, accepted] of [
       JSON.stringify({
         result: "reviewed",
         summary: "literal </factory-result>",
-      })
+      }),
     ),
     true,
   ],
@@ -43,7 +43,7 @@ for (const [name, stdout, accepted] of [
       assert.equal((await stat(rawPath)).mode & 0o777, 0o600);
       assert.equal(
         await readFile(rawPath.replace(/\.raw\.log$/, ".log"), "utf8"),
-        accepted ? raw.slice(0, -warning.length) : raw
+        accepted ? raw.slice(0, -warning.length) : raw,
       );
     } finally {
       await h.cleanup();
@@ -80,12 +80,12 @@ for (const resumed of [false, true]) {
             throw new Error("source git guard rejected");
           },
         }),
-      }
+      },
     );
     try {
       await assert.rejects(
         h.runner.run("implementation", h.context),
-        /source git guard rejected/
+        /source git guard rejected/,
       );
       assert.equal(paths.length, resumed ? 2 : 1);
       for (const path of paths) {
@@ -94,7 +94,7 @@ for (const resumed of [false, true]) {
         assert.equal(
           // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           await readFile(path.replace(/\.raw\.log$/, ".log"), "utf8"),
-          raw
+          raw,
         );
       }
     } finally {

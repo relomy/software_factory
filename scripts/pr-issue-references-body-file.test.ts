@@ -8,11 +8,11 @@ import { main } from "./pr-issue-references.mjs";
 // `--body-file <path|->` checks a draft body before the pull request exists.
 
 const script = fileURLToPath(
-  new URL("./pr-issue-references.mjs", import.meta.url)
+  new URL("./pr-issue-references.mjs", import.meta.url),
 );
 
 async function withApi(
-  run: (apiUrl: string, requests: string[]) => Promise<void>
+  run: (apiUrl: string, requests: string[]) => Promise<void>,
 ): Promise<void> {
   const requests: string[] = [];
   const server = createServer((request, response) => {
@@ -108,8 +108,8 @@ test("reports an unreadable file and rejects other arguments", async () => {
   const usage: string[] = [];
   const results = await Promise.all(
     [["--body-file"], ["--other"], ["--body-file", "a", "b"]].map((argv) =>
-      main({ argv, env: {}, error: (message: string) => usage.push(message) })
-    )
+      main({ argv, env: {}, error: (message: string) => usage.push(message) }),
+    ),
   );
   assert.deepEqual(results, [1, 1, 1]);
   assert.equal(usage.filter((message) => /Usage/.test(message)).length, 3);
@@ -117,7 +117,7 @@ test("reports an unreadable file and rejects other arguments", async () => {
 
 function runDraft(
   body: string,
-  apiUrl: string
+  apiUrl: string,
 ): Promise<{ code: number; stderr: string }> {
   return new Promise((resolve) => {
     const child = execFile(
@@ -128,7 +128,7 @@ function runDraft(
         resolve({
           code: error ? ((error as { code?: number }).code ?? 1) : 0,
           stderr,
-        })
+        }),
     );
     child.stdin?.end(body);
   });

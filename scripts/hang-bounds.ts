@@ -17,7 +17,7 @@ export interface HangBounds {
   /** Wrap an async operation so a hang rejects instead of stalling the test. */
   bounded<Args extends unknown[], Result>(
     operation: (...args: Args) => Promise<Result>,
-    tightMilliseconds?: number
+    tightMilliseconds?: number,
   ): (...args: Args) => Promise<Result>;
   /** Test options (`{ timeout }`) for a test that awaits only bounded calls. */
   quick: { timeout: number };
@@ -56,7 +56,7 @@ export function hangBounds({
           }, milliseconds);
         });
         return Promise.race([operation(...args), deadline]).finally(() =>
-          clearTimeout(timer)
+          clearTimeout(timer),
         );
       };
     },

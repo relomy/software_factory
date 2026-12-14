@@ -33,7 +33,7 @@ test("git runs in the given repository even when GIT_DIR is inherited", () => {
 
     assert.equal(
       git(repository, "rev-parse", "--absolute-git-dir"),
-      join(repository, ".git")
+      join(repository, ".git"),
     );
   } finally {
     if (savedGitDir === undefined) delete process.env.GIT_DIR;
@@ -49,7 +49,7 @@ test("git reports git's stderr in the error of a failed command", () => {
 
     assert.throws(
       () => git(repository, "rev-parse", "--verify", "missing-ref"),
-      /fatal: Needed a single revision/u
+      /fatal: Needed a single revision/u,
     );
   } finally {
     rmSync(root, { recursive: true, force: true });

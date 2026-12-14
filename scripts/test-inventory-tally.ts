@@ -33,7 +33,7 @@ export class Tally {
     title: string,
     result: MoveComparison,
     baseParsed: ParsedSource[],
-    headParsed: ParsedSource[]
+    headParsed: ParsedSource[],
   ): void {
     const failures = result.findings.filter((f) => f.fails).length;
     const advisory = result.findings.filter((f) => f.advisory).length;
@@ -42,7 +42,7 @@ export class Tally {
     this.tolerated += result.findings.length - failures - advisory;
     if (result.unaligned) this.unaligned += 1;
     this.blocks.push(
-      describePair(title, result, baseParsed, headParsed, this.summaryOnly)
+      describePair(title, result, baseParsed, headParsed, this.summaryOnly),
     );
   }
 

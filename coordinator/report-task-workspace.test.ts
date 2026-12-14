@@ -108,9 +108,9 @@ test("a run that failed at the guard after the model committed reports its summa
           },
         }),
         dir,
-        { ...reportOptions(client), executionConfig: sandcastleConfig }
+        { ...reportOptions(client), executionConfig: sandcastleConfig },
       ),
-      /source git data changed/
+      /source git data changed/,
     );
     const body = client.comments[0]!.body;
     assert.match(body, /technical failure/i);
@@ -120,7 +120,7 @@ test("a run that failed at the guard after the model committed reports its summa
     assert.match(body, new RegExp(`- Implementation commit: ${NEXT}`));
     assert.match(
       body,
-      new RegExp(`- Task branch: factory/issue-44 at ${NEXT}`)
+      new RegExp(`- Task branch: factory/issue-44 at ${NEXT}`),
     );
     assert.match(body, /implementation: failed/);
   }));
@@ -136,32 +136,32 @@ test("a review that failed after the model committed (a parse error, not the gua
           review: () => {
             throw Object.assign(
               new Error("Agent output contained no <factory-result> block"),
-              { modelWork: { head: "8".repeat(40) } }
+              { modelWork: { head: "8".repeat(40) } },
             );
           },
         }),
         dir,
-        { ...reportOptions(client), executionConfig: sandcastleConfig }
+        { ...reportOptions(client), executionConfig: sandcastleConfig },
       ),
-      /no <factory-result> block/
+      /no <factory-result> block/,
     );
     state = JSON.parse(
-      await readFile(join(dir, `${task.id}.json`), "utf8")
+      await readFile(join(dir, `${task.id}.json`), "utf8"),
     ) as SavedHistory;
     assert.equal(
       state.history.find((entry) => entry.phase === "review")!.modelWork.head,
-      "8".repeat(40)
+      "8".repeat(40),
     );
     const body = client.comments.at(-1)!.body;
     assert.match(
       body,
       new RegExp(
-        `- Reviewer commit: ${"8".repeat(40)} \\(the phase then failed\\)`
-      )
+        `- Reviewer commit: ${"8".repeat(40)} \\(the phase then failed\\)`,
+      ),
     );
     assert.match(
       body,
-      new RegExp(`- Task branch: factory/issue-44 at ${"8".repeat(40)}`)
+      new RegExp(`- Task branch: factory/issue-44 at ${"8".repeat(40)}`),
     );
   }));
 
@@ -181,14 +181,14 @@ test("a checks-failed run reports the task branch at the head the model left", (
         }),
       }),
       dir,
-      { ...reportOptions(client), executionConfig: sandcastleConfig }
+      { ...reportOptions(client), executionConfig: sandcastleConfig },
     );
     assert.equal(state.status, "checks-failed");
     const body = client.comments[0]!.body;
     assert.match(body, /Added the loader\./);
     assert.match(
       body,
-      new RegExp(`- Task branch: factory/issue-44 at ${"5".repeat(40)}`)
+      new RegExp(`- Task branch: factory/issue-44 at ${"5".repeat(40)}`),
     );
   }));
 
@@ -229,7 +229,7 @@ test("a run that recorded working sandbox hooks reports them as a verified fact,
   });
   assert.match(
     body,
-    /### Verified facts[\s\S]*- Git hooks: copied the generated \.husky\/_ \(3 files\)/
+    /### Verified facts[\s\S]*- Git hooks: copied the generated \.husky\/_ \(3 files\)/,
   );
   assert.doesNotMatch(body, /UNAVAILABLE/);
 });
@@ -269,7 +269,7 @@ test("the Sandcastle ignore outcome is a verified fact, and an incomplete one is
   });
   assert.match(
     created,
-    /### Verified facts[\s\S]*- Sandcastle ignore: created \.sandcastle\/\.gitignore/
+    /### Verified facts[\s\S]*- Sandcastle ignore: created \.sandcastle\/\.gitignore/,
   );
   const incomplete = buildRunReport({
     taskId: "t",

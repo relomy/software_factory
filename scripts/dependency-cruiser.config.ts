@@ -55,13 +55,13 @@ const sourceExtension = "(?:mjs|cjs|js|mts|cts|ts)";
 // quantifier: dependency-cruiser refuses a rule it judges unsafe.
 const parentAndTests = splitFolders.map(
   (folder) =>
-    `^(${folder})(?:\\.${sourceExtension}|(?:\\.|-[^/]*\\.)test\\.${sourceExtension})$`
+    `^(${folder})(?:\\.${sourceExtension}|(?:\\.|-[^/]*\\.)test\\.${sourceExtension})$`,
 );
 // The final `^` makes the rule apply to every other file, which captures nothing.
 const importerPath = ["^([^/]+/[^/]+)/", ...parentAndTests, "^"].join("|");
 const allowedTargets = Array.from(
   { length: splitFolders.length + 1 },
-  (_group, index) => `^$${index + 1}/`
+  (_group, index) => `^$${index + 1}/`,
 ).join("|");
 
 // Test-only files, by the repository's naming: tests (`x.test.ts`), fixtures

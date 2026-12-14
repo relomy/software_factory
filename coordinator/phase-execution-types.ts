@@ -25,7 +25,7 @@ export interface PhaseContext {
 export interface PhaseCall {
   (
     name: "implementation" | "correction",
-    context?: PhaseContext
+    context?: PhaseContext,
   ): Promise<ChangeResult>;
   (name: "review", context?: PhaseContext): Promise<ReviewResult>;
   (name: "checks", context?: PhaseContext): Promise<ChecksResult>;
@@ -57,7 +57,7 @@ export interface TaskWorkspaceState {
 
 /** Reads the task workspace of a saved run repository, from the repository itself. */
 export type TaskWorkspaceInspector = (
-  repository: NonNullable<SavedRun["runRepository"]>
+  repository: NonNullable<SavedRun["runRepository"]>,
 ) => TaskWorkspaceState | Promise<TaskWorkspaceState>;
 
 export interface PhaseExecutionScope {

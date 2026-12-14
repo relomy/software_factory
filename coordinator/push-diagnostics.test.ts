@@ -43,7 +43,7 @@ interface PushFixture {
     url?: string,
     env?: NodeJS.ProcessEnv,
     options?: string[],
-    secrets?: readonly string[]
+    secrets?: readonly string[],
   ) => ReturnType<typeof runObservedPush>;
   diagnosticsDirectory: string;
   repo: string;
@@ -63,10 +63,10 @@ interface PushError {
 // A work repository with one commit and a bare remote. `prePush` and `preReceive` are optional hook scripts.
 async function pushFixture(
   { prePush, preReceive }: PushFixtureHooks = {},
-  body: (fixture: PushFixture) => Promise<void>
+  body: (fixture: PushFixture) => Promise<void>,
 ) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), ".factory-push-output-test-"))
+    await mkdtemp(join(tmpdir(), ".factory-push-output-test-")),
   );
   try {
     const repo = join(root, "work");
@@ -81,7 +81,7 @@ async function pushFixture(
       "commit",
       "--allow-empty",
       "-qm",
-      "seed"
+      "seed",
     );
     createScratchRepo(remote, { bare: true });
     if (prePush) {
@@ -100,7 +100,7 @@ async function pushFixture(
       url = remote,
       env: NodeJS.ProcessEnv = {},
       options: string[] = [],
-      secrets: readonly string[] = []
+      secrets: readonly string[] = [],
     ) =>
       runObservedPush({
         args: ["push", ...options, url, "HEAD:refs/heads/factory/diagnostic"],
@@ -137,7 +137,7 @@ const assertNoFragment = (output: string) => {
   for (const fragment of bodyFragments)
     assert.ok(
       !output.includes(fragment),
-      `token fragment ${fragment} survived`
+      `token fragment ${fragment} survived`,
     );
 };
 
@@ -160,7 +160,7 @@ for (const offset of [1, 4, 17, 30, 35])
       {
         prePush: nodeHook(
           `${"p".repeat(100)}${TOKEN}${"t".repeat(trailer)}`,
-          1
+          1,
         ),
       },
       async ({ push }) => {
@@ -168,7 +168,7 @@ for (const offset of [1, 4, 17, 30, 35])
         const output = await readFile(error.hookOutputPath!, "utf8");
         assert.ok(Buffer.byteLength(output) <= 8192);
         assertNoFragment(output);
-      }
+      },
     );
   });
 
@@ -184,7 +184,7 @@ test("a token cut by the capture window of very long output leaves no fragment",
       assert.ok(Buffer.byteLength(output) <= 8192);
       assert.match(output, /\[REDACTED\]/u);
       assertNoFragment(output);
-    }
+    },
   );
 });
 
@@ -197,25 +197,25 @@ test("a remote progress line is not read as an HTTP status", () =>
     async ({ push }) => {
       const error = await failure(push());
       assert.equal(error.reason, undefined);
-    }
+    },
   ));
 
 // A real local HTTP server answering every request with `status`, so Git prints its own wording.
 async function withHttpRemote(
   status: number,
-  body: (url: string) => Promise<void>
+  body: (url: string) => Promise<void>,
 ) {
   const server = createServer((request, response) => {
     response.writeHead(
       status,
-      status === 401 ? { "WWW-Authenticate": 'Basic realm="fixture"' } : {}
+      status === 401 ? { "WWW-Authenticate": 'Basic realm="fixture"' } : {},
     );
     response.end("rejected");
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     await body(
-      `http://127.0.0.1:${(server.address() as AddressInfo).port}/example/fixture.git`
+      `http://127.0.0.1:${(server.address() as AddressInfo).port}/example/fixture.git`,
     );
   } finally {
     await new Promise((resolve) => server.close(resolve));
@@ -227,7 +227,7 @@ test("a Git HTTP failure names the response status, not a number from the URL", 
     withHttpRemote(403, async (url) => {
       const error = await failure(push(url));
       assert.equal(error.reason, "HTTP status 403");
-    })
+    }),
   ));
 
 test("a rejected credential is named when Git reports authentication failure", () =>
@@ -238,10 +238,10 @@ test("a rejected credential is named when Git reports authentication failure", (
           GIT_CONFIG_COUNT: "1",
           GIT_CONFIG_KEY_0: "credential.helper",
           GIT_CONFIG_VALUE_0: "!f() { echo username=u; echo password=p; }; f",
-        })
+        }),
       );
       assert.equal(error.reason, "credential rejection");
-    })
+    }),
   ));
 
 test("a failed push whose hook passed keeps only the redacted stderr tail", () =>
@@ -258,12 +258,12 @@ test("a failed push whose hook passed keeps only the redacted stderr tail", () =
       });
       assert.equal(
         error.stderrOutputPath,
-        join(diagnosticsDirectory, STDERR_TAIL_FILE)
+        join(diagnosticsDirectory, STDERR_TAIL_FILE),
       );
       const output = await readFile(error.stderrOutputPath!, "utf8");
       assert.match(output, /rejected by policy \[REDACTED\]/u);
       assertNoFragment(output);
-    }
+    },
   ));
 
 test("a rejected push retains redacted bounded Git stderr", () =>
@@ -280,7 +280,7 @@ test("a rejected push retains redacted bounded Git stderr", () =>
       assert.ok(!output.includes(TOKEN));
       assert.ok(!output.includes("user:password@"));
       assert.match(output, /https:\/\/\[REDACTED\]@example\.invalid/u);
-    }
+    },
   ));
 
 test("token prefixes are redacted in any letter case", () =>
@@ -288,7 +288,7 @@ test("token prefixes are redacted in any letter case", () =>
     {
       prePush: nodeHook(
         `remote: GHP_${TOKEN_BODY}\nremote: Github_Pat_${TOKEN_BODY}\n`,
-        1
+        1,
       ),
     },
     async ({ push }) => {
@@ -296,12 +296,12 @@ test("token prefixes are redacted in any letter case", () =>
       const output = await readFile(error.hookOutputPath!, "utf8");
       assert.match(output, /\[REDACTED\]/u);
       assertNoFragment(output);
-    }
+    },
   ));
 
 test("a base64 x-access-token credential is redacted outside an Authorization line", () => {
   const encoded = Buffer.from(`x-access-token:opaque-${TOKEN_BODY}`).toString(
-    "base64"
+    "base64",
   );
   return pushFixture(
     { prePush: nodeHook(`trace: extraHeader=Basic ${encoded}\n`, 1) },
@@ -310,22 +310,22 @@ test("a base64 x-access-token credential is redacted outside an Authorization li
       const output = await readFile(error.hookOutputPath!, "utf8");
       assert.ok(!output.includes(encoded.slice(8, 28)));
       assert.match(output, /trace: extraHeader=Basic \[REDACTED\]/u);
-    }
+    },
   );
 });
 
 test("a local permission error is not a credential rejection", () =>
   assert.equal(
     failureReason("error: cannot open '.git/FETCH_HEAD': Permission denied"),
-    undefined
+    undefined,
   ));
 
 test("GitHub's refusal of the token's access is a credential rejection", () =>
   assert.equal(
     failureReason(
-      "remote: Permission to example/fixture.git denied to fixture-user."
+      "remote: Permission to example/fixture.git denied to fixture-user.",
     ),
-    "credential rejection"
+    "credential rejection",
   ));
 
 test("a successful observed push returns porcelain stdout", () =>
@@ -361,7 +361,7 @@ test("a rejected push stores no installation token or credential URL", () => {
         "url-secret",
       ])
         assert.ok(!output.includes(secret), `${secret} survived`);
-    }
+    },
   );
 });
 
@@ -377,7 +377,7 @@ test("each push attempt removes an earlier attempt's output tails", () =>
       });
       await push();
       assert.deepEqual(await readdir(diagnosticsDirectory), []);
-    }
+    },
   ));
 
 test("removing an earlier output tail does not follow a symlink", () =>
@@ -409,7 +409,7 @@ if (args[0] === "push") {
   process.exit(spawnSync("/usr/bin/git", args, { stdio: "inherit" }).status ?? 1);
 }
 `,
-      { mode: 0o700 }
+      { mode: 0o700 },
     );
     const previous = process.env.PATH;
     process.env.PATH = `${bin}:${previous}`;
@@ -439,8 +439,8 @@ for (const mode of ["github-app", "explicit-credential"] as const)
       const error = await failure(push(undefined, {}, [], secrets));
       const outputs = await Promise.all(
         [error.hookOutputPath, error.stderrOutputPath].map((path) =>
-          readFile(path!, "utf8")
-        )
+          readFile(path!, "utf8"),
+        ),
       );
       for (const output of outputs) {
         assert.match(output, /leak: \[REDACTED\]/u);

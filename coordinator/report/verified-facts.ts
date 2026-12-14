@@ -70,7 +70,7 @@ interface VerifiedFactsState {
 
 export function appendVerifiedFacts(
   lines: string[],
-  state: VerifiedFactsState
+  state: VerifiedFactsState,
 ) {
   lines.push("", "### Verified facts", "");
   if (state.writerIdentity)
@@ -89,7 +89,7 @@ export function appendVerifiedFacts(
       : null;
   if (taskBranch)
     lines.push(
-      `- Task branch: ${taskBranch}${commits.head ? ` at ${commits.head}` : ""}`
+      `- Task branch: ${taskBranch}${commits.head ? ` at ${commits.head}` : ""}`,
     );
   if (state.sandboxHooks && state.sandboxHooks.outcome !== "unavailable")
     lines.push(`- ${describeSandboxHooks(state.sandboxHooks)}`);
@@ -107,12 +107,12 @@ export function appendVerifiedFacts(
   if (state.handoff)
     lines.push(
       `- Handoff tier: ${state.handoff.tier}, for commit ${state.handoff.head}`,
-      ...state.handoff.reasons.map((reason) => `  - ${reason}`)
+      ...state.handoff.reasons.map((reason) => `  - ${reason}`),
     );
   const check = state.checkAttempts?.at(-1);
   if (check)
     lines.push(
-      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head} (${checkAttemptNote(state, check)})`
+      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head} (${checkAttemptNote(state, check)})`,
     );
   else lines.push("- Checks were not run.");
   const timeout = describeCheckTimeout(state);
@@ -128,14 +128,14 @@ export function appendVerifiedFacts(
       lines.push(
         attribution === "unknown"
           ? `- Failing check ${checkResult}: unknown at commit ${attempt.head}${unknownReasonText(reason, evidence)}`
-          : `- Failing check ${checkResult}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`
+          : `- Failing check ${checkResult}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`,
       );
   const review = [...(state.history ?? [])]
     .reverse()
     .find((entry) => entry.phase === "review" && entry.status === "completed");
   if (review)
     lines.push(
-      `- Review ${review.result!.result} commit ${review.result!.reviewedHead}`
+      `- Review ${review.result!.result} commit ${review.result!.reviewedHead}`,
     );
 }
 
@@ -154,7 +154,7 @@ function checkAttemptNote(state: VerifiedFactsState, check: CheckAttempt) {
       (review) =>
         review.head === previous.head &&
         review.resultHead === check.head &&
-        review.head !== review.resultHead
+        review.head !== review.resultHead,
     );
     const reason = reviewCommit
       ? "re-checked after review commit"
@@ -193,7 +193,7 @@ function taskCommits(state: VerifiedFactsState) {
     if (phase === "review" && recorded.head === (recorded.reviewedHead ?? head))
       continue;
     lines.push(
-      `- ${label} commit: ${recorded.head}${PHASE_END_NOTES[status] ?? ""}`
+      `- ${label} commit: ${recorded.head}${PHASE_END_NOTES[status] ?? ""}`,
     );
     head = recorded.head;
     last = recorded.head;
@@ -206,7 +206,7 @@ function taskCommits(state: VerifiedFactsState) {
 // check result on it says anything.
 function unknownReasonText(
   reason: string | undefined,
-  evidence: UnknownEvidence | undefined
+  evidence: UnknownEvidence | undefined,
 ) {
   const short = String(evidence?.commit ?? "").slice(0, 7);
   switch (reason) {
@@ -248,7 +248,7 @@ function describeKnownWriterIdentity(identity: WriterIdentity) {
     default: {
       const unhandled: never = identity;
       throw new Error(
-        `Unhandled writer identity: ${JSON.stringify(unhandled)}`
+        `Unhandled writer identity: ${JSON.stringify(unhandled)}`,
       );
     }
   }

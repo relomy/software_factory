@@ -58,12 +58,12 @@ const matchesAny = (path: string, patterns: readonly string[]) =>
 // A path comes from the model's commits and reaches the report: one line, and no factory marker.
 const shown = (files: readonly ChangedFile[]) =>
   neutralizeMarkers(
-    files.map(({ path }) => path.replaceAll(/\p{Cc}/gu, " ")).join(", ")
+    files.map(({ path }) => path.replaceAll(/\p{Cc}/gu, " ")).join(", "),
   );
 
 function blockers(
   { verdictReadable, reviewerCommitted, changedFiles }: HandoffFacts,
-  sensitivePaths: readonly string[]
+  sensitivePaths: readonly string[],
 ) {
   const reasons: string[] = [];
   if (verdictReadable === undefined)
@@ -77,7 +77,7 @@ function blockers(
   const binary = changedFiles.filter((file) => "binary" in file);
   if (binary.length > 0) reasons.push(`binary change: ${shown(binary)}`);
   const sensitive = changedFiles.filter(({ path }) =>
-    matchesAny(path, [...SENSITIVE_PATHS, ...sensitivePaths])
+    matchesAny(path, [...SENSITIVE_PATHS, ...sensitivePaths]),
   );
   if (sensitive.length > 0)
     reasons.push(`sensitive path changed: ${shown(sensitive)}`);
@@ -86,7 +86,7 @@ function blockers(
 
 export function handoffTier(
   facts: HandoffFacts,
-  { lineLimit, lintConfigPaths, sensitivePaths }: HandoffConfig
+  { lineLimit, lintConfigPaths, sensitivePaths }: HandoffConfig,
 ): Handoff {
   const reasons = blockers(facts, sensitivePaths);
   if (reasons.length > 0) return { tier: "full-review", reasons };
@@ -94,12 +94,12 @@ export function handoffTier(
   const changed = facts.changedFiles as readonly CountedFile[];
   const lines = changed.reduce(
     (total, file) => total + file.added + file.deleted,
-    0
+    0,
   );
   const underLimit = lines < lineLimit;
   // The lint/config exception waives only the limit, and only when every changed path matches.
   const lintOnly = changed.every(({ path }) =>
-    matchesAny(path, lintConfigPaths)
+    matchesAny(path, lintConfigPaths),
   );
   if (!underLimit && !lintOnly)
     return {
@@ -137,10 +137,10 @@ export interface HandoffRun {
 function reviewerCommitOf({ reviewedHeads, history, events }: HandoffRun) {
   if (
     reviewedHeads.some(
-      ({ head, resultHead }) => resultHead && resultHead !== head
+      ({ head, resultHead }) => resultHead && resultHead !== head,
     ) ||
     history.some(
-      (entry) => entry.phase === "review" && Boolean(entry.modelWork?.head)
+      (entry) => entry.phase === "review" && Boolean(entry.modelWork?.head),
     )
   )
     return true;
@@ -163,7 +163,9 @@ function isChangedFile(value: unknown) {
 // The diff saved at publication describes one commit; for any other head it is unknown.
 function publishedFiles({ publishedChanges, currentHead }: HandoffRun) {
   const saved = publishedChanges as
-    { head?: unknown; files?: unknown } | null | undefined;
+    | { head?: unknown; files?: unknown }
+    | null
+    | undefined;
   return saved?.head === currentHead &&
     Array.isArray(saved.files) &&
     saved.files.every(isChangedFile)
@@ -183,7 +185,7 @@ export function runHandoff(run: HandoffRun): RunHandoff {
         reviewerCommitted: reviewerCommitOf(run),
         changedFiles: publishedFiles(run),
       },
-      savedRules(run) ?? DEFAULT_HANDOFF_CONFIG
+      savedRules(run) ?? DEFAULT_HANDOFF_CONFIG,
     ),
     head: run.currentHead,
   };

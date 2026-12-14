@@ -25,7 +25,7 @@ export const INSTALL_PROJECTS: readonly string[] = [".", "coordinator"];
 // Every project installs the same way; an unknown directory is refused rather
 // than guessed.
 const PROJECTS: Record<string, ProjectInstall> = Object.fromEntries(
-  INSTALL_PROJECTS.map((directory) => [directory, PNPM])
+  INSTALL_PROJECTS.map((directory) => [directory, PNPM]),
 );
 
 // True when the directory's package.json lists anything to install.
@@ -37,7 +37,7 @@ export function declaresDependencies(directory: string): boolean {
     unknown
   >;
   return ["dependencies", "devDependencies", "optionalDependencies"].some(
-    (key) => Object.keys((manifest[key] as object) ?? {}).length > 0
+    (key) => Object.keys((manifest[key] as object) ?? {}).length > 0,
   );
 }
 

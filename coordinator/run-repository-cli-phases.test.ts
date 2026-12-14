@@ -29,7 +29,7 @@ test("a new implementation run creates its repository before the runner sees it 
             seen.push([phase, context.runRepository?.repositoryPath]);
             assert.ok(
               context.runRepository,
-              "every phase has a run repository"
+              "every phase has a run repository",
             );
             const repository = context.runRepository.repositoryPath;
             if (phase === "implementation") {
@@ -67,7 +67,7 @@ test("a new implementation run creates its repository before the runner sees it 
           "--state-dir",
           fixture.stateDirectory,
         ],
-        dependencies
+        dependencies,
       );
     } finally {
       console.log = log;
@@ -77,17 +77,23 @@ test("a new implementation run creates its repository before the runner sees it 
       fixture.stateDirectory,
       "runtime",
       "phase-roots",
-      "repository"
+      "repository",
     );
     assert.deepEqual(
       seen,
-      ["implementation", "checks", "review"].map((phase) => [phase, repository])
+      ["implementation", "checks", "review"].map((phase) => [
+        phase,
+        repository,
+      ]),
     );
     const saved = fields(
       JSON.parse(
-        await readFile(join(fixture.stateDirectory, "phase-roots.json"), "utf8")
+        await readFile(
+          join(fixture.stateDirectory, "phase-roots.json"),
+          "utf8",
+        ),
       ),
-      "saved run"
+      "saved run",
     );
     const runRepository = fields(saved.runRepository, "runRepository");
     assert.equal(runRepository.sourcePath, fixture.source);
@@ -95,7 +101,7 @@ test("a new implementation run creates its repository before the runner sees it 
     assert.equal(runRepository.currentHead, head);
     // The source never saw the model's commit, and the hook gate verified the range where it lives.
     assert.throws(() =>
-      git(fixture.source, "cat-file", "-e", `${head}^{commit}`)
+      git(fixture.source, "cat-file", "-e", `${head}^{commit}`),
     );
     assert.equal(fields(saved.hookBypass, "hookBypass").detected, false);
   }));
@@ -104,7 +110,7 @@ async function writeTask(root: string) {
   const path = join(root, "task.json");
   await writeFile(
     path,
-    JSON.stringify({ id: "phase-roots", request: "Do it.", input: {} })
+    JSON.stringify({ id: "phase-roots", request: "Do it.", input: {} }),
   );
   return path;
 }

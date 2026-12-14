@@ -21,7 +21,7 @@ test("a local question with a reviewed head preserves the checked head and repor
       summary,
       details,
     },
-    { mode: "local" }
+    { mode: "local" },
   );
   assert.equal(status, "needs-human");
   assert.ok(state && typeof state === "object");
@@ -33,7 +33,7 @@ test("a local question with a reviewed head preserves the checked head and repor
   assert.ok(report.includes(question), report);
   assert.ok(
     report.includes(`Reviewer commit ${edited} was not pushed.`),
-    report
+    report,
   );
 });
 
@@ -52,7 +52,7 @@ for (const reviewedHead of [undefined, start]) {
     assert.ok(report.includes(question), report);
     assert.ok(
       report.includes(`Reviewer commit ${edited} was not pushed.`),
-      report
+      report,
     );
   });
 }

@@ -87,7 +87,7 @@ function reportRunId(state: RunReportState) {
     ? state.diagnosticsRunIds
     : [];
   const firstLink = (Array.isArray(state.events) ? state.events : []).find(
-    (event) => event?.type === "diagnostics-linked"
+    (event) => event?.type === "diagnostics-linked",
   );
   const [runId] = ids;
   if (
@@ -173,7 +173,7 @@ function renderRunReport(state: RunReportState, marker: string) {
     lines.push(
       "",
       "Choices made:",
-      ...model.choices.map((choice) => `- ${choice}`)
+      ...model.choices.map((choice) => `- ${choice}`),
     );
   if (model.diffSummary)
     lines.push(
@@ -182,21 +182,21 @@ function renderRunReport(state: RunReportState, marker: string) {
       "",
       "```",
       model.diffSummary,
-      "```"
+      "```",
     );
   if (state.sourceGitChanges?.length)
     lines.push(
       "",
       "Source repository git changes made during a model phase (not restored):",
       "",
-      ...state.sourceGitChanges.map((change) => `- ${change}`)
+      ...state.sourceGitChanges.map((change) => `- ${change}`),
     );
   if (state.sourceGitDiff) {
     const { path, lines: total } = state.sourceGitDiff;
     const hidden = total - (state.sourceGitChanges?.length ?? 0);
     lines.push(
       "",
-      `${hidden > 0 ? `... ${hidden} more lines. ` : ""}Full diff (${total} lines) is in the run evidence: ${path}`
+      `${hidden > 0 ? `... ${hidden} more lines. ` : ""}Full diff (${total} lines) is in the run evidence: ${path}`,
     );
   }
   if (state.sourceGitInformational?.length)
@@ -204,7 +204,7 @@ function renderRunReport(state: RunReportState, marker: string) {
       "",
       "Remote-tracking refs changed in the source repository (informational, e.g. a fetch):",
       "",
-      ...state.sourceGitInformational.map((change) => `- ${change}`)
+      ...state.sourceGitInformational.map((change) => `- ${change}`),
     );
   if (state.sandboxHooks?.outcome === "unavailable")
     lines.push("", describeSandboxHooks(state.sandboxHooks));
@@ -214,7 +214,7 @@ function renderRunReport(state: RunReportState, marker: string) {
     lines.push(
       "",
       "Findings:",
-      ...state.findings.map((finding) => `- ${finding}`)
+      ...state.findings.map((finding) => `- ${finding}`),
     );
 
   appendVerifiedFacts(lines, state);
@@ -222,19 +222,19 @@ function renderRunReport(state: RunReportState, marker: string) {
   lines.push("", "### Phases recorded", "");
   for (const entry of state.history ?? []) {
     lines.push(
-      `- ${entry.phase}: ${entry.status}${entry.error ? ` (${entry.error})` : ""}`
+      `- ${entry.phase}: ${entry.status}${entry.error ? ` (${entry.error})` : ""}`,
     );
     if (entry.continuation)
       lines.push(
-        `  - The model was resumed once after ${continuationCause(entry.continuation.kind)} (${entry.continuation.reason}).`
+        `  - The model was resumed once after ${continuationCause(entry.continuation.kind)} (${entry.continuation.reason}).`,
       );
     if (entry.correctionTurn)
       lines.push(
-        `  - The model was resumed once more to correct ${correctionCause(entry.correctionTurn.kind)} (${entry.correctionTurn.reason}).`
+        `  - The model was resumed once more to correct ${correctionCause(entry.correctionTurn.kind)} (${entry.correctionTurn.reason}).`,
       );
     for (const normalization of entry.result?.prTextNormalizations ?? [])
       lines.push(
-        `  - The coordinator normalized the pull request text: ${normalization}.`
+        `  - The coordinator normalized the pull request text: ${normalization}.`,
       );
   }
   if (!state.history?.length) lines.push("- none");

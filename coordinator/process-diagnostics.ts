@@ -26,11 +26,11 @@ export interface ProcessLike {
   once: (event: "exit", listener: (exitCode: number) => void) => unknown;
   on: (
     event: "uncaughtExceptionMonitor",
-    listener: (error: unknown, origin: string) => void
+    listener: (error: unknown, origin: string) => void,
   ) => unknown;
   removeListener: (
     event: "uncaughtExceptionMonitor",
-    listener: (error: unknown, origin: string) => void
+    listener: (error: unknown, origin: string) => void,
   ) => unknown;
 }
 
@@ -43,7 +43,7 @@ export function createProcessDiagnostics({
   now = () => new Date().toISOString(),
   onError = (error: unknown) =>
     console.error(
-      `Could not record process diagnostics: ${errorMessageText(error)}`
+      `Could not record process diagnostics: ${errorMessageText(error)}`,
     ),
   append = appendPrivate,
 }: ProcessDiagnosticsOptions): ProcessDiagnostics {
@@ -76,7 +76,7 @@ export function createProcessDiagnostics({
 
 export function installProcessReporters(
   record: ProcessDiagnostics["record"],
-  processLike: ProcessLike = process
+  processLike: ProcessLike = process,
 ) {
   processLike.once("exit", (exitCode: number) => {
     record("process-exit", { exitCode });

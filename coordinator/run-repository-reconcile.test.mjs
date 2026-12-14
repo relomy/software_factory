@@ -50,7 +50,7 @@ test("a task head that moved ahead of the recorded head is adopted when it desce
   const f = await fixture(t);
   assert.equal(
     reconcileRunRepository(f.metadata, { git }).currentHead,
-    f.startingCommit
+    f.startingCommit,
   );
   const ahead = await f.commit("two\n");
   const reconciled = reconcileRunRepository(f.metadata, { git });
@@ -68,12 +68,12 @@ test("a task head that does not descend from the recorded head is refused with t
     f.repo,
     "update-ref",
     f.metadata.taskRef,
-    git(f.repo, "rev-parse", "HEAD")
+    git(f.repo, "rev-parse", "HEAD"),
   );
   assert.throws(
     () =>
       reconcileRunRepository({ ...f.metadata, currentHead: recorded }, { git }),
-    /does not descend from the recorded head .*storage retained/u
+    /does not descend from the recorded head .*storage retained/u,
   );
   assert.equal(await readFile(join(f.repo, "f.txt"), "utf8"), "diverged\n");
 });

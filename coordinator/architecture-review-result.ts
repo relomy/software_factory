@@ -55,7 +55,7 @@ function optionError(value: unknown) {
     const error = textError(
       `candidate ${name}`,
       option[name],
-      REVIEW_LIMITS[name]
+      REVIEW_LIMITS[name],
     );
     if (error) return error;
   }
@@ -69,7 +69,7 @@ function candidateError(value: unknown) {
     const error = textError(
       `candidate ${name}`,
       candidate[name],
-      REVIEW_LIMITS[name]
+      REVIEW_LIMITS[name],
     );
     if (error) return error;
   }
@@ -97,7 +97,7 @@ export function architectureReviewError(
     candidates?: unknown;
     areasExamined?: unknown;
   },
-  { areasOptional = false }: { areasOptional?: boolean } = {}
+  { areasOptional = false }: { areasOptional?: boolean } = {},
 ) {
   if (candidates !== undefined) {
     if (!Array.isArray(candidates))

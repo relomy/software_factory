@@ -24,7 +24,7 @@ for (const member of members) {
     try {
       const model = fakeSandbox({ head: root.head });
       const runner = new SandcastlePhaseRunner(
-        runnerOptions(root, fakeWorktrees(() => model).createWorktreeImpl)
+        runnerOptions(root, fakeWorktrees(() => model).createWorktreeImpl),
       );
       await runner.run("checks", phaseContext(root.head, { checkAttempt: 1 }));
       const own = runner[member];
@@ -32,7 +32,7 @@ for (const member of members) {
       assert.throws(() => Object.assign(runner, { [member]: "replaced" }), {
         name: "TypeError",
         message: new RegExp(
-          `^Cannot set property ${member} of .+ only a getter`
+          `^Cannot set property ${member} of .+ only a getter`,
         ),
       });
       assert.equal(runner[member], own);

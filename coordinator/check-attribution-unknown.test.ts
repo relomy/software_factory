@@ -19,7 +19,7 @@ test("a setup failure at head only is an introduced `setup` failure", async () =
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(checks.failures, [
     {
@@ -37,11 +37,11 @@ test("a setup failure on the starting commit too is pre-existing, whatever its e
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(
     checks.failures.map(({ check, attribution }) => [check, attribution]),
-    [["setup", "pre-existing"]]
+    [["setup", "pre-existing"]],
   );
 });
 
@@ -52,11 +52,11 @@ test("a baseline that errors leaves a setup failure unknown", async () => {
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(
     checks.failures.map(({ attribution }) => attribution),
-    ["unknown"]
+    ["unknown"],
   );
 });
 
@@ -67,11 +67,11 @@ test("a check failing at head is unknown when setup failed on the starting commi
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(
     checks.failures.map(({ check, attribution }) => [check, attribution]),
-    [["check-01", "unknown"]]
+    [["check-01", "unknown"]],
   );
 });
 
@@ -82,7 +82,7 @@ test("an unknown failure says the baseline re-run threw, with the error", async 
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(unknownFailure(checks), {
     reason: "baseline-error",
@@ -96,7 +96,7 @@ test("an unknown failure says there is no baseline when the head is the starting
   });
   const checks = await runChecksAndAttribute(
     { head: base, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(unknownFailure(checks), {
     reason: "no-baseline",
@@ -111,7 +111,7 @@ test("an unknown failure names the setup command and exit code that failed on th
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(unknownFailure(checks), {
     reason: "baseline-setup-failed",
@@ -131,7 +131,7 @@ test("an unknown failure after a baseline setup timeout names the command and th
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(unknownFailure(checks), {
     reason: "baseline-setup-failed",
@@ -143,13 +143,13 @@ test("introduced and pre-existing failures carry no reason", async () => {
   const { runner } = fakeRunner({
     [head]: failed(
       "check-02 exited with code 1",
-      "check-03 exited with code 1"
+      "check-03 exited with code 1",
     ),
     [base]: failed("check-03 exited with code 1"),
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   for (const failure of checks.failures)
     assert.deepEqual(Object.keys(failure), ["check", "finding", "attribution"]);

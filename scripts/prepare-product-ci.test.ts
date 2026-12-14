@@ -46,22 +46,22 @@ for (const [stage, needle] of [
     }
     const original = readFileSync(
       resolve("scripts/prepare-product-ci.sh"),
-      "utf8"
+      "utf8",
     );
     assert.ok(original.includes(needle));
     writeFileSync(
       join(scripts, "prepare-product-ci.sh"),
-      original.replace(needle, () => `kill -TERM $$\n${needle}`)
+      original.replace(needle, () => `kill -TERM $$\n${needle}`),
     );
     writeFileSync(
       join(bin, "git"),
       `#!/bin/sh\n[ "$1" != clone ] || { mkdir "$4"; sleep 1; }\n`,
-      { mode: 0o755 }
+      { mode: 0o755 },
     );
     writeFileSync(
       join(bin, "npm"),
       `#!/bin/sh\ntouch "$RUNNER_TEMP/product-started"\n`,
-      { mode: 0o755 }
+      { mode: 0o755 },
     );
     try {
       const result = spawnSync(
@@ -79,7 +79,7 @@ for (const [stage, needle] of [
           },
           encoding: "utf8",
           timeout: 15000,
-        }
+        },
       );
       assert.equal(result.status, 143, result.stderr);
       assert.deepEqual(readdirSync(root).sort(), ["bin", "scripts"]);
@@ -112,13 +112,13 @@ test("unknown clone state retains the workspace and cannot verify cleanup", () =
         },
         encoding: "utf8",
         timeout: 10000,
-      }
+      },
     );
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Clone state unknown; retained workspace/);
     assert.equal(
       readdirSync(root).filter((name) => name.startsWith("product-ci-")).length,
-      1
+      1,
     );
     const verification = spawnSync(
       process.execPath,
@@ -127,7 +127,7 @@ test("unknown clone state retains the workspace and cannot verify cleanup", () =
         join(root, "missing-record"),
         "123.1",
       ],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.notEqual(verification.status, 0);
   } finally {
@@ -142,17 +142,17 @@ psTest("workflow hands checkout credentials to clone only", () => {
   writeFileSync(
     join(bin, "git"),
     `#!/bin/sh\n[ "$1" != clone ] || { [ -n "$GIT_CONFIG_VALUE_0" ] || exit 8; mkdir "$4"; }\n`,
-    { mode: 0o755 }
+    { mode: 0o755 },
   );
   writeFileSync(
     join(bin, "npm"),
     '#!/bin/sh\n[ -z "${PRODUCT_CHECKOUT_TOKEN:-}" ] && [ -z "${GIT_CONFIG_VALUE_0:-}" ] || exit 9\nparent=$(ps -o ppid= -p "$PPID" | tr -d " ")\nps eww -p "$PPID" -p "$parent"\n',
-    { mode: 0o755 }
+    { mode: 0o755 },
   );
   writeFileSync(
     join(bin, "node"),
     `#!/bin/sh\ncase "$1" in *task-workspace.mjs) [ -z "\${PRODUCT_CHECKOUT_TOKEN:-}" ] || exit 9;; esac\n[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"\n`,
-    { mode: 0o755 }
+    { mode: 0o755 },
   );
   try {
     const result = spawnSync(
@@ -169,14 +169,14 @@ psTest("workflow hands checkout credentials to clone only", () => {
           PRODUCT_CHECKOUT_TOKEN: "unique-canary-token-82457",
         },
         encoding: "utf8",
-      }
+      },
     );
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /task-workspace\.mjs/);
     assert.match(result.stdout, /manual-product-ci\.sh/);
     assert.doesNotMatch(
       result.stdout,
-      /unique-canary-token-82457|PRODUCT_CHECKOUT_TOKEN|GIT_CONFIG_VALUE_0/
+      /unique-canary-token-82457|PRODUCT_CHECKOUT_TOKEN|GIT_CONFIG_VALUE_0/,
     );
     assert.deepEqual(readdirSync(root), ["bin"]);
   } finally {
@@ -193,12 +193,12 @@ test("clone failure and supervisor startup failure remove only the allocated wor
     writeFileSync(
       join(bin, "git"),
       `#!/bin/sh\n${fail === "clone" ? "exit 7" : 'mkdir "$4"'}\n`,
-      { mode: 0o755 }
+      { mode: 0o755 },
     );
     writeFileSync(
       join(bin, "node"),
       `#!/bin/sh\ncase "$1" in *task-workspace.mjs) exit 127;; esac\nexec ${process.execPath} "$@"\n`,
-      { mode: 0o755 }
+      { mode: 0o755 },
     );
     try {
       const result = spawnSync(
@@ -215,7 +215,7 @@ test("clone failure and supervisor startup failure remove only the allocated wor
             PRODUCT_CHECKOUT_TOKEN: "fixture",
           },
           encoding: "utf8",
-        }
+        },
       );
       assert.notEqual(result.status, 0);
       assert.deepEqual(readdirSync(root).sort(), ["bin", "unrelated"]);

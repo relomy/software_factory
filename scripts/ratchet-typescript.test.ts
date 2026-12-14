@@ -61,7 +61,7 @@ test("staged lint rejects a JavaScript addition even if it is absent from the wo
   assert.equal(result.status, 1, result.stderr);
   assert.match(
     result.stderr,
-    new RegExp(`new\\.cjs:1:1: ${rule}:.*TypeScript`)
+    new RegExp(`new\\.cjs:1:1: ${rule}:.*TypeScript`),
   );
 });
 
@@ -120,7 +120,7 @@ test("with an empty base Allowance, any typescript-only entry is allowance growt
   assert.equal(committed.status, 1, committed.stderr);
   assert.match(
     committed.stderr,
-    /old\.js:1:1: typescript-only: allowance grew/
+    /old\.js:1:1: typescript-only: allowance grew/,
   );
   const local = run();
   assert.equal(local.status, 1, local.stderr);

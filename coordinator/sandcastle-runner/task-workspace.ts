@@ -111,7 +111,7 @@ export class TaskWorkspace<Sandbox> {
     if (this.#sandbox || this.#runRepository) {
       if (this.#runRepository?.repositoryPath !== runRepository.repositoryPath)
         throw new Error(
-          `Phase runner is not rooted in run repository ${path}; refusing to continue in another repository`
+          `Phase runner is not rooted in run repository ${path}; refusing to continue in another repository`,
         );
       return;
     }
@@ -126,7 +126,7 @@ export class TaskWorkspace<Sandbox> {
     signal: AbortSignal | undefined,
     expectedHead: string | undefined,
     recorders: WorkspaceRecorders,
-    { createWorktree, resolveGitTool, sandboxProvider }: SandboxAdapters
+    { createWorktree, resolveGitTool, sandboxProvider }: SandboxAdapters,
   ) {
     if (this.#closing)
       throw new Error("Execution cleanup has started; start a new run");
@@ -146,13 +146,13 @@ export class TaskWorkspace<Sandbox> {
       gitToolPath,
       this.#sourcePath,
       settings.branch,
-      this.#runRepository ? expectedHead : settings.task.input.head
+      this.#runRepository ? expectedHead : settings.task.input.head,
     );
     // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
     await prepareSandcastleIgnore(
       this.#checkout(),
       this.#recording(),
-      recorders.recordSandcastleIgnore
+      recorders.recordSandcastleIgnore,
     );
     process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
     try {
@@ -192,7 +192,7 @@ export class TaskWorkspace<Sandbox> {
             this.#checkout(),
             this.#recording(),
             worktreePath,
-            recorders.recordSandboxHooks
+            recorders.recordSandboxHooks,
           ),
         signal,
         preserveWorktree:
@@ -240,7 +240,7 @@ export class TaskWorkspace<Sandbox> {
         expectedHead,
         reopened: Boolean(this.#runRepository),
         setupCommands: settings.setup.length,
-      }
+      },
     );
   }
 
@@ -265,7 +265,7 @@ export class TaskWorkspace<Sandbox> {
 
   async readWorkingTreeStatus() {
     const result = await this.#exec(
-      "git status --porcelain --untracked-files=all"
+      "git status --porcelain --untracked-files=all",
     );
     return result.stdout.trim();
   }

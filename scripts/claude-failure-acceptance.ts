@@ -43,7 +43,7 @@ async function main() {
   const [scenario, model, token, normalize] = process.argv.slice(2);
   assert.ok(
     scenario !== undefined && SCENARIOS.includes(scenario),
-    `Usage: node scripts/claude-failure-acceptance.ts <${SCENARIOS.join("|")}> <model> /absolute/private/token-file`
+    `Usage: node scripts/claude-failure-acceptance.ts <${SCENARIOS.join("|")}> <model> /absolute/private/token-file`,
   );
   if (!SUPPORTED.includes(scenario)) {
     console.log(
@@ -53,7 +53,7 @@ async function main() {
         outcome: "unsupported",
         detail:
           "No production fault injection adapter; classification is not acceptance",
-      })
+      }),
     );
     process.exitCode = 2;
     return;
@@ -64,7 +64,7 @@ async function main() {
       token.startsWith("/") &&
       (process.argv.length === 5 ||
         (process.argv.length === 6 && normalize === "--normalize-token")),
-    "Explicit model and absolute private token file required"
+    "Explicit model and absolute private token file required",
   );
   assert.equal(process.platform, "darwin", "macOS Seatbelt required");
   process.umask(0o077);
@@ -75,7 +75,7 @@ async function main() {
     info.isDirectory() &&
       !info.isSymbolicLink() &&
       !(info.mode & 0o077) &&
-      info.uid === process.getuid?.()
+      info.uid === process.getuid?.(),
   );
   const root = await mkdtemp(join(parent, "failure-"));
   await writeFile(
@@ -88,7 +88,7 @@ async function main() {
       deadlineMs: DEADLINE_MS,
       cleanupBoundMs: CLEANUP_MS,
     }),
-    { mode: 0o600 }
+    { mode: 0o600 },
   );
   // Hard stop if native execution ignores abort or cleanup hangs. Never remove
   // the lease or evidence on this path; process exit cannot prove child exit.
@@ -107,7 +107,7 @@ async function main() {
       process.stdout.write(`${JSON.stringify(failure)}\n`);
       process.exit(2);
     },
-    DEADLINE_MS + CLEANUP_MS + 5_000
+    DEADLINE_MS + CLEANUP_MS + 5_000,
   );
   try {
     const source = await createSource(root);
@@ -129,7 +129,7 @@ async function main() {
     await writeFile(
       join(root, "harness-error.txt"),
       error instanceof Error ? (error.stack ?? String(error)) : String(error),
-      { mode: 0o600 }
+      { mode: 0o600 },
     );
     console.log(
       JSON.stringify({
@@ -137,7 +137,7 @@ async function main() {
         accepted: false,
         outcome: "harness-failure",
         privateEvidence: root,
-      })
+      }),
     );
     process.exitCode = 2;
   } finally {

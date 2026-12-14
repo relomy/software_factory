@@ -50,15 +50,15 @@ export function createDiagnostics({
       logPath: join(directory, `${attempt(phase, count)}.log`),
       continuationLogPath: join(
         directory,
-        `${attempt(phase, count)}-continuation.log`
+        `${attempt(phase, count)}-continuation.log`,
       ),
       correctionLogPath: join(
         directory,
-        `${attempt(phase, count)}-correction.log`
+        `${attempt(phase, count)}-correction.log`,
       ),
       preflightPath: join(
         directory,
-        `${id}-${phase}-attempt-${padded(count, 3)}-preflight.json`
+        `${id}-${phase}-attempt-${padded(count, 3)}-preflight.json`,
       ),
     }),
     modelError: (phase: string, count: number) =>
@@ -69,7 +69,7 @@ export function createDiagnostics({
     checkFiles: (
       baseline: boolean | undefined,
       number: number,
-      check: string
+      check: string,
     ) => {
       const prefix = `check-${baseline ? "baseline-" : ""}attempt-${padded(number, 3)}-${check}`;
       return {
@@ -87,7 +87,7 @@ function writeSetupRecord(
   directory: string,
   taskId: string,
   runId: string | undefined,
-  record: SetupRecord
+  record: SetupRecord,
 ) {
   ensurePrivateDirectory(directory);
   const runSegment = runId ?? "untracked";
@@ -120,7 +120,7 @@ function writeSetupRecord(
         stderrDiagnostic: record.stderrAvailable ? stderr : "unavailable",
       },
       null,
-      2
-    )}\n`
+      2,
+    )}\n`,
   );
 }

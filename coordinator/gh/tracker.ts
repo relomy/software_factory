@@ -57,12 +57,12 @@ export function createGhTracker({
     });
   const json: GhJson = async <T>(args: string[], operation?: string) =>
     JSON.parse(
-      (await call(args, undefined, undefined, operation)) || "null"
+      (await call(args, undefined, undefined, operation)) || "null",
     ) as T;
   const pages: GhPages = async <T>(path: string, operation?: string) => {
     const data = await json<T[][] | null>(
       ["api", path, "--paginate", "--slurp"],
-      operation
+      operation,
     );
     return (data ?? []).flat();
   };
@@ -70,7 +70,7 @@ export function createGhTracker({
   const listComments = async (issue: number) =>
     pages<GhIssueComment>(
       `repos/${repo}/issues/${issue}/comments`,
-      "issue comment list"
+      "issue comment list",
     );
 
   async function postComment(issue: number, body: string) {
@@ -86,8 +86,8 @@ export function createGhTracker({
         ],
         JSON.stringify({ body }),
         undefined,
-        "issue comment post"
-      )) || "null"
+        "issue comment post",
+      )) || "null",
     ) as GhIssueComment | null;
     return { id: created?.id ?? null };
   }
@@ -103,8 +103,8 @@ export function createGhTracker({
           "--input",
           "-",
         ],
-        JSON.stringify({ body })
-      )) || "null"
+        JSON.stringify({ body }),
+      )) || "null",
     ) as GhIssueComment | null;
     return { id: updated?.id ?? id };
   }
@@ -113,8 +113,8 @@ export function createGhTracker({
     const created = JSON.parse(
       (await call(
         ["api", "--method", "POST", `repos/${repo}/issues`, "--input", "-"],
-        JSON.stringify(issue)
-      )) || "null"
+        JSON.stringify(issue),
+      )) || "null",
     ) as { number?: number } | null;
     return { number: created?.number ?? null };
   }
@@ -130,8 +130,8 @@ export function createGhTracker({
           "--input",
           "-",
         ],
-        JSON.stringify({ state: "closed", state_reason: "completed" })
-      )) || "null"
+        JSON.stringify({ state: "closed", state_reason: "completed" }),
+      )) || "null",
     ) as { state?: string } | null;
     return { state: updated?.state ?? null };
   }
@@ -139,7 +139,7 @@ export function createGhTracker({
   // Open and closed alike. GitHub lists pull requests as issues; they are left out.
   async function listIssuesCreatedBy(login: string): Promise<ListedIssue[]> {
     const listed = await pages<ListedIssue & { pull_request?: unknown }>(
-      `repos/${repo}/issues?creator=${encodeURIComponent(login)}&state=all&per_page=100`
+      `repos/${repo}/issues?creator=${encodeURIComponent(login)}&state=all&per_page=100`,
     );
     return listed
       .filter((issue) => !issue.pull_request)

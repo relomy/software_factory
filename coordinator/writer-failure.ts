@@ -49,7 +49,7 @@ export type WriterFailureInput = WriterFailure | null | undefined;
 export function isMissingActivityLabel(
   error: WriterFailureInput,
   operation: string,
-  label: string | undefined
+  label: string | undefined,
 ) {
   return (
     writerFailureReason(error) === "HTTP status 404" &&
@@ -65,17 +65,17 @@ export function missingActivityLabelError() {
 }
 export function isRefusedConversationLock(
   error: WriterFailureInput,
-  operation: string
+  operation: string,
 ) {
   return (
     (Object.values(CONVERSATION_LOCK_OPERATIONS) as string[]).includes(
-      operation
+      operation,
     ) && REFUSED_LOCK_STATUSES.includes(error?.status as number)
   );
 }
 export function isRefusedReferenceRead(
   error: WriterFailureInput,
-  operation: string
+  operation: string,
 ) {
   return (
     operation === "explore reference read" &&
@@ -86,12 +86,12 @@ export function refusedConversationLockError(error: WriterFailureInput) {
   // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe status crosses, never the raw error.
   return Object.assign(
     new Error(`GitHub returned HTTP status ${error?.status}`),
-    { status: error?.status }
+    { status: error?.status },
   );
 }
 export function safeWriterFailureReason(
   error: WriterFailureInput,
-  operation: string
+  operation: string,
 ) {
   const exit =
     Number.isInteger(error?.exitCode) &&
@@ -129,7 +129,7 @@ const COMMAND_OPERATIONS = [
 
 export function safeApiOperation(
   commandArgs: string[],
-  label: string | undefined
+  label: string | undefined,
 ) {
   const operation = `${commandArgs[0]} ${commandArgs[1]}`;
   if (COMMAND_OPERATIONS.includes(operation)) return operation;
@@ -184,7 +184,7 @@ function apiRequestLine(commandArgs: string[]) {
       // Flags that take a value (headers, input, fields, jq) never name the endpoint.
       if (
         /^(?:--(?:header|input|field|raw-field|jq|template|cache|hostname)|-[HFfq])$/u.test(
-          arg
+          arg,
         )
       )
         index += 1;
@@ -201,7 +201,7 @@ function apiRequestLine(commandArgs: string[]) {
 export function forbiddenDetail(
   error: WriterFailureInput,
   commandArgs: string[],
-  secrets: readonly string[]
+  secrets: readonly string[],
 ) {
   if (error?.status !== 403) return "";
   const parts: string[] = [];
@@ -225,7 +225,7 @@ export function writerFailureReason(error: WriterFailureInput) {
   if (status !== undefined) return `HTTP status ${status}`;
   if (
     /(?:credential|authentication|authorization).{0,30}(?:reject|denied|invalid)|(?:reject|denied|invalid).{0,30}(?:credential|authentication|authorization)/iu.test(
-      error?.message ?? ""
+      error?.message ?? "",
     )
   )
     return "credential rejection";
