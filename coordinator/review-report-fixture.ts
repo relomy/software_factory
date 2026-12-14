@@ -84,7 +84,7 @@ export async function runReview(
         assert.ok(resume);
         return "refs/factory/retained";
       },
-      async workflowFilesChanged() {
+      async changedFiles() {
         return [];
       },
       async remoteBranchSha() {

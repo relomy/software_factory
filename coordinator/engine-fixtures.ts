@@ -25,7 +25,7 @@ export const implemented = (
 
 // A publication git adapter whose commits change no workflow file and whose remote branch is at the head `remote` reads.
 export const gitAt = (remote: () => string | null | undefined) => ({
-  workflowFilesChanged: async (): Promise<string[]> => [],
+  changedFiles: async (): Promise<never[]> => [],
   remoteBranchSha: async () => remote() ?? null,
 });
 

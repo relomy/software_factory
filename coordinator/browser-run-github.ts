@@ -43,7 +43,7 @@ export function fakeGitHub(reviewed?: FakePullRequest) {
   };
   const publication = {
     git: {
-      workflowFilesChanged: async () => [],
+      changedFiles: async () => [],
       publishScreenshots: async ({
         pullNumber,
         files,

@@ -468,7 +468,7 @@ test("a 403 on the review comment reaches the run error, the ended-run report an
                   tracker,
                   git: {
                     ...writers.publication?.git,
-                    workflowFilesChanged: async () => [],
+                    changedFiles: async () => [],
                     remoteBranchSha: async () => prHead,
                   },
                 },

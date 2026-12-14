@@ -52,6 +52,7 @@ The coordinator injects `{ git, tracker, base?, closes? }`. The base defaults to
 
 | Method                           | Request                                                                                                                      | Result                             |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `git.changedFiles`               | `{ startingCommit, commit, runRepository? }`                                                                                 | Changed files, with line counts    |
 | `git.remoteBranchSha`            | `{ branch, runRepository?, recovery? }`                                                                                      | SHA or `null`                      |
 | `git.publishBranch`              | `{ branch, commit, startingCommit, expectedRemoteSha?, requireAbsent?, runRepository?, setupCommands?, recovery?, onPush? }` | `{ branch, commit }`               |
 | `tracker.findPullRequest`        | `{ branch, marker, recovery? }`                                                                                              | PR or `null`, searching all states |

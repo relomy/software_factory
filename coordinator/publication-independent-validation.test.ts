@@ -188,7 +188,7 @@ it("publishDraftPullRequest hands the run's recorded setup commands to the publi
   const seen: (string[] | undefined)[] = [];
   const publication = {
     git: {
-      workflowFilesChanged: async () => [],
+      changedFiles: async () => [],
       remoteBranchSha: async () => null,
       publishBranch: async (args: { setupCommands?: string[] }) =>
         seen.push(args.setupCommands),
