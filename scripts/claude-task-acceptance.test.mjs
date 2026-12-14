@@ -17,7 +17,6 @@ import { join } from "node:path";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { sandboxExecAvailable } from "../coordinator/test-capabilities.ts";
 import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/index.js";
-import { seatbelt } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js";
 import {
   induceCheckFailure,
   executeTask,
@@ -39,12 +38,7 @@ test("cleanup evidence distinguishes a returned outcome from an exception", () =
   );
 });
 
-for (const mode of [
-  "fixture",
-  "native",
-  "baseline-check-tamper",
-  "baseline-setup-tamper",
-])
+for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
   test(
     `fake CLI production task assembly (${mode})`,
     {
@@ -152,9 +146,6 @@ process.stdin.on('end', () => {
               },
             };
           },
-          ...(mode === "fixture"
-            ? { sandboxProvider: (options) => seatbelt(options) }
-            : {}),
           ...(mode === "baseline-check-tamper"
             ? { checks: [tamperCommand] }
             : {}),
@@ -214,16 +205,14 @@ process.stdin.on('end', () => {
             ),
             "corrected",
           );
-          if (mode === "native") {
-            assert.equal(
-              git(
-                state.runRepository.repositoryPath,
-                "rev-parse",
-                "factory/claude-task-acceptance-baseline",
-              ),
-              head,
-            );
-          }
+          assert.equal(
+            git(
+              state.runRepository.repositoryPath,
+              "rev-parse",
+              "factory/claude-task-acceptance-baseline",
+            ),
+            head,
+          );
         }
         assert.equal(git(source, "rev-parse", "HEAD"), head);
         assert.equal(git(source, "status", "--porcelain"), "");

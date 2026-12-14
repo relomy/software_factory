@@ -288,9 +288,6 @@
   "coordinator/runner-result-validation.ts": {
     "quality(no-object-parameters)": 2
   },
-  "coordinator/sandbox-hooks-seatbelt.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandbox-hooks.mjs": {
     "typescript-only": 1
   },

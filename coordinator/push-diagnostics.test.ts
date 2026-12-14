@@ -334,6 +334,20 @@ test("a successful observed push returns porcelain stdout", () =>
     assert.match(result.stdout, /refs\/heads\/factory\/diagnostic/u);
   }));
 
+test("a successful push stores no output tail, however much stderr it wrote", () =>
+  pushFixture(
+    { prePush: nodeHook("hook chatter for a push that succeeds\n", 0) },
+    async ({ push, diagnosticsDirectory }) => {
+      const result = await push(undefined, {}, ["--porcelain"]);
+      assert.match(result.stdout, /refs\/heads\/factory\/diagnostic/u);
+      for (const name of [TAIL_FILE, STDERR_TAIL_FILE])
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+        await assert.rejects(readFile(join(diagnosticsDirectory, name)), {
+          code: "ENOENT",
+        });
+    },
+  ));
+
 test("a rejected push stores no installation token or credential URL", () => {
   const installation = `ghs_${TOKEN_BODY}`;
   const credentialUrl = `https://x-access-token:${installation}@github.com/example/fixture.git`;

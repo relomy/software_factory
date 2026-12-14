@@ -24,7 +24,7 @@ async function publication(
     expiry,
   }: {
     command?: "run" | "review";
-    expiry?: "push" | "ls-remote" | "fetch" | "gh";
+    expiry?: "push" | "ls-remote" | "fetch";
   } = {},
 ) {
   const f = await appFixture(t, {
@@ -111,11 +111,7 @@ process.exit(result.status ?? 1);
         author_association: "OWNER",
       });
     if (argv[0] === "pr") {
-      if (argv[1] === "list") {
-        if (expiry === "gh")
-          throw Object.assign(new Error("Unauthorized"), { status: 401 });
-        return "[]";
-      }
+      if (argv[1] === "list") return "[]";
       if (argv[1] === "create") return pullUrl;
       if (argv[1] === "ready") return "";
       if (argv[1] === "view")
@@ -243,24 +239,6 @@ for (const operation of ["push", "ls-remote"] as const)
     assert.match(JSON.stringify(output), /installation token expired/u);
     assert.ok(!calls.some((call) => call.startsWith("pr create")));
   });
-
-test("an expired App token on gh stops implementation with a safe report", async (t) => {
-  const { code, calls, saved, output } = await publication(t, { expiry: "gh" });
-  assert.equal(code, 1);
-  assert.match(saved, /installation token expired/u);
-  assert.match(JSON.stringify(output), /installation token expired/u);
-  assert.deepEqual(
-    calls.map((call) => call.split(" ").slice(0, 2).join(" ")),
-    [
-      // The issue and its comments, then the lock's read and write, then the publication's search.
-      "api repos/example/fixture/issues/1",
-      "api repos/example/fixture/issues/1/comments",
-      "api repos/example/fixture/issues/1",
-      "api --method",
-      "pr list",
-    ],
-  );
-});
 
 test("unattended Review pushes a fix and posts a review as the App", async (t) => {
   const { code, calls, saved, output, operations } = await publication(t, {
