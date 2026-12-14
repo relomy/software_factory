@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  compareSpawnCounts,
+  formatSpawnReport,
+  readSpawnCounts,
+  reportSpawns,
+  updatedAllowance,
+} from "./spawn-report.ts";
+
+function scratch(t: test.TestContext): string {
+  const root = mkdtempSync(join(tmpdir(), "spawn-report-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+function writeCounts(dir: string, counts: Record<string, number>) {
+  mkdirSync(dir, { recursive: true });
+  for (const [file, count] of Object.entries(counts)) {
+    writeFileSync(
+      join(dir, encodeURIComponent(file)),
+      "spawnSync\tgit\n".repeat(count),
+    );
+  }
+}
+
+test("reads the count of each test file from its record", (t) => {
+  const dir = join(scratch(t), "counts");
+  writeCounts(dir, { "scripts/a.test.ts": 3, "coordinator/b.test.mjs": 1 });
+  assert.deepEqual(readSpawnCounts(dir), {
+    "scripts/a.test.ts": 3,
+    "coordinator/b.test.mjs": 1,
+  });
+});
+
+test("reading a directory that does not exist counts nothing", (t) => {
+  assert.deepEqual(readSpawnCounts(join(scratch(t), "none")), {});
+});
+
+test("sorts the files that ran into over, under, equal and without an entry", () => {
+  const comparison = compareSpawnCounts(
+    {
+      "over.test.ts": 12,
+      "under.test.ts": 4,
+      "equal.test.ts": 7,
+      "new.test.ts": 5,
+    },
+    {
+      "over.test.ts": 10,
+      "under.test.ts": 9,
+      "equal.test.ts": 7,
+      "gone.test.ts": 3,
+    },
+    [
+      "over.test.ts",
+      "under.test.ts",
+      "equal.test.ts",
+      "new.test.ts",
+      "quiet.test.ts",
+    ],
+  );
+  assert.deepEqual(comparison.over, [
+    { file: "over.test.ts", count: 12, allowed: 10 },
+  ]);
+  assert.deepEqual(comparison.under, [
+    { file: "under.test.ts", count: 4, allowed: 9 },
+  ]);
+  assert.deepEqual(comparison.missing, [{ file: "new.test.ts", count: 5 }]);
+  assert.equal(comparison.files, 5);
+  assert.equal(comparison.total, 28);
+});
+
+test("a file that started nothing and has no entry is within its allowance of zero", () => {
+  const comparison = compareSpawnCounts({}, {}, ["quiet.test.ts"]);
+  assert.deepEqual(comparison.missing, []);
+  assert.deepEqual(comparison.over, []);
+});
+
+test("an allowance entry for a file that did not run is ignored", () => {
+  const comparison = compareSpawnCounts(
+    { "a.test.ts": 1 },
+    { "a.test.ts": 1, "b.test.ts": 99 },
+    ["a.test.ts"],
+  );
+  assert.equal(comparison.allowedTotal, 1);
+});
+
+test("the report names files over allowance and without an entry, and totals", () => {
+  const comparison = compareSpawnCounts(
+    { "over.test.ts": 12, "new.test.ts": 5, "under.test.ts": 1 },
+    { "over.test.ts": 10, "under.test.ts": 9 },
+    ["over.test.ts", "new.test.ts", "under.test.ts"],
+  );
+  assert.equal(
+    formatSpawnReport(comparison),
+    [
+      "spawns: 18 from 3 files · allowance 19 · over 1 · under 1 · no entry 1",
+      "over allowance:",
+      "  over.test.ts 12 (allowed 10)",
+      "no allowance entry:",
+      "  new.test.ts 5",
+      "under allowance, largest drops:",
+      "  under.test.ts 1 (allowed 9)",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("a run within its allowance prints one line", () => {
+  const comparison = compareSpawnCounts(
+    { "a.test.ts": 2 },
+    { "a.test.ts": 2 },
+    ["a.test.ts"],
+  );
+  assert.equal(
+    formatSpawnReport(comparison),
+    "spawns: 2 from 1 files · allowance 2 · over 0 · under 0 · no entry 0\n",
+  );
+});
+
+test("each list is capped, with the rest counted", () => {
+  const counts: Record<string, number> = {};
+  const files: string[] = [];
+  for (let index = 0; index < 13; index += 1) {
+    const file = `f${String(index).padStart(2, "0")}.test.ts`;
+    counts[file] = 1;
+    files.push(file);
+  }
+  const lines = formatSpawnReport(compareSpawnCounts(counts, {}, files)).split(
+    "\n",
+  );
+  assert.equal(lines.filter((line) => line.startsWith("  f")).length, 10);
+  assert.ok(lines.includes("  ... and 3 more"), lines.join("\n"));
+});
+
+test("regenerating replaces the entries of files that ran, keeps the others that still exist and drops the quiet and the gone", () => {
+  const allowance = updatedAllowance(
+    {
+      "ran.test.ts": 9,
+      "quiet.test.ts": 4,
+      "kept.test.ts": 6,
+      "gone.test.ts": 2,
+    },
+    { "ran.test.ts": 3, "new.test.ts": 1 },
+    ["ran.test.ts", "quiet.test.ts", "new.test.ts"],
+    (file) => file !== "gone.test.ts",
+  );
+  assert.deepEqual(allowance, {
+    "kept.test.ts": 6,
+    "new.test.ts": 1,
+    "ran.test.ts": 3,
+  });
+  assert.deepEqual(Object.keys(allowance), [
+    "kept.test.ts",
+    "new.test.ts",
+    "ran.test.ts",
+  ]);
+});
+
+test("reports a run against the allowance file and never throws for a missing one", (t) => {
+  const root = scratch(t);
+  const dir = join(root, "counts");
+  writeCounts(dir, { "a.test.ts": 2 });
+  const report = reportSpawns({
+    dir,
+    files: ["a.test.ts"],
+    allowancePath: join(root, "absent.json"),
+  });
+  assert.match(
+    report,
+    /^spawns: 2 from 1 files · allowance 0 · over 0 · under 0 · no entry 1\n/u,
+  );
+});
+
+test("updating writes the allowance file, sorted, and reports against it", (t) => {
+  const root = scratch(t);
+  const dir = join(root, "counts");
+  writeCounts(dir, { "b.test.ts": 2, "a.test.ts": 1 });
+  const allowancePath = join(root, "allowance.json");
+  const report = reportSpawns({
+    dir,
+    files: ["b.test.ts", "a.test.ts"],
+    allowancePath,
+    update: true,
+    exists: () => true,
+  });
+  assert.equal(
+    readFileSync(allowancePath, "utf8"),
+    `${JSON.stringify({ "a.test.ts": 1, "b.test.ts": 2 }, null, 2)}\n`,
+  );
+  assert.match(
+    report,
+    /^spawns: 3 from 2 files · allowance 3 · over 0 · under 0 · no entry 0\n/u,
+  );
+});
+
+test("a corrupt allowance file is reported as such and does not throw", (t) => {
+  const root = scratch(t);
+  const allowancePath = join(root, "allowance.json");
+  writeFileSync(allowancePath, "{ not json");
+  const report = reportSpawns({
+    dir: join(root, "counts"),
+    files: ["a.test.ts"],
+    allowancePath,
+  });
+  assert.match(report, /^spawn allowance unreadable: /u);
+});
