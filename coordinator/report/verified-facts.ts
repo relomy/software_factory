@@ -1,6 +1,7 @@
 // The ended-run report's "Verified facts" section: the writer identity, the commits and branches, the sandbox hook
 // and ignore outcomes, the publication, the last check attempt with its attribution and the last completed review,
 // each read from the run record, never from the model's text. Private to `coordinator/report.ts`.
+import type { RunHandoff } from "../handoff-tier.ts";
 import { describeCheckTimeout } from "../check-timeout.ts";
 import type { RecordedCheckAttempt } from "../phase-execution-types.ts";
 import { describeSandboxHooks } from "../sandbox-hooks.mjs";
@@ -64,6 +65,7 @@ interface VerifiedFactsState {
   checkAttempts?: CheckAttempt[];
   reviewedHeads?: { head: string; resultHead?: string }[];
   history?: VerifiedFactsEntry[];
+  handoff?: RunHandoff;
 }
 
 export function appendVerifiedFacts(
@@ -102,6 +104,11 @@ export function appendVerifiedFacts(
   if (branch) lines.push(`- Branch: ${branch}`);
   if (pullRequest)
     lines.push(`- Pull request: ${pullRequest.url ?? pullRequest.number}`);
+  if (state.handoff)
+    lines.push(
+      `- Handoff tier: ${state.handoff.tier}, for commit ${state.handoff.head}`,
+      ...state.handoff.reasons.map((reason) => `  - ${reason}`)
+    );
   const check = state.checkAttempts?.at(-1);
   if (check)
     lines.push(

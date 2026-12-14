@@ -1,15 +1,16 @@
 // The target repository's `.factory.json`, read from a commit (never the working tree) and strictly validated.
 //
-//   loadFactoryConfig({ commit }, { readFileAtCommit }) -> { setup: string[], checks: string[] }
+//   loadFactoryConfig({ commit }, { readFileAtCommit }) -> { setup: string[], checks: string[], handoff }
 //
 // `readFileAtCommit({ commit, path })` resolves to the file's text, or undefined when the commit has no such
 // file. Adapters: `gitFileReader` (git, host-side) and `memoryFileReader` (factory-config-fake.ts).
 // Every problem throws one error type whose message names the file, the short commit and the field.
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.ts";
+import { DEFAULT_HANDOFF_CONFIG, type HandoffConfig } from "./handoff-tier.ts";
 
 export const FACTORY_CONFIG_PATH = ".factory.json";
-const KNOWN_FIELDS = new Set(["setup", "checks"]);
+const KNOWN_FIELDS = new Set(["setup", "checks", "handoff"]);
 
 // Resolves to the file text at `commit`, or undefined when its tree has no such path.
 export type ReadFileAtCommit = (file: {
@@ -24,11 +25,57 @@ export class FactoryConfigError extends Error {
   }
 }
 
+type Fail = (problem: string) => never;
+
+function strings(
+  fail: Fail,
+  field: string,
+  value: unknown,
+  { nonEmpty = false } = {}
+): string[] {
+  if (!Array.isArray(value) || (nonEmpty && value.length === 0))
+    fail(
+      `"${field}" must be ${nonEmpty ? "a non-empty" : "an"} array of non-blank strings`
+    );
+  value.forEach((entry, index) => {
+    if (typeof entry !== "string" || entry.trim() === "")
+      fail(`"${field}[${index}]" must be a non-blank string`);
+  });
+  return value;
+}
+
+// The one check of the handoff tier rules (handoff-tier.ts), for .factory.json and for a saved run. `name` is the
+// section's name in a problem; `defaults` supplies the fields the section may leave out. An unknown field is refused,
+// so a typo cannot silently disable a rule.
+export function parseHandoffRules(
+  value: unknown,
+  name: string,
+  fail: Fail,
+  defaults: Partial<HandoffConfig> = {}
+): HandoffConfig {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    fail(`"${name}" must be a JSON object`);
+  const section: Record<string, unknown> = { ...defaults, ...value };
+  for (const key of Object.keys(section))
+    if (!Object.hasOwn(DEFAULT_HANDOFF_CONFIG, key))
+      fail(`unknown field "${name}.${key}"`);
+  const { lineLimit } = section;
+  if (!Number.isSafeInteger(lineLimit) || (lineLimit as number) < 1)
+    fail(`"${name}.lineLimit" must be a positive whole number`);
+  const patterns = (key: "lintConfigPaths" | "sensitivePaths") =>
+    strings(fail, `${name}.${key}`, section[key]);
+  return {
+    lineLimit: lineLimit as number,
+    lintConfigPaths: patterns("lintConfigPaths"),
+    sensitivePaths: patterns("sensitivePaths"),
+  };
+}
+
 export async function loadFactoryConfig(
   { commit }: { commit: string },
   { readFileAtCommit }: { readFileAtCommit: ReadFileAtCommit }
 ) {
-  const fail: (problem: string) => never = (problem) => {
+  const fail: Fail = (problem) => {
     throw new FactoryConfigError(
       `${FACTORY_CONFIG_PATH} at ${commit.slice(0, 7)}: ${problem}`
     );
@@ -46,24 +93,19 @@ export async function loadFactoryConfig(
   for (const key of Object.keys(config))
     if (!KNOWN_FIELDS.has(key)) fail(`unknown field "${key}"`);
 
-  const commands = (
-    field: string,
-    value: unknown,
-    { required }: { required: boolean }
-  ): string[] => {
-    if (value === undefined && !required) return [];
-    const kind = required ? "non-empty array" : "array";
-    if (!Array.isArray(value) || (required && value.length === 0))
-      fail(`"${field}" must be a ${kind} of non-blank strings`);
-    value.forEach((command, index) => {
-      if (typeof command !== "string" || command.trim() === "")
-        fail(`"${field}[${index}]" must be a non-blank string`);
-    });
-    return value;
-  };
   return {
-    setup: commands("setup", config.setup, { required: false }),
-    checks: commands("checks", config.checks, { required: true }),
+    setup:
+      config.setup === undefined ? [] : strings(fail, "setup", config.setup),
+    checks: strings(fail, "checks", config.checks, { nonEmpty: true }),
+    handoff:
+      config.handoff === undefined
+        ? DEFAULT_HANDOFF_CONFIG
+        : parseHandoffRules(
+            config.handoff,
+            "handoff",
+            fail,
+            DEFAULT_HANDOFF_CONFIG
+          ),
   };
 }
 

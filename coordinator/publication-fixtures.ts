@@ -145,6 +145,10 @@ export const reviewable = (
     startingCommit: extra.startingCommit,
     prTitle: "feat: do it",
     prBody,
+    // Every saved run has these; the review comment's handoff tier is read from them.
+    reviewedHeads: [],
+    history: [],
+    events: [],
     ...extra.state,
   },
 });

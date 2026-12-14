@@ -4,6 +4,11 @@ import type { ReportTarget, RunReportState } from "./report.ts";
 import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import { checksFailedKind } from "./checks-failed-kind.ts";
+import {
+  runHandoff,
+  type HandoffRun,
+  type RunHandoff,
+} from "./handoff-tier.ts";
 import type { CheckFacts } from "./checks-failed-kind.ts";
 import type { ChecksFailedKind, FaultKind, ReasonKind } from "./reason-kind.ts";
 import type { HumanStopResult } from "./result-shape.ts";
@@ -73,6 +78,9 @@ export function checksFailed(
 
 interface OutcomeState {
   status?: string;
+  // An existing pull request under review: the run is review-only.
+  pullRequestReview?: unknown;
+  handoff?: RunHandoff;
   currentPhase?: string;
   startedAt?: string;
   finishedAt?: string;
@@ -108,7 +116,7 @@ export function linkDiagnostics(
 }
 
 // Returns the state it was given, ended in place: the caller keeps its own type of the record.
-export async function finish<State extends OutcomeState>(
+export async function finish<State extends OutcomeState & HandoffRun>(
   statePath: string,
   state: State,
   ...[status, details = {}]: RunEnd
@@ -117,6 +125,10 @@ export async function finish<State extends OutcomeState>(
   state.currentPhase = "finished";
   state.finishedAt = new Date().toISOString();
   Object.assign(state, details);
+  // Only an implement run hands its own pull request over; an earlier tier never outlives its end.
+  delete state.handoff;
+  if (status === "human-review" && !state.pullRequestReview)
+    state.handoff = runHandoff(state);
   if (state.failedStage === "publication-recovery-checks")
     state.publicationNeedsAttention = true;
   await persist(statePath, state);

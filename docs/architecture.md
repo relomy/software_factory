@@ -30,6 +30,7 @@ end status + ended-run report + JSON summary + exit code
 - `run --task` and `run --issue` start at implementation. `--review-pr` starts at checks on the pull request head. Without a `publication` option the engine runs review locally and ends without a pull request.
 - Checks run `.factory.json` commands and attribute each failure against a baseline run on the starting commit. Only `introduced` failures and hook-gate rejections reach correction ([run-lifecycle.md](coordinator/run-lifecycle.md#check-attribution)).
 - Statuses and reason kinds: `human-review`, `needs-human`, `checks-failed`, `failed` and the rest are in the glossary; the run outcome (`coordinator/run-outcome-read.ts`) maps them to exit codes, to the `failed`, `needsOperatorAction` and `awaitsHuman` facts and to retry eligibility.
+- An implement run that ends `human-review` also saves a handoff tier (`handoff` in run state: tier, reasons, head), which the ended-run report shows and the review comment opens with. Publication saves the changed files and their head (`publishedChanges`), and `finish` (`coordinator/run-outcome.ts`) applies the rules in `coordinator/handoff-tier.ts`, with the repository's additions from `.factory.json` as saved in `executionConfig.handoff` ([target-repos.md](coordinator/target-repos.md#handoff-tier-rules)). The review comment is posted before `finish`, so it applies the same function to the same saved facts. A run that published nothing has no changed files, so it is `full-review`.
 
 ## Seams
 
@@ -52,6 +53,7 @@ The coordinator injects `{ git, tracker, base?, closes? }`. The base defaults to
 
 | Method                           | Request                                                                                                                      | Result                             |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `git.changedFiles`               | `{ startingCommit, commit, runRepository? }`                                                                                 | Changed files, with line counts    |
 | `git.remoteBranchSha`            | `{ branch, runRepository?, recovery? }`                                                                                      | SHA or `null`                      |
 | `git.publishBranch`              | `{ branch, commit, startingCommit, expectedRemoteSha?, requireAbsent?, runRepository?, setupCommands?, recovery?, onPush? }` | `{ branch, commit }`               |
 | `tracker.findPullRequest`        | `{ branch, marker, recovery? }`                                                                                              | PR or `null`, searching all states |

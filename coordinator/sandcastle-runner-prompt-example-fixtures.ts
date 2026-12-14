@@ -105,7 +105,7 @@ export async function runWithRealRunner(
   const published = new Map<string, string>();
   const publication = {
     git: {
-      workflowFilesChanged: async () => [],
+      changedFiles: async () => [],
       remoteBranchSha: async ({ branch }: { branch: string }) =>
         published.get(branch) ?? null,
       publishBranch: async ({

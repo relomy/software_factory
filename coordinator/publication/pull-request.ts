@@ -8,7 +8,11 @@ import {
   runMarker,
   type PublishTask,
 } from "./pull-request-body.ts";
-import { WorkflowFilesNeedHuman } from "../workflow-files-need-human.ts";
+import {
+  workflowPaths,
+  WorkflowFilesNeedHuman,
+} from "../workflow-files-need-human.ts";
+import type { ChangedFile } from "./git-publisher.ts";
 
 export interface PullRequest {
   number?: number;
@@ -40,11 +44,11 @@ interface PublicationRunRepository {
 }
 
 interface PublicationGit {
-  workflowFilesChanged: (request: {
+  changedFiles: (request: {
     startingCommit: string;
     commit: string;
     runRepository?: PublicationRunRepository;
-  }) => Promise<string[]>;
+  }) => Promise<ChangedFile[]>;
   remoteBranchSha: (request: {
     branch: string;
     runRepository?: PublicationRunRepository;
@@ -81,6 +85,8 @@ type PublishedPullRequest = {
 // Saved run state, not validated on load; `diffBaseOfSavedRun` reads `pullRequestReview` and accepts anything there.
 export interface PublishState extends SavedDiffBaseInputs {
   publication?: PublishedPullRequest;
+  // What the commits to publish change, saved for the handoff tier with the head it describes.
+  publishedChanges?: { head: string; files: ChangedFile[] };
   currentHead: string;
   startingCommit?: string;
   runRepository?: PublicationRunRepository;
@@ -162,13 +168,15 @@ export async function publishDraftPullRequest({
     ...(recovery ? { recovery } : {}),
   };
   const setupCommands = state.executionConfig?.setupCommands ?? [];
-  const workflowFiles = await git.workflowFilesChanged({
+  const changedFiles = await git.changedFiles({
     startingCommit: state.startingCommit,
     commit,
     runRepository: state.runRepository,
   });
+  const workflowFiles = workflowPaths(changedFiles.map((file) => file.path));
   if (workflowFiles.length > 0)
     throw new WorkflowFilesNeedHuman(commit, workflowFiles);
+  state.publishedChanges = { head: commit, files: changedFiles };
   // Validation re-runs setup with the diff base the run's sandboxes saw (none when it cannot be determined).
   const runDiffBase = diffBaseOfSavedRun(state);
   const remoteSha = await git.remoteBranchSha({ branch, ...independent });

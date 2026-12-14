@@ -7,7 +7,6 @@ import { isAbsolute, join, resolve } from "node:path";
 import { hostGit } from "../host-git.ts";
 import { privateGitSetup } from "../private-git-setup.ts";
 import { validatePublication } from "../publication-validation.ts";
-import { workflowPaths } from "../workflow-files-need-human.ts";
 import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
 import {
   publishScreenshots,
@@ -24,6 +23,11 @@ function assertPublicationDestination(destination: string) {
       "Publication validation requires a destination URL without embedded credentials or query parameters"
     );
 }
+
+/** A path the run's commits touched, with its net line counts from the merge-base to the published head. */
+export type ChangedFile = { path: string } & (
+  { added: number; deleted: number } | { binary: true }
+);
 
 interface GitRunRepository {
   repositoryPath: string;
@@ -112,7 +116,7 @@ export function createGitPublisher({
     return destination;
   };
   return {
-    async workflowFilesChanged({
+    async changedFiles({
       startingCommit,
       commit,
       runRepository,
@@ -122,8 +126,11 @@ export function createGitPublisher({
       runRepository?: GitRunRepository;
     }) {
       const repository = runRepository?.repositoryPath ?? repositoryPath;
-      const changed = hostGit(
-        repository,
+      const records = (...args: string[]) =>
+        hostGit(repository, ...args)
+          .split("\0")
+          .filter(Boolean);
+      const touched = records(
         "log",
         "--diff-merges=separate",
         "--format=",
@@ -132,7 +139,30 @@ export function createGitPublisher({
         "-z",
         `${startingCommit}..${commit}`
       );
-      return workflowPaths(changed.split("\0"));
+      const net = new Map(
+        records(
+          "diff",
+          "--numstat",
+          "--no-renames",
+          "-z",
+          `${startingCommit}...${commit}`
+        ).map((record) => {
+          const [added, deleted, ...rest] = record.split("\t");
+          const path = rest.join("\t");
+          // Git prints `-` for both counts of a binary file.
+          const file: ChangedFile =
+            added === "-"
+              ? { path, binary: true }
+              : { path, added: Number(added), deleted: Number(deleted) };
+          return [path, file];
+        })
+      );
+      // A path whose changes cancel out has no net record; it stays listed.
+      return [...new Set(touched)]
+        .sort()
+        .map(
+          (path): ChangedFile => net.get(path) ?? { path, added: 0, deleted: 0 }
+        );
     },
     async retainCommit({
       runRepository,

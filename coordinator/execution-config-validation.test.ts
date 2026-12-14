@@ -4,6 +4,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseExecutionConfig } from "./execution-config-validation.ts";
 
+const RULES = {
+  lineLimit: 7,
+  lintConfigPaths: ["lint/**"],
+  sensitivePaths: [],
+};
+
 test("parseExecutionConfig returns an absent configuration as absent", () => {
   assert.equal(parseExecutionConfig(undefined), undefined);
   assert.equal(parseExecutionConfig(null), undefined);
@@ -77,4 +83,47 @@ test("parseExecutionConfig refuses a field of the wrong type, naming it", () => 
     () => parseExecutionConfig({ readinessOnly: "no" }),
     /executionConfig\.readinessOnly must be a boolean/
   );
+});
+
+test("parseExecutionConfig reads the saved handoff rules", () => {
+  assert.deepEqual(parseExecutionConfig({ handoff: RULES })?.handoff, RULES);
+});
+
+const withRule = (key: keyof typeof RULES, value: unknown) => ({
+  ...RULES,
+  [key]: value,
+});
+
+// A saved run cannot carry rules that .factory.json would have been refused for.
+test("parseExecutionConfig refuses a wrong saved handoff rule, naming it", () => {
+  const refused: [unknown, RegExp][] = [
+    [[], /"executionConfig\.handoff" must be a JSON object/u],
+    [{ ...RULES, sensitivePath: [] }, /unknown field "[^"]*\.sensitivePath"/u],
+    ...[0, -1, 1.5, "7", null, undefined].map(
+      (lineLimit): [unknown, RegExp] => [
+        withRule("lineLimit", lineLimit),
+        /\.lineLimit" must be a positive whole number/u,
+      ]
+    ),
+  ];
+  for (const key of ["lintConfigPaths", "sensitivePaths"] as const) {
+    const list = new RegExp(
+      `\\.${key}" must be an array of non-blank strings`,
+      "u"
+    );
+    const item = new RegExp(
+      `\\.${key}\\[1\\]" must be a non-blank string`,
+      "u"
+    );
+    for (const value of ["a", null, undefined])
+      refused.push([withRule(key, value), list]);
+    for (const entry of [1, " "])
+      refused.push([withRule(key, ["a", entry]), item]);
+  }
+  for (const [handoff, problem] of refused)
+    assert.throws(
+      () => parseExecutionConfig({ handoff }),
+      { message: problem },
+      JSON.stringify(handoff)
+    );
 });

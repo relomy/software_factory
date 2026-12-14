@@ -227,6 +227,7 @@ export async function executeAdmittedRun(
             checkCommands: commands.checks,
             setupCommands: commands.setup,
             factoryConfigCommit: commands.commit,
+            ...(commands.handoff ? { handoff: commands.handoff } : {}),
             deadlineMinutes: options.deadlineMinutes,
           },
       diagnosticsRunId: lifecycle.runId,
