@@ -55,3 +55,32 @@ test("git reports git's stderr in the error of a failed command", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("createScratchRepo gives each caller an independent repository with the same configuration", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "scratch-git-repo-")));
+  try {
+    const first = createScratchRepo(join(root, "first"));
+    const second = createScratchRepo(join(root, "second"));
+    const bare = createScratchRepo(join(root, "remote.git"), { bare: true });
+    git(first, "config", "user.name", "Changed");
+    git(first, "commit", "-q", "--allow-empty", "-m", "first");
+
+    for (const [key, value] of [
+      ["maintenance.auto", "false"],
+      ["gc.auto", "0"],
+      ["user.name", "Factory Test"],
+      ["user.email", "factory@example.invalid"],
+    ]) {
+      assert.equal(git(second, "config", "--local", key ?? ""), value);
+    }
+    assert.equal(git(first, "config", "--local", "user.name"), "Changed");
+    assert.equal(git(second, "config", "--local", "user.name"), "Factory Test");
+    assert.equal(git(second, "symbolic-ref", "HEAD"), "refs/heads/main");
+    assert.throws(() => git(second, "rev-parse", "--verify", "HEAD"));
+    assert.equal(git(bare, "rev-parse", "--is-bare-repository"), "true");
+    assert.equal(git(bare, "config", "--local", "gc.auto"), "0");
+    assert.equal(git(bare, "symbolic-ref", "HEAD"), "refs/heads/main");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
