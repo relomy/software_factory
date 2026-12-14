@@ -19,6 +19,14 @@ export function ok(result: { status: number | null; stderr: string }) {
   assert.equal(result.status, 0, result.stderr);
 }
 
+// The ratchet CLI under test runs oxlint on one thread: the same diagnostics for
+// about half the CPU on these small fixtures (see `oxlintThreadArgs`). Production
+// lint, the hook and CI do not set it.
+export const singleThreadedOxlint = {
+  ...process.env,
+  RATCHET_OXLINT_THREADS: "1",
+};
+
 export const root = join(import.meta.dirname, "..", "..");
 export const allowance = "scripts/ratchet-allowance.json";
 export const rule = "test/count";
@@ -66,6 +74,7 @@ export function fixture(t: TestContext) {
     spawnSync(process.execPath, ["scripts/ratchet-cli.ts", ...args], {
       cwd,
       encoding: "utf8",
+      env: singleThreadedOxlint,
     });
   return { cwd, git, write, run, base: git("rev-parse", "HEAD") };
 }
