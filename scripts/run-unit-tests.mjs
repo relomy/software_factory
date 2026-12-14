@@ -16,6 +16,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { resolveCommandLineToolsGit } from "../coordinator/host-git-tool.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
+import { owningTestFileName } from "./run-unit-tests/owning-test-file.ts";
 import { reportSpawns, SPAWN_ALLOWANCE_PATH } from "./spawn-report.ts";
 
 const reporter = fileURLToPath(
@@ -223,16 +224,11 @@ export async function runUnitTests(
           console.log(
             reportSpawns({
               dir: spawnCounts,
-              // The same name the preload gives the file: both sides resolved.
+              // The name the preload gives the file, from the same function.
               // A file that cannot be resolved is left out of the report.
               files: files.flatMap((file) => {
                 try {
-                  return [
-                    relative(
-                      realpathSync(process.cwd()),
-                      realpathSync(resolve(file)),
-                    ),
-                  ];
+                  return [owningTestFileName(resolve(file))];
                 } catch {
                   return [];
                 }
