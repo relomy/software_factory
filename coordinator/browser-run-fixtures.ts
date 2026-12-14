@@ -39,6 +39,10 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 import {
+  copySeed,
+  seedDirectory,
+} from "../scripts/test-support/seed-template.ts";
+import {
   prTextFields,
   reviewPrTextFields,
 } from "./pull-request-text-fixtures.ts";
@@ -141,27 +145,36 @@ async function openDashboard(
   // With `probe`, setup and the checks each end in a command that prints the diff base it sees.
   const probes = (kind: string) => (probe ? [diffBaseProbe(kind)] : []);
 
-  const remote = join(root, `github.com/${repository}.git`);
-  createScratchRepo(remote, { bare: true });
-  const source = createScratchRepo(join(root, "source"));
-  await writeFile(
-    join(source, ".factory.json"),
-    JSON.stringify({
-      setup: [": dashboard-setup", ...probes("setup")],
-      // Fails once the feature is there without its correction, and passes on the starting commit.
-      checks: [
-        "test ! -f feature.txt || test -f fixed.txt",
-        ...probes("check"),
-      ],
-    }),
+  // The seed repositories are identical for every test with the same options, so they are built once per process and copied;
+  // only the source's origin URL names the seed, and the copy rewrites it.
+  const seed = await seedDirectory(
+    JSON.stringify([repository, probe, seedFiles]),
+    async (directory) => {
+      const seedRemote = join(directory, `github.com/${repository}.git`);
+      createScratchRepo(seedRemote, { bare: true });
+      const seedSource = createScratchRepo(join(directory, "source"));
+      await writeFile(
+        join(seedSource, ".factory.json"),
+        JSON.stringify({
+          setup: [": dashboard-setup", ...probes("setup")],
+          // Fails once the feature is there without its correction, and passes on the starting commit.
+          checks: [
+            "test ! -f feature.txt || test -f fixed.txt",
+            ...probes("check"),
+          ],
+        }),
+      );
+      for (const file of seedFiles)
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Files of one commit.
+        await writeFileAt(seedSource, file, `${file}\n`);
+      git(seedSource, "add", ".");
+      git(seedSource, "commit", "-q", "-m", "seed");
+      git(seedSource, "remote", "add", "origin", seedRemote);
+      git(seedSource, "push", "-q", "origin", "main");
+    },
   );
-  for (const file of seedFiles)
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Files of one commit.
-    await writeFileAt(source, file, `${file}\n`);
-  git(source, "add", ".");
-  git(source, "commit", "-q", "-m", "seed");
-  git(source, "remote", "add", "origin", remote);
-  git(source, "push", "-q", "origin", "main");
+  copySeed(seed, root, ["source/.git/config"]);
+  const source = join(root, "source");
 
   const codexHome = join(root, "codex-home");
   await mkdir(codexHome, { mode: 0o700 });

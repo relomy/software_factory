@@ -8,6 +8,10 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  copySeed,
+  seedDirectory,
+} from "../scripts/test-support/seed-template.ts";
 
 // A source checkout whose origin is a disposable bare remote, and an independent run repository cloned from it.
 export async function fixture(
@@ -18,19 +22,30 @@ export async function fixture(
   t.after(() => rm(root, { recursive: true, force: true }));
   const remote = join(root, "remote.git");
   const source = join(root, "source");
-  createScratchRepo(remote, { bare: true });
-  createScratchRepo(source);
-  await writeFile(join(source, "f.txt"), "one\n");
-  if (hook) {
-    await mkdir(join(source, ".githooks"));
-    await writeFile(join(source, ".githooks", "pre-push"), hook);
-    await chmod(join(source, ".githooks", "pre-push"), 0o755);
-    git(source, "config", "core.hooksPath", ".githooks");
-  }
-  if (ignore) await writeFile(join(source, ".gitignore"), `${ignore}\n`);
-  git(source, "add", ".");
-  git(source, "commit", "-q", "-m", "one");
-  git(source, "remote", "add", "origin", remote);
+  // The source checkout and its remote are the same for every test with the same hook and ignore file, so they are
+  // built once per process and copied; only the source's origin URL names the seed, and the copy rewrites it.
+  copySeed(
+    await seedDirectory(JSON.stringify([hook, ignore]), async (directory) => {
+      const seedRemote = join(directory, "remote.git");
+      const seedSource = join(directory, "source");
+      createScratchRepo(seedRemote, { bare: true });
+      createScratchRepo(seedSource);
+      await writeFile(join(seedSource, "f.txt"), "one\n");
+      if (hook) {
+        await mkdir(join(seedSource, ".githooks"));
+        await writeFile(join(seedSource, ".githooks", "pre-push"), hook);
+        await chmod(join(seedSource, ".githooks", "pre-push"), 0o755);
+        git(seedSource, "config", "core.hooksPath", ".githooks");
+      }
+      if (ignore)
+        await writeFile(join(seedSource, ".gitignore"), `${ignore}\n`);
+      git(seedSource, "add", ".");
+      git(seedSource, "commit", "-q", "-m", "one");
+      git(seedSource, "remote", "add", "origin", seedRemote);
+    }),
+    root,
+    ["source/.git/config"],
+  );
   const startingCommit = git(source, "rev-parse", "HEAD");
   const runRepository = await initializeRunRepository({
     sourcePath: source,

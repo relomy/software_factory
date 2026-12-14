@@ -19,6 +19,7 @@ const good = [
   "docs(prompts): record upstream template deviations (#31)",
   "chore(ci): drop stale workspace (#12) (#34)",
   "ci: add manual smoke workflow",
+  "perf(test-runner): cache the node compile output",
   'Merge branch "main" into chore/x',
   "Merge pull request #5 from relomy/x",
   'Revert "feat: add thing"',

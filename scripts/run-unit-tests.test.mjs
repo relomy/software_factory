@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { delimiter, join, relative } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { psAvailable } from "../coordinator/test-capabilities.ts";
 
-import { hostLimits } from "./run-unit-tests.mjs";
+import { directGitEnv, hostLimits } from "./run-unit-tests.mjs";
 
 const runner = new URL("./run-unit-tests.mjs", import.meta.url);
 const hang = fixture("unit-test-hang.ts");
@@ -385,4 +392,103 @@ test("provider variables are absent", () => {
   for (const name of DISALLOWED_PROVIDER_ENV) env[name] = "0";
   const result = runRunner([probe], { env });
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test("tests get a Node compile cache inside the per-run isolated root", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const probe = join(root, "compile-cache.test.mjs");
+  writeFileSync(
+    probe,
+    `import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+
+test("compile cache lives in the isolated root and reaches child nodes", () => {
+  const isolatedRoot = dirname(process.env.TMPDIR);
+  assert.equal(process.env.NODE_COMPILE_CACHE, join(isolatedRoot, "compile-cache"));
+  const child = spawnSync(
+    process.execPath,
+    ["-p", "process.env.NODE_COMPILE_CACHE"],
+    { encoding: "utf8" },
+  );
+  assert.equal(child.stdout.trim(), process.env.NODE_COMPILE_CACHE);
+});
+`,
+  );
+  const env = { ...process.env, NODE_COMPILE_CACHE: "/nonexistent/host-cache" };
+  const result = runRunner([probe], { env });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
+// A stand-in for the Command Line Tools tree: usr/bin/git plus the two
+// directories git locates relative to its own real binary.
+function fakeGitTree(t) {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const usr = join(realpathSync(root), "tools", "usr");
+  mkdirSync(join(usr, "bin"), { recursive: true });
+  mkdirSync(join(usr, "libexec", "git-core"), { recursive: true });
+  mkdirSync(join(usr, "share", "git-core", "templates"), { recursive: true });
+  writeFileSync(join(usr, "bin", "git"), "#!/bin/sh\n", { mode: 0o755 });
+  return { root, usr };
+}
+
+test("on darwin the runner puts the real git first on PATH with its exec and template dirs", (t) => {
+  const { root, usr } = fakeGitTree(t);
+  const env = directGitEnv(root, {
+    platform: "darwin",
+    path: "/usr/bin:/bin",
+    resolveGit: () => join(usr, "bin", "git"),
+  });
+  const [shimDir, ...rest] = env.PATH.split(delimiter);
+  assert.equal(rest.join(delimiter), "/usr/bin:/bin");
+  assert.equal(realpathSync(join(shimDir, "git")), join(usr, "bin", "git"));
+  assert.equal(env.GIT_EXEC_PATH, join(usr, "libexec", "git-core"));
+  assert.equal(
+    env.GIT_TEMPLATE_DIR,
+    join(usr, "share", "git-core", "templates"),
+  );
+});
+
+test("off darwin the runner leaves the environment alone and does not resolve git", () => {
+  const env = directGitEnv("/unused", {
+    platform: "linux",
+    path: "/usr/bin",
+    resolveGit: () => assert.fail("resolved git off darwin"),
+  });
+  assert.deepEqual(env, {});
+});
+
+test("on darwin a git whose exec or template dir is missing fails the run, with nothing half-set", (t) => {
+  const { root, usr } = fakeGitTree(t);
+  rmSync(join(usr, "libexec"), { recursive: true });
+  assert.throws(
+    () =>
+      directGitEnv(root, {
+        platform: "darwin",
+        path: "/usr/bin",
+        resolveGit: () => join(usr, "bin", "git"),
+      }),
+    /GIT_EXEC_PATH.*does not exist/,
+  );
+});
+
+test("on darwin a git that cannot be resolved fails the run", (t) => {
+  const { root } = fakeGitTree(t);
+  assert.throws(
+    () =>
+      directGitEnv(root, {
+        platform: "darwin",
+        path: "/usr/bin",
+        resolveGit: () => {
+          throw new Error(
+            "xcrun did not resolve Git inside Command Line Tools",
+          );
+        },
+      }),
+    /xcrun did not resolve/,
+  );
 });

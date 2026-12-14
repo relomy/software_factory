@@ -8,6 +8,10 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  copySeed,
+  seedDirectory,
+} from "../scripts/test-support/seed-template.ts";
 import { prTextFields } from "./pull-request-text-fixtures.ts";
 
 // Shared by the publication tests that run against a real temporary Git repository.
@@ -64,12 +68,26 @@ export async function environment(
   try {
     const remote = join(root, "remote.git");
     const work = join(root, "work");
-    createScratchRepo(remote, { bare: true });
-    createScratchRepo(work);
-    await writeFile(join(work, "f.txt"), "one\n");
-    git(work, "add", ".");
-    git(work, "commit", "-q", "-m", "one");
-    git(work, "remote", "add", "origin", remote);
+    // The first commit is the same for every test, so it is built once per process and copied; only the work
+    // repository's origin URL names the seed, and the copy rewrites it.
+    copySeed(
+      await seedDirectory("publication", async (directory) => {
+        createScratchRepo(join(directory, "remote.git"), { bare: true });
+        createScratchRepo(join(directory, "work"));
+        await writeFile(join(directory, "work", "f.txt"), "one\n");
+        git(join(directory, "work"), "add", ".");
+        git(join(directory, "work"), "commit", "-q", "-m", "one");
+        git(
+          join(directory, "work"),
+          "remote",
+          "add",
+          "origin",
+          join(directory, "remote.git"),
+        );
+      }),
+      root,
+      ["work/.git/config"],
+    );
     await body({ root, remote, work, stateDirectory: join(root, "state") });
   } finally {
     await rm(root, { recursive: true, force: true });

@@ -18,7 +18,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { copyHookFixtureFiles } from "./hook-fixture-source.ts";
 import { initializeRunRepository } from "./run-repository.ts";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
@@ -63,6 +63,21 @@ async function sourceWithHuskyOnHost(root) {
   return source;
 }
 
+// One pnpm store per test file, under this run's isolated TMPDIR, so only the first install is cold. The sandbox's
+// HOME is private to each sandbox, so without this every install starts from an empty store. The store lives in the
+// cache directory, the one writable mount the sandbox gets; `pnpm install --frozen-lockfile` still resolves and
+// verifies against the lockfile and the network is not bypassed, only the downloads are reused.
+let sharedCache;
+async function sharedCacheDirectory() {
+  sharedCache ??= await realpath(
+    await mkdtemp(join(tmpdir(), "factory-independent-phases-cache-")),
+  );
+  return sharedCache;
+}
+after(async () => {
+  if (sharedCache) await rm(sharedCache, { recursive: true, force: true });
+});
+
 async function withNativeRun(body) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "factory-independent-phases-")),
@@ -88,7 +103,13 @@ async function withNativeRun(body) {
         runRepository = { ...metadata };
       },
     });
-    const makeRunner = (checks, setup = ["pnpm install --frozen-lockfile"]) =>
+    const cacheDirectory = await sharedCacheDirectory();
+    const makeRunner = (
+      checks,
+      setup = [
+        `pnpm install --frozen-lockfile --store-dir ${cacheDirectory}/pnpm-store`,
+      ],
+    ) =>
       (runner = new SandcastlePhaseRunner({
         task: { id: "independent-phases", request: "x", input: { head } },
         repositoryPath: source,
@@ -99,7 +120,7 @@ async function withNativeRun(body) {
         setup,
         checks,
         diagnosticsDirectory: join(root, "diagnostics"),
-        cacheDirectory: join(root, "cache"),
+        cacheDirectory,
         runtimeDirectory: join(root, "state", "runtime", "independent-phases"),
       }));
     await body({ root, source, head, runRepository, makeRunner });
