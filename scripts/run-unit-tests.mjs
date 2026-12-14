@@ -18,9 +18,9 @@ import { resolveCommandLineToolsGit } from "../coordinator/host-git-tool.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { owningTestFileName } from "./run-unit-tests/owning-test-file.ts";
 import {
-  isDirtyTree,
   reportSpawns,
   SPAWN_ALLOWANCE_PATH,
+  treeState,
 } from "./spawn-report.ts";
 
 const reporter = fileURLToPath(
@@ -91,6 +91,19 @@ export function directGitEnv(
   };
 }
 
+// Whether the checkout has uncommitted changes, asked of the git the tests use
+// (see directGitEnv), not the xcode-select shim first on PATH. "unknown" when
+// that git cannot be resolved or cannot answer.
+export function checkoutState(cwd = process.cwd()) {
+  try {
+    const git =
+      process.platform === "darwin" ? resolveCommandLineToolsGit() : "git";
+    return treeState(cwd, git);
+  } catch {
+    return "unknown";
+  }
+}
+
 export async function runUnitTests(
   files,
   {
@@ -108,7 +121,7 @@ export async function runUnitTests(
   } = {},
 ) {
   // Read before any test runs, so what tests create does not count.
-  const dirty = countSpawns && isDirtyTree(process.cwd());
+  const tree = countSpawns ? checkoutState() : "clean";
   const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
   const temporary = join(root, "tmp");
   const home = join(root, "home");
@@ -241,7 +254,7 @@ export async function runUnitTests(
               }),
               allowancePath: spawnAllowancePath,
               update: updateSpawnAllowance,
-              dirty,
+              tree,
             }).trimEnd(),
           );
         } catch (error) {

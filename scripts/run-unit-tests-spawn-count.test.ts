@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
 
 // The runner's spawn counting (docs/TESTING.md#unit-runner); the report itself is
 // proved in spawn-report.test.ts and the counter in spawn-counter.test.ts.
@@ -129,33 +130,52 @@ test("records inside the isolated root", () => {
   assert.equal(result.status, 0, result.stderr + result.stdout);
 });
 
-test("the runner can write the spawn allowance from a run and keep a copy of the records", (t) => {
-  const root = scratch(t);
-  const spawner = join(root, "spawner.test.mjs");
-  writeFileSync(
-    spawner,
-    `import { spawnSync } from "node:child_process";
-import { test } from "node:test";
-test("starts one process", () => { spawnSync(process.execPath, ["-e", "0"]); });
-`,
-  );
-  const allowancePath = join(root, "allowance.json");
-  const logDir = join(root, "records");
-  const file = relative(realpathSync(process.cwd()), realpathSync(spawner));
-  const result = spawnSync(
+// A repository holding the given files, committed, so its tree is clean; the unit
+// runner started there reads that tree, not the factory checkout's.
+function committedRepo(root: string, files: Record<string, string>): string {
+  const repo = createScratchRepo(join(root, "repo"));
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(join(repo, name), content);
+  }
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "-m", "fixture");
+  return repo;
+}
+
+// Runs runUnitTests(files, options) in `cwd`.
+function runIn(cwd: string, files: string[], options: string) {
+  return spawnSync(
     process.execPath,
     [
       "--input-type=module",
       "--eval",
       `import { runUnitTests } from ${JSON.stringify(runner.href)};
-       process.exitCode = await runUnitTests(process.argv.slice(1), {
+       process.exitCode = await runUnitTests(process.argv.slice(1), ${options});`,
+      ...files,
+    ],
+    { cwd, env: childEnv(), encoding: "utf8", timeout: 60_000 },
+  );
+}
+
+const oneSpawn = `import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+test("starts one process", () => { spawnSync(process.execPath, ["-e", "0"]); });
+`;
+
+test("the runner can write the spawn allowance from a run and keep a copy of the records", (t) => {
+  const root = scratch(t);
+  const repo = committedRepo(root, { "spawner.test.mjs": oneSpawn });
+  const allowancePath = join(root, "allowance.json");
+  const logDir = join(root, "records");
+  const file = "spawner.test.mjs";
+  const result = runIn(
+    repo,
+    [file],
+    `{
          updateSpawnAllowance: true,
          spawnAllowancePath: ${JSON.stringify(allowancePath)},
          spawnLogDir: ${JSON.stringify(logDir)},
-       });`,
-      file,
-    ],
-    { env: childEnv(), encoding: "utf8", timeout: 60_000 },
+       }`,
   );
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr + result.stdout);
