@@ -111,3 +111,15 @@ jobs:
         run: |
           date -u +%FT%TZ || true
           uptime || true
+      - name: Run the mutation tool's tests when the mutation tool changed
+        # Not in the general suite (docs/ci.md, docs/mutation-testing.md): only
+        # when the change touches scripts/mutation*, the Stryker configuration
+        # or Stryker's lockfile entries. A base that cannot be compared runs
+        # them. The same base as the lint step.
+        env:
+          MUTATION_TOOL_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: |
+          run_tests="$(node scripts/ci-mutation-tool-trigger.ts "$MUTATION_TOOL_BASE")"
+          if [ "$run_tests" = true ]; then
+            npm run test:mutation-tool
+          fi
