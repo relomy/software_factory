@@ -122,6 +122,13 @@ export async function runUnitTests(
 ) {
   // Read before any test runs, so what tests create does not count.
   const tree = countSpawns ? checkoutState() : "clean";
+  // The allowance is the clean-tree baseline: never rewrite it from anything else.
+  if (updateSpawnAllowance && tree !== "clean") {
+    console.error(
+      `Refusing --update-spawn-allowance: the checkout is not known to be clean (${tree === "dirty" ? "dirty tree" : "tree state unknown"}). Run it from a full run on a clean tree.`,
+    );
+    return 1;
+  }
   const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
   const temporary = join(root, "tmp");
   const home = join(root, "home");

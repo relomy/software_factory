@@ -293,3 +293,27 @@ test("the same run on a clean tree reports the file as plainly over allowance", 
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.match(result.stdout, /over 1 · [^\n]*\nover allowance:\n/u);
 });
+
+test("an allowance update on a dirty tree is refused before any test runs, and writes nothing", (t) => {
+  const root = scratch(t);
+  const marker = join(root, "ran");
+  const repo = committedRepo(root, {
+    "marker.test.mjs": `import { writeFileSync } from "node:fs";
+import { test } from "node:test";
+test("leaves a marker", () => { writeFileSync(${JSON.stringify(marker)}, "ran"); });
+`,
+  });
+  writeFileSync(join(repo, "uncommitted.txt"), "not committed\n");
+  const allowancePath = join(root, "allowance.json");
+  writeFileSync(allowancePath, '{"other.test.ts": 3}\n');
+  const result = runIn(
+    repo,
+    ["marker.test.mjs"],
+    `{ updateSpawnAllowance: true, spawnAllowancePath: ${JSON.stringify(allowancePath)} }`,
+  );
+  assert.ifError(result.error);
+  assert.notEqual(result.status, 0, result.stdout);
+  assert.match(result.stderr, /dirty tree/u);
+  assert.equal(readFileSync(allowancePath, "utf8"), '{"other.test.ts": 3}\n');
+  assert.ok(!existsSync(marker), "a test ran");
+});
