@@ -241,6 +241,20 @@ What a saved record's end means, read once from its status, its reason kind and 
 **human-review**:
 The success handoff: the factory finished its own steps and a human takes it from here. It is distinct from `needs-human` (the factory stopped before finishing). One `human-review` end is not a ready pull request: when the review result was unreadable and the reviewer committed nothing, the run still ends `human-review` (the factory published the pull request and its checks passed on the head; only the structured verdict is missing), but the pull request stays draft, the raw review is posted on it as a comment (or kept in the run state when there is no pull request), and exit 0 there does not mean the pull request is ready. The run record flags the unreadable review as a fault, and the status does not change. An unreadable review result with a reviewer commit ends `failed` (`invalid-result`) instead: the factory cannot continue and no human decision is pending.
 
+**Handoff tier**:
+An advisory label on an implement run's `human-review` end, `fast-lane` or `full-review`, saying how closely the operator needs to read its pull request, with the facts that decided it. A fact that cannot be known makes it `full-review`. Review-only runs carry none. It merges nothing: the operator still merges every pull request.
+_Avoid_: risk tier, review tier
+
+**fast-lane**:
+The handoff tier for a pull request that needs only a glance. The review verdict was readable, the reviewer committed nothing, no changed path is sensitive, and the change is under the repository's line limit or touches only its configured lint/config paths.
+_Avoid_: low-risk, safe
+
+**full-review**:
+The handoff tier for every other implement run's `human-review` end, including any whose deciding facts cannot be known.
+
+**Sensitive path**:
+A path whose change always makes the handoff tier `full-review`, whatever the change's size: the factory's built-in list (workflows, prompts, ADRs, the glossary, agent instructions, `.factory.json`) plus any a repository adds. A repository cannot remove one.
+
 **Reason kind**:
 Why a `needs-human` or `checks-failed` run ended, saved once in the record's `reasonKind` field when the run ends. Every end with either status carries exactly one; each status has its own kinds, listed under it. A `failed` end carries one only when it is a fault of the factory (a fault kind, listed under `failed`). A record saved before its status had kinds has none.
 

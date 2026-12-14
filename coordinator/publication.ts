@@ -21,7 +21,10 @@ export {
   resolveFactoryPullRequest,
   runMarker,
 };
-export { createGitPublisher } from "./publication/git-publisher.ts";
+export {
+  createGitPublisher,
+  type ChangedFile,
+} from "./publication/git-publisher.ts";
 export {
   checksFailedMarker,
   completeReview,

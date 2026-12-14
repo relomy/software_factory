@@ -85,6 +85,8 @@ type PublishedPullRequest = {
 // Saved run state, not validated on load; `diffBaseOfSavedRun` reads `pullRequestReview` and accepts anything there.
 export interface PublishState extends SavedDiffBaseInputs {
   publication?: PublishedPullRequest;
+  // What the commits to publish change, saved for the handoff tier with the head it describes.
+  publishedChanges?: { head: string; files: ChangedFile[] };
   currentHead: string;
   startingCommit?: string;
   runRepository?: PublicationRunRepository;
@@ -174,6 +176,7 @@ export async function publishDraftPullRequest({
   const workflowFiles = workflowPaths(changedFiles.map((file) => file.path));
   if (workflowFiles.length > 0)
     throw new WorkflowFilesNeedHuman(commit, workflowFiles);
+  state.publishedChanges = { head: commit, files: changedFiles };
   // Validation re-runs setup with the diff base the run's sandboxes saw (none when it cannot be determined).
   const runDiffBase = diffBaseOfSavedRun(state);
   const remoteSha = await git.remoteBranchSha({ branch, ...independent });

@@ -64,6 +64,7 @@ interface VerifiedFactsState {
   checkAttempts?: CheckAttempt[];
   reviewedHeads?: { head: string; resultHead?: string }[];
   history?: VerifiedFactsEntry[];
+  handoff?: { tier: string; reasons: string[]; head: string };
 }
 
 export function appendVerifiedFacts(
@@ -102,6 +103,11 @@ export function appendVerifiedFacts(
   if (branch) lines.push(`- Branch: ${branch}`);
   if (pullRequest)
     lines.push(`- Pull request: ${pullRequest.url ?? pullRequest.number}`);
+  if (state.handoff)
+    lines.push(
+      `- Handoff tier: ${state.handoff.tier}, for commit ${state.handoff.head}`,
+      ...state.handoff.reasons.map((reason) => `  - ${reason}`)
+    );
   const check = state.checkAttempts?.at(-1);
   if (check)
     lines.push(

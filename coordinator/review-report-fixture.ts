@@ -7,6 +7,7 @@ import { runTask } from "./engine.ts";
 import type { RunTaskOptions } from "./run-task-types.ts";
 import { parseRunRepository } from "./saved-run-validation.ts";
 import { prTextFields } from "./pull-request-text-fixtures.ts";
+import type { ChangedFile } from "./publication.ts";
 
 export const start = "1".repeat(40);
 export const implemented = "3".repeat(40);
@@ -45,6 +46,8 @@ interface ReviewFixtureOptions {
   failUpdate?: boolean;
   failReady?: boolean;
   resume?: ReviewReply | Error | "push-error";
+  // What the published commits change.
+  changedFiles?: ChangedFile[];
 }
 
 export async function runReview(
@@ -60,6 +63,7 @@ export async function runReview(
     failUpdate = false,
     failReady = false,
     resume,
+    changedFiles = [],
   }: ReviewFixtureOptions = {}
 ) {
   const dir = await mkdtemp(join(tmpdir(), "factory-stopped-review-"));
@@ -85,7 +89,7 @@ export async function runReview(
         return "refs/factory/retained";
       },
       async changedFiles() {
-        return [];
+        return changedFiles;
       },
       async remoteBranchSha() {
         if (failPreflight) throw preflightError;
