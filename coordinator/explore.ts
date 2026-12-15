@@ -94,7 +94,10 @@ export async function runExploreCommand(
         source: { repo, issue: options.issue },
         ...(options.runner === "fixture" ? { skipReason: "fixture" } : {}),
         createTracker: async () =>
-          (activityGithub ??= await createGithub({ repo })),
+          (activityGithub ??= await createGithub({
+            repo,
+            activityIssue: options.issue,
+          })),
         canonicalDirectory,
         warn: (message) => console.error(message),
       },

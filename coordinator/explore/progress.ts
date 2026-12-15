@@ -151,6 +151,7 @@ export interface ExploreRun extends ExplorePersistence {
   bounded: <T>(operation: () => T | Promise<T>) => Promise<T>;
   createGithub: (request: {
     repo: string;
+    activityIssue?: number;
     signal?: AbortSignal;
   }) => Promise<ExploreGithub>;
   createPhaseRunner: (

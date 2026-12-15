@@ -49,6 +49,8 @@ export interface ActiveWriterSession extends WriterSessionBase {
   gitAccess?: WriterGitAccess;
   /** The verified scope and bot attribution (`github-app` only). */
   app?: { repository: string; slug: string; botId: number };
+  /** The runner for a run's activity tracker, scoped to its resolved target (`github-app` only). */
+  activityGh?: (target: { repo: string; issue: number }) => Gh;
 }
 
 /** Every session a run can hold; the GitHub factories take only the `ActiveWriterSession`. */

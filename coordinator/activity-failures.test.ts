@@ -246,6 +246,24 @@ test("a failed removal tells the operator to remove the stale label in GitHub, w
     assert.doesNotMatch(warning, /coordinator\/cli\.ts|--unattended|--writer/u);
   }));
 
+test("finalize sets needs-attention even when removing in-progress fails", () =>
+  withDirectories(async ({ state }) => {
+    const tracker = fakeTracker({
+      hooks: {
+        remove: () => {
+          throw new Error("remove refused");
+        },
+      },
+    });
+    const { activity } = request(state, tracker, { clearAttention: true });
+    await runWith(state, { activity }, scenario("needs-human"));
+    const saved = await savedRecord(state, "activity-task");
+    assert.equal(saved.activity?.sync?.status, "failed");
+    assert.equal(saved.activity?.attentionSync?.operation, "add");
+    assert.equal(saved.activity?.attentionSync?.status, "confirmed");
+    assert.ok(tracker.labels.includes("agent:needs-attention"));
+  }));
+
 test("a failed attention clear at admission defers the correction to the final outcome, which can need the label", () =>
   withDirectories(async ({ state }) => {
     const attention = "agent:needs-attention";
