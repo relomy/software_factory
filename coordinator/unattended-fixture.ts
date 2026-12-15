@@ -41,7 +41,7 @@ export function issueReadServer() {
         user: { login: "operator" },
         author_association: "OWNER",
       });
-    if (reads === 2) return JSON.stringify([[]]);
+    if (reads <= 3) return JSON.stringify([[]]);
     return undefined;
   };
 }

@@ -4,6 +4,7 @@ import type { createExploreGithub } from "./explore.ts";
 import type { createGhRunner } from "./gh.ts";
 import type { normalizeCreatedTracker } from "./activity.ts";
 import type { ExecutionDeps } from "./execution-inputs.ts";
+import type { FetchOpenBlockers } from "./issue-blockers.ts";
 import type { CreateWriters } from "./review-admission.ts";
 import type { observeStatusProcess } from "./status-process.ts";
 import type { ActiveWriterSession } from "./writer-session.ts";
@@ -31,6 +32,8 @@ export interface MainDependencies {
   ) => MadeTracker | Promise<MadeTracker>;
   gh?: Gh;
   fetchIssue?: FetchIssue;
+  /** A test hook like `fetchIssue`: production reads the blockers through the session's runner. */
+  fetchOpenBlockers?: FetchOpenBlockers;
   reportProcessLifecycle?: boolean;
   observeProcess?: typeof observeStatusProcess;
   coordinatorIdentity?: unknown;
@@ -44,6 +47,7 @@ export interface MainDependencies {
 export type RunDependencies = ExecutionDeps & {
   createWriters: CreateWriters;
   fetchIssue: FetchIssue;
+  fetchOpenBlockers: FetchOpenBlockers;
 };
 export type MainRunDependencies = Omit<
   RunDependencies,
