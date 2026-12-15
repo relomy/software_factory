@@ -386,7 +386,7 @@ test("a failure to write the job output changes nothing and the fallback never d
   const writes: string[] = [];
   const append = (_path: string, data: string) =>
     Promise.resolve(writes.push(data));
-  const fallback = fallbackRunRecord(request, 1);
+  const fallback = () => fallbackRunRecord(request, 1);
   const written = await writeRunRecordOutput(composeRunRecord(endedRun()), {
     env,
     append: () => Promise.reject(new Error("disk full")),
@@ -404,6 +404,12 @@ test("a failure to write the job output changes nothing and the fallback never d
     append,
   });
   assert.equal(writes.length, 1);
+  // Where nothing is written, the record is not even built.
+  await writeFallbackRunRecordOutput(() => assert.fail("no record is built"), {
+    recordWritten: false,
+    env: {},
+    append,
+  });
   assert.equal(
     await writeRunRecordOutput(composeRunRecord(endedRun()), {
       env: {},

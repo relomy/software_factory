@@ -208,11 +208,13 @@ export async function writeRunRecordOutput(
 }
 
 /** For the process entry point: when the engine wrote no record (`recordWritten` is false), the run ended before it
- * saved one (a refusal, a 403, a crash), so the output carries a record from the request and the exit code alone. */
+ * saved one (a refusal, a 403, a crash), so the output carries a record from the request and the exit code alone. The
+ * record is built only when it will be written. */
 export async function writeFallbackRunRecordOutput(
-  record: RunRecord,
+  buildRecord: () => RunRecord,
   { recordWritten, ...target }: SummaryTarget & { recordWritten: boolean },
 ) {
-  if (!recordWritten && record.operation)
-    await writeRunRecordOutput(record, target);
+  if (recordWritten || !jobOutputPath(target.env ?? process.env)) return;
+  const record = buildRecord();
+  if (record.operation) await writeRunRecordOutput(record, target);
 }

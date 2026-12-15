@@ -281,7 +281,7 @@ if (
     async (exitCode) => {
       if (exitCode !== undefined) process.exitCode = exitCode;
       await writeFallbackRunRecordOutput(
-        fallbackRunRecord(requestFactsOf(args), exitCode ?? 0),
+        () => fallbackRunRecord(requestFactsOf(args), exitCode ?? 0),
         { recordWritten },
       );
     },
@@ -289,7 +289,7 @@ if (
       console.error(errorMessageText(error));
       process.exitCode = 1;
       await writeFallbackRunRecordOutput(
-        fallbackRunRecord(requestFactsOf(args), 1, error),
+        () => fallbackRunRecord(requestFactsOf(args), 1, error),
         { recordWritten },
       );
     },
