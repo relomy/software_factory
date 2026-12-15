@@ -1,6 +1,7 @@
 // The run record: what an ended Implement, Review or Explore run did, as closed, versioned facts composed from the saved
 // record only (GLOSSARY.md "Run record"). It is a fenced JSON block in the ended-run report comment (the Explore report
-// comment for Explore) and a job output of the factory workflow. Every value is a number, a boolean or a string that
+// comment for Explore) and the `runRecord` of the CLI summary; the factory_ops receiver exposes it as a job output
+// (relomy/factory_ops#148). Every value is a number, a boolean or a string that
 // matched a closed pattern: no model text, error string, path or check output can enter it, so no issue comment or model
 // summary can forge or alter one.
 import { executionRun } from "./execution-run.ts";

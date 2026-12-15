@@ -64,10 +64,6 @@ jobs:
     concurrency:
       group: factory
       queue: max
-    # The run record of the request (GLOSSARY.md "Run record"): one line of closed JSON the coordinator step writes to
-    # GITHUB_OUTPUT at every end, or, for a run that ended before the engine saved anything, from the exit code.
-    outputs:
-      run-record: ${{ steps.coordinator.outputs.run-record }}
     runs-on: [self-hosted, macOS, ARM64, software-factory]
     # The workflow gives every coordinator operation a 30-minute deadline;
     # this backstops a stuck job beyond that plus cleanup.

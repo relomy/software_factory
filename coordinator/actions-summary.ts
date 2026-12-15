@@ -175,7 +175,9 @@ function confirmed(sync: SyncFacts) {
   return ["confirmed", "unchanged"].includes(sync.status as string);
 }
 
-/** Whether this process writes the factory workflow's job output: only under Actions, with the workflow's own flag. */
+/** Whether this process writes a `run-record` line to `GITHUB_OUTPUT`: only under Actions, with the summary flag. This
+ * repository's workflow sets neither the flag nor a job output, so there it writes nothing; the job output is the
+ * factory_ops receiver's (relomy/factory_ops#148). */
 function jobOutputPath(env: NodeJS.ProcessEnv) {
   return env.FACTORY_ACTIONS_SUMMARY === "1" &&
     env.GITHUB_ACTIONS === "true" &&
