@@ -448,9 +448,11 @@ old one untouched, which is why a `sourceGitDiff` alone does not refuse it.
 A pull request closed unmerged on the publication branch, whether or not it
 carries the run marker (one opened by hand counts), does not block a new
 run for the same task. Publication force-pushes the branch, opens a new draft
-pull request and lists every closed pull request under `Supersedes:` in its
-body. An open unmarked pull request or a merged one on the branch still
+pull request and lists every closed pull request in its body as
+`Refs #<n> (superseded, closed unmerged).`. An open unmarked pull request or a merged one on the branch still
 refuses, even when closed ones are also present.
+
+Before the coordinator opens or updates a pull request it checks the assembled body (the model's text and the footer) against the issue-reference rule in `coordinator/issue-references.ts`, the module `scripts/pr-issue-references.mjs` also uses, in every served repository whether or not its CI runs that script. It repairs rather than fails or parks the run: a comma list after `Refs` or `Part of` becomes one marker per reference (`Refs #1, #2` becomes `Refs #1. Refs #2.`), a comma list after a closing keyword keeps `Closes` for the first reference and uses `Refs` for the rest (the footer's `Closes` is the only closing reference), and a bare `#N` gets `Refs ` in front. A bare `#N` that is a pull request passes the rule, but the repair cannot tell and prefixes it too. A body that passes is published byte for byte. Each repair is saved as `prBodyRepairs` and listed under `Warnings:` in the run report's Summary section, naming the original and repaired text.
 
 A task has at most three total runs. A retried run that ends `failed` counts
 toward the cap and is itself retryable until the cap is reached, at which point

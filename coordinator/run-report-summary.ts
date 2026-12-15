@@ -22,6 +22,8 @@ export function appendRunReportSummary(
     reviewDetails?: string | null;
     reviewCommentPosted?: boolean;
     unpushedReviewCommit?: string;
+    // Each repair of the pull request body's issue references, as a warning.
+    prBodyRepairs?: string[];
   },
 ) {
   const summaries: string[] = [];
@@ -49,5 +51,11 @@ export function appendRunReportSummary(
     lines.push(
       "",
       `Reviewer commit ${state.unpushedReviewCommit} was not pushed.`,
+    );
+  if (state.prBodyRepairs?.length)
+    lines.push(
+      "",
+      "Warnings:",
+      ...state.prBodyRepairs.map((warning) => `- ${warning}`),
     );
 }

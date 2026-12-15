@@ -264,8 +264,8 @@ workspace is missing or changed, inspect the saved record and restore its
 exact storage before retrying. The coordinator refuses conflicting branch or
 pull request state, with two exceptions: a pull request closed unmerged on the
 publication branch, whether or not it carries the run marker, is superseded (the branch is force-pushed, a new draft pull
-request opens and its body lists every superseded pull request under
-`Supersedes:`), and an open pull request keeps its behaviour. A merged pull
+request opens and its body lists every superseded pull request as
+`Refs #<n> (superseded, closed unmerged).`), and an open pull request keeps its behaviour. A merged pull
 request on the branch always refuses, naming it.
 
 For a failed publication that needs operator action, the coordinator clears

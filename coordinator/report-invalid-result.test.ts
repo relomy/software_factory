@@ -314,3 +314,13 @@ test("an invalid-result report lists every commit the phase made, in order", () 
   const { raw: _r, error: _e, ...unrecordedState } = unrecorded;
   assert.doesNotMatch(buildRunReport(unrecordedState), /phase made \d+ commit/);
 });
+
+test("the report lists each pull request body repair as a warning, and none when there is no repair", () => {
+  const base = { taskId: "repair-task", status: "human-review", events: [] };
+  assert.doesNotMatch(buildRunReport(base), /Warnings:/);
+  const report = buildRunReport({
+    ...base,
+    prBodyRepairs: ['Repaired "Refs #1, #2" to "Refs #1. Refs #2."'],
+  });
+  assert.match(report, /Warnings:\n- Repaired "Refs #1, #2"/);
+});
