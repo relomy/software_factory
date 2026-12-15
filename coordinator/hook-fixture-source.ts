@@ -33,7 +33,6 @@ export const hookFixturePaths = [
   ...lintPluginPaths,
   "scripts/package.json",
   "scripts/dependency-cruiser.config.ts",
-  ".oxfmtrc.json",
   ".husky/commit-msg",
   ".husky/pre-commit",
 ];
