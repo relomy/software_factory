@@ -11,3 +11,7 @@ The [cold-cache proof](https://github.com/relomy/software_factory/issues/472) us
 Seatbelt denied writes to the bare repository. A write probe exited `1` with `Operation not permitted`. A setup-scoped Git `url.<file URL>.insteadOf` entry matched the locked upstream. The unchanged `uv sync --locked --all-groups` command exited `0`. Git traced `git-upload-pack` against the local bare repository, and the installed `dfs-common` distribution's `direct_url.json` retained the original upstream and recorded `5dce677237fae56617c7da223f0a2764a1845efe`, which matched both the prepared ref and the unchanged lockfile.
 
 A second run with the factory host's uv `0.13.10` used another empty cache and a fresh virtual environment and produced the same result. The coordinator now prepares these inputs for sandbox setup and independent publication validation. The [private Git setup guide](../coordinator/private-git-setup.md) describes operator grant provisioning and the prepared input lifetime.
+
+## Amendment: Explore runs setup
+
+Explore now loads `.factory.json` setup at its starting revision and passes it to the runner, so its model sandbox is prepared through the same host fetch as Implement's. Explore still runs no check commands. A failing setup does not end an Explore run: the run continues in an unprepared workspace, and the report names the failed setup under limitations and in `checksNotRun`. A repository with no `.factory.json` setup behaves as before.

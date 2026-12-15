@@ -15,8 +15,15 @@ import { selectedModelOptions } from "../model-selection.ts";
 import { lockRequestConversation } from "../request-lock.ts";
 import { chooseRequestModel, ModelRefusal } from "../request-model.ts";
 import { reportRequestRefusal } from "../request-refusal.ts";
-import { dropLeadFields, resultShapeError } from "../result-shape.ts";
+import {
+  dropLeadFields,
+  MAX_CHECKS,
+  resultShapeError,
+} from "../result-shape.ts";
 import { initializeRunRepository } from "../run-repository.ts";
+import { loadConfig } from "../execution-inputs.ts";
+import { FactoryConfigError } from "../factory-config.ts";
+import { setupFinding, type SetupFailure } from "../sandbox-setup.ts";
 import {
   assertTrustedRequestAuthor,
   readTrusted,
@@ -72,6 +79,48 @@ type InvestigationRun = Pick<
   | "renderReport"
 >;
 
+// The setup commands of the target's `.factory.json` at the starting revision. A repository without a usable config
+// has none, which is how Explore behaved before it ran setup.
+async function loadExploreSetup(repositoryPath: string, head: string) {
+  try {
+    return (await loadConfig(repositoryPath, head)).setup;
+  } catch (error) {
+    if (error instanceof FactoryConfigError) return [];
+    throw error;
+  }
+}
+
+// The failed setup command an error carries, when it is one.
+function setupFailureOf(error: unknown): SetupFailure | undefined {
+  return typeof error === "object" && error !== null
+    ? (error as { setupFailure?: SetupFailure }).setupFailure
+    : undefined;
+}
+
+// Said in the report when setup failed: the run read without a prepared workspace.
+function noteSetupFailure(
+  output: { limitations?: unknown; checksNotRun?: unknown },
+  failure: SetupFailure,
+) {
+  const finding = setupFinding(failure, { withOutput: false });
+  output.limitations =
+    `${output.limitations ?? ""}\n\nThe target's setup failed (${finding}), so the workspace was not prepared and this run read only: nothing that needs the prepared dependencies was run.`.trim();
+  const checks: unknown[] = Array.isArray(output.checksNotRun)
+    ? output.checksNotRun
+    : [];
+  if (checks.length < MAX_CHECKS)
+    output.checksNotRun = [
+      ...checks,
+      {
+        kind: "host-command",
+        command: failure.command,
+        settles:
+          "Whether the target's setup succeeds, and any reproduction that needs its prepared dependencies",
+        question: "What did the setup failure keep this run from checking?",
+      },
+    ];
+}
+
 export async function runExploreInvestigation(run: InvestigationRun) {
   const {
     state,
@@ -111,6 +160,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   state.executionConfig.repositoryPath = options.repositoryPath;
   state.executionConfig.runRepository = options.runRepository;
   save();
+  const setup = await loadExploreSetup(options.repositoryPath, head);
   progress.stage = "context-loading";
   progress.github = await bounded(() => createGithub({ repo, signal: signal }));
   state.writerIdentity = progress.github.identity;
@@ -207,55 +257,73 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   // work: from the runner's readiness signal, or just before a runner that has no pre-work of its own.
   let acceptance: Promise<unknown> | undefined;
   const acceptOnce = () => (acceptance ??= activity.accept(state));
-  progress.runner = await bounded(() =>
-    createPhaseRunner(options, task, directory, [], [], {
-      runId: id,
-      recordTaskWorkspace(path: string) {
-        state.runRepository!.taskWorkspace = path;
-        save();
-      },
-    }),
-  );
+  // Setup only: Explore runs no check commands.
+  const openRunner = (commands: string[]) =>
+    bounded(() =>
+      createPhaseRunner(options, task, directory, [], commands, {
+        runId: id,
+        recordTaskWorkspace(path: string) {
+          state.runRepository!.taskWorkspace = path;
+          save();
+        },
+      }),
+    );
+  progress.runner = await openRunner(setup);
   if (!progress.runner.reportsReadiness) await acceptOnce();
-  const output = await bounded(() =>
-    progress.runner!.run("exploration", {
-      readyForFirstTurn: acceptOnce,
-      draftDirectory,
-      evidenceDirectory,
-      task,
-      currentHead: head,
-      modelSelection: options.modelSelection,
-      startingCommit: head,
-      signal: signal,
-      captureEvidence: async (evidence: ExploreEvidence) => {
-        if (evidence.resolvedModel)
-          (state.modelObservations ??= []).push(evidence.resolvedModel);
-        const path = join(
-          "evidence",
-          id,
-          `turn-${(state.evidence?.length ?? 0) + 1}.json`,
-        );
-        const absolutePath = join(directory, path);
-        writePrivate(absolutePath, JSON.stringify(evidence, null, 2));
-        (state.evidence ??= []).push(path);
-        save();
-        return { path, absolutePath };
-      },
-      recordContinuation: async (details: unknown) => {
-        (state.continuations ??= []).push(details);
-        save();
-      },
-      recordSourceGitNotes: async (details: unknown) => {
-        (state.sourceGitNotes ??= []).push(details);
-        save();
-      },
-    }),
-  );
+  const explore = () =>
+    bounded(() =>
+      progress.runner!.run("exploration", {
+        readyForFirstTurn: acceptOnce,
+        draftDirectory,
+        evidenceDirectory,
+        task,
+        currentHead: head,
+        modelSelection: options.modelSelection,
+        startingCommit: head,
+        signal: signal,
+        captureEvidence: async (evidence: ExploreEvidence) => {
+          if (evidence.resolvedModel)
+            (state.modelObservations ??= []).push(evidence.resolvedModel);
+          const path = join(
+            "evidence",
+            id,
+            `turn-${(state.evidence?.length ?? 0) + 1}.json`,
+          );
+          const absolutePath = join(directory, path);
+          writePrivate(absolutePath, JSON.stringify(evidence, null, 2));
+          (state.evidence ??= []).push(path);
+          save();
+          return { path, absolutePath };
+        },
+        recordContinuation: async (details: unknown) => {
+          (state.continuations ??= []).push(details);
+          save();
+        },
+        recordSourceGitNotes: async (details: unknown) => {
+          (state.sourceGitNotes ??= []).push(details);
+          save();
+        },
+      }),
+    );
+  let setupFailure: SetupFailure | undefined;
+  let output;
+  try {
+    output = await explore();
+  } catch (error) {
+    setupFailure = setup.length ? setupFailureOf(error) : undefined;
+    if (!setupFailure) throw error;
+    // A failed setup does not end the run: it reads on in a workspace that was not prepared.
+    await closeExecution(progress.runner);
+    progress.runner = await openRunner([]);
+    if (!progress.runner.reportsReadiness) await acceptOnce();
+    output = await explore();
+  }
   const { architectureReview } = state;
   const invalid = resultShapeError("exploration", output, {
     architectureReview,
   });
   if (invalid) throw new Error(invalid);
+  if (setupFailure) noteSetupFailure(output, setupFailure);
   if (architectureReview) dropLeadFields(output);
   else dropReviewFields(output);
   retainExperiments(output);
