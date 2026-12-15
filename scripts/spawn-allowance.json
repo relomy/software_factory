@@ -120,6 +120,7 @@
   "coordinator/publication-hook-safety.test.ts": 167,
   "coordinator/publication-independent-push.test.ts": 359,
   "coordinator/publication-independent-validation.test.ts": 600,
+  "coordinator/publication-issue-references-engine.test.ts": 59,
   "coordinator/publication-on-push.test.ts": 110,
   "coordinator/publication-pull-request.test.ts": 84,
   "coordinator/publication-recovery.test.ts": 80,
