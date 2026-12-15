@@ -104,6 +104,6 @@ test("the review prompt makes screenshots required on a match, with the capture 
     assert.match(guidance, /Screenshots are required when the change touches/u);
     assert.match(
       guidance,
-      /testing docs require, or at 390 and 1440 pixels wide when they name none, unless the issue asks/u,
+      /testing docs the repository's AGENTS\.md points to, or 390 and 1440 pixels wide when they name none, unless the issue asks/u,
     );
   }));

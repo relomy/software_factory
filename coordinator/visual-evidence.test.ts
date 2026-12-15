@@ -1,7 +1,10 @@
 // The visual evidence requirement through its own interface.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { visualEvidenceRequirement } from "./visual-evidence.ts";
+import {
+  CAPTURE_WIDTHS,
+  visualEvidenceRequirement,
+} from "./visual-evidence.ts";
 
 const UI_PATHS = ["src/components/", "src/App.css"];
 
@@ -53,7 +56,7 @@ test("the correction asks for screenshots, with the matched paths and the captur
   const { prompt } = matched().correction(0, "/runtime/screenshots")!;
 
   assert.match(prompt, /`src\/App\.css`/u);
-  assert.match(prompt, /390 and 1440/u);
+  assert.ok(prompt.includes(CAPTURE_WIDTHS), prompt);
   assert.match(prompt, /`\/runtime\/screenshots`/u);
   // The corrected turn's result replaces the first one, so it has to be whole.
   assert.match(
