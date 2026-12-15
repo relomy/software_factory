@@ -27,6 +27,7 @@ export const report = {
   verdict: "easy-call",
   verdictReason: "The issue is already resolved by an existing test.",
   keyPoints: ["parser.mjs:12 rejects empty input."],
+  checksNotRun: [],
   nextAction: "Maintainer should confirm the documented contract.",
   limitations:
     "Only repository tests were examined; production reproduction was impractical without service access.",

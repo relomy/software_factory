@@ -47,6 +47,9 @@ const EXPLORATION = {
   verdict: "easy-call",
   verdictReason: "r",
   keyPoints: ["k"],
+  checksNotRun: [
+    { kind: "github-api", command: "gh api x", settles: "s", question: "q" },
+  ],
   limitations: "l",
   conclusion: "c",
   baseline: "b",

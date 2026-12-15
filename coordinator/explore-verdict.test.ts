@@ -184,3 +184,65 @@ test("a deadline-terminated report shows no verdict, whatever its draft held, an
   assert.doesNotMatch(comment, /software-factory-explore-verdict/u);
   assert.doesNotMatch(comment, /Verdict: easy-call/u);
 });
+
+const check = {
+  kind: "github-api",
+  command: "gh api repos/o/r/issues/1/dependencies/blocked_by",
+  settles: "Whether the list holds open blockers only",
+  question: "Is the response shape what the ticket assumes?",
+};
+
+test("checks the run could not run render in a collapsed section after the write-up, not above the lead", async (t) => {
+  const { comment } = await published(t, {
+    ...report,
+    checksNotRun: [
+      check,
+      { ...check, kind: "host-command", command: "a <!-- x\n```" },
+    ],
+  });
+  const section = comment.indexOf("<summary>Checks for the operator</summary>");
+  assert.ok(section > comment.indexOf("<summary>Full write-up"), comment);
+  assert.ok(
+    comment.includes("gh api repos/o/r/issues/1/dependencies/blocked_by"),
+  );
+  assert.ok(
+    comment.includes("Settles: Whether the list holds open blockers only"),
+  );
+  assert.equal(
+    comment.match(/<details>/gu)?.length,
+    comment.match(/<\/details>/gu)?.length,
+  );
+  assert.ok(section > comment.indexOf("**Verdict"));
+  assert.ok(comment.indexOf("<details>") < section);
+});
+
+test("no checks section is rendered without checks", async (t) => {
+  const comments = await Promise.all(
+    [undefined, []].map(
+      async (checksNotRun) =>
+        (await published(t, { ...report, checksNotRun })).comment,
+    ),
+  );
+  for (const comment of comments)
+    assert.ok(!comment.includes("Checks for the operator"));
+});
+
+test("the shape check rejects an unknown check kind and incomplete checks", () => {
+  const error = (checksNotRun: unknown) =>
+    resultShapeError("exploration", { ...report, checksNotRun });
+  assert.equal(error([check]), undefined);
+  assert.equal(error([]), undefined);
+  assert.match(
+    String(error([{ ...check, kind: "shell" }])),
+    /check kind must be one of/u,
+  );
+  assert.match(
+    String(error([{ ...check, command: " " }])),
+    /non-empty command/u,
+  );
+  assert.match(
+    String(error([{ ...check, settles: undefined }])),
+    /non-empty settles/u,
+  );
+  assert.match(String(error("gh api")), /checksNotRun/u);
+});

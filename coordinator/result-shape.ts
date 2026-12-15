@@ -32,6 +32,17 @@ export const EXPLORATION_FIELDS = [
 export const VERDICTS = ["easy-call", "needs-a-human", "blocked"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 export const MAX_KEY_POINTS = 5;
+// A check Explore could not run, for the operator or a triage job to run (`checksNotRun`). The kinds are closed.
+export const CHECK_KINDS = [
+  "github-api",
+  "other-repository",
+  "host-command",
+  "live-reproduction",
+] as const;
+export type CheckKind = (typeof CHECK_KINDS)[number];
+export const CHECK_TEXT_FIELDS = ["command", "settles", "question"] as const;
+export const MAX_CHECKS = 10;
+export const MAX_CHECK_TEXT = 2_000;
 export const EXPERIMENT_FIELDS = [
   "name",
   "condition",
@@ -59,11 +70,34 @@ function leadSummaryError(value: Record<string, unknown>) {
   return undefined;
 }
 
+// The optional checks list: at most MAX_CHECKS closed-kind entries, each with bounded non-empty text.
+function checksNotRunError(value: Record<string, unknown>) {
+  const { checksNotRun } = value;
+  if (checksNotRun === undefined) return undefined;
+  if (!Array.isArray(checksNotRun) || checksNotRun.length > MAX_CHECKS)
+    return `exploration checksNotRun must be an array of at most ${MAX_CHECKS} checks`;
+  for (const check of checksNotRun as Array<Record<string, unknown>>) {
+    if (!CHECK_KINDS.includes(check?.kind as CheckKind))
+      return `exploration check kind must be one of ${CHECK_KINDS.join(", ")}`;
+    for (const key of CHECK_TEXT_FIELDS) {
+      const text = check[key];
+      if (
+        typeof text !== "string" ||
+        !text.trim() ||
+        text.length > MAX_CHECK_TEXT
+      )
+        return `exploration check requires non-empty ${key} of at most ${MAX_CHECK_TEXT} characters`;
+    }
+  }
+  return undefined;
+}
+
 /** Removes the lead members from the result of an architecture review, which gives no verdict. */
 export function dropLeadFields(fields: Record<string, unknown>) {
   delete fields.verdict;
   delete fields.verdictReason;
   delete fields.keyPoints;
+  delete fields.checksNotRun;
 }
 
 function modelResults(phase: string): readonly string[] | undefined {
@@ -111,6 +145,10 @@ export function resultShapeError(
     }
     const leadError = architectureReview ? undefined : leadSummaryError(value);
     if (leadError) return leadError;
+    const checksError = architectureReview
+      ? undefined
+      : checksNotRunError(value);
+    if (checksError) return checksError;
     if (!Array.isArray(value.experiments))
       return "exploration requires an experiments array (empty when no modified conditions were tested)";
     for (const experiment of value.experiments as Array<
