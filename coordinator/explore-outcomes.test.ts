@@ -127,6 +127,19 @@ test("production investigation prompt preserves data and requires bounded autono
     /- verdict: .*"easy-call".*"needs-a-human".*"blocked"/u,
   );
   assert.match(built.template, /- keyPoints: an array of 1 to 5/u);
+  assert.match(
+    built.template,
+    /A question is only for something the owner must decide/u,
+  );
+  assert.match(
+    built.template,
+    /is not a question\. Establish it, and cite the file and line/u,
+  );
+  assert.match(
+    built.template,
+    /Do not return "needs-a-human" to ask the operator to verify it/u,
+  );
+  assert.match(built.template, /Reading this repository is never one of them/u);
   assert.doesNotMatch(built.template, /Implementable as written/u);
   assert.match(built.template, /concrete questions/);
   assert.doesNotMatch(built.template, /readiness/i);

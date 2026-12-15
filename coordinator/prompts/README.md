@@ -183,6 +183,12 @@ renamed to increasing numeric filenames. These private artifacts persist indepen
 model response and worktree disposal. On deadline the host selects the latest usable draft and
 publishes it as partial, or posts a failure notice; it never starts a rescue agent (#134).
 
+Questions (#1080): the prompt reserves a question for something the owner must decide (scope, priority, trade-offs, policy).
+A fact that reading or searching this repository at the starting revision can establish is established with a file and
+line citation, and the verdict is chosen from the answer rather than returned as `needs-a-human` for the operator to
+verify. `checksNotRun` keeps only what the sandbox cannot do; reading this repository is never one of them.
+`explore-outcomes.test.ts` pins the wording.
+
 Deviation (#22): `correction.md` has no Sandcastle counterpart, and its findings now carry a coordinator-verified
 label per finding: `[introduced]`, `[pre-existing]`, `[unknown]` (check failures, attributed by re-running the checks on
 the starting commit; see `check-attribution.mjs`) or `[hook gate]` (a hook the model's commits skipped). The Blocking
