@@ -157,7 +157,7 @@ async function assertModelSandboxHooks(sandbox) {
   assert.notEqual(rejected.exitCode, 0, rejected.stdout);
   assert.match(
     `${rejected.stdout}${rejected.stderr}`,
-    /commit subject must match/u,
+    /bad subject "bad subject here"/u,
   );
   const accepted = await sandbox.exec(commit("feat: add probe file"));
   assert.equal(accepted.exitCode, 0, `${accepted.stdout}${accepted.stderr}`);
