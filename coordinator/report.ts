@@ -28,6 +28,10 @@ import {
   modelSelectionSection,
   renderRunComment,
 } from "./run-comment.ts";
+import {
+  modelCommandsSection,
+  type ModelCommandsRecord,
+} from "./model-commands.ts";
 import type { RunCommentSection } from "./run-comment.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
@@ -50,6 +54,7 @@ type ReportEntry = NonNullable<StatusState["history"]>[number] &
     correctionTurn?: { kind: string; reason: string };
     result?: { prTextNormalizations?: string[] };
     modelObservations?: unknown[];
+    modelCommands?: ModelCommandsRecord[];
   };
 
 /** The fields of the ended run the report reads itself; its sections read the rest. */
@@ -259,13 +264,16 @@ function renderRunReport(
       ["Verified facts", facts],
       ["Phases recorded", phases],
     ],
-    closing: modelSelectionSection({
-      selection: state.executionConfig?.modelSelection,
-      source: state.executionConfig?.modelSelectionSource,
-      observations: (state.history ?? []).flatMap(
-        (entry) => entry.modelObservations ?? [],
-      ),
-    }),
+    closing: [
+      ...modelCommandsSections(state.history),
+      ...modelSelectionSection({
+        selection: state.executionConfig?.modelSelection,
+        source: state.executionConfig?.modelSelectionSource,
+        observations: (state.history ?? []).flatMap(
+          (entry) => entry.modelObservations ?? [],
+        ),
+      }),
+    ],
   });
 }
 
@@ -303,6 +311,14 @@ function composeReport(
     sections: parts,
     record: composeRunRecord(state),
   })}\n`;
+}
+
+// The commands the model ran across the run's phases, as one collapsed section, or none.
+function modelCommandsSections(history: readonly ReportEntry[] = []) {
+  const section = modelCommandsSection(
+    history.flatMap((entry) => entry.modelCommands ?? []),
+  );
+  return section ? [collapsed(section.title, section.body)] : [];
 }
 
 // What the model's first turn lacked: no block at all, or a block whose content could not be used.

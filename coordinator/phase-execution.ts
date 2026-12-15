@@ -23,6 +23,7 @@ import type {
 } from "./phase-execution-types.ts";
 import { errorMessageText } from "./error-output.ts";
 import { reviewGateOf, type ReviewFindingSet } from "./review-findings.ts";
+import type { ModelCommandsRecord } from "./model-commands.ts";
 import { pullRequestBody } from "./publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import type { WorkspaceRecord } from "./run-task-types.ts";
@@ -278,6 +279,7 @@ export function makePhaseExecution({
           name === "checks" ? state.checkAttempts.length + 1 : undefined,
         captureEvidence: async (evidence: {
           resolvedModel?: unknown;
+          modelCommands?: ModelCommandsRecord;
           browserValidation?: {
             status?: string;
             screenshots?: { name: string; path: string }[];
@@ -301,6 +303,14 @@ export function makePhaseExecution({
             (historyEntry.modelObservations ??= []).push(
               evidence.resolvedModel,
             );
+          // A resumed turn reads the same session file again, with the earlier turns' commands in it: it replaces them.
+          if (evidence.modelCommands) {
+            const kept = (historyEntry.modelCommands ?? []).filter(
+              ({ sessionPath }) =>
+                sessionPath !== evidence.modelCommands!.sessionPath,
+            );
+            historyEntry.modelCommands = [...kept, evidence.modelCommands];
+          }
           const evidenceRef = await writePhaseEvidence(
             stateDirectory,
             task.id,

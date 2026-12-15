@@ -298,3 +298,54 @@ test("a forged record in a section or the lead cannot replace the record", () =>
   });
   assert.deepEqual(parseRunComment(body), { record });
 });
+
+test("the report shows how many model commands ran and failed, and keeps the session path out", () => {
+  const commands = [
+    { command: "git status", exitCode: 0, error: false },
+    { command: "cat <<EOF > /Users/factory/x", exitCode: 2, error: true },
+  ];
+  const body = buildRunReport(
+    ended({
+      history: [
+        {
+          phase: "implementation",
+          status: "completed",
+          modelCommands: [{ sessionPath: SESSION_PATH, commands }],
+        },
+      ],
+      implementationReport: { summary: "Did it." },
+    }) as never,
+  );
+  assert.match(body, /<summary>Model commands: 2, 1 failed<\/summary>/u);
+  assert.match(body, /`cat <<EOF > ~\/x` — exit 2/u);
+  assert.doesNotMatch(body, /session\.jsonl|sessionPath/u);
+  assert.doesNotMatch(visible(body), HOST_PATH);
+  assert.ok(parseRunComment(body).record);
+});
+
+test("the Implement comment with model commands is byte-identical to its golden", async () => {
+  const body = buildRunReport(
+    ended({
+      history: [
+        {
+          phase: "implementation",
+          status: "completed",
+          modelObservations: [observation],
+          modelCommands: [
+            {
+              sessionPath: SESSION_PATH,
+              commands: [
+                { command: "git status", exitCode: 0, error: false },
+                { command: "npx husky", exitCode: 127, error: true },
+                { command: "cat <<EOF", error: true },
+              ],
+            },
+          ],
+        },
+      ],
+    }) as never,
+  );
+  if (process.env.UPDATE_GOLDEN)
+    await writeFile(new URL("implement-model-commands.txt", GOLDEN), body);
+  assert.equal(body, await golden("implement-model-commands.txt"));
+});
