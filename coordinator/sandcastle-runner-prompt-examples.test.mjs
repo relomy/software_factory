@@ -219,7 +219,7 @@ test("a reviewer commit's PR text passes through the real runner into the run st
     result: {
       result: "reviewed",
       summary: "Tightened it",
-      prSummary: "r",
+      prSummary: "r\n\n```text\nsave\n```",
       prEvidence: "r",
       prMergeDanger: "r",
     },

@@ -174,7 +174,7 @@ test("a correction result still invalid ends failed with the correction commit a
         result: "implemented",
         head: modelHead,
         prTitle: "feat: update behavior",
-        prSummary: "Change",
+        prSummary: "Change\n\n```text\nsave\n```",
         prEvidence: "Before and after",
         prMergeDanger: "Door and scope",
       };

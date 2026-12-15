@@ -54,7 +54,7 @@ const reviewed = (extra = {}) => ({
     result: "reviewed",
     summary: "**Code changed:** 1 fix",
     details: "Spec\n- ok",
-    prSummary: "Reviewed change",
+    prSummary: "Reviewed change\n\n```text\nsave\n```",
     prEvidence: "Reviewed evidence",
     prMergeDanger: "Reviewed danger",
     ...extra,
@@ -141,7 +141,7 @@ test("a reviewer commit without PR text is sent back once, and ends invalid-pr-t
 
 test("a reviewer's closing directive is stripped, with no correction turn, and the strip is recorded", async () => {
   const { state, calls } = await runWithRealRunnerTyped("review", () =>
-    reviewed({ prSummary: "Reviewed change\nCloses #5" }),
+    reviewed({ prSummary: "Reviewed change\nCloses #5\n\n```text\nsave\n```" }),
   );
   assert.equal(state.status, "human-review");
   const edit = editOf(calls);

@@ -27,7 +27,7 @@ const IMPLEMENTED = {
   summary: "Added the loader.",
   choices: null,
   prTitle: "feat: load",
-  prSummary: "Change",
+  prSummary: "Change\n\n```text\nsave\n```",
   prEvidence: "Before and after",
   prMergeDanger: "Door and scope",
 };

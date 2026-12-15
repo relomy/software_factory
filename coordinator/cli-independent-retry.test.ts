@@ -159,7 +159,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
                 result: "implemented",
                 head,
                 prTitle: "feat: do it",
-                prSummary: "Change",
+                prSummary: "Change\n\n```text\nsave\n```",
                 prEvidence: "Before and after",
                 prMergeDanger: "Door and scope",
               };

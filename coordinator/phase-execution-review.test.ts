@@ -64,6 +64,7 @@ const framing = [
   /unverified claims, not evidence/u,
   /check each factual claim in them against the diff, the tests and the check results/u,
   /Flag any claim you cannot confirm, or that contradicts the code, as a finding/u,
+  /Summary sketch is a claim too: check that every call, file, state or step it shows matches the diff/u,
 ];
 
 test("the implement flow's review prompt shows the implementation's title and body, framed as unverified claims", async () => {

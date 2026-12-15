@@ -52,7 +52,8 @@ test("the body sent when the draft opens has its bare reference and comma list r
             result: "implemented",
             head,
             ...prTextFields,
-            prSummary: "Part of #988, #729. See #31 for the background.",
+            prSummary:
+              "Part of #988, #729. See #31 for the background.\n\n```text\nsave\n```",
           };
         if (phase === "checks") return { result: "passed" };
         return { result: "reviewed", head: context.currentHead };
@@ -94,7 +95,7 @@ test("a run whose body already passes sends it unchanged and the report has no w
             result: "implemented",
             head,
             ...prTextFields,
-            prSummary: "Refs #986. Refs #972.",
+            prSummary: "Refs #986. Refs #972.\n\n```text\nsave\n```",
           };
         if (phase === "checks") return { result: "passed" };
         return { result: "reviewed", head: context.currentHead };
@@ -123,7 +124,7 @@ test("a review that edits the body has its comma list repaired in the update, an
         return {
           result: "reviewed",
           head: await commitChange(work, "three\n"),
-          prSummary: "Refs #986, #972.",
+          prSummary: "Refs #986, #972.\n\n```text\nsave\n```",
           prEvidence: prTextFields.prEvidence,
           prMergeDanger: prTextFields.prMergeDanger,
         };

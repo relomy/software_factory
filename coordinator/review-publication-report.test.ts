@@ -73,7 +73,7 @@ test("unusable review PR text leaves the summary and unpushed commit in the repo
     result: "reviewed",
     reviewedHead: start,
     head: edited,
-    prSummary: "Only one of the three fields.",
+    prSummary: "Only one of the three fields.\n\n```text\nsave\n```",
     summary,
   });
   assert.equal(status, "failed");

@@ -32,7 +32,7 @@ test("the head being published is recorded durably before the push", () =>
                 result: "implemented",
                 head: editedHead,
                 prTitle: "feat: update behavior",
-                prSummary: "Change",
+                prSummary: "Change\n\n```text\nsave\n```",
                 prEvidence: "Before and after",
                 prMergeDanger: "Door and scope",
               };
@@ -168,7 +168,7 @@ test("report recovery verifies the final reviewed commit without writing to the 
     };
     const prText = {
       prTitle: "feat: update behavior",
-      prSummary: "Change",
+      prSummary: "Change\n\n```text\nsave\n```",
       prEvidence: "Before and after",
       prMergeDanger: "Door and scope",
     };

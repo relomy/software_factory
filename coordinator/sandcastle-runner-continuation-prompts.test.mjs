@@ -120,7 +120,7 @@ for (const malformed of [
         result: "reviewed",
         summary: "original report",
         prTitle: "fix: retain title",
-        prSummary: "original summary",
+        prSummary: "original summary\n\n```text\nsave\n```",
         prEvidence: "original evidence",
         prMergeDanger: "original danger",
       };

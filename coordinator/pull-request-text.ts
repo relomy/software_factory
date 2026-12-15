@@ -30,12 +30,34 @@ export const PULL_REQUEST_SECTION_FIELDS = SECTIONS.map(({ field }) => field);
 const CLOSING_DIRECTIVE =
   /^[ \t]*(?:clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[ \t]+(?:#[0-9]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+)(?:\s|$)/iu;
 const TEMPLATE_HEADING = /^[ \t]*## (?:Summary|Evidence|Merge Danger)[ \t]*$/iu;
+const OPENING_FENCE = /^ {0,3}(`{3,})[^`]*$/u;
+const CLOSING_FENCE = /^ {0,3}(`{3,})[ \t]*$/u;
 const MARKER = /<!--[ \t]*software-factory-/iu;
 
 function nonEmptyText(value: unknown, field: string) {
   if (typeof value !== "string" || !value.trim())
     throw new Error(`Result requires a non-empty ${field}`);
   return value;
+}
+
+/** Whether the lines hold a backtick fence that is opened, has a non-blank content line and is closed by a fence at
+ * least as long (CommonMark); an unclosed fence would swallow the rest of the body on GitHub. */
+function hasClosedNonEmptyFence(lines: string[]) {
+  let openLength = 0;
+  let hasContent = false;
+  for (const line of lines) {
+    if (!openLength) {
+      openLength = OPENING_FENCE.exec(line)?.[1]?.length ?? 0;
+      hasContent = false;
+      continue;
+    }
+    const closeLength = CLOSING_FENCE.exec(line)?.[1]?.length ?? 0;
+    if (closeLength >= openLength) {
+      if (hasContent) return true;
+      openLength = 0;
+    } else if (line.trim()) hasContent = true;
+  }
+  return false;
 }
 
 function renderSection(
@@ -75,6 +97,10 @@ function renderSection(
       lines.some((line) => CLOSING_DIRECTIVE.test(line))
         ? `Result requires a non-empty ${field} after its issue-closing directives were removed`
         : `Result requires a non-empty ${field}`,
+    );
+  if (field === "prSummary" && !hasClosedNonEmptyFence(kept))
+    throw new Error(
+      "prSummary requires a fenced sketch (a ``` block of pseudocode, a call tree, a file tree, a diff or Mermaid, chosen by the template's guidance), closed by a matching fence and not empty; none was found",
     );
   return body;
 }

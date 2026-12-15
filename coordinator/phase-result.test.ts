@@ -15,13 +15,13 @@ const normalizeResult = normalizeResultByName as (
 const head = "a".repeat(40);
 const reviewed = "b".repeat(40);
 const prText = {
-  prSummary: "Does a thing.",
+  prSummary: "Does a thing.\n\n```text\nsave\n```",
   prEvidence: "Tests.",
   prMergeDanger: "None.",
 };
 // What the coordinator renders from `prText`.
 const prBody =
-  "## Summary\n\nDoes a thing.\n\n## Evidence\n\nTests.\n\n## Merge Danger\n\nNone.\n";
+  "## Summary\n\nDoes a thing.\n\n```text\nsave\n```\n\n## Evidence\n\nTests.\n\n## Merge Danger\n\nNone.\n";
 
 // A valid finding and criterion, and a variant of each (a `null` member is what a provider gives for a missing one).
 const finding = (change: Record<string, unknown> = {}) => ({
@@ -219,7 +219,7 @@ for (const phase of ["implementation", "correction"])
                 head,
                 prTitle: "feat: thing",
                 ...prText,
-                prSummary: "Does a thing.\nCloses #5",
+                prSummary: "Does a thing.\nCloses #5\n\n```text\nsave\n```",
               },
               expected: {
                 result: "implemented",
@@ -405,7 +405,10 @@ tables(
     },
     {
       name: "reviewed with only some of the PR text fields as a PR text error",
-      value: { result: "reviewed", prSummary: "Does a thing." },
+      value: {
+        result: "reviewed",
+        prSummary: "Does a thing.\n\n```text\nsave\n```",
+      },
       expected: {
         result: "reviewed",
         prTextError: "Result requires a non-empty prEvidence",

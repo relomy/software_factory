@@ -88,7 +88,7 @@ test("passing checks publish the branch from main and open one draft PR before r
 
 const goodText = {
   prTitle: "feat: title",
-  prSummary: "Change",
+  prSummary: "Change\n\n```text\nsave\n```",
   prEvidence: "Before and after",
   prMergeDanger: "Door and scope",
 };
@@ -162,7 +162,7 @@ test("a multi-line title and a leftover closing directive are normalized and the
               head,
               ...goodText,
               prTitle: "feat: title\nCloses #123",
-              prSummary: "Change\nCloses #123",
+              prSummary: "Change\nCloses #123\n\n```text\nsave\n```",
             };
           if (phase === "checks") return { result: "passed" };
           return { result: "reviewed", head };
