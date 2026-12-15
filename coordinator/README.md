@@ -182,6 +182,10 @@ The `status` string in the JSON summary is the source of truth; `exitCodeOf` in 
 
 Exit 0 does not always mean a ready pull request: see `human-review` in the glossary. Exit 4 is used only for explained Review eligibility refusals; operational errors remain exit 1. A refusal has no saved record, so exit 4 is not an End status and the run outcome does not map it. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
 
+## Run record
+
+Every Implement, Review and Explore run that ends leaves one **run record** (`schema` 1, `coordinator/run-record.ts`): a fenced JSON block at the end of the ended-run report comment (the Explore report comment for Explore), and the `runRecord` of the JSON summary. The factory_ops receiver exposes it as a job output (relomy/factory_ops#148); this repository's workflow has none. The marker is `software-factory-run-record:<run id>`. It holds closed values only and names a `stopCategory`: `completed`, `human-question`, `factory-fault`, `check-failure`, `infra-auth`, `timeout` or `refusal` (GLOSSARY.md, [Stop category](../GLOSSARY.md)). A run that ends before the engine saves a record (a refusal, a 403, a crash) still gets a record from the CLI entry point (a `GITHUB_OUTPUT` line only where the receiver sets `FACTORY_ACTIONS_SUMMARY=1`), with the stop category from the error's closed code or the exit code above. `cost` is `not-reported`.
+
 ## State directory and lease
 
 State, evidence and the single-active-task lease live in `~/.local/share/software-factory/coordinator/` by default; `--state-dir <path>` selects a separate coordination domain. The lease is the file `active-task.lock` (task id, pid, acquire time) and serializes all tasks sharing one state directory.

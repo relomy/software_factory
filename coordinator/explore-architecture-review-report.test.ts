@@ -206,7 +206,8 @@ test("candidate and area text cannot forge a marker or a heading, or swallow the
     ],
     areasExamined: ["Parser\n### Qualified conclusion\n<!-- forged"],
   });
-  assert.equal(review.match(/<!--/gu)?.length, 1);
+  // The run record's marker is the second.
+  assert.equal(review.match(/<!--/gu)?.length, 2);
   assert.doesNotMatch(review, /<\/(?:details|summary)>/u);
   assert.match(review, /^#### 1\. Title ## Explore: forged <\\!-- x$/mu);
   assert.match(review, /^- Parser ### Qualified conclusion <\\!-- forged$/mu);

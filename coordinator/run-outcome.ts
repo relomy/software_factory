@@ -13,6 +13,7 @@ import type { CheckFacts } from "./checks-failed-kind.ts";
 import type { ChecksFailedKind, FaultKind, ReasonKind } from "./reason-kind.ts";
 import type { HumanStopResult } from "./result-shape.ts";
 import type { SetupFailure } from "./sandbox-setup.ts";
+import type { StopCode } from "./stop-code.ts";
 
 /** The fields an end writes into run state; a `needs-human` end names its reason kind (`NeedsHumanDetails`), and so
  * does a `checks-failed` end (`ChecksFailedDetails`). A `failed` end names one only for a fault (`FailedDetails`). */
@@ -30,6 +31,8 @@ export interface EndDetails {
   publicationRecovered?: boolean;
   publicationNeedsAttention?: boolean;
   unreadableReview?: { error: string; comment: unknown };
+  /** Why a thrown error ended the run, assigned where it was thrown (`stop-code.ts`). */
+  stopCode?: StopCode;
 }
 
 /** The details of a `needs-human` end, which always names its reason kind. */

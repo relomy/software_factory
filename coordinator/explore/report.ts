@@ -13,6 +13,7 @@ import type {
 } from "../architecture-review-result.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import type { Verdict } from "../result-shape.ts";
+import { composeRunRecord, renderRunRecordBlock } from "../run-record.ts";
 
 const EXPLORE_SECTIONS = {
   question: "Question and scope",
@@ -209,6 +210,9 @@ export function createExploreReports({
   // Present only when the request footer's prompt could not be used.
   const promptNote = () =>
     state.explorePromptNote ? `> **Note:** ${state.explorePromptNote}\n\n` : "";
+  // The run record, composed from the saved record as it stands when the report is rendered.
+  const recordBlock = () =>
+    `\n\n${renderRunRecordBlock(composeRunRecord({ ...state, kind: "explore" }))}`;
   const renderReport = (
     output: ExploreOutput,
     heading: string,
@@ -245,13 +249,15 @@ export function createExploreReports({
             .join("\n\n")
         : "No material modified conditions were tested.") +
       exploreContextReport(state.linkedContext as ExploreContext) +
-      (summary ? "\n\n</details>" : "")
+      (summary ? "\n\n</details>" : "") +
+      recordBlock()
     );
   };
   const renderDeadlineReport = (draft: ExploreOutput | undefined) =>
     draft
       ? renderReport(draft, "PARTIAL — deadline-terminated", true)
       : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n${promptNote()}No usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.` +
-        exploreContextReport(state.linkedContext as ExploreContext);
+        exploreContextReport(state.linkedContext as ExploreContext) +
+        recordBlock();
   return { retainExperiments, renderReport, renderDeadlineReport };
 }

@@ -15,6 +15,7 @@ import {
   WorkflowFilesNeedHuman,
 } from "./workflow-files-need-human.ts";
 import { errorMessageText } from "./error-output.ts";
+import { stopCodeOf } from "./stop-code.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
 
@@ -241,7 +242,7 @@ export async function runFlow({
       state.publicationNeedsAttention = false;
     } else if (state.currentPhase === "publication" || resumePublication)
       state.publicationNeedsAttention = true;
-    await finish(statePath, state, "failed");
+    await finish(statePath, state, "failed", { stopCode: stopCodeOf(error) });
     throw error;
   }
 }

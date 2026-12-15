@@ -37,6 +37,12 @@ import {
 } from "./review-admission.ts";
 import { runWithOptions } from "./cli/run-path.ts";
 import { errorMessageText } from "./error-output.ts";
+import {
+  writeFallbackRunRecordOutput,
+  writeRunRecordOutput,
+} from "./actions-summary.ts";
+import { requestFactsOf } from "./cli-request-facts.ts";
+import { fallbackRunRecord } from "./run-record.ts";
 
 // The checkout refresh's session (`scripts/factory-checkout-refresh.ts`), the only caller: the App token's permissions
 // are Contents read only. It is not a coordinator command, so `main` and the forwarded receiver can never select it.
@@ -77,6 +83,7 @@ export async function main(
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
     fetch = globalThis.fetch,
+    writeRunRecord = writeRunRecordOutput,
   }: MainDependencies = {},
 ) {
   let routedOptions: CliOptions | undefined;
@@ -165,6 +172,7 @@ export async function main(
       createPhaseRunner,
       createExploreGithub: bound.createExploreGithub,
       hostAccess,
+      writeRunRecord,
     });
   if (args[0] === "review") {
     let prepared;
@@ -187,6 +195,7 @@ export async function main(
       fetchIssue,
       reportProcessLifecycle,
       hostAccess,
+      writeRunRecord,
     });
   }
   if (args[0] !== "run") {
@@ -205,6 +214,7 @@ export async function main(
       fetchIssue,
       reportProcessLifecycle,
       hostAccess,
+      writeRunRecord,
     },
   );
 }
@@ -258,16 +268,30 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  main(process.argv.slice(2), {
+  const args = process.argv.slice(2);
+  // Whether the engine wrote the run's record: when it did not, the run ended before it saved one.
+  let recordWritten = false;
+  main(args, {
     reportProcessLifecycle: true,
     gh: createGhRunner(),
-  }).then(
-    (exitCode) => {
-      if (exitCode !== undefined) process.exitCode = exitCode;
+    writeRunRecord: async (record) => {
+      recordWritten = (await writeRunRecordOutput(record)) || recordWritten;
     },
-    (error) => {
+  }).then(
+    async (exitCode) => {
+      if (exitCode !== undefined) process.exitCode = exitCode;
+      await writeFallbackRunRecordOutput(
+        () => fallbackRunRecord(requestFactsOf(args), exitCode ?? 0),
+        { recordWritten },
+      );
+    },
+    async (error) => {
       console.error(errorMessageText(error));
       process.exitCode = 1;
+      await writeFallbackRunRecordOutput(
+        () => fallbackRunRecord(requestFactsOf(args), 1, error),
+        { recordWritten },
+      );
     },
   );
 }

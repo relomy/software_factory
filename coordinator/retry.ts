@@ -84,6 +84,7 @@ function refusal(code: RetryRefusalCode, message: string): Refusal {
 
 export class RetryRefusal extends Error {
   declare code: RetryRefusalCode;
+  readonly stopCode = "refusal";
   constructor({ refusal: code, message }: Refusal) {
     super(message);
     this.code = code;

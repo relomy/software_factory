@@ -226,7 +226,10 @@ test("a raw block or error holding any factory marker reaches the report with no
     // The report's own marker leads its body; only the text after it is the model's.
     const [ownMarker, ...rest] = body.split("\n");
     assert.equal(ownMarker, reportMarker(state.taskId));
-    const text = rest.join("\n");
+    // The run record's own marker closes the body; it holds no model text.
+    const text = rest
+      .join("\n")
+      .split("\n<!-- software-factory-run-record:")[0]!;
     for (const marker of markers)
       assert.equal(
         findByMarker([{ body: text }], marker),

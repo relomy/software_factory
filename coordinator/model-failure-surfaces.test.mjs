@@ -215,7 +215,10 @@ test("a failed run's report fences the error, so model text cannot render or men
   });
   const lines = body.split("\n");
   const open = lines.findIndex((line) => /^`{3,}$/u.test(line));
-  const close = lines.findLastIndex((line) => /^`{3,}$/u.test(line));
+  // The error's fence is the first; the run record's own fence follows it.
+  const close = lines.findIndex(
+    (line, at) => at > open && /^`{3,}$/u.test(line),
+  );
   assert.ok(open >= 0 && close > open);
   assert.equal(lines[open], lines[close]);
   const fenced = lines.slice(open + 1, close).join("\n");

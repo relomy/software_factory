@@ -11,6 +11,7 @@ import { readProvenanceFooter } from "./provenance-footer.ts";
 /** A `Model:` entry the request cannot use. The message is closed text, safe to publish on the issue. */
 export class ModelRefusal extends Error {
   readonly code = "model-not-allowed";
+  readonly stopCode = "refusal";
 }
 
 // The only request text a refusal repeats: a bounded, plain `provider/model`.

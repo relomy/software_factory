@@ -10,6 +10,8 @@ import type {
 } from "./reason-kind.ts";
 import { CHECKS_FAILED_KIND_BASIS } from "./checks-failed-kind.ts";
 import type { CheckFactsBasis, NewInputBasis } from "./checks-failed-kind.ts";
+import { isStopCode } from "./stop-code.ts";
+import type { StopCode } from "./stop-code.ts";
 
 /** Every status an ended run saves (the saved field stays `status`), defined in GLOSSARY.md under "End statuses".
  * `triage` and `readiness-complete` are legacy: only old readiness records carry them. */
@@ -47,7 +49,7 @@ export type RunOutcome =
       status: "checks-failed";
       reasonKind: ChecksFailedKind | BeforeReasonKinds | UnrecognizedKind;
     }
-  | { status: "failed"; faultKind?: FaultKind }
+  | { status: "failed"; faultKind?: FaultKind; stopCode?: StopCode }
   | { status: "legacy"; was: "triage" | "readiness-complete" }
   | { status: "unrecognized"; raw: unknown };
 
@@ -94,9 +96,13 @@ export function readRunOutcome(record: unknown): RunOutcome {
     case "published":
       return { status };
     case "failed":
-      return isMember(FAULT_KINDS, reasonKind)
-        ? { status, faultKind: reasonKind }
-        : { status };
+      return {
+        status,
+        ...(isMember(FAULT_KINDS, reasonKind) ? { faultKind: reasonKind } : {}),
+        ...(isStopCode(savedField(record, "stopCode"))
+          ? { stopCode: savedField(record, "stopCode") as StopCode }
+          : {}),
+      };
     case "human-review":
       return {
         status,
@@ -163,6 +169,90 @@ export function outcomeFacts(outcome: RunOutcome): {
     case "published":
     case "unrecognized":
       return { failed: false, needsOperatorAction: false, awaitsHuman: false };
+  }
+}
+
+/** Why a run stopped, as the run record names it (GLOSSARY.md "Stop category"). `completed` is a success handoff or a
+ * normally ended Explore. */
+export type StopCategory =
+  | "completed"
+  | "human-question"
+  | "factory-fault"
+  | "check-failure"
+  | "infra-auth"
+  | "timeout"
+  | "refusal";
+
+/** Every stop category, in the order the record documents them. */
+export const STOP_CATEGORIES: readonly StopCategory[] = [
+  "completed",
+  "human-question",
+  "factory-fault",
+  "check-failure",
+  "infra-auth",
+  "timeout",
+  "refusal",
+];
+
+/** The stop category of a stop code. */
+export const STOP_CODE_CATEGORY: Readonly<Record<StopCode, StopCategory>> = {
+  refusal: "refusal",
+  "infra-auth": "infra-auth",
+  timeout: "timeout",
+  fault: "factory-fault",
+};
+
+// Each needs-human kind: a human decision, or a fault of the factory, or a spent correction budget (a check failure).
+const NEEDS_HUMAN_CATEGORY: Readonly<
+  Record<ReasonKind | SavedNeedsHumanFault | BeforeReasonKinds, StopCategory>
+> = {
+  question: "human-question",
+  blocked: "human-question",
+  "unresolved-findings": "human-question",
+  "before-reason-kinds": "human-question",
+  "correction-exhausted": "check-failure",
+  "invalid-pr-text": "factory-fault",
+  "invalid-result": "factory-fault",
+};
+
+/** The stop category of an outcome, from its status and reason kind (and, for a `failed` end from a thrown error, the
+ * closed stop code it was thrown with). An unreadable review is a fault of the factory, never a clean review. A record
+ * the code cannot read, or one that has not ended, reads as a fault. */
+export function stopCategoryOf(outcome: RunOutcome): StopCategory {
+  switch (outcome.status) {
+    case "human-review":
+      return outcome.unreadableReview ? "factory-fault" : "completed";
+    case "needs-human":
+      return NEEDS_HUMAN_CATEGORY[outcome.reasonKind];
+    case "checks-failed":
+      return "check-failure";
+    case "failed":
+      // The stop code of the thrown error outranks the fault kind: a deadline that hit an invalid result stays a timeout.
+      return outcome.stopCode
+        ? STOP_CODE_CATEGORY[outcome.stopCode]
+        : "factory-fault";
+    case "legacy":
+      return "completed";
+    case "running":
+    case "published":
+    case "unrecognized":
+      return "factory-fault";
+  }
+}
+
+/** The stop category of a run that left no readable record, from its exit code (coordinator/README.md "Exit codes"). */
+export function stopCategoryOfExitCode(exitCode: number): StopCategory {
+  switch (exitCode) {
+    case 0:
+      return "completed";
+    case 2:
+      return "check-failure";
+    case 3:
+      return "human-question";
+    case 4:
+      return "refusal";
+    default:
+      return "factory-fault";
   }
 }
 

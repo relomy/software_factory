@@ -329,6 +329,7 @@ export async function openAppSession({
         if (forbidden)
           Object.assign(rejected, {
             githubRefusal: `gh ${operation}; ${forbidden}`,
+            stopCode: "infra-auth",
           });
         throw rejected;
       }

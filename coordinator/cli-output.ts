@@ -15,6 +15,7 @@ import { blockerOf } from "./reason-kind.ts";
 import type { AutomaticRetry } from "./transient-fault.ts";
 import type { EndDetails } from "./run-outcome.ts";
 import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
+import { composeRunRecord } from "./run-record.ts";
 
 interface HistoryEntry {
   phase?: string;
@@ -167,6 +168,7 @@ export function describeEndedRun({
     currentHead: state.currentHead,
     reviewedHeads: state.reviewedHeads,
     stateFile: resolve(stateDirectory, `${state.taskId}.json`),
+    runRecord: composeRunRecord(state, runId === undefined ? {} : { runId }),
   };
 }
 

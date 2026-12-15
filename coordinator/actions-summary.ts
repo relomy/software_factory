@@ -7,6 +7,8 @@ import {
 import { TASK_ID } from "./execution-run.ts";
 import { closedRefusalCode, REQUEST_NEXT_ACTION } from "./request-refusal.ts";
 import { closedRetryFacts } from "./retry-text.ts";
+import { runRecordOutputLine } from "./run-record.ts";
+import type { RunRecord } from "./run-record.ts";
 
 /** What a summary reads of one label sync's saved outcome. */
 interface SyncFacts {
@@ -171,4 +173,48 @@ function requestRouteLine({
 
 function confirmed(sync: SyncFacts) {
   return ["confirmed", "unchanged"].includes(sync.status as string);
+}
+
+/** Whether this process writes a `run-record` line to `GITHUB_OUTPUT`: only under Actions, with the summary flag. This
+ * repository's workflow sets neither the flag nor a job output, so there it writes nothing; the job output is the
+ * factory_ops receiver's (relomy/factory_ops#148). */
+function jobOutputPath(env: NodeJS.ProcessEnv) {
+  return env.FACTORY_ACTIONS_SUMMARY === "1" &&
+    env.GITHUB_ACTIONS === "true" &&
+    env.GITHUB_OUTPUT
+    ? env.GITHUB_OUTPUT
+    : undefined;
+}
+
+/** How a run hands its record to the job output; the process entry point wraps `writeRunRecordOutput` to learn whether
+ * the engine wrote one. */
+export type WriteRunRecord = (record: RunRecord) => Promise<unknown>;
+
+/** Writes the run record as the `run-record` job output, and resolves to whether the line was written. A failure to
+ * write is reported and changes nothing else: not the run's outcome, not its exit code. */
+export async function writeRunRecordOutput(
+  record: RunRecord,
+  { env = process.env, append = appendFile }: SummaryTarget = {},
+): Promise<boolean> {
+  const path = jobOutputPath(env);
+  if (!path) return false;
+  try {
+    await append(path, `${runRecordOutputLine(record)}\n`);
+    return true;
+  } catch {
+    console.error("Could not write the run record job output");
+    return false;
+  }
+}
+
+/** For the process entry point: when the engine wrote no record (`recordWritten` is false), the run ended before it
+ * saved one (a refusal, a 403, a crash), so the output carries a record from the request and the exit code alone. The
+ * record is built only when it will be written. */
+export async function writeFallbackRunRecordOutput(
+  buildRecord: () => RunRecord,
+  { recordWritten, ...target }: SummaryTarget & { recordWritten: boolean },
+) {
+  if (recordWritten || !jobOutputPath(target.env ?? process.env)) return;
+  const record = buildRecord();
+  if (record.operation) await writeRunRecordOutput(record, target);
 }

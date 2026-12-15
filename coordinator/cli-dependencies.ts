@@ -1,4 +1,5 @@
 // The injectable dependencies of `main` and of the run path it hands them to. Types only: the defaults stay in `cli.ts`.
+import type { WriteRunRecord } from "./actions-summary.ts";
 import type { createExploreGithub } from "./explore.ts";
 import type { createGhRunner } from "./gh.ts";
 import type { normalizeCreatedTracker } from "./activity.ts";
@@ -35,6 +36,8 @@ export interface MainDependencies {
   coordinatorIdentity?: unknown;
   /** The GitHub App API transport. The host entry defaults to global `fetch`. */
   fetch?: typeof fetch;
+  /** Where an ended run's record goes as the job output; the host entry wraps the default to learn whether it wrote. */
+  writeRunRecord?: WriteRunRecord;
 }
 
 // What `executeRun` takes; `main` hands it everything but the run's summary callbacks.
