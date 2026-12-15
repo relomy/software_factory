@@ -165,12 +165,10 @@ export async function main(
       }
     }
   })();
-  // An injected issue fetch stands in for GitHub, so its blockers are none unless a test injects them.
+  // `injectedFetchOpenBlockers` is a test hook like `injectedFetchIssue`: production reads the blockers through the
+  // session's runner.
   const fetchOpenBlockers =
-    injectedFetchOpenBlockers ??
-    (session.mode !== "github-app" && injectedFetchIssue
-      ? async () => []
-      : openBlockersReader(session.gh));
+    injectedFetchOpenBlockers ?? openBlockersReader(session.gh);
   const bound = {
     createWriters: withSession(createWriters),
     createActivityTracker: withSession(createActivityTracker),

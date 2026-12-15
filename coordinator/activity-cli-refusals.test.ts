@@ -94,6 +94,7 @@ test("a duplicate issue run refused for an existing record prints no ended-run s
     ];
     const deps = {
       fetchIssue: issue,
+      fetchOpenBlockers: async () => [],
       createPhaseRunner: phaseRunnerFactory(),
     };
     const first = await runCli(args, deps);

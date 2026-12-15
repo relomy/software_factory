@@ -214,16 +214,18 @@ test("an unreadable blocker list is refused, not skipped", () =>
       admitRun(options, undefined, {
         ...dependencies,
         fetchOpenBlockers: async () => {
-          throw new Error("HTTP 403");
+          throw new Error("HTTP 403: Resource not accessible by integration");
         },
         reportRefusal: async (refusal) => {
           reported.push(refusal);
         },
       }),
-      /blockers could not be read/u,
+      /blockers could not be read.*HTTP 403: Resource not accessible by integration/su,
     );
     assert.deepEqual(
       reported.map(({ code }) => code),
       ["blockers-unreadable"],
     );
+    // The issue comment stays closed text; the cause is for the factory host's failed run.
+    assert.doesNotMatch(JSON.stringify(reported), /HTTP 403/u);
   }));
