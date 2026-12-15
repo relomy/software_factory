@@ -3,10 +3,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
 import { acquireLease } from "./lease.ts";
-import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
+import { task, coordinatorIdentity } from "./engine-fixtures.ts";
 
 test("failed cleanup retains enforceable exclusion and its diagnostic", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "factory-cleanup-"));
@@ -105,55 +104,6 @@ test("human question is terminal and preserved as an intervention event", async 
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
-
-for (const provider of ["codex", "claude"])
-  test(`${provider}: review correction loop stops at two cycles`, async () => {
-    const stateDirectory = await mkdtemp(join(tmpdir(), "factory-cap-test-"));
-    let nextHead = 3;
-    const calls = [];
-    try {
-      const state = await selectedTask(
-        provider,
-        task,
-        {
-          async run(phase, context) {
-            calls.push(phase);
-
-            if (phase === "implementation" || phase === "correction") {
-              const head = String(nextHead).repeat(40);
-              nextHead += 1;
-              return implemented(head);
-            }
-            if (phase === "checks") return { result: "passed" };
-            return {
-              result: "blocking",
-              findings: ["unresolved requirement failure"],
-              reviewedHead: context.currentHead,
-            };
-          },
-        },
-        stateDirectory,
-        { coordinatorIdentity },
-      );
-
-      assert.equal(state.status, "human-review");
-      assert.equal(state.correctionCycles, 2);
-      assert.equal(calls.filter((phase) => phase === "correction").length, 2);
-      assert.deepEqual(calls, [
-        "implementation",
-        "checks",
-        "review",
-        "correction",
-        "checks",
-        "review",
-        "correction",
-        "checks",
-        "review",
-      ]);
-    } finally {
-      await rm(stateDirectory, { recursive: true, force: true });
-    }
-  });
 
 test("single-active-task lease rejects a concurrent run", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-lease-test-"));

@@ -15,6 +15,7 @@ const RETRY_BASIS: Readonly<Record<string, string | null>> = {
   question: "question",
   blocked: "blocked",
   "correction-exhausted": null,
+  "unresolved-findings": null,
   "invalid-pr-text": "invalid-pr-text",
 };
 
@@ -22,6 +23,7 @@ const RETRY_TEXT_REASON = {
   question: "question",
   blocked: "blocked",
   "correction-exhausted": "unknown",
+  "unresolved-findings": "unknown",
   "invalid-pr-text": "invalid-pr-text",
 } satisfies Record<ReasonKind, ReasonKind | "unknown">;
 

@@ -43,7 +43,7 @@ async function endedState(script, options = {}) {
 
           if (phase === "implementation") return implemented("3".repeat(40));
           if (phase === "checks") return { result: "passed" };
-          return { result: "approved", reviewedHead: context.currentHead };
+          return { result: "reviewed", reviewedHead: context.currentHead };
         },
       },
       stateDirectory,

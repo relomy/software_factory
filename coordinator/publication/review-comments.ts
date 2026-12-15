@@ -199,6 +199,7 @@ export async function completeReview({
   onPush = undefined as (() => Promise<void>) | undefined,
   screenshots = [],
   unmetNote,
+  hold = false,
 }: {
   publication: Publication & { tracker: ReviewTracker };
   task: { id: string };
@@ -209,6 +210,8 @@ export async function completeReview({
   screenshots?: { name: string; path: string }[];
   // Set when the review owed screenshots and has none (visual-evidence.ts).
   unmetNote?: string;
+  // The review left a required finding unresolved or a criterion unmet: the pull request stays a draft.
+  hold?: boolean;
 }) {
   const { tracker } = publication;
   const priorPublication = state.publication;
@@ -254,16 +257,17 @@ export async function completeReview({
     body,
   });
   if (comment?.bodyPresent === true) await onPost?.();
-  const pullRequest = factoryOwned
-    ? await tracker.markReady({ pullRequest: published.pullRequest })
-    : published.pullRequest;
+  const pullRequest =
+    factoryOwned && !hold
+      ? await tracker.markReady({ pullRequest: published.pullRequest })
+      : published.pullRequest;
   return {
     ...published,
     pullRequest,
     review: {
       commit: published.commit,
       commentId: comment?.id ?? null,
-      readyAt: new Date().toISOString(),
+      ...(hold ? {} : { readyAt: new Date().toISOString() }),
     },
   };
 }

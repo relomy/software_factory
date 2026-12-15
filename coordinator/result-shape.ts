@@ -4,6 +4,7 @@
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. Implementation PR text has additional engine rules.
 import { architectureReviewError } from "./architecture-review-result.ts";
+import { reviewFindingsError } from "./review-findings.ts";
 
 export const MODEL_RESULTS = {
   exploration: ["complete", "inconclusive"],
@@ -110,6 +111,10 @@ export function resultShapeError(
     typeof value.details !== "string"
   )
     return "review details must be a string";
+  if (phase === "review" && value.result === "reviewed") {
+    const error = reviewFindingsError(value);
+    if (error) return error;
+  }
   if (value.blocker !== undefined && typeof value.blocker !== "string")
     return `${phase} blocker must be a string`;
   if (value.choices !== undefined && !Array.isArray(value.choices))

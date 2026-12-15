@@ -8,6 +8,13 @@ import {
   unreadableReviewLines,
   type UnusableResultState,
 } from "./unusable-result.ts";
+import {
+  reviewOutcome,
+  unresolvedLines,
+  type ReviewCriterion,
+  type ReviewFinding,
+  type ReviewGate,
+} from "../review-findings.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
 import { isTransientCause, type AutomaticRetry } from "../transient-fault.ts";
@@ -37,6 +44,9 @@ interface StatusExplanationState extends UnusableResultState, RefusedRun {
   implementationReport?: { blocker?: string | null } | null;
   error?: unknown;
   questions?: string[];
+  reviewFindings?: ReviewFinding[] | null;
+  reviewCriteria?: ReviewCriterion[] | null;
+  reviewGate?: ReviewGate | null;
   failedStage?: string;
   automaticRetries?: AutomaticRetry[];
   startingCommit?: string;
@@ -171,6 +181,8 @@ function needsHumanLines(
       return state.hookBypass?.detected ? [] : [NEEDS_HUMAN];
     case "invalid-pr-text":
       return invalidPrTextLines(state);
+    case "unresolved-findings":
+      return unresolvedFindingsLines(state);
     // Saved before an unusable result ended `failed`: the same wording as the fault it was.
     case "invalid-result":
       return faultLines(kind, state);
@@ -234,6 +246,29 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
       ...state.questions.map((question) => `- ${question}`),
     );
   return lines;
+}
+
+// A review that left a required finding unresolved or a criterion unmet: the pull request stayed a draft. The counts
+// the run record keeps and each unresolved item follow, so a human can act without opening the pull request.
+function unresolvedFindingsLines(state: StatusExplanationState) {
+  const review = {
+    findings: state.reviewFindings ?? [],
+    criteria: state.reviewCriteria ?? [],
+  };
+  const gate = state.reviewGate;
+  const { unresolvedFindings, unmetCriteria } = reviewOutcome(review);
+  return [
+    "The review left problems unresolved, so the pull request stayed a draft.",
+    ...(gate
+      ? [
+          "",
+          `Required findings unresolved: ${gate.requiredUnresolved}; optional findings declined: ${gate.optionalDeclined}; inferred criteria deferred: ${gate.inferredDeferred}.`,
+        ]
+      : []),
+    ...(unresolvedFindings.length + unmetCriteria.length > 0
+      ? ["", ...unresolvedLines(review).map(neutralizeMarkers)]
+      : []),
+  ];
 }
 
 function blockedLines(state: StatusExplanationState, model: ModelReport) {

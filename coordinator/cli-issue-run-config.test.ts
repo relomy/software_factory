@@ -80,7 +80,7 @@ test("an issue run fetches once, keeps discussion inert, and uses an in-memory t
         head: "4".repeat(40),
       }),
       review: async (context) => ({
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       }),
     });
@@ -165,7 +165,7 @@ test("--no-writers reads the issue through the session's runner and makes no wri
         head: "4".repeat(40),
       }),
       review: async (context) => ({
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       }),
     });
@@ -248,7 +248,7 @@ async function runIssueWith(
       head: "4".repeat(40),
     }),
     review: async (context) => ({
-      result: "approved",
+      result: "reviewed",
       reviewedHead: context.currentHead,
     }),
   });
@@ -524,7 +524,7 @@ test("a direct run takes its commands from main's .factory.json and records them
         return { result: "implemented", head };
       },
       review: (context) => ({
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       }),
     });

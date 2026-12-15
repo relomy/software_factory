@@ -2,6 +2,13 @@ import {
   formatReviewDetails,
   formatReviewSummary,
 } from "./run-report-summary.ts";
+import { neutralizeMarkers } from "./markers.ts";
+import {
+  checkBeforeMergingLines,
+  reviewOutcome,
+  type ReviewCriterion,
+  type ReviewFinding,
+} from "./review-findings.ts";
 import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
 export function buildReviewCommentBody({
@@ -15,6 +22,8 @@ export function buildReviewCommentBody({
   state: HandoffRun & {
     reviewSummary?: string | null;
     reviewDetails?: string | null;
+    reviewFindings?: ReviewFinding[] | null;
+    reviewCriteria?: ReviewCriterion[] | null;
     pullRequestReview?: {
       diffEmpty?: boolean;
       targetBranch: string;
@@ -32,6 +41,25 @@ export function buildReviewCommentBody({
     review.push(formatReviewSummary(state.reviewSummary));
   if (state.reviewDetails)
     review.push(formatReviewDetails(state.reviewDetails));
+  // The coordinator writes "Check before merging" from the structured result, so the list is complete by construction.
+  if (state.reviewFindings || state.reviewCriteria) {
+    const result = {
+      findings: state.reviewFindings ?? [],
+      criteria: state.reviewCriteria ?? [],
+    };
+    const held = reviewOutcome(result).held;
+    review.push(
+      [
+        "**Check before merging:**",
+        ...(held
+          ? [
+              "The pull request stays a draft: the review left a required finding unresolved or a criterion unmet.",
+            ]
+          : []),
+        ...checkBeforeMergingLines(result).map(neutralizeMarkers),
+      ].join("\n"),
+    );
+  }
   const narrative = review.length ? `\n${review.join("\n\n")}\n` : "";
   // A PR whose diff against its target was empty at the reviewed head has nothing to review. A reviewer commit makes the diff non-empty.
   const comparison = state.pullRequestReview;

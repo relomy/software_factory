@@ -25,7 +25,7 @@ test("normal task completion records pinned identities and a passing check attem
               diagnostics: ["check-attempt-001-check-01.stdout"],
             };
           return {
-            result: "approved",
+            result: "reviewed",
             reviewedHead: context.currentHead,
           };
         },
@@ -90,7 +90,7 @@ test("phase evidence keeps the full returned object apart from normalized policy
           if (phase === "implementation") return implemented("3".repeat(40));
           if (phase === "checks") return { result: "passed" };
           return {
-            result: "approved",
+            result: "reviewed",
             reviewedHead: context.currentHead,
           };
         },

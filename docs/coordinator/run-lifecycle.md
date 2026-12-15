@@ -108,6 +108,14 @@ Hook-gate failures:
 - A hook-gate failure enters correction the same way.
 - The run ends `needs-human` (`correction-exhausted`) once the shared budget is spent with the gate still failing.
 
+## Review gate
+
+The reviewer returns `findings` and `criteria` as structured data in its `reviewed` result (`coordinator/review-findings.ts`; GLOSSARY.md, "Review finding" and "Disposition"). A result that breaks the rules (an unknown severity, disposition or evidence level, a `required` finding marked `declined`, a missing reason, `inferred` without a reason) is an invalid result, so it takes the `invalid-result` end below.
+
+- The coordinator writes "Check before merging" in the review comment from that data: unresolved findings, declined findings with reasons, then deferred `inferred` criteria with reasons, or a plain "nothing to check" line.
+- Any `required` finding left `unresolved`, or any criterion at `partial`, `missing` or `wrong`, holds the pull request. The reviewer's commits are still pushed, the pull request body updated and the comment posted, but the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). That adds `agent:needs-attention`. It applies to a standalone review and to the review phase of an implement run.
+- The run record keeps `reviewGate`: `requiredUnresolved`, `optionalDeclined`, `inferredDeferred` and `held`, with the findings and criteria themselves.
+
 ## Hook gate
 
 Policy:
@@ -425,7 +433,7 @@ a `running` record saves it `failed`, so it retries; one that kept an ended
 outcome keeps that outcome's input rule. Unconfirmed cleanup refuses first,
 abandoned or not.
 
-These are refused: `correction-exhausted`; a `failed` end from a review (an
+These are refused: `correction-exhausted`; `unresolved-findings` (a human acts on the findings); a `failed` end from a review (an
 `invalid-result` or a reviewer's `invalid-pr-text`: the run reached review); a `needs-human` or
 `checks-failed` record saved before reason kinds with no derivable basis, or with
 a kind the code does not know; a status the code does not know; `running`,

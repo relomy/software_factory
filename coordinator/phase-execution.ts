@@ -22,6 +22,11 @@ import type {
   PhaseExecutionScope,
 } from "./phase-execution-types.ts";
 import { errorMessageText } from "./error-output.ts";
+import {
+  reviewGateOf,
+  type ReviewCriterion,
+  type ReviewFinding,
+} from "./review-findings.ts";
 import { pullRequestBody } from "./publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 
@@ -91,12 +96,26 @@ export function makePhaseExecution({
   const recordReviewNarrative = ({
     summary,
     details,
+    findings,
+    criteria,
   }: {
     summary?: string;
     details?: string;
+    findings?: unknown;
+    criteria?: unknown;
   }) => {
     state.reviewSummary = summary ?? null;
     state.reviewDetails = details ?? null;
+    // A review's structured findings (`reviewed` only): kept with the counts the gate is tuned on.
+    if (Array.isArray(findings) || Array.isArray(criteria)) {
+      const review = {
+        findings: (findings ?? []) as ReviewFinding[],
+        criteria: (criteria ?? []) as ReviewCriterion[],
+      };
+      state.reviewFindings = review.findings;
+      state.reviewCriteria = review.criteria;
+      state.reviewGate = reviewGateOf(review);
+    }
   };
 
   const recordSourceGitNotes = async (lines: string[]) => {
@@ -203,6 +222,9 @@ export function makePhaseExecution({
     if (name === "review") {
       delete state.reviewSummary;
       delete state.reviewDetails;
+      delete state.reviewFindings;
+      delete state.reviewCriteria;
+      delete state.reviewGate;
       delete state.reviewCommentPosted;
       delete state.reviewScreenshots;
       delete state.unmetVisualEvidenceNote;

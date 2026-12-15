@@ -33,7 +33,7 @@ test("an ended run reports once with model summary and driver-verified facts", (
     assert.match(body, /Added the loader\./);
     assert.match(body, /Chose YAML over JSON\./);
     assert.match(body, new RegExp(`checks passed.*${NEXT}`, "i"));
-    assert.match(body, new RegExp(`review approved.*${NEXT}`, "i"));
+    assert.match(body, new RegExp(`review reviewed.*${NEXT}`, "i"));
     assert.equal(state.report!.status, "published");
     const saved = JSON.parse(
       await readFile(join(dir, "report-task.json"), "utf8"),
@@ -44,21 +44,13 @@ test("an ended run reports once with model summary and driver-verified facts", (
 test("internal correction retries do not produce extra reports", () =>
   withState(async (dir) => {
     const client = fakeClient();
-    let reviews = 0;
     const state: ReportRun = await runTask(
       task,
       runner({
-        review: (c) =>
-          ++reviews === 1
-            ? {
-                result: "blocking",
-                findings: ["fix it"],
-                reviewedHead: c.currentHead,
-              }
-            : {
-                result: "approved",
-                reviewedHead: c.currentHead,
-              },
+        checks: (c) =>
+          !c.baseline && c.head === NEXT
+            ? { result: "failed", findings: ["introduced failure"] }
+            : { result: "passed" },
         correction: () => ({ result: "implemented", head: FIXED }),
       }),
       dir,
@@ -68,7 +60,7 @@ test("internal correction retries do not produce extra reports", () =>
     assert.equal(client.comments.length, 1);
     assert.match(
       client.comments[0]!.body,
-      new RegExp(`review approved.*${FIXED}`, "i"),
+      new RegExp(`review reviewed.*${FIXED}`, "i"),
     );
   }));
 

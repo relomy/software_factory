@@ -236,7 +236,7 @@ test("a validated saved run keeps the fields the engine does not read", async ()
       {
         async run(phase: string, context: { currentHead: string }) {
           if (phase === "checks") return { result: "passed" };
-          return { result: "approved", reviewedHead: context.currentHead };
+          return { result: "reviewed", reviewedHead: context.currentHead };
         },
       },
       stateDirectory,

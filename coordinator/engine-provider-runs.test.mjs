@@ -9,7 +9,7 @@ import { buildRunReport } from "./report.ts";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 for (const provider of ["codex", "claude"])
-  test(`${provider}: implementation, check correction, review correction and final review retain one saved requested alias`, async () => {
+  test(`${provider}: implementation, check correction and final review retain one saved requested alias`, async () => {
     const stateDirectory = await mkdtemp(
       join(tmpdir(), "factory-selection-test-"),
     );
@@ -34,13 +34,7 @@ for (const provider of ["codex", "claude"])
             if (phase === "implementation") return implemented("2".repeat(40));
             if (phase === "correction")
               return implemented(String(3 + corrections++).repeat(40));
-            return context.currentHead === "3".repeat(40)
-              ? {
-                  result: "blocking",
-                  reviewedHead: context.currentHead,
-                  findings: ["review finding"],
-                }
-              : { result: "approved", reviewedHead: context.currentHead };
+            return { result: "reviewed", reviewedHead: context.currentHead };
           },
         },
         stateDirectory,
@@ -55,13 +49,7 @@ for (const provider of ["codex", "claude"])
         },
       );
       assert.equal(state.status, "human-review");
-      assert.deepEqual(phases, [
-        "implementation",
-        "correction",
-        "review",
-        "correction",
-        "review",
-      ]);
+      assert.deepEqual(phases, ["implementation", "correction", "review"]);
       assert.match(
         buildRunReport(state),
         new RegExp(`Requested model: ${provider} / current-alias`),

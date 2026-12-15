@@ -96,7 +96,7 @@ export function phaseRunnerFactory(seen: string[] = []) {
         };
       }
       if (phase === "checks") return { result: "passed" };
-      return { result: "approved", reviewedHead: context.currentHead };
+      return { result: "reviewed", reviewedHead: context.currentHead };
     },
   });
 }

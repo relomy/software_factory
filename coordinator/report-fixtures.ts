@@ -181,7 +181,7 @@ export function runner(overrides: Record<string, PhaseFake> = {}) {
         };
       if (phase === "checks") return { result: "passed" };
       return {
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       };
     },

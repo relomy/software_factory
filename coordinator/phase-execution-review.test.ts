@@ -63,7 +63,7 @@ async function reviewPhase(state: ReturnType<typeof runState>) {
 const framing = [
   /unverified claims, not evidence/u,
   /check each factual claim in them against the diff, the tests and the check results/u,
-  /Flag any claim you cannot confirm, or that contradicts the code, under "Check before merging"/u,
+  /Flag any claim you cannot confirm, or that contradicts the code, as a finding/u,
 ];
 
 test("the implement flow's review prompt shows the implementation's title and body, framed as unverified claims", async () => {
