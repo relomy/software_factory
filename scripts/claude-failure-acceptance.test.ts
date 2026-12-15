@@ -9,12 +9,10 @@ import {
   withNormalizedToken,
   runFailureScenario,
   DEADLINE_MS,
+  type SandboxRunOptions,
+  type StreamEvent,
 } from "./claude-failure-acceptance.ts";
 import { fixture } from "./claude-failure-acceptance-fixture.ts";
-import type {
-  SandboxRunOptions,
-  StreamEvent,
-} from "./claude-failure-acceptance/native-probes.ts";
 
 // The run options of the forwarding test, which always sets a log file and a stream callback.
 interface LoggedRunOptions extends SandboxRunOptions {

@@ -18,7 +18,7 @@ Vocabulary: `codebase-design` skill (module, interface, seam, adapter, depth, le
 Keep each file within ts-standard’s 5,000 estimated LLM-token budget; split along a concept, not by size, and name each new file for its responsibility. The PR body classifies each new file as one of:
 
 - **Public module**: other files import it. It passes the Design checks above.
-- **Private module**: lives in a folder named for its parent (`coordinator/publication/review-comments.ts` beside `coordinator/publication.ts`) and is imported only by that parent and its tests. Its depth is judged with the parent's interface, so it may be small. <!-- docs-paths: ignore-next-line -->
+- **Private module**: lives in a folder named for its parent (`coordinator/publication/review-comments.ts` beside `coordinator/publication.ts`) and is imported only by that parent; its tests go through the parent's interface, so a refactor inside the folder cannot break them. A folder is a module's private implementation: it may also be created for a deliberate deep module, not only to split a file for size. Its depth is judged with the parent's interface, so it may be small. <!-- docs-paths: ignore-next-line -->
 - Flag a split that changes the parent's exports.
 - Flag a public module whose functions take the parent's state as several parameters; make it private or leave the code in place.
 - Prefer one deep typed file within the 5,000 estimated LLM-token budget to several shallow modules.
@@ -50,6 +50,6 @@ A failing check blocks the commit or CI, so reviewers skip these.
 - Commit subject shape: `ts-standard-commit-subject` (from `ts-standard`; its README holds the rule), run by `.husky/commit-msg` on commit subjects and by `.github/workflows/ci.yml` on PR titles. Formatting: `npm run format:check`. Moved paths in docs: `npm run docs:paths`.
 - Test portability, Node APIs for platform-dependent test commands: `scripts/test-portability.mjs`.
 - Grab-bag filenames (`utils`, `helpers`) and tests that read `.env` or `.husky/_`, or use `GITHUB_HEAD_REF`, so they fail in a clean `pnpm install --frozen-lockfile --ignore-scripts` checkout: `scripts/standards-rules.ts`. <!-- docs-paths: ignore-next-line -->
-- A split folder's modules are private to its parent file and the parent's tests (#504); no `coordinator/` import of `scripts/` outside `scripts/test-support/`, and no production import of a test-only file (#625): `npm run boundaries`, `scripts/dependency-cruiser.config.ts`.
+- A split folder's modules are private to its parent file, and tests import the parent (#504, #1057); no `coordinator/` import of `scripts/` outside `scripts/test-support/`, and no production import of a test-only file (#625): `npm run boundaries`, `scripts/dependency-cruiser.config.ts`.
 - Import cycles: oxlint `import/no-cycle`, from `ts-standard`, through `npm run lint`.
 - Every `any` value: the ratchet, `scripts/ratchet-cli.ts`. The 5,000 estimated LLM-token budget is an ordinary lint error (graduated 2026-12-04). A move that forces `any` follows [docs/ratchet-rollout.md](docs/ratchet-rollout.md#type-aware-rules).

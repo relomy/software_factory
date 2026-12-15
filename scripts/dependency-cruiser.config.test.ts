@@ -117,8 +117,8 @@ test("a repository without the split folders passes", async () => {
 });
 
 // #626: report's modules move to `coordinator/report/`. `report-fixtures.ts`
-// is not a test, and `run-report-summary.ts` is not the parent.
-test("coordinator/report: only report.ts, its tests and the folder may import its modules", async () => {
+// is not the parent, nor is `run-report-summary.ts`; a test is not either (#1057).
+test("coordinator/report: only report.ts and the folder may import its modules", async () => {
   const module = "./report/issue-reporter.ts";
   assert.deepEqual(
     await violatingImporters({
@@ -130,6 +130,7 @@ test("coordinator/report: only report.ts, its tests and the folder may import it
     }),
     [
       "coordinator/report-fixtures.ts -> coordinator/report/issue-reporter.ts",
+      "coordinator/report-sections.test.mjs -> coordinator/report/issue-reporter.ts",
       "coordinator/run-report-summary.ts -> coordinator/report/issue-reporter.ts",
     ],
   );
@@ -141,17 +142,33 @@ for (const folder of splitFolders) {
   const target = `${folder}/module.ts`;
   const targetFromParent = `./${name}/module.ts`;
 
-  test(`${folder}: the parent file, its tests and the folder itself may import it`, async () => {
+  test(`${folder}: the parent file and the folder itself may import it`, async () => {
     assert.deepEqual(
       await violatingImporters({
         [target]: importing("./sibling.mjs"),
         [`${folder}/sibling.mjs`]: leaf,
         [`${parentDirectory}/${name}.mjs`]: importing(targetFromParent),
-        [`${parentDirectory}/${name}.test.mjs`]: importing(targetFromParent),
-        [`${parentDirectory}/${name}-extra.test.ts`]:
-          importing(targetFromParent),
       }),
       [],
+    );
+  });
+
+  // A test goes through the parent's interface, so a refactor inside the
+  // folder cannot break it (#1057).
+  test(`${folder}: the parent's tests fail, whether named for the parent or beside it`, async () => {
+    const tests = [
+      `${parentDirectory}/${name}.test.mjs`,
+      `${parentDirectory}/${name}.test.ts`,
+      `${parentDirectory}/${name}-extra.test.ts`,
+    ];
+    assert.deepEqual(
+      await violatingImporters({
+        [target]: leaf,
+        ...Object.fromEntries(
+          tests.map((file) => [file, importing(targetFromParent)]),
+        ),
+      }),
+      tests.map((file) => `${file} -> ${target}`).sort(),
     );
   });
 
