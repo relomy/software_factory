@@ -2,6 +2,8 @@
 import "./test-git-env.ts";
 // How Explore reads, bounds and discloses the first-hop references of its originating discussion.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, linkedContext } from "./explore-fixtures.ts";
@@ -246,4 +248,50 @@ test("out-of-scope references do not consume the linked-reference attempt budget
   };
   assert.equal(await main(f.args, f.dependencies), 0);
   assert.equal(reads, 5);
+});
+
+test("every same-repository candidate carries a state stub, read or not, and a failed stub read invents none", async (t) => {
+  const f = await exploreFixture(t);
+  f.comments.push({ body: "#10 #11 #12 #13 #14 #15 #16 other/repo#9" });
+  const stubbed: string[] = [];
+  f.github.getReferenceState = async (url) => {
+    stubbed.push(url);
+    if (url.endsWith("/12")) throw new Error("HTTP 500");
+    return {
+      number: Number(url.split("/").pop()),
+      kind: "issue",
+      state: "open",
+    };
+  };
+  f.github.getReference = async (url) => {
+    if (url.endsWith("/10")) throw new Error("pull request");
+    if (url.endsWith("/11")) return { content: "x".repeat(9000) };
+    if (url.endsWith("/12")) throw new Error("HTTP 500");
+    return { content: "Known" };
+  };
+  assert.equal(await main(f.args, f.dependencies), 0);
+  const refs = linkedContext((await f.saved()).linkedContext).references;
+  const states = refs.map((ref) => [ref.status, ref.state === undefined]);
+  assert.deepEqual(states, [
+    ["inaccessible", false],
+    ["omitted", false],
+    ["inaccessible", true],
+    ["read", false],
+    ["read", false],
+    ["omitted", false],
+    ["omitted", false],
+    ["out-of-scope", true],
+  ]);
+  assert.equal(stubbed.length, 7);
+  assert.ok(!stubbed.some((url) => url.includes("other/repo")));
+});
+
+test("the exploration prompt makes a reference's stub state an established fact, not a check for the operator", async () => {
+  const prompt = await readFile(
+    join(import.meta.dirname, "prompts", "exploration.md"),
+    "utf8",
+  );
+  assert.match(prompt, /`state` stub/);
+  assert.match(prompt, /established fact/);
+  assert.match(prompt, /Do not hand it to the operator as a check/);
 });

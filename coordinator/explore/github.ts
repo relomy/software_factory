@@ -27,6 +27,13 @@ interface ExploreIssue extends RestEntry {
   state?: unknown;
 }
 
+interface LinkedState {
+  state?: unknown;
+  state_reason?: unknown;
+  closed_at?: unknown;
+  pull_request?: unknown;
+}
+
 interface LinkedComment extends RestEntry {
   body?: unknown;
 }
@@ -102,6 +109,43 @@ export async function createExploreGithub({
       }).then(JSON.parse as (text: string) => ExploreIssue),
     listComments: tracker.listComments,
     lockConversation: tracker.lockConversation,
+    // The state of a same-repository issue or PR as closed values only: no title, body or other author text.
+    async getReferenceState(url: string) {
+      const match =
+        /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/u.exec(url);
+      if (!match) throw new Error("Unsupported linked reference");
+      const issue = JSON.parse(
+        await boundedGh(["api", `repos/${match[1]}/issues/${match[2]}`], {
+          operation: "explore reference read",
+        }),
+      ) as LinkedState;
+      const state =
+        issue.state === "open" || issue.state === "closed"
+          ? issue.state
+          : undefined;
+      if (!state) throw new Error("Unreadable linked state");
+      const kind = issue.pull_request ? "pr" : "issue";
+      const pr = issue.pull_request as { merged_at?: unknown } | undefined;
+      const date = (value: unknown) =>
+        typeof value === "string" && /^\d{4}-\d\d-\d\d/u.test(value)
+          ? value.slice(0, 10)
+          : undefined;
+      const merged = kind === "pr" ? Boolean(date(pr?.merged_at)) : undefined;
+      const reasons = ["completed", "not_planned", "reopened", "duplicate"];
+      return {
+        number: Number(match[2]),
+        kind,
+        state,
+        ...(typeof issue.state_reason === "string" &&
+        reasons.includes(issue.state_reason)
+          ? { stateReason: issue.state_reason }
+          : {}),
+        ...(merged === undefined ? {} : { merged }),
+        ...(state === "closed"
+          ? { closedAt: date(merged ? pr?.merged_at : issue.closed_at) }
+          : {}),
+      };
+    },
     async getReference(url: string) {
       const match =
         /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues\/(\d+)|blob\/([^/]+)\/(.+))$/u.exec(

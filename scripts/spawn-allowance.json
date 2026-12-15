@@ -72,7 +72,7 @@
   "coordinator/explore-candidate-filing.test.ts": 335,
   "coordinator/explore-candidate-retry.test.ts": 437,
   "coordinator/explore-cleanup.test.ts": 276,
-  "coordinator/explore-context.test.ts": 276,
+  "coordinator/explore-context.test.ts": 306,
   "coordinator/explore-deadline-publication.test.ts": 245,
   "coordinator/explore-deadline-report.test.ts": 125,
   "coordinator/explore-evidence.test.mjs": 336,

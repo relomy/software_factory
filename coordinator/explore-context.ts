@@ -11,6 +11,7 @@ interface ExploreReference {
   status: string;
   reason: string;
   content?: unknown;
+  state?: unknown;
 }
 
 export interface ExploreContext {
@@ -24,7 +25,10 @@ export interface ReferenceLoadOptions {
   head: string;
   issue: { number?: unknown; body?: string | null };
   comments: { body: string }[];
-  github: { getReference: (url: string) => Promise<unknown> };
+  github: {
+    getReference: (url: string) => Promise<unknown>;
+    getReferenceState?: (url: string) => Promise<unknown>;
+  };
   bounded: (read: () => unknown) => unknown;
   context: Pick<ExploreContext, "references" | "additionalOmissions">;
 }
@@ -98,6 +102,17 @@ export async function loadExploreReferences({
       reference.reason =
         "Repository is outside the run's own repository and the token's scope; not fetched";
       continue;
+    }
+    // The state is closed values only, so it is read for every same-repository issue or PR, whatever the
+    // content budget or the author's trust; a failed read leaves no state.
+    if (github.getReferenceState && /\/issues\/\d+$/u.test(url)) {
+      try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Stub reads are bounded by MAX_CANDIDATES and run in order.
+        const state = await bounded(() => github.getReferenceState!(url));
+        if (state && typeof state === "object") reference.state = state;
+      } catch {
+        // No stub and no invented state: the reference keeps its status below.
+      }
     }
     if (attempts >= MAX_REFERENCES || bytes >= MAX_BYTES) {
       reference.reason = "Linked-reference count or byte budget exhausted";

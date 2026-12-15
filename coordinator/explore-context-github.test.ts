@@ -130,3 +130,67 @@ test("a label failure through the Explore adapter keeps the writer token out of 
       /\[REDACTED\]/u.test(error.message) && !error.message.includes(token),
   );
 });
+
+test("a reference's state stub holds closed values only, for a merged PR, a closed issue and an untrusted author's issue", async () => {
+  const stranger = { user: { login: "stranger" }, author_association: "NONE" };
+  const payloads: Record<string, unknown> = {
+    "repos/owner/project/issues/246": {
+      number: 246,
+      title: "SECRET PR TITLE",
+      body: "SECRET PR BODY",
+      state: "closed",
+      pull_request: { merged_at: "2026-10-21T08:00:00Z" },
+      ...operator,
+    },
+    "repos/owner/project/issues/355": {
+      number: 355,
+      title: "SECRET ISSUE TITLE",
+      body: "SECRET ISSUE BODY",
+      state: "closed",
+      state_reason: "completed",
+      closed_at: "2026-12-10T09:30:00Z",
+      ...operator,
+    },
+    "repos/owner/project/issues/7": {
+      number: 7,
+      title: "SECRET STRANGER TITLE",
+      body: "SECRET STRANGER BODY",
+      state: "open",
+      ...stranger,
+    },
+  };
+  const github = await createExploreGithub({
+    repo: "owner/project",
+    session: fakeWriterSession({
+      mode: "gh-fallback",
+      gh: async (args) => {
+        const payload = payloads[args[1]!];
+        if (!payload) throw new Error("HTTP 404");
+        return JSON.stringify(payload);
+      },
+    }),
+  });
+  const base = "https://github.com/owner/project/issues/";
+  const stubs = await Promise.all(
+    [246, 355, 7].map((n) => github.getReferenceState(`${base}${n}`)),
+  );
+  assert.deepEqual(stubs, [
+    {
+      number: 246,
+      kind: "pr",
+      state: "closed",
+      merged: true,
+      closedAt: "2026-10-21",
+    },
+    {
+      number: 355,
+      kind: "issue",
+      state: "closed",
+      stateReason: "completed",
+      closedAt: "2026-12-10",
+    },
+    { number: 7, kind: "issue", state: "open" },
+  ]);
+  assert.doesNotMatch(JSON.stringify(stubs), /SECRET/);
+  await assert.rejects(github.getReferenceState(`${base}404`), /404/);
+});

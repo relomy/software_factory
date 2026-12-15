@@ -20,6 +20,7 @@ export interface FixtureGithub {
   listIssuesCreatedBy: (login: string) => Promise<unknown[]>;
   closeIssue: (issue: number) => Promise<unknown>;
   getReference?: (url: string) => Promise<unknown>;
+  getReferenceState?: (url: string) => Promise<unknown>;
   lockConversation: (request: {
     number: number;
   }) => Promise<"locked" | "already-locked">;
@@ -118,6 +119,7 @@ export function linkedContext(value: unknown) {
       "linkedContext.references",
       (reference, at) => ({
         status: text(fields(reference, at).status, `${at}.status`),
+        state: fields(reference, at).state,
       }),
     ),
     additionalOmissions: context.additionalOmissions,
