@@ -15,6 +15,7 @@ import {
   openAppSession,
   secretsOf,
 } from "./writer-session/app-session.ts";
+import type { Wait } from "./writer-session/github-retry.ts";
 import { isSandboxReadable } from "./writer-session/sandbox-read-roots.ts";
 import {
   parseSavedWriterIdentity,
@@ -72,6 +73,8 @@ export interface WriterSessionOptions {
   forwardedRequest?: boolean | undefined;
   refresh?: boolean | undefined;
   env?: Record<string, string | undefined> | undefined;
+  /** The App session's pause before it retries a GitHub 5xx; a real timer when absent. */
+  wait?: Wait | undefined;
 }
 
 // The attended session: no `gh` call at open. The login resolves on the first `identity()` and is kept once known.
@@ -129,6 +132,7 @@ export async function openWriterSession(
     forwardedRequest,
     refresh,
     env = process.env,
+    wait,
   }: WriterSessionOptions,
 ): Promise<WriterSession> {
   let unattended = false;
@@ -165,8 +169,10 @@ export async function openWriterSession(
     remaining,
     app,
     refresh,
+    forwardedRequest,
     gh,
     fetch: fetch!,
     stateDirectory,
+    wait,
   });
 }

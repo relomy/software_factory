@@ -60,10 +60,12 @@ export function validateExploreTarget(
 
 export async function createExploreGithub({
   repo,
+  activityIssue,
   session,
   signal,
 }: {
   repo: string;
+  activityIssue?: number;
   session: ActiveWriterSession;
   signal?: AbortSignal;
 }) {
@@ -75,6 +77,13 @@ export async function createExploreGithub({
     gh: boundedGh,
     secrets: session.secrets,
   });
+  const activityGh =
+    activityIssue === undefined
+      ? undefined
+      : session.activityGh?.({ repo, issue: activityIssue });
+  const activityTracker = activityGh
+    ? createGhTracker({ repo, gh: activityGh, secrets: session.secrets })
+    : tracker;
   let identity = await session.identity();
   // A transient lookup failure must not leave a successfully posted report
   // unattributed. Resolve before rendering so saved and posted bodies agree.
@@ -154,8 +163,8 @@ export async function createExploreGithub({
     listIssuesCreatedBy: tracker.listIssuesCreatedBy,
     closeIssue: tracker.closeIssue,
     // Issue activity labels: the same writer credential, never created or deleted beyond the one named label.
-    readIssueLabels: tracker.readIssueLabels,
-    addIssueLabel: tracker.addIssueLabel,
-    removeIssueLabel: tracker.removeIssueLabel,
+    readIssueLabels: activityTracker.readIssueLabels,
+    addIssueLabel: activityTracker.addIssueLabel,
+    removeIssueLabel: activityTracker.removeIssueLabel,
   };
 }

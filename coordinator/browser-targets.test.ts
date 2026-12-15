@@ -6,7 +6,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { browserValidationTarget } from "./browser-targets.ts";
+import {
+  allBrowserValidationTargets,
+  browserValidationTarget,
+} from "./browser-targets.ts";
 import {
   createScratchRepo,
   git,
@@ -29,8 +32,22 @@ test("the dk_dashboard entry names the UI paths of its screenshot rule", async (
       "src/routes/",
       "src/App.css",
       "src/tailwind.css",
+      "src/lib/live*",
+      "src/lib/playerCardView.ts",
     ]);
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a uiPaths entry has a `*` only as its last character", () => {
+  for (const target of allBrowserValidationTargets) {
+    for (const entry of target.uiPaths) {
+      const star = entry.indexOf("*");
+      assert.ok(
+        star === -1 || star === entry.length - 1,
+        `${target.repository}: "${entry}" has a "*" that is not trailing, so it would match literally`,
+      );
+    }
   }
 });

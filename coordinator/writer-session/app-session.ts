@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import type { Gh } from "../cli-dependencies.ts";
 import { hostGit, repositorySlug } from "../host-git.ts";
 import {
+  isLabelCleanupAfterStop,
   isMissingActivityLabel,
   isRefusedConversationLock,
   isRefusedReferenceRead,
@@ -17,6 +18,11 @@ import {
   forbiddenDetail,
   safeApiOperation,
 } from "../writer-failure.ts";
+import {
+  isIdempotentCall,
+  retryServerErrors,
+  type Wait,
+} from "./github-retry.ts";
 import { isSandboxReadable } from "./sandbox-read-roots.ts";
 import {
   mintInstallationToken,
@@ -112,9 +118,12 @@ export interface AppSessionInput {
   remaining: string[];
   app: GithubAppSettings | undefined;
   refresh: boolean | undefined;
+  forwardedRequest: boolean | undefined;
   gh: Gh;
   fetch: Fetch;
   stateDirectory: string;
+  /** The pause before a retry of a GitHub 5xx; a real timer when absent. */
+  wait?: Wait | undefined;
 }
 
 export async function openAppSession({
@@ -122,9 +131,11 @@ export async function openAppSession({
   remaining,
   app,
   refresh,
+  forwardedRequest,
   gh,
   fetch,
   stateDirectory,
+  wait,
 }: AppSessionInput): Promise<WriterSession> {
   if (!refresh && !["run", "review", "explore"].includes(args[0]!))
     throw new Error(
@@ -231,43 +242,57 @@ export async function openAppSession({
       GIT_CONFIG_VALUE_3: "false",
     },
   };
-  return {
-    args: remaining,
-    mode: "github-app",
-    identity: () => Promise.resolve(minted.identity),
-    gitAccess,
-    // The verified scope and bot attribution.
-    app: {
-      repository: minted.repository,
-      slug: minted.slug,
-      botId: minted.botId,
-    },
-    secrets: () => secretsOf(token),
-    gh: async (
+  const guardedGh =
+    (activityTarget?: { repo: string; issue: number }): Gh =>
+    async (
       commandArgs,
       { operation: label, activityLabel, ...options } = {},
     ) => {
-      assertActive();
+      const operation = safeApiOperation(commandArgs, label);
+      // A stop that left the credential working still lets the run correct its activity labels (#972).
+      const cleanup =
+        stopped &&
+        activityTarget &&
+        options.env === undefined &&
+        isLabelCleanupAfterStop(
+          rejection?.category,
+          activityTarget,
+          commandArgs,
+          options.input,
+        );
+      if (!cleanup) assertActive();
       try {
-        return await gh(commandArgs, {
-          ...options,
-          env: {
-            ...options.env,
-            // gh logs each API request and response to stderr (its token redacted). This boundary discards that
-            // text; the runner keeps only GitHub's request ID from it, for the failure reason.
-            GH_DEBUG: "api",
-            GH_TOKEN: token,
-            GITHUB_TOKEN: "",
-            GH_ENTERPRISE_TOKEN: "",
-            GITHUB_ENTERPRISE_TOKEN: "",
+        // A GitHub 5xx on an idempotent call is retried before this session decides whether to stop (#972).
+        return await retryServerErrors(
+          () =>
+            gh(commandArgs, {
+              ...options,
+              env: {
+                ...options.env,
+                // gh logs each API request and response to stderr (its token redacted). This boundary discards that
+                // text; the runner keeps only GitHub's request ID from it, for the failure reason.
+                GH_DEBUG: "api",
+                GH_TOKEN: token,
+                GITHUB_TOKEN: "",
+                GH_ENTERPRISE_TOKEN: "",
+                GITHUB_ENTERPRISE_TOKEN: "",
+              },
+            }),
+          {
+            idempotent: isIdempotentCall(
+              commandArgs,
+              operation,
+              forwardedRequest,
+            ),
+            signal: options.signal,
+            wait,
           },
-        });
+        );
       } catch (error) {
         // Only allowlisted metadata crosses this boundary: no raw error, output,
         // header, credential or path is retained, even as a cause. A 403 alone
         // also keeps its request line and GitHub's own reason, scrubbed and
         // capped (`forbiddenDetail`).
-        const operation = safeApiOperation(commandArgs, label);
         if (
           !options.signal?.aborted &&
           isMissingActivityLabel(
@@ -292,7 +317,14 @@ export async function openAppSession({
           commandArgs,
           secretsOf(token),
         );
-        const rejected = reject(forbidden ? `${reason}; ${forbidden}` : reason);
+        const detail = forbidden ? `${reason}; ${forbidden}` : reason;
+        // Report this cleanup failure without replacing the reason the session first stopped.
+        if (cleanup)
+          // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
+          throw new Error(
+            `Unattended GitHub label cleanup failed (${detail}); access stays stopped`,
+          );
+        const rejected = reject(detail);
         // The Actions summary takes a 403's detail from this field of the access signal's reason, never from error text.
         if (forbidden)
           Object.assign(rejected, {
@@ -300,6 +332,27 @@ export async function openAppSession({
           });
         throw rejected;
       }
+    };
+  return {
+    args: remaining,
+    mode: "github-app",
+    identity: () => Promise.resolve(minted.identity),
+    gitAccess,
+    // The verified scope and bot attribution.
+    app: {
+      repository: minted.repository,
+      slug: minted.slug,
+      botId: minted.botId,
     },
+    secrets: () => secretsOf(token),
+    gh: guardedGh(),
+    activityGh: (target) =>
+      guardedGh(
+        target.repo.toLowerCase() === minted.repository.toLowerCase() &&
+          Number.isSafeInteger(target.issue) &&
+          target.issue > 0
+          ? { ...target }
+          : undefined,
+      ),
   };
 }

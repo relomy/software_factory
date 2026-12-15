@@ -263,6 +263,14 @@ export class TaskWorkspace<Sandbox> {
     return result.stdout.trim();
   }
 
+  // The committed `CODING_STANDARDS.md` at the reviewed head, or "" when the repository has none.
+  async readStandards() {
+    const result = await this.#exec(
+      "git show HEAD:CODING_STANDARDS.md 2>/dev/null || true",
+    );
+    return result.stdout;
+  }
+
   async readWorkingTreeStatus() {
     const result = await this.#exec(
       "git status --porcelain --untracked-files=all",

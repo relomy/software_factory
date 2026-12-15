@@ -32,9 +32,14 @@ export interface VisualEvidenceRequirement {
 export const CAPTURE_WIDTHS =
   "the widths in the testing docs the repository's AGENTS.md points to, or 390 and 1440 pixels wide when they name none";
 
-// An entry ending in `/` is a directory; any other names one file.
+// An entry ending in `/` is a directory, one ending in `*` is a filename prefix (the text before the `*`), and any
+// other names one file. A `*` anywhere else is not supported and matches literally.
 const matches = (uiPath: string, path: string) =>
-  uiPath.endsWith("/") ? path.startsWith(uiPath) : path === uiPath;
+  uiPath.endsWith("/")
+    ? path.startsWith(uiPath)
+    : uiPath.endsWith("*")
+      ? path.startsWith(uiPath.slice(0, -1))
+      : path === uiPath;
 
 // File names are the head's own text: nothing in one may break out of its code span or its line, or pass for a
 // factory marker in a comment.

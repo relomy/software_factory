@@ -7,10 +7,17 @@ export const CONVERSATION_LOCK_OPERATIONS = {
   lock: "lock conversation",
 } as const;
 const ACTIVITY_LABEL_OPERATIONS = [
+  "activity label read",
   "activity label existence read",
   "activity label add",
   "activity label remove",
 ];
+const IN_PROGRESS = "agent:in-progress";
+const NEEDS_ATTENTION = "agent:needs-attention";
+const ACTIVITY_LABELS = [IN_PROGRESS, NEEDS_ATTENTION];
+// The stops after which the credential still works: GitHub refused one request (403, an `issue is locked` comment
+// among them) or failed it (5xx). A 401, a credential rejection, an expired token or a hook failure is not one.
+const CLEANUP_STOPS = /^HTTP status (?:403|5\d\d)$/u;
 // Constant labels a call site may attach to an `api` call so a failure names its operation.
 // Only these exact strings are reported; anything else falls back to `api request`.
 const API_OPERATION_LABELS = [
@@ -54,7 +61,41 @@ export function isMissingActivityLabel(
   return (
     writerFailureReason(error) === "HTTP status 404" &&
     ACTIVITY_LABEL_OPERATIONS.includes(operation) &&
-    ["agent:in-progress", "agent:needs-attention"].includes(label as string)
+    ACTIVITY_LABELS.includes(label as string)
+  );
+}
+/**
+ * A stopped session can observe its own activity target, remove in-progress and add needs-attention (#972).
+ * Match the exact requests the tracker sends, including stdin for the add. Operation labels are diagnostic metadata.
+ */
+export function isLabelCleanupAfterStop(
+  stop: string | undefined,
+  { repo, issue }: { repo: string; issue: number },
+  args: string[],
+  input: string | undefined,
+) {
+  if (!CLEANUP_STOPS.test(stop ?? "")) return false;
+  const labels = `repos/${repo}/issues/${issue}/labels`;
+  const matches = (...expected: string[]) =>
+    args.length === expected.length &&
+    expected.every((arg, index) => arg === args[index]);
+  if (input !== undefined)
+    return (
+      matches("api", "--method", "POST", labels, "--input", "-") &&
+      input === JSON.stringify({ labels: [NEEDS_ATTENTION] })
+    );
+  return (
+    matches("api", `${labels}?per_page=100`, "--paginate", "--slurp") ||
+    matches(
+      "api",
+      `repos/${repo}/labels/${encodeURIComponent(NEEDS_ATTENTION)}`,
+    ) ||
+    matches(
+      "api",
+      "--method",
+      "DELETE",
+      `${labels}/${encodeURIComponent(IN_PROGRESS)}`,
+    )
   );
 }
 export function missingActivityLabelError() {

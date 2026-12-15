@@ -104,7 +104,10 @@ export function createGhRunner({
         if (code === 0) resolve(stdout);
         else {
           const message = `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`;
-          const parsedStatus = /\(HTTP (\d{3})\)\s*$/u.exec(message)?.[1];
+          const finalLine = stderr.trimEnd().split("\n").at(-1) ?? "";
+          const parsedStatus =
+            /^(?:[a-z ]+: )?HTTP (\d{3})(?:: .*)?$/u.exec(finalLine)?.[1] ??
+            /\(HTTP (\d{3})\)$/u.exec(finalLine)?.[1];
           const refusal = stderrRefusal(stderr);
           const status = Number(parsedStatus ?? (refusal ? 403 : undefined));
           const requestId = lastResponseRequestId(stderr);
