@@ -75,6 +75,10 @@ const REASON_KINDS: Readonly<Record<ReasonKind, true>> = {
   "invalid-pr-text": true,
   "unresolved-findings": true,
 };
+/** Every reason kind a `needs-human` end carries, from the table above. */
+export const REASON_KIND_LIST = Object.keys(
+  REASON_KINDS,
+) as readonly ReasonKind[];
 // What a saved `needs-human` record may name: a reason kind, or the fault it named before faults ended `failed`.
 const SAVED_NEEDS_HUMAN_KINDS: Readonly<
   Record<ReasonKind | SavedNeedsHumanFault, true>
@@ -83,6 +87,9 @@ const FAULT_KINDS: Readonly<Record<FaultKind, true>> = {
   "invalid-result": true,
   "invalid-pr-text": true,
 };
+
+/** Every fault kind a `failed` end can name. */
+export const FAULT_KIND_LIST = Object.keys(FAULT_KINDS) as readonly FaultKind[];
 
 /** Reads a saved record into its run outcome. Never throws: a record that is not an object, or whose status this code
  * does not know, is `unrecognized`. */

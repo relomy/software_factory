@@ -12,9 +12,7 @@ A direct `run --issue` execution, a manual task, a supported engine resume and a
 - **Absence proves nothing.** It does not show that no work exists, that the process or its descendants stopped, or that another host or unmanaged run is idle.
 - **Unmanaged overlap is allowed.** An unmanaged run for the same issue may execute at the same time and keep running after the canonical label is removed. The label never restricts execution.
 - **Coordinator-owned labels.** The factory owns `agent:in-progress` and
-  `agent:needs-attention`, which means a factory run on this item needs you. On a safely ended implementation attempt
-  that needs operator action, it removes `agent:in-progress` and sets
-  `agent:needs-attention` on the source issue under the same lease. A Review that ends `failed` or `needs-human` sets it on the reviewed pull request; any other Review end, `checks-failed` included, does not set it and clears it. Accepting an implementation or
+  `agent:needs-attention`, which means a factory run on this item needs you. Which end sets or clears which label, and on which item, is in the table in [run-ends.md](run-ends.md). Accepting an implementation or
   publication recovery, or starting a Review, clears attention. It adds and removes labels by name,
   preserves unrelated labels, and expects both labels to be provisioned once
   on the repository. A missing label produces a best-effort warning and does
