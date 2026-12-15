@@ -142,3 +142,12 @@ Operator decisions on [#729](https://github.com/relomy/software_factory/issues/7
 
 - **A Review labels the reviewed pull request and needs no source issue to be managed.** Its saved activity target is the pull request (see [ADR 0007](0007-canonical-only-activity-admission-refusal-and-local-abandonment.md#superseding-decision-2026-12-12-729)), so it takes managed admission and writes `agent:in-progress` and, when it ends `failed` or `needs-human`, `agent:needs-attention` on that pull request. This holds for a human- or delegate-opened pull request too. The source association still comes only from explicit input or a verified saved one, and never from pull request text, but a Review no longer needs one to be managed. The other visible skips (alternate state directory, unverifiable scope, fixture runner) still apply.
 - **`missing-association` stays only for runs with no target.** A `run --task` with neither `input.sourceIssue`, `--source-issue` nor a review target still executes with a visible skip. So does a Review whose pull request target cannot be resolved: it never falls back to the source issue (`effectiveTarget`).
+
+## Amendment (an implement request on an issue with an open blocker is refused)
+
+Maintainer decisions of 2026-12-15 on [#923](https://github.com/relomy/software_factory/issues/923). Run admission refuses an Implement request on an issue that GitHub's native "blocked by" relationship marks as blocked by an open issue, before any model work, and posts the refusal comment of the amendment above under the closed code `open-blocker`. No retry, no fallback.
+
+- **Native relationship only.** "Blocked by #N" text in the issue body does not count, because text is ambiguous. The list endpoint `issues/{n}/dependencies/blocked_by` is read and filtered on `state == "open"`; the `issue_dependencies_summary` count is not used because it lags a newly added blocker. A blocker in another repository counts while it is open.
+- **Fail closed.** A blocker read that fails or is not authorized (a blocker the App cannot read included) refuses the request under its own code, `blockers-unreadable`.
+- **Every implement run.** The check also applies to a retry, which is a new run (ADR 0010). Publication recovery is not checked: it publishes only work that already passed admission.
+- **Explore is not refused.** Explore never goes through run admission, and exploring a blocked issue is useful.

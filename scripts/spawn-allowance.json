@@ -144,7 +144,7 @@
   "coordinator/review-resume-report.test.ts": 5,
   "coordinator/review-summary-report.test.ts": 5,
   "coordinator/review-unresolved-report.test.ts": 5,
-  "coordinator/run-admission.test.ts": 25,
+  "coordinator/run-admission.test.ts": 41,
   "coordinator/run-record-report.test.ts": 65,
   "coordinator/run-record-request.test.ts": 20,
   "coordinator/run-repository-cli-phases.test.ts": 47,

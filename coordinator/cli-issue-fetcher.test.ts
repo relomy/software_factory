@@ -7,10 +7,16 @@ import { quiet, withSource } from "./cli-independent-task-fixtures.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-// The issue read: the issue, then its comments, both through the REST API for each author's association.
+// The issue read (then its blockers): the issue, then its comments, both through the REST API for each author's association.
 const ISSUE_READ = [
   ["api", "repos/example/fixture/issues/7"],
   ["api", "repos/example/fixture/issues/7/comments", "--paginate", "--slurp"],
+  [
+    "api",
+    "repos/example/fixture/issues/7/dependencies/blocked_by",
+    "--paginate",
+    "--slurp",
+  ],
 ];
 
 type Call = { argv: string[]; token: string | undefined };

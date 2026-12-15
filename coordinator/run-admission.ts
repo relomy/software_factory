@@ -11,6 +11,7 @@ import {
   needsCurrentTask,
   routeImplementRequest,
 } from "./implement-routing.ts";
+import type { FetchOpenBlockers } from "./issue-blockers.ts";
 import { issueTaskId, taskFromIssue } from "./issue-task.ts";
 import { publicationBranch } from "./publication.ts";
 import { retainedPublicationCommit } from "./publication-summary.ts";
@@ -52,6 +53,29 @@ export type Admission = Omit<RunAdmission, "task"> &
     | { kind: "review"; task: AdmittedTask }
   );
 
+// A refusal's closed facts when the issue has an open native blocker or its blockers cannot be read (fail closed).
+async function blockerRefusalOf(
+  fetchOpenBlockers: FetchOpenBlockers,
+  repo: string,
+  issue: number,
+) {
+  let open: string[];
+  try {
+    open = await fetchOpenBlockers(repo, issue);
+  } catch {
+    return {
+      code: "blockers-unreadable",
+      message:
+        "The issue's blockers could not be read, so the request is refused.",
+    };
+  }
+  if (open.length === 0) return undefined;
+  return {
+    code: "open-blocker",
+    message: `The issue is blocked by open ${open.length === 1 ? "issue" : "issues"}: ${open.join(", ")}.`,
+  };
+}
+
 // Mutates `options` (`branch`); returning an immutable result instead is design debt.
 // Five non-null assertions, each a link the types cannot express across separate values (a
 // runtime guard would be new behaviour): `resolvedRepository!` twice (`--recover-publication` and `--route-saved-state`
@@ -64,11 +88,13 @@ export async function admitRun(
   request: { task: AdmittedTask } | undefined,
   {
     fetchIssue,
+    fetchOpenBlockers,
     setRequestSummary,
     summarizeInActions,
     reportRefusal,
   }: {
     fetchIssue: (repo: string, issue: number) => Promise<unknown>;
+    fetchOpenBlockers: FetchOpenBlockers;
     setRequestSummary: (facts: unknown) => void;
     summarizeInActions: boolean;
     // Leaves the refusal's issue comment (see `reportRequestRefusal`); it never throws.
@@ -199,6 +225,36 @@ export async function admitRun(
                 options.implementFromMain ||
                 options.reviewPullRequest !== undefined,
             })));
+  // Every implement run reads its issue's blockers, a retry included (a retry is a new run, ADR 0010). Publication
+  // recovery only publishes work that already passed admission, and a review has no issue to implement.
+  if (
+    options.issue !== undefined &&
+    !request &&
+    !savedPublication &&
+    options.reviewPullRequest === undefined
+  ) {
+    const blockerRefusal = await blockerRefusalOf(
+      fetchOpenBlockers,
+      resolvedRepository!,
+      options.issue,
+    );
+    if (blockerRefusal) {
+      const taskId = issueTaskId(
+        resolvedRepository!.replaceAll("/", "-"),
+        options.issue,
+      );
+      setRequestSummary({ route: "refuse", code: blockerRefusal.code });
+      if (!options.noWriters)
+        await reportRefusal({
+          ...blockerRefusal,
+          taskId,
+          runId: savedRecord ? executionRun(savedRecord, taskId).runId : null,
+          issue: options.issue,
+          stateDirectory,
+        });
+      throw new Error(blockerRefusal.message);
+    }
+  }
   // The one explicit source issue: direct --issue, or --source-issue and/or the task file's input.sourceIssue (which
   // must agree). A task name, text, PR number or report destination never supplies it.
   const sourceIssue = resolveSourceIssue({

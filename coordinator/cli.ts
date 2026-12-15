@@ -11,6 +11,7 @@ import {
 } from "./explore.ts";
 import { FixturePhaseRunner } from "./fixture-runner.ts";
 import { defaultStateDirectory } from "./engine.ts";
+import { openBlockersReader } from "./issue-blockers.ts";
 import { issueFetcher } from "./issue-fetcher.ts";
 import { trustPolicyOf } from "./trusted-text.ts";
 
@@ -83,6 +84,7 @@ export async function main(
     createActivityTracker = createProductionActivityTracker,
     gh = noGh,
     fetchIssue: injectedFetchIssue,
+    fetchOpenBlockers: injectedFetchOpenBlockers,
     reportProcessLifecycle = false,
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
@@ -163,6 +165,12 @@ export async function main(
       }
     }
   })();
+  // An injected issue fetch stands in for GitHub, so its blockers are none unless a test injects them.
+  const fetchOpenBlockers =
+    injectedFetchOpenBlockers ??
+    (session.mode !== "github-app" && injectedFetchIssue
+      ? async () => []
+      : openBlockersReader(session.gh));
   const bound = {
     createWriters: withSession(createWriters),
     createActivityTracker: withSession(createActivityTracker),
@@ -197,6 +205,7 @@ export async function main(
       createActivityTracker: bound.createActivityTracker,
       coordinatorIdentity,
       fetchIssue,
+      fetchOpenBlockers,
       reportProcessLifecycle,
       hostAccess,
       writeRunRecord,
@@ -216,6 +225,7 @@ export async function main(
       createActivityTracker: bound.createActivityTracker,
       coordinatorIdentity,
       fetchIssue,
+      fetchOpenBlockers,
       reportProcessLifecycle,
       hostAccess,
       writeRunRecord,

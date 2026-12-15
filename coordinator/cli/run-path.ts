@@ -61,7 +61,12 @@ export async function runWithOptions(
 async function executeRun(
   options: CliOptions,
   request: Prepared["request"] | undefined,
-  { createWriters, fetchIssue, ...execution }: RunDependencies,
+  {
+    createWriters,
+    fetchIssue,
+    fetchOpenBlockers,
+    ...execution
+  }: RunDependencies,
 ) {
   const { hostAccess } = execution;
   validateRunOptions(options, { hasRequest: Boolean(request) });
@@ -86,6 +91,7 @@ async function executeRun(
     );
   const admitted = await admitRun(options, request, {
     fetchIssue,
+    fetchOpenBlockers,
     ...execution,
     reportRefusal,
   });

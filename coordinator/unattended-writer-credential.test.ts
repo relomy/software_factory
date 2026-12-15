@@ -63,7 +63,7 @@ test("unattended records the App's bot identity and blocks report calls after a 
         login: app.login,
       });
       assert.deepEqual(app.violations, []);
-      assert.equal(calls.length, 3); // the issue and its comments read, then the report comment-list rejected; no login lookup, POST or cleanup GitHub calls
+      assert.equal(calls.length, 4); // the issue, its comments and its blockers read, then the report comment-list rejected; no login lookup, POST or cleanup GitHub calls
       assert.ok(!JSON.stringify(saved).includes("synthetic-writer-canary"));
       assert.ok(!output.join("").includes("synthetic-writer-canary"));
     } finally {
@@ -137,7 +137,7 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
         }),
         /verified stop/,
       );
-      assert.equal(calls, 3);
+      assert.equal(calls, 4);
     }));
 
 test("an unattended question records and reports only the App writer despite ambient credentials", () =>

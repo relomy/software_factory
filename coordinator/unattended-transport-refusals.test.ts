@@ -225,7 +225,7 @@ process.exit(result.status ?? 1);
                 writers.tracker.createComment(1, "later report"),
                 /stopped/,
               );
-              assert.equal(calls, 2);
+              assert.equal(calls, 3);
               throw new Error("verified git stop");
             },
           }),
