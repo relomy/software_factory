@@ -17,7 +17,7 @@ export default {
     // Same command as `npm run boundaries`; it reads the files the formatter just wrote.
     (files: string[]) =>
       files.some((file) => boundarySources.test(file))
-        ? "pnpm run boundaries"
+        ? "depcruise coordinator scripts --config scripts/dependency-cruiser.config.ts"
         : [],
   ],
   "!(*.{js,mjs,cjs,jsx,ts,mts,cts,tsx})": [
