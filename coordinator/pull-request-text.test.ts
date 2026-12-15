@@ -259,6 +259,30 @@ test("a prSummary without a fenced sketch is rejected with a message naming the 
   );
 });
 
+test("a prSummary sketch must be a complete fence: unclosed or empty is rejected, longer fences and info strings pass", () => {
+  const withSummary = (prSummary: string) => ({ ...fields, prSummary });
+  for (const bad of [
+    "A thing.\n\n```text\nsketch with no close",
+    "A thing.\n\n```text\n```",
+    "A thing.\n\n```\n\n   \n```",
+    "A thing.\n\n````text\nsketch\n```",
+  ])
+    assert.throws(
+      () => renderPullRequestText(withSummary(bad), { title: true }),
+      /prSummary requires a fenced sketch.*closed/su,
+      bad,
+    );
+  for (const good of [
+    "A thing.\n\n```text\nsketch\n```",
+    "A thing.\n\n````\nsketch with ``` inside\n````",
+    "A thing.\n\n   ```mermaid\ngraph TD\n   ```",
+  ])
+    assert.doesNotThrow(
+      () => renderPullRequestText(withSummary(good), { title: true }),
+      good,
+    );
+});
+
 test("a fenced prSummary passes, and Evidence and Merge Danger need no fence", () => {
   assert.doesNotThrow(() => renderPullRequestText(fields, { title: true }));
 });
