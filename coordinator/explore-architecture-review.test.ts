@@ -51,6 +51,15 @@ const stable = (comment: string) =>
     .replaceAll(/explore-[a-f0-9-]{36}/gu, "RUN")
     .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD");
 
+// An ordinary report without its lead and the collapse around the write-up, which a review's has none of.
+const unled = (comment: string) =>
+  comment
+    .replace(
+      /<!-- software-factory-explore-verdict:[^\n]*\n[\s\S]*?<summary>Full write-up<\/summary>\n\n/u,
+      "",
+    )
+    .replace("\n\n</details>", "");
+
 async function publishedFor(t: TestContext, body: string) {
   const f = await requestFixture(t, body);
   assert.equal(await main(f.args, f.dependencies), 0);
@@ -65,7 +74,7 @@ test("a review footer runs the architecture-review prompt and publishes the ordi
   assert.equal(ordinary.prompt, "exploration.md");
   assert.equal(
     review.comment.replace("\n\n### Areas examined\n\n- Parser", ""),
-    ordinary.comment,
+    unled(ordinary.comment),
   );
 });
 

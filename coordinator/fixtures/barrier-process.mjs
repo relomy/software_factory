@@ -41,7 +41,7 @@ async function engine() {
         if (phase === "implementation")
           return { result: "implemented", head: "b".repeat(40) };
         if (phase === "checks") return { result: "passed" };
-        return { result: "approved", reviewedHead: context.currentHead };
+        return { result: "reviewed", reviewedHead: context.currentHead };
       },
     },
     configuration.stateDirectory,

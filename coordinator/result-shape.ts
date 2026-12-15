@@ -4,6 +4,7 @@
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. Implementation PR text has additional engine rules.
 import { architectureReviewError } from "./architecture-review-result.ts";
+import { reviewFindingsError } from "./review-findings.ts";
 
 export const MODEL_RESULTS = {
   exploration: ["complete", "inconclusive"],
@@ -26,6 +27,11 @@ export const EXPLORATION_FIELDS = [
   "baseline",
   "missingEvidence",
 ] as const;
+// The verdict of an ordinary Explore: a judgement about the issue (not how the run ended; see GLOSSARY.md). It is
+// advisory and applies no label. An architecture review gives none.
+export const VERDICTS = ["easy-call", "needs-a-human", "blocked"] as const;
+export type Verdict = (typeof VERDICTS)[number];
+export const MAX_KEY_POINTS = 5;
 export const EXPERIMENT_FIELDS = [
   "name",
   "condition",
@@ -34,6 +40,31 @@ export const EXPERIMENT_FIELDS = [
   "expected",
   "observed",
 ] as const;
+
+// The lead of an ordinary Explore: its verdict, a one-line reason and at most MAX_KEY_POINTS findings or questions. An
+// architecture review gives none, and `dropLeadFields` removes what it carried.
+function leadSummaryError(value: Record<string, unknown>) {
+  const { verdict, verdictReason, keyPoints } = value;
+  if (!VERDICTS.includes(verdict as Verdict))
+    return `exploration verdict must be one of ${VERDICTS.join(", ")}`;
+  if (typeof verdictReason !== "string" || !verdictReason.trim())
+    return "exploration requires non-empty verdictReason";
+  if (
+    !Array.isArray(keyPoints) ||
+    keyPoints.length < 1 ||
+    keyPoints.length > MAX_KEY_POINTS ||
+    keyPoints.some((point) => typeof point !== "string" || !point.trim())
+  )
+    return `exploration keyPoints must be 1 to ${MAX_KEY_POINTS} non-empty strings`;
+  return undefined;
+}
+
+/** Removes the lead members from the result of an architecture review, which gives no verdict. */
+export function dropLeadFields(fields: Record<string, unknown>) {
+  delete fields.verdict;
+  delete fields.verdictReason;
+  delete fields.keyPoints;
+}
 
 function modelResults(phase: string): readonly string[] | undefined {
   return Object.hasOwn(MODEL_RESULTS, phase)
@@ -78,6 +109,8 @@ export function resultShapeError(
       if (typeof value[key] !== "string" || !value[key].trim())
         return `exploration requires non-empty ${key}`;
     }
+    const leadError = architectureReview ? undefined : leadSummaryError(value);
+    if (leadError) return leadError;
     if (!Array.isArray(value.experiments))
       return "exploration requires an experiments array (empty when no modified conditions were tested)";
     for (const experiment of value.experiments as Array<
@@ -110,6 +143,10 @@ export function resultShapeError(
     typeof value.details !== "string"
   )
     return "review details must be a string";
+  if (phase === "review" && value.result === "reviewed") {
+    const error = reviewFindingsError(value);
+    if (error) return error;
+  }
   if (value.blocker !== undefined && typeof value.blocker !== "string")
     return `${phase} blocker must be a string`;
   if (value.choices !== undefined && !Array.isArray(value.choices))

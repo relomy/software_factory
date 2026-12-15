@@ -163,6 +163,7 @@ const EXPLORATION_KEYS = [
   "findings",
   "competingExplanations",
   "solutions",
+  "verdictReason",
   "nextAction",
   "limitations",
   "conclusion",
@@ -189,6 +190,8 @@ function experiment(overrides = {}) {
 function exploration(overrides = {}) {
   return {
     result: "complete",
+    verdict: "easy-call",
+    keyPoints: ["key point"],
     ...Object.fromEntries(EXPLORATION_KEYS.map((key) => [key, `${key} text`])),
     experiments: [experiment()],
     ...overrides,

@@ -125,7 +125,7 @@ test("engine recovery emits only new attempts and distinguishes repair and corre
             : { result: "passed" };
         if (phase === "correction")
           return { result: "implemented", head: "3".repeat(40) };
-        return { result: "approved", reviewedHead: context.head };
+        return { result: "reviewed", reviewedHead: context.head };
       },
     },
     directory,

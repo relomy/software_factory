@@ -48,7 +48,7 @@ function directRunner(calls, observed = {}) {
       }
       if (phase === "checks") return { result: "passed" };
       return {
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       };
     },

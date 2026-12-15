@@ -26,7 +26,7 @@ function hookGateRun({ gate }) {
               ),
             );
           return {
-            result: "approved",
+            result: "reviewed",
             reviewedHead: context.currentHead,
           };
         },

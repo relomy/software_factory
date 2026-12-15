@@ -163,7 +163,7 @@ export function runners(
         if (phase === "implementation")
           return { result: "implemented", head: context.currentHead };
         if (phase === "checks") return { result: "passed" };
-        return { result: "approved", reviewedHead: context.currentHead };
+        return { result: "reviewed", reviewedHead: context.currentHead };
       },
     }),
   };

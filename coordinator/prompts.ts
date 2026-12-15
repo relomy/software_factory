@@ -27,6 +27,7 @@ interface PromptContext {
   findings?: unknown[];
   pullRequest?: { title?: string; body?: string };
   browserValidation?: string;
+  repositoryStandards?: string;
   noBrowserNotice?: string;
 }
 
@@ -120,6 +121,9 @@ export async function buildPhasePrompt(
           await readFile(join(PROMPT_DIRECTORY, "pr-template.md"), "utf8"),
         )
       : undefined,
+    repositoryStandards:
+      context.repositoryStandards?.trim() ||
+      "This repository has no CODING_STANDARDS.md.",
     currentPrTitle: context.pullRequest?.title ?? "",
     currentPrBody: context.pullRequest?.body ?? "",
     // Empty unless the runner opted this review into browser validation (browser-review-runner.ts).

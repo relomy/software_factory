@@ -273,7 +273,6 @@ export function makeCheckCorrection({
   };
   return {
     attributedChecks,
-    correct,
     correctIfNeeded,
     rangeRejected,
     finalChecks,

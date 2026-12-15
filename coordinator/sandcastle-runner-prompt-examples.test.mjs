@@ -79,14 +79,10 @@ test("every phase prompt's result example is accepted through the real runner an
     const examples = resultExamples(rendered);
     assert.ok(examples.length > 0, `${name} prompt gives a result example`);
     if (phase === "review") {
+      assert.match(rendered, /Flag a wrong title as a finding/u, name);
       assert.match(
         rendered,
-        /wrong title under "Check before merging" in `summary`/u,
-        name,
-      );
-      assert.match(
-        rendered,
-        /including any material criterion marked `partial`, and any material `inferred` criterion no test can reach/u,
+        /A criterion at `partial`, `missing` or `wrong` that you did not fix holds the pull request as a draft/u,
         name,
       );
       assert.match(
@@ -102,7 +98,7 @@ test("every phase prompt's result example is accepted through the real runner an
       // A stuck reviewer is blocked; only an ambiguous requirement is a question for a human.
       assert.match(
         rendered,
-        /correctness finding is unresolved[^.]*`blocked` result/u,
+        /confirmed correctness finding you could not fix is returned in `findings`[^.]*do not return `blocked`/u,
         name,
       );
       assert.match(

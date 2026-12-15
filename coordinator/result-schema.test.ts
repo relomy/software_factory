@@ -44,6 +44,9 @@ const EXPLORATION = {
   competingExplanations: "c",
   solutions: "s",
   nextAction: "n",
+  verdict: "easy-call",
+  verdictReason: "r",
+  keyPoints: ["k"],
   limitations: "l",
   conclusion: "c",
   baseline: "b",
@@ -78,6 +81,26 @@ const EXAMPLES: Record<string, Record<string, Record<string, unknown>>> = {
       result: "reviewed",
       summary: "ok",
       details: "all",
+      findings: [
+        {
+          axis: "spec",
+          title: "Missing guard",
+          path: "src/a.ts",
+          line: 3,
+          body: "No guard for empty input.",
+          severity: "required",
+          disposition: "fixed",
+          reason: null,
+        },
+      ],
+      criteria: [
+        {
+          criterion: "Rejects empty input",
+          evidence: "tested",
+          location: "a.test.ts: rejects empty input",
+          reason: null,
+        },
+      ],
       ...PR_TEXT,
     },
     question: {
@@ -168,8 +191,14 @@ for (const [phase, results] of Object.entries(EXAMPLES)) {
           "result" in read,
           `${name}: ${JSON.stringify(changed)} is schema-valid but unwrap says ${"error" in read ? read.error : ""}`,
         );
+        // The provider schema is shared with an architecture review, which gives no verdict: a null lead member is
+        // schema-valid, and the shape check rejects it only for an ordinary run.
+        const members = read.result as Record<string, unknown>;
+        const lead = ["verdict", "verdictReason", "keyPoints"].some(
+          (member) => !(member in members),
+        );
         assert.equal(
-          resultShapeError(phase, read.result),
+          resultShapeError(phase, read.result, { architectureReview: lead }),
           undefined,
           `${name}: ${JSON.stringify(changed)} is schema-valid but fails the shape check`,
         );

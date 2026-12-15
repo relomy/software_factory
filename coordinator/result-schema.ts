@@ -14,11 +14,19 @@ import {
   OPTION_FIELDS,
   REVIEW_LIMITS,
 } from "./architecture-review-result.ts";
+import {
+  CRITERION_EVIDENCE,
+  FINDING_AXES,
+  FINDING_DISPOSITIONS,
+  FINDING_SEVERITIES,
+} from "./review-findings.ts";
 import { PULL_REQUEST_SECTION_FIELDS } from "./pull-request-text.ts";
 import {
   EXPERIMENT_FIELDS,
   EXPLORATION_FIELDS,
+  MAX_KEY_POINTS,
   MODEL_RESULTS,
+  VERDICTS,
   type ResultValue,
 } from "./result-shape.ts";
 
@@ -76,6 +84,18 @@ const boundedFields = <Name extends keyof typeof REVIEW_LIMITS>(
 ) =>
   Object.fromEntries(names.map((name) => [name, bounded(REVIEW_LIMITS[name])]));
 
+// The lead of an ordinary Explore, null in an architecture review (the shape check requires each, or null, by run).
+const leadMembers: Record<string, ResultSchema> = {
+  verdict: nullable({ type: "string", enum: [...VERDICTS] }),
+  verdictReason: nullable(nonBlank),
+  keyPoints: nullable({
+    type: "array",
+    minItems: 1,
+    maxItems: MAX_KEY_POINTS,
+    items: nonBlank,
+  }),
+};
+
 // An architecture review's members (`architecture-review-result.ts`), null in any other exploration. The schema is the
 // phase's, not the run's, so requiring `areasExamined` of a review is left to the shape check.
 const reviewMembers: Record<string, ResultSchema> = {
@@ -97,6 +117,36 @@ const reviewMembers: Record<string, ResultSchema> = {
     minItems: 1,
     maxItems: REVIEW_LIMITS.areas,
     items: bounded(REVIEW_LIMITS.area),
+  }),
+};
+
+const enumOf = (values: readonly string[]): ResultSchema => ({
+  type: "string",
+  enum: [...values],
+});
+
+// A review's findings and acceptance-criterion evidence (`review-findings.ts`). The cross-field rules (a required finding
+// is never declined, a reason where one is owed) are the shape check's.
+const reviewFindings: ResultSchema = {
+  type: "array",
+  items: closed({
+    axis: enumOf(FINDING_AXES),
+    title: nonBlank,
+    path: nonBlank,
+    line: nullable({ type: "integer" }),
+    body: nonBlank,
+    severity: enumOf(FINDING_SEVERITIES),
+    disposition: enumOf(FINDING_DISPOSITIONS),
+    reason: nullable(text),
+  }),
+};
+const reviewCriteria: ResultSchema = {
+  type: "array",
+  items: closed({
+    criterion: nonBlank,
+    evidence: enumOf(CRITERION_EVIDENCE),
+    location: text,
+    reason: nullable(text),
   }),
 };
 
@@ -126,6 +176,8 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
     branch(["reviewed"], {
       summary: text,
       details: text,
+      findings: reviewFindings,
+      criteria: reviewCriteria,
       ...fieldsOf(PULL_REQUEST_SECTION_FIELDS, nullable(text)),
     }),
     ...humanStops({ summary: nullable(text), details: nullable(text) }),
@@ -145,6 +197,7 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
           additionalProperties: false,
         },
       },
+      ...leadMembers,
       ...reviewMembers,
     }),
   ],

@@ -21,7 +21,7 @@ This is the one place that states the pnpm contract; other documents link here.
 
 ## Commands
 
-The deterministic fixture run needs no model, repository or GitHub. It runs scripted implementation, checks, review and correction outcomes and ends `needs-human` with a recorded question:
+The deterministic fixture run needs no model, repository or GitHub. It runs scripted implementation, checks and review outcomes and ends `needs-human` with a recorded question:
 
 ```sh
 node coordinator/cli.ts run --task coordinator/fixtures/human-question.json

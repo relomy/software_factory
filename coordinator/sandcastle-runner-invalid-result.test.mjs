@@ -5,6 +5,7 @@ import test from "node:test";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import {
+  block,
   committedModelHarness,
   committingTurn,
   continuationHarness,
@@ -160,6 +161,53 @@ test("an invalid result from a turn with no resume function is not resumed and r
       },
     );
     assert.deepEqual(continuations, []);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a review that declines a required finding is resumed with the rule, and still invalid after it rejects as an invalid review", async () => {
+  const declined = block(
+    JSON.stringify({
+      result: "reviewed",
+      summary: "Done",
+      details: "Done",
+      findings: [
+        {
+          axis: "spec",
+          title: "Dedup is missing",
+          path: "src/a.ts",
+          line: 12,
+          body: "Two identical requests create two comments.",
+          severity: "required",
+          disposition: "declined",
+          reason: "Not worth it",
+        },
+      ],
+      criteria: [],
+    }),
+  );
+  const harness = await continuationHarness({
+    first: () => ({ stdout: declined }),
+    resumed: committingTurn(declined),
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("review", harness.context),
+      (error) => {
+        assert.ok(error instanceof InvalidResultError);
+        assert.equal(error.phase, "review");
+        assert.match(
+          error.resultError,
+          /is required, so it cannot be declined/,
+        );
+        assert.equal(error.head, harness.committed);
+        return true;
+      },
+    );
+    const resumes = resumePrompts(harness);
+    assert.equal(resumes.length, 1);
+    assert.match(resumes[0].prompt, /is required, so it cannot be declined/);
   } finally {
     await harness.cleanup();
   }

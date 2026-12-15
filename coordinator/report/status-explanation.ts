@@ -8,6 +8,13 @@ import {
   unreadableReviewLines,
   type UnusableResultState,
 } from "./unusable-result.ts";
+import {
+  reviewOutcome,
+  unresolvedLines,
+  type ReviewCriterion,
+  type ReviewFinding,
+  type ReviewGate,
+} from "../review-findings.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
 import { isTransientCause, type AutomaticRetry } from "../transient-fault.ts";
@@ -37,6 +44,10 @@ interface StatusExplanationState extends UnusableResultState, RefusedRun {
   implementationReport?: { blocker?: string | null } | null;
   error?: unknown;
   questions?: string[];
+  reviewFindings?: ReviewFinding[] | null;
+  reviewCriteria?: ReviewCriterion[] | null;
+  reviewGate?: ReviewGate | null;
+  pullRequestReview?: { factoryOwned?: boolean } | null;
   failedStage?: string;
   automaticRetries?: AutomaticRetry[];
   startingCommit?: string;
@@ -171,6 +182,8 @@ function needsHumanLines(
       return state.hookBypass?.detected ? [] : [NEEDS_HUMAN];
     case "invalid-pr-text":
       return invalidPrTextLines(state);
+    case "unresolved-findings":
+      return unresolvedFindingsLines(state);
     // Saved before an unusable result ended `failed`: the same wording as the fault it was.
     case "invalid-result":
       return faultLines(kind, state);
@@ -234,6 +247,33 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
       ...state.questions.map((question) => `- ${question}`),
     );
   return lines;
+}
+
+// A review that left a required finding unresolved or a criterion unmet: the pull request stayed a draft. The counts
+// the run record keeps and each unresolved item follow, so a human can act without opening the pull request.
+function unresolvedFindingsLines(state: StatusExplanationState) {
+  const review = {
+    findings: state.reviewFindings ?? [],
+    criteria: state.reviewCriteria ?? [],
+  };
+  const gate = state.reviewGate;
+  const outcome = reviewOutcome(review);
+  // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
+  const owned = state.pullRequestReview?.factoryOwned !== false;
+  return [
+    owned
+      ? "The review left problems unresolved, so the pull request stayed a draft."
+      : "The review left problems unresolved, so the factory did not mark the pull request ready.",
+    ...(gate
+      ? [
+          "",
+          `Required findings unresolved: ${gate.requiredUnresolved}; optional findings declined: ${gate.optionalDeclined}; inferred criteria deferred: ${gate.inferredDeferred}; held: ${gate.held ? "yes" : "no"}.`,
+        ]
+      : []),
+    ...(outcome.held
+      ? ["", ...unresolvedLines(review).map(neutralizeMarkers)]
+      : []),
+  ];
 }
 
 function blockedLines(state: StatusExplanationState, model: ModelReport) {

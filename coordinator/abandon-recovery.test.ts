@@ -33,7 +33,7 @@ test("recovery refuses an abandoned run before its repository is reopened or any
           async run(phase: string, context: { currentHead: string }) {
             calls.push(phase);
             if (phase === "checks") return { result: "passed" };
-            return { result: "approved", reviewedHead: context.currentHead };
+            return { result: "reviewed", reviewedHead: context.currentHead };
           },
         },
         stateDirectory,

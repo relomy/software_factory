@@ -92,6 +92,7 @@ conditional prose.
 
 - Review emission guidance carries a complete illustrative final output. Before #865 it also carried `JSON.stringify` / `JSON.parse` serialization instructions for the `<factory-result>` envelope; the provider's result schema now fixes the syntax, so they were dropped (acceptance rules unchanged).
 - Browser validation (#482): `review.md` carries a `{{browserValidation}}` argument after the branch diff. It is empty except in an opted-in review, standalone or inside an implementation run (#483) ([browser-validation.md](../../docs/coordinator/browser-validation.md)), so other reviews do not mention a browser. The coordinator fills it from `review-browser.md`, or from `review-browser-unavailable.md` with the primary startup error when the browser cannot start. When the change touches the allowlist entry's `uiPaths`, `review-browser.md` opens with the notice that screenshots are required and the matched paths (#1017, `visual-evidence.ts`). The Correction turn that asks for missing screenshots (#1018) is worded there too. Both have no upstream counterpart and are not phase templates: `browser-guidance.ts` substitutes their placeholders, because Sandcastle substitutes a prompt argument once. The prompt asks the reviewer to drive the changed flow as a user would, to find elements by user-facing locators, to listen to `console` and `pageerror` from the first navigation and report every error and warning under Correctness (#258 review: a React duplicate-key error went unseen), and to take capture widths from the testing docs the repository's `AGENTS.md` points to, defaulting to 390 and 1440 pixels; the width clause is defined once, as `CAPTURE_WIDTHS` in `visual-evidence.ts`, and interpolated into this prompt and the Correction turn. Browser evidence and limitations go in `details`. An unverified material criterion uses the `blocked` result, with the criterion and the missing evidence as the `blocker`.
+- Repository standards (#984): `review.md` carries a `{{repositoryStandards}}` argument after the pull request text. The runner reads the repository's `CODING_STANDARDS.md` at the reviewed head (`git show HEAD:CODING_STANDARDS.md`) before the review prompt is built and the coordinator passes it verbatim, so the reviewer has the rules in front of it instead of a pointer. A repository with no such file gets "This repository has no CODING_STANDARDS.md." and the run proceeds; no rules are invented. Stage 3 asks for each violation to name the rule and cite its file and line, says a rule that does not apply is not a finding, and asks for no per-rule list, so a clean review stays short. The implementation phase is unchanged.
 
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
 
@@ -144,8 +145,9 @@ It differs from `exploration.md` as follows:
 - The result adds two members to Explore's (#895, `architecture-review-result.ts`): `candidates`, the grilling briefs
   of the strong candidates, and `areasExamined`, which a review result must fill (a deadline draft may omit it; its
   candidates are still checked). `findings` only names the candidates, ideas ranked Worth exploring or Speculative stay
-  in `solutions`, and `nextAction` gives no implementability verdict. The provider schema of every exploration carries
-  both members as nullable; `exploration.md` does not mention them, and an ordinary run drops them.
+  in `solutions`. The provider schema of every exploration carries both members as nullable; `exploration.md` does
+  not mention them, and an ordinary run drops them.
+- A review gives no verdict: `verdict`, `verdictReason` and `keyPoints` are dropped if it returns them.
 
 The input blocks and the linked-context, evidence and draft paragraphs are `exploration.md`'s word for word
 (`explore-architecture-review.test.ts` holds them equal). The deadline, context envelope, linked-context loading and

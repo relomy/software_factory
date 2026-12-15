@@ -92,7 +92,7 @@ const deps: MainDependencies = {
         return process.env.ACTIVITY_CHECKS_FAIL
           ? { result: "failed", findings: ["red"] }
           : { result: "passed" };
-      return { result: "approved", reviewedHead: context.currentHead };
+      return { result: "reviewed", reviewedHead: context.currentHead };
     },
     async close() {
       await barrier("runner-close");

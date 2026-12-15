@@ -22,7 +22,7 @@ test("a run left running after its implementation result is recovered at checks,
         async run(phase, context) {
           calls.push([phase, context.currentHead]);
           if (phase === "checks") return { result: "passed" };
-          return { result: "approved", reviewedHead: context.currentHead };
+          return { result: "reviewed", reviewedHead: context.currentHead };
         },
       },
       {
@@ -69,7 +69,7 @@ test("a run that failed in a later phase resumes at checks at its saved head wit
         async run(phase, context) {
           calls.push(phase);
           if (phase === "checks") return { result: "passed" };
-          return { result: "approved", reviewedHead: context.currentHead };
+          return { result: "reviewed", reviewedHead: context.currentHead };
         },
       },
       {
@@ -197,7 +197,7 @@ test("a checks-failed independent run resumes without an implementation result a
       {
         async run(phase, context) {
           if (phase === "checks") return { result: "passed" };
-          return { result: "approved", reviewedHead: context.currentHead };
+          return { result: "reviewed", reviewedHead: context.currentHead };
         },
       },
       {

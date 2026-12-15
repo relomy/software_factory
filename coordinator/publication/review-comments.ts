@@ -36,6 +36,10 @@ interface ReviewTracker extends CommentTracker {
     pullRequest: PullRequest;
     body: string;
   }) => Promise<unknown>;
+  // Converts a ready pull request back to a draft (idempotent); needed only when the gate holds a ready one.
+  markDraft?: (request: {
+    pullRequest: PullRequest;
+  }) => Promise<PullRequest | null | undefined>;
 }
 
 interface ReviewCommentState<Recorded extends PullRequest = PullRequest> {
@@ -200,6 +204,7 @@ export async function completeReview({
   onPush = undefined as (() => Promise<void>) | undefined,
   screenshots = [],
   unmetNote,
+  hold = false,
 }: {
   publication: Publication & { tracker: ReviewTracker };
   task: { id: string };
@@ -210,6 +215,9 @@ export async function completeReview({
   screenshots?: { name: string; path: string }[];
   // Set when the review owed screenshots and has none (visual-evidence.ts).
   unmetNote?: string;
+  // The review left a required finding unresolved or a criterion unmet: the pull request ends a draft. One that was
+  // already ready is converted back, unless the factory does not own it.
+  hold?: boolean;
 }) {
   const { tracker } = publication;
   const priorPublication = state.publication;
@@ -222,6 +230,12 @@ export async function completeReview({
   if (editRequired && !tracker.updatePullRequest)
     throw new Error(
       "Publication tracker cannot update the reviewed pull request",
+    );
+  const convertToDraft =
+    hold && factoryOwned && priorPublication?.pullRequest?.draft === false;
+  if (convertToDraft && !tracker.markDraft)
+    throw new Error(
+      "Publication tracker cannot convert the reviewed pull request back to a draft",
     );
   const published = (await publishDraftPullRequest({
     publication,
@@ -248,6 +262,10 @@ export async function completeReview({
       ),
     });
   }
+  // Before the comment, so the comment's "stays a draft" is true when it is posted.
+  const heldPullRequest = convertToDraft
+    ? await tracker.markDraft!({ pullRequest: published.pullRequest })
+    : published.pullRequest;
   const marker = reviewMarker(task.id);
   const body =
     buildReviewCommentBody({ marker, state, published, task, unmetNote }) +
@@ -258,16 +276,17 @@ export async function completeReview({
     body,
   });
   if (comment?.bodyPresent === true) await onPost?.();
-  const pullRequest = factoryOwned
-    ? await tracker.markReady({ pullRequest: published.pullRequest })
-    : published.pullRequest;
+  const pullRequest =
+    factoryOwned && !hold
+      ? await tracker.markReady({ pullRequest: published.pullRequest })
+      : (heldPullRequest ?? published.pullRequest);
   return {
     ...published,
     pullRequest,
     review: {
       commit: published.commit,
       commentId: comment?.id ?? null,
-      readyAt: new Date().toISOString(),
+      ...(hold ? {} : { readyAt: new Date().toISOString() }),
     },
   };
 }

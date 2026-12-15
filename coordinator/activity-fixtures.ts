@@ -82,7 +82,7 @@ export function scenario(name: string, calls: string[] = []) {
       return name === "checks-failed"
         ? { result: "failed", findings: ["red"] }
         : { result: "passed" };
-    return { result: "approved", reviewedHead: context.currentHead };
+    return { result: "reviewed", reviewedHead: context.currentHead };
   };
   return { run };
 }

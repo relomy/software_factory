@@ -56,6 +56,15 @@ const stable = (comment: string) =>
     .replaceAll(/explore-[a-f0-9-]{36}/gu, "RUN")
     .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD");
 
+// An ordinary report without its lead and the collapse around the write-up, which a review's has none of.
+const unled = (comment: string) =>
+  comment
+    .replace(
+      /<!-- software-factory-explore-verdict:[^\n]*\n[\s\S]*?<summary>Full write-up<\/summary>\n\n/u,
+      "",
+    )
+    .replace("\n\n</details>", "");
+
 async function publishedFor(
   t: TestContext,
   body: string,
@@ -107,7 +116,7 @@ test("a review publishes its candidates and Areas examined as their own sections
   const without = await publishedFor(t, "Please look.", report);
   assert.ok(review.includes(CANDIDATE_SECTIONS), review);
   // The two sections are all that is added, after the findings.
-  assert.equal(review.replace(CANDIDATE_SECTIONS, ""), without);
+  assert.equal(review.replace(CANDIDATE_SECTIONS, ""), unled(without));
   assert.match(
     review,
     /### Findings and evidence\n\n[^\n]+\n\n### Proposed candidates/u,

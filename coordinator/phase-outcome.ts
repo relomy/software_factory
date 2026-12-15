@@ -11,6 +11,8 @@ interface ModelOutput {
   summary?: unknown;
   choices?: unknown;
   details?: unknown;
+  findings?: unknown;
+  criteria?: unknown;
   prTitle?: unknown;
   prSummary?: unknown;
   prEvidence?: unknown;
@@ -73,6 +75,7 @@ export async function finishPhase(
           head: afterHead,
           reviewedHead: beforeHead,
           ...narrative,
+          ...fieldsOf(output, ["findings", "criteria"]),
           ...fieldsOf(output, REVIEW_PULL_REQUEST_TEXT_FIELDS),
         };
   }
@@ -187,6 +190,8 @@ async function salvageModelWork(
 const FORWARDED_FIELDS = {
   summary: (value: unknown) => typeof value === "string",
   details: (value: unknown) => typeof value === "string",
+  findings: Array.isArray,
+  criteria: Array.isArray,
   choices: Array.isArray,
   blocker: (value: unknown) => typeof value === "string",
   prTitle: (value: unknown) => value !== undefined,

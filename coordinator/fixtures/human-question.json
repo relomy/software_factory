@@ -12,43 +12,13 @@
       {
         "head": "1111111111111111111111111111111111111111",
         "result": "passed"
-      },
-      {
-        "head": "2222222222222222222222222222222222222222",
-        "result": "passed"
-      },
-      {
-        "head": "3333333333333333333333333333333333333333",
-        "result": "passed"
       }
     ],
     "reviews": [
       {
         "reviewedHead": "1111111111111111111111111111111111111111",
-        "result": "blocking",
-        "findings": ["Fixture blocking finding 1"]
-      },
-      {
-        "reviewedHead": "2222222222222222222222222222222222222222",
-        "result": "blocking",
-        "findings": ["Fixture blocking finding 2"]
-      },
-      {
-        "reviewedHead": "3333333333333333333333333333333333333333",
         "result": "question",
         "questions": ["Which of these two fixture behaviors is intended?"]
-      }
-    ],
-    "corrections": [
-      {
-        "fromHead": "1111111111111111111111111111111111111111",
-        "result": "implemented",
-        "head": "2222222222222222222222222222222222222222"
-      },
-      {
-        "fromHead": "2222222222222222222222222222222222222222",
-        "result": "implemented",
-        "head": "3333333333333333333333333333333333333333"
       }
     ]
   }

@@ -239,6 +239,23 @@ export function pullRequestOperations({
     await call(["pr", "ready", String(pullRequest.number), "--repo", repo]);
     return { ...pullRequest, draft: false };
   }
+
+  // `gh pr ready --undo` is GitHub's `convertPullRequestToDraft`. Converting a draft again changes nothing.
+  async function markDraft<PullRequest extends PullRequestReference>({
+    pullRequest,
+  }: {
+    pullRequest: PullRequest;
+  }) {
+    await call([
+      "pr",
+      "ready",
+      String(pullRequest.number),
+      "--repo",
+      repo,
+      "--undo",
+    ]);
+    return { ...pullRequest, draft: true };
+  }
   return {
     findPullRequest,
     getPullRequest,
@@ -246,5 +263,6 @@ export function pullRequestOperations({
     updatePullRequest,
     postReviewComment,
     markReady,
+    markDraft,
   };
 }

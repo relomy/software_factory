@@ -236,7 +236,7 @@ test("--resume-checks uses the saved commands and does not re-read .factory.json
 
     const resumed = recordingRunners({
       review: (context) => ({
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       }),
     });
@@ -251,7 +251,7 @@ test("--resume-checks uses the saved commands and does not re-read .factory.json
 const approving = () =>
   recordingRunners({
     review: (context) => ({
-      result: "approved",
+      result: "reviewed",
       reviewedHead: context.currentHead,
     }),
   });

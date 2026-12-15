@@ -40,6 +40,7 @@ const NAMES_REASON_KIND: Readonly<Record<ReasonKind, boolean>> = {
   blocked: true,
   "correction-exhausted": false,
   "invalid-pr-text": true,
+  "unresolved-findings": false,
 };
 
 // The outcomes whose retry line names the retry basis rather than a saved reason kind: a `checks-failed` run names its
