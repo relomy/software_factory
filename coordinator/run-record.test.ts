@@ -442,11 +442,11 @@ test("the record's workspace is a closed field: fresh, reused, or null when the 
     composeRunRecord(endedRun(value === undefined ? {} : { workspace: value }))
       .workspace;
   assert.equal(
-    workspace({ kind: "fresh", foundHead: null, fetchFailed: false }),
+    workspace({ kind: "fresh", foundHead: null, fetchWarning: "not-seen" }),
     "fresh",
   );
   assert.equal(
-    workspace({ kind: "reused", foundHead: COMMIT, fetchFailed: true }),
+    workspace({ kind: "reused", foundHead: COMMIT, fetchWarning: "seen" }),
     "reused",
   );
   assert.equal(workspace(undefined), null);

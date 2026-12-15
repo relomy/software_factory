@@ -185,12 +185,11 @@ export class TaskWorkspace<Sandbox> {
             // An unreadable listing is not a fresh worktree: leave the run unobserved.
             return createWorktree(options);
           }
-          const { result, record } = await observeWorktreeCreation(
+          return observeWorktreeCreation(
             { foundHead, expectedHead },
             () => createWorktree(options),
+            async (workspace) => recorders.recordWorkspace?.(workspace),
           );
-          await recorders.recordWorkspace?.(record);
-          return result;
         },
         worktree: {
           cwd: this.#sourcePath,

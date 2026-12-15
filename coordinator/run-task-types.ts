@@ -116,5 +116,7 @@ export interface WorkspaceRecord {
   kind: "fresh" | "reused";
   foundHead: string | null;
   expectedHead: string | null;
-  fetchFailed: boolean;
+  /** `seen` when Sandcastle logged its failed-fetch warning while opening the worktree; `not-seen` is no proof the
+   * fetch succeeded (a reworded warning or a worktree not reused also leaves it unseen). */
+  fetchWarning: "seen" | "not-seen";
 }

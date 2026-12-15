@@ -2,6 +2,7 @@
 // the head it found and whether Sandcastle's fetch before reusing it failed. It only observes; reuse proceeds exactly as
 // Sandcastle does it, and `workspace-checks.ts` still checks the head. Private to `task-workspace.ts`.
 import { execFileSync } from "node:child_process";
+import { stripVTControlCharacters } from "node:util";
 import { gitChildEnv } from "../git-env.ts";
 import type { WorkspaceRecord } from "../run-task-types.ts";
 
@@ -30,37 +31,56 @@ export function findBranchWorktreeHead(
   return null;
 }
 
-// Runs `create` and reports whether it reused a worktree. Console output still reaches the console.
+// Runs `create`, then hands `record` what it observed, whether `create` returned or threw (an error still propagates
+// unchanged). Console output still reaches the console. Sandcastle 0.18 has no structured signal for the fetch, only
+// its log line, so the record says whether that warning was seen, never that the fetch succeeded.
 export async function observeWorktreeCreation<Result>(
   {
     foundHead,
     expectedHead,
   }: { foundHead: string | null; expectedHead: string | undefined },
   create: () => Promise<Result>,
-): Promise<{ result: Result; record: WorkspaceRecord }> {
-  let fetchFailed = false;
+  record: (workspace: WorkspaceRecord) => Promise<unknown>,
+): Promise<Result> {
+  let warned = false;
   const { log, warn } = console;
   const watch =
     (write: typeof console.log) =>
     (...args: unknown[]) => {
-      if (String(args[0]).startsWith(FETCH_FAILED)) fetchFailed = true;
+      if (
+        typeof args[0] === "string" &&
+        stripVTControlCharacters(args[0]).includes(FETCH_FAILED)
+      )
+        warned = true;
       write.apply(console, args);
     };
-  console.log = watch(log);
-  console.warn = watch(warn);
+  const watchedLog = watch(log);
+  const watchedWarn = watch(warn);
+  console.log = watchedLog;
+  console.warn = watchedWarn;
+  const observed = (): WorkspaceRecord => ({
+    kind: foundHead === null ? "fresh" : "reused",
+    foundHead,
+    expectedHead: expectedHead ?? null,
+    fetchWarning: warned ? "seen" : "not-seen",
+  });
+  let result: Result;
   try {
-    const result = await create();
-    return {
-      result,
-      record: {
-        kind: foundHead === null ? "fresh" : "reused",
-        foundHead,
-        expectedHead: expectedHead ?? null,
-        fetchFailed,
-      },
-    };
+    result = await create();
+  } catch (error) {
+    restore();
+    // Whatever is known still reaches the run state; a failure to save it must not replace the creation error.
+    await record(observed()).catch(() => {});
+    throw error;
   } finally {
-    console.log = log;
-    console.warn = warn;
+    restore();
+  }
+  await record(observed());
+  return result;
+
+  // Puts back exactly what this entry captured, and only when nothing patched over its own patch since.
+  function restore() {
+    if (console.log === watchedLog) console.log = log;
+    if (console.warn === watchedWarn) console.warn = warn;
   }
 }

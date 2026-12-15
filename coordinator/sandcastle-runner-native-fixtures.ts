@@ -136,11 +136,14 @@ export async function realGitRunner({
   setup,
   beforeWorktree = async () => {},
   logs = [],
+  failure,
 }: {
   setup: string[];
   beforeWorktree?: () => Promise<void>;
   // What Sandcastle logs as it opens the worktree, such as "Could not fetch from origin".
   logs?: string[];
+  // Makes the worktree request fail after its logs, as Sandcastle does when it cannot create the worktree.
+  failure?: Error;
 }) {
   const testFixture = await nativeFixture();
   const worktreePath = join(testFixture.root, "worktree");
@@ -163,6 +166,8 @@ export async function realGitRunner({
   const createWorktreeImpl = async () => {
     await beforeWorktree();
     for (const line of logs) console.log(line);
+    if (failure) throw failure;
+    // A reused worktree is already on disk: Sandcastle adds none, and neither does the fixture.
     if (!existsSync(worktreePath))
       hostGit(
         testFixture.source,

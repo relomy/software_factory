@@ -61,7 +61,7 @@ interface VerifiedFactsState {
     kind?: string;
     foundHead?: string | null;
     expectedHead?: string | null;
-    fetchFailed?: boolean;
+    fetchWarning?: string;
   } | null;
   hookBypass?: { hookChanges?: { commit: string; paths: string[] }[] } | null;
   publication?: {
@@ -269,6 +269,8 @@ function ghLogin(login: string | null) {
 function describeWorkspace(
   workspace: NonNullable<VerifiedFactsState["workspace"]>,
 ) {
-  if (workspace.kind !== "reused") return "Task worktree: fresh";
-  return `Task worktree: reused, found at ${workspace.foundHead ?? "unknown"}, expected ${workspace.expectedHead ?? "unknown"}; the fetch before it ${workspace.fetchFailed ? "failed" : "did not fail"}`;
+  const warned = workspace.fetchWarning === "seen";
+  if (workspace.kind !== "reused")
+    return `Task worktree: fresh${warned ? "; Sandcastle reported a failed fetch" : ""}`;
+  return `Task worktree: reused, found at ${workspace.foundHead ?? "unknown"}, expected ${workspace.expectedHead ?? "unknown"}; ${warned ? "Sandcastle reported a failed fetch" : "no failed-fetch warning from Sandcastle"}`;
 }

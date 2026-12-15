@@ -181,19 +181,45 @@ test("hooks that are configured but absent from the source are recorded as unava
 });
 
 const reuseCases = [
-  { name: "a fresh worktree", reuse: false, logs: [], fetchFailed: false },
-  { name: "a reused worktree", reuse: true, logs: [], fetchFailed: false },
+  {
+    name: "a fresh worktree",
+    reuse: false,
+    logs: [],
+    fetchWarning: "not-seen",
+  },
+  {
+    name: "a reused worktree",
+    reuse: true,
+    logs: [],
+    fetchWarning: "not-seen",
+  },
   {
     name: "a reused worktree after a failed fetch",
     reuse: true,
     logs: [
       "Could not fetch from origin (reusing worktree at /x as-is, branch 'b')",
     ],
-    fetchFailed: true,
+    fetchWarning: "seen",
+  },
+  {
+    name: "a fresh worktree whose log line carries colour codes",
+    reuse: false,
+    logs: [
+      "\u001b[33mCould not fetch from origin (reusing worktree at /x as-is, branch 'b')\u001b[0m",
+    ],
+    fetchWarning: "seen",
+  },
+  {
+    name: "a reused worktree whose warning follows other text",
+    reuse: true,
+    logs: [
+      "[sandcastle] Could not fetch from origin (reusing worktree at /x as-is, branch 'b')",
+    ],
+    fetchWarning: "seen",
   },
 ];
 
-for (const { name, reuse, logs, fetchFailed } of reuseCases)
+for (const { name, reuse, logs, fetchWarning } of reuseCases)
   test(`opening ${name} records whether it was reused, the head it found and the fetch`, async (t) => {
     const log = t.mock.method(console, "log", () => {});
     const {
@@ -221,13 +247,13 @@ for (const { name, reuse, logs, fetchFailed } of reuseCases)
           kind: reuse ? "reused" : "fresh",
           foundHead: reuse ? testFixture.head : null,
           expectedHead: testFixture.head,
-          fetchFailed,
+          fetchWarning,
         },
       ]);
       // The log line still reaches the console: the run is unchanged.
       assert.equal(
         log.mock.calls.filter((call) =>
-          String(call.arguments[0]).startsWith("Could not fetch"),
+          String(call.arguments[0]).includes("Could not fetch"),
         ).length,
         logs.length,
       );
@@ -236,3 +262,92 @@ for (const { name, reuse, logs, fetchFailed } of reuseCases)
       await rm(testFixture.root, { recursive: true, force: true });
     }
   });
+
+test("a worktree request that throws still records what was known, and the error propagates unchanged", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const failure = new Error("worktree creation failed");
+  const {
+    fixture: testFixture,
+    runner,
+    worktreePath,
+    sourceGit,
+  } = await realGitRunner({
+    setup: [],
+    logs: ["Could not fetch from origin (reusing worktree at /x as-is)"],
+    failure,
+  });
+  try {
+    sourceGit(
+      "worktree",
+      "add",
+      "-b",
+      "factory/native-test",
+      worktreePath,
+      testFixture.head,
+    );
+    const recorded = [];
+    await assert.rejects(
+      runner.open(undefined, testFixture.head, {
+        recordWorkspace: async (workspace) => recorded.push(workspace),
+      }),
+      (error) => error === failure,
+    );
+    assert.deepEqual(recorded, [
+      {
+        kind: "reused",
+        foundHead: testFixture.head,
+        expectedHead: testFixture.head,
+        fetchWarning: "seen",
+      },
+    ]);
+  } finally {
+    await rm(testFixture.root, { recursive: true, force: true });
+  }
+});
+
+test("only a worktree on exactly the task branch counts as reused, not one on a branch it prefixes", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const {
+    fixture: testFixture,
+    runner,
+    sourceGit,
+  } = await realGitRunner({
+    setup: [],
+  });
+  try {
+    sourceGit(
+      "worktree",
+      "add",
+      "-b",
+      "factory/native-test-2",
+      join(testFixture.root, "other-worktree"),
+      testFixture.head,
+    );
+    const recorded = [];
+    await runner.open(undefined, testFixture.head, {
+      recordWorkspace: async (workspace) => recorded.push(workspace),
+    });
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0].kind, "fresh");
+    assert.equal(recorded[0].foundHead, null);
+    await runner.close();
+  } finally {
+    await rm(testFixture.root, { recursive: true, force: true });
+  }
+});
+
+test("the installed Sandcastle still words the failed-fetch warning the way the factory matches it", async () => {
+  const dist = new URL(
+    "./node_modules/@ai-hero/sandcastle/dist/",
+    import.meta.url,
+  );
+  const sources = await Promise.all(
+    (await readdir(dist))
+      .filter((name) => name.endsWith(".js"))
+      .map((name) => readFile(new URL(name, dist), "utf8")),
+  );
+  assert.ok(
+    sources.some((source) => source.includes("Could not fetch from origin")),
+    "Sandcastle no longer logs 'Could not fetch from origin'; update FETCH_FAILED in workspace-reuse.ts",
+  );
+});
