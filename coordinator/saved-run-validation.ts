@@ -270,9 +270,7 @@ function checkedRunRepository<T>(parse: () => T): T {
     if (!(error instanceof ShapeError)) throw error;
     throw new Error(
       `Run repository metadata is not valid: ${error.message}; storage retained`,
-      {
-        cause: error,
-      },
+      { cause: error },
     );
   }
 }

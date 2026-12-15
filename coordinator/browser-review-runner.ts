@@ -48,6 +48,14 @@ import {
 } from "./browser-review-runner/visual-evidence.ts";
 
 export type { SandcastleRunner };
+// The grant's guards are named factory code (ADR 0014), so their tests reach them here, not through the split folder.
+export {
+  CHROMIUM_RENDEZVOUS_PREFIX,
+  grantBrowser,
+  machServiceGrant,
+  sandcastleSupportsGrant,
+} from "./browser-review-runner/browser-grant.ts";
+export { probeBrowserStartup } from "./browser-review-runner/browser-startup.ts";
 
 const STARTUP_TIMEOUT_MS = 60_000;
 

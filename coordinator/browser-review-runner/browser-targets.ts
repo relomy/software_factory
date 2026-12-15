@@ -34,11 +34,6 @@ const TARGETS = new Map<string, BrowserTarget>([
   ],
 ]);
 
-// Every allowlisted target, so a test can check the whole list.
-export const allBrowserValidationTargets: readonly BrowserTarget[] = [
-  ...TARGETS.values(),
-];
-
 // A standalone pull request review and the review within an implementation run opt in the same way.
 export function browserValidationTarget({
   repositoryPath,

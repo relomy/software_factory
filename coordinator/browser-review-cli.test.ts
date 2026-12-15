@@ -40,9 +40,7 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
     execFileSync(
       "git",
       ["-C", fixture.source, "remote", "add", "origin", DASHBOARD_ORIGIN],
-      {
-        env: gitChildEnv(),
-      },
+      { env: gitChildEnv() },
     );
     // The CLI's options and task carry much more than a review's runner reads.
     const cliOptions: Partial<CliOptions> = {
