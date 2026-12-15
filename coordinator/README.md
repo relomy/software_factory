@@ -182,9 +182,20 @@ The `status` string in the JSON summary is the source of truth; `exitCodeOf` in 
 
 Exit 0 does not always mean a ready pull request: see `human-review` in the glossary. Exit 4 is used only for explained Review eligibility refusals; operational errors remain exit 1. A refusal has no saved record, so exit 4 is not an End status and the run outcome does not map it. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
 
+## Ended-run report layout
+
+An Implement or Review ended-run report comment has one layout for every end status (`human-review`, `needs-human`, `failed`, `checks-failed`, a timeout):
+
+1. The factory marker, then four summary lines, in this order and with nothing else above the first `<details>`: **Outcome** (`✅ Ready for review`, `⚠️ Needs you: <reason>`, `❌ Failed: <reason>` or `⏱ Timed out`), **Your action**, **Links** (the pull request, else `none`, and the Actions run, from `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY` and `GITHUB_RUN_ID` when set, else `none`) and **Checks and review** (`Checks passed · Review: 0 fixes, 1 to check before merging`). The lines are read from the saved run, never from model text, so nothing a model wrote appears above the first collapse.
+2. Collapsed sections, each a `<details>`: `Run` (the retry lines and the run heading), `What happened`, `Summaries` (the implementation and review summaries, choices and any uncommitted edits), `Verified facts`, `Phases recorded`, `Model selection` and, last, `Run record`.
+
+The model observations in `Model selection` keep their session identity but not the host path of the session. Host paths appear only inside a collapsed section.
+
+An Explore report leads with its verdict, one-line reason and key points (an architecture review, which has none, leads with its heading). The run header, the model selection, the full write-up and the run record follow, each collapsed.
+
 ## Run record
 
-Every Implement, Review and Explore run that ends leaves one **run record** (`schema` 1, `coordinator/run-record.ts`): a fenced JSON block at the end of the ended-run report comment (the Explore report comment for Explore), and the `runRecord` of the JSON summary. The factory_ops receiver exposes it as a job output (relomy/factory_ops#148); this repository's workflow has none. The marker is `software-factory-run-record:<run id>`. It holds closed values only and names a `stopCategory`: `completed`, `human-question`, `factory-fault`, `check-failure`, `infra-auth`, `timeout` or `refusal` (GLOSSARY.md, [Stop category](../GLOSSARY.md)). A run that ends before the engine saves a record (a refusal, a 403, a crash) still gets a record from the CLI entry point (a `GITHUB_OUTPUT` line only where the receiver sets `FACTORY_ACTIONS_SUMMARY=1`), with the stop category from the error's closed code or the exit code above. `cost` is `not-reported`.
+Every Implement, Review and Explore run that ends leaves one **run record** (`schema` 1, `coordinator/run-record.ts`): a fenced JSON block in the last collapsed `Run record` section at the end of the ended-run report comment (the Explore report comment for Explore). `parseRunRecords` finds exactly one factory-written record there, and only there: a block anywhere else in the body is not read, and the `runRecord` of the JSON summary. The factory_ops receiver exposes it as a job output (relomy/factory_ops#148); this repository's workflow has none. The marker is `software-factory-run-record:<run id>`. It holds closed values only and names a `stopCategory`: `completed`, `human-question`, `factory-fault`, `check-failure`, `infra-auth`, `timeout` or `refusal` (GLOSSARY.md, [Stop category](../GLOSSARY.md)). A run that ends before the engine saves a record (a refusal, a 403, a crash) still gets a record from the CLI entry point (a `GITHUB_OUTPUT` line only where the receiver sets `FACTORY_ACTIONS_SUMMARY=1`), with the stop category from the error's closed code or the exit code above. `cost` is `not-reported`.
 
 ## State directory and lease
 

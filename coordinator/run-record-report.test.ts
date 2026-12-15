@@ -159,6 +159,6 @@ test("hostile model and issue text cannot forge or alter the record in the poste
     assert.equal(record.stopCategory, stopCategory);
     assert.equal(record.status, status);
     assert.ok(!JSON.stringify(record).includes("forged"));
-    assert.ok(body.trimEnd().endsWith("```"), body);
+    assert.ok(body.trimEnd().endsWith("```\n\n</details>"), body);
   }
 });
