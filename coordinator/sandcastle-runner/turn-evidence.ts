@@ -2,7 +2,10 @@
 // turn whose result could not be read, the evidence for each turn, and the invalid-result outcome. Private to
 // `coordinator/sandcastle-runner.ts`.
 import { findClaudeSessionOnHost } from "@ai-hero/sandcastle";
-import { readModelCommands } from "../model-commands.ts";
+import {
+  readModelCommands,
+  type ModelCommandsRecord,
+} from "../model-commands.ts";
 import { resultReadEvidence } from "../agent-result-reading.ts";
 import { InvalidResultError } from "../invalid-result-error.ts";
 import {
@@ -155,24 +158,27 @@ export async function captureTurnEvidence(
     returnedState: "available",
     returned: turn,
     promptEvidence,
-    ...(modelCommands ? { modelCommands } : {}),
+    modelCommands,
     ...(read ? { resultRead: resultReadEvidence(read) } : {}),
   });
 }
 
-// The commands the model ran in the turn's native session, or none when the session cannot be found or read.
+// The commands the model ran in the turn's native session. A session that cannot be found or read is an
+// `unavailable` record, so the run comment does not show it as a turn without commands.
 async function readSessionCommands(
   provider: "claude" | "codex",
   sessionId: string | undefined,
   findSession: (id: string) => Promise<unknown>,
-) {
-  if (!sessionId) return null;
+): Promise<ModelCommandsRecord> {
   try {
-    const found = (await findSession(sessionId)) as { path?: string } | null;
-    return found?.path ? await readModelCommands(provider, found.path) : null;
+    const found = sessionId
+      ? ((await findSession(sessionId)) as { path?: string } | null)
+      : null;
+    if (found?.path) return await readModelCommands(provider, found.path);
   } catch {
-    return null;
+    // Not found: the record below says so.
   }
+  return { commands: [], unavailable: true };
 }
 
 // The error for an unreadable result. `evidencePath` is where the raw output was retained; the message names it so

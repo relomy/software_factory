@@ -1,15 +1,10 @@
 // The shell commands a model ran, as read from its native session record: both providers, no allow-list, no cap.
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import {
-  modelCommandsLine,
-  modelCommandsSection,
-  parseModelCommands,
-  readModelCommands,
-} from "./model-commands.ts";
+import { parseModelCommands, readModelCommands } from "./model-commands.ts";
 
 const at = (seconds: number) =>
   new Date(
@@ -61,7 +56,7 @@ const codexDone = (command: string, exitCode: number, seconds: number) => ({
       command: ["/bin/zsh", "-lc", command],
       status: exitCode === 0 ? "completed" : "failed",
       exit_code: exitCode,
-      duration_ms: 1500,
+      duration: { secs: 1, nanos: 500000000 },
       aggregated_output: "private-output",
     },
   },
@@ -138,41 +133,104 @@ test("a line that is not JSON makes the read partial and the other commands stay
   assert.equal(read.partial, true);
 });
 
-test("reading a session file returns its commands and the path, or null when it is missing", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "model-commands-"));
-  const path = join(dir, "session.jsonl");
-  await writeFile(path, jsonl([codexDone("ls", 0, 0)]));
-  const read = await readModelCommands("codex", path);
-  assert.equal(read?.sessionPath, path);
-  assert.equal(read?.commands.length, 1);
-  assert.equal(await readModelCommands("codex", join(dir, "none")), null);
+const codexItem = (command: unknown) => ({
+  type: "event_msg",
+  timestamp: at(0),
+  payload: {
+    type: "item_completed",
+    item: { type: "CommandExecution", command, exit_code: 0 },
+  },
 });
 
-test("the report line counts every command and the failed ones", () => {
-  assert.equal(
-    modelCommandsLine([
-      { command: "a", error: false },
-      { command: "b", exitCode: 1, error: true },
-      { command: "c" },
+test("a Codex command is read whether it is a shell wrapper, a plain argv or a string", () => {
+  const read = parseModelCommands(
+    "codex",
+    jsonl([
+      codexItem(["bash", "-lc", "npm test"]),
+      codexItem(["git", "status", "--short"]),
+      codexItem(["sh", "-c", "echo hi"]),
+      codexItem("git diff --stat"),
+      codexItem(["ls"]),
+      codexItem([]),
+      codexItem(7),
     ]),
-    "Model commands: 3, 1 failed",
+  );
+  assert.deepEqual(
+    read.commands.map((entry) => entry.command),
+    ["npm test", "git status --short", "echo hi", "git diff --stat", "ls"],
   );
 });
 
-test("the section lists the first failing commands and never a home path", () => {
-  const commands = Array.from({ length: 8 }, (_, i) => ({
-    command: `fail ${i} /Users/factory/secret`,
-    exitCode: i + 1,
-    error: true,
-  }));
-  const section = modelCommandsSection([
-    { sessionPath: "/Users/factory/.claude/projects/x/s.jsonl", commands },
+test("a Codex duration is read from its seconds and nanoseconds", () => {
+  const read = parseModelCommands("codex", jsonl([codexDone("ls", 0, 0)]));
+  assert.equal(read.commands[0]!.durationMs, 1500);
+});
+
+test("a Claude Bash call that a resumed session repeats is one command", () => {
+  const call = claudeCall("a", "npm test", 0);
+  const read = parseModelCommands(
+    "claude",
+    jsonl([
+      call,
+      claudeResult("a", 2, "Exit code 1\nboom", true),
+      call,
+      claudeResult("a", 2, "Exit code 1\nboom", true),
+    ]),
+  );
+  assert.deepEqual(read.commands, [
+    { command: "npm test", exitCode: 1, error: true, durationMs: 2000 },
   ]);
-  assert.ok(section && "body" in section);
-  assert.equal(section.title, "Model commands: 8, 8 failed");
-  assert.match(section.body, /fail 0 .* exit 1/u);
-  assert.doesNotMatch(section.body, /fail 5/u);
-  assert.match(section.body, /kept locally/u);
-  assert.doesNotMatch(section.body, /\/Users\//u);
-  assert.equal(modelCommandsSection([]), undefined);
+});
+
+const sessionDir = () => mkdtemp(join(tmpdir(), "model-commands-"));
+
+test("reading a session file returns its commands and the path", async () => {
+  const path = join(await sessionDir(), "session.jsonl");
+  await writeFile(path, jsonl([codexDone("ls", 0, 0)]));
+  const read = await readModelCommands("codex", path);
+  assert.equal(read.sessionPath, path);
+  assert.equal(read.commands.length, 1);
+  assert.equal(read.unavailable, undefined);
+});
+
+test("a session file over 64 MiB is read line by line, not skipped", async () => {
+  const path = join(await sessionDir(), "session.jsonl");
+  const filler = JSON.stringify({ type: "noise", pad: "x".repeat(66 << 20) });
+  await writeFile(path, `${filler}\n${jsonl([codexDone("ls", 0, 0)])}`);
+  const read = await readModelCommands("codex", path);
+  assert.equal(read.commands.length, 1);
+  assert.equal(read.unavailable, undefined);
+});
+
+test("a session file that is missing or not a file is recorded as unavailable, not as no commands", async () => {
+  const dir = await sessionDir();
+  const missing = join(dir, "none.jsonl");
+  assert.deepEqual(await readModelCommands("claude", missing), {
+    sessionPath: missing,
+    commands: [],
+    unavailable: true,
+  });
+  assert.equal((await readModelCommands("claude", dir)).unavailable, true);
+});
+
+test("a Claude session's subagent transcripts beside it are included", async () => {
+  const dir = await sessionDir();
+  const path = join(dir, "s1.jsonl");
+  await mkdir(join(dir, "s1", "subagents"), { recursive: true });
+  await writeFile(path, jsonl([claudeCall("a", "main one", 0)]));
+  await writeFile(
+    join(dir, "s1", "subagents", "agent-x.jsonl"),
+    jsonl([
+      { ...claudeCall("b", "sub one", 0), isSidechain: true },
+      { ...claudeResult("b", 1, "Exit code 2", true), isSidechain: true },
+    ]),
+  );
+  const read = await readModelCommands("claude", path);
+  assert.deepEqual(
+    read.commands.map((entry) => [entry.command, entry.exitCode]),
+    [
+      ["main one", undefined],
+      ["sub one", 2],
+    ],
+  );
 });

@@ -75,3 +75,33 @@ test("a Codex turn's evidence lists all of its commands, past 32, with the sessi
     await harness.cleanup();
   }
 });
+
+test("a turn whose native session cannot be found records its commands as unavailable", async () => {
+  const harness = await agentPhaseHarness(async () => {
+    harness.sandbox.head = "9".repeat(40);
+    return {
+      stdout: "<factory-result>{}</factory-result>",
+      commits: [{ sha: "9".repeat(40) }],
+      iterations: [{ sessionId: "no-such-session" }],
+    };
+  });
+  try {
+    await harness.runner
+      .run(
+        "implementation",
+        phaseContext(harness.head, {
+          captureEvidence: async (item: unknown) => {
+            harness.evidence.push(item);
+            return undefined;
+          },
+        }),
+      )
+      .catch(() => undefined);
+    const record = (harness.evidence as { modelCommands?: unknown }[]).find(
+      (item) => item.modelCommands,
+    )?.modelCommands;
+    assert.deepEqual(record, { commands: [], unavailable: true });
+  } finally {
+    await harness.cleanup();
+  }
+});

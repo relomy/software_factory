@@ -181,7 +181,7 @@
   "coordinator/sandcastle-runner-phase-results.test.mjs": 140,
   "coordinator/sandcastle-runner-prompt-examples.test.mjs": 422,
   "coordinator/sandcastle-runner-provider-auth.test.mjs": 113,
-  "coordinator/sandcastle-runner-model-commands.test.ts": 21,
+  "coordinator/sandcastle-runner-model-commands.test.ts": 42,
   "coordinator/sandcastle-runner-provider-env.test.ts": 92,
   "coordinator/sandcastle-runner-result-schema.test.ts": 240,
   "coordinator/sandcastle-runner-sandbox-mounts.test.mjs": 56,

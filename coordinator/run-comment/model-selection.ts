@@ -1,15 +1,7 @@
 // The model-selection section of a run comment: the requested model and what each phase observed, without the host
 // path of a session. Private to `coordinator/run-comment.ts`.
 
-// A model observation as the comment shows it: the session's host path stays in the saved record, not in the comment.
-export function withoutHostPaths(observation: unknown) {
-  const { provenance, ...rest } = observation as {
-    provenance?: Record<string, unknown> | null;
-  };
-  if (!provenance || typeof provenance !== "object") return observation;
-  const { sessionPath: _sessionPath, ...kept } = provenance;
-  return { ...rest, provenance: kept };
-}
+import { withoutHostPaths } from "./host-paths.ts";
 
 /** What a run asked for and what its phases observed. */
 export interface ModelSelection {

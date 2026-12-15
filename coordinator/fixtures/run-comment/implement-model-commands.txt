@@ -55,10 +55,12 @@ Did it. See /Users/factory/.claude/projects/x/session.jsonl
 
 Failing commands:
 
-- `npx husky` — exit 127
-- `cat <<EOF` — error
+```text
+exit 127: npx husky
+error: cat <<EOF
+```
 
-The session transcript is kept locally for this run.
+The session transcript is kept locally for this run. Commands run by subagents are included when their transcripts sit beside the session file.
 
 </details>
 

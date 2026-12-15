@@ -1,8 +1,10 @@
 // The shell commands a model ran in a turn, read from its native session record: a Claude `Bash` tool call or a Codex
 // command execution. Every command is kept, with its exit code or error flag and duration where the provider gives
-// them. The session path stays in local state; the report line and section never carry it.
+// them. The session path stays in local state; the run comment never carries it (`run-comment.ts` lays the section out).
 import { constants } from "node:fs";
-import { open } from "node:fs/promises";
+import { open, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
 
 export interface ModelCommand {
   command: string;
@@ -16,11 +18,11 @@ export interface ModelCommandsRecord {
   sessionPath?: string;
   commands: ModelCommand[];
   partial?: true;
+  // The session file could not be found or read: its commands are unknown, not none.
+  unavailable?: true;
 }
 
 const MAX_COMMAND_CHARS = 1000;
-const MAX_FILE_BYTES = 64 * 1024 * 1024;
-const FAILURES_SHOWN = 5;
 
 const bound = (text: string) =>
   text.length > MAX_COMMAND_CHARS
@@ -48,9 +50,9 @@ interface SessionLine {
     type?: string;
     item?: {
       type?: string;
-      command?: unknown[];
+      command?: unknown;
       exit_code?: number;
-      duration_ms?: number;
+      duration?: { secs?: number; nanos?: number };
     };
   };
 }
@@ -62,45 +64,56 @@ const textOf = (content: unknown) =>
       ? content.map((part) => (part as { text?: unknown })?.text ?? "").join("")
       : "";
 
-/** The commands in a native session record's text. A line that is not JSON makes the read partial. */
-export function parseModelCommands(
-  provider: "claude" | "codex",
-  text: string,
-): { commands: ModelCommand[]; partial: boolean } {
+// Codex gives the command as a shell wrapper (`["bash", "-lc", script]`), a plain argv or a string.
+function codexCommandText(command: unknown) {
+  if (typeof command === "string") return command || undefined;
+  if (
+    !Array.isArray(command) ||
+    !command.length ||
+    !command.every((part) => typeof part === "string")
+  )
+    return undefined;
+  const parts = command as string[];
+  return (
+    parts.length >= 3 && ["-c", "-lc"].includes(parts[1]!)
+      ? parts.slice(2)
+      : parts
+  ).join(" ");
+}
+
+/** A reader fed one session line at a time. A line that is not JSON makes the read partial. */
+function commandReader(provider: "claude" | "codex") {
   const commands: ModelCommand[] = [];
-  const pending = new Map<string, { entry: ModelCommand; at: number }>();
+  // A resumed Claude session repeats earlier records, tool calls included: a call counts once, by its ID.
+  const claudeCalls = new Map<
+    string,
+    { entry: ModelCommand; at: number; settled?: true }
+  >();
   let partial = false;
-  for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
-    let record: SessionLine;
-    try {
-      record = JSON.parse(line) as SessionLine;
-    } catch {
-      partial = true;
-      continue;
-    }
-    if (provider === "codex") {
-      const item = record?.payload?.item;
-      if (
-        record?.type !== "event_msg" ||
-        record.payload?.type !== "item_completed" ||
-        item?.type !== "CommandExecution" ||
-        typeof item.command?.[2] !== "string"
-      )
-        continue;
-      commands.push({
-        ...bound(item.command[2]),
-        ...(Number.isInteger(item.exit_code)
-          ? { exitCode: item.exit_code, error: item.exit_code !== 0 }
-          : {}),
-        ...(typeof item.duration_ms === "number"
-          ? { durationMs: item.duration_ms }
-          : {}),
-      });
-      continue;
-    }
-    const content = record?.message?.content;
-    if (!Array.isArray(content)) continue;
+  const readCodex = (record: SessionLine) => {
+    const item = record.payload?.item;
+    if (
+      record.type !== "event_msg" ||
+      record.payload?.type !== "item_completed" ||
+      item?.type !== "CommandExecution"
+    )
+      return;
+    const command = codexCommandText(item.command);
+    if (command === undefined) return;
+    const { secs, nanos } = item.duration ?? {};
+    commands.push({
+      ...bound(command),
+      ...(Number.isInteger(item.exit_code)
+        ? { exitCode: item.exit_code, error: item.exit_code !== 0 }
+        : {}),
+      ...(typeof secs === "number"
+        ? { durationMs: Math.round(secs * 1000 + (nanos ?? 0) / 1e6) }
+        : {}),
+    });
+  };
+  const readClaude = (record: SessionLine) => {
+    const content = record.message?.content;
+    if (!Array.isArray(content)) return;
     const at = Date.parse(record.timestamp as string);
     for (const block of content as Block[]) {
       if (
@@ -109,16 +122,17 @@ export function parseModelCommands(
         typeof block.input?.command === "string" &&
         typeof block.id === "string"
       ) {
+        if (claudeCalls.has(block.id)) continue;
         const entry = bound(block.input.command) as ModelCommand;
         commands.push(entry);
-        pending.set(block.id, { entry, at });
+        claudeCalls.set(block.id, { entry, at });
       } else if (
         block?.type === "tool_result" &&
         typeof block.tool_use_id === "string"
       ) {
-        const match = pending.get(block.tool_use_id);
-        if (!match) continue;
-        pending.delete(block.tool_use_id);
+        const match = claudeCalls.get(block.tool_use_id);
+        if (!match || match.settled) continue;
+        match.settled = true;
         match.entry.error = block.is_error === true;
         const code = /^Exit code (\d+)/u.exec(textOf(block.content));
         if (code) match.entry.exitCode = Number(code[1]);
@@ -126,30 +140,50 @@ export function parseModelCommands(
           match.entry.durationMs = Math.max(0, at - match.at);
       }
     }
-  }
-  return { commands, partial };
+  };
+  return {
+    push(line: string) {
+      if (!line.trim()) return;
+      let record: SessionLine;
+      try {
+        record = JSON.parse(line) as SessionLine;
+      } catch {
+        partial = true;
+        return;
+      }
+      if (record && typeof record === "object")
+        (provider === "codex" ? readCodex : readClaude)(record);
+    },
+    result: () => ({ commands, partial }),
+  };
 }
 
-/** Reads a native session file and its commands, or null when the file cannot be read as a regular file. */
-export async function readModelCommands(
+/** The commands in a native session record's text. A line that is not JSON makes the read partial. */
+export function parseModelCommands(
   provider: "claude" | "codex",
-  path: string,
-): Promise<ModelCommandsRecord | null> {
+  text: string,
+): { commands: ModelCommand[]; partial: boolean } {
+  const reader = commandReader(provider);
+  for (const line of text.split("\n")) reader.push(line);
+  return reader.result();
+}
+
+// The commands in one session file, read line by line whatever its size, or null when it is not a readable regular file.
+async function readFileCommands(provider: "claude" | "codex", path: string) {
   let file;
   try {
     file = await open(
       path,
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
     );
-    const stat = await file.stat();
-    if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return null;
-    const buffer = Buffer.alloc(stat.size);
-    const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
-    const { commands, partial } = parseModelCommands(
-      provider,
-      buffer.toString("utf8", 0, bytesRead),
-    );
-    return { sessionPath: path, commands, ...(partial ? { partial } : {}) };
+    if (!(await file.stat()).isFile()) return null;
+    const reader = commandReader(provider);
+    const lines = createInterface({
+      input: file.createReadStream({ encoding: "utf8" }),
+      crlfDelay: Infinity,
+    });
+    for await (const line of lines) reader.push(line);
+    return reader.result();
   } catch {
     return null;
   } finally {
@@ -157,41 +191,44 @@ export async function readModelCommands(
   }
 }
 
-const failed = (entry: ModelCommand) =>
-  entry.error === true || (entry.exitCode ?? 0) !== 0;
-
-/** The one report line: how many commands the model ran and how many failed. */
-export const modelCommandsLine = (commands: readonly ModelCommand[]) =>
-  `Model commands: ${commands.length}, ${commands.filter(failed).length} failed`;
-
-// A command line in a published section: one line, no home directory.
-const publishable = (text: string) =>
-  text.replace(/\/(?:Users|home)\/[^/\s'"]+/gu, "~").replace(/\s+/gu, " ");
-
-/** The collapsed section for a run: the line as its title and the first failing commands in it, or none when the
- * model ran no commands. */
-export function modelCommandsSection(
-  records: readonly ModelCommandsRecord[],
-): { title: string; body: string } | undefined {
-  const commands = records.flatMap((record) => record.commands);
-  if (!commands.length) return undefined;
-  const failures = commands.filter(failed);
-  const shown = failures.slice(0, FAILURES_SHOWN).map((entry) => {
-    const result =
-      entry.exitCode === undefined ? "error" : `exit ${entry.exitCode}`;
-    return `- \`${publishable(entry.command).replaceAll("`", "'")}\`${entry.commandTruncated ? " (command text cut)" : ""} — ${result}`;
-  });
-  const more = failures.length - shown.length;
-  return {
-    title: modelCommandsLine(commands),
-    body: [
-      ...(shown.length ? ["Failing commands:", "", ...shown] : []),
-      ...(more > 0 ? [`- ... ${more} more`] : []),
-      ...(records.some((record) => record.partial)
-        ? ["", "The session record was only partly readable."]
-        : []),
-      "",
-      "The session transcript is kept locally for this run.",
-    ].join("\n"),
-  };
+// Claude keeps a subagent's transcript beside its parent session: `<session>/subagents/agent-*.jsonl`.
+async function subagentFiles(sessionPath: string) {
+  const directory = join(sessionPath.replace(/\.jsonl$/u, ""), "subagents");
+  try {
+    return (await readdir(directory))
+      .filter((name) => /^agent-.+\.jsonl$/u.test(name))
+      .sort()
+      .map((name) => join(directory, name));
+  } catch (error) {
+    return (error as { code?: string }).code === "ENOENT" ? [] : null;
+  }
 }
+
+/** A native session file's commands, with those of the Claude subagents whose transcripts sit beside it. A file that
+ * cannot be read as a regular file gives an `unavailable` record: its commands are unknown, which is not none. */
+export async function readModelCommands(
+  provider: "claude" | "codex",
+  path: string,
+): Promise<ModelCommandsRecord> {
+  const main = await readFileCommands(provider, path);
+  if (!main) return { sessionPath: path, commands: [], unavailable: true };
+  const commands = [...main.commands];
+  let partial = main.partial;
+  const subagents = provider === "claude" ? await subagentFiles(path) : [];
+  if (!subagents) partial = true;
+  const reads = await Promise.all(
+    (subagents ?? []).map((file) => readFileCommands(provider, file)),
+  );
+  for (const read of reads) {
+    if (!read) partial = true;
+    else {
+      commands.push(...read.commands);
+      partial ||= read.partial;
+    }
+  }
+  return { sessionPath: path, commands, ...(partial ? { partial: true } : {}) };
+}
+
+/** Whether a command failed: the error flag, or an exit code other than zero. */
+export const commandFailed = (entry: ModelCommand) =>
+  entry.error === true || (entry.exitCode ?? 0) !== 0;

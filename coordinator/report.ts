@@ -25,13 +25,11 @@ import { humanSummaryLines } from "./report/human-summary.ts";
 import { composeRunRecord } from "./run-record.ts";
 import {
   collapsed,
+  modelCommandsSection,
   modelSelectionSection,
   renderRunComment,
 } from "./run-comment.ts";
-import {
-  modelCommandsSection,
-  type ModelCommandsRecord,
-} from "./model-commands.ts";
+import type { ModelCommandsRecord } from "./model-commands.ts";
 import type { RunCommentSection } from "./run-comment.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
@@ -265,7 +263,9 @@ function renderRunReport(
       ["Phases recorded", phases],
     ],
     closing: [
-      ...modelCommandsSections(state.history),
+      ...modelCommandsSection(
+        (state.history ?? []).flatMap((entry) => entry.modelCommands ?? []),
+      ),
       ...modelSelectionSection({
         selection: state.executionConfig?.modelSelection,
         source: state.executionConfig?.modelSelectionSource,
@@ -311,14 +311,6 @@ function composeReport(
     sections: parts,
     record: composeRunRecord(state),
   })}\n`;
-}
-
-// The commands the model ran across the run's phases, as one collapsed section, or none.
-function modelCommandsSections(history: readonly ReportEntry[] = []) {
-  const section = modelCommandsSection(
-    history.flatMap((entry) => entry.modelCommands ?? []),
-  );
-  return section ? [collapsed(section.title, section.body)] : [];
 }
 
 // What the model's first turn lacked: no block at all, or a block whose content could not be used.

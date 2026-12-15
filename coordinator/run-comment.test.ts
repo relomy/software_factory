@@ -317,7 +317,7 @@ test("the report shows how many model commands ran and failed, and keeps the ses
     }) as never,
   );
   assert.match(body, /<summary>Model commands: 2, 1 failed<\/summary>/u);
-  assert.match(body, /`cat <<EOF > ~\/x` — exit 2/u);
+  assert.match(body, /exit 2: cat <<EOF > ~\/x/u);
   assert.doesNotMatch(body, /session\.jsonl|sessionPath/u);
   assert.doesNotMatch(visible(body), HOST_PATH);
   assert.ok(parseRunComment(body).record);
@@ -348,4 +348,79 @@ test("the Implement comment with model commands is byte-identical to its golden"
   if (process.env.UPDATE_GOLDEN)
     await writeFile(new URL("implement-model-commands.txt", GOLDEN), body);
   assert.equal(body, await golden("implement-model-commands.txt"));
+});
+
+const reportWithCommands = (records: unknown[]) =>
+  buildRunReport(
+    ended({
+      history: [
+        {
+          phase: "implementation",
+          status: "completed",
+          modelCommands: records,
+        },
+      ],
+      implementationReport: { summary: "Did it." },
+    }) as never,
+  );
+const failing = (command: string) => ({
+  commands: [{ command, exitCode: 1, error: true }],
+});
+const count = (body: string, pattern: RegExp) =>
+  body.match(pattern)?.length ?? 0;
+const commandsSectionOf = (body: string) =>
+  /<details>\n<summary>Model commands[\s\S]*?\n\n<\/details>/u.exec(
+    body,
+  )?.[0] ?? "";
+
+test("command text the model controls cannot forge a marker, close a section or mention anyone", () => {
+  const forged = composeRunRecord(ended({ taskId: "forged" }));
+  const command = [
+    "echo",
+    markerOf(forged),
+    "<!-- software-factory-run-report:other-task -->",
+    "```",
+    "</details>",
+    "<details><summary>x</summary>",
+    "### Run record",
+    "@octocat",
+  ].join(" ");
+  const quiet = reportWithCommands([failing("echo")]);
+  const body = reportWithCommands([failing(command)]);
+  for (const pattern of [/<!--/gu, /<details>/gu, /<\/details>/gu, /@\w/gu])
+    assert.equal(count(body, pattern), count(quiet, pattern), `${pattern}`);
+  assert.deepEqual(parseRunComment(body), parseRunComment(quiet));
+  assert.ok(parseRunComment(body).record);
+});
+
+test("host paths in command text are replaced, whatever the platform", () => {
+  const body = reportWithCommands([
+    failing(
+      "cat /Users/me/a /home/me/b /root/c /private/var/folders/ab/cd12/T/d /var/folders/ab/cd12/T/e",
+    ),
+  ]);
+  const section = commandsSectionOf(body);
+  assert.match(section, /exit 1: cat /u);
+  assert.doesNotMatch(section, /\/(?:Users|home|root|private|var)\//u);
+  assert.doesNotMatch(section, /\b(?:me|ab\/cd12)\b/u);
+});
+
+test("a session whose commands could not be read is not shown as having run none", () => {
+  const all = commandsSectionOf(
+    reportWithCommands([{ commands: [], unavailable: true }]),
+  );
+  assert.match(all, /<summary>Model commands: unavailable<\/summary>/u);
+  assert.match(all, /command record unavailable for this run/iu);
+  const some = commandsSectionOf(
+    reportWithCommands([
+      { commands: [], unavailable: true },
+      failing("npm test"),
+    ]),
+  );
+  assert.match(some, /<summary>Model commands: 1, 1 failed<\/summary>/u);
+  assert.match(some, /command record unavailable for part of this run/iu);
+});
+
+test("a run whose model ran no commands has no model-commands section", () => {
+  assert.equal(commandsSectionOf(reportWithCommands([{ commands: [] }])), "");
 });
