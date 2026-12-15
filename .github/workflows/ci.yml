@@ -83,6 +83,15 @@ jobs:
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm --dir coordinator install --frozen-lockfile --ignore-scripts
+      - name: Check the title against the commit-subject format
+        # The bin comes from the installed ts-standard, so this runs after the
+        # install. Later steps are skipped when it fails. The title is
+        # untrusted text: pass it through the environment, never expand it
+        # inside `run`.
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: npx --no-install ts-standard-commit-subject "$PR_TITLE"
       - name: Check formatting of the whole tree
         run: npm run format:check
       - name: Lint the whole tree
