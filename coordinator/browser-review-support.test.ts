@@ -7,7 +7,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { sandcastleSupportsGrant } from "./browser-grant.ts";
 import { withBrowserRunner } from "./browser-review-fixtures.ts";
 import { locateBrowserTools } from "./browser-tools.ts";
 
@@ -72,33 +71,7 @@ test("an allowlisted run with the browser tooling missing stops at run start, na
   }
 });
 
-test("a Sandcastle that ignores machServices, as 0.14.0 does, lacks the grant", () => {
-  assert.equal(
-    sandcastleSupportsGrant(() => ({})),
-    false,
-  );
-});
-
-test("a Sandcastle that refuses the machServices probe supports the grant", () => {
-  assert.equal(
-    sandcastleSupportsGrant(() => {
-      throw new Error(
-        'seatbelt(): machServices.lookup has an invalid Mach service name "*".',
-      );
-    }),
-    true,
-  );
-});
-
-test("a failure that is not the option's own refusal does not count as support", () => {
-  assert.equal(
-    sandcastleSupportsGrant(() => {
-      throw new Error("Seatbelt unavailable");
-    }),
-    false,
-  );
-});
-
-test("the installed Sandcastle 0.18.0 has the grant", () => {
-  assert.equal(sandcastleSupportsGrant(), true);
-});
+test("the installed Sandcastle 0.18.0 has the grant, so an allowlisted review runs", () =>
+  withBrowserRunner({ installedSandcastle: true }, async (harness) => {
+    assert.equal((await harness.review()).result, "reviewed");
+  }));

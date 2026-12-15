@@ -13,7 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { errorMessageText } from "./error-output.ts";
+import { errorMessageText } from "../error-output.ts";
 
 export const MAX_SCREENSHOTS = 12;
 export const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;

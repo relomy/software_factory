@@ -213,7 +213,7 @@ export async function completeReview({
   onPush?: () => Promise<void>;
   // The review's retained screenshots, published to the pull request when the publication can.
   screenshots?: { name: string; path: string }[];
-  // Set when the review owed screenshots and has none (visual-evidence.ts).
+  // Set when the review owed screenshots and has none (browser-review-runner/visual-evidence.ts).
   unmetNote?: string;
   // The review left a required finding unresolved or a criterion unmet: the pull request ends a draft. One that was
   // already ready is converted back, unless the factory does not own it.

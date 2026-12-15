@@ -9,30 +9,33 @@ import {
   type GrantableOptions,
   grantBrowser,
   sandcastleSupportsGrant,
-} from "./browser-grant.ts";
+} from "./browser-review-runner/browser-grant.ts";
 import {
   type PhaseContext,
   type RunnerArguments,
   type Sandbox,
   type SandcastleRunner,
-} from "./browser-review-base.ts";
+} from "./browser-review-runner/browser-review-base.ts";
 import {
   noBrowserNotice,
   readyGuidance,
   unavailableGuidance,
-} from "./browser-guidance.ts";
+} from "./browser-review-runner/browser-guidance.ts";
 import {
   countScreenshots,
   createScreenshotDirectory,
   MAX_SCREENSHOT_BYTES,
   MAX_SCREENSHOTS,
   retainScreenshots,
-} from "./browser-screenshots.ts";
-import { type BrowserStartup, probeBrowserStartup } from "./browser-startup.ts";
+} from "./browser-review-runner/browser-screenshots.ts";
+import {
+  type BrowserStartup,
+  probeBrowserStartup,
+} from "./browser-review-runner/browser-startup.ts";
 import {
   browserValidationTarget,
   type BrowserTarget,
-} from "./browser-targets.ts";
+} from "./browser-review-runner/browser-targets.ts";
 import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
@@ -42,7 +45,9 @@ import {
   type CorrectionTurn,
   visualEvidenceRequirement,
   type VisualEvidenceRequirement,
-} from "./visual-evidence.ts";
+} from "./browser-review-runner/visual-evidence.ts";
+
+export type { SandcastleRunner };
 
 const STARTUP_TIMEOUT_MS = 60_000;
 

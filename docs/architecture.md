@@ -81,7 +81,7 @@ The Git adapter awaits the optional, idempotent `onPush` callback after prefligh
 | baseline | checks on the starting commit                 | its own throwaway worktree; same options as checks                                                                                  |
 | review   | an opted-in review, fresh each time           | provisioned browser tooling, read-only; the Chromium rendezvous rule ([ADR 0014](adr/0014-native-mach-grant-on-sandcastle-0-18.md)) |
 
-For a target on the host-side allowlist, `coordinator/browser-review-runner.ts` extends the Sandcastle runner so that the review agent, in a standalone review or inside an implementation run, runs in the review sandbox ([browser-validation.md](coordinator/browser-validation.md)). Explore, publication recovery and other targets use the Sandcastle runner unchanged.
+For a target on the host-side allowlist, `coordinator/browser-review-runner.ts` (its grant, guidance, screenshot, startup, target and visual-evidence modules are private in `coordinator/browser-review-runner/`) extends the Sandcastle runner so that the review agent, in a standalone review or inside an implementation run, runs in the review sandbox ([browser-validation.md](coordinator/browser-validation.md)). Explore, publication recovery and other targets use the Sandcastle runner unchanged.
 
 Every sandbox mounts the task-owned runtime directory, uv cache and Codex home ([ADR 0003](adr/0003-task-owned-codex-home-for-auth.md)), plus read-only git files. `.factory.json` `setup` runs in each sandbox as it opens ([target-repos.md](coordinator/target-repos.md)). Mount and environment detail is in [sandbox-boundaries.md](coordinator/sandbox-boundaries.md#environment-mounts-and-auth).
 

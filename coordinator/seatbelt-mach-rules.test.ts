@@ -5,10 +5,6 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  CHROMIUM_RENDEZVOUS_PREFIX,
-  machServiceGrant,
-} from "./browser-grant.ts";
-import {
   machResults,
   machSeatbeltSkipReason,
   withSeatbeltSandbox,
@@ -17,6 +13,12 @@ import {
 // bootstrap_look_up and bootstrap_check_in return codes.
 const OK = 0;
 const DENIED = 1100;
+
+// The grant the review runner passes (`browser-review-grant.test.ts` holds it to that).
+const CHROMIUM_GRANT = {
+  register: ["org.chromium.Chromium.MachPortRendezvousServer.*"],
+  lookup: ["org.chromium.Chromium.MachPortRendezvousServer.*"],
+};
 
 const rendezvous = `check_in:org.chromium.Chromium.MachPortRendezvousServer.${process.pid}`;
 const unrelated = [
@@ -42,7 +44,7 @@ test(
       assert.equal(host[probe], OK, probe);
 
     await withSeatbeltSandbox(
-      { machServices: machServiceGrant(CHROMIUM_RENDEZVOUS_PREFIX) },
+      { machServices: CHROMIUM_GRANT },
       async (sandbox) => {
         const inside = await sandbox.mach([rendezvous, ...answering]);
         assert.equal(inside[rendezvous], OK);
@@ -64,7 +66,7 @@ test(
   },
 );
 
-// Sandcastle itself accepts a wide name such as `com.apple.*`; the factory's check (browser-grant.test.ts) is what keeps
+// Sandcastle itself accepts a wide name such as `com.apple.*`; the factory's own check of the grant is what keeps
 // it out. Here the real 0.18.0 profile shows what a wide grant would open, so the check is not a formality.
 test(
   "Sandcastle alone would open a vendor namespace, which is why the factory checks the grant first",
