@@ -14,6 +14,7 @@ import {
   modelSelectionSection,
   parseRunComment,
   renderRunComment,
+  tokensLine,
 } from "./run-comment.ts";
 import {
   composeRunRecord,
@@ -180,7 +181,12 @@ for (const [name, end, termination] of EXPLORE_ENDS)
 // same inputs, so a layout change shows as a diff against them. An Explore run's id and starting revision are fresh each
 // run and stand as placeholders.
 const GOLDEN = new URL("./fixtures/run-comment/", import.meta.url);
-const golden = (name: string) => readFile(new URL(name, GOLDEN), "utf8");
+// `UPDATE_GOLDEN=1` rewrites a golden on purpose; the change shows in the diff.
+const golden = async (name: string, actual?: string) => {
+  if (process.env.UPDATE_GOLDEN && actual !== undefined)
+    await writeFile(new URL(name, GOLDEN), actual);
+  return readFile(new URL(name, GOLDEN), "utf8");
+};
 const withPlaceholders = (comment: string) => {
   const runId =
     /^<!-- software-factory-explore:(explore-[0-9a-f-]{36}) -->/u.exec(
@@ -194,40 +200,34 @@ const withPlaceholders = (comment: string) => {
 };
 
 test("the Implement human-review comment is byte-identical to the one before the module", async () => {
-  assert.equal(
-    buildRunReport(ended() as never),
-    await golden("implement-human-review.txt"),
-  );
+  const actual = buildRunReport(ended() as never);
+  assert.equal(actual, await golden("implement-human-review.txt", actual));
 });
 
 test("the Review comment is byte-identical to the one before the module", async () => {
-  assert.equal(
-    buildRunReport(ended({ pullRequestReview: { number: 7 } }) as never),
-    await golden("review-pr.txt"),
+  const actual = buildRunReport(
+    ended({ pullRequestReview: { number: 7 } }) as never,
   );
+  assert.equal(actual, await golden("review-pr.txt", actual));
 });
 
 test("the Explore partial report is byte-identical to the one before the module", async (t) => {
-  assert.equal(
-    withPlaceholders(await exploreComment(t, { draft: exploreOutput })),
-    await golden("explore-partial.txt"),
+  const actual = withPlaceholders(
+    await exploreComment(t, { draft: exploreOutput }),
   );
+  assert.equal(actual, await golden("explore-partial.txt", actual));
 });
 
 test("the Explore deadline report is byte-identical to the one before the module", async (t) => {
-  assert.equal(
-    withPlaceholders(await exploreComment(t, { draft: null })),
-    await golden("explore-deadline.txt"),
-  );
+  const actual = withPlaceholders(await exploreComment(t, { draft: null }));
+  assert.equal(actual, await golden("explore-deadline.txt", actual));
 });
 
 test("the architecture-review Explore report is byte-identical to the one before the module", async (t) => {
-  assert.equal(
-    withPlaceholders(
-      await exploreComment(t, { result: review, body: REVIEW_FOOTER }),
-    ),
-    await golden("explore-architecture-review.txt"),
+  const actual = withPlaceholders(
+    await exploreComment(t, { result: review, body: REVIEW_FOOTER }),
   );
+  assert.equal(actual, await golden("explore-architecture-review.txt", actual));
 });
 
 test("an older body with the record bare at the very end, no closing details, still parses", () => {
@@ -340,15 +340,20 @@ test("the Implement comment with model commands is byte-identical to its golden"
                 { command: "npx husky", exitCode: 127, error: true },
                 { command: "cat <<EOF", error: true },
               ],
+              usage: {
+                input: 240000,
+                output: 45000,
+                cacheRead: 980000,
+                cacheWrite: 15000,
+                peakContext: 140000,
+              },
             },
           ],
         },
       ],
     }) as never,
   );
-  if (process.env.UPDATE_GOLDEN)
-    await writeFile(new URL("implement-model-commands.txt", GOLDEN), body);
-  assert.equal(body, await golden("implement-model-commands.txt"));
+  assert.equal(body, await golden("implement-model-commands.txt", body));
 });
 
 const reportWithCommands = (records: unknown[]) =>
@@ -447,4 +452,29 @@ test("a session whose commands could not be read is not shown as having run none
 
 test("a run whose model ran no commands has no model-commands section", () => {
   assert.equal(commandsSectionOf(reportWithCommands([{ commands: [] }])), "");
+});
+
+test("the Run section's token line reads the record's cost", () => {
+  const line = (run: unknown) => tokensLine({ run, phases: [] } as never);
+  assert.equal(
+    line({
+      input: 240000,
+      output: 45000,
+      cacheRead: 980000,
+      cacheWrite: 15000,
+      peakContext: 140000,
+    }),
+    "Tokens: 1.2M in (980k cached) · 45k out · peak context 140k",
+  );
+  assert.equal(
+    line({
+      input: 3,
+      output: 950,
+      cacheRead: 9500,
+      cacheWrite: 0,
+      peakContext: 9503,
+    }),
+    "Tokens: 9.5k in (9.5k cached) · 950 out · peak context 9.5k",
+  );
+  assert.equal(line("not-reported"), "Tokens: not reported");
 });

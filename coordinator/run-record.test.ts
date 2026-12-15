@@ -61,7 +61,7 @@ function endedRun(extra: Record<string, unknown> = {}) {
 test("a run that publishes a pull request records every field", () => {
   const record = composeRunRecord(endedRun());
   assert.deepEqual(record, {
-    schema: 1,
+    schema: 2,
     operation: "implement",
     target: { repository: "relomy/software-factory", number: 859 },
     runId: RUN_ID,
@@ -81,7 +81,10 @@ test("a run that publishes a pull request records every field", () => {
     startingRevision: COMMIT,
     modelRequested: { provider: "claude", model: "claude-sonnet-5-5" },
     modelResolved: "claude-sonnet-5-5",
-    cost: "not-reported",
+    cost: {
+      run: "not-reported",
+      phases: [{ name: "implementation", attempt: 1, tokens: "not-reported" }],
+    },
     automaticRetries: [
       { phase: "implementation", attempt: 1, cause: "network" },
     ],
@@ -455,4 +458,90 @@ test("an implement model refusal's record is a refusal, with no explore terminat
   );
   assert.equal(record.stopCategory, "refusal");
   assert.equal(record.explore, null);
+});
+
+const usage = (input: number, peakContext: number) => ({
+  input,
+  output: 10,
+  cacheRead: 100,
+  cacheWrite: 5,
+  peakContext,
+});
+
+test("the cost is the token usage per phase and for the run, and never zero for a session that gave none", () => {
+  const record = composeRunRecord(
+    endedRun({
+      history: [
+        {
+          phase: "implementation",
+          attempt: 1,
+          at: "2026-12-15T10:00:00.000Z",
+          modelCommands: [
+            { sessionPath: "/x/a.jsonl", commands: [], usage: usage(1, 50) },
+            { sessionPath: "/x/b.jsonl", commands: [], usage: usage(2, 70) },
+          ],
+        },
+        {
+          phase: "review",
+          attempt: 1,
+          at: "2026-12-15T10:10:00.000Z",
+          modelCommands: [
+            { sessionPath: "/x/c.jsonl", commands: [], usage: usage(4, 60) },
+          ],
+        },
+        {
+          phase: "correction",
+          attempt: 1,
+          at: "2026-12-15T10:20:00.000Z",
+          modelCommands: [
+            { commands: [], unavailable: true },
+            { sessionPath: "/x/d.jsonl", commands: [], usage: usage(8, 90) },
+          ],
+        },
+        { phase: "checks", attempt: 1, at: "2026-12-15T10:30:00.000Z" },
+      ],
+    }),
+  );
+  assert.deepEqual(record.cost, {
+    run: {
+      input: 7,
+      output: 30,
+      cacheRead: 300,
+      cacheWrite: 15,
+      peakContext: 70,
+    },
+    phases: [
+      {
+        name: "implementation",
+        attempt: 1,
+        tokens: {
+          input: 3,
+          output: 20,
+          cacheRead: 200,
+          cacheWrite: 10,
+          peakContext: 70,
+        },
+      },
+      { name: "review", attempt: 1, tokens: usage(4, 60) },
+      { name: "correction", attempt: 1, tokens: "not-reported" },
+      { name: "checks", attempt: 1, tokens: "not-reported" },
+    ],
+  });
+});
+
+test("a saved usage that is not a set of counts is not reported", () => {
+  const record = composeRunRecord(
+    endedRun({
+      history: [
+        {
+          phase: "implementation",
+          attempt: 1,
+          modelCommands: [
+            { commands: [], usage: { ...usage(1, 5), output: -1 } },
+          ],
+        },
+      ],
+    }),
+  );
+  assert.equal(record.cost.run, "not-reported");
 });

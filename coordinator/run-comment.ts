@@ -4,7 +4,7 @@
 // is read back. Pure: strings in, strings out.
 import { neutralizeMarkers, fenceFor } from "./markers.ts";
 import { commandFailed, type ModelCommandsRecord } from "./model-commands.ts";
-import type { RunRecord } from "./run-record.ts";
+import type { RunRecord, RunRecordCost } from "./run-record.ts";
 import { textWithoutHostPaths } from "./run-comment/host-paths.ts";
 import {
   parseRunRecordBlock,
@@ -33,6 +33,24 @@ export function modelSelectionSection(
 export function fenced(info: string, text: string) {
   const fence = fenceFor(text);
   return `${fence}${info}\n${neutralizeMarkers(text)}\n${fence}`;
+}
+
+// 950 -> "950", 9500 -> "9.5k", 45000 -> "45k", 1234567 -> "1.2M".
+function tokenCount(value: number) {
+  const short = (n: number, unit: string, digits: number) =>
+    `${n.toFixed(digits).replace(/\.0$/u, "")}${unit}`;
+  if (value < 1000) return String(value);
+  if (value < 10_000) return short(value / 1000, "k", 1);
+  if (value < 999_500) return short(value / 1000, "k", 0);
+  return short(value / 1_000_000, "M", 1);
+}
+
+/** The run section's token line, from the record's cost: `Tokens: 1.2M in (980k cached) · 45k out · peak context
+ * 140k`. Input counts what the model read, cached or not. A run no session reported on says so; there is no price. */
+export function tokensLine({ run }: RunRecordCost) {
+  if (run === "not-reported") return "Tokens: not reported";
+  const read = run.input + run.cacheRead + run.cacheWrite;
+  return `Tokens: ${tokenCount(read)} in (${tokenCount(run.cacheRead)} cached) · ${tokenCount(run.output)} out · peak context ${tokenCount(run.peakContext)}`;
 }
 
 const FAILURES_SHOWN = 5;
