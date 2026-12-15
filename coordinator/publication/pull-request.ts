@@ -5,6 +5,7 @@
 import { diffBaseOfSavedRun, type SavedDiffBaseInputs } from "../diff-base.ts";
 import {
   pullRequestBody,
+  repairedBody,
   runMarker,
   type PublishTask,
 } from "./pull-request-body.ts";
@@ -93,6 +94,8 @@ export interface PublishState extends SavedDiffBaseInputs {
   executionConfig?: { setupCommands?: string[] } & Record<string, unknown>;
   prTitle?: unknown;
   prBody?: unknown;
+  // Warnings for the run report: each repair of the pull request body's issue references.
+  prBodyRepairs?: string[];
 }
 
 // A closed, unmerged pull request of an earlier run, which a new one replaces; a saved pull request of this run
@@ -292,14 +295,17 @@ export async function publishDraftPullRequest({
       branch,
       base,
       title: prTitle,
-      body: pullRequestBody({
-        prBody,
-        task,
-        closes,
-        startingCommit: state.startingCommit,
-        commit,
-        supersedes,
-      }),
+      body: repairedBody(
+        pullRequestBody({
+          prBody,
+          task,
+          closes,
+          startingCommit: state.startingCommit,
+          commit,
+          supersedes,
+        }),
+        state,
+      ),
     });
   }
   return {

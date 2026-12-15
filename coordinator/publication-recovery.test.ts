@@ -2,6 +2,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parseIssueReferences } from "./issue-references.ts";
 import { createGitPublisher, publishDraftPullRequest } from "./publication.ts";
 import {
   commitChange,
@@ -187,9 +188,16 @@ test("closed-unmerged pull requests are superseded: a new pull request links eac
     assert.equal(published?.pullRequest?.number, 7);
     const create = calls.find(([kind]) => kind === "create")![1];
     const body = String(create.body);
-    assert.match(body, /Supersedes: .*#956.*#962/u);
+    assert.match(
+      body,
+      /Refs #956 \(superseded, closed unmerged\)\. Refs #962 \(superseded, closed unmerged\)\./u,
+    );
     assert.ok(
-      body.indexOf("Supersedes") < body.indexOf("software-factory-run:"),
+      body.indexOf("Refs #956") < body.indexOf("software-factory-run:"),
+    );
+    assert.deepEqual(
+      parseIssueReferences(body).map((r) => r.marked),
+      [true, true],
     );
     assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), head);
   }));

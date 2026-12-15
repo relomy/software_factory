@@ -67,6 +67,7 @@ interface ReportFields {
   sandboxHooks?: { outcome: string; [detail: string]: unknown } | null;
   sandcastleIgnore?: { outcome: string; [detail: string]: unknown } | null;
   findings?: string[];
+  prBodyRepairs?: string[];
 }
 
 /** An ended run: a retried record saves `retryOf` and `runNumber` together. */
@@ -215,6 +216,13 @@ function renderRunReport(state: RunReportState, marker: string) {
       "",
       "Findings:",
       ...state.findings.map((finding) => `- ${finding}`),
+    );
+
+  if (state.prBodyRepairs?.length)
+    lines.push(
+      "",
+      "Warnings:",
+      ...state.prBodyRepairs.map((warning) => `- ${warning}`),
     );
 
   appendVerifiedFacts(lines, state);

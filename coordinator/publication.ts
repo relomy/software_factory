@@ -10,6 +10,7 @@ import {
 import {
   closingReference,
   pullRequestBody,
+  repairedBody,
   runMarker,
 } from "./publication/pull-request-body.ts";
 
@@ -18,6 +19,7 @@ export {
   publicationBranch,
   publishDraftPullRequest,
   pullRequestBody,
+  repairedBody,
   resolveFactoryPullRequest,
   runMarker,
 };

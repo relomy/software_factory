@@ -7,6 +7,7 @@ import {
   reviewedPullRequestBody,
 } from "./pull-request.ts";
 import type { Publication, PublishState, PullRequest } from "./pull-request.ts";
+import { repairedBody } from "./pull-request-body.ts";
 import { buildReviewCommentBody } from "../review-comment-body.ts";
 import { errorMessageText } from "../error-output.ts";
 
@@ -234,14 +235,17 @@ export async function completeReview({
   if (editRequired) {
     await tracker.updatePullRequest!({
       pullRequest: published.pullRequest,
-      body: reviewedPullRequestBody({
-        prBody: state.prBody as string,
-        pullRequest: published.pullRequest,
-        task,
-        closes: publication.closes,
-        startingCommit: state.startingCommit as string,
-        commit: published.commit,
-      }),
+      body: repairedBody(
+        reviewedPullRequestBody({
+          prBody: state.prBody as string,
+          pullRequest: published.pullRequest,
+          task,
+          closes: publication.closes,
+          startingCommit: state.startingCommit as string,
+          commit: published.commit,
+        }),
+        state,
+      ),
     });
   }
   const marker = reviewMarker(task.id);
