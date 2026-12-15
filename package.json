@@ -45,7 +45,7 @@
     "oxlint": "1.94.0",
     "oxlint-tsgolint": "7.0.2008",
     "sh-syntax": "0.8.7",
-    "ts-standard": "github:relomy/ts-standard#v0.5.1",
+    "ts-standard": "github:relomy/ts-standard#v0.6.0",
     "typescript": "7.0.2"
   }
 }

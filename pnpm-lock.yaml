@@ -222,8 +222,8 @@ importers:
         specifier: 0.8.7
         version: 0.8.7
       ts-standard:
-        specifier: github:relomy/ts-standard#v0.5.1
-        version: https://codeload.github.com/relomy/ts-standard/tar.gz/bff06a60adab6639d02d1c88343cda26193c877b(oxfmt@0.81.0)
+        specifier: github:relomy/ts-standard#v0.6.0
+        version: https://codeload.github.com/relomy/ts-standard/tar.gz/13c56076995ab7534359a0ac8ab8aa93078e36cb(oxfmt@0.81.0)(oxlint-tsgolint@7.0.2008)(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))(typescript@7.0.2)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -1529,11 +1529,6 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
-  prettier@3.10.0:
-    resolution: {integrity: sha512-mBi4765LgjO1PFjlEs7pUeK0nb1bw71c+N4/ItfeUWNdY5cV2pRKaFpbbFRYmDJMO+5ZwzGxHRqHxFZna7iv5w==}
-    engines: {node: '>=14'}
-    hasBin: true
-
   pretty-ms@9.3.1:
     resolution: {integrity: sha512-HzMy3Geq23nVALD/M2LliU+F+M+gVNsvkQWWqeBZ8HDiCgzo6YPJ/Omrmtq24EFrIsk0a3EkQGEd7bDOo+IhGA==}
     engines: {node: '>=18'}
@@ -1656,13 +1651,26 @@ packages:
     resolution: {integrity: sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A==}
     hasBin: true
 
-  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/bff06a60adab6639d02d1c88343cda26193c877b:
-    resolution: {gitHosted: true, integrity: sha512-kVeGlImKQZ1J3Jgtn9VE9yW4FsnXb1w+KsOssemZKDN7FWvWyzpgjIlIMKjAHaRkfIZFcNbVmd8vZ1SEGV9A9Q==, tarball: https://codeload.github.com/relomy/ts-standard/tar.gz/bff06a60adab6639d02d1c88343cda26193c877b}
-    version: 0.5.1
+  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/13c56076995ab7534359a0ac8ab8aa93078e36cb:
+    resolution: {gitHosted: true, integrity: sha512-vSADSsL2WmO82KQfvGACOpNyxOCKu6mzqZ5NfzRH+HjKB2+ApWtnkztj1Hg99zU9CiVVsD54vWnRyPPlvUfPDw==, tarball: https://codeload.github.com/relomy/ts-standard/tar.gz/13c56076995ab7534359a0ac8ab8aa93078e36cb}
+    version: 0.6.0
+    hasBin: true
     peerDependencies:
       oxfmt: 0.81.0
+      oxlint: 1.94.0
+      oxlint-tsgolint: 7.0.2008
+      prettier: 3.10.0
+      typescript: 7.0.2
     peerDependenciesMeta:
       oxfmt:
+        optional: true
+      oxlint:
+        optional: true
+      oxlint-tsgolint:
+        optional: true
+      prettier:
+        optional: true
+      typescript:
         optional: true
 
   tsconfig-paths-webpack-plugin@4.2.0:
@@ -2838,9 +2846,6 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  prettier@3.10.0:
-    optional: true
-
   pretty-ms@9.3.1:
     dependencies:
       parse-ms: 4.0.0
@@ -2945,14 +2950,13 @@ snapshots:
 
   tree-kill@1.2.2: {}
 
-  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/bff06a60adab6639d02d1c88343cda26193c877b(oxfmt@0.81.0):
+  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/13c56076995ab7534359a0ac8ab8aa93078e36cb(oxfmt@0.81.0)(oxlint-tsgolint@7.0.2008)(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))(typescript@7.0.2):
     dependencies:
       '@nkzw/oxlint-config': 4.1.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))
     optionalDependencies:
       oxfmt: 0.81.0
       oxlint: 1.94.0(oxlint-tsgolint@7.0.2008)
       oxlint-tsgolint: 7.0.2008
-      prettier: 3.10.0
       typescript: 7.0.2
     transitivePeerDependencies:
       - eslint

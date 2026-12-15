@@ -33,7 +33,7 @@ Put the pinned standalone pnpm on `PATH` ([the pnpm pin](coordinator/README.md#t
 ## Layout
 
 - `coordinator/`: the CLI, engine, adapters and their tests; `prompts/` holds the runtime prompts.
-- `scripts/`: CI helpers and the commit-subject hook.
+- `scripts/`: CI helpers and the commit-msg hook test.
 - `docs/`: documentation indexed above.
 - `.github/workflows/`: CI and Mac runner workflows.
 

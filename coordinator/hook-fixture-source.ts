@@ -35,7 +35,6 @@ export const hookFixturePaths = [
   ".oxfmtrc.json",
   ".husky/commit-msg",
   ".husky/pre-commit",
-  "scripts/check-commit-subject.sh",
 ];
 
 export async function copyHookFixtureFiles(

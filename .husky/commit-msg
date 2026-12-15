@@ -1,2 +1,1 @@
-subject=$(sed -n '1p' "$1")
-sh scripts/check-commit-subject.sh "$subject"
+npx --no-install ts-standard-commit-subject --file "$1"
