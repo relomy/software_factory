@@ -76,6 +76,7 @@ function fixture(t) {
   for (const file of [
     "test-portability.mjs",
     "standards-rules.ts",
+    "dependency-cruiser.config.ts",
     "package.json",
     ...ratchetModulePaths(root).map((path) => path.replace("scripts/", "")),
     "tsconfig.json",

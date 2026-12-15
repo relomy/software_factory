@@ -29,9 +29,12 @@ function fixture(t: TestContext) {
   const write = (path: string, content: string) =>
     writeFileSync(join(cwd, path), content);
   mkdirSync(join(cwd, "scripts"));
+  // The hook's boundaries check cruises `coordinator`, so the fixture needs it and the cruiser config.
+  mkdirSync(join(cwd, "coordinator"));
   for (const path of [
     ".oxlintrc.json",
     "lint-staged.config.mts",
+    "scripts/dependency-cruiser.config.ts",
     "tsconfig.scripts.json",
     "scripts/tsconfig.json",
     "package.json",
