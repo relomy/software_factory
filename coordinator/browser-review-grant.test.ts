@@ -98,8 +98,10 @@ const EXPLORATION = Object.fromEntries(
     "conclusion",
     "baseline",
     "missingEvidence",
+    "verdictReason",
   ].map((field) => [field, "none"]),
 );
+Object.assign(EXPLORATION, { verdict: "easy-call", keyPoints: ["none"] });
 
 test("an Explore run of the allowlisted repository explores in the model sandbox, with no grant and no browser", () =>
   withBrowserRunner(

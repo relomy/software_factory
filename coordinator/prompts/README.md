@@ -144,8 +144,8 @@ It differs from `exploration.md` as follows:
 - The result adds two members to Explore's (#895, `architecture-review-result.ts`): `candidates`, the grilling briefs
   of the strong candidates, and `areasExamined`, which a review result must fill (a deadline draft may omit it; its
   candidates are still checked). `findings` only names the candidates, ideas ranked Worth exploring or Speculative stay
-  in `solutions`, and `nextAction` gives no implementability verdict. The provider schema of every exploration carries
-  both members as nullable; `exploration.md` does not mention them, and an ordinary run drops them.
+  in `solutions`, and `nextAction` gives no implementability verdict, and the review gives no `verdict`, `verdictReason` or `keyPoints` (one it carries is dropped). The provider schema of every exploration carries
+  all of these members as nullable; `exploration.md` does not mention them, and an ordinary run drops the review's members.
 
 The input blocks and the linked-context, evidence and draft paragraphs are `exploration.md`'s word for word
 (`explore-architecture-review.test.ts` holds them equal). The deadline, context envelope, linked-context loading and

@@ -15,7 +15,7 @@ import { selectedModelOptions } from "../model-selection.ts";
 import { lockRequestConversation } from "../request-lock.ts";
 import { chooseRequestModel, ModelRefusal } from "../request-model.ts";
 import { reportRequestRefusal } from "../request-refusal.ts";
-import { resultShapeError } from "../result-shape.ts";
+import { dropLeadFields, resultShapeError } from "../result-shape.ts";
 import { initializeRunRepository } from "../run-repository.ts";
 import {
   assertTrustedRequestAuthor,
@@ -256,7 +256,8 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     architectureReview,
   });
   if (invalid) throw new Error(invalid);
-  if (!architectureReview) dropReviewFields(output);
+  if (architectureReview) dropLeadFields(output);
+  else dropReviewFields(output);
   retainExperiments(output);
   state.investigationOutcome = output.result;
   state.terminationReason = "normal";

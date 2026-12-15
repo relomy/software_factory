@@ -34,7 +34,7 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
       );
       assert.equal(options.agent.name, "claude-code");
       return {
-        stdout: `<factory-result>${JSON.stringify({ result: "complete", summary: "done", ...Object.fromEntries(["question", "reproduction", "findings", "competingExplanations", "solutions", "nextAction", "limitations", "conclusion", "baseline", "missingEvidence"].map((key) => [key, "fixture"])), experiments: [] })}</factory-result>`,
+        stdout: `<factory-result>${JSON.stringify({ result: "complete", summary: "done", ...Object.fromEntries(["question", "reproduction", "findings", "competingExplanations", "solutions", "nextAction", "limitations", "conclusion", "baseline", "missingEvidence", "verdictReason"].map((key) => [key, "fixture"])), verdict: "easy-call", keyPoints: ["fixture"], experiments: [] })}</factory-result>`,
         commits: [],
       };
     },

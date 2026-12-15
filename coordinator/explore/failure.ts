@@ -5,7 +5,7 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dropReviewFields } from "../architecture-review-result.ts";
 import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
-import { resultShapeError } from "../result-shape.ts";
+import { dropLeadFields, resultShapeError } from "../result-shape.ts";
 import { validateExploreTarget } from "./github.ts";
 import type { ExploreOutput, ExploreRun } from "./progress.ts";
 import { errorMessageText } from "../error-output.ts";
@@ -93,9 +93,14 @@ export async function handleExploreFailure(
             })
           )
             continue;
-          if (!architectureReview) dropReviewFields(draft);
+          if (architectureReview) dropLeadFields(draft);
+          else dropReviewFields(draft);
           retainExperiments(draft);
-          const report = renderReport(draft, "PARTIAL — deadline-terminated");
+          const report = renderReport(
+            draft,
+            "PARTIAL — deadline-terminated",
+            true,
+          );
           if (report.length > 60_000) continue;
           state.latestDraft = path;
           deadlineDraft = draft;
