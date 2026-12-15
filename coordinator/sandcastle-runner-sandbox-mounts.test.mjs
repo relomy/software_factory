@@ -25,6 +25,7 @@ test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets
     "DOTNET_CLI_TELEMETRY_OPTOUT",
     "DOTNET_NOLOGO",
     "DOTNET_SKIP_FIRST_TIME_EXPERIENCE",
+    "DOTNET_USE_POLLING_FILE_WATCHER",
     "NUGET_HTTP_CACHE_PATH",
     "NUGET_PACKAGES",
     "NUGET_PLUGINS_CACHE_PATH",
@@ -66,6 +67,17 @@ test("fixture: dotnet and NuGet get task-owned paths inside the writable cache d
   assert.ok(
     mounts.some((mount) => mount.hostPath === "/task/cache" && !mount.readonly),
   );
+});
+
+test("fixture: every scope makes .NET poll for file changes, since the sandbox denies the FSEvents lookup that hangs its watcher", () => {
+  for (const hostTemp of [false, true]) {
+    const { env } = nativeSandboxOptions({
+      cacheDirectory: "/task/cache",
+      runtimeDirectory: "/task/runtime",
+      hostTemp,
+    });
+    assert.equal(env.DOTNET_USE_POLLING_FILE_WATCHER, "true");
+  }
 });
 
 test("fixture: every scope gets the same XDG_RUNTIME_DIR inside the task runtime directory", () => {
