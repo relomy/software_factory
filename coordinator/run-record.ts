@@ -40,12 +40,12 @@ export type RunRecordReview =
 export type RunRecordStatus = SavedStatus | "ended";
 
 // What a finished investigation names as its result.
-const EXPLORE_OUTCOMES = ["complete", "inconclusive"] as const;
+export const EXPLORE_OUTCOMES = ["complete", "inconclusive"] as const;
 export type ExploreOutcome = (typeof EXPLORE_OUTCOMES)[number];
 
 // Why an Explore run ended: normally, by its deadline or an interrupt, or by a failure in the stage it was in (the
 // publication stage's failure is no reason, since the investigation had ended normally).
-const EXPLORE_TERMINATIONS = [
+export const EXPLORE_TERMINATIONS = [
   "normal",
   "deadline",
   "interrupted",

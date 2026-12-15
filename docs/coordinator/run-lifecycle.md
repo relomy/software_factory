@@ -147,17 +147,11 @@ Limits:
 
 ## Ends and the CLI summary
 
-Exit codes and status:
+What each end means (exit code, `reasonKind`, labels, pull request, retry, the report's Your action line) is in [run-ends.md](run-ends.md). The `status` string in the JSON summary is the source of truth.
 
-- The CLI exit code follows the end status. [coordinator/README.md](../../coordinator/README.md#exit-codes) has the table; `exitCodeOf` in `coordinator/run-outcome-read.ts` is the source.
-- The `status` string in the JSON summary is the source of truth.
+A `needs-human` end and its state:
 
-`needs-human` ends:
-
-- Every `needs-human` end carries a `reasonKind` in run state, distinct from the free-text `reason`. The report words the end by its kind.
-- The kinds are the `ReasonKind` union in `coordinator/reason-kind.ts`. A kind added there without a retry decision (`retryEligibilityOf` in `coordinator/run-outcome-read.ts`), report wording (`coordinator/report/status-explanation.ts`) or retry-text wording (`coordinator/retry-reason-kinds.test.ts`) fails typecheck.
-- An implementation that raises a question or reports a blocker after edits (committed or not) ends `needs-human`, not `failed`.
-- A `blocked` or `question` end always writes run state's `blocker` (`null` when a question gave none), which the report and the CLI summary read. Only a record without the field, saved before this, falls back to `implementationReport.blocker`. A `blocked` result ends with reason kind `blocked`; the report says the run stopped on a blocker it could not resolve. Product-question wording is only for `question`.
+- A `blocked` or `question` end always writes run state's `blocker` (`null` when a question gave none), which the report and the CLI summary read. Only a record without the field, saved before this, falls back to `implementationReport.blocker`.
 - That state keeps the questions, the blocker and, for uncommitted edits, a diff summary (`implementationReport.diffSummary`). The edits stay in the retained worktree.
 - The report always says whether checks were run.
 

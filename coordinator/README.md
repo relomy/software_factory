@@ -172,17 +172,7 @@ What it cannot fix (an empty field, a factory marker or template heading inside 
 
 ## Exit codes
 
-The `status` string in the JSON summary is the source of truth; `exitCodeOf` in `coordinator/run-outcome-read.ts` maps its run outcome, and `run-outcome-readme.test.ts` checks the End status rows below against it. A status the factory does not recognise exits 0.
-
-| Exit code | End status                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------ |
-| 0         | `human-review`, any completed status (including legacy `readiness-complete` and `triage`)        |
-| 1         | `failed` (also any thrown error, and a factory fault named in the glossary)                      |
-| 2         | `checks-failed`                                                                                  |
-| 3         | `needs-human` (every reason kind)                                                                |
-| 4         | Review request refused before a run starts (`not-open`, `cross-repository`, `unverified-marker`) |
-
-Exit 0 does not always mean a ready pull request: see `human-review` in the glossary. Exit 4 is used only for explained Review eligibility refusals; operational errors remain exit 1. A refusal has no saved record, so exit 4 is not an End status and the run outcome does not map it. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
+The exit code of every way a run can end, and the Actions job conclusion that follows from it (any non-zero exit is `failure`), is in [docs/coordinator/run-ends.md](../docs/coordinator/run-ends.md). The `status` string in the JSON summary is the source of truth; `exitCodeOf` in `coordinator/run-outcome-read.ts` maps its run outcome, and `coordinator/run-ends.test.ts` checks the table against it. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
 
 ## Ended-run report layout
 

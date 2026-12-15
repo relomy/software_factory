@@ -12,9 +12,7 @@ A direct `run --issue` execution, a manual task, a supported engine resume and a
 - **Absence proves nothing.** It does not show that no work exists, that the process or its descendants stopped, or that another host or unmanaged run is idle.
 - **Unmanaged overlap is allowed.** An unmanaged run for the same issue may execute at the same time and keep running after the canonical label is removed. The label never restricts execution.
 - **Coordinator-owned labels.** The factory owns `agent:in-progress` and
-  `agent:needs-attention`, which means a factory run on this item needs you. On a safely ended implementation attempt
-  that needs operator action, it removes `agent:in-progress` and sets
-  `agent:needs-attention` on the source issue under the same lease. A Review that ends `failed` or `needs-human` sets it on the reviewed pull request; any other Review end, `checks-failed` included, does not set it and clears it. Accepting an implementation or
+  `agent:needs-attention`, which means a factory run on this item needs you. Which end sets or clears which label, and on which item, is in the table in [run-ends.md](run-ends.md). Accepting an implementation or
   publication recovery, or starting a Review, clears attention. It adds and removes labels by name,
   preserves unrelated labels, and expects both labels to be provisioned once
   on the repository. A missing label produces a best-effort warning and does
@@ -118,7 +116,7 @@ A missing lock and a manually cleared stale lock are not proof that descendants 
 
 An unresolved record is resolved in one of two ways: a supported recovery that ends it safely (`--resume-checks`), or an explicit local `abandon` after you have inspected and stopped its work ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). `explore publish` is publication-only and never resolves one. Neither route touches a label; remove a stale label afterwards by hand ([manual label repair](#manual-label-repair)).
 
-Exit codes, stated once. A managed run or Explore refused at admission throws before saving anything or running a phase, so it exits 1 like any thrown error (the other codes keep the [table in the coordinator README](../../coordinator/README.md#exit-codes)).
+Exit codes, stated once. A managed run or Explore refused at admission throws before saving anything or running a phase, so it exits 1 like any thrown error (the other codes are in the [table of run ends](run-ends.md)).
 
 | Command   | 0                         | 1                                                               | 2           |
 | --------- | ------------------------- | --------------------------------------------------------------- | ----------- |

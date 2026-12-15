@@ -2,20 +2,24 @@
 // message text. The run record maps it to a stop category (`stopCategoryOf` in `run-outcome-read.ts`). An error with no
 // code is a fault of the factory.
 
-/** Why a thrown error ended a run: the request was refused, GitHub refused the writer (an HTTP 403), the run's deadline
+/** Every closed stop code: the request was refused, GitHub refused the writer (an HTTP 403), the run's deadline
  * passed, or anything else (`fault`). */
-export type StopCode = "refusal" | "infra-auth" | "timeout" | "fault";
+export const STOP_CODE_LIST = [
+  "refusal",
+  "infra-auth",
+  "timeout",
+  "fault",
+] as const;
 
-const STOP_CODES: Readonly<Record<StopCode, true>> = {
-  refusal: true,
-  "infra-auth": true,
-  timeout: true,
-  fault: true,
-};
+/** Why a thrown error ended a run, one of `STOP_CODE_LIST`. */
+export type StopCode = (typeof STOP_CODE_LIST)[number];
 
 /** Whether a value read from a saved record is a stop code this code knows. */
 export function isStopCode(value: unknown): value is StopCode {
-  return typeof value === "string" && Object.hasOwn(STOP_CODES, value);
+  return (
+    typeof value === "string" &&
+    (STOP_CODE_LIST as readonly string[]).includes(value)
+  );
 }
 
 /** The error, carrying the closed code that tells why it ended a run. */
