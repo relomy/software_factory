@@ -86,8 +86,8 @@ Recording:
 Trigger:
 
 - `correctionRequest` decides from the attributed checks result and the hook-gate result alone. It corrects when any failure is `introduced` or the hook gate failed.
-- Correction runs after the initial implementation checks, review blocking findings, final checks and a hook-gate rejection.
-- Those four sites share `MAX_CORRECTION_CYCLES` (2), defined in `coordinator/check-correction.ts`. `correctIfNeeded` there reads it for the checks, hook-gate and final-checks sites; the review-blocking site reads it in `runFlow` (`coordinator/run-flow.ts`).
+- Correction runs after the initial implementation checks, final checks and a hook-gate rejection. A review's findings never start a correction: an unresolved one holds the pull request as a draft instead.
+- Those three sites share `MAX_CORRECTION_CYCLES` (2), defined in `coordinator/check-correction.ts`, which `correctIfNeeded` there reads.
 
 Prompt contract:
 
@@ -335,6 +335,7 @@ Review is the final step.
 
 - The reviewer's resulting commit gets final checks. Failures allow corrections within the shared budget and deadline, then another check run.
 - On success the coordinator pushes with `--force-with-lease` against the last published SHA, posts the review comment (`tracker.postReviewComment`) and marks the pull request ready (`tracker.markReady`).
+- When the review gate holds (an unresolved required finding or an unmet criterion), the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). A factory-owned pull request that was already ready is converted back to a draft first (`tracker.markDraft`, `gh pr ready --undo`); one the factory does not own is left as it was, and the comment says so.
 - A moved remote head refuses the push; the run fails with the pull request still draft.
 - Persistent final-check failure ends `checks-failed` with the pull request still draft. It posts one best-effort pull request comment with fixed text pointing to the run report, deduplicated by a per-run marker.
 - A failed write of that comment is recorded as a `final-checks-notice-failed` event and does not change the outcome.

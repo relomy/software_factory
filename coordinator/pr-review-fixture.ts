@@ -197,6 +197,10 @@ export function fakeTracker(events: unknown[], comments: string[] = []) {
       events.push("ready");
       return { ...args.pullRequest, draft: false };
     },
+    async markDraft(args: { pullRequest: object }) {
+      events.push("draft");
+      return { ...args.pullRequest, draft: true };
+    },
   };
 }
 

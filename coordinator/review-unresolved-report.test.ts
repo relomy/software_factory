@@ -40,7 +40,7 @@ for (const mode of ["review", "implementation", "local"] as const)
     assert.match(report, /pull request stayed a draft/u);
     assert.match(report, /Duplicate request posts twice \(src\/post\.ts:12\)/u);
     assert.match(report, /A repeated request posts nothing/u);
-    assert.match(report, /Required findings unresolved: 1/u);
+    assert.match(report, /Required findings unresolved: 1;.*held: yes/u);
     if (mode !== "local")
       assert.ok(
         comments.every((comment) => !/marked ready/u.test(comment)),

@@ -164,6 +164,13 @@ test("tracker PRs: create draft, find by marker, comment deduped by marker, mark
     draft: false,
   });
   assert.ok(gh.calls.at(-1)!.args.join(" ").startsWith("pr ready 12"));
+
+  assert.deepEqual(await tracker.markDraft({ pullRequest: created }), {
+    ...created,
+    draft: true,
+  });
+  assert.ok(gh.calls.at(-1)!.args.join(" ").startsWith("pr ready 12"));
+  assert.ok(gh.calls.at(-1)!.args.includes("--undo"));
 });
 
 test("tracker PRs: closed-unmerged pull requests are returned as superseded, merged blocks, open wins", async () => {

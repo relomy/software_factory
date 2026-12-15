@@ -477,13 +477,12 @@ tables(
       expected: { result: "question", questions: ["Which?"] },
     },
     {
-      name: "a question with a reviewed head, keeping the head, findings and review text",
+      name: "a question with a reviewed head, keeping the head and review text",
       value: {
         result: "question",
         questions: ["Which?"],
         reviewedHead: reviewed,
         head,
-        findings: ["f"],
         summary: "s",
         details: "d",
       },
@@ -492,7 +491,6 @@ tables(
         reviewedHead: reviewed,
         details: "d",
         summary: "s",
-        findings: ["f"],
         questions: ["Which?"],
         head,
       },

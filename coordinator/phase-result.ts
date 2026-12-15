@@ -93,7 +93,7 @@ export type ReviewResult = ReviewNarrative &
         result: "question";
         questions: string[];
         reviewedHead: string;
-        findings?: string[];
+        findings?: undefined;
       })
   );
 
@@ -294,9 +294,6 @@ function normalizeReview(value: RawResult): ReviewResult {
       questions: requireStrings(value.questions, "review questions"),
     };
   const reviewedHead = requireHead(value.reviewedHead, "reviewed head");
-  const findings = value.findings
-    ? requireStrings(value.findings, "review findings", { allowEmpty: true })
-    : undefined;
   if (value.result !== "question")
     throw new Error(`Unsupported review result: ${value.result}`);
   return {
@@ -305,7 +302,6 @@ function normalizeReview(value: RawResult): ReviewResult {
     questions: requireStrings(value.questions, "review questions"),
     ...optionalHead(value),
     ...narrative,
-    ...(findings ? { findings } : {}),
   };
 }
 

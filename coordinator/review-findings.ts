@@ -36,6 +36,12 @@ export interface ReviewCriterion {
   reason?: string;
 }
 
+/** The structured part of a `reviewed` result, as the functions below read it; either member may be absent. */
+export interface ReviewFindingSet {
+  findings?: readonly ReviewFinding[];
+  criteria?: readonly ReviewCriterion[];
+}
+
 /** The counts a review's run record keeps, so the gate can be tuned after a number of gated runs. */
 export interface ReviewGate {
   requiredUnresolved: number;
@@ -48,13 +54,13 @@ type Raw = Record<string, unknown>;
 
 const isRecord = (value: unknown): value is Raw =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
+// A provider that must list every member gives null for one a result leaves out.
 const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
 const isOneOf = <T extends string>(
   list: readonly T[],
   value: unknown,
 ): value is T => list.includes(value as T);
-// A provider that must list every member gives null for one a result leaves out.
 const hasReason = (item: Raw) => isText(item.reason);
 
 function findingError(item: unknown, index: number): string | undefined {
@@ -153,23 +159,20 @@ export function readReviewFindings(value: Record<string, unknown>): {
   return { findings, criteria };
 }
 
-const UNMET: readonly string[] = ["partial", "missing", "wrong"];
+const UNMET_EVIDENCE: readonly string[] = ["partial", "missing", "wrong"];
 
 /** What the review left: the unresolved required findings and unmet criteria that hold the pull request, and what it
  * declined or deferred with a reason. */
 export function reviewOutcome({
   findings = [],
   criteria = [],
-}: {
-  findings?: readonly ReviewFinding[];
-  criteria?: readonly ReviewCriterion[];
-}) {
+}: ReviewFindingSet) {
   const unresolvedFindings = findings.filter(
     (finding) =>
       finding.severity === "required" && finding.disposition === "unresolved",
   );
   const unmetCriteria = criteria.filter((item) =>
-    UNMET.includes(item.evidence),
+    UNMET_EVIDENCE.includes(item.evidence),
   );
   const declinedFindings = findings.filter(
     (finding) => finding.disposition === "declined",
@@ -186,10 +189,7 @@ export function reviewOutcome({
   };
 }
 
-export function reviewGateOf(review: {
-  findings?: readonly ReviewFinding[];
-  criteria?: readonly ReviewCriterion[];
-}): ReviewGate {
+export function reviewGateOf(review: ReviewFindingSet): ReviewGate {
   const outcome = reviewOutcome(review);
   return {
     requiredUnresolved: outcome.unresolvedFindings.length,
@@ -205,10 +205,7 @@ const place = (finding: ReviewFinding) =>
   finding.line === null ? finding.path : `${finding.path}:${finding.line}`;
 
 /** The unresolved findings and unmet criteria, one line each. */
-export function unresolvedLines(review: {
-  findings?: readonly ReviewFinding[];
-  criteria?: readonly ReviewCriterion[];
-}): string[] {
+export function unresolvedLines(review: ReviewFindingSet): string[] {
   const { unresolvedFindings, unmetCriteria } = reviewOutcome(review);
   return [
     ...unresolvedFindings.map(
@@ -224,10 +221,7 @@ export function unresolvedLines(review: {
 
 /** The "Check before merging" lines, built from the structured result: unresolved items, then declined findings with
  * their reasons, then deferred `inferred` criteria with their reasons. An empty review says so. */
-export function checkBeforeMergingLines(review: {
-  findings?: readonly ReviewFinding[];
-  criteria?: readonly ReviewCriterion[];
-}): string[] {
+export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
   const { declinedFindings, deferredCriteria } = reviewOutcome(review);
   const lines = [
     ...unresolvedLines(review),

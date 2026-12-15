@@ -47,6 +47,7 @@ interface StatusExplanationState extends UnusableResultState, RefusedRun {
   reviewFindings?: ReviewFinding[] | null;
   reviewCriteria?: ReviewCriterion[] | null;
   reviewGate?: ReviewGate | null;
+  pullRequestReview?: { factoryOwned?: boolean } | null;
   failedStage?: string;
   automaticRetries?: AutomaticRetry[];
   startingCommit?: string;
@@ -256,16 +257,20 @@ function unresolvedFindingsLines(state: StatusExplanationState) {
     criteria: state.reviewCriteria ?? [],
   };
   const gate = state.reviewGate;
-  const { unresolvedFindings, unmetCriteria } = reviewOutcome(review);
+  const outcome = reviewOutcome(review);
+  // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
+  const owned = state.pullRequestReview?.factoryOwned !== false;
   return [
-    "The review left problems unresolved, so the pull request stayed a draft.",
+    owned
+      ? "The review left problems unresolved, so the pull request stayed a draft."
+      : "The review left problems unresolved, so the factory did not mark the pull request ready.",
     ...(gate
       ? [
           "",
-          `Required findings unresolved: ${gate.requiredUnresolved}; optional findings declined: ${gate.optionalDeclined}; inferred criteria deferred: ${gate.inferredDeferred}.`,
+          `Required findings unresolved: ${gate.requiredUnresolved}; optional findings declined: ${gate.optionalDeclined}; inferred criteria deferred: ${gate.inferredDeferred}; held: ${gate.held ? "yes" : "no"}.`,
         ]
       : []),
-    ...(unresolvedFindings.length + unmetCriteria.length > 0
+    ...(outcome.held
       ? ["", ...unresolvedLines(review).map(neutralizeMarkers)]
       : []),
   ];

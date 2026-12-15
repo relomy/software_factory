@@ -16,6 +16,13 @@ import {
 import type { TrackerEvent } from "./final-review-fixture.ts";
 import { commentAt } from "./final-review-calls-fixture.ts";
 import type { PhaseContext } from "./run-task-types.ts";
+import { resultShapeError } from "./result-shape.ts";
+import {
+  invalidReview,
+  MODES,
+  reviewerHead,
+  run as runUnreadable,
+} from "./unreadable-review-fixture.ts";
 
 const finding = {
   axis: "spec",
@@ -75,6 +82,23 @@ test("a clean review marks the pull request ready and says there is nothing to c
   assert.ok(events.includes("ready"));
   assert.match(comment, /Check before merging/);
   assert.match(comment, /Nothing to check/);
+});
+
+test("a reviewed result without findings or criteria still records zero counts and no hold", async () => {
+  for (const review of [
+    { summary: "Fine" },
+    { summary: "Fine", findings: [], criteria: [] },
+  ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each run uses its own environment.
+    const { state } = await run(review);
+    assert.equal(state.status, "human-review");
+    assert.deepEqual(state.reviewGate, {
+      requiredUnresolved: 0,
+      optionalDeclined: 0,
+      inferredDeferred: 0,
+      held: false,
+    });
+  }
 });
 
 test("an unresolved required finding keeps the pull request draft and ends needs-human", async () => {
@@ -154,11 +178,17 @@ test("a declined optional finding is ready and shown as declined with its reason
   assert.match(comment, /Not worth the churn/);
 });
 
-test("a required finding marked declined is an invalid result, never a clean review", async () => {
-  await assert.rejects(
-    run({
-      findings: [{ ...finding, disposition: "declined" }],
-      criteria: [],
-    }),
+test("a required finding marked declined is invalid after the resume: the run ends failed invalid-result and nothing is marked ready", async () => {
+  const declined = { ...finding, disposition: "declined" };
+  const result = { result: "reviewed", findings: [declined], criteria: [] };
+  const rejection = resultShapeError("review", result);
+  assert.match(String(rejection), /is required, so it cannot be declined/);
+  const { state, saved, fake } = await runUnreadable(
+    MODES["implementation run with writers"],
+    invalidReview(reviewerHead, [JSON.stringify(result)], rejection),
   );
+  assert.equal(state?.status, "failed");
+  assert.equal(saved.reasonKind, "invalid-result");
+  assert.ok(!fake.calls.includes("ready"));
+  assert.ok(!fake.calls.includes("update"));
 });

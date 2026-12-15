@@ -124,11 +124,7 @@ export function makeFinalReview({
       await persist(statePath, state);
       return await finish(statePath, state, "needs-human", {
         ...humanStop(review),
-        ...(!publish
-          ? {
-              findings: review.findings ?? [],
-            }
-          : {}),
+        ...(!publish ? { findings: [] } : {}),
       });
     }
     if (reviewerCommit && publish) {
@@ -160,11 +156,11 @@ export function makeFinalReview({
 
     // The gate: a required finding left unresolved or a criterion left unmet keeps the pull request a draft.
     const held = review.result === "reviewed" && reviewOutcome(review).held;
-    if (!publish) {
-      return held
-        ? await finish(statePath, state, "needs-human", UNRESOLVED_FINDINGS)
-        : await finish(statePath, state, "human-review", { findings: [] });
-    }
+    const end = () =>
+      held
+        ? finish(statePath, state, "needs-human", UNRESOLVED_FINDINGS)
+        : finish(statePath, state, "human-review", { findings: [] });
+    if (!publish) return await end();
     const completed = await completeReview({
       publication: publication as CompleteArgs["publication"],
       task,
@@ -189,9 +185,7 @@ export function makeFinalReview({
       at: new Date().toISOString(),
     });
     await persist(statePath, state);
-    return held
-      ? await finish(statePath, state, "needs-human", UNRESOLVED_FINDINGS)
-      : await finish(statePath, state, "human-review", { findings: [] });
+    return await end();
   };
   return { finalReview };
 }

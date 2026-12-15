@@ -26,6 +26,7 @@ export function buildReviewCommentBody({
     reviewCriteria?: ReviewCriterion[] | null;
     pullRequestReview?: {
       diffEmpty?: boolean;
+      factoryOwned?: boolean;
       targetBranch: string;
       mergeBase: string;
       head: string;
@@ -48,12 +49,16 @@ export function buildReviewCommentBody({
       criteria: state.reviewCriteria ?? [],
     };
     const held = reviewOutcome(result).held;
+    // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
+    const owned = state.pullRequestReview?.factoryOwned !== false;
     review.push(
       [
         "**Check before merging:**",
         ...(held
           ? [
-              "The pull request stays a draft: the review left a required finding unresolved or a criterion unmet.",
+              owned
+                ? "The pull request stays a draft: the review left a required finding unresolved or a criterion unmet."
+                : "The review left a required finding unresolved or a criterion unmet. The factory does not own this pull request, so it left its draft state as it was.",
             ]
           : []),
         ...checkBeforeMergingLines(result).map(neutralizeMarkers),
