@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+    # `edited` reruns the job when the title or body is fixed.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   workflow_dispatch:
@@ -77,21 +79,13 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/pr-issue-references.mjs
       - name: Install dependencies
+        id: install
         # Frozen with scripts off in both projects. Prettier and, on macOS,
         # the Seatbelt tests' husky install need the root; type-aware lint
         # resolves imports from the coordinator package.
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm --dir coordinator install --frozen-lockfile --ignore-scripts
-      - name: Check the title against the commit-subject format
-        # The bin comes from the installed ts-standard, so this runs after the
-        # install. Later steps are skipped when it fails. The title is
-        # untrusted text: pass it through the environment, never expand it
-        # inside `run`.
-        if: github.event_name == 'pull_request'
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: npx --no-install ts-standard-commit-subject "$PR_TITLE"
       - name: Check formatting of the whole tree
         run: npm run format:check
       - name: Lint the whole tree
@@ -132,3 +126,13 @@ jobs:
           if [ "$run_tests" = true ]; then
             npm run test:mutation-tool
           fi
+      - name: Check the title against the commit-subject format
+        # Last, so a bad title does not hide the lint and test results;
+        # !cancelled() runs it even when an earlier check failed. The bin comes
+        # from the installed ts-standard, hence the install condition. The title
+        # is untrusted text: pass it through the environment, never expand it
+        # inside `run`.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.install.outcome == 'success' }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: npx --no-install ts-standard-commit-subject "$PR_TITLE"
