@@ -33,6 +33,10 @@ interface FinalReviewScope {
 interface PublicationWriters {
   base?: string;
   tracker?: unknown;
+  checkTitle?: (request: {
+    title: string;
+    startingCommit: string;
+  }) => Promise<string | undefined>;
   git: {
     retainCommit?: (request: {
       runRepository: unknown;

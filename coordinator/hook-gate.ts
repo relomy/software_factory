@@ -110,6 +110,49 @@ export async function checkCommitHooks({
   }
 }
 
+// Runs the target's `commit-msg` hook, as of `base`, against `message` written to a temporary file. Returns undefined
+// when the hook accepts it or the target has none, otherwise the hook's trimmed output. The pull request title uses this
+// before the draft is opened: the squash merge makes the title the commit on the default branch.
+export async function checkCommitMessage({
+  repositoryPath,
+  base,
+  message,
+}: {
+  repositoryPath: string;
+  base: string;
+  message: string;
+}) {
+  const scratch = await mkdtemp(join(tmpdir(), "factory-hook-gate-"));
+  const startTree = join(scratch, "start");
+  let startTreeAdded = false;
+  try {
+    const { directory, trackedPath } = resolveHooksDirectory(repositoryPath);
+    git(repositoryPath, "worktree", "add", "--detach", startTree, base);
+    startTreeAdded = true;
+    const hook = join(
+      trackedPath ? join(startTree, trackedPath) : directory,
+      "commit-msg",
+    );
+    if (!isExecutable(hook)) return undefined;
+    const messageFile = join(scratch, "COMMIT_EDITMSG");
+    await writeFile(messageFile, `${message}\n`);
+    const run = spawnSync(hook, [messageFile], {
+      cwd: startTree,
+      env: hookEnvironment(),
+      encoding: "utf8",
+    });
+    if (run.status === 0) return undefined;
+    return `${run.stdout ?? ""}${run.stderr ?? ""}${run.error ? run.error.message : ""}`.trim();
+  } finally {
+    try {
+      if (startTreeAdded)
+        git(repositoryPath, "worktree", "remove", "--force", startTree);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+}
+
 // `core.hooksPath` from the source repository's config, else git's default hooks directory. `configured` says which.
 // `trackedPath` is the repo-relative path when a configured directory lives inside the working tree (so it must be
 // read from the starting commit). `run` is the git runner, `(cwd, ...args) => trimmed stdout`.

@@ -182,6 +182,12 @@ function needsHumanLines(
       return state.hookBypass?.detected ? [] : [NEEDS_HUMAN];
     case "invalid-pr-text":
       return invalidPrTextLines(state);
+    case "invalid-pr-title":
+      return [
+        "The target repository's commit-msg hook rejected the pull request title the implementation wrote.",
+        `Detail: ${state.reason ?? "no detail was recorded"}`,
+        "No draft pull request was opened.",
+      ];
     case "unresolved-findings":
       return unresolvedFindingsLines(state);
     // Saved before an unusable result ended `failed`: the same wording as the fault it was.

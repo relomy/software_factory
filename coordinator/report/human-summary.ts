@@ -122,6 +122,11 @@ function needsHuman(state: HumanSummaryState) {
         "the review left problems unresolved",
         "Resolve the findings under Check before merging on the pull request.",
       );
+    case "invalid-pr-title":
+      return needsYou(
+        "the target's commit-msg hook rejected the pull request title",
+        "Re-run the task.",
+      );
     case "invalid-pr-text":
       return needsYou(
         "the pull request text was missing or unusable",

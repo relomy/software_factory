@@ -40,6 +40,7 @@ const NAMES_REASON_KIND: Readonly<Record<ReasonKind, boolean>> = {
   blocked: true,
   "correction-exhausted": false,
   "invalid-pr-text": true,
+  "invalid-pr-title": true,
   "unresolved-findings": false,
 };
 

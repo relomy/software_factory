@@ -73,6 +73,7 @@ const REASON_KINDS: Readonly<Record<ReasonKind, true>> = {
   blocked: true,
   "correction-exhausted": true,
   "invalid-pr-text": true,
+  "invalid-pr-title": true,
   "unresolved-findings": true,
 };
 /** Every reason kind a `needs-human` end carries, from the table above. */
@@ -219,6 +220,7 @@ const NEEDS_HUMAN_CATEGORY: Readonly<
   "before-reason-kinds": "human-question",
   "correction-exhausted": "check-failure",
   "invalid-pr-text": "factory-fault",
+  "invalid-pr-title": "factory-fault",
   "invalid-result": "factory-fault",
 };
 
@@ -279,6 +281,7 @@ export function endedOnInvalidResult(outcome: RunOutcome): boolean {
 export type RetryBasis =
   | HumanStop
   | "invalid-pr-text"
+  | "invalid-pr-title"
   | "failed"
   | CheckFactsBasis
   | NewInputBasis;
@@ -309,6 +312,7 @@ const NEEDS_HUMAN_RETRY: Readonly<
   question: { retry: "eligible", basis: "question" },
   blocked: { retry: "eligible", basis: "blocked" },
   "invalid-pr-text": { retry: "eligible", basis: "invalid-pr-text" },
+  "invalid-pr-title": { retry: "eligible", basis: "invalid-pr-title" },
   "correction-exhausted": NOT_RETRYABLE,
   // A human acts on the findings; a plain retry would only review again.
   "unresolved-findings": NOT_RETRYABLE,

@@ -6,7 +6,7 @@ import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { checkCommitHooks } from "./hook-gate.ts";
+import { checkCommitHooks, checkCommitMessage } from "./hook-gate.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const gitEnv = {
@@ -230,5 +230,38 @@ test("a clean range with tracked hooks passes with no hook changes", async () =>
       evidence: [],
       hookChanges: [],
     });
+  });
+});
+
+test("a commit message the commit-msg hook rejects is returned with its output", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", subjectHook);
+    const rejection = await checkCommitMessage({
+      repositoryPath: root,
+      base,
+      message: "Unify loaders (#1)",
+    });
+    assert.match(rejection!, /subject must start with feat:/u);
+    assert.equal(
+      await checkCommitMessage({
+        repositoryPath: root,
+        base,
+        message: "feat: unify loaders",
+      }),
+      undefined,
+    );
+  });
+});
+
+test("a commit message is not checked when the repository has no commit-msg hook", async () => {
+  await withRepo(async (root, base) => {
+    assert.equal(
+      await checkCommitMessage({
+        repositoryPath: root,
+        base,
+        message: "anything",
+      }),
+      undefined,
+    );
   });
 });

@@ -327,3 +327,77 @@ test("a source issue in another repository is referenced as owner/repo#N", () =>
     "acme/other#8",
   );
 });
+
+async function runWithTitleCheck(
+  checkTitle:
+    | ((request: {
+        title: string;
+        startingCommit: string;
+      }) => Promise<string | undefined>)
+    | undefined,
+) {
+  const outcome: { state?: RunView; calls: Call[]; asked: string[] } = {
+    calls: [],
+    asked: [],
+  };
+  await environment(async ({ work, stateDirectory }) => {
+    git(work, "checkout", "-q", "-b", "impl");
+    const head = await commitChange(work, "two\n");
+    const publication = {
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      tracker: fakeTracker(outcome.calls),
+      ...(checkTitle
+        ? {
+            checkTitle: async (request: {
+              title: string;
+              startingCommit: string;
+            }) => {
+              outcome.asked.push(request.title);
+              return checkTitle(request);
+            },
+          }
+        : {}),
+    };
+    outcome.state = await runTask(task, runner([], head), stateDirectory, {
+      coordinatorIdentity,
+      startFromMain: { repositoryPath: work },
+      publication,
+    });
+  });
+  return outcome;
+}
+
+test("a title the target's commit-msg hook rejects ends needs-human and opens no pull request", async () => {
+  const { state, calls, asked } = await runWithTitleCheck(
+    async () => "subject must be type(scope): summary",
+  );
+  assert.equal(state!.status, "needs-human");
+  assert.equal(state!.reasonKind, "invalid-pr-title");
+  assert.match(state!.reason!, /subject must be type\(scope\): summary/u);
+  assert.equal(asked.length, 1);
+  assert.equal(
+    calls.some(([kind]) => kind === "create"),
+    false,
+  );
+});
+
+test("a title the commit-msg hook accepts opens the draft pull request", async () => {
+  const { state, calls, asked } = await runWithTitleCheck(
+    async () => undefined,
+  );
+  assert.equal(asked.length, 1);
+  assert.notEqual(state!.status, "needs-human");
+  assert.equal(
+    calls.some(([kind]) => kind === "create"),
+    true,
+  );
+});
+
+test("a target with no title check opens the draft pull request as before", async () => {
+  const { state, calls } = await runWithTitleCheck(undefined);
+  assert.notEqual(state!.status, "needs-human");
+  assert.equal(
+    calls.some(([kind]) => kind === "create"),
+    true,
+  );
+});
