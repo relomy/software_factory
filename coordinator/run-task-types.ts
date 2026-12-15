@@ -68,6 +68,7 @@ export interface PhaseContext {
   recordSourceGitNotes: (notes: unknown) => void;
   recordSandboxHooks?: (outcome: unknown) => unknown;
   recordSandcastleIgnore?: (outcome: unknown) => unknown;
+  recordWorkspace?: (workspace: WorkspaceRecord) => unknown;
   runRepository?: {
     repositoryPath: string;
     sourcePath?: string;
@@ -109,3 +110,13 @@ export type RunTaskOptions = RunModeOptions &
     observer?: RunObserver;
     modelSelection?: unknown;
   };
+
+/** What a run recorded of its task worktree: `fresh` when this run created it, `reused` when it found one on the branch. */
+export interface WorkspaceRecord {
+  kind: "fresh" | "reused";
+  foundHead: string | null;
+  expectedHead: string | null;
+  /** `seen` when Sandcastle logged its failed-fetch warning while opening the worktree; `not-seen` is no proof the
+   * fetch succeeded (a reworded warning or a worktree not reused also leaves it unseen). */
+  fetchWarning: "seen" | "not-seen";
+}

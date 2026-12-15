@@ -85,6 +85,7 @@ test("a run that publishes a pull request records every field", () => {
     automaticRetries: [
       { phase: "implementation", attempt: 1, cause: "network" },
     ],
+    workspace: null,
   });
   assert.ok(STOP_CATEGORIES.includes(record.stopCategory));
 });
@@ -434,4 +435,21 @@ test("an Implement ended-run report parses back to exactly the record composed f
   assert.deepEqual(parseRunRecords(buildRunReport(state as never)), [
     composeRunRecord(state),
   ]);
+});
+
+test("the record's workspace is a closed field: fresh, reused, or null when the run recorded none", () => {
+  const workspace = (value: unknown) =>
+    composeRunRecord(endedRun(value === undefined ? {} : { workspace: value }))
+      .workspace;
+  assert.equal(
+    workspace({ kind: "fresh", foundHead: null, fetchWarning: "not-seen" }),
+    "fresh",
+  );
+  assert.equal(
+    workspace({ kind: "reused", foundHead: COMMIT, fetchWarning: "seen" }),
+    "reused",
+  );
+  assert.equal(workspace(undefined), null);
+  assert.equal(workspace({ kind: "free text: /Users/x" }), null);
+  assert.equal(fallbackRunRecord({} as RunRequest, 1).workspace, null);
 });

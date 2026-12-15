@@ -26,6 +26,10 @@ import {
   type SourceCheckout,
 } from "./source-checkout.ts";
 import { checkOpenedWorkspace } from "./workspace-checks.ts";
+import {
+  findBranchWorktreeHead,
+  observeWorktreeCreation,
+} from "./workspace-reuse.ts";
 
 type SetupRecord = Parameters<Diagnostics["writeSetupRecord"]>[0];
 type Guard = ReturnType<RunnerSettings["openSourceGitGuard"]>;
@@ -34,7 +38,10 @@ type Sandboxes = Awaited<ReturnType<typeof openTaskSandboxes>>;
 export type WorkspaceRecorders = Partial<
   Pick<
     PhaseContext,
-    "recordSandboxHooks" | "recordSandcastleIgnore" | "observation"
+    | "recordSandboxHooks"
+    | "recordSandcastleIgnore"
+    | "recordWorkspace"
+    | "observation"
   >
 >;
 // The adapters the sandboxes open with: the runner passes its own fields, which stay assignable (sandcastle-runner.ts).
@@ -168,7 +175,22 @@ export class TaskWorkspace<Sandbox> {
         sandboxProvider === seatbelt ||
         settings.requiresTerminationConfirmation(sandboxProvider);
       this.#taskSandboxes = await openTaskSandboxes({
-        createWorktree,
+        createWorktree: async (
+          options: Parameters<typeof createWorktree>[0],
+        ) => {
+          let foundHead: string | null;
+          try {
+            foundHead = this.#findExistingWorktreeHead();
+          } catch {
+            // An unreadable listing is not a fresh worktree: leave the run unobserved.
+            return createWorktree(options);
+          }
+          return observeWorktreeCreation(
+            { foundHead, expectedHead },
+            () => createWorktree(options),
+            async (workspace) => recorders.recordWorkspace?.(workspace),
+          );
+        },
         worktree: {
           cwd: this.#sourcePath,
           branch: settings.branch,
@@ -290,6 +312,15 @@ export class TaskWorkspace<Sandbox> {
       this.#taskSandboxes = undefined;
     })();
     return this.#closeOutcome;
+  }
+
+  // The head of a worktree already on the task branch, or null when there is none; throws when it cannot list them.
+  #findExistingWorktreeHead() {
+    return findBranchWorktreeHead(
+      this.#gitToolPath,
+      this.#sourcePath,
+      this.#settings.branch,
+    );
   }
 
   #checkout(): SourceCheckout {

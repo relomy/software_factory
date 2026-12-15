@@ -281,3 +281,58 @@ test("the Sandcastle ignore outcome is a verified fact, and an incomplete one is
   assert.match(before!, /Sandcastle ignore INCOMPLETE/);
   assert.equal(incomplete.match(/INCOMPLETE/g)!.length, 1);
 });
+
+test("the task worktree is a verified fact: fresh, or reused with the head it found and whether Sandcastle warned of a failed fetch", () => {
+  const OLD = "6".repeat(40);
+  const facts = (workspace: unknown) =>
+    buildRunReport({
+      taskId: "t",
+      status: "human-review",
+      history: [],
+      workspace,
+    } as RunReportState).split("### Verified facts")[1]!;
+  assert.match(
+    facts({
+      kind: "fresh",
+      foundHead: null,
+      expectedHead: HEAD,
+      fetchWarning: "not-seen",
+    }),
+    /- Task worktree: fresh\n/,
+  );
+  assert.match(
+    facts({
+      kind: "fresh",
+      foundHead: null,
+      expectedHead: HEAD,
+      fetchWarning: "seen",
+    }),
+    /- Task worktree: fresh; Sandcastle reported a failed fetch\n/,
+  );
+  assert.match(
+    facts({
+      kind: "reused",
+      foundHead: OLD,
+      expectedHead: HEAD,
+      fetchWarning: "not-seen",
+    }),
+    new RegExp(
+      `- Task worktree: reused, found at ${OLD}, expected ${HEAD}; no failed-fetch warning from Sandcastle\\n`,
+    ),
+  );
+  assert.match(
+    facts({
+      kind: "reused",
+      foundHead: OLD,
+      expectedHead: HEAD,
+      fetchWarning: "seen",
+    }),
+    new RegExp(
+      `- Task worktree: reused, found at ${OLD}, expected ${HEAD}; Sandcastle reported a failed fetch\\n`,
+    ),
+  );
+  assert.doesNotMatch(
+    buildRunReport({ taskId: "t", status: "human-review", history: [] }),
+    /Task worktree/,
+  );
+});
