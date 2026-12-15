@@ -1,10 +1,12 @@
 // The shell commands a model ran in a turn, read from its native session record: a Claude `Bash` tool call or a Codex
 // command execution. Every command is kept, with its exit code or error flag and duration where the provider gives
 // them. The session path stays in local state; the run comment never carries it (`run-comment.ts` lays the section out).
+// The session's token usage is read in the same pass and handed to `model-usage.ts`'s tally.
 import { constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
+import { usageTally, type TokenUsage } from "./model-usage.ts";
 
 export interface ModelCommand {
   command: string;
@@ -12,16 +14,6 @@ export interface ModelCommand {
   exitCode?: number;
   error?: boolean;
   durationMs?: number;
-}
-
-/** What a model read and wrote in a session. `input` is the prompt not served from cache; `peakContext` is the largest
- * single-turn prompt (input, cache read and cache write). */
-export interface TokenUsage {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-  peakContext: number;
 }
 
 export interface ModelCommandsRecord {
@@ -98,107 +90,12 @@ function codexCommandText(command: unknown) {
     : parts.join(" ");
 }
 
-const tokens = (value: unknown) =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-    ? value
-    : undefined;
-
-// A usage block as numbers, or undefined when a field it must carry is not a count.
-function claudeUsage(block: unknown) {
-  const usage = (block ?? {}) as Record<string, unknown>;
-  const input = tokens(usage.input_tokens);
-  const output = tokens(usage.output_tokens);
-  if (input === undefined || output === undefined) return undefined;
-  const read = usage.cache_read_input_tokens;
-  const write = usage.cache_creation_input_tokens;
-  const cacheRead = read === undefined ? 0 : tokens(read);
-  const cacheWrite = write === undefined ? 0 : tokens(write);
-  if (cacheRead === undefined || cacheWrite === undefined) return undefined;
-  return { input, output, cacheRead, cacheWrite };
-}
-
-/** The usage of one session read: a Claude message counts once by its ID however many records or files repeat it; a
- * Codex rollout's cumulative total is read at its largest, so a repeated event adds nothing. Shared by a session's
- * readers, so a resumed session and its subagent transcripts do not count a message twice. */
-function usageTally() {
-  const claude = new Map<
-    string,
-    { input: number; output: number; cacheRead: number; cacheWrite: number }
-  >();
-  const unkeyed: {
-    input: number;
-    output: number;
-    cacheRead: number;
-    cacheWrite: number;
-  }[] = [];
-  let codexTotal:
-    | { total: number; input: number; output: number; cacheRead: number }
-    | undefined;
-  let codexPeak: number | undefined;
-  return {
-    claude(id: unknown, block: unknown) {
-      const usage = claudeUsage(block);
-      if (!usage) return;
-      if (typeof id !== "string") return void unkeyed.push(usage);
-      const seen = claude.get(id);
-      claude.set(
-        id,
-        seen
-          ? {
-              input: Math.max(seen.input, usage.input),
-              output: Math.max(seen.output, usage.output),
-              cacheRead: Math.max(seen.cacheRead, usage.cacheRead),
-              cacheWrite: Math.max(seen.cacheWrite, usage.cacheWrite),
-            }
-          : usage,
-      );
-    },
-    codex(info: { total_token_usage?: unknown; last_token_usage?: unknown }) {
-      const total = (info.total_token_usage ?? {}) as Record<string, unknown>;
-      const last = (info.last_token_usage ?? {}) as Record<string, unknown>;
-      const input = tokens(total.input_tokens);
-      const output = tokens(total.output_tokens);
-      if (input === undefined || output === undefined) return;
-      const cached = Math.min(tokens(total.cached_input_tokens) ?? 0, input);
-      if (!codexTotal || input + output >= codexTotal.total)
-        codexTotal = {
-          total: input + output,
-          input: input - cached,
-          output,
-          cacheRead: cached,
-        };
-      const prompt = tokens(last.input_tokens);
-      if (prompt !== undefined) codexPeak = Math.max(codexPeak ?? 0, prompt);
-    },
-    result(): TokenUsage | undefined {
-      const messages = [...claude.values(), ...unkeyed];
-      if (messages.length) {
-        const sum = (field: "input" | "output" | "cacheRead" | "cacheWrite") =>
-          messages.reduce((all, message) => all + message[field], 0);
-        return {
-          input: sum("input"),
-          output: sum("output"),
-          cacheRead: sum("cacheRead"),
-          cacheWrite: sum("cacheWrite"),
-          peakContext: Math.max(
-            ...messages.map((m) => m.input + m.cacheRead + m.cacheWrite),
-          ),
-        };
-      }
-      if (!codexTotal) return undefined;
-      return {
-        input: codexTotal.input,
-        output: codexTotal.output,
-        cacheRead: codexTotal.cacheRead,
-        cacheWrite: 0,
-        peakContext: codexPeak ?? codexTotal.input + codexTotal.cacheRead,
-      };
-    },
-  };
-}
-
 /** A reader fed one session line at a time. A line that is not JSON makes the read partial. */
-function commandReader(provider: "claude" | "codex", tally = usageTally()) {
+function commandReader(
+  provider: "claude" | "codex",
+  tally = usageTally(),
+  main = true,
+) {
   const commands: ModelCommand[] = [];
   // A resumed Claude session repeats earlier records, tool calls included: a call counts once, by its ID.
   const claudeCalls = new Map<
@@ -235,7 +132,7 @@ function commandReader(provider: "claude" | "codex", tally = usageTally()) {
   };
   const readClaude = (record: SessionLine) => {
     if (record.type === "assistant" && record.message?.usage)
-      tally.claude(record.message.id, record.message.usage);
+      tally.claude(record.message.id, record.message.usage, main);
     const content = record.message?.content;
     if (!Array.isArray(content)) return;
     const at = Date.parse(record.timestamp as string);
@@ -297,6 +194,7 @@ async function readFileCommands(
   provider: "claude" | "codex",
   path: string,
   tally: ReturnType<typeof usageTally>,
+  main: boolean,
 ) {
   let file;
   try {
@@ -305,7 +203,7 @@ async function readFileCommands(
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
     );
     if (!(await file.stat()).isFile()) return null;
-    const reader = commandReader(provider, tally);
+    const reader = commandReader(provider, tally, main);
     const lines = createInterface({
       input: file.createReadStream({ encoding: "utf8" }),
       crlfDelay: Infinity,
@@ -341,7 +239,7 @@ export async function readModelCommands(
   path: string,
 ): Promise<ModelCommandsRecord> {
   const tally = usageTally();
-  const main = await readFileCommands(provider, path, tally);
+  const main = await readFileCommands(provider, path, tally, true);
   if (!main)
     return { provider, sessionPath: path, commands: [], unavailable: true };
   const commands = [...main.commands];
@@ -352,7 +250,7 @@ export async function readModelCommands(
   const reads = await (subagents ?? []).reduce(
     async (done, file) => {
       const finished = await done;
-      finished.push(await readFileCommands(provider, file, tally));
+      finished.push(await readFileCommands(provider, file, tally, false));
       return finished;
     },
     Promise.resolve([] as Awaited<ReturnType<typeof readFileCommands>>[]),

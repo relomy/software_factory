@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { parseModelCommands, readModelCommands } from "./model-commands.ts";
+import { sumUsage } from "./model-usage.ts";
 
 const jsonl = (records: unknown[]) =>
   records.map((record) => JSON.stringify(record)).join("\n");
@@ -204,7 +205,71 @@ test("a resumed Claude session and its subagent transcripts are counted once eac
     output: 147,
     cacheRead: 10000,
     cacheWrite: 1000,
-    peakContext: 9003,
+    peakContext: 1010,
+  });
+});
+
+test("subagent usage is in the totals but the peak context is the main session's", async () => {
+  const root = await directory();
+  const session = join(root, "s3.jsonl");
+  await writeFile(
+    session,
+    jsonl([claudeTurn("m1", { input: 10, output: 5, read: 0, write: 100 })]),
+  );
+  await mkdir(join(root, "s3", "subagents"), { recursive: true });
+  await writeFile(
+    join(root, "s3", "subagents", "agent-a.jsonl"),
+    jsonl([claudeTurn("a1", { input: 1, output: 2, read: 50000, write: 0 })]),
+  );
+  const read = await readModelCommands("claude", session);
+  assert.deepEqual(read.usage, {
+    input: 11,
+    output: 7,
+    cacheRead: 50000,
+    cacheWrite: 100,
+    peakContext: 110,
+  });
+});
+
+test("a Claude message with usage but no ID gives the session no usage", () => {
+  const unkeyed = claudeTurn("m2", { input: 1, output: 1, read: 0, write: 0 });
+  delete (unkeyed.message as { id?: string }).id;
+  assert.equal(
+    parseModelCommands(
+      "claude",
+      jsonl([
+        claudeTurn("m1", { input: 1, output: 1, read: 0, write: 0 }),
+        unkeyed,
+      ]),
+    ).usage,
+    undefined,
+  );
+});
+
+test("a Codex rollout with totals but no per-turn prompt size gives no usage", () => {
+  const event = codexCount(
+    { input: 1000, cached: 400, output: 50 },
+    { input: 1000, cached: 400, output: 50 },
+  );
+  delete (event.payload.info as { last_token_usage?: unknown })
+    .last_token_usage;
+  assert.equal(parseModelCommands("codex", jsonl([event])).usage, undefined);
+});
+
+test("sumUsage adds the counts and keeps the largest peak context", () => {
+  const usage = (n: number) => ({
+    input: n,
+    output: n,
+    cacheRead: n,
+    cacheWrite: n,
+    peakContext: n * 10,
+  });
+  assert.deepEqual(sumUsage([usage(1), usage(3)]), {
+    input: 4,
+    output: 4,
+    cacheRead: 4,
+    cacheWrite: 4,
+    peakContext: 30,
   });
 });
 

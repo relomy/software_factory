@@ -20,6 +20,7 @@ import {
   composeRunRecord,
   RUN_RECORD_MARKER_PREFIX,
   type RunRecord,
+  type RunRecordCost,
 } from "./run-record.ts";
 
 const SESSION_PATH = "/Users/factory/.claude/projects/x/session.jsonl";
@@ -455,7 +456,7 @@ test("a run whose model ran no commands has no model-commands section", () => {
 });
 
 test("the Run section's token line reads the record's cost", () => {
-  const line = (run: unknown) => tokensLine({ run, phases: [] } as never);
+  const line = (run: RunRecordCost["run"]) => tokensLine({ run, phases: [] });
   assert.equal(
     line({
       input: 240000,
@@ -477,4 +478,30 @@ test("the Run section's token line reads the record's cost", () => {
     "Tokens: 9.5k in (9.5k cached) · 950 out · peak context 9.5k",
   );
   assert.equal(line("not-reported"), "Tokens: not reported");
+});
+
+test("a token line says how many phases reported when some did not", () => {
+  const tokens = {
+    input: 1000,
+    output: 500,
+    cacheRead: 0,
+    cacheWrite: 0,
+    peakContext: 1000,
+  };
+  const cost: RunRecordCost = {
+    run: tokens,
+    phases: [
+      { name: "implementation", attempt: 1, tokens },
+      { name: "review", attempt: 1, tokens: "not-reported" },
+      { name: "checks", attempt: 1, tokens: "not-reported" },
+    ],
+  };
+  assert.equal(
+    tokensLine(cost),
+    "Tokens: 1k in (0 cached) · 500 out · peak context 1k (1 of 3 phases reported)",
+  );
+  assert.doesNotMatch(
+    tokensLine({ ...cost, phases: [cost.phases[0]!] }),
+    /phases reported/u,
+  );
 });

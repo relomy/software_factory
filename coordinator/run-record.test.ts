@@ -545,3 +545,10 @@ test("a saved usage that is not a set of counts is not reported", () => {
   );
   assert.equal(record.cost.run, "not-reported");
 });
+
+test("a fallback record and an Explore record have no phases and report no cost", () => {
+  assert.deepEqual(fallbackRunRecord(request, 1).cost, {
+    run: "not-reported",
+    phases: [],
+  });
+});

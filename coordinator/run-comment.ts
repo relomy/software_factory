@@ -46,11 +46,17 @@ function tokenCount(value: number) {
 }
 
 /** The run section's token line, from the record's cost: `Tokens: 1.2M in (980k cached) · 45k out · peak context
- * 140k`. Input counts what the model read, cached or not. A run no session reported on says so; there is no price. */
-export function tokensLine({ run }: RunRecordCost) {
+ * 140k`. Input counts what the model read, cached or not. A run no session reported on says so; a run where only some
+ * phases reported says how many, so the totals do not pass for the whole run. There is no price. */
+export function tokensLine({ run, phases }: RunRecordCost) {
   if (run === "not-reported") return "Tokens: not reported";
   const read = run.input + run.cacheRead + run.cacheWrite;
-  return `Tokens: ${tokenCount(read)} in (${tokenCount(run.cacheRead)} cached) · ${tokenCount(run.output)} out · peak context ${tokenCount(run.peakContext)}`;
+  const reported = phases.filter(({ tokens }) => tokens !== "not-reported");
+  const partial =
+    reported.length < phases.length
+      ? ` (${reported.length} of ${phases.length} phases reported)`
+      : "";
+  return `Tokens: ${tokenCount(read)} in (${tokenCount(run.cacheRead)} cached) · ${tokenCount(run.output)} out · peak context ${tokenCount(run.peakContext)}${partial}`;
 }
 
 const FAILURES_SHOWN = 5;

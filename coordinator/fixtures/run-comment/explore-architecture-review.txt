@@ -135,13 +135,7 @@ No linked references were found in the originating discussion.
   "modelResolved": "unknown",
   "cost": {
     "run": "not-reported",
-    "phases": [
-      {
-        "name": "exploration",
-        "attempt": 1,
-        "tokens": "not-reported"
-      }
-    ]
+    "phases": []
   },
   "automaticRetries": [],
   "workspace": null

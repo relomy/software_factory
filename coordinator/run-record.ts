@@ -14,7 +14,7 @@ import {
   stopCategoryOfExitCode,
   STOP_CODE_CATEGORY,
 } from "./run-outcome-read.ts";
-import type { TokenUsage } from "./model-commands.ts";
+import { sumUsage, TOKEN_FIELDS, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
@@ -63,11 +63,17 @@ export type ExploreTermination = (typeof EXPLORE_TERMINATIONS)[number];
  * factory runs on a subscription. */
 export type RunRecordTokens = TokenUsage | "not-reported";
 
+export interface RunRecordPhaseCost {
+  name: string;
+  attempt: number | null;
+  tokens: RunRecordTokens;
+}
+
 export interface RunRecordCost {
   /** The sum of the phases that reported; `peakContext` is the largest of theirs. A phase that did not report adds
    * nothing, and its own entry says so. */
   run: RunRecordTokens;
-  phases: { name: string; attempt: number | null; tokens: RunRecordTokens }[];
+  phases: RunRecordPhaseCost[];
 }
 
 const WORKSPACES = ["fresh", "reused"] as const;
@@ -128,55 +134,27 @@ function phaseTokens(entry: SavedObject): RunRecordTokens {
     ? entry.modelCommands.map(asObject)
     : [];
   const usages = sessions.map((session) => {
-    const usage = asObject(session.usage);
-    const [input, output, cacheRead, cacheWrite, peakContext] =
-      TOKEN_FIELDS.map((field) => count(usage[field]));
-    return input === null ||
-      output === null ||
-      cacheRead === null ||
-      cacheWrite === null ||
-      peakContext === null ||
-      input === undefined ||
-      output === undefined ||
-      cacheRead === undefined ||
-      cacheWrite === undefined ||
-      peakContext === undefined
-      ? null
-      : { input, output, cacheRead, cacheWrite, peakContext };
+    const saved = asObject(session.usage);
+    const usage: Partial<TokenUsage> = {};
+    for (const field of TOKEN_FIELDS) {
+      const value = count(saved[field]);
+      if (value === null) return null;
+      usage[field] = value;
+    }
+    return usage as TokenUsage;
   });
-  if (!usages.length || usages.some((usage) => usage === null))
-    return "not-reported";
-  return sumTokens(usages.flatMap((usage) => (usage ? [usage] : [])));
+  if (!usages.length || usages.includes(null)) return "not-reported";
+  // Summing is safe: a resumed turn reuses its session file, which `phase-execution.ts` replaces by path, and a phase's
+  // other sessions are fresh ones with no message in common.
+  return sumUsage(usages.flatMap((usage) => (usage ? [usage] : [])));
 }
 
-const TOKEN_FIELDS = [
-  "input",
-  "output",
-  "cacheRead",
-  "cacheWrite",
-  "peakContext",
-] as const;
-
-function sumTokens(usages: TokenUsage[]): TokenUsage {
-  const sum = (field: "input" | "output" | "cacheRead" | "cacheWrite") =>
-    usages.reduce((all, usage) => all + usage[field], 0);
-  return {
-    input: sum("input"),
-    output: sum("output"),
-    cacheRead: sum("cacheRead"),
-    cacheWrite: sum("cacheWrite"),
-    peakContext: Math.max(...usages.map((usage) => usage.peakContext)),
-  };
-}
-
-function costOf(
-  phases: { name: string; attempt: number | null; tokens: RunRecordTokens }[],
-): RunRecordCost {
+function costOf(phases: RunRecordPhaseCost[]): RunRecordCost {
   const reported = phases.flatMap(({ tokens }) =>
     tokens === "not-reported" ? [] : [tokens],
   );
   return {
-    run: reported.length ? sumTokens(reported) : "not-reported",
+    run: reported.length ? sumUsage(reported) : "not-reported",
     phases,
   };
 }
@@ -268,7 +246,7 @@ function exploreRecord(state: SavedObject): RunRecord {
     pullRequest: null,
     phases: [{ name: "exploration", attempt: 1, seconds: null }],
     ...provenanceOf(state, observations),
-    cost: costOf([{ name: "exploration", attempt: 1, tokens: "not-reported" }]),
+    cost: { run: "not-reported", phases: [] },
     automaticRetries: [],
     workspace: null,
   };
@@ -379,7 +357,7 @@ export function fallbackRunRecord(
     startingRevision: null,
     modelRequested: null,
     modelResolved: "unknown",
-    cost: costOf([]),
+    cost: { run: "not-reported", phases: [] },
     automaticRetries: [],
     workspace: null,
   };
