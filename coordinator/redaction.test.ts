@@ -5,6 +5,8 @@ import { redact } from "./redaction.ts";
 
 // Synthetic, never issued. A stateless installation token is JWT-like after its prefix: `-` and an inner `.`.
 const STATELESS = "ghs_abcdefghij0123456789-tail.more_part";
+const STATELESS_JWT_LIKE =
+  "ghs_123456789_eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJnaXRodWIifQ.c2lnbmF0dXJlMDEyMzQ1Njc4OQ";
 const FINE_GRAINED = "github_pat_11ABCDEFG0abcdefghij_klmnopqrst";
 const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl";
 const OPAQUE = "v1.abcDEF123456789ghiJKL0";
@@ -43,6 +45,26 @@ for (const [name, text, expected, secrets = []] of [
     "a [REDACTED] b [REDACTED] c [REDACTED] d",
   ],
   ["redacts a fine-grained token", `got ${FINE_GRAINED}.`, "got [REDACTED]."],
+  [
+    "redacts a three-segment stateless token whole",
+    `got ${STATELESS_JWT_LIKE}.`,
+    "got [REDACTED].",
+  ],
+  [
+    "redacts two tokens separated by a space",
+    `${STATELESS} ${FINE_GRAINED}`,
+    "[REDACTED] [REDACTED]",
+  ],
+  [
+    "redacts two tokens separated by a comma",
+    `${STATELESS},${FINE_GRAINED}`,
+    "[REDACTED],[REDACTED]",
+  ],
+  [
+    "redacts a quoted JSON Authorization header with a short value",
+    '{"Authorization": "Bearer shortsecret1", "Accept": "x"}',
+    '{"Authorization": "[REDACTED]", "Accept": "x"}',
+  ],
   ["redacts glued tokens", `x${STATELESS}y${FINE_GRAINED}`, "x[REDACTED]"],
   ["redacts a token value", `bad token ${OPAQUE} here`, "bad [REDACTED] here"],
   ["redacts a Bearer value", `sent Bearer ${OPAQUE}`, "sent [REDACTED]"],

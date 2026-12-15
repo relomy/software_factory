@@ -1,7 +1,7 @@
 // The one rule for keeping the writer session's credentials out of text: exact secrets longest first, then
 // credential shapes. Callers keep their own bounding, control-character stripping and error-message mutation.
 
-export const REDACTED = "[REDACTED]";
+const REDACTED = "[REDACTED]";
 
 // GitHub's own token shapes. No word boundaries: a token glued to other text is still a token. A stateless `ghs_`
 // token is JWT-like, so `-` and an inner `.` belong to it; a `.` counts only when a token character follows, so a
@@ -26,6 +26,8 @@ export function redact(text: string, secrets: readonly string[]): string {
     if (secret) output = output.replaceAll(secret, REDACTED);
   return (
     output
+      // A JSON-style header: the quoted value goes, whatever its length or scheme.
+      .replace(/("Authorization"\s*:\s*)"[^"\r\n]*"/giu, `$1"${REDACTED}"`)
       .replace(/(Authorization:\s*)[^\r\n]+/giu, `$1${REDACTED}`)
       // Userinfo runs to the last `@` in the URL token, so a `/` or `@` inside a password is redacted too.
       .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)\S*@/giu, `$1${REDACTED}@`)

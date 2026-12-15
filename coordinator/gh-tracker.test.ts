@@ -453,3 +453,40 @@ test("tracker lock: a failure redacts a token-shaped string outside the secret l
       !error.message.includes("ghs_"),
   );
 });
+
+// A failing lock call whose error carries the session secret everywhere an error can: message, stack and cause.
+async function lockFailure(secret: string) {
+  const failure = new Error(`HTTP 403 ${secret}`, {
+    cause: new Error(`inner ${secret}`),
+  });
+  // Materialise the stacks with the original text, as a thrown error's are.
+  void failure.stack;
+  void (failure.cause as Error).stack;
+  const gh = fakeGh({
+    "--method PUT": failure,
+    "repos/o/r/issues/7": { number: 7, locked: false },
+  });
+  const tracker = createGhTracker({ secrets: () => [secret], repo: "o/r", gh });
+  return tracker.lockConversation({ number: 7 }).then(
+    () => assert.fail("expected the lock to fail"),
+    (error: unknown) => error as Error,
+  );
+}
+
+test("tracker label path: a session secret of no recognisable shape is redacted from the message", async () => {
+  const error = await lockFailure("hunter2-not-a-token-shape");
+  assert.ok(!error.message.includes("hunter2-not-a-token-shape"));
+  assert.ok(error.message.includes("[REDACTED]"));
+});
+
+test("tracker label path: the session secret is redacted from the stack", async () => {
+  const error = await lockFailure("hunter2-not-a-token-shape");
+  assert.ok(!error.stack?.includes("hunter2-not-a-token-shape"));
+  assert.ok(error.stack?.includes("[REDACTED]"));
+});
+
+test("tracker label path: the session secret is redacted from an Error cause", async () => {
+  const cause = (await lockFailure("hunter2-not-a-token-shape")).cause as Error;
+  assert.equal(cause.message, "inner [REDACTED]");
+  assert.ok(!cause.stack?.includes("hunter2-not-a-token-shape"));
+});

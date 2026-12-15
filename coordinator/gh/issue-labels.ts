@@ -15,6 +15,13 @@ export type GhCall = (
   activityLabel?: string,
 ) => Promise<string>;
 
+// Rewrites the message, the stack (which repeats the message) and an Error cause, so the original text survives nowhere.
+function redactError(error: Error, secrets: readonly string[]) {
+  error.message = redact(error.message, secrets);
+  if (error.stack) error.stack = redact(error.stack, secrets);
+  if (error.cause instanceof Error) redactError(error.cause, secrets);
+}
+
 /** `call`, with the writer secrets and credential shapes redacted in any failure message: gh stderr must never carry the credential. */
 export function redactingCall(
   call: GhCall,
@@ -24,8 +31,7 @@ export function redactingCall(
     try {
       return await call(...args);
     } catch (error) {
-      if (error instanceof Error)
-        error.message = redact(error.message, secrets());
+      if (error instanceof Error) redactError(error, secrets());
       throw error;
     }
   };

@@ -52,3 +52,14 @@ test("403 detail is empty for any other status", () => {
     "",
   );
 });
+
+test("403 detail redacts a session secret of no recognisable shape", () => {
+  const secret = "hunter2-not-a-token-shape";
+  const out = forbiddenDetail(
+    { status: 403, githubMessage: `bad credential ${secret} here` },
+    ["api", "repos/o/r"],
+    [secret],
+  );
+  assert.ok(!out.includes(secret));
+  assert.ok(out.includes("[REDACTED]"));
+});
