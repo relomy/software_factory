@@ -57,6 +57,12 @@ interface VerifiedFactsState {
   executionConfig?: { runner?: string; branch?: string } | null;
   sandboxHooks?: { outcome: string } | null;
   sandcastleIgnore?: { outcome: string } | null;
+  workspace?: {
+    kind?: string;
+    foundHead?: string | null;
+    expectedHead?: string | null;
+    fetchFailed?: boolean;
+  } | null;
   hookBypass?: { hookChanges?: { commit: string; paths: string[] }[] } | null;
   publication?: {
     branch?: string | null;
@@ -98,6 +104,7 @@ export function appendVerifiedFacts(
     state.sandcastleIgnore.outcome !== "present-incomplete"
   )
     lines.push(`- ${describeSandcastleIgnore(state.sandcastleIgnore)}`);
+  if (state.workspace) lines.push(`- ${describeWorkspace(state.workspace)}`);
   for (const { commit, paths } of state.hookBypass?.hookChanges ?? [])
     lines.push(`- Hook files changed in ${commit}: ${paths.join(", ")}`);
   const { branch, pullRequest } = state.publication ?? {};
@@ -256,4 +263,12 @@ function describeKnownWriterIdentity(identity: WriterIdentity) {
 
 function ghLogin(login: string | null) {
   return login ? `gh login: ${login}` : "gh login not resolved";
+}
+
+// Whether the run opened a worktree an earlier attempt left on the task branch, and what it found there (#1063).
+function describeWorkspace(
+  workspace: NonNullable<VerifiedFactsState["workspace"]>,
+) {
+  if (workspace.kind !== "reused") return "Task worktree: fresh";
+  return `Task worktree: reused, found at ${workspace.foundHead ?? "unknown"}, expected ${workspace.expectedHead ?? "unknown"}; the fetch before it ${workspace.fetchFailed ? "failed" : "did not fail"}`;
 }

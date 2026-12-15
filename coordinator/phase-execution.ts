@@ -25,6 +25,7 @@ import { errorMessageText } from "./error-output.ts";
 import { reviewGateOf, type ReviewFindingSet } from "./review-findings.ts";
 import { pullRequestBody } from "./publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
+import type { WorkspaceRecord } from "./run-task-types.ts";
 
 // `closes` is on the production publication but not on the narrower writer types `runTask` carries, which
 // review-publication.ts owns; the read stays an unknown narrowing until those types name it.
@@ -119,6 +120,13 @@ export function makePhaseExecution({
   // Sandcastle output suppression is recorded for diagnosis.
   const recordSandcastleIgnore = async (outcome: unknown) => {
     state.sandcastleIgnore = outcome;
+    await persist(statePath, state);
+  };
+
+  // How the task worktree was opened, first open only: a later phase reopens the worktree the first one made.
+  const recordWorkspace = async (workspace: WorkspaceRecord) => {
+    if (state.workspace) return;
+    state.workspace = workspace;
     await persist(statePath, state);
   };
 
@@ -324,6 +332,7 @@ export function makePhaseExecution({
         recordSourceGitNotes,
         recordSandboxHooks,
         recordSandcastleIgnore,
+        recordWorkspace,
         ...(state.runRepository
           ? { runRepository: state.runRepository, recordTaskWorkspace }
           : {}),

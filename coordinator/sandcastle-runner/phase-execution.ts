@@ -69,6 +69,7 @@ export async function run(
   await runner.open(context.signal, context.currentHead, {
     recordSandboxHooks: context.recordSandboxHooks,
     recordSandcastleIgnore: context.recordSandcastleIgnore,
+    recordWorkspace: context.recordWorkspace,
     observation,
   });
   if (phase === "checks") {

@@ -55,6 +55,8 @@ const EXPLORE_TERMINATIONS = [
 ] as const;
 export type ExploreTermination = (typeof EXPLORE_TERMINATIONS)[number];
 
+const WORKSPACES = ["fresh", "reused"] as const;
+
 export interface RunRecord {
   schema: typeof RUN_RECORD_SCHEMA;
   operation: RunRecordOperation | null;
@@ -76,6 +78,9 @@ export interface RunRecord {
   modelResolved: string;
   cost: "not-reported";
   automaticRetries: { phase: string; attempt: number | null; cause: string }[];
+  /** Whether the run created its task worktree (`fresh`) or opened one an earlier attempt left (`reused`); null when
+   * the run recorded neither (#1063). */
+  workspace: "fresh" | "reused" | null;
 }
 
 type SavedObject = Record<string, unknown>;
@@ -191,6 +196,7 @@ function exploreRecord(state: SavedObject): RunRecord {
     phases: [{ name: "exploration", attempt: 1, seconds: null }],
     ...provenanceOf(state, observations),
     automaticRetries: [],
+    workspace: null,
   };
 }
 
@@ -251,6 +257,7 @@ export function composeRunRecord(
       attempt: count(retry.attempt),
       cause: closedOrNull(SLUG, retry.cause) ?? "unknown",
     })),
+    workspace: memberOrNull(WORKSPACES, asObject(state.workspace).kind),
   };
 }
 
@@ -293,6 +300,7 @@ export function fallbackRunRecord(
     modelResolved: "unknown",
     cost: "not-reported",
     automaticRetries: [],
+    workspace: null,
   };
 }
 

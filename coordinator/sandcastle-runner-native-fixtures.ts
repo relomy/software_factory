@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -134,9 +135,12 @@ export async function setupRunner(
 export async function realGitRunner({
   setup,
   beforeWorktree = async () => {},
+  logs = [],
 }: {
   setup: string[];
   beforeWorktree?: () => Promise<void>;
+  // What Sandcastle logs as it opens the worktree, such as "Could not fetch from origin".
+  logs?: string[];
 }) {
   const testFixture = await nativeFixture();
   const worktreePath = join(testFixture.root, "worktree");
@@ -158,13 +162,15 @@ export async function realGitRunner({
   };
   const createWorktreeImpl = async () => {
     await beforeWorktree();
-    hostGit(
-      testFixture.source,
-      "worktree",
-      "add",
-      worktreePath,
-      "factory/native-test",
-    );
+    for (const line of logs) console.log(line);
+    if (!existsSync(worktreePath))
+      hostGit(
+        testFixture.source,
+        "worktree",
+        "add",
+        worktreePath,
+        "factory/native-test",
+      );
     return {
       worktreePath,
       createSandbox: async () => sandbox,

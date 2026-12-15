@@ -179,3 +179,60 @@ test("hooks that are configured but absent from the source are recorded as unava
     await rm(testFixture.root, { recursive: true, force: true });
   }
 });
+
+const reuseCases = [
+  { name: "a fresh worktree", reuse: false, logs: [], fetchFailed: false },
+  { name: "a reused worktree", reuse: true, logs: [], fetchFailed: false },
+  {
+    name: "a reused worktree after a failed fetch",
+    reuse: true,
+    logs: [
+      "Could not fetch from origin (reusing worktree at /x as-is, branch 'b')",
+    ],
+    fetchFailed: true,
+  },
+];
+
+for (const { name, reuse, logs, fetchFailed } of reuseCases)
+  test(`opening ${name} records whether it was reused, the head it found and the fetch`, async (t) => {
+    const log = t.mock.method(console, "log", () => {});
+    const {
+      fixture: testFixture,
+      runner,
+      worktreePath,
+      sourceGit,
+    } = await realGitRunner({ setup: [], logs });
+    try {
+      if (reuse)
+        sourceGit(
+          "worktree",
+          "add",
+          "-b",
+          "factory/native-test",
+          worktreePath,
+          testFixture.head,
+        );
+      const recorded = [];
+      await runner.open(undefined, testFixture.head, {
+        recordWorkspace: async (workspace) => recorded.push(workspace),
+      });
+      assert.deepEqual(recorded, [
+        {
+          kind: reuse ? "reused" : "fresh",
+          foundHead: reuse ? testFixture.head : null,
+          expectedHead: testFixture.head,
+          fetchFailed,
+        },
+      ]);
+      // The log line still reaches the console: the run is unchanged.
+      assert.equal(
+        log.mock.calls.filter((call) =>
+          String(call.arguments[0]).startsWith("Could not fetch"),
+        ).length,
+        logs.length,
+      );
+      await runner.close();
+    } finally {
+      await rm(testFixture.root, { recursive: true, force: true });
+    }
+  });
