@@ -7,7 +7,8 @@ export interface BrowserTarget {
   // How to serve the head under review from fixtures only, bound to loopback.
   fixture: string;
   serverCommand: string;
-  // The paths whose change requires screenshots (visual-evidence.ts): a directory ends in `/`, a file is exact.
+  // The paths whose change requires screenshots (visual-evidence.ts): a directory ends in `/`, a filename prefix ends
+  // in `*` (`src/lib/live*`), and any other entry is one exact file. A `*` elsewhere is not supported.
   uiPaths: string[];
 }
 
@@ -25,6 +26,8 @@ const TARGETS = new Map<string, BrowserTarget>([
         "src/routes/",
         "src/App.css",
         "src/tailwind.css",
+        "src/lib/live*",
+        "src/lib/playerCardView.ts",
       ],
     },
   ],

@@ -29,6 +29,8 @@ test("the dk_dashboard entry names the UI paths of its screenshot rule", async (
       "src/routes/",
       "src/App.css",
       "src/tailwind.css",
+      "src/lib/live*",
+      "src/lib/playerCardView.ts",
     ]);
   } finally {
     await rm(root, { recursive: true, force: true });
