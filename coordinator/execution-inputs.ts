@@ -65,6 +65,7 @@ export interface Commands {
 export interface Writers {
   /** The run's GitHub tracker; every writer can lock a request's conversation. */
   tracker: ConversationLocker;
+  activityTracker?: (target: { repo: string; issue: number }) => unknown;
   report?: unknown;
   publication?: RunTaskOptions["publication"];
   discussionReader?: RunTaskOptions["discussionReader"];

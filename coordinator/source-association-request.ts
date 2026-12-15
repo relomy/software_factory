@@ -13,6 +13,7 @@ import {
   type ActivityTarget,
 } from "./activity.ts";
 import type { CliOptions } from "./cli-options.ts";
+import type { Writers } from "./execution-inputs.ts";
 
 interface SourceIssue {
   repo: string;
@@ -65,7 +66,7 @@ export function issueActivity({
   createActivityTracker,
 }: {
   options: CliOptions;
-  writers: { tracker?: unknown } | undefined;
+  writers: Pick<Writers, "tracker" | "activityTracker"> | undefined;
   sourceIssue: SourceIssue | undefined;
   createActivityTracker: (target: SourceIssue) => unknown;
 }) {
@@ -116,7 +117,10 @@ export function issueActivity({
       } catch {
         checkout = undefined;
       }
-      if (checkout?.toLowerCase() === target.repo) return writers.tracker;
+      if (checkout?.toLowerCase() === target.repo)
+        return writers.activityTracker
+          ? writers.activityTracker({ repo: target.repo, issue: target.number })
+          : writers.tracker;
     }
     return createActivityTracker({
       repo: target!.repo,

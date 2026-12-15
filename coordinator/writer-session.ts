@@ -169,6 +169,7 @@ export async function openWriterSession(
     remaining,
     app,
     refresh,
+    forwardedRequest,
     gh,
     fetch: fetch!,
     stateDirectory,

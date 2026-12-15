@@ -118,6 +118,7 @@ export interface AppSessionInput {
   remaining: string[];
   app: GithubAppSettings | undefined;
   refresh: boolean | undefined;
+  forwardedRequest: boolean | undefined;
   gh: Gh;
   fetch: Fetch;
   stateDirectory: string;
@@ -130,6 +131,7 @@ export async function openAppSession({
   remaining,
   app,
   refresh,
+  forwardedRequest,
   gh,
   fetch,
   stateDirectory,
@@ -240,19 +242,9 @@ export async function openAppSession({
       GIT_CONFIG_VALUE_3: "false",
     },
   };
-  return {
-    args: remaining,
-    mode: "github-app",
-    identity: () => Promise.resolve(minted.identity),
-    gitAccess,
-    // The verified scope and bot attribution.
-    app: {
-      repository: minted.repository,
-      slug: minted.slug,
-      botId: minted.botId,
-    },
-    secrets: () => secretsOf(token),
-    gh: async (
+  const guardedGh =
+    (activityTarget?: { repo: string; issue: number }): Gh =>
+    async (
       commandArgs,
       { operation: label, activityLabel, ...options } = {},
     ) => {
@@ -260,7 +252,14 @@ export async function openAppSession({
       // A stop that left the credential working still lets the run correct its activity labels (#972).
       const cleanup =
         stopped &&
-        isLabelCleanupAfterStop(rejection?.category, operation, activityLabel);
+        activityTarget &&
+        options.env === undefined &&
+        isLabelCleanupAfterStop(
+          rejection?.category,
+          activityTarget,
+          commandArgs,
+          options.input,
+        );
       if (!cleanup) assertActive();
       try {
         // A GitHub 5xx on an idempotent call is retried before this session decides whether to stop (#972).
@@ -280,7 +279,11 @@ export async function openAppSession({
               },
             }),
           {
-            idempotent: isIdempotentCall(commandArgs, operation),
+            idempotent: isIdempotentCall(
+              commandArgs,
+              operation,
+              forwardedRequest,
+            ),
             signal: options.signal,
             wait,
           },
@@ -309,18 +312,19 @@ export async function openAppSession({
           error as WriterFailureInput,
           operation,
         );
-        // Access is already stopped, and its first reason stays the one later calls name.
-        if (cleanup)
-          // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
-          throw new Error(
-            `Unattended GitHub label cleanup failed (${reason}); access stays stopped`,
-          );
         const forbidden = forbiddenDetail(
           error as WriterFailureInput,
           commandArgs,
           secretsOf(token),
         );
-        const rejected = reject(forbidden ? `${reason}; ${forbidden}` : reason);
+        const detail = forbidden ? `${reason}; ${forbidden}` : reason;
+        // Report this cleanup failure without replacing the reason the session first stopped.
+        if (cleanup)
+          // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
+          throw new Error(
+            `Unattended GitHub label cleanup failed (${detail}); access stays stopped`,
+          );
+        const rejected = reject(detail);
         // The Actions summary takes a 403's detail from this field of the access signal's reason, never from error text.
         if (forbidden)
           Object.assign(rejected, {
@@ -328,6 +332,27 @@ export async function openAppSession({
           });
         throw rejected;
       }
+    };
+  return {
+    args: remaining,
+    mode: "github-app",
+    identity: () => Promise.resolve(minted.identity),
+    gitAccess,
+    // The verified scope and bot attribution.
+    app: {
+      repository: minted.repository,
+      slug: minted.slug,
+      botId: minted.botId,
     },
+    secrets: () => secretsOf(token),
+    gh: guardedGh(),
+    activityGh: (target) =>
+      guardedGh(
+        target.repo.toLowerCase() === minted.repository.toLowerCase() &&
+          Number.isSafeInteger(target.issue) &&
+          target.issue > 0
+          ? { ...target }
+          : undefined,
+      ),
   };
 }

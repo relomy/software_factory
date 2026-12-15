@@ -95,6 +95,12 @@ export async function createGhWriters({
   return {
     identity,
     tracker,
+    ...(session.activityGh
+      ? {
+          activityTracker: (target: { repo: string; issue: number }) =>
+            createActivityTracker({ ...target, session }),
+        }
+      : {}),
     reporter,
     publication,
     discussionReader,
@@ -107,15 +113,20 @@ export async function createGhWriters({
 // contains the token.
 export async function createActivityTracker({
   repo,
+  issue,
   session,
 }: {
   repo: string;
+  issue?: number;
   session: ActiveWriterSession;
 }) {
   return {
     tracker: createGhTracker({
       repo,
-      gh: session.gh,
+      gh:
+        (issue === undefined
+          ? undefined
+          : session.activityGh?.({ repo, issue })) ?? session.gh,
       secrets: session.secrets,
     }),
     identity: await session.identity(),

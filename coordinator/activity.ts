@@ -337,10 +337,10 @@ export async function admitActivity({
     async finalize() {
       if (!enabled) return;
       const removal = await synchronize("absent");
-      if (!["confirmed", "unchanged"].includes(removal.status)) return;
       if (issueNeedsAttention(state))
         await synchronize("present", { label: ATTENTION_LABEL, ended: true });
       else if (
+        ["confirmed", "unchanged"].includes(removal.status) &&
         state.activity.managesAttention &&
         !["confirmed", "unchanged"].includes(
           state.activity.attentionSync?.status as string,

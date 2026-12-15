@@ -33,11 +33,17 @@ function apiMethod(commandArgs: string[]) {
 }
 
 /** Whether repeating the call cannot change its effect. `operation` is the call site's safe operation label. */
-export function isIdempotentCall(commandArgs: string[], operation: string) {
+export function isIdempotentCall(
+  commandArgs: string[],
+  operation: string,
+  forwardedRequest = false,
+) {
   if (commandArgs[0] !== "api")
     return READ_COMMANDS.includes(`${commandArgs[0]} ${commandArgs[1]}`);
   if (commandArgs[1] === "graphql") return false;
   const method = apiMethod(commandArgs);
+  // The receiver checked the label event before consuming it. A replay could delete a newly applied request.
+  if (forwardedRequest && method === "DELETE") return false;
   return (
     IDEMPOTENT_METHODS.includes(method) ||
     (method === "POST" && operation === "activity label add")

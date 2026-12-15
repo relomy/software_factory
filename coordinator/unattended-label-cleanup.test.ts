@@ -10,9 +10,10 @@ import {
   ATTENTION_LABEL,
   ACTIVITY_LABEL,
 } from "./activity.ts";
-import { createGhTracker } from "./gh.ts";
+import { createActivityTracker, createGhTracker } from "./gh.ts";
 import {
   fixture,
+  SYNTHETIC_APP_TOKEN,
   unattendedWriterAccess,
   type UnattendedFixture,
 } from "./unattended-fixture.ts";
@@ -82,18 +83,20 @@ async function stoppedSession(
         throw Object.assign(new Error(`HTTP ${failDelete}`), {
           exitCode: 1,
           status: failDelete,
+          githubMessage: `Label removal is forbidden for ${SYNTHETIC_APP_TOKEN}`,
+          documentationUrl: "https://docs.github.com/rest/issues/labels",
         });
       return github.gh(argv, options);
     },
     wait: async () => {},
   });
-  const tracker = createGhTracker({
+  const comments = createGhTracker({
     secrets: session.secrets,
     repo: REPO,
     gh: session.gh,
   });
   await assert.rejects(
-    tracker.postReviewComment({
+    comments.postReviewComment({
       pullRequest: { number: PULL_REQUEST },
       marker: "<!-- m -->",
       body: "b",
@@ -101,6 +104,11 @@ async function stoppedSession(
     new RegExp(`HTTP status ${status}`, "u"),
   );
   assert.equal(session.gitAccess.signal.aborted, true);
+  const { tracker } = await createActivityTracker({
+    repo: REPO,
+    issue: PULL_REQUEST,
+    session,
+  });
   return { github, session, tracker };
 }
 
@@ -151,6 +159,50 @@ test("after a GitHub 401 stop, the label cleanup is refused too", () =>
     assert.deepEqual([...github.labels], [ACTIVITY_LABEL]);
   }));
 
+test("a stopped session refuses admission label writes and cleanup outside its activity target", () =>
+  fixture(async (f) => {
+    const { github, session, tracker } = await stoppedSession(503, f);
+    const before = github.calls.length;
+    const target = { repo: REPO, issue: PULL_REQUEST };
+    const stopped = /stopped after HTTP status 503/u;
+    await assert.rejects(
+      tracker.addIssueLabel({ ...target, label: ACTIVITY_LABEL }),
+      stopped,
+    );
+    await assert.rejects(
+      tracker.removeIssueLabel({ ...target, label: ATTENTION_LABEL }),
+      stopped,
+    );
+    await assert.rejects(
+      tracker.removeIssueLabel({
+        repo: REPO,
+        issue: PULL_REQUEST + 1,
+        label: ACTIVITY_LABEL,
+      }),
+      stopped,
+    );
+    const activityGh = session.activityGh?.(target);
+    assert.ok(activityGh);
+    await assert.rejects(
+      activityGh(
+        [
+          "api",
+          "--method",
+          "POST",
+          `repos/${REPO}/issues/${PULL_REQUEST}/comments`,
+        ],
+        {
+          operation: "activity label add",
+          activityLabel: ATTENTION_LABEL,
+          input: JSON.stringify({ body: "unexpected comment" }),
+        },
+      ),
+      stopped,
+    );
+    assert.equal(github.calls.length, before);
+    assert.deepEqual([...github.labels], [ACTIVITY_LABEL]);
+  }));
+
 test("a failed label cleanup keeps the stop's first reason", () =>
   fixture(async (f) => {
     const { tracker, session } = await stoppedSession(403, f, {
@@ -162,5 +214,27 @@ test("a failed label cleanup keeps the stop's first reason", () =>
     await assert.rejects(
       session.gh(["api", "repos/example/fixture/issues/986"]),
       /stopped after HTTP status 403: .*Issue is locked/u,
+    );
+  }));
+
+test("a cleanup 403 gives the scrubbed request and GitHub reason and preserves the original stop", () =>
+  fixture(async (f) => {
+    const { tracker, session } = await stoppedSession(503, f, {
+      failDelete: 403,
+    });
+    await assert.rejects(
+      tracker.removeIssueLabel({
+        repo: REPO,
+        issue: PULL_REQUEST,
+        label: ACTIVITY_LABEL,
+      }),
+      {
+        message:
+          "Unattended GitHub label cleanup failed (HTTP status 403; gh activity label remove; DELETE repos/example/fixture/issues/986/labels/agent%3Ain-progress; message: Label removal is forbidden for [redacted]; documentation: https://docs.github.com/rest/issues/labels); access stays stopped",
+      },
+    );
+    await assert.rejects(
+      session.gh(["api", "repos/example/fixture/issues/986"]),
+      /stopped after HTTP status 503: gh issue comment post/u,
     );
   }));

@@ -12,7 +12,9 @@ const ACTIVITY_LABEL_OPERATIONS = [
   "activity label add",
   "activity label remove",
 ];
-const ACTIVITY_LABELS = ["agent:in-progress", "agent:needs-attention"];
+const IN_PROGRESS = "agent:in-progress";
+const NEEDS_ATTENTION = "agent:needs-attention";
+const ACTIVITY_LABELS = [IN_PROGRESS, NEEDS_ATTENTION];
 // The stops after which the credential still works: GitHub refused one request (403, an `issue is locked` comment
 // among them) or failed it (5xx). A 401, a credential rejection, an expired token or a hook failure is not one.
 const CLEANUP_STOPS = /^HTTP status (?:403|5\d\d)$/u;
@@ -63,20 +65,37 @@ export function isMissingActivityLabel(
   );
 }
 /**
- * Whether a stopped session may still make this call: one of the run's activity label calls, on `agent:in-progress`
- * or `agent:needs-attention` (a label list read names none), after a stop that left the credential working. A run
- * that stopped on such a failure can then still remove `agent:in-progress` and add `agent:needs-attention` (#972).
+ * A stopped session can observe its own activity target, remove in-progress and add needs-attention (#972).
+ * Match the exact requests the tracker sends, including stdin for the add. Operation labels are diagnostic metadata.
  */
 export function isLabelCleanupAfterStop(
   stop: string | undefined,
-  operation: string,
-  label: string | undefined,
+  { repo, issue }: { repo: string; issue: number },
+  args: string[],
+  input: string | undefined,
 ) {
+  if (!CLEANUP_STOPS.test(stop ?? "")) return false;
+  const labels = `repos/${repo}/issues/${issue}/labels`;
+  const matches = (...expected: string[]) =>
+    args.length === expected.length &&
+    expected.every((arg, index) => arg === args[index]);
+  if (input !== undefined)
+    return (
+      matches("api", "--method", "POST", labels, "--input", "-") &&
+      input === JSON.stringify({ labels: [NEEDS_ATTENTION] })
+    );
   return (
-    CLEANUP_STOPS.test(stop ?? "") &&
-    ACTIVITY_LABEL_OPERATIONS.includes(operation) &&
-    (operation === "activity label read" ||
-      ACTIVITY_LABELS.includes(label as string))
+    matches("api", `${labels}?per_page=100`, "--paginate", "--slurp") ||
+    matches(
+      "api",
+      `repos/${repo}/labels/${encodeURIComponent(NEEDS_ATTENTION)}`,
+    ) ||
+    matches(
+      "api",
+      "--method",
+      "DELETE",
+      `${labels}/${encodeURIComponent(IN_PROGRESS)}`,
+    )
   );
 }
 export function missingActivityLabelError() {

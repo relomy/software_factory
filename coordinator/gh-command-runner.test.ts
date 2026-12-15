@@ -217,7 +217,20 @@ for (const { name, args, stdout, stderr, documentationUrl } of [
     }
   });
 
-test("real runner parses only a trailing bounded HTTP marker", async () => {
+test("real runner reads HTTP 503 from a pull request command", async () => {
+  const gh = createGhRunner({ command: process.execPath });
+  await assert.rejects(
+    gh([
+      "-e",
+      "console.error('HTTP 503: Service Unavailable (https://api.github.com/graphql)'); process.exitCode = 1",
+      "pr",
+      "view",
+    ]),
+    { status: 503, exitCode: 1 },
+  );
+});
+
+test("real runner ignores incidental and out-of-range HTTP status mentions", async () => {
   const dir = await mkdtemp(join(tmpdir(), "fake-gh-status-trailing-"));
   try {
     await Promise.all(
