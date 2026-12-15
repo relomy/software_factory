@@ -72,6 +72,8 @@ export interface Setup {
   locateTools?: () => BrowserTools;
   // Whether the installed Sandcastle takes the grant; the fake sandboxes need no patch.
   supportsGrant?: () => boolean;
+  // Leave the grant check to the installed Sandcastle instead of the fixture's answer.
+  installedSandcastle?: boolean;
   startupTimeoutMs?: number;
   setupCommands?: string[];
   // What else the CLI tells the runner about the run.
@@ -126,12 +128,16 @@ export async function withBrowserRunner(
 async function openHarness({
   origin = DASHBOARD_ORIGIN,
   locateTools = () => FIXTURE_TOOLS,
-  supportsGrant = () => true,
+  supportsGrant: grantCheck,
+  installedSandcastle = false,
   startupTimeoutMs,
   setupCommands,
   runKind,
   script = {},
 }: Setup) {
+  const supportsGrant = installedSandcastle
+    ? undefined
+    : (grantCheck ?? (() => true));
   const fixture = (await nativeFixture()) as {
     root: string;
     source: string;

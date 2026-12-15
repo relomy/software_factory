@@ -2,7 +2,7 @@
 // Correction turn when there are none, and the unmet note. The rule is host-side (ADR 0012, ADR 0014): the allowlist
 // entry names the UI paths, and a changed path under one of them is a match no reviewer may waive.
 
-import { neutralizeMarkers } from "./markers.ts";
+import { neutralizeMarkers } from "../markers.ts";
 
 // What became of the phase's one Correction turn: not spent on screenshots, spent on them, or spent on them with a
 // reply that could not be used.

@@ -34,6 +34,7 @@ export const splitFolders = [
   "scripts/claude-failure-acceptance",
   "scripts/onboard",
   "scripts/test-inventory-pairs",
+  "coordinator/browser-review-runner",
 ];
 
 // Files the parser cannot read. `parser: "swc"` is the only parser that reads

@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import type { SandcastleRunner } from "./browser-review-base.ts";
+import type { SandcastleRunner } from "./browser-review-runner.ts";
 import { DASHBOARD_ORIGIN } from "./browser-review-fixtures.ts";
 import type { CliOptions } from "./cli-options.ts";
 import { makePhaseRunner } from "./cli.ts";

@@ -6,7 +6,7 @@ import { CAPTURE_WIDTHS } from "./visual-evidence.ts";
 
 async function fill(name: string, values: Record<string, string>) {
   const template = await readFile(
-    new URL(`prompts/${name}`, import.meta.url),
+    new URL(`../prompts/${name}`, import.meta.url),
     "utf8",
   );
   return template.replace(/\{\{(\w+)\}\}/gu, (_, key: string) => {

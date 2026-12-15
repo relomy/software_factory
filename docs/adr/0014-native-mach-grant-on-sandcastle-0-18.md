@@ -15,7 +15,7 @@ ADR 0012 patched `@ai-hero/sandcastle` 0.14.0 locally because `seatbelt()` had n
 ## Decision
 
 - Pin `@ai-hero/sandcastle` exactly at 0.18.0. Delete the local patch, `patch-package`, the `postinstall` script and the CI step that ran it.
-- The grant is Sandcastle's native `machServices`, with the Chromium rendezvous prefix as both `register` and `lookup` (`coordinator/browser-grant.ts`).
+- The grant is Sandcastle's native `machServices`, with the Chromium rendezvous prefix as both `register` and `lookup` (`coordinator/browser-review-runner/browser-grant.ts`).
 - ADR 0012's narrowness moves into factory code. Before a name reaches Sandcastle, `machServiceGrant` requires a dot-terminated namespace of at least three labels in letters, digits, `_` and `-`. `com.apple.`, a two-label prefix, an exact name and profile text are refused with a `TypeError`.
 - The support probe now tests the native option: `seatbelt({ machServices: { lookup: ["*"] } })` must throw an error naming `machServices`. A Sandcastle that ignores the option, or fails for another reason, is unsupported, and an allowlisted review stops with an error that says to run `npm run setup`. It never runs without the grant.
 - Unchanged from ADR 0012: the grant goes on the review-only sandbox scope only, and only the host-side repository-slug allowlist opts a repository in. `.factory.json` cannot.

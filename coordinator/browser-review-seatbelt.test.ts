@@ -16,8 +16,8 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
-import type { BaseRunner } from "./browser-review-base.ts";
 import { sandcastleRunner } from "./browser-review-runner.ts";
+import type { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import {
   dashboardCheckout,
   dashboardSkipReason,
@@ -241,7 +241,7 @@ test(
       }
 
       // The run's model sandbox, which every other phase uses, still has no grant.
-      const { sandbox } = run.runner as BaseRunner;
+      const { sandbox } = run.runner as SandcastlePhaseRunner;
       const inModel = parseMachResults(
         (await sandbox!.exec(machCommand([RENDEZVOUS]))).stdout,
       );

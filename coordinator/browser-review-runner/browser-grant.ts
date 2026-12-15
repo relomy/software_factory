@@ -3,7 +3,7 @@
 // after the parent's pid, so the grant is by name prefix. It holds sandbox-wide for matching names, which is why it goes
 // on a review-only sandbox and never on the shared model sandbox (ADR 0014).
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import type { BrowserTools } from "./browser-tools.ts";
+import type { BrowserTools } from "../browser-tools.ts";
 
 export const CHROMIUM_RENDEZVOUS_PREFIX =
   "org.chromium.Chromium.MachPortRendezvousServer.";

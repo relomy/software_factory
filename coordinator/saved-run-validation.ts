@@ -181,7 +181,7 @@ function savedRunRecord(value: unknown) {
     ...(run.currentPhase === undefined
       ? {}
       : { currentPhase: text(run.currentPhase, "currentPhase") }),
-    // The line a review that owes screenshots puts at the top of its comment (visual-evidence.ts).
+    // The line a review that owes screenshots puts at the top of its comment (browser-review-runner/visual-evidence.ts).
     ...(run.unmetVisualEvidenceNote === undefined
       ? {}
       : {
