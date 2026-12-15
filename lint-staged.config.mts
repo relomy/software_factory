@@ -2,6 +2,7 @@
 // project-wide checks run once per commit, and only when a file they cover is staged. Each project-wide check
 // sits after the formatter in the same sequence, so it never reads a file the formatter is still writing.
 const typescript = /\.[cm]?tsx?$/;
+const boundarySources = /\.(ts|mts|mjs)$/;
 const markdown = /\.md$/;
 
 export default {
@@ -12,6 +13,11 @@ export default {
     (files: string[]) =>
       files.some((file) => typescript.test(file))
         ? "tsc --noEmit -p tsconfig.scripts.json"
+        : [],
+    // Same command as `npm run boundaries`; it reads the files the formatter just wrote.
+    (files: string[]) =>
+      files.some((file) => boundarySources.test(file))
+        ? "pnpm run boundaries"
         : [],
   ],
   "!(*.{js,mjs,cjs,jsx,ts,mts,cts,tsx})": [
