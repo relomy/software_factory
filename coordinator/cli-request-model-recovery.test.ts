@@ -44,7 +44,6 @@ for (const route of ["--route-saved-state", "--recover-publication"])
       };
       const dependencies = {
         fetchIssue: async () => ({ title: "Task", body: issueBody }),
-        fetchOpenBlockers: async () => [],
         createWriters: async () => ({
           tracker,
           publication: {

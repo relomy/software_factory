@@ -107,11 +107,7 @@ export async function runCli(args: string[], deps: MainDependencies) {
   console.log = (...parts) => lines.out.push(parts.join(" "));
   console.error = (...parts) => lines.err.push(parts.join(" "));
   try {
-    // No GitHub behind a fixture run: its issue has no blockers unless a test says so or serves them through `gh`.
-    lines.code = await main(args, {
-      ...(deps.gh ? {} : { fetchOpenBlockers: async () => [] }),
-      ...deps,
-    });
+    lines.code = await main(args, deps);
   } finally {
     console.log = log;
     console.error = error;

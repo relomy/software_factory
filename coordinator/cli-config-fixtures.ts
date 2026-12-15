@@ -79,12 +79,7 @@ export async function runCli(
     errors?.push(line.join(" "));
   };
   try {
-    // No GitHub behind a fixture run: its issue has no blockers unless a test says so or serves them through `gh`.
-    const merged = {
-      coordinatorIdentity,
-      ...(deps?.gh ? {} : { fetchOpenBlockers: async () => [] }),
-      ...deps,
-    };
+    const merged = { coordinatorIdentity, ...deps };
     return await main(args, merged);
   } finally {
     console.log = log;

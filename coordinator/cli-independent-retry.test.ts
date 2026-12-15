@@ -114,7 +114,6 @@ test("an Implement request retries a rejected push and reconciles lost responses
         publication,
         report: { reporter, issue: 29 },
       }),
-      fetchOpenBlockers: async () => [],
       fetchIssue: async () => {
         assert.equal(head, undefined, "recovery uses saved issue input");
         return { title: "Improve behavior", body: "Do it." };
