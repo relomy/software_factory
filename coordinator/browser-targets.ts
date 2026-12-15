@@ -8,7 +8,8 @@ export interface BrowserTarget {
   fixture: string;
   serverCommand: string;
   // The paths whose change requires screenshots (visual-evidence.ts): a directory ends in `/`, a filename prefix ends
-  // in `*` (`src/lib/live*`), and any other entry is one exact file. A `*` elsewhere is not supported.
+  // in `*` (`src/lib/live*`), and any other entry is one exact file. A `*` anywhere else matches literally, so a
+  // test over the allowlist rejects it.
   uiPaths: string[];
 }
 
@@ -32,6 +33,11 @@ const TARGETS = new Map<string, BrowserTarget>([
     },
   ],
 ]);
+
+// Every allowlisted target, so a test can check the whole list.
+export const allBrowserValidationTargets: readonly BrowserTarget[] = [
+  ...TARGETS.values(),
+];
 
 // A standalone pull request review and the review within an implementation run opt in the same way.
 export function browserValidationTarget({
