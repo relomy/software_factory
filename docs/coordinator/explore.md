@@ -51,7 +51,7 @@ The separate linked-context allowance is 8 KiB per reference and 24 KiB total of
 The JSON output and the private `<run-id>.json` record expose three fields separately:
 
 - `investigationOutcome`: `complete`, `inconclusive` or null. A complete finding can establish invalidity or prior resolution.
-- `terminationReason`: `normal`, `deadline`, `interrupted`, `repository-initialization-failure`, `context-loading-failure` or `execution-failure`.
+- `terminationReason`: `normal`, `deadline`, `interrupted`, `repository-initialization-failure`, `context-loading-failure`, `model-refused` or `execution-failure`.
 - `publication.status`: `published`, `not-published`, `publishing`, `conflict` or `failed`.
 
 The record also carries `finalEndedAt`: the end fact saved atomically with the final outcome after the runner closed and the retained head was captured. It is not an outcome, not the actual process-stop time, and not a claim that cleanup or publication succeeded; `normal`, `deadline` and the other terminations are saved earlier or later without it. A record without it is unresolved ([issue-activity.md](issue-activity.md#explore)).

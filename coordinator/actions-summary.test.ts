@@ -172,3 +172,20 @@ test("the Actions summary repair text names the pull request a review labelled",
     /remove its stale `agent:in-progress` label on pull request o\/r#7 in GitHub/,
   );
 });
+
+test("route refusal summary names a model refusal plainly, with no raw value", async () => {
+  let summary!: string;
+  await writeRequestSummary({
+    code: "model-not-allowed",
+    env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
+    append: async (_path, content) => {
+      summary = content;
+    },
+  });
+  assert.match(
+    summary,
+    /\nRefused: the request's `Model:` entry is not on the allowlist\.\n/,
+  );
+  assert.match(summary, /Refusal: model-not-allowed/);
+  assert.doesNotMatch(summary, /Refused: .*not-retryable/);
+});

@@ -146,7 +146,7 @@ Checks for this behavior: in a fresh checkout run `npm run setup` once (it insta
 
 An Explore record saved before this feature has no `finalEndedAt` and no activity facts. Older code saved the record at checkpoints (an early `normal` after the investigation, `deadline` before cleanup) and again once after the runner closed and the head was captured; every other `terminationReason`, and the top-level `error` text, existed only in memory until that last save. So such a record counts as final-ended only when its own content proves that last save wrote it:
 
-- a `terminationReason` other than `normal` and `deadline` (`interrupted`, `execution-failure`, `context-loading-failure`, `repository-initialization-failure`), or
+- a `terminationReason` other than `normal` and `deadline` (`interrupted`, `repository-initialization-failure`, `context-loading-failure`, `model-refused`, `execution-failure`), or
 - `normal` with a top-level `error` (a failed publication).
 
 A clean `normal` or `deadline` legacy record cannot be told apart from a crash after the early checkpoint (a later `explore publish` can even mark it published), and a record with no termination is unresolved, so none of them is accepted. An operator abandonment (`operator-abandoned`, `endedAt`) is never cleanup evidence.

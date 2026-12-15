@@ -8,7 +8,7 @@ import { findByMarker } from "./markers.ts";
 // The marker prefix is also how a retry tells a refusal comment from new operator input (`commentsChanged`).
 export const REFUSAL_MARKER_PREFIX = "software-factory-request-refusal:";
 
-export const REQUEST_NEXT_ACTION: Record<string, string> = {
+export const REQUEST_NEXT_ACTION = {
   "no-new-input": "Post a comment on the issue, then request again.",
   "cap-reached": "Start a new task if more work is needed.",
   running: "Inspect the saved execution on the factory host.",
@@ -24,12 +24,15 @@ export const REQUEST_NEXT_ACTION: Record<string, string> = {
     "Inspect the saved publication outcome on the factory host.",
   "model-not-allowed":
     "Fix or remove the `Model:` entry on the issue body's last line, then request again.",
-};
+} as const satisfies Record<string, string>;
+
+/** The closed set of refusal codes a summary or comment may name. */
+export type RefusalCode = keyof typeof REQUEST_NEXT_ACTION;
 
 /** The code a summary or comment may name: a refusal outside the closed set reads as `not-retryable`. */
-export function closedRefusalCode(code: string | undefined): string {
+export function closedRefusalCode(code: string | undefined): RefusalCode {
   return code !== undefined && Object.hasOwn(REQUEST_NEXT_ACTION, code)
-    ? code
+    ? (code as RefusalCode)
     : "not-retryable";
 }
 
