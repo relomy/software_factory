@@ -15,6 +15,7 @@ import {
   type RunRepositoryStart,
 } from "./execution-inputs.ts";
 import { checkCommitHooks, checkCommitMessage } from "./hook-gate.ts";
+import type { TitleCheck } from "./invalid-pr-title.ts";
 import { hostGit } from "./host-git.ts";
 import { createLangfuseObserver } from "./observation.mjs";
 import {
@@ -201,15 +202,12 @@ export async function executeAdmittedRun(
             report: writers.report,
             publication: writers.publication && {
               ...writers.publication,
-              checkTitle: (request: {
-                title: string;
-                startingCommit: string;
-              }) =>
+              checkTitle: ((request) =>
                 checkCommitMessage({
                   repositoryPath: resolveRepositoryPath(options),
                   base: request.startingCommit,
                   message: request.title,
-                }),
+                })) satisfies TitleCheck,
             },
             discussionReader: writers.discussionReader,
             writerIdentity: writers.identity,

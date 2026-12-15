@@ -1,6 +1,12 @@
 // The `invalid-pr-title` end: the target's `commit-msg` hook rejected the pull request title the implementation wrote,
 // so publication refuses to open the draft. The run flow turns this error into a `needs-human` end.
 
+/** The target's `commit-msg` hook verdict on a title as of the starting commit: undefined when it accepts, else its output. */
+export type TitleCheck = (request: {
+  title: string;
+  startingCommit: string;
+}) => Promise<string | undefined>;
+
 /** Publication refused to open the pull request because the target's `commit-msg` hook rejected `title`. */
 export class InvalidPrTitle extends Error {
   readonly title: string;

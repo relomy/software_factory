@@ -9,7 +9,7 @@ import {
   runMarker,
   type PublishTask,
 } from "./pull-request-body.ts";
-import { InvalidPrTitle } from "../invalid-pr-title.ts";
+import { InvalidPrTitle, type TitleCheck } from "../invalid-pr-title.ts";
 import {
   workflowPaths,
   WorkflowFilesNeedHuman,
@@ -77,10 +77,7 @@ export interface Publication {
   closes?: string;
   // The target's `commit-msg` hook verdict on a pull request title as of the starting commit: undefined when it
   // accepts the title or the target has none, otherwise the hook's output. Absent when nothing checks titles.
-  checkTitle?: (request: {
-    title: string;
-    startingCommit: string;
-  }) => Promise<string | undefined>;
+  checkTitle?: TitleCheck;
 }
 
 type PublishedPullRequest = {
