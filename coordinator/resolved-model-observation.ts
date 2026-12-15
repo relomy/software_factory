@@ -64,3 +64,13 @@ export async function observeResolvedModel(
     return unknown;
   }
 }
+
+// A model observation as the report shows it: the session's host path stays in the saved record, not in the comment.
+export function withoutHostPaths(observation: unknown) {
+  const { provenance, ...rest } = observation as {
+    provenance?: Record<string, unknown> | null;
+  };
+  if (!provenance || typeof provenance !== "object") return observation;
+  const { sessionPath: _sessionPath, ...kept } = provenance;
+  return { ...rest, provenance: kept };
+}

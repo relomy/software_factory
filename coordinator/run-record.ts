@@ -318,9 +318,9 @@ export function runRecordOutputLine(record: RunRecord) {
   return `run-record=${JSON.stringify(record)}`;
 }
 
-// The record closes its report, so only a block that ends the body counts: text above it, whatever it says, is not one.
+// The record closes its report, alone or inside the last collapsed section, so only a block that ends the body counts: text above it, whatever it says, is not one.
 const BLOCK = new RegExp(
-  `^<!-- ${RUN_RECORD_MARKER_PREFIX}[A-Za-z0-9._-]+ -->\\n### Run record\\n\\n\`\`\`json\\n([^\`]*)\\n\`\`\`\\n?$`,
+  `^<!-- ${RUN_RECORD_MARKER_PREFIX}[A-Za-z0-9._-]+ -->\\n### Run record\\n\\n\`\`\`json\\n([^\`]*)\\n\`\`\`(?:\\n\\n</details>)?\\n?$`,
   "u",
 );
 

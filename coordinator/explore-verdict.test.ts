@@ -31,17 +31,42 @@ test("the comment leads with the verdict, its reason and the key points, then co
   });
   assert.equal(code, 0);
   const lead =
-    "<!-- software-factory-explore-verdict:needs-a-human -->\n**Verdict: needs-a-human** — It needs a decision.\n\n- First\n\n- Second\n\n<details>\n<summary>Full write-up</summary>\n\n### Question and scope";
+    "<!-- software-factory-explore-verdict:needs-a-human -->\n**Verdict: needs-a-human** — It needs a decision.\n\n- First\n\n- Second\n\n<details>";
   assert.ok(comment.includes(lead), comment);
-  assert.ok(
-    comment
-      .split("\n\n<!-- software-factory-run-record:")[0]!
-      .endsWith("\n\n</details>"),
-    comment,
+  const [, afterLead] = comment.split("- Second\n\n");
+  assert.ok(afterLead!.startsWith("<details>"), comment);
+  assert.ok(comment.trimEnd().endsWith("</details>"), comment);
+  assert.equal(
+    comment.match(/<details>/gu)?.length,
+    comment.match(/<\/details>/gu)?.length,
   );
-  assert.equal(comment.match(/<details>/gu)?.length, 1);
   for (const title of ["Qualified conclusion", "Baseline and experimental"])
-    assert.ok(comment.indexOf(title) > comment.indexOf("<details>"));
+    assert.ok(
+      comment.indexOf(title) > comment.indexOf("<summary>Full write-up"),
+    );
+});
+
+test("nothing but the marker and the verdict lead appears above the first details", async (t) => {
+  const { comment } = await published(t, {
+    ...report,
+    verdict: "needs-a-human",
+    verdictReason: "It needs a decision.",
+    keyPoints: ["First", "Second"],
+  });
+  const above = comment.slice(0, comment.indexOf("<details>"));
+  assert.deepEqual(
+    above
+      .split("\n")
+      .filter((line) => line.trim())
+      .map((line) => line.replace(/^<!-- .* -->$/u, "<marker>")),
+    [
+      "<marker>",
+      "<marker>",
+      "**Verdict: needs-a-human** — It needs a decision.",
+      "- First",
+      "- Second",
+    ],
+  );
 });
 
 test("model text cannot close the collapse, forge the verdict marker or leave a fence open", async (t) => {
@@ -67,8 +92,14 @@ test("model text cannot close the collapse, forge the verdict marker or leave a 
       },
     ],
   });
-  assert.equal(comment.match(/<\/details>/gu)?.length, 1);
-  assert.equal(comment.match(/<\/summary>/giu)?.length, 1);
+  assert.equal(
+    comment.match(/<\/details>/gu)?.length,
+    comment.match(/<details>/gu)?.length,
+  );
+  assert.equal(
+    comment.match(/<\/summary>/giu)?.length,
+    comment.match(/<summary>/gu)?.length,
+  );
   assert.equal(
     comment.match(/<!-- software-factory-explore-verdict:/gu)?.length,
     1,

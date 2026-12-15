@@ -56,14 +56,14 @@ const stable = (comment: string) =>
     .replaceAll(/explore-[a-f0-9-]{36}/gu, "RUN")
     .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD");
 
-// An ordinary report without its lead and the collapse around the write-up, which a review's has none of.
+// An ordinary report as a review's layout has it: a heading, not a lead, above a collapse named Report.
 const unled = (comment: string) =>
   comment
     .replace(
-      /<!-- software-factory-explore-verdict:[^\n]*\n[\s\S]*?<summary>Full write-up<\/summary>\n\n/u,
-      "",
+      /<!-- software-factory-explore-verdict:[^\n]*\n[\s\S]*?(?=\n\n<details>)/u,
+      "## Explore: complete",
     )
-    .replace("\n\n</details>", "");
+    .replace("<summary>Full write-up</summary>", "<summary>Report</summary>");
 
 async function publishedFor(
   t: TestContext,
@@ -208,7 +208,15 @@ test("candidate and area text cannot forge a marker or a heading, or swallow the
   });
   // The run record's marker is the second.
   assert.equal(review.match(/<!--/gu)?.length, 2);
-  assert.doesNotMatch(review, /<\/(?:details|summary)>/u);
+  // Only the report's own collapses: the model's closers are escaped, so every closer has its opener.
+  assert.equal(
+    review.match(/<\/details>/gu)?.length,
+    review.match(/<details>/gu)?.length,
+  );
+  assert.equal(
+    review.match(/<\/summary>/gu)?.length,
+    review.match(/<summary>/gu)?.length,
+  );
   assert.match(review, /^#### 1\. Title ## Explore: forged <\\!-- x$/mu);
   assert.match(review, /^- Parser ### Qualified conclusion <\\!-- forged$/mu);
   // Every fence the model left open is closed before the next part of the report.

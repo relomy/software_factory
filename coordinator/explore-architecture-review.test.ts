@@ -51,14 +51,14 @@ const stable = (comment: string) =>
     .replaceAll(/explore-[a-f0-9-]{36}/gu, "RUN")
     .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD");
 
-// An ordinary report without its lead and the collapse around the write-up, which a review's has none of.
+// An ordinary report as a review's layout has it: a heading, not a lead, above a collapse named Report.
 const unled = (comment: string) =>
   comment
     .replace(
-      /<!-- software-factory-explore-verdict:[^\n]*\n[\s\S]*?<summary>Full write-up<\/summary>\n\n/u,
-      "",
+      /<!-- software-factory-explore-verdict:[^\n]*\n[\s\S]*?(?=\n\n<details>)/u,
+      "## Explore: complete",
     )
-    .replace("\n\n</details>", "");
+    .replace("<summary>Full write-up</summary>", "<summary>Report</summary>");
 
 async function publishedFor(t: TestContext, body: string) {
   const f = await requestFixture(t, body);
