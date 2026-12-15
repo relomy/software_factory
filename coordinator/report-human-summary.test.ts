@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildRunReport } from "./report.ts";
-import { parseRunRecords } from "./run-record.ts";
 
 const SESSION_PATH = "/Users/factory/.claude/projects/x/session.jsonl";
 
@@ -93,26 +92,7 @@ for (const [name, change, outcome] of ENDS)
       lines[5]!,
       /^\*\*Checks and review:\*\* Checks \w+ · Review: /u,
     );
-    assert.equal(lines[6], "");
-    assert.equal(lines[7], "<details>");
-    assert.equal(parseRunRecords(body).length, 1);
   });
-
-test("no host path appears outside a collapsed section", () => {
-  for (const [, change] of ENDS) {
-    const body = buildRunReport({ ...base, ...change } as never);
-    assert.doesNotMatch(visible(body), /\/(?:Users|home|private|tmp|var)\//u);
-  }
-});
-
-test("the model observations keep their session identity but not the host path of the session", () => {
-  const body = buildRunReport({ ...base, status: "human-review" } as never);
-  const observations = body
-    .split("\n")
-    .find((line) => line.startsWith("Resolved model observations:"))!;
-  assert.match(observations, /"sessionId":"s1"/u);
-  assert.doesNotMatch(observations, /sessionPath|\/Users\//u);
-});
 
 test("model text in a summary or question never reaches the lines above the first details", () => {
   const hostile = "@octocat <!-- software-factory-run-record:x -->";

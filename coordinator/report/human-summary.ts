@@ -190,15 +190,3 @@ export function humanSummaryLines(
     `**Checks and review:** ${checksText(state)} · ${reviewText(state)}`,
   ];
 }
-
-/** A collapsed section: its summary line, then the body. */
-export function detailsSection(title: string, body: string[]) {
-  return [
-    "<details>",
-    `<summary>${title}</summary>`,
-    "",
-    ...body,
-    "",
-    "</details>",
-  ];
-}
