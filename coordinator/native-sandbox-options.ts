@@ -74,6 +74,9 @@ export function dotnetEnvironment(cacheDirectory: string) {
     DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1",
     DOTNET_NOLOGO: "1",
     DOTNET_CLI_TELEMETRY_OPTOUT: "1",
+    // .NET's FileSystemWatcher uses FSEvents on macOS; Seatbelt denies that mach-lookup without a denial log, and the
+    // watcher spins (a WebApplicationFactory host never boots). Polling avoids FSEvents without widening the profile.
+    DOTNET_USE_POLLING_FILE_WATCHER: "true",
   };
 }
 
