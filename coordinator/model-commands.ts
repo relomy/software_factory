@@ -1,10 +1,12 @@
 // The shell commands a model ran in a turn, read from its native session record: a Claude `Bash` tool call or a Codex
 // command execution. Every command is kept, with its exit code or error flag and duration where the provider gives
 // them. The session path stays in local state; the run comment never carries it (`run-comment.ts` lays the section out).
+// The session's token usage is read in the same pass and handed to `model-usage.ts`'s tally.
 import { constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
+import { usageTally, type TokenUsage } from "./model-usage.ts";
 
 export interface ModelCommand {
   command: string;
@@ -18,6 +20,8 @@ export interface ModelCommandsRecord {
   provider?: "claude" | "codex";
   sessionPath?: string;
   commands: ModelCommand[];
+  // Absent when the session gave no usage numbers or could not be read in full: not reported, which is not zero.
+  usage?: TokenUsage;
   partial?: true;
   // The session file could not be found or read: its commands are unknown, not none.
   unavailable?: true;
@@ -46,9 +50,10 @@ interface Block {
 interface SessionLine {
   timestamp?: string;
   type?: string;
-  message?: { content?: unknown };
+  message?: { id?: unknown; content?: unknown; usage?: unknown };
   payload?: {
     type?: string;
+    info?: { total_token_usage?: unknown; last_token_usage?: unknown } | null;
     item?: {
       type?: string;
       command?: unknown;
@@ -86,7 +91,11 @@ function codexCommandText(command: unknown) {
 }
 
 /** A reader fed one session line at a time. A line that is not JSON makes the read partial. */
-function commandReader(provider: "claude" | "codex") {
+function commandReader(
+  provider: "claude" | "codex",
+  tally: ReturnType<typeof usageTally>,
+  main: boolean,
+) {
   const commands: ModelCommand[] = [];
   // A resumed Claude session repeats earlier records, tool calls included: a call counts once, by its ID.
   const claudeCalls = new Map<
@@ -96,6 +105,12 @@ function commandReader(provider: "claude" | "codex") {
   let partial = false;
   const readCodex = (record: SessionLine) => {
     const item = record.payload?.item;
+    if (
+      record.type === "event_msg" &&
+      record.payload?.type === "token_count" &&
+      record.payload.info
+    )
+      tally.codex(record.payload.info);
     if (
       record.type !== "event_msg" ||
       record.payload?.type !== "item_completed" ||
@@ -116,6 +131,8 @@ function commandReader(provider: "claude" | "codex") {
     });
   };
   const readClaude = (record: SessionLine) => {
+    if (record.type === "assistant" && record.message?.usage)
+      tally.claude(record.message.id, record.message.usage, main);
     const content = record.message?.content;
     if (!Array.isArray(content)) return;
     const at = Date.parse(record.timestamp as string);
@@ -158,7 +175,7 @@ function commandReader(provider: "claude" | "codex") {
       if (record && typeof record === "object")
         (provider === "codex" ? readCodex : readClaude)(record);
     },
-    result: () => ({ commands, partial }),
+    result: () => ({ commands, partial, usage: tally.result() }),
   };
 }
 
@@ -166,14 +183,19 @@ function commandReader(provider: "claude" | "codex") {
 export function parseModelCommands(
   provider: "claude" | "codex",
   text: string,
-): { commands: ModelCommand[]; partial: boolean } {
-  const reader = commandReader(provider);
+): { commands: ModelCommand[]; partial: boolean; usage?: TokenUsage } {
+  const reader = commandReader(provider, usageTally(), true);
   for (const line of text.split("\n")) reader.push(line);
   return reader.result();
 }
 
 // The commands in one session file, read line by line whatever its size, or null when it is not a readable regular file.
-async function readFileCommands(provider: "claude" | "codex", path: string) {
+async function readFileCommands(
+  provider: "claude" | "codex",
+  path: string,
+  tally: ReturnType<typeof usageTally>,
+  main: boolean,
+) {
   let file;
   try {
     file = await open(
@@ -181,7 +203,7 @@ async function readFileCommands(provider: "claude" | "codex", path: string) {
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
     );
     if (!(await file.stat()).isFile()) return null;
-    const reader = commandReader(provider);
+    const reader = commandReader(provider, tally, main);
     const lines = createInterface({
       input: file.createReadStream({ encoding: "utf8" }),
       crlfDelay: Infinity,
@@ -216,7 +238,8 @@ export async function readModelCommands(
   provider: "claude" | "codex",
   path: string,
 ): Promise<ModelCommandsRecord> {
-  const main = await readFileCommands(provider, path);
+  const tally = usageTally();
+  const main = await readFileCommands(provider, path, tally, true);
   if (!main)
     return { provider, sessionPath: path, commands: [], unavailable: true };
   const commands = [...main.commands];
@@ -227,7 +250,7 @@ export async function readModelCommands(
   const reads = await (subagents ?? []).reduce(
     async (done, file) => {
       const finished = await done;
-      finished.push(await readFileCommands(provider, file));
+      finished.push(await readFileCommands(provider, file, tally, false));
       return finished;
     },
     Promise.resolve([] as Awaited<ReturnType<typeof readFileCommands>>[]),
@@ -239,10 +262,13 @@ export async function readModelCommands(
       partial ||= read.partial;
     }
   }
+  // A session read only in part undercounts, so it reports no usage at all.
+  const usage = partial ? undefined : tally.result();
   return {
     provider,
     sessionPath: path,
     commands,
+    ...(usage ? { usage } : {}),
     ...(partial ? { partial: true } : {}),
   };
 }

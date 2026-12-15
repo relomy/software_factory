@@ -106,7 +106,7 @@ No linked references were found in the originating discussion.
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "operation": "explore",
   "target": {
     "repository": "owner/project",
@@ -133,7 +133,10 @@ No linked references were found in the originating discussion.
   "startingRevision": "<STARTING-REVISION>",
   "modelRequested": null,
   "modelResolved": "unknown",
-  "cost": "not-reported",
+  "cost": {
+    "run": "not-reported",
+    "phases": []
+  },
   "automaticRetries": [],
   "workspace": null
 }

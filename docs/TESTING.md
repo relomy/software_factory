@@ -10,6 +10,8 @@ The PR's **Before** evidence is that red run, pasted. If the code came first, re
 
 The `tdd` skill is the procedure.
 
+The run-comment goldens in `coordinator/fixtures/run-comment/` change only on purpose: run `UPDATE_GOLDEN=1 node scripts/run-unit-tests.mjs coordinator/run-comment.test.ts` to rewrite them, then read the diff.
+
 ## Unit runner
 
 The unit runner reports failures to stderr with the test name and file as they occur and ends with one totals line, then one `slowest files:` line naming the five files with the longest wall time (`12.3s <file> · …`), so a suite creeping towards its budget shows which file grew. A run then prints the spawn report, which only reports ([spawn counts](#spawn-counts)). The default per-test timeout is 90 seconds. The incident baseline took 71 seconds overall, with a slowest passing test of 12.9 seconds, and file barriers may legitimately wait 60 seconds. Explicit test timeouts still apply, including 120-second budgets in the activity process tests. After five minutes (seven and a half on a host with fewer than four CPUs) the supervisor lists every finished file with its duration, slowest first, then the files still running with how long each has been running (`Still running: <file> (212.4s)`), kills the test process group and any detached descendant groups it can identify, and fails the run.

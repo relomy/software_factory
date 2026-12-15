@@ -9,6 +9,7 @@
 <summary>Run</summary>
 
 ## Factory run task-1: human-review
+Tokens: 1.2M in (980k cached) · 45k out · peak context 140k
 
 </details>
 
@@ -80,7 +81,7 @@ Resolved model observations: [{"status":"known","model":"claude-opus","provenanc
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "operation": "implement",
   "target": {
     "repository": null,
@@ -107,7 +108,28 @@ Resolved model observations: [{"status":"known","model":"claude-opus","provenanc
     "model": "opus"
   },
   "modelResolved": "claude-opus",
-  "cost": "not-reported",
+  "cost": {
+    "run": {
+      "input": 240000,
+      "output": 45000,
+      "cacheRead": 980000,
+      "cacheWrite": 15000,
+      "peakContext": 140000
+    },
+    "phases": [
+      {
+        "name": "implementation",
+        "attempt": null,
+        "tokens": {
+          "input": 240000,
+          "output": 45000,
+          "cacheRead": 980000,
+          "cacheWrite": 15000,
+          "peakContext": 140000
+        }
+      }
+    ]
+  },
   "automaticRetries": [],
   "workspace": null
 }

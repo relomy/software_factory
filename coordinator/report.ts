@@ -28,6 +28,7 @@ import {
   modelCommandsSection,
   modelSelectionSection,
   renderRunComment,
+  tokensLine,
 } from "./run-comment.ts";
 import type { ModelCommandsRecord } from "./model-commands.ts";
 import type { RunCommentSection } from "./run-comment.ts";
@@ -292,12 +293,14 @@ function composeReport(
     closing?: RunCommentSection[];
   },
 ) {
+  const record = composeRunRecord(state);
   const parts: RunCommentSection[] = [
     collapsed(
       "Run",
       [
         ...retryReportLines(state),
         `## Factory run ${state.taskId}: ${state.status}`,
+        tokensLine(record.cost),
       ].join("\n"),
     ),
   ];
@@ -309,7 +312,7 @@ function composeReport(
     marker,
     lead: ["", ...humanSummaryLines(state, env, attention)].join("\n"),
     sections: parts,
-    record: composeRunRecord(state),
+    record,
   })}\n`;
 }
 

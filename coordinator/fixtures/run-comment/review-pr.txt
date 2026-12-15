@@ -9,6 +9,7 @@
 <summary>Run</summary>
 
 ## Factory run task-1: human-review
+Tokens: not reported
 
 </details>
 
@@ -66,7 +67,7 @@ Resolved model observations: [{"status":"known","model":"claude-opus","provenanc
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "operation": "review",
   "target": {
     "repository": null,
@@ -93,7 +94,16 @@ Resolved model observations: [{"status":"known","model":"claude-opus","provenanc
     "model": "opus"
   },
   "modelResolved": "claude-opus",
-  "cost": "not-reported",
+  "cost": {
+    "run": "not-reported",
+    "phases": [
+      {
+        "name": "implementation",
+        "attempt": null,
+        "tokens": "not-reported"
+      }
+    ]
+  },
   "automaticRetries": [],
   "workspace": null
 }
