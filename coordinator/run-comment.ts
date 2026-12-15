@@ -37,13 +37,13 @@ export function fenced(info: string, text: string) {
 
 const FAILURES_SHOWN = 5;
 
-// A command the model wrote, as one line the comment can carry: no host path, no tag that closes or opens a section, no
-// mention. A marker and a fence in it are the fenced block's to neutralise.
+// A command the model wrote, as one line the comment can carry: no host path and no tag that closes or opens a section.
+// A marker and a fence in it are the fenced block's to neutralise. A mention is left as written: inside a fence it does
+// not notify, and a reader copies the command as it ran.
 const commandLine = (text: string) =>
   textWithoutHostPaths(text)
     .replace(/\s+/gu, " ")
-    .replace(/<(\/?)(details|summary)\b/giu, "<\\$1$2")
-    .replace(/@(?=\w)/gu, "@​");
+    .replace(/<(\/?)(details|summary)\b/giu, "<\\$1$2");
 
 /** The model-commands section: the count and the first failing commands, or none for a run whose model ran no commands
  * and whose sessions were all read. A session that could not be read is said so, not left out. */
@@ -84,7 +84,11 @@ export function modelCommandsSection(
       ? []
       : [
           "",
-          "The session transcript is kept locally for this run. Commands run by subagents are included when their transcripts sit beside the session file.",
+          `The session transcript is kept locally for this run.${
+            records.some((record) => record.provider === "claude")
+              ? " Commands run by subagents are included when their transcripts sit beside the session file."
+              : ""
+          }`,
         ]),
   ]
     .join("\n")

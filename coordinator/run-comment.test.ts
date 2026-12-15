@@ -333,6 +333,7 @@ test("the Implement comment with model commands is byte-identical to its golden"
           modelObservations: [observation],
           modelCommands: [
             {
+              provider: "claude",
               sessionPath: SESSION_PATH,
               commands: [
                 { command: "git status", exitCode: 0, error: false },
@@ -387,10 +388,33 @@ test("command text the model controls cannot forge a marker, close a section or 
   ].join(" ");
   const quiet = reportWithCommands([failing("echo")]);
   const body = reportWithCommands([failing(command)]);
-  for (const pattern of [/<!--/gu, /<details>/gu, /<\/details>/gu, /@\w/gu])
+  for (const pattern of [/<!--/gu, /<details>/gu, /<\/details>/gu])
     assert.equal(count(body, pattern), count(quiet, pattern), `${pattern}`);
+  // The mention sits inside the fence, where it does not notify, and is copied as written.
+  const outside = body.replace(/^(`{3,})text\n[\s\S]*?\n\1$/gmu, "");
+  assert.doesNotMatch(outside, /@\w/u);
+  assert.match(body, / @octocat\n/u);
   assert.deepEqual(parseRunComment(body), parseRunComment(quiet));
   assert.ok(parseRunComment(body).record);
+});
+
+test("a path named root is not a home directory, and a root home is", () => {
+  const section = commandsSectionOf(
+    reportWithCommands([
+      failing("ls /srv/root/x /root/y a=/root:/root.d x=/root"),
+    ]),
+  );
+  assert.match(section, /\/srv\/root\/x/u);
+  assert.match(section, /ls \/srv\/root\/x ~\/y a=~:\/root\.d x=~/u);
+});
+
+test("the subagent footer is printed for Claude sessions only", () => {
+  const record = (provider: string) =>
+    commandsSectionOf(
+      reportWithCommands([{ provider, ...failing("npm test") }]),
+    );
+  assert.match(record("claude"), /Commands run by subagents/u);
+  assert.doesNotMatch(record("codex"), /Commands run by subagents/u);
 });
 
 test("host paths in command text are replaced, whatever the platform", () => {

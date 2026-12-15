@@ -2,8 +2,8 @@
 // command execution. Every command is kept, with its exit code or error flag and duration where the provider gives
 // them. The session path stays in local state; the run comment never carries it (`run-comment.ts` lays the section out).
 import { constants } from "node:fs";
-import { open, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, open, readdir } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 
 export interface ModelCommand {
@@ -15,6 +15,7 @@ export interface ModelCommand {
 }
 
 export interface ModelCommandsRecord {
+  provider?: "claude" | "codex";
   sessionPath?: string;
   commands: ModelCommand[];
   partial?: true;
@@ -64,6 +65,8 @@ const textOf = (content: unknown) =>
       ? content.map((part) => (part as { text?: unknown })?.text ?? "").join("")
       : "";
 
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "fish", "ksh", "ash"]);
+
 // Codex gives the command as a shell wrapper (`["bash", "-lc", script]`), a plain argv or a string.
 function codexCommandText(command: unknown) {
   if (typeof command === "string") return command || undefined;
@@ -74,11 +77,12 @@ function codexCommandText(command: unknown) {
   )
     return undefined;
   const parts = command as string[];
-  return (
-    parts.length >= 3 && ["-c", "-lc"].includes(parts[1]!)
-      ? parts.slice(2)
-      : parts
-  ).join(" ");
+  const shell = basename(parts[0]!);
+  return parts.length >= 3 &&
+    SHELLS.has(shell) &&
+    ["-c", "-lc"].includes(parts[1]!)
+    ? parts[2]
+    : parts.join(" ");
 }
 
 /** A reader fed one session line at a time. A line that is not JSON makes the read partial. */
@@ -195,6 +199,8 @@ async function readFileCommands(provider: "claude" | "codex", path: string) {
 async function subagentFiles(sessionPath: string) {
   const directory = join(sessionPath.replace(/\.jsonl$/u, ""), "subagents");
   try {
+    // A symbolic link is not followed, as with each file below it.
+    if (!(await lstat(directory)).isDirectory()) return null;
     return (await readdir(directory))
       .filter((name) => /^agent-.+\.jsonl$/u.test(name))
       .sort()
@@ -211,13 +217,20 @@ export async function readModelCommands(
   path: string,
 ): Promise<ModelCommandsRecord> {
   const main = await readFileCommands(provider, path);
-  if (!main) return { sessionPath: path, commands: [], unavailable: true };
+  if (!main)
+    return { provider, sessionPath: path, commands: [], unavailable: true };
   const commands = [...main.commands];
   let partial = main.partial;
   const subagents = provider === "claude" ? await subagentFiles(path) : [];
   if (!subagents) partial = true;
-  const reads = await Promise.all(
-    (subagents ?? []).map((file) => readFileCommands(provider, file)),
+  // One file at a time: a run can leave many transcripts, and each is a stream.
+  const reads = await (subagents ?? []).reduce(
+    async (done, file) => {
+      const finished = await done;
+      finished.push(await readFileCommands(provider, file));
+      return finished;
+    },
+    Promise.resolve([] as Awaited<ReturnType<typeof readFileCommands>>[]),
   );
   for (const read of reads) {
     if (!read) partial = true;
@@ -226,7 +239,12 @@ export async function readModelCommands(
       partial ||= read.partial;
     }
   }
-  return { sessionPath: path, commands, ...(partial ? { partial: true } : {}) };
+  return {
+    provider,
+    sessionPath: path,
+    commands,
+    ...(partial ? { partial: true } : {}),
+  };
 }
 
 /** Whether a command failed: the error flag, or an exit code other than zero. */

@@ -1,7 +1,7 @@
 // The model-selection section of a run comment: the requested model and what each phase observed, without the host
 // path of a session. Private to `coordinator/run-comment.ts`.
 
-import { withoutHostPaths } from "./host-paths.ts";
+import { withoutSessionPath } from "./host-paths.ts";
 
 /** What a run asked for and what its phases observed. */
 export interface ModelSelection {
@@ -19,6 +19,6 @@ export function modelSelectionLines({
   if (!selection) return [];
   return [
     `Requested model: ${selection.provider} / ${selection.model}${source ? ` (${source})` : ""}`,
-    `Resolved model observations: ${JSON.stringify(observations.length ? observations.map(withoutHostPaths) : "unknown")}`,
+    `Resolved model observations: ${JSON.stringify(observations.length ? observations.map(withoutSessionPath) : "unknown")}`,
   ];
 }

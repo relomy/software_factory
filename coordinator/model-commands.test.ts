@@ -1,6 +1,6 @@
 // The shell commands a model ran, as read from its native session record: both providers, no allow-list, no cap.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -161,6 +161,22 @@ test("a Codex command is read whether it is a shell wrapper, a plain argv or a s
   );
 });
 
+test("a Codex argv is unwrapped only from a known shell", () => {
+  const read = parseModelCommands(
+    "codex",
+    jsonl([
+      codexItem(["git", "-c", "user.name=x", "commit"]),
+      codexItem(["bash", "-lc", "a", "b"]),
+      codexItem(["/usr/bin/zsh", "-c", "echo hi"]),
+      codexItem(["env", "-c", "x"]),
+    ]),
+  );
+  assert.deepEqual(
+    read.commands.map((entry) => entry.command),
+    ["git -c user.name=x commit", "a", "echo hi", "env -c x"],
+  );
+});
+
 test("a Codex duration is read from its seconds and nanoseconds", () => {
   const read = parseModelCommands("codex", jsonl([codexDone("ls", 0, 0)]));
   assert.equal(read.commands[0]!.durationMs, 1500);
@@ -193,19 +209,48 @@ test("reading a session file returns its commands and the path", async () => {
   assert.equal(read.unavailable, undefined);
 });
 
-test("a session file over 64 MiB is read line by line, not skipped", async () => {
+test("a multi-megabyte session file is read in full, line by line, not skipped for its size", async () => {
   const path = join(await sessionDir(), "session.jsonl");
-  const filler = JSON.stringify({ type: "noise", pad: "x".repeat(66 << 20) });
-  await writeFile(path, `${filler}\n${jsonl([codexDone("ls", 0, 0)])}`);
+  const noise = JSON.stringify({ type: "noise", pad: "x".repeat(200) });
+  const records = Array.from({ length: 15000 }, () => noise);
+  records.splice(7000, 0, jsonl([codexDone("middle", 0, 0)]));
+  records.push(jsonl([codexDone("last", 0, 0)]));
+  await writeFile(path, records.join("\n"));
+  assert.ok((await stat(path)).size > 3 << 20);
   const read = await readModelCommands("codex", path);
-  assert.equal(read.commands.length, 1);
+  assert.deepEqual(
+    read.commands.map((entry) => entry.command),
+    ["middle", "last"],
+  );
   assert.equal(read.unavailable, undefined);
+  assert.equal(read.partial, undefined);
+});
+
+test("a subagents directory that is a symbolic link is not followed", async () => {
+  const dir = await sessionDir();
+  const path = join(dir, "s1.jsonl");
+  const elsewhere = join(dir, "elsewhere");
+  await mkdir(elsewhere);
+  await writeFile(path, jsonl([claudeCall("a", "main one", 0)]));
+  await writeFile(
+    join(elsewhere, "agent-x.jsonl"),
+    jsonl([claudeCall("b", "outside", 0)]),
+  );
+  await mkdir(join(dir, "s1"));
+  await symlink(elsewhere, join(dir, "s1", "subagents"));
+  const read = await readModelCommands("claude", path);
+  assert.deepEqual(
+    read.commands.map((entry) => entry.command),
+    ["main one"],
+  );
+  assert.equal(read.partial, true);
 });
 
 test("a session file that is missing or not a file is recorded as unavailable, not as no commands", async () => {
   const dir = await sessionDir();
   const missing = join(dir, "none.jsonl");
   assert.deepEqual(await readModelCommands("claude", missing), {
+    provider: "claude",
     sessionPath: missing,
     commands: [],
     unavailable: true,
