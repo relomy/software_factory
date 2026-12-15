@@ -437,3 +437,19 @@ test("tracker lock: a failed lock throws, naming no secret", async () => {
       !error.message.includes("token-secret"),
   );
 });
+
+test("tracker lock: a failure redacts a token-shaped string outside the secret list", async () => {
+  const gh = fakeGh({
+    "--method PUT": new Error(
+      "HTTP 403 ghs_abcdefghij0123456789-tail.more_part",
+    ),
+    "repos/o/r/issues/7": { number: 7, locked: false },
+  });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  await assert.rejects(
+    tracker.lockConversation({ number: 7 }),
+    (error: Error) =>
+      /HTTP 403 \[REDACTED\]$/u.test(error.message) &&
+      !error.message.includes("ghs_"),
+  );
+});

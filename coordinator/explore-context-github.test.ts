@@ -127,6 +127,6 @@ test("a label failure through the Explore adapter keeps the writer token out of 
       label: "agent:exploring",
     }),
     (error: Error) =>
-      /\[redacted\]/u.test(error.message) && !error.message.includes(token),
+      /\[REDACTED\]/u.test(error.message) && !error.message.includes(token),
   );
 });

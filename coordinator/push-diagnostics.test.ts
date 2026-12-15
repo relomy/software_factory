@@ -309,7 +309,7 @@ test("a base64 x-access-token credential is redacted outside an Authorization li
       const error = await failure(push());
       const output = await readFile(error.hookOutputPath!, "utf8");
       assert.ok(!output.includes(encoded.slice(8, 28)));
-      assert.match(output, /trace: extraHeader=Basic \[REDACTED\]/u);
+      assert.match(output, /trace: extraHeader=\[REDACTED\]/u);
     },
   );
 });

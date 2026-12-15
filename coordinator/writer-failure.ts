@@ -1,5 +1,5 @@
 import { githubRequestId } from "./github-request-id.ts";
-import { TOKEN_PATTERN } from "./push-output.ts";
+import { redact } from "./redaction.ts";
 
 /** The operation labels of a request's conversation lock (`request-lock.ts`), as `gh/conversation-lock.ts` attaches them. */
 export const CONVERSATION_LOCK_OPERATIONS = {
@@ -182,19 +182,9 @@ export function safeApiOperation(
 }
 
 const MAX_DETAIL_LENGTH = 500;
-// Credentials besides GitHub's own tokens (`TOKEN_PATTERN`) and exact session secrets: JWTs, and a `Bearer`, `Basic`
-// or `token` word followed by a value long enough to be a credential, so "access token is expired" survives.
-const OTHER_CREDENTIALS =
-  /\bey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*|\b(?:Bearer|Basic|token)\s+[A-Za-z0-9._~+/=-]{20,}/giu;
-
 function scrub(text: string, secrets: readonly string[]) {
-  let out = text;
-  for (const secret of [...secrets].sort((a, b) => b.length - a.length))
-    if (secret) out = out.replaceAll(secret, "[redacted]");
   return (
-    out
-      .replace(TOKEN_PATTERN, "[redacted]")
-      .replace(OTHER_CREDENTIALS, "[redacted]")
+    redact(text, secrets)
       // oxlint-disable-next-line no-control-regex -- Control characters must not reach a report.
       .replace(/[\u0000-\u001f\u007f]+/gu, " ")
       .replace(/;\s/gu, ", ")
