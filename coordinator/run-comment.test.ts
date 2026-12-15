@@ -196,28 +196,28 @@ const withPlaceholders = (comment: string) => {
 test("the Implement human-review comment is byte-identical to the one before the module", async () => {
   assert.equal(
     buildRunReport(ended() as never),
-    await golden("implement-human-review.md"),
+    await golden("implement-human-review.txt"),
   );
 });
 
 test("the Review comment is byte-identical to the one before the module", async () => {
   assert.equal(
     buildRunReport(ended({ pullRequestReview: { number: 7 } }) as never),
-    await golden("review-pr.md"),
+    await golden("review-pr.txt"),
   );
 });
 
 test("the Explore partial report is byte-identical to the one before the module", async (t) => {
   assert.equal(
     withPlaceholders(await exploreComment(t, { draft: exploreOutput })),
-    await golden("explore-partial.md"),
+    await golden("explore-partial.txt"),
   );
 });
 
 test("the Explore deadline report is byte-identical to the one before the module", async (t) => {
   assert.equal(
     withPlaceholders(await exploreComment(t, { draft: null })),
-    await golden("explore-deadline.md"),
+    await golden("explore-deadline.txt"),
   );
 });
 
@@ -226,7 +226,7 @@ test("the architecture-review Explore report is byte-identical to the one before
     withPlaceholders(
       await exploreComment(t, { result: review, body: REVIEW_FOOTER }),
     ),
-    await golden("explore-architecture-review.md"),
+    await golden("explore-architecture-review.txt"),
   );
 });
 

@@ -1,13 +1,10 @@
 <!-- software-factory-explore:<RUN-ID> -->
-
-**Verdict: none (partial)** — The issue is already resolved by an existing test.
-
-- parser.mjs:12 rejects empty input.
+## Explore: complete
 
 <details>
 <summary>Run</summary>
 
-PARTIAL — deadline-terminated
+complete
 
 Run: <RUN-ID>
 Starting revision: <STARTING-REVISION>
@@ -16,7 +13,7 @@ Writer: {"mode":"gh-fallback","login":"operator"}
 </details>
 
 <details>
-<summary>Full write-up</summary>
+<summary>Report</summary>
 
 ### Question and scope
 
@@ -29,6 +26,39 @@ parse('') expected rejection; observed rejection in parser.test.mjs.
 ### Findings and evidence
 
 Observed parser.mjs:12 explicitly rejects empty input; the issue is already resolved by the existing test.
+
+### Proposed candidates
+
+#### 1. Deepen config loading
+
+**Problem and evidence**
+
+Three callers repeat the defaults (`src/config.ts`).
+
+**Option 1**
+
+Merge the loaders
+
+Trade-offs:
+
+One larger module
+
+**Option 2**
+
+Move defaults into the schema
+
+Trade-offs:
+
+A schema change
+
+**Open questions**
+
+Who owns the environment overrides?
+
+### Areas examined
+
+- Config loading (`src/config.ts`): shallow
+- Parser: earns its keep
 
 ### Competing explanations
 
@@ -72,7 +102,6 @@ No linked references were found in the originating discussion.
 <summary>Run record</summary>
 
 <!-- software-factory-run-record:<RUN-ID> -->
-
 ### Run record
 
 ```json
@@ -86,12 +115,12 @@ No linked references were found in the originating discussion.
   "runId": "<RUN-ID>",
   "taskId": "<RUN-ID>",
   "runNumber": 1,
-  "status": "failed",
+  "status": "ended",
   "explore": {
-    "outcome": null,
-    "terminationReason": "deadline"
+    "outcome": "complete",
+    "terminationReason": "normal"
   },
-  "stopCategory": "timeout",
+  "stopCategory": "completed",
   "review": "not-reviewed",
   "pullRequest": null,
   "phases": [

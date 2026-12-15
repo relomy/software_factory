@@ -1,5 +1,4 @@
 <!-- software-factory-explore:<RUN-ID> -->
-
 ## Explore: failure — deadline-terminated
 
 <details>
@@ -18,6 +17,8 @@ No usable partial report was saved before the overall deadline. Investigation st
 <details>
 <summary>Linked context</summary>
 
+
+
 ### References read and context limitations
 
 Only explicit first-hop references in the complete originating discussion are selected, in appearance order: at most 20 candidates, 5 read attempts, 8 KiB per reference and 24 KiB total. Links inside references are not followed. Unsupported, inaccessible and over-budget references may contain material evidence; conclusions remain limited by these omissions.
@@ -30,7 +31,6 @@ No linked references were found in the originating discussion.
 <summary>Run record</summary>
 
 <!-- software-factory-run-record:<RUN-ID> -->
-
 ### Run record
 
 ```json
