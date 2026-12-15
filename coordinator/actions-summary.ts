@@ -5,7 +5,11 @@ import {
   savedActivityTarget,
 } from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
-import { closedRefusalCode, REQUEST_NEXT_ACTION } from "./request-refusal.ts";
+import {
+  closedRefusalCode,
+  REQUEST_NEXT_ACTION,
+  type RefusalCode,
+} from "./request-refusal.ts";
 import { closedRetryFacts } from "./retry-text.ts";
 import { runRecordOutputLine } from "./run-record.ts";
 import type { RunRecord } from "./run-record.ts";
@@ -116,7 +120,7 @@ interface RequestFacts {
 type RequestSummary = RequestFacts & SummaryTarget;
 
 // A refusal the summary words plainly, from closed text only.
-const REFUSED_PLAINLY: Record<string, string> = {
+const REFUSAL_SUMMARY_LINE: Partial<Record<RefusalCode, string>> = {
   "model-not-allowed":
     "Refused: the request's `Model:` entry is not on the allowlist.",
 };
@@ -133,6 +137,7 @@ export async function writeRequestSummary({
 }: RequestSummary) {
   if (env.GITHUB_ACTIONS !== "true" || !env.GITHUB_STEP_SUMMARY) return;
   const refusal = closedRefusalCode(code);
+  const summaryLine = REFUSAL_SUMMARY_LINE[refusal];
   const routeLine = requestRouteLine({
     route,
     code,
@@ -146,7 +151,7 @@ export async function writeRequestSummary({
     "",
     `Route: ${routeLine}`,
     ...(code ? [`Refusal: ${refusal}`] : []),
-    ...(refusal in REFUSED_PLAINLY ? [REFUSED_PLAINLY[refusal]!] : []),
+    ...(summaryLine ? [summaryLine] : []),
     `Next action: ${REQUEST_NEXT_ACTION[refusal]}`,
   ];
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>

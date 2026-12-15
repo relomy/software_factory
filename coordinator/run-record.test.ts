@@ -7,6 +7,7 @@ import {
   writeRunRecordOutput,
 } from "./actions-summary.ts";
 import { describeEndedRun } from "./cli-output.ts";
+import { chooseRequestModel, ModelRefusal } from "./request-model.ts";
 import { buildRunReport } from "./report.ts";
 import {
   composeRunRecord,
@@ -454,9 +455,7 @@ test("the record's workspace is a closed field: fresh, reused, or null when the 
   assert.equal(fallbackRunRecord({} as RunRequest, 1).workspace, null);
 });
 
-test("an implement model refusal's record is a refusal, with no explore termination", async () => {
-  const { chooseRequestModel, ModelRefusal } =
-    await import("./request-model.ts");
+test("an implement model refusal's record is a refusal, with no explore termination", () => {
   let refusal: unknown;
   try {
     chooseRequestModel({}, "implement", "Model: `codex/gpt-nope`");
