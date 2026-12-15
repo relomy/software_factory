@@ -190,7 +190,7 @@ test("a setup failure in the model sandbox after the implementation completed en
               result: "implemented",
               head: implemented,
               prTitle: "feat: update behavior",
-              prSummary: "Change",
+              prSummary: "Change\n\n```text\nsave\n```",
               prEvidence: "Before and after",
               prMergeDanger: "Door and scope",
             };
@@ -223,7 +223,7 @@ test("a browser review setup failure on a later head ends checks-failed, retryab
               result: "implemented",
               head: implemented,
               prTitle: "feat: update behavior",
-              prSummary: "Change",
+              prSummary: "Change\n\n```text\nsave\n```",
               prEvidence: "Before and after",
               prMergeDanger: "Door and scope",
             };
@@ -258,7 +258,7 @@ test("an operator abort at an introduced check failure ends checks-failed, retry
               result: "implemented",
               head: implemented,
               prTitle: "feat: update behavior",
-              prSummary: "Change",
+              prSummary: "Change\n\n```text\nsave\n```",
               prEvidence: "Before and after",
               prMergeDanger: "Door and scope",
             };

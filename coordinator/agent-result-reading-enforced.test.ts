@@ -10,7 +10,7 @@ const REPORT = {
   summary: "Added the loader.",
   choices: ["a"],
   prTitle: "feat: load",
-  prSummary: "Change",
+  prSummary: "Change\n\n```text\nsave\n```",
   prEvidence: "Before and after",
   prMergeDanger: "Door and scope",
 };

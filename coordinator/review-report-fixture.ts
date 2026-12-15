@@ -17,7 +17,7 @@ export const summary = "Fixed the loader's fallback.";
 export const prBody =
   "## Summary\nChange\n## Evidence\nChecked\n## Merge Danger\nNone";
 export const prText = {
-  prSummary: "Change",
+  prSummary: "Change\n\n```text\nsave\n```",
   prEvidence: "Checked",
   prMergeDanger: "None",
 };

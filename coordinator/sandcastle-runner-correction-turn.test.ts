@@ -16,7 +16,7 @@ import {
 
 const text = {
   prTitle: "feat: add the loader",
-  prSummary: "Adds the loader.",
+  prSummary: "Adds the loader.\n\n```text\nsave\n```",
   prEvidence: "Before: red. After: green.",
   prMergeDanger: "**Door:** two-way",
 };
@@ -284,7 +284,7 @@ test("a reviewer that committed without PR text, or with a broken field, gets th
           JSON.stringify({
             result: "reviewed",
             summary: "s",
-            prSummary: "Updated.",
+            prSummary: "Updated.\n\n```text\nsave\n```",
             prEvidence: "e",
             prMergeDanger: "m",
           }),
@@ -294,7 +294,7 @@ test("a reviewer that committed without PR text, or with a broken field, gets th
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
       const result = await run("review", harness);
-      assert.equal(result.prSummary, "Updated.", name);
+      assert.equal(result.prSummary, "Updated.\n\n```text\nsave\n```", name);
       assert.equal(resumePrompts(harness).length, 1, name);
       assert.equal(lastCorrection(harness).kind, "pr-text", name);
     } finally {

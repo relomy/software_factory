@@ -26,7 +26,7 @@ const implemented = (head) => ({
   result: "implemented",
   head,
   prTitle: "feat: update behavior",
-  prSummary: "Change",
+  prSummary: "Change\n\n```text\nsave\n```",
   prEvidence: "Before and after",
   prMergeDanger: "Door and scope",
 });

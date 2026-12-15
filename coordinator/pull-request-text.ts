@@ -30,6 +30,7 @@ export const PULL_REQUEST_SECTION_FIELDS = SECTIONS.map(({ field }) => field);
 const CLOSING_DIRECTIVE =
   /^[ \t]*(?:clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[ \t]+(?:#[0-9]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+)(?:\s|$)/iu;
 const TEMPLATE_HEADING = /^[ \t]*## (?:Summary|Evidence|Merge Danger)[ \t]*$/iu;
+const FENCED_SKETCH = /^[ \t]*```/mu;
 const MARKER = /<!--[ \t]*software-factory-/iu;
 
 function nonEmptyText(value: unknown, field: string) {
@@ -75,6 +76,10 @@ function renderSection(
       lines.some((line) => CLOSING_DIRECTIVE.test(line))
         ? `Result requires a non-empty ${field} after its issue-closing directives were removed`
         : `Result requires a non-empty ${field}`,
+    );
+  if (field === "prSummary" && !FENCED_SKETCH.test(body))
+    throw new Error(
+      "prSummary requires a fenced sketch (a ``` block of pseudocode, a call tree, a file tree, a diff or Mermaid, chosen by the template's guidance); none was found",
     );
   return body;
 }

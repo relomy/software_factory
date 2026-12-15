@@ -77,7 +77,7 @@ test("a reviewer commit with partial PR text ends failed without publishing", ()
         return {
           result: "reviewed",
           head: reviewed,
-          prSummary: "Updated",
+          prSummary: "Updated\n\n```text\nsave\n```",
           prEvidence: "Evidence only",
         };
       },
