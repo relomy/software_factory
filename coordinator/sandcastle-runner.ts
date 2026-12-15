@@ -261,6 +261,10 @@ export class SandcastlePhaseRunner {
     return this.#workspace.readHead();
   }
 
+  readStandards() {
+    return this.#workspace.readStandards();
+  }
+
   readWorkingTreeStatus() {
     return this.#workspace.readWorkingTreeStatus();
   }

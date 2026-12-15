@@ -280,3 +280,39 @@ test("without a matching native record the template and verbatim arguments are r
     );
   });
 });
+
+test("the review prompt carries the repository's coding standards when it has them", async () => {
+  const prompt = await buildPhasePrompt(
+    "review",
+    task,
+    { ...context, repositoryStandards: "# Rules\n- Flag a thing.\n" },
+    [],
+  );
+  assert.ok(prompt.template.includes("{{repositoryStandards}}"));
+  assert.match(
+    stringAt(prompt.arguments.repositoryStandards, "repositoryStandards"),
+    /- Flag a thing\./u,
+  );
+});
+
+test("the review prompt says so when the repository has no coding standards file, and invents no rules", async () => {
+  for (const repositoryStandards of [undefined, "", "  \n"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state cannot race.
+    const prompt = await buildPhasePrompt(
+      "review",
+      task,
+      { ...context, repositoryStandards },
+      [],
+    );
+    assert.equal(
+      prompt.arguments.repositoryStandards,
+      "This repository has no CODING_STANDARDS.md.",
+    );
+  }
+});
+
+test("the review prompt reports standards 'none' only against the supplied rules, and keeps clean reports short", async () => {
+  const prompt = await buildPhasePrompt("review", task, context, []);
+  assert.match(prompt.template, /name the rule/u);
+  assert.match(prompt.template, /does not apply/u);
+});
