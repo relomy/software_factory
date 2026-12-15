@@ -35,7 +35,9 @@ test("retention survives removing the task branch, and recovery cannot race an i
         commit,
         startingCommit,
         requireAbsent: true,
+        runRepository,
       }),
+      /destination changed.*expected absence/u,
     );
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-8"),

@@ -8,7 +8,6 @@ import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createGitPublisher } from "./publication.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
-import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 for (const [operation, termination, category, exit] of [
   ["ls-remote", "process.exit(7)", "process-exit", 7],
@@ -24,7 +23,6 @@ for (const [operation, termination, category, exit] of [
           return "fixture";
         },
       });
-      const commit = git(repo, "rev-parse", "HEAD");
       const bin = join(root, "bin");
       const marker = join(root, "transport-count");
       const diagnosticsDirectory = join(state, "diagnostics", "push-test");
@@ -55,19 +53,13 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
           diagnosticsDirectory,
         });
         const invoke = () =>
-          operation === "push"
-            ? publisher.publishBranch({
-                branch: "factory/diagnostic-canary-branch",
-                commit,
-                startingCommit: commit,
-              })
-            : publisher.remoteBranchSha({
-                branch: "factory/diagnostic-canary-branch",
-              });
+          publisher.remoteBranchSha({
+            branch: "factory/diagnostic-canary-branch",
+          });
         await assert.rejects(invoke(), (error: Error) => {
           assert.equal(
             error.message,
-            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}${operation === "push" ? `; pre-push=absent; hook-exit=unknown; hook-signal=unknown; push-output=${join(diagnosticsDirectory, "push-output-tail.log")}` : ""}); no further GitHub calls permitted`,
+            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}); no further GitHub calls permitted`,
           );
           assert.equal(session.gitAccess.signal.reason, error);
           assert.equal(error.cause, undefined);
@@ -78,15 +70,6 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
           );
           return true;
         });
-        if (operation === "push") {
-          const output = await readFile(
-            join(diagnosticsDirectory, "push-output-tail.log"),
-            "utf8",
-          );
-          assert.match(output, /Authorization: \[REDACTED\]/u);
-          assert.match(output, /https:\/\/\[REDACTED\]@github\.com/u);
-          assert.doesNotMatch(output, /synthetic|password|Bearer/u);
-        }
         await assert.rejects(session.gh(["pr", "view"]), /stopped/);
         await assert.rejects(invoke(), /stopped/);
         assert.equal(calls, 0);

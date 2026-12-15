@@ -6,7 +6,6 @@ import { main } from "./cli.ts";
 import "./test-git-env.ts";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createGitPublisher } from "./publication.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
 import {
   createScratchRepo,
@@ -110,17 +109,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
       process.env.GIT_SSH_VARIANT = "ssh";
       let failure;
       try {
-        if (transport === "push")
-          await createGitPublisher({
-            secrets: () => [],
-            repositoryPath: repo,
-            access: session.gitAccess,
-          }).publishBranch({
-            branch: "factory/test",
-            commit: head,
-            startingCommit: head,
-          });
-        else if (transport === "fetch")
+        if (transport === "fetch")
           assert.equal(
             resolveReviewComparison({
               repositoryPath: repo,

@@ -51,6 +51,8 @@ Corrects the Decision and Context above, found while implementing the sandbox ru
 
 Now: publication setup runs the recorded setup commands in a disposable Seatbelt validation repository on a clean checkout of the approved commit, as the 2026-11-27 decision says. Only the preparation of locked private Git inputs runs on the host ([ADR 0011](0011-prepare-setup-inputs-on-the-host.md)). The environment allowlist, the setup commands' source and the rule that a failing setup or hook blocks publication are unchanged. Lifecycle scripts are disabled for every package manager through both `npm_config_ignore_scripts` and `pnpm_config_ignore_scripts` (see the 2026-12-04 note above).
 
-## Decision 2026-12-15 (#149)
+## Amendment 2026-12-15 (#149)
 
 The credentialed push never runs the target's hook. The hook runs in the Seatbelt validation repository without the writer credential, and the push uses `--no-verify`. The one remaining push that let git run the native pre-push hook with the credential in its environment was the legacy branch for a saved run without a run repository. `publishBranch` now refuses such a run ("predates independent publication", re-run the task) instead of pushing with `--no-verify`, which would have dropped the hook silently, and the branch is deleted. The refusal is thrown as an error, so the run ends `failed` (the existing row in [run-ends](../coordinator/run-ends.md)). The `fixture` runner has no run repository and therefore cannot publish; tests that need a push to a fixture remote use a test double (`coordinator/direct-push-fixture.ts`).
+
+With no push that dispatches the target's hook, the push observation of that hook (hook proxies, the supervisor and the `pre-push=` metadata) had nothing left to observe and is deleted; the failed push still keeps its redacted stderr tail.

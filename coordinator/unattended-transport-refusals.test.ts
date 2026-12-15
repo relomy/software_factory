@@ -86,13 +86,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
           );
         else
           await assert.rejects(
-            transport === "push"
-              ? publisher.publishBranch({
-                  branch: "factory/test",
-                  commit: head,
-                  startingCommit: head,
-                })
-              : publisher.remoteBranchSha({ branch: "factory/test" }),
+            publisher.remoteBranchSha({ branch: "factory/test" }),
             /URL-specific/,
           );
         await assert.rejects(readFile(marker), { code: "ENOENT" });
@@ -103,7 +97,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 
 for (const transport of ["ls-remote"])
   test(`rejected git ${transport} uses the designated credential and stops subsequent GitHub calls`, () =>
-    fixture(async ({ fetch, args, root, repo }) => {
+    fixture(async ({ fetch, args, root }) => {
       const bin = join(root, "bin");
       await mkdir(bin);
       const marker = join(root, "git-rejection");
@@ -142,17 +136,10 @@ process.exit(result.status ?? 1);
             },
             createWriters: async (options) => {
               const writers = await createImplementationWriters(options);
-              const head = git(repo, "rev-parse", "HEAD");
               await assert.rejects(
-                transport === "push"
-                  ? writers.publication.git.publishBranch({
-                      branch: "factory/test",
-                      commit: head,
-                      startingCommit: head,
-                    })
-                  : writers.publication.git.remoteBranchSha({
-                      branch: "factory/test",
-                    }),
+                writers.publication.git.remoteBranchSha({
+                  branch: "factory/test",
+                }),
                 /GitHub access failed/,
               );
               assert.deepEqual(JSON.parse(await readFile(marker, "utf8")), {

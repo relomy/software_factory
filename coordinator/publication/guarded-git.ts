@@ -18,15 +18,12 @@ export interface GitAccess {
 
 export interface GitResult {
   stdout: string;
-  prePush?: string;
 }
 
 interface GitFailure {
   code?: unknown;
   reason?: string;
-  hookOutputPath?: string;
   stderrOutputPath?: string;
-  prePush?: string;
 }
 
 export function createGuardedGit({
@@ -115,14 +112,11 @@ export function createGuardedGit({
           args[0] === "push"
             ? (error as GitFailure).reason
             : gitFailureReason(error);
-        const diagnostics = (error as GitFailure).hookOutputPath
-          ? `; hook-output=${(error as GitFailure).hookOutputPath}`
-          : "";
         const stderrDiagnostics = (error as GitFailure).stderrOutputPath
           ? `; push-output=${(error as GitFailure).stderrOutputPath}`
           : "";
         throw access.reject(
-          `${reason ? `${reason}; ` : ""}git ${args[0]}; category=${category}; exit=${exit}${(error as GitFailure).prePush ? `; pre-push=${(error as GitFailure).prePush}` : ""}${stderrDiagnostics}${diagnostics}`,
+          `${reason ? `${reason}; ` : ""}git ${args[0]}; category=${category}; exit=${exit}${stderrDiagnostics}`,
         );
       }
       if (transport === "validated-push")
