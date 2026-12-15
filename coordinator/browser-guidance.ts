@@ -2,6 +2,7 @@
 // implementation's `{{noBrowserNotice}}`. Sandcastle substitutes a prompt argument once, so these templates are
 // filled here.
 import { readFile } from "node:fs/promises";
+import { CAPTURE_WIDTHS } from "./visual-evidence.ts";
 
 async function fill(name: string, values: Record<string, string>) {
   const template = await readFile(
@@ -32,6 +33,7 @@ export const readyGuidance = ({
 }) =>
   fill("review-browser.md", {
     ...values,
+    captureWidths: CAPTURE_WIDTHS,
     visualEvidenceNotice: visualEvidenceNotice
       ? `${visualEvidenceNotice}\n\n`
       : "",
