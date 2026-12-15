@@ -3,8 +3,12 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { inspect } from "node:util";
-import { createGhTracker } from "./gh.ts";
-import type { GhRunOptions } from "./gh/command-runner.ts";
+import { createGhRunner, createGhTracker } from "./gh.ts";
+
+// The options a gh runner takes, as `createGhRunner`'s runner declares them.
+type GhRunOptions = NonNullable<
+  Parameters<ReturnType<typeof createGhRunner>>[1]
+>;
 
 /** A recorded call: its arguments and the options the tracker passed. */
 interface FakeGhCall extends GhRunOptions {
