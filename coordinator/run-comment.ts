@@ -1,9 +1,11 @@
 // The layout of a factory run comment, in one place (GLOSSARY.md "Run record"): the marker, the lead, the sections the
 // writer supplies, then the run record last, in a collapsed section of its own. A writer supplies content; this module
-// owns the `<details>` markup, the model-selection section, the host-path stripping, where the record goes and how it
+// owns the `<details>` markup, the model-selection and model-commands sections, the host-path stripping, where the record goes and how it
 // is read back. Pure: strings in, strings out.
 import { neutralizeMarkers, fenceFor } from "./markers.ts";
+import { commandFailed, type ModelCommandsRecord } from "./model-commands.ts";
 import type { RunRecord } from "./run-record.ts";
+import { textWithoutHostPaths } from "./run-comment/host-paths.ts";
 import {
   parseRunRecordBlock,
   renderRunRecordBlock,
@@ -31,6 +33,67 @@ export function modelSelectionSection(
 export function fenced(info: string, text: string) {
   const fence = fenceFor(text);
   return `${fence}${info}\n${neutralizeMarkers(text)}\n${fence}`;
+}
+
+const FAILURES_SHOWN = 5;
+
+// A command the model wrote, as one line the comment can carry: no host path and no tag that closes or opens a section.
+// A marker and a fence in it are the fenced block's to neutralise. A mention is left as written: inside a fence it does
+// not notify, and a reader copies the command as it ran.
+const commandLine = (text: string) =>
+  textWithoutHostPaths(text)
+    .replace(/\s+/gu, " ")
+    .replace(/<(\/?)(details|summary)\b/giu, "<\\$1$2");
+
+/** The model-commands section: the count and the first failing commands, or none for a run whose model ran no commands
+ * and whose sessions were all read. A session that could not be read is said so, not left out. */
+export function modelCommandsSection(
+  records: readonly ModelCommandsRecord[],
+): RunCommentSection[] {
+  const commands = records.flatMap((record) => record.commands);
+  const unavailable = records.filter((record) => record.unavailable).length;
+  if (!commands.length && !unavailable) return [];
+  const allUnavailable = unavailable === records.length && !commands.length;
+  const failures = commands.filter(commandFailed);
+  const shown = failures.slice(0, FAILURES_SHOWN).map((entry) => {
+    const result =
+      entry.exitCode === undefined ? "error" : `exit ${entry.exitCode}`;
+    return `${result}: ${commandLine(entry.command)}${entry.commandTruncated ? " [command text cut]" : ""}`;
+  });
+  const more = failures.length - shown.length;
+  const title = allUnavailable
+    ? "Model commands: unavailable"
+    : `Model commands: ${commands.length}, ${failures.length} failed`;
+  const body = [
+    ...(shown.length
+      ? ["Failing commands:", "", fenced("text", shown.join("\n"))]
+      : []),
+    ...(more > 0 ? ["", `${more} more failing commands not shown.`] : []),
+    ...(records.some((record) => record.partial)
+      ? ["", "The session record was only partly readable."]
+      : []),
+    ...(unavailable
+      ? [
+          "",
+          allUnavailable
+            ? "Command record unavailable for this run."
+            : "Command record unavailable for part of this run.",
+        ]
+      : []),
+    ...(allUnavailable
+      ? []
+      : [
+          "",
+          `The session transcript is kept locally for this run.${
+            records.some((record) => record.provider === "claude")
+              ? " Commands run by subagents are included when their transcripts sit beside the session file."
+              : ""
+          }`,
+        ]),
+  ]
+    .join("\n")
+    .trim();
+  return [collapsed(title, body)];
 }
 
 const renderCollapsed = ({ title, body }: { title: string; body: string }) =>

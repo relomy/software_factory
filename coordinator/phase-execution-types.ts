@@ -1,3 +1,4 @@
+import type { ModelCommandsRecord } from "./model-commands.ts";
 // The views `makePhaseExecution` takes of the run: its scope, a phase's history entry and its normalized result. Types
 // only, so the factory stays under the file limit.
 import type { CheckedPhaseRunner } from "./runner-result-validation.ts";
@@ -38,6 +39,8 @@ export interface HistoryEntry {
   attempt: number;
   at: string;
   modelObservations?: unknown[];
+  // The shell commands the model ran, per native session; the session path stays in the saved state.
+  modelCommands?: ModelCommandsRecord[];
   evidence?: unknown[];
   continuation?: { resumed?: boolean };
   correctionTurn?: unknown;

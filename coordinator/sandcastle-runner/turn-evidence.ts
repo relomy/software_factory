@@ -2,6 +2,10 @@
 // turn whose result could not be read, the evidence for each turn, and the invalid-result outcome. Private to
 // `coordinator/sandcastle-runner.ts`.
 import { findClaudeSessionOnHost } from "@ai-hero/sandcastle";
+import {
+  readModelCommands,
+  type ModelCommandsRecord,
+} from "../model-commands.ts";
 import { resultReadEvidence } from "../agent-result-reading.ts";
 import { InvalidResultError } from "../invalid-result-error.ts";
 import {
@@ -123,18 +127,26 @@ export async function captureTurnEvidence(
   const sessionId = turn.iterations?.find(
     (iteration) => iteration.sessionId,
   )?.sessionId;
+  const provider =
+    runner.modelSelection.provider === "claude" ? "claude" : "codex";
+  const findSession =
+    provider === "claude"
+      ? (id: string) =>
+          findClaudeSessionOnHost(
+            id,
+            runner.claudeSessionStorage.hostProjectsDir,
+          )
+      : runner.findCodexSession;
   const promptEvidence = await capturePromptEvidence({
     built: built as Parameters<typeof capturePromptEvidence>[0]["built"],
     sessionId,
-    findSession:
-      runner.modelSelection.provider === "claude"
-        ? (id: string) =>
-            findClaudeSessionOnHost(
-              id,
-              runner.claudeSessionStorage.hostProjectsDir,
-            )
-        : runner.findCodexSession,
+    findSession,
   });
+  const modelCommands = await readSessionCommands(
+    provider,
+    sessionId,
+    findSession,
+  );
   const resolvedModel = await observeResolvedModel(
     runner.modelSelection,
     turn,
@@ -146,8 +158,27 @@ export async function captureTurnEvidence(
     returnedState: "available",
     returned: turn,
     promptEvidence,
+    modelCommands,
     ...(read ? { resultRead: resultReadEvidence(read) } : {}),
   });
+}
+
+// The commands the model ran in the turn's native session. A session that cannot be found or read is an
+// `unavailable` record, so the run comment does not show it as a turn without commands.
+async function readSessionCommands(
+  provider: "claude" | "codex",
+  sessionId: string | undefined,
+  findSession: (id: string) => Promise<unknown>,
+): Promise<ModelCommandsRecord> {
+  try {
+    const found = sessionId
+      ? ((await findSession(sessionId)) as { path?: string } | null)
+      : null;
+    if (found?.path) return await readModelCommands(provider, found.path);
+  } catch {
+    // Not found: the record below says so.
+  }
+  return { commands: [], unavailable: true };
 }
 
 // The error for an unreadable result. `evidencePath` is where the raw output was retained; the message names it so

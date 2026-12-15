@@ -25,9 +25,11 @@ import { humanSummaryLines } from "./report/human-summary.ts";
 import { composeRunRecord } from "./run-record.ts";
 import {
   collapsed,
+  modelCommandsSection,
   modelSelectionSection,
   renderRunComment,
 } from "./run-comment.ts";
+import type { ModelCommandsRecord } from "./model-commands.ts";
 import type { RunCommentSection } from "./run-comment.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
@@ -50,6 +52,7 @@ type ReportEntry = NonNullable<StatusState["history"]>[number] &
     correctionTurn?: { kind: string; reason: string };
     result?: { prTextNormalizations?: string[] };
     modelObservations?: unknown[];
+    modelCommands?: ModelCommandsRecord[];
   };
 
 /** The fields of the ended run the report reads itself; its sections read the rest. */
@@ -259,13 +262,18 @@ function renderRunReport(
       ["Verified facts", facts],
       ["Phases recorded", phases],
     ],
-    closing: modelSelectionSection({
-      selection: state.executionConfig?.modelSelection,
-      source: state.executionConfig?.modelSelectionSource,
-      observations: (state.history ?? []).flatMap(
-        (entry) => entry.modelObservations ?? [],
+    closing: [
+      ...modelCommandsSection(
+        (state.history ?? []).flatMap((entry) => entry.modelCommands ?? []),
       ),
-    }),
+      ...modelSelectionSection({
+        selection: state.executionConfig?.modelSelection,
+        source: state.executionConfig?.modelSelectionSource,
+        observations: (state.history ?? []).flatMap(
+          (entry) => entry.modelObservations ?? [],
+        ),
+      }),
+    ],
   });
 }
 
