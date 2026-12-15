@@ -102,5 +102,8 @@ test("the review prompt makes screenshots required on a match, with the capture 
 
     assert.doesNotMatch(guidance, /not a required check/u);
     assert.match(guidance, /Screenshots are required when the change touches/u);
-    assert.match(guidance, /390 and 1440 pixels.*unless the issue asks/su);
+    assert.match(
+      guidance,
+      /testing docs require, or at 390 and 1440 pixels wide when they name none, unless the issue asks/u,
+    );
   }));
