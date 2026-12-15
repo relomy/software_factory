@@ -116,7 +116,11 @@ export async function reportRun({
 }) {
   try {
     const runId = reportRunId(state);
-    const body = renderRunReport(state, reportMarker(state.taskId, runId));
+    const body = renderRunReport(
+      state,
+      reportMarker(state.taskId, runId),
+      process.env,
+    );
     // Without writers nothing is published: the report is kept in state and printed by the CLI.
     if (report.local)
       return { status: "not-published", body, at: new Date().toISOString() };
@@ -136,16 +140,28 @@ export async function reportRun({
   }
 }
 
-export function buildRunReport(state: RunReportState) {
-  return renderRunReport(state, reportMarker(state.taskId, reportRunId(state)));
+type ReportEnv = Record<string, string | undefined>;
+
+// The environment names the Actions run; the caller passes it, so a report is a function of its inputs.
+export function buildRunReport(state: RunReportState, env: ReportEnv = {}) {
+  return renderRunReport(
+    state,
+    reportMarker(state.taskId, reportRunId(state)),
+    env,
+  );
 }
 
-function renderRunReport(state: RunReportState, marker: string) {
+function renderRunReport(
+  state: RunReportState,
+  marker: string,
+  env: ReportEnv,
+) {
   const outcome = readRunOutcome(state);
   if (state.publicationNeedsAttention && outcome.status !== "human-review")
     return composeReport(
       marker,
       state,
+      env,
       [
         [
           "What happened",
@@ -234,7 +250,7 @@ function renderRunReport(state: RunReportState, marker: string) {
   }
   if (!state.history?.length) phases.push("- none");
 
-  return composeReport(marker, state, [
+  return composeReport(marker, state, env, [
     ["What happened", [...explanation]],
     ["Summaries", summaries],
     ["Verified facts", facts],
@@ -260,13 +276,14 @@ function modelSelectionLines(state: RunReportState) {
 function composeReport(
   marker: string,
   state: RunReportState,
+  env: ReportEnv,
   sections: [string, string[]][],
   attention = false,
 ) {
   const lines = [
     marker,
     "",
-    ...humanSummaryLines(state, process.env, attention),
+    ...humanSummaryLines(state, env, attention),
     "",
     ...detailsSection("Run", [
       ...retryReportLines(state),

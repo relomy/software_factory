@@ -87,7 +87,7 @@ for (const [name, change, outcome] of ENDS)
     assert.match(lines[3]!, /^\*\*Your action:\*\* \S/u);
     assert.match(
       lines[4]!,
-      /^\*\*Links:\*\* PR https:\/\/example\.invalid\/pull\/7 · Actions run: /u,
+      /^\*\*Links:\*\* PR: https:\/\/example\.invalid\/pull\/7 · Actions run: /u,
     );
     assert.match(
       lines[5]!,
@@ -125,4 +125,31 @@ test("model text in a summary or question never reaches the lines above the firs
     implementationReport: { summary: hostile, blocker: hostile },
   } as never);
   assert.ok(!visible(body).includes("octocat"));
+});
+
+test("the Links line labels the pull request the same way with or without one", () => {
+  const linksOf = (body: string) =>
+    body.split("\n").find((line) => line.startsWith("**Links:**"));
+  const without = buildRunReport({
+    ...base,
+    status: "human-review",
+    publication: undefined,
+  } as never);
+  assert.match(linksOf(without)!, /^\*\*Links:\*\* PR: none · /u);
+});
+
+test("the Actions run link comes from the env the caller passes, not from the process", () => {
+  const body = buildRunReport({ ...base, status: "human-review" } as never, {
+    GITHUB_SERVER_URL: "https://github.example",
+    GITHUB_REPOSITORY: "o/r",
+    GITHUB_RUN_ID: "42",
+  });
+  assert.match(
+    body,
+    /Actions run: https:\/\/github\.example\/o\/r\/actions\/runs\/42/u,
+  );
+  assert.match(
+    buildRunReport({ ...base, status: "human-review" } as never),
+    /Actions run: none/u,
+  );
 });

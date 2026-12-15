@@ -236,6 +236,7 @@ export function createExploreReports({
     partial = false,
   ) => {
     const summary = lead(output, partial);
+    const model = modelDetails();
     // The host's own record of the verdict, on a normal end only; model text cannot forge it (`neutralizeMarkers`).
     const marker =
       output.verdict && !partial
@@ -261,19 +262,23 @@ export function createExploreReports({
     return (
       `<!-- software-factory-explore:${id} -->\n` +
       (summary ? `${marker}${summary}` : `## Explore: ${heading}`) +
-      `\n\n${runDetails(heading)}\n\n${modelDetails()}${modelDetails() ? "\n\n" : ""}` +
+      `\n\n${runDetails(heading)}\n\n${model}${model ? "\n\n" : ""}` +
       collapsed(summary ? "Full write-up" : "Report", body) +
       recordBlock()
     );
   };
-  const renderDeadlineReport = (draft: ExploreOutput | undefined) =>
-    draft
-      ? renderReport(draft, "PARTIAL — deadline-terminated", true)
-      : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\n${runDetails("failure — deadline-terminated")}\n\n${modelDetails()}${modelDetails() ? "\n\n" : ""}No usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.\n\n` +
-        collapsed(
-          "Linked context",
-          exploreContextReport(state.linkedContext as ExploreContext),
-        ) +
-        recordBlock();
+  const renderDeadlineReport = (draft: ExploreOutput | undefined) => {
+    if (draft)
+      return renderReport(draft, "PARTIAL — deadline-terminated", true);
+    const model = modelDetails();
+    return (
+      `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\n${runDetails("failure — deadline-terminated")}\n\n${model}${model ? "\n\n" : ""}No usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.\n\n` +
+      collapsed(
+        "Linked context",
+        exploreContextReport(state.linkedContext as ExploreContext),
+      ) +
+      recordBlock()
+    );
+  };
   return { retainExperiments, renderReport, renderDeadlineReport };
 }

@@ -90,6 +90,20 @@ test("an unreadable review posts a factory-fault record with an unknown review",
   assert.equal(record.pullRequest, 7);
 });
 
+test("an Explore report parses back to exactly the record it carries", async (t) => {
+  const f = await exploreFixture(t);
+  f.dependencies.createPhaseRunner = async () => ({
+    async run() {
+      return structuredClone(exploreReport);
+    },
+  });
+  assert.equal(await main(f.args, f.dependencies), 0);
+  const comment = f.published.at(-1) ?? "";
+  const written = [...comment.matchAll(/```json\n([^`]*)\n```/gu)].at(-1)![1]!;
+  assert.equal(comment.split("<!-- software-factory-run-record:").length, 2);
+  assert.deepEqual(parseRunRecords(comment), [JSON.parse(written)]);
+});
+
 test("an Explore run that ends inconclusive posts a completed record with the outcome", async (t) => {
   const f = await exploreFixture(t);
   f.dependencies.createPhaseRunner = async () => ({

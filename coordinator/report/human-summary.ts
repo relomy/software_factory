@@ -174,7 +174,7 @@ export function humanSummaryLines(
   const pullRequest = state.publication?.pullRequest;
   const links = [
     pullRequest
-      ? `PR ${pullRequest.url ?? `#${pullRequest.number}`}`
+      ? `PR: ${pullRequest.url ?? `#${pullRequest.number}`}`
       : "PR: none",
     `Actions run: ${actionsRunUrl(env) ?? "none"}`,
   ];

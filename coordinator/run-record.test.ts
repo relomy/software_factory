@@ -12,6 +12,7 @@ import {
   composeRunRecord,
   fallbackRunRecord,
   parseRunRecords,
+  runRecordMarker,
   runRecordOutputLine,
 } from "./run-record.ts";
 import type { RunRequest } from "./run-record.ts";
@@ -417,4 +418,20 @@ test("a failure to write the job output changes nothing and the fallback never d
     }),
     false,
   );
+});
+
+test("an older body with the record bare at the very end, no closing details, still parses to one record", () => {
+  const record = composeRunRecord(endedRun());
+  const old = `${runRecordMarker(record)}\n### Run record\n\n\`\`\`json\n${JSON.stringify(record, null, 2)}\n\`\`\`\n`;
+  assert.ok(!old.includes("</details>"));
+  assert.deepEqual(parseRunRecords(`## Report\n\nSome text\n\n${old}`), [
+    record,
+  ]);
+});
+
+test("an Implement ended-run report parses back to exactly the record composed for it", () => {
+  const state = endedRun();
+  assert.deepEqual(parseRunRecords(buildRunReport(state as never)), [
+    composeRunRecord(state),
+  ]);
 });
