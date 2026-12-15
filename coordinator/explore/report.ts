@@ -12,7 +12,7 @@ import type {
   ArchitectureReviewFields,
 } from "../architecture-review-result.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
-import type { VERDICTS } from "../result-shape.ts";
+import type { Verdict } from "../result-shape.ts";
 
 const EXPLORE_SECTIONS = {
   question: "Question and scope",
@@ -37,7 +37,7 @@ interface ExploreExperiment {
 
 interface ExploreOutput extends ArchitectureReviewFields {
   [section: string]: unknown;
-  verdict?: (typeof VERDICTS)[number];
+  verdict?: Verdict;
   verdictReason?: string;
   keyPoints?: string[];
   baseline: string;

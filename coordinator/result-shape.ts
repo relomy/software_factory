@@ -29,6 +29,7 @@ export const EXPLORATION_FIELDS = [
 // The verdict of an ordinary Explore: a judgement about the issue (not how the run ended; see GLOSSARY.md). It is
 // advisory and applies no label. An architecture review gives none.
 export const VERDICTS = ["easy-call", "needs-a-human", "blocked"] as const;
+export type Verdict = (typeof VERDICTS)[number];
 export const MAX_KEY_POINTS = 5;
 export const EXPERIMENT_FIELDS = [
   "name",
@@ -43,7 +44,7 @@ export const EXPERIMENT_FIELDS = [
 // architecture review gives none, and `dropLeadFields` removes what it carried.
 function leadSummaryError(value: Record<string, unknown>) {
   const { verdict, verdictReason, keyPoints } = value;
-  if (!VERDICTS.includes(verdict as (typeof VERDICTS)[number]))
+  if (!VERDICTS.includes(verdict as Verdict))
     return `exploration verdict must be one of ${VERDICTS.join(", ")}`;
   if (typeof verdictReason !== "string" || !verdictReason.trim())
     return "exploration requires non-empty verdictReason";

@@ -38,7 +38,7 @@ Give your result as your final output, in its `report` member, as exactly one JS
 - solutions: potential solutions, secondary effects and regression risks
 - verdict: your judgement of the issue, exactly one of the following. It is advisory; nothing acts on it yet. "easy-call": the right change is clear, nobody would reasonably disagree with any decision in it, it is a two-way door, and you would expect its pull request to need only a glance. "needs-a-human": someone must decide something first (a migration, a name, a policy, a trade-off), or the issue's claims did not hold up against the code. "blocked": it waits on something outside this repository, or on information only the reporter has. A one-way door is never "easy-call"; if you are weighing whether it is one, it is not
 - verdictReason: one line saying why
-- keyPoints: an array of 1 to 5 strings, the key findings and the open questions a human must settle, first. An empty list of open questions is a claim, so say what makes it empty
+- keyPoints: an array of 1 to 5 strings a human reads first: the key findings, then any question a human must settle. If none is open, one point says what makes that so
 - nextAction: recommended next action for a human, without creating a handoff or ticket. List the open questions a human must settle as concrete questions; if there are none, say what makes that so.
 - limitations: missing evidence, references actually read and inaccessible or omitted references and context
 - conclusion: conclusion with confidence and uncertainty
