@@ -11,6 +11,7 @@ import {
   publishDraftPullRequest,
   completeReview,
 } from "./publication.ts";
+import type { TitleCheck } from "./invalid-pr-title.ts";
 import { reviewOutcome } from "./review-findings.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 
@@ -33,6 +34,7 @@ interface FinalReviewScope {
 interface PublicationWriters {
   base?: string;
   tracker?: unknown;
+  checkTitle?: TitleCheck;
   git: {
     retainCommit?: (request: {
       runRepository: unknown;

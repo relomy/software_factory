@@ -9,6 +9,7 @@ export type ReasonKind =
   | "blocked"
   | "correction-exhausted"
   | "invalid-pr-text"
+  | "invalid-pr-title"
   | "unresolved-findings";
 
 /** What broke when a `failed` end names a fault: the model's result report was unusable after the resume

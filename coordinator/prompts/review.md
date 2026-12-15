@@ -97,7 +97,7 @@ Finding bar (stages 1 to 4): every finding is concrete. A behavior defect names 
 5. **FIX AND VERIFY: act on the findings, then check once.**
    - Fix each finding from stages 1 to 4 directly on this branch, or decline it with a reason; a fixed finding stays listed. Add or extend tests for a missing or inferred behavior when a test is appropriate. For a material `inferred` criterion, add a test through the module's interface and see it fail without the change, then restore the change. If no test can reach it, leave the criterion `inferred` and give a `reason` that names the specific barrier (for example, "the wiring is only reachable through X, which no test harness builds"). A bare "no test covers this" does not qualify. Clarity changes must not alter behavior.
    - Run the configured checks listed below once, after your edits, and fix any failure you caused.
-   - Commit describing the changes. If there is nothing to change, make no commit.
+   - Commit describing the changes, in the target repository's commit conventions (its hooks, contributing docs, and recent history). If there is nothing to change, make no commit.
 
 Configured checks:
 

@@ -17,6 +17,7 @@ const RETRY_BASIS: Readonly<Record<string, string | null>> = {
   "correction-exhausted": null,
   "unresolved-findings": null,
   "invalid-pr-text": "invalid-pr-text",
+  "invalid-pr-title": "invalid-pr-title",
 };
 
 const RETRY_TEXT_REASON = {
@@ -25,6 +26,7 @@ const RETRY_TEXT_REASON = {
   "correction-exhausted": "unknown",
   "unresolved-findings": "unknown",
   "invalid-pr-text": "invalid-pr-text",
+  "invalid-pr-title": "invalid-pr-title",
 } satisfies Record<ReasonKind, ReasonKind | "unknown">;
 
 const runId = "123e4567-e89b-12d3-a456-426614174000";

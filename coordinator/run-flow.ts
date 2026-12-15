@@ -14,6 +14,7 @@ import {
   WORKFLOW_FILES_NEED_HUMAN,
   WorkflowFilesNeedHuman,
 } from "./workflow-files-need-human.ts";
+import { InvalidPrTitle } from "./invalid-pr-title.ts";
 import { errorMessageText } from "./error-output.ts";
 import { stopCodeOf } from "./stop-code.ts";
 
@@ -182,6 +183,13 @@ export async function runFlow({
     // oxlint-disable-next-line typescript/no-explicit-any -- the handler probes the thrown value with `?.` and no check narrows it, until #371
   } catch (caught: any) {
     let error = caught;
+    // The target's commit-msg hook rejected the title; nothing was opened, and a rerun can write another.
+    if (error instanceof InvalidPrTitle)
+      return await finish(statePath, state, "needs-human", {
+        reasonKind: "invalid-pr-title",
+        reasonPhase: "implementation",
+        reason: error.message,
+      });
     if (isInvalidResultEnd(error)) {
       try {
         return await endOnInvalidResult(error);

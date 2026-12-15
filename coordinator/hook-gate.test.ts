@@ -6,7 +6,8 @@ import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { checkCommitHooks } from "./hook-gate.ts";
+import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
+import { checkCommitHooks, checkCommitMessage } from "./hook-gate.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const gitEnv = {
@@ -230,5 +231,91 @@ test("a clean range with tracked hooks passes with no hook changes", async () =>
       evidence: [],
       hookChanges: [],
     });
+  });
+});
+
+test("a commit message the commit-msg hook rejects is returned with its output", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", subjectHook);
+    const rejection = await checkCommitMessage({
+      repositoryPath: root,
+      base,
+      message: "Unify loaders (#1)",
+    });
+    assert.match(rejection!, /subject must start with feat:/u);
+    assert.equal(
+      await checkCommitMessage({
+        repositoryPath: root,
+        base,
+        message: "feat: unify loaders",
+      }),
+      undefined,
+    );
+  });
+});
+
+test("a commit-msg hook that rejects with a flood of output yields a bounded rejection", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(
+      root,
+      "commit-msg",
+      'yes "rejected line of hook output" | head -n 1000; exit 1',
+    );
+    const rejection = await checkCommitMessage({
+      repositoryPath: root,
+      base,
+      message: "anything",
+    });
+    assert.ok(rejection!.length <= ERROR_EXCERPT_LIMIT);
+  });
+});
+
+test("a commit-msg hook that rejects with no output still rejects", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", "exit 1");
+    assert.equal(
+      await checkCommitMessage({
+        repositoryPath: root,
+        base,
+        message: "anything",
+      }),
+      "",
+    );
+  });
+});
+
+test("a commit-msg hook that is killed by a signal is a failure, not a rejection", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", "kill -9 $$");
+    await assert.rejects(
+      checkCommitMessage({ repositoryPath: root, base, message: "anything" }),
+      /commit-msg hook.*SIGKILL/u,
+    );
+  });
+});
+
+test("a commit-msg hook that cannot be started is a failure, not a rejection", async () => {
+  await withRepo(async (root, base) => {
+    const hook = join(root, ".git", "hooks", "commit-msg");
+    await mkdir(join(root, ".git", "hooks"), { recursive: true });
+    await writeFile(hook, "#!/nonexistent/interpreter\n");
+    await chmod(hook, 0o755);
+    await assert.rejects(
+      checkCommitMessage({ repositoryPath: root, base, message: "anything" }),
+      /commit-msg hook.*(ENOENT|ENOEXEC)/u,
+    );
+  });
+});
+
+test("a commit message is not checked when the repository has no commit-msg hook", async () => {
+  await withRepo(async (root, base) => {
+    assert.equal(
+      await checkCommitMessage({
+        repositoryPath: root,
+        base,
+        message: "anything",
+      }),
+      undefined,
+    );
   });
 });

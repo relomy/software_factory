@@ -9,6 +9,7 @@ import {
   runMarker,
   type PublishTask,
 } from "./pull-request-body.ts";
+import { InvalidPrTitle, type TitleCheck } from "../invalid-pr-title.ts";
 import {
   workflowPaths,
   WorkflowFilesNeedHuman,
@@ -74,6 +75,9 @@ export interface Publication {
   tracker: PublicationTracker;
   base?: string;
   closes?: string;
+  // The target's `commit-msg` hook verdict on a pull request title as of the starting commit: undefined when it
+  // accepts the title or the target has none, otherwise the hook's output. Absent when nothing checks titles.
+  checkTitle?: TitleCheck;
 }
 
 type PublishedPullRequest = {
@@ -159,7 +163,7 @@ export async function publishDraftPullRequest({
   reportOnly?: boolean;
   onPush?: () => Promise<void>;
 }) {
-  const { git, tracker, base = "main", closes } = publication;
+  const { git, tracker, base = "main", closes, checkTitle } = publication;
   const prior = state.publication;
   const branch = prior?.branch ?? publicationBranch(task.id);
   const commit = state.currentHead;
@@ -290,6 +294,11 @@ export async function publishDraftPullRequest({
       throw new Error(
         "Publication requires the run's pull request title and body",
       );
+    const rejection = await checkTitle?.({
+      title: prTitle,
+      startingCommit: state.startingCommit,
+    });
+    if (rejection !== undefined) throw new InvalidPrTitle(prTitle, rejection);
     // GitHub closes the source issue when this pull request merges into the default branch.
     pullRequest = await tracker.createDraftPullRequest({
       branch,

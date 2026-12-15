@@ -69,6 +69,7 @@ export const NEW_INPUT: Readonly<
   "pre-existing": "comment-or-tip",
   setup: "none",
   "invalid-pr-text": "none",
+  "invalid-pr-title": "none",
   failed: "none",
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;

@@ -14,6 +14,7 @@ import { accessSync, constants } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { errorExcerpt } from "./error-output.ts";
 import { gitChildEnv } from "./git-env.ts";
 
 // Tracked hook config a hook can read from the working tree. The in-tree `core.hooksPath` directory is added per run.
@@ -38,68 +39,138 @@ export async function checkCommitHooks({
   base: string;
   head: string;
 }) {
+  return withStartTree(
+    { repositoryPath, base, checkout: "when-tracked" },
+    async ({ hooksDirectory, trackedPath }) => {
+      const configPaths = trackedPath
+        ? [...HOOK_CONFIG_PATHS, trackedPath]
+        : HOOK_CONFIG_PATHS;
+      const commits = git(
+        repositoryPath,
+        "rev-list",
+        "--reverse",
+        "--no-merges",
+        `${base}..${head}`,
+      )
+        .split("\n")
+        .filter(Boolean);
+      const hookChanges: { commit: string; paths: string[] }[] = [];
+      for (const commit of commits) {
+        const paths = git(
+          repositoryPath,
+          "diff-tree",
+          "--root",
+          "--no-commit-id",
+          "--name-only",
+          "-r",
+          commit,
+        )
+          .split("\n")
+          .filter((path) =>
+            configPaths.some((p) => path === p || path.startsWith(`${p}/`)),
+          );
+        if (paths.length > 0) hookChanges.push({ commit, paths });
+      }
+      const hooks = ["commit-msg", "pre-commit"].filter((name) =>
+        isExecutable(join(hooksDirectory, name)),
+      );
+      const evidence: string[] = [];
+      for (const commit of commits) {
+        for (const name of hooks) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Replay hooks in commit order against the same checkout.
+          const rejection = await runHook({
+            repositoryPath,
+            base,
+            commit,
+            hook: join(hooksDirectory, name),
+            name,
+            configPaths,
+          });
+          if (rejection !== undefined)
+            evidence.push(
+              `${commit}: ${name} rejects this commit${rejection ? `: ${rejection}` : ""}`,
+            );
+        }
+      }
+      return { detected: evidence.length > 0, evidence, hookChanges };
+    },
+  );
+}
+
+// Runs the target's `commit-msg` hook, as of `base`, against `message` written to a temporary file. Returns undefined
+// when the hook accepts it or the target has none, otherwise the hook's trimmed output, bounded by `errorExcerpt`. A hook
+// that rejects with no output still rejects: the result is the empty string, not undefined, so compare with
+// `=== undefined`. A hook that could not run (spawn error) or was killed by a signal is not a rejection of the title: it
+// throws, so the run ends as an ordinary failure. The pull request title uses this before the draft is opened: the
+// squash merge makes the title the commit on the default branch.
+export async function checkCommitMessage({
+  repositoryPath,
+  base,
+  message,
+}: {
+  repositoryPath: string;
+  base: string;
+  message: string;
+}) {
+  return withStartTree(
+    { repositoryPath, base, checkout: "always" },
+    async ({ scratch, startTree, hooksDirectory }) => {
+      const hook = join(hooksDirectory, "commit-msg");
+      if (!isExecutable(hook)) return undefined;
+      const messageFile = join(scratch, "COMMIT_EDITMSG");
+      await writeFile(messageFile, `${message}\n`);
+      const run = spawnSync(hook, [messageFile], {
+        cwd: startTree,
+        env: hookEnvironment(),
+        encoding: "utf8",
+      });
+      if (run.error)
+        throw new Error(
+          `The commit-msg hook could not run: ${run.error.message}`,
+        );
+      if (run.status === null)
+        throw new Error(
+          `The commit-msg hook was killed by ${run.signal ?? "a signal"}`,
+        );
+      if (run.status === 0) return undefined;
+      return errorExcerpt(`${run.stdout ?? ""}${run.stderr ?? ""}`.trim());
+    },
+  );
+}
+
+// A scratch directory with the hooks directory resolved as of `base`. A hooks directory inside the working tree is
+// read from a detached checkout of `base` (`startTree`); `checkout: "always"` makes the checkout even when the hooks
+// live outside the tree, for a hook that runs with the tree as its working directory. The checkout and scratch
+// directory are removed when `body` settles.
+async function withStartTree<T>(
+  {
+    repositoryPath,
+    base,
+    checkout,
+  }: {
+    repositoryPath: string;
+    base: string;
+    checkout: "always" | "when-tracked";
+  },
+  body: (tree: {
+    scratch: string;
+    startTree: string;
+    hooksDirectory: string;
+    trackedPath?: string;
+  }) => Promise<T>,
+): Promise<T> {
   const scratch = await mkdtemp(join(tmpdir(), "factory-hook-gate-"));
   const startTree = join(scratch, "start");
   let startTreeAdded = false;
   try {
     const { directory, trackedPath } = resolveHooksDirectory(repositoryPath);
-    const configPaths = trackedPath
-      ? [...HOOK_CONFIG_PATHS, trackedPath]
-      : HOOK_CONFIG_PATHS;
-    const commits = git(
-      repositoryPath,
-      "rev-list",
-      "--reverse",
-      "--no-merges",
-      `${base}..${head}`,
-    )
-      .split("\n")
-      .filter(Boolean);
-    const hookChanges: { commit: string; paths: string[] }[] = [];
-    for (const commit of commits) {
-      const paths = git(
-        repositoryPath,
-        "diff-tree",
-        "--root",
-        "--no-commit-id",
-        "--name-only",
-        "-r",
-        commit,
-      )
-        .split("\n")
-        .filter((path) =>
-          configPaths.some((p) => path === p || path.startsWith(`${p}/`)),
-        );
-      if (paths.length > 0) hookChanges.push({ commit, paths });
-    }
     let hooksDirectory = directory;
-    if (trackedPath) {
+    if (trackedPath || checkout === "always") {
       git(repositoryPath, "worktree", "add", "--detach", startTree, base);
       startTreeAdded = true;
-      hooksDirectory = join(startTree, trackedPath);
+      if (trackedPath) hooksDirectory = join(startTree, trackedPath);
     }
-    const hooks = ["commit-msg", "pre-commit"].filter((name) =>
-      isExecutable(join(hooksDirectory, name)),
-    );
-    const evidence: string[] = [];
-    for (const commit of commits) {
-      for (const name of hooks) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Replay hooks in commit order against the same checkout.
-        const rejection = await runHook({
-          repositoryPath,
-          base,
-          commit,
-          hook: join(hooksDirectory, name),
-          name,
-          configPaths,
-        });
-        if (rejection !== undefined)
-          evidence.push(
-            `${commit}: ${name} rejects this commit${rejection ? `: ${rejection}` : ""}`,
-          );
-      }
-    }
-    return { detected: evidence.length > 0, evidence, hookChanges };
+    return await body({ scratch, startTree, hooksDirectory, trackedPath });
   } finally {
     try {
       if (startTreeAdded)
