@@ -22,6 +22,10 @@ export const REQUEST_NEXT_ACTION = {
   "not-retryable": "Inspect the saved outcome on the factory host.",
   "publication-recovery":
     "Inspect the saved publication outcome on the factory host.",
+  "open-blocker":
+    "Close the open blockers or remove the blocked-by relationship, then request again.",
+  "blockers-unreadable":
+    "Inspect the blocker read on the factory host, then request again.",
   "model-not-allowed":
     "Fix or remove the `Model:` entry on the issue body's last line, then request again.",
 } as const satisfies Record<string, string>;

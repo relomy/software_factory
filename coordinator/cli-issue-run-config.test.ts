@@ -207,6 +207,12 @@ test("--no-writers reads the issue through the session's runner and makes no wri
         "--paginate",
         "--slurp",
       ],
+      [
+        "api",
+        "repos/owner/repo_name/issues/7/dependencies/blocked_by",
+        "--paginate",
+        "--slurp",
+      ],
     ]);
   }));
 
@@ -270,7 +276,11 @@ async function runIssueWith(
       createPhaseRunner: runners.createPhaseRunner,
       gh: async (args) =>
         JSON.stringify(
-          args.includes("--paginate") ? [served.comments] : served.issue,
+          args.some((arg) => arg.endsWith("/blocked_by"))
+            ? [[]]
+            : args.includes("--paginate")
+              ? [served.comments]
+              : served.issue,
         ),
     },
     { errors: stderr },
