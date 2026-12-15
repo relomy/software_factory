@@ -9,27 +9,24 @@ import { join } from "node:path";
 import { createGitPublisher } from "./publication.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
-for (const [operation, termination, category, exit] of [
-  ["ls-remote", "process.exit(7)", "process-exit", 7],
-] satisfies [string, string, string, number | string][])
-  test(`unattended git ${operation} ${category} retains safe failure metadata and stops later access`, () =>
-    fixture(async ({ fetch, args, root, repo, state }) => {
-      let calls = 0;
-      const session = await unattendedWriterAccess(args, {
-        stateDirectory: state,
-        fetch,
-        gh: async () => {
-          calls++;
-          return "fixture";
-        },
-      });
-      const bin = join(root, "bin");
-      const marker = join(root, "transport-count");
-      const diagnosticsDirectory = join(state, "diagnostics", "push-test");
-      await mkdir(bin);
-      await writeFile(
-        join(bin, "git"),
-        `#!${process.execPath}
+test("unattended git ls-remote process-exit retains safe failure metadata and stops later access", () =>
+  fixture(async ({ fetch, args, root, repo, state }) => {
+    let calls = 0;
+    const session = await unattendedWriterAccess(args, {
+      stateDirectory: state,
+      fetch,
+      gh: async () => {
+        calls++;
+        return "fixture";
+      },
+    });
+    const bin = join(root, "bin");
+    const marker = join(root, "transport-count");
+    const diagnosticsDirectory = join(state, "diagnostics", "push-test");
+    await mkdir(bin);
+    await writeFile(
+      join(bin, "git"),
+      `#!${process.execPath}
 const {spawnSync} = require('node:child_process');
 const args = process.argv.slice(2);
 if (['push', 'ls-remote'].includes(args[0])) {
@@ -37,47 +34,47 @@ if (['push', 'ls-remote'].includes(args[0])) {
   console.error('Authorization: Bearer synthetic-writer-canary https://user:password@github.com/diagnostic-canary /Users/diagnostic-canary/operator');
   console.error('Authorization: Bearer synthetic-writer-canary\\nhttps://user:password@github.com/diagnostic-canary /Users/diagnostic-canary/operator');
   console.log(process.env.GIT_CONFIG_VALUE_2 + ' diagnostic-canary stdout');
-  ${termination};
+  process.exit(7);
 }
 process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 `,
-        { mode: 0o700 },
-      );
-      const previous = process.env.PATH;
-      process.env.PATH = `${bin}:${previous}`;
-      try {
-        const publisher = createGitPublisher({
-          secrets: () => [],
-          repositoryPath: repo,
-          access: session.gitAccess,
-          diagnosticsDirectory,
+      { mode: 0o700 },
+    );
+    const previous = process.env.PATH;
+    process.env.PATH = `${bin}:${previous}`;
+    try {
+      const publisher = createGitPublisher({
+        secrets: () => [],
+        repositoryPath: repo,
+        access: session.gitAccess,
+        diagnosticsDirectory,
+      });
+      const invoke = () =>
+        publisher.remoteBranchSha({
+          branch: "factory/diagnostic-canary-branch",
         });
-        const invoke = () =>
-          publisher.remoteBranchSha({
-            branch: "factory/diagnostic-canary-branch",
-          });
-        await assert.rejects(invoke(), (error: Error) => {
-          assert.equal(
-            error.message,
-            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}); no further GitHub calls permitted`,
-          );
-          assert.equal(session.gitAccess.signal.reason, error);
-          assert.equal(error.cause, undefined);
-          assert.deepEqual<string[]>(Object.keys(error), []);
-          assert.doesNotMatch(
-            error.stack + JSON.stringify(error),
-            /synthetic|Authorization|Bearer|password|diagnostic-canary|Basic/,
-          );
-          return true;
-        });
-        await assert.rejects(session.gh(["pr", "view"]), /stopped/);
-        await assert.rejects(invoke(), /stopped/);
-        assert.equal(calls, 0);
-        assert.equal(await readFile(marker, "utf8"), "called\n");
-      } finally {
-        process.env.PATH = previous;
-      }
-    }));
+      await assert.rejects(invoke(), (error: Error) => {
+        assert.equal(
+          error.message,
+          "Unattended GitHub access failed (git ls-remote; category=process-exit; exit=7); no further GitHub calls permitted",
+        );
+        assert.equal(session.gitAccess.signal.reason, error);
+        assert.equal(error.cause, undefined);
+        assert.deepEqual<string[]>(Object.keys(error), []);
+        assert.doesNotMatch(
+          error.stack + JSON.stringify(error),
+          /synthetic|Authorization|Bearer|password|diagnostic-canary|Basic/,
+        );
+        return true;
+      });
+      await assert.rejects(session.gh(["pr", "view"]), /stopped/);
+      await assert.rejects(invoke(), /stopped/);
+      assert.equal(calls, 0);
+      assert.equal(await readFile(marker, "utf8"), "called\n");
+    } finally {
+      process.env.PATH = previous;
+    }
+  }));
 
 for (const status of [401, 302])
   test(`real HTTP ${status} never invokes an inherited helper or retries`, () =>

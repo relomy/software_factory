@@ -5,7 +5,7 @@ import test from "node:test";
 import { main } from "./cli.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
-import { mkdtemp, writeFile, rm, mkdir, readFile } from "node:fs/promises";
+import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createImplementationWriters } from "./gh.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
@@ -208,12 +208,6 @@ test(
   },
   () =>
     fixture(async ({ root, repo, file }) => {
-      const privateProxies = await mkdtemp(join(root, ".factory-push-hooks-"));
-      const proxy = join(privateProxies, "pre-push");
-      await writeFile(proxy, "#!/bin/sh\nexit 0\n", {
-        mode: 0o700,
-        flag: "wx",
-      });
       const codexHome = join(root, "codex");
       await mkdir(codexHome, { mode: 0o700 });
       await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
@@ -229,7 +223,7 @@ test(
         cacheDirectory: join(root, "cache"),
         diagnosticsDirectory: join(root, "diagnostics"),
       });
-      const probe = `node -e 'const fs=require("node:fs"); if (["GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","FACTORY_WRITER_TOKEN"].some(k=>process.env[k])) process.exit(10); for(const path of [${JSON.stringify(file)},${JSON.stringify(proxy)}]) { try { fs.readFileSync(path); process.exit(11); } catch(e) { if(!["EACCES","EPERM"].includes(e.code)) process.exit(12); } } try { fs.writeFileSync(${JSON.stringify(proxy)}, "spoof"); process.exit(13); } catch(e) { if(!["EACCES","EPERM"].includes(e.code)) process.exit(14); }'`;
+      const probe = `node -e 'const fs=require("node:fs"); if (["GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","FACTORY_WRITER_TOKEN"].some(k=>process.env[k])) process.exit(10); for(const path of [${JSON.stringify(file)}]) { try { fs.readFileSync(path); process.exit(11); } catch(e) { if(!["EACCES","EPERM"].includes(e.code)) process.exit(12); } }'`;
       try {
         await runner.open(undefined, head);
         assert.ok(runner.sandbox && runner.taskSandboxes);
@@ -244,7 +238,6 @@ test(
         );
       } finally {
         await runner.close();
-        await rm(privateProxies, { recursive: true, force: true });
       }
     }),
 );

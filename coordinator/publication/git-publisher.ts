@@ -36,13 +36,13 @@ interface GitRunRepository {
   sourceCommonDirectory?: string;
 }
 
+// The refusal for a saved run that has no run repository, so it predates independent publication and must be re-run.
 const LEGACY_RUN_REFUSAL =
   "This saved run predates independent publication and has no run repository; re-run the task";
 
 // Without explicit Git credentials, Git uses ambient authentication.
 // Independent publication resolves the destination from read-only source configuration,
 // validates in a separate repository, and pushes from the run repository.
-
 export function createGitPublisher({
   repositoryPath,
   remote = "origin",
