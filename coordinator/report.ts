@@ -163,11 +163,8 @@ function renderRunReport(
 ) {
   const outcome = readRunOutcome(state);
   if (state.publicationNeedsAttention && outcome.status !== "human-review")
-    return composeReport(
-      marker,
-      state,
-      env,
-      [
+    return composeReport(marker, state, env, {
+      sections: [
         [
           "What happened",
           [
@@ -175,8 +172,8 @@ function renderRunReport(
           ],
         ],
       ],
-      true,
-    );
+      attention: true,
+    });
   const technical = outcome.status === "failed";
   const model = state.implementationReport ?? {};
   const explanation: string[] = [];
@@ -255,25 +252,21 @@ function renderRunReport(
   }
   if (!state.history?.length) phases.push("- none");
 
-  return composeReport(
-    marker,
-    state,
-    env,
-    [
+  return composeReport(marker, state, env, {
+    sections: [
       ["What happened", [...explanation]],
       ["Summaries", summaries],
       ["Verified facts", facts],
       ["Phases recorded", phases],
     ],
-    false,
-    modelSelectionSection({
+    closing: modelSelectionSection({
       selection: state.executionConfig?.modelSelection,
       source: state.executionConfig?.modelSelectionSource,
       observations: (state.history ?? []).flatMap(
         (entry) => entry.modelObservations ?? [],
       ),
     }),
-  );
+  });
 }
 
 // The fixed human summary as the lead, then each section collapsed; the run comment puts the run record last.
@@ -281,9 +274,15 @@ function composeReport(
   marker: string,
   state: RunReportState,
   env: ReportEnv,
-  sections: [string, string[]][],
-  attention = false,
-  closing: RunCommentSection[] = [],
+  {
+    sections,
+    attention = false,
+    closing = [],
+  }: {
+    sections: [string, string[]][];
+    attention?: boolean;
+    closing?: RunCommentSection[];
+  },
 ) {
   const parts: RunCommentSection[] = [
     collapsed(

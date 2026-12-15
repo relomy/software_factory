@@ -7,12 +7,9 @@ import type { RunRecord } from "./run-record.ts";
 import {
   parseRunRecordBlock,
   renderRunRecordBlock,
-  runRecordMarker,
 } from "./run-comment/record-block.ts";
 import { modelSelectionLines } from "./run-comment/model-selection.ts";
 import type { ModelSelection } from "./run-comment/model-selection.ts";
-
-export { runRecordMarker };
 
 /** One part of a comment below its lead: a collapsed section, or plain text a writer shows between sections. */
 export type RunCommentSection =
@@ -36,7 +33,7 @@ export function fenced(info: string, text: string) {
   return `${fence}${info}\n${neutralizeMarkers(text)}\n${fence}`;
 }
 
-const details = ({ title, body }: { title: string; body: string }) =>
+const renderCollapsed = ({ title, body }: { title: string; body: string }) =>
   `<details>\n<summary>${title}</summary>\n\n${body}\n\n</details>`;
 
 /** The comment: the marker, the lead on the next line, each section after a blank line, then the record, collapsed and
@@ -55,9 +52,9 @@ export function renderRunComment({
   return [
     `${marker}\n${lead}`,
     ...sections.map((section) =>
-      "text" in section ? section.text : details(section),
+      "text" in section ? section.text : renderCollapsed(section),
     ),
-    details(collapsed("Run record", renderRunRecordBlock(record))),
+    renderCollapsed(collapsed("Run record", renderRunRecordBlock(record))),
   ].join("\n\n");
 }
 

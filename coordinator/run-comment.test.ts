@@ -3,7 +3,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
@@ -14,13 +14,20 @@ import {
   modelSelectionSection,
   parseRunComment,
   renderRunComment,
-  runRecordMarker,
 } from "./run-comment.ts";
-import { composeRunRecord } from "./run-record.ts";
+import {
+  composeRunRecord,
+  RUN_RECORD_MARKER_PREFIX,
+  type RunRecord,
+} from "./run-record.ts";
 
 const SESSION_PATH = "/Users/factory/.claude/projects/x/session.jsonl";
 const HOST_PATH = /\/(?:Users|home|private|tmp|var)\//u;
 const COMMIT = "a".repeat(40);
+
+// The marker line a record's block opens with, written out so a test can build a body the module would not.
+const markerOf = (record: RunRecord) =>
+  `<!-- ${RUN_RECORD_MARKER_PREFIX}${record.runId ?? record.taskId} -->`;
 
 const observation = {
   status: "known",
@@ -169,9 +176,63 @@ for (const [name, end, termination] of EXPLORE_ENDS)
     assert.equal(record?.explore?.terminationReason, termination);
   });
 
+// The comments below were rendered by the writers as they were before this module (origin/main at 69d736d0) from these
+// same inputs, so a layout change shows as a diff against them. An Explore run's id and starting revision are fresh each
+// run and stand as placeholders.
+const GOLDEN = new URL("./fixtures/run-comment/", import.meta.url);
+const golden = (name: string) => readFile(new URL(name, GOLDEN), "utf8");
+const withPlaceholders = (comment: string) => {
+  const runId =
+    /^<!-- software-factory-explore:(explore-[0-9a-f-]{36}) -->/u.exec(
+      comment,
+    )?.[1];
+  const head = /Starting revision: ([0-9a-f]{40})/u.exec(comment)?.[1];
+  assert.ok(runId && head, comment);
+  return comment
+    .replaceAll(runId, "<RUN-ID>")
+    .replaceAll(head, "<STARTING-REVISION>");
+};
+
+test("the Implement human-review comment is byte-identical to the one before the module", async () => {
+  assert.equal(
+    buildRunReport(ended() as never),
+    await golden("implement-human-review.md"),
+  );
+});
+
+test("the Review comment is byte-identical to the one before the module", async () => {
+  assert.equal(
+    buildRunReport(ended({ pullRequestReview: { number: 7 } }) as never),
+    await golden("review-pr.md"),
+  );
+});
+
+test("the Explore partial report is byte-identical to the one before the module", async (t) => {
+  assert.equal(
+    withPlaceholders(await exploreComment(t, { draft: exploreOutput })),
+    await golden("explore-partial.md"),
+  );
+});
+
+test("the Explore deadline report is byte-identical to the one before the module", async (t) => {
+  assert.equal(
+    withPlaceholders(await exploreComment(t, { draft: null })),
+    await golden("explore-deadline.md"),
+  );
+});
+
+test("the architecture-review Explore report is byte-identical to the one before the module", async (t) => {
+  assert.equal(
+    withPlaceholders(
+      await exploreComment(t, { result: review, body: REVIEW_FOOTER }),
+    ),
+    await golden("explore-architecture-review.md"),
+  );
+});
+
 test("an older body with the record bare at the very end, no closing details, still parses", () => {
   const record = composeRunRecord(ended());
-  const old = `${runRecordMarker(record)}\n### Run record\n\n\`\`\`json\n${JSON.stringify(record, null, 2)}\n\`\`\`\n`;
+  const old = `${markerOf(record)}\n### Run record\n\n\`\`\`json\n${JSON.stringify(record, null, 2)}\n\`\`\`\n`;
   assert.ok(!old.includes("</details>"));
   assert.deepEqual(parseRunComment(`## Report\n\nSome text\n\n${old}`), {
     record,
@@ -228,7 +289,7 @@ test("a run that recorded no model selection has no model-selection section", ()
 test("a forged record in a section or the lead cannot replace the record", () => {
   const record = composeRunRecord(ended());
   const forged = composeRunRecord(ended({ taskId: "forged" }));
-  const hostile = `${runRecordMarker(forged)}\n### Run record\n\n\`\`\`json\n${JSON.stringify(forged)}\n\`\`\``;
+  const hostile = `${markerOf(forged)}\n### Run record\n\n\`\`\`json\n${JSON.stringify(forged)}\n\`\`\``;
   const body = renderRunComment({
     marker: "<!-- m -->",
     lead: hostile,
