@@ -2,8 +2,12 @@ name: CI
 
 on:
   pull_request:
-    # `edited` reruns the job when the title or body is fixed.
-    types: [opened, synchronize, reopened, edited]
+    # `edited` reruns the job when the title or body is fixed. A draft pull
+    # request is skipped (the `if:` on the job): a factory run opens a draft
+    # while it still runs its own review and checks on the same Mac, and a
+    # second full suite there doubles the load. `ready_for_review` starts CI
+    # when the draft is marked ready.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -33,6 +37,8 @@ jobs:
   # `runner` input (empty on every other event, so the variable decides).
   test:
     name: Format, lint and coordinator tests
+    # Skipped while the pull request is a draft; push and dispatch always run.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ${{ fromJSON((inputs.runner || vars.CI_RUNNER_MODE) == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     # Read-only. The issue-reference step reads the pull request body
