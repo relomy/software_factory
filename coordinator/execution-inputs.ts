@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { WriteRunRecord } from "./actions-summary.ts";
 import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
 import type { SavedDiffBaseInputs } from "./diff-base.ts";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.ts";
@@ -121,6 +122,7 @@ export interface ExecutionDeps {
   hostAccess?: HostAccess;
   summarizeInActions: boolean;
   setRequestSummary: (facts: unknown) => void;
+  writeRunRecord: WriteRunRecord;
 }
 
 export async function readSavedState(stateDirectory: string, taskId: string) {

@@ -186,34 +186,32 @@ function jobOutputPath(env: NodeJS.ProcessEnv) {
     : undefined;
 }
 
-let recordWritten = false;
+/** How a run hands its record to the job output; the process entry point wraps `writeRunRecordOutput` to learn whether
+ * the engine wrote one. */
+export type WriteRunRecord = (record: RunRecord) => Promise<unknown>;
 
-/** Forgets that a record was written: for tests that share one process. */
-export function resetRunRecordOutput() {
-  recordWritten = false;
-}
-
-/** Writes the run record as the `run-record` job output. A failure to write is reported and changes nothing else: not
- * the run's outcome, not its exit code. */
+/** Writes the run record as the `run-record` job output, and resolves to whether the line was written. A failure to
+ * write is reported and changes nothing else: not the run's outcome, not its exit code. */
 export async function writeRunRecordOutput(
   record: RunRecord,
   { env = process.env, append = appendFile }: SummaryTarget = {},
-) {
+): Promise<boolean> {
   const path = jobOutputPath(env);
-  if (!path) return;
+  if (!path) return false;
   try {
     await append(path, `${runRecordOutputLine(record)}\n`);
-    recordWritten = true;
+    return true;
   } catch {
     console.error("Could not write the run record job output");
+    return false;
   }
 }
 
-/** For the process entry point: when no record was written, the run ended before the engine saved one (a refusal, a 403,
- * a crash), so the output carries a record from the request and the exit code alone. */
+/** For the process entry point: when the engine wrote no record (`recordWritten` is false), the run ended before it
+ * saved one (a refusal, a 403, a crash), so the output carries a record from the request and the exit code alone. */
 export async function writeFallbackRunRecordOutput(
   record: RunRecord,
-  target: SummaryTarget = {},
+  { recordWritten, ...target }: SummaryTarget & { recordWritten: boolean },
 ) {
   if (!recordWritten && record.operation)
     await writeRunRecordOutput(record, target);

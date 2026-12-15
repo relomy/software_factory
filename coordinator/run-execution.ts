@@ -1,9 +1,6 @@
 // Run execution: supervises an admitted run (diagnostics, phase runner, signals, deadline), hands it to the engine, and reports its outcome. Hides how a failed run's saved state is recovered and how the outcome becomes an exit code.
 import { resolve } from "node:path";
-import {
-  writePublicationSummary,
-  writeRunRecordOutput,
-} from "./actions-summary.ts";
+import { writePublicationSummary } from "./actions-summary.ts";
 import { composeRunRecord } from "./run-record.ts";
 import { describeEndedRun } from "./cli-output.ts";
 import { exitCodeOf, readRunOutcome } from "./run-outcome-read.ts";
@@ -63,6 +60,7 @@ export async function executeAdmittedRun(
     hostAccess,
     summarizeInActions,
     setRequestSummary,
+    writeRunRecord,
   }: ExecutionDeps,
 ): Promise<number> {
   const lifecycle = createProcessDiagnostics({
@@ -328,9 +326,7 @@ export async function executeAdmittedRun(
       ...publicationSummary(state),
       stopReason: hostAccess?.signal.reason,
     });
-  await writeRunRecordOutput(
-    composeRunRecord(state, { runId: lifecycle.runId }),
-  );
+  await writeRunRecord(composeRunRecord(state, { runId: lifecycle.runId }));
   const outcomeExit = exitCodeOf(readRunOutcome(state));
   const exitCode = runError
     ? outcomeExit || 1

@@ -227,9 +227,10 @@ export function stopCategoryOf(outcome: RunOutcome): StopCategory {
     case "checks-failed":
       return "check-failure";
     case "failed":
-      return outcome.faultKind || !outcome.stopCode
-        ? "factory-fault"
-        : STOP_CODE_CATEGORY[outcome.stopCode];
+      // The stop code of the thrown error outranks the fault kind: a deadline that hit an invalid result stays a timeout.
+      return outcome.stopCode
+        ? STOP_CODE_CATEGORY[outcome.stopCode]
+        : "factory-fault";
     case "legacy":
       return "completed";
     case "running":

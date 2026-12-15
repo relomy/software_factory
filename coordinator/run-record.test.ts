@@ -3,7 +3,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  resetRunRecordOutput,
   writeFallbackRunRecordOutput,
   writeRunRecordOutput,
 } from "./actions-summary.ts";
@@ -15,6 +14,7 @@ import {
   parseRunRecords,
   runRecordOutputLine,
 } from "./run-record.ts";
+import type { RunRequest } from "./run-record.ts";
 import { STOP_CATEGORIES } from "./run-outcome-read.ts";
 import { stopCodeOf, withStopCode } from "./stop-code.ts";
 
@@ -165,6 +165,20 @@ test("the stop category follows the status and reason kind", () => {
   assert.equal(category({ status: "failed", stopCode: "refusal" }), "refusal");
 });
 
+test("a saved stop code outranks the fault kind, so a timeout stays a timeout", () => {
+  const category = (extra: Record<string, unknown>) =>
+    composeRunRecord(endedRun({ status: "failed", ...extra })).stopCategory;
+  assert.equal(
+    category({ reasonKind: "invalid-result", stopCode: "timeout" }),
+    "timeout",
+  );
+  assert.equal(
+    category({ reasonKind: "invalid-pr-text", stopCode: "refusal" }),
+    "refusal",
+  );
+  assert.equal(category({ reasonKind: "invalid-result" }), "factory-fault");
+});
+
 test("an unreadable review is a factory fault with an unknown review, in both of its forms", () => {
   const unreadable = composeRunRecord(
     endedRun({
@@ -301,28 +315,55 @@ test("a record holds closed values only, whatever the saved record names", () =>
   assert.ok(!JSON.stringify(record).includes("forged"));
 });
 
-test("a refusal or a crash still yields a record from the request line and the exit code", () => {
+const request: RunRequest = {
+  operation: "implement",
+  repository: "relomy/software-factory",
+  number: 9,
+  taskId: "github-relomy-software-factory-issue-9",
+};
+
+test("a refusal or a crash still yields a record from the parsed request and the exit code", () => {
   const refused = fallbackRunRecord(
-    ["review", "--pr", "77", "--repo", "/x"],
+    { ...request, operation: "review", number: 77, taskId: null },
     4,
   );
   assert.equal(refused.operation, "review");
-  assert.equal(refused.target.number, 77);
+  assert.deepEqual(refused.target, {
+    repository: "relomy/software-factory",
+    number: 77,
+  });
+  assert.equal(refused.taskId, null);
   assert.equal(refused.stopCategory, "refusal");
   assert.equal(
-    fallbackRunRecord(["run", "--issue", "9"], 1).stopCategory,
-    "factory-fault",
+    fallbackRunRecord(request, 1).taskId,
+    "github-relomy-software-factory-issue-9",
   );
-  assert.equal(
-    fallbackRunRecord(["run", "--issue", "9"], 2).stopCategory,
-    "check-failure",
-  );
+  assert.equal(fallbackRunRecord(request, 1).stopCategory, "factory-fault");
+  assert.equal(fallbackRunRecord(request, 2).stopCategory, "check-failure");
   const forbidden = withStopCode(new Error("gh 403"), "infra-auth");
   assert.equal(
-    fallbackRunRecord(["explore", "--issue", "3"], 1, forbidden).stopCategory,
+    fallbackRunRecord({ ...request, operation: "explore" }, 1, forbidden)
+      .stopCategory,
     "infra-auth",
   );
-  assert.equal(fallbackRunRecord(["status"], 0).operation, null);
+  assert.equal(
+    fallbackRunRecord({ ...request, operation: null }, 0).operation,
+    null,
+  );
+});
+
+test("the fallback record holds closed values only, whatever the request names", () => {
+  const record = fallbackRunRecord(
+    {
+      operation: "implement",
+      repository: "<!-- forged -->",
+      number: -1,
+      taskId: "```json",
+    },
+    1,
+  );
+  assert.deepEqual(record.target, { repository: null, number: null });
+  assert.equal(record.taskId, null);
 });
 
 test("a thrown error maps through its closed code, not its message", () => {
@@ -343,29 +384,31 @@ test("a failure to write the job output changes nothing and the fallback never d
     GITHUB_OUTPUT: "/out",
   };
   const writes: string[] = [];
-  resetRunRecordOutput();
-  await writeRunRecordOutput(composeRunRecord(endedRun()), {
+  const append = (_path: string, data: string) =>
+    Promise.resolve(writes.push(data));
+  const fallback = fallbackRunRecord(request, 1);
+  const written = await writeRunRecordOutput(composeRunRecord(endedRun()), {
     env,
     append: () => Promise.reject(new Error("disk full")),
   });
-  await writeFallbackRunRecordOutput(
-    fallbackRunRecord(["run", "--issue", "1"], 1),
-    {
-      env,
-      append: (_path, data) => Promise.resolve(writes.push(data)),
-    },
-  );
-  assert.equal(writes.length, 1);
-  await writeFallbackRunRecordOutput(
-    fallbackRunRecord(["run", "--issue", "1"], 1),
-    {
-      env,
-      append: (_path, data) => Promise.resolve(writes.push(data)),
-    },
-  );
-  assert.equal(writes.length, 1);
-  await writeRunRecordOutput(composeRunRecord(endedRun()), {
-    env: {},
-    append: () => Promise.reject(new Error("never")),
+  assert.equal(written, false);
+  await writeFallbackRunRecordOutput(fallback, {
+    recordWritten: written,
+    env,
+    append,
   });
+  assert.equal(writes.length, 1);
+  await writeFallbackRunRecordOutput(fallback, {
+    recordWritten: true,
+    env,
+    append,
+  });
+  assert.equal(writes.length, 1);
+  assert.equal(
+    await writeRunRecordOutput(composeRunRecord(endedRun()), {
+      env: {},
+      append: () => Promise.reject(new Error("never")),
+    }),
+    false,
+  );
 });

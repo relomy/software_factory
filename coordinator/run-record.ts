@@ -6,14 +6,15 @@
 // summary can forge or alter one.
 import { executionRun } from "./execution-run.ts";
 import { savedActivityTarget } from "./activity.ts";
-import { stopCodeOf } from "./stop-code.ts";
+import { isStopCode, stopCodeOf } from "./stop-code.ts";
 import {
   readRunOutcome,
+  SAVED_STATUSES,
   stopCategoryOf,
   stopCategoryOfExitCode,
   STOP_CODE_CATEGORY,
 } from "./run-outcome-read.ts";
-import type { StopCategory } from "./run-outcome-read.ts";
+import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. */
 export const RUN_RECORD_SCHEMA = 1;
@@ -35,6 +36,25 @@ export type RunRecordReview =
       held: boolean;
     };
 
+/** The status a record names: one a saved record holds, or `ended` for an Explore run that ended normally. */
+export type RunRecordStatus = SavedStatus | "ended";
+
+// What a finished investigation names as its result.
+const EXPLORE_OUTCOMES = ["complete", "inconclusive"] as const;
+export type ExploreOutcome = (typeof EXPLORE_OUTCOMES)[number];
+
+// Why an Explore run ended: normally, by its deadline or an interrupt, or by a failure in the stage it was in (the
+// publication stage's failure is no reason, since the investigation had ended normally).
+const EXPLORE_TERMINATIONS = [
+  "normal",
+  "deadline",
+  "interrupted",
+  "repository-initialization-failure",
+  "context-loading-failure",
+  "execution-failure",
+] as const;
+export type ExploreTermination = (typeof EXPLORE_TERMINATIONS)[number];
+
 export interface RunRecord {
   schema: typeof RUN_RECORD_SCHEMA;
   operation: RunRecordOperation | null;
@@ -42,8 +62,11 @@ export interface RunRecord {
   runId: string | null;
   taskId: string | null;
   runNumber: number;
-  status: string | null;
-  explore: { outcome: string | null; terminationReason: string | null } | null;
+  status: RunRecordStatus | null;
+  explore: {
+    outcome: ExploreOutcome | null;
+    terminationReason: ExploreTermination | null;
+  } | null;
   stopCategory: StopCategory;
   review: RunRecordReview;
   pullRequest: number | null;
@@ -55,7 +78,7 @@ export interface RunRecord {
   automaticRetries: { phase: string; attempt: number | null; cause: string }[];
 }
 
-type Unknown = Record<string, unknown>;
+type SavedObject = Record<string, unknown>;
 
 const SLUG = /^[a-z][a-z0-9-]{0,39}$/u;
 const ID = /^[A-Za-z0-9._-]{1,100}$/u;
@@ -63,10 +86,16 @@ const MODEL = /^[A-Za-z0-9._:/-]{1,80}$/u;
 const REPOSITORY = /^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/u;
 const REVISION = /^[0-9a-f]{7,64}$/u;
 
-const asObject = (value: unknown): Unknown =>
-  typeof value === "object" && value !== null ? (value as Unknown) : {};
-const matching = (pattern: RegExp, value: unknown) =>
+const asObject = (value: unknown): SavedObject =>
+  typeof value === "object" && value !== null ? (value as SavedObject) : {};
+// A saved string that matches a closed pattern, else null.
+const closedOrNull = (pattern: RegExp, value: unknown) =>
   typeof value === "string" && pattern.test(value) ? value : null;
+// A saved string that is one of the closed members, else null.
+const memberOrNull = <Member extends string>(
+  members: readonly Member[],
+  value: unknown,
+): Member | null => members.find((member) => member === value) ?? null;
 const count = (value: unknown) =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
     ? value
@@ -79,7 +108,7 @@ function secondsBetween(from: unknown, to: unknown) {
   return Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds) : null;
 }
 
-function reviewOf(state: Unknown, unreadable: boolean): RunRecordReview {
+function reviewOf(state: SavedObject, unreadable: boolean): RunRecordReview {
   if (unreadable) return "unknown";
   const gate = asObject(state.reviewGate);
   if (typeof gate.held !== "boolean") return "not-reviewed";
@@ -95,7 +124,7 @@ function reviewOf(state: Unknown, unreadable: boolean): RunRecordReview {
 function resolvedModel(observations: unknown[]): string {
   for (const observation of observations.toReversed()) {
     const { status, model } = asObject(observation);
-    const name = status === "known" ? matching(MODEL, model) : null;
+    const name = status === "known" ? closedOrNull(MODEL, model) : null;
     if (name) return name;
   }
   return "unknown";
@@ -103,29 +132,41 @@ function resolvedModel(observations: unknown[]): string {
 
 function requestedModel(selection: unknown) {
   const { provider, model } = asObject(selection);
-  const closedProvider = matching(SLUG, provider);
-  const closedModel = matching(MODEL, model);
+  const closedProvider = closedOrNull(SLUG, provider);
+  const closedModel = closedOrNull(MODEL, model);
   return closedProvider && closedModel
     ? { provider: closedProvider, model: closedModel }
     : null;
 }
 
+// Where a run started and which model ran it, the same for an Explore run and an Implement or Review run.
+function provenanceOf(state: SavedObject, observations: unknown[]) {
+  return {
+    startingRevision: closedOrNull(REVISION, state.startingCommit),
+    modelRequested: requestedModel(
+      asObject(state.executionConfig).modelSelection,
+    ),
+    modelResolved: resolvedModel(observations),
+    cost: "not-reported" as const,
+  };
+}
+
 /** The record of an ended Explore run, from its saved record. A run that ended normally is `completed`, `inconclusive`
  * included (the outcome field says so); a deadline is a timeout, and any other end carries the stop code of the error
  * that ended it. */
-function exploreRecord(state: Unknown): RunRecord {
-  const termination = matching(SLUG, state.terminationReason);
-  const normal = state.terminationReason === "normal";
-  const code = state.stopCode;
+function exploreRecord(state: SavedObject): RunRecord {
+  const termination = memberOrNull(
+    EXPLORE_TERMINATIONS,
+    state.terminationReason,
+  );
+  const normal = termination === "normal";
   const category: StopCategory = normal
     ? "completed"
-    : state.terminationReason === "deadline" || code === "timeout"
+    : termination === "deadline"
       ? "timeout"
-      : code === "infra-auth"
-        ? "infra-auth"
-        : code === "refusal"
-          ? "refusal"
-          : "factory-fault";
+      : STOP_CODE_CATEGORY[
+          isStopCode(state.stopCode) ? state.stopCode : "fault"
+        ];
   const observations = Array.isArray(state.modelObservations)
     ? state.modelObservations
     : [];
@@ -133,27 +174,22 @@ function exploreRecord(state: Unknown): RunRecord {
     schema: RUN_RECORD_SCHEMA,
     operation: "explore",
     target: {
-      repository: matching(REPOSITORY, state.repo),
+      repository: closedOrNull(REPOSITORY, state.repo),
       number: count(state.issue),
     },
-    runId: matching(ID, state.runId),
-    taskId: matching(ID, state.taskId),
+    runId: closedOrNull(ID, state.runId),
+    taskId: closedOrNull(ID, state.taskId),
     runNumber: 1,
     status: normal ? "ended" : "failed",
     explore: {
-      outcome: matching(SLUG, state.investigationOutcome),
+      outcome: memberOrNull(EXPLORE_OUTCOMES, state.investigationOutcome),
       terminationReason: termination,
     },
     stopCategory: category,
     review: "not-reviewed",
     pullRequest: null,
     phases: [{ name: "exploration", attempt: 1, seconds: null }],
-    startingRevision: matching(REVISION, state.startingCommit),
-    modelRequested: requestedModel(
-      asObject(state.executionConfig).modelSelection,
-    ),
-    modelResolved: resolvedModel(observations),
-    cost: "not-reported",
+    ...provenanceOf(state, observations),
     automaticRetries: [],
   };
 }
@@ -166,7 +202,7 @@ export function composeRunRecord(
   const state = asObject(record);
   if (state.kind === "explore") return exploreRecord(state);
   const outcome = readRunOutcome(state);
-  const taskId = matching(ID, state.taskId);
+  const taskId = closedOrNull(ID, state.taskId);
   const target = savedActivityTarget(
     state as Parameters<typeof savedActivityTarget>[0],
   );
@@ -190,65 +226,58 @@ export function composeRunRecord(
     schema: RUN_RECORD_SCHEMA,
     operation: state.pullRequestReview ? "review" : "implement",
     target: {
-      repository: matching(REPOSITORY, target?.repo),
+      repository: closedOrNull(REPOSITORY, target?.repo),
       number: count(target?.number),
     },
     runId:
-      matching(ID, runId) ??
-      matching(ID, executionRun(state as never, taskId ?? undefined).runId),
+      closedOrNull(ID, runId) ??
+      closedOrNull(ID, executionRun(state as never, taskId ?? undefined).runId),
     taskId,
     runNumber:
       state.runNumber === 2 || state.runNumber === 3 ? state.runNumber : 1,
-    status: matching(SLUG, state.status),
+    status: memberOrNull(SAVED_STATUSES, state.status),
     explore: null,
     stopCategory: stopCategoryOf(outcome),
     review: reviewOf(state, Boolean(unreadable)),
     pullRequest,
     phases: history.map((entry) => ({
-      name: matching(SLUG, entry.phase) ?? "unknown",
+      name: closedOrNull(SLUG, entry.phase) ?? "unknown",
       attempt: count(entry.attempt),
       seconds: secondsBetween(entry.at, entry.completedAt),
     })),
-    startingRevision: matching(REVISION, state.startingCommit),
-    modelRequested: requestedModel(
-      asObject(state.executionConfig).modelSelection,
-    ),
-    modelResolved: resolvedModel(observations),
-    cost: "not-reported",
+    ...provenanceOf(state, observations),
     automaticRetries: retries.map((retry) => ({
-      phase: matching(SLUG, retry.phase) ?? "unknown",
+      phase: closedOrNull(SLUG, retry.phase) ?? "unknown",
       attempt: count(retry.attempt),
-      cause: matching(SLUG, retry.cause) ?? "unknown",
+      cause: closedOrNull(SLUG, retry.cause) ?? "unknown",
     })),
   };
 }
 
+/** What the CLI's parsed request says of the run it started; a field the request does not say is null. */
+export interface RunRequest {
+  operation: RunRecordOperation | null;
+  repository: string | null;
+  number: number | null;
+  taskId: string | null;
+}
+
 /** The record of a run that ended before the engine saved anything to read: a refusal, a 403, a crash. It names what
- * the request line, the exit code and the closed stop code of the error that ended it say, and nothing more. */
+ * the parsed request, the exit code and the closed stop code of the error that ended it say, and nothing more. */
 export function fallbackRunRecord(
-  args: readonly string[],
+  request: RunRequest,
   exitCode: number,
   error?: unknown,
 ): RunRecord {
-  const operation: RunRecordOperation | null =
-    (
-      {
-        run: "implement",
-        review: "review",
-        explore: "explore",
-      } as Record<string, RunRecordOperation>
-    )[args[0] ?? ""] ?? null;
-  const flag = operation === "review" ? "--pr" : "--issue";
-  const at = args.indexOf(flag);
-  const number = /^[1-9][0-9]{0,8}$/u.test(args[at + 1] ?? "")
-    ? Number(args[at + 1])
-    : null;
   return {
     schema: RUN_RECORD_SCHEMA,
-    operation,
-    target: { repository: null, number: at === -1 ? null : number },
+    operation: request.operation,
+    target: {
+      repository: closedOrNull(REPOSITORY, request.repository),
+      number: count(request.number),
+    },
     runId: null,
-    taskId: null,
+    taskId: closedOrNull(ID, request.taskId),
     runNumber: 1,
     status: null,
     explore: null,

@@ -26,11 +26,14 @@ export function withStopCode<Thrown extends Error>(
   return Object.assign(error, { stopCode: code });
 }
 
+// How many `cause` links `stopCodeOf` follows, so a cyclic chain ends.
+const CAUSE_DEPTH_LIMIT = 5;
+
 /** The stop code of a thrown value: the one it was thrown with, else the one of its `cause`, else `fault`. */
 export function stopCodeOf(error: unknown): StopCode {
   for (
     let current = error, depth = 0;
-    current instanceof Error && depth < 5;
+    current instanceof Error && depth < CAUSE_DEPTH_LIMIT;
     current = current.cause, depth += 1
   ) {
     const code = (current as { stopCode?: unknown }).stopCode;

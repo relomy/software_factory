@@ -32,11 +32,12 @@ import { handleExploreFailure } from "./explore/failure.ts";
 import { finalizeExplore } from "./explore/finalization.ts";
 import { withStopCode } from "./stop-code.ts";
 import { writeRunRecordOutput } from "./actions-summary.ts";
+import type { WriteRunRecord } from "./actions-summary.ts";
 import { composeRunRecord } from "./run-record.ts";
 
 type ModelSelection = ParsedExploreOptions["modelSelection"];
 
-export { createExploreGithub };
+export { createExploreGithub, parseExploreOptions };
 
 interface ExploreDependencies {
   createPhaseRunner: ExecutionDeps["createPhaseRunner"];
@@ -44,6 +45,7 @@ interface ExploreDependencies {
   createExploreGithub: ExploreRun["createGithub"];
   saveRecord?: ExploreRun["saveRecord"];
   canonicalDirectory?: string;
+  writeRunRecord?: WriteRunRecord;
 }
 
 export async function runExploreCommand(
@@ -55,6 +57,7 @@ export async function runExploreCommand(
     // The persistence for the accepted record, label diagnostics and the final-end save: one atomic file replace.
     saveRecord = saveRecordAtomically,
     canonicalDirectory = defaultStateDirectory(),
+    writeRunRecord = writeRunRecordOutput,
   }: ExploreDependencies,
 ) {
   const { publishing, options, repo } = parseExploreOptions(args);
@@ -248,7 +251,7 @@ export async function runExploreCommand(
     publicationStatus: state.publication.status,
   });
   const runRecord = composeRunRecord(state);
-  await writeRunRecordOutput(runRecord);
+  await writeRunRecord(runRecord);
   console.log(
     JSON.stringify(
       {
