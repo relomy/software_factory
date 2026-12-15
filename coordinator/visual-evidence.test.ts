@@ -22,6 +22,27 @@ test("an entry ending in `/` matches every path under that directory, and any ot
   assert.deepEqual(matchedPaths, ["src/components/a/B.tsx", "src/App.css"]);
 });
 
+test("an entry ending in `*` matches any path starting with the text before it, and a `*` elsewhere is literal", () => {
+  const { matchedPaths } = visualEvidenceRequirement(
+    { uiPaths: ["src/lib/live*", "src/*/x.ts", "a*b"] },
+    [
+      "src/lib/liveModel.ts",
+      "src/lib/live",
+      "src/lib/livePlayers.ts",
+      "src/lib/other.ts",
+      "src/lib/sub/liveX.ts",
+      "src/a/x.ts",
+      "a-b",
+    ],
+  );
+
+  assert.deepEqual(matchedPaths, [
+    "src/lib/liveModel.ts",
+    "src/lib/live",
+    "src/lib/livePlayers.ts",
+  ]);
+});
+
 test("the notice says screenshots are required and names each matched path", () => {
   const notice = visualEvidenceRequirement({ uiPaths: UI_PATHS }, [
     "src/components/Header.tsx",

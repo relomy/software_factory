@@ -7,7 +7,9 @@ export interface BrowserTarget {
   // How to serve the head under review from fixtures only, bound to loopback.
   fixture: string;
   serverCommand: string;
-  // The paths whose change requires screenshots (visual-evidence.ts): a directory ends in `/`, a file is exact.
+  // The paths whose change requires screenshots (visual-evidence.ts): a directory ends in `/`, a filename prefix ends
+  // in `*` (`src/lib/live*`), and any other entry is one exact file. A `*` anywhere else matches literally, so a
+  // test over the allowlist rejects it.
   uiPaths: string[];
 }
 
@@ -25,10 +27,17 @@ const TARGETS = new Map<string, BrowserTarget>([
         "src/routes/",
         "src/App.css",
         "src/tailwind.css",
+        "src/lib/live*",
+        "src/lib/playerCardView.ts",
       ],
     },
   ],
 ]);
+
+// Every allowlisted target, so a test can check the whole list.
+export const allBrowserValidationTargets: readonly BrowserTarget[] = [
+  ...TARGETS.values(),
+];
 
 // A standalone pull request review and the review within an implementation run opt in the same way.
 export function browserValidationTarget({
