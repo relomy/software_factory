@@ -22,8 +22,12 @@ import {
 } from "./review-findings.ts";
 import { PULL_REQUEST_SECTION_FIELDS } from "./pull-request-text.ts";
 import {
+  CHECK_KINDS,
+  CHECK_TEXT_FIELDS,
   EXPERIMENT_FIELDS,
   EXPLORATION_FIELDS,
+  MAX_CHECKS,
+  MAX_CHECK_TEXT,
   MAX_KEY_POINTS,
   MODEL_RESULTS,
   VERDICTS,
@@ -93,6 +97,19 @@ const leadMembers: Record<string, ResultSchema> = {
     minItems: 1,
     maxItems: MAX_KEY_POINTS,
     items: nonBlank,
+  }),
+  checksNotRun: nullable({
+    type: "array",
+    maxItems: MAX_CHECKS,
+    items: closed({
+      kind: { type: "string", enum: [...CHECK_KINDS] },
+      ...Object.fromEntries(
+        CHECK_TEXT_FIELDS.map((name) => [
+          name,
+          { ...nonBlank, maxLength: MAX_CHECK_TEXT },
+        ]),
+      ),
+    }),
   }),
 };
 

@@ -13,7 +13,7 @@ import type {
   ArchitectureReviewFields,
 } from "../architecture-review-result.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
-import type { Verdict } from "../result-shape.ts";
+import type { CheckKind, Verdict } from "../result-shape.ts";
 import { composeRunRecord, renderRunRecordBlock } from "../run-record.ts";
 
 const EXPLORE_SECTIONS = {
@@ -37,11 +37,19 @@ interface ExploreExperiment {
   artifacts: string[];
 }
 
+interface ExploreCheck {
+  kind: CheckKind;
+  command: string;
+  settles: string;
+  question: string;
+}
+
 interface ExploreOutput extends ArchitectureReviewFields {
   [section: string]: unknown;
   verdict?: Verdict;
   verdictReason?: string;
   keyPoints?: string[];
+  checksNotRun?: ExploreCheck[];
   baseline: string;
   experiments: ExploreExperiment[];
   missingEvidence: string;
@@ -96,6 +104,20 @@ function lead(output: ExploreOutput, partial: boolean) {
     `**Verdict: ${verdict}**${output.verdictReason ? ` — ${oneLine(output.verdictReason)}` : ""}`,
     ...(output.keyPoints ?? []).map((point) => `- ${oneLine(point)}`),
   ].join("\n\n");
+}
+
+// The checks Explore could not run, collapsed, for the operator or a triage job to run. Empty when there are none.
+function checksSection(checks: ExploreCheck[] | undefined) {
+  if (!checks?.length) return "";
+  return `\n\n${collapsed(
+    "Checks for the operator",
+    checks
+      .map(
+        (check, at) =>
+          `#### ${at + 1}. ${oneLine(check.kind)}\n\n${fenced("text", check.command)}\n\nSettles: ${oneLine(check.settles)}\n\nAnswers: ${oneLine(check.question)}`,
+      )
+      .join("\n\n"),
+  )}`;
 }
 
 // A candidate's brief without its title: what the report shows under its heading, and the body of its filed issue.
@@ -264,6 +286,7 @@ export function createExploreReports({
       (summary ? `${marker}${summary}` : `## Explore: ${heading}`) +
       `\n\n${runDetails(heading)}\n\n${model}${model ? "\n\n" : ""}` +
       collapsed(summary ? "Full write-up" : "Report", body) +
+      checksSection(output.checksNotRun) +
       recordBlock()
     );
   };
