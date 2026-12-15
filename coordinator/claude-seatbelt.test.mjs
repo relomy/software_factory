@@ -33,6 +33,7 @@ const output = {
       "findings",
       "competingExplanations",
       "solutions",
+      "verdictReason",
       "nextAction",
       "limitations",
       "conclusion",
@@ -40,6 +41,8 @@ const output = {
       "missingEvidence",
     ].map((key) => [key, "fixture observation"]),
   ),
+  verdict: "needs-a-human",
+  keyPoints: ["fixture observation"],
 };
 
 // One cell per phase. A missing first result is phase-agnostic prompt text (one cell); an invalid one is checked
