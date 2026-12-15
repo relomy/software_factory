@@ -283,7 +283,7 @@ export async function openAppSession({
             idempotent: isIdempotentCall(commandArgs, operation),
             signal: options.signal,
             wait,
-          }
+          },
         );
       } catch (error) {
         // Only allowlisted metadata crosses this boundary: no raw error, output,
@@ -313,7 +313,7 @@ export async function openAppSession({
         if (cleanup)
           // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
           throw new Error(
-            `Unattended GitHub label cleanup failed (${reason}); access stays stopped`
+            `Unattended GitHub label cleanup failed (${reason}); access stays stopped`,
           );
         const forbidden = forbiddenDetail(
           error as WriterFailureInput,

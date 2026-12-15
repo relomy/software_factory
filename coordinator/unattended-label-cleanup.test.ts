@@ -55,7 +55,7 @@ function labelledGithub(stopStatus: number) {
 function syncLabel(
   tracker: ReturnType<typeof createGhTracker>,
   label: string,
-  desired: "present" | "absent"
+  desired: "present" | "absent",
 ) {
   return synchronizeActivity({
     createTracker: () => tracker,
@@ -71,7 +71,7 @@ function syncLabel(
 async function stoppedSession(
   status: number,
   { fetch, args, state }: UnattendedFixture,
-  { failDelete }: { failDelete?: number } = {}
+  { failDelete }: { failDelete?: number } = {},
 ) {
   const github = labelledGithub(status);
   const session = await unattendedWriterAccess(args, {
@@ -98,7 +98,7 @@ async function stoppedSession(
       marker: "<!-- m -->",
       body: "b",
     }),
-    new RegExp(`HTTP status ${status}`, "u")
+    new RegExp(`HTTP status ${status}`, "u"),
   );
   assert.equal(session.gitAccess.signal.aborted, true);
   return { github, session, tracker };
@@ -122,11 +122,11 @@ for (const status of [403, 503])
           marker: "<!-- m -->",
           body: "b",
         }),
-        new RegExp(`stopped after HTTP status ${status}`, "u")
+        new RegExp(`stopped after HTTP status ${status}`, "u"),
       );
       await assert.rejects(
         session.gh(["pr", "view", String(PULL_REQUEST)]),
-        /stopped/u
+        /stopped/u,
       );
       // A label other than the two activity labels is no cleanup.
       await assert.rejects(
@@ -135,7 +135,7 @@ for (const status of [403, 503])
           issue: PULL_REQUEST,
           label: "release",
         }),
-        /stopped/u
+        /stopped/u,
       );
       assert.equal(github.calls.length, before);
     }));
@@ -161,6 +161,6 @@ test("a failed label cleanup keeps the stop's first reason", () =>
     assert.match(removal.detail ?? "", /HTTP status 502/u);
     await assert.rejects(
       session.gh(["api", "repos/example/fixture/issues/986"]),
-      /stopped after HTTP status 403: .*Issue is locked/u
+      /stopped after HTTP status 403: .*Issue is locked/u,
     );
   }));

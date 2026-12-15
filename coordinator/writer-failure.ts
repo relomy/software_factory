@@ -70,7 +70,7 @@ export function isMissingActivityLabel(
 export function isLabelCleanupAfterStop(
   stop: string | undefined,
   operation: string,
-  label: string | undefined
+  label: string | undefined,
 ) {
   return (
     CLEANUP_STOPS.test(stop ?? "") &&

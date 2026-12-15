@@ -59,7 +59,7 @@ export async function retryServerErrors<T>(
     idempotent,
     signal,
     wait = (ms, waitSignal) => pause(ms, undefined, { signal: waitSignal }),
-  }: { idempotent: boolean; signal?: AbortSignal; wait?: Wait | undefined }
+  }: { idempotent: boolean; signal?: AbortSignal; wait?: Wait | undefined },
 ): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     try {

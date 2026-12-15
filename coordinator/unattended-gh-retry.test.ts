@@ -74,14 +74,14 @@ for (const status of [500, 502, 503, 504])
         session.gh(["api", "repos/example/fixture/issues/1"]),
         new RegExp(
           `^Error: Unattended GitHub access failed \\(HTTP status ${status}; gh api request\\); no further GitHub calls permitted$`,
-          "u"
-        )
+          "u",
+        ),
       );
       assert.equal(github.calls.length, 3);
       assert.equal(session.gitAccess.signal.aborted, true);
       await assert.rejects(
         session.gh(["api", "repos/example/fixture/issues/2"]),
-        /stopped/u
+        /stopped/u,
       );
       assert.equal(github.calls.length, 3);
     }));
@@ -114,7 +114,7 @@ test("a GitHub 503 on an activity label add is retried: adding a label twice lea
     });
     assert.equal(
       github.calls.filter((call) => call.includes("--method POST")).length,
-      2
+      2,
     );
     assert.equal(session.gitAccess.signal.aborted, false);
   }));
@@ -145,11 +145,11 @@ test("a GitHub 503 on a comment post is not retried and stops access", () =>
         marker: "<!-- m -->",
         body: "b",
       }),
-      /HTTP status 503; gh issue comment post/u
+      /HTTP status 503; gh issue comment post/u,
     );
     assert.equal(
       github.calls.filter((call) => call.includes("POST")).length,
-      1
+      1,
     );
     assert.deepEqual(github.waits, []);
     assert.equal(session.gitAccess.signal.aborted, true);
@@ -167,7 +167,7 @@ for (const status of [401, 403, 404, 422])
       });
       await assert.rejects(
         session.gh(["api", "repos/example/fixture/issues/1"]),
-        new RegExp(`HTTP status ${status}`, "u")
+        new RegExp(`HTTP status ${status}`, "u"),
       );
       assert.equal(github.calls.length, 1);
       assert.deepEqual(github.waits, []);
@@ -190,7 +190,7 @@ test("an aborted call is not retried after a GitHub 503", () =>
       session.gh(["api", "repos/example/fixture/issues/1"], {
         signal: controller.signal,
       }),
-      /HTTP status 503/u
+      /HTTP status 503/u,
     );
     assert.equal(github.calls.length, 1);
   }));
