@@ -124,8 +124,10 @@ test("production investigation prompt preserves data and requires bounded autono
   assert.match(built.template, /atomic rename/);
   assert.match(
     built.template,
-    /Implementable as written: yes \/ no \/ only with answers to: …/,
+    /- verdict: .*"easy-call".*"needs-a-human".*"blocked"/u,
   );
+  assert.match(built.template, /- keyPoints: an array of 1 to 5/u);
+  assert.doesNotMatch(built.template, /Implementable as written/u);
   assert.match(built.template, /concrete questions/);
   assert.doesNotMatch(built.template, /readiness/i);
 });

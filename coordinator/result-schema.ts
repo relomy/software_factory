@@ -18,7 +18,9 @@ import { PULL_REQUEST_SECTION_FIELDS } from "./pull-request-text.ts";
 import {
   EXPERIMENT_FIELDS,
   EXPLORATION_FIELDS,
+  MAX_KEY_POINTS,
   MODEL_RESULTS,
+  VERDICTS,
   type ResultValue,
 } from "./result-shape.ts";
 
@@ -75,6 +77,18 @@ const boundedFields = <Name extends keyof typeof REVIEW_LIMITS>(
   names: readonly Name[],
 ) =>
   Object.fromEntries(names.map((name) => [name, bounded(REVIEW_LIMITS[name])]));
+
+// The lead of an ordinary Explore, null in an architecture review (the shape check requires each, or null, by run).
+const leadMembers: Record<string, ResultSchema> = {
+  verdict: nullable({ type: "string", enum: [...VERDICTS] }),
+  verdictReason: nullable(nonBlank),
+  keyPoints: nullable({
+    type: "array",
+    minItems: 1,
+    maxItems: MAX_KEY_POINTS,
+    items: nonBlank,
+  }),
+};
 
 // An architecture review's members (`architecture-review-result.ts`), null in any other exploration. The schema is the
 // phase's, not the run's, so requiring `areasExamined` of a review is left to the shape check.
@@ -145,6 +159,7 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
           additionalProperties: false,
         },
       },
+      ...leadMembers,
       ...reviewMembers,
     }),
   ],

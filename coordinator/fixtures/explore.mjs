@@ -24,6 +24,9 @@ export const report = {
     "A transport failure was plausible, but the parser fails before transport is invoked.",
   solutions:
     "Document the input rule; accepting empty input could regress callers expecting validation.",
+  verdict: "easy-call",
+  verdictReason: "The issue is already resolved by an existing test.",
+  keyPoints: ["parser.mjs:12 rejects empty input."],
   nextAction: "Maintainer should confirm the documented contract.",
   limitations:
     "Only repository tests were examined; production reproduction was impractical without service access.",

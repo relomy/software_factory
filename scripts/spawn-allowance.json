@@ -85,6 +85,7 @@
   "coordinator/explore-request-model.test.ts": 445,
   "coordinator/explore-review-close.test.ts": 586,
   "coordinator/explore-trusted-text.test.ts": 245,
+  "coordinator/explore-verdict.test.ts": 165,
   "coordinator/explore-writer-app.test.ts": 343,
   "coordinator/factory-config.test.ts": 16,
   "coordinator/factory-fault.test.ts": 59,
