@@ -277,7 +277,7 @@ The handoff tier for every other implement run's `human-review` end, including a
 A path whose change always makes the handoff tier `full-review`, whatever the change's size: the factory's built-in list (workflows, prompts, ADRs, the glossary, agent instructions, `.factory.json`) plus any a repository adds. A repository cannot remove one.
 
 **Reason kind**:
-Why a `needs-human` or `checks-failed` run ended, saved once in the record's `reasonKind` field. A `failed` end carries one only when it is a fault of the factory (a fault kind). The kinds of each status are in [docs/coordinator/run-ends.md](docs/coordinator/run-ends.md).
+Why a `needs-human` or `checks-failed` run ended, saved once in the record's `reasonKind` field when the run ends. Every `needs-human` or `checks-failed` end carries exactly one reason kind. A `failed` end carries one only when it is a fault of the factory (a fault kind). The kinds of each status are in [docs/coordinator/run-ends.md](docs/coordinator/run-ends.md).
 
 **needs-human**:
 The run stopped before the factory finished its own steps, at a point where only a human can decide how to continue, and nothing it produced is lost. It is distinct from `failed` (the factory broke or the work did not happen) and from `human-review` (the success handoff). Every `needs-human` end carries a reason kind. See [docs/coordinator/run-ends.md](docs/coordinator/run-ends.md).

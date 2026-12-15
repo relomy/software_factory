@@ -234,11 +234,24 @@ export async function prepareReviewRequest({
   };
 }
 
+/** Every code a refused Review request carries; each is a row `refused/<code>` of docs/coordinator/run-ends.md. */
+export const REVIEW_REFUSAL_CODES = [
+  "untrusted-author",
+  "not-open",
+  "cross-repository",
+  "unverified-marker",
+] as const;
+
+export type ReviewRefusalCode = (typeof REVIEW_REFUSAL_CODES)[number];
+
+/** The CLI exit code of a refused Review request, before any run starts. */
+export const REVIEW_REFUSAL_EXIT_CODE = 4;
+
 export class ReviewRefusal extends Error {
-  declare code: string;
+  declare code: ReviewRefusalCode;
   readonly stopCode = "refusal";
 
-  constructor(code: string, message: string) {
+  constructor(code: ReviewRefusalCode, message: string) {
     super(message);
     this.name = "ReviewRefusal";
     this.code = code;

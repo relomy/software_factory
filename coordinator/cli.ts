@@ -22,7 +22,11 @@ import {
   createGhRunner,
   createImplementationWriters,
 } from "./gh.ts";
-import { REVIEW_USAGE, ReviewRefusal } from "./review-request.ts";
+import {
+  REVIEW_REFUSAL_EXIT_CODE,
+  REVIEW_USAGE,
+  ReviewRefusal,
+} from "./review-request.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import {
   parseOptions,
@@ -185,7 +189,7 @@ export async function main(
       if (!(error instanceof ReviewRefusal)) throw error;
       console.error(error.message);
       await writeReviewRefusalSummary(error);
-      return 4;
+      return REVIEW_REFUSAL_EXIT_CODE;
     }
     return runWithOptions(prepared.options, prepared.request, {
       createWriters: bound.createWriters,

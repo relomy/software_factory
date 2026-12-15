@@ -116,7 +116,7 @@ A missing lock and a manually cleared stale lock are not proof that descendants 
 
 An unresolved record is resolved in one of two ways: a supported recovery that ends it safely (`--resume-checks`), or an explicit local `abandon` after you have inspected and stopped its work ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). `explore publish` is publication-only and never resolves one. Neither route touches a label; remove a stale label afterwards by hand ([manual label repair](#manual-label-repair)).
 
-Exit codes, stated once. A managed run or Explore refused at admission throws before saving anything or running a phase, so it exits 1 like any thrown error (the other codes keep the [table in the coordinator README](../../coordinator/README.md#exit-codes)).
+Exit codes, stated once. A managed run or Explore refused at admission throws before saving anything or running a phase, so it exits 1 like any thrown error (the other codes are in the [table of run ends](run-ends.md)).
 
 | Command   | 0                         | 1                                                               | 2           |
 | --------- | ------------------------- | --------------------------------------------------------------- | ----------- |

@@ -59,7 +59,7 @@ export interface RetryTask {
 
 // What new input each retry basis needs, in a table that names every basis. `comment`: an issue comment that differs
 // from the saved request's. `comment-or-tip`: a comment or a moved `main` tip. `none`: no new input.
-const NEW_INPUT: Readonly<
+export const NEW_INPUT: Readonly<
   Record<RetryBasis, "none" | "comment" | "comment-or-tip">
 > = {
   question: "comment",
