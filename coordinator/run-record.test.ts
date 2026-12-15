@@ -453,3 +453,22 @@ test("the record's workspace is a closed field: fresh, reused, or null when the 
   assert.equal(workspace({ kind: "free text: /Users/x" }), null);
   assert.equal(fallbackRunRecord({} as RunRequest, 1).workspace, null);
 });
+
+test("an implement model refusal's record is a refusal, with no explore termination", async () => {
+  const { chooseRequestModel, ModelRefusal } =
+    await import("./request-model.ts");
+  let refusal: unknown;
+  try {
+    chooseRequestModel({}, "implement", "Model: `codex/gpt-nope`");
+  } catch (error) {
+    refusal = error;
+  }
+  assert.ok(refusal instanceof ModelRefusal);
+  const record = fallbackRunRecord(
+    { operation: "implement", repository: null, number: null, taskId: null },
+    1,
+    refusal,
+  );
+  assert.equal(record.stopCategory, "refusal");
+  assert.equal(record.explore, null);
+});

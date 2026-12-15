@@ -49,7 +49,9 @@ export async function handleExploreFailure(
   } = run;
   state.error = errorMessageText(error);
   state.stopCode = stopCodeOf(error);
-  if (progress.stage !== "publication")
+  if (state.stopCode === "refusal" && progress.stage === "context-loading")
+    state.terminationReason = "model-refused";
+  else if (progress.stage !== "publication")
     state.terminationReason = `${progress.stage}-failure`;
   // A candidate filing fails after the report is published, which it stays.
   else if (state.publication.status !== "published")

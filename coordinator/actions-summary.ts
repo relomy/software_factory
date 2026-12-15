@@ -115,6 +115,12 @@ interface RequestFacts {
 
 type RequestSummary = RequestFacts & SummaryTarget;
 
+// A refusal the summary words plainly, from closed text only.
+const REFUSED_PLAINLY: Record<string, string> = {
+  "model-not-allowed":
+    "Refused: the request's `Model:` entry is not on the allowlist.",
+};
+
 export async function writeRequestSummary({
   code,
   route,
@@ -140,6 +146,7 @@ export async function writeRequestSummary({
     "",
     `Route: ${routeLine}`,
     ...(code ? [`Refusal: ${refusal}`] : []),
+    ...(refusal in REFUSED_PLAINLY ? [REFUSED_PLAINLY[refusal]!] : []),
     `Next action: ${REQUEST_NEXT_ACTION[refusal]}`,
   ];
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>

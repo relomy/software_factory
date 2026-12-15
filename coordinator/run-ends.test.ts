@@ -155,6 +155,7 @@ function savedExploreOf(key: string): Record<string, unknown> {
   return {
     kind: "explore",
     terminationReason: termination,
+    stopCode: termination === "model-refused" ? "refusal" : undefined,
     investigationOutcome: outcome === "none" ? null : outcome,
   };
 }

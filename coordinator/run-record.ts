@@ -43,7 +43,7 @@ export type RunRecordStatus = SavedStatus | "ended";
 export const EXPLORE_OUTCOMES = ["complete", "inconclusive"] as const;
 export type ExploreOutcome = (typeof EXPLORE_OUTCOMES)[number];
 
-// Why an Explore run ended: normally, by its deadline or an interrupt, or by a failure in the stage it was in (the
+// Why an Explore run ended: normally, by its deadline or an interrupt, or by a failure in the stage it was in, or by a refusal of the request's `Model:` entry (the
 // publication stage's failure is no reason, since the investigation had ended normally).
 export const EXPLORE_TERMINATIONS = [
   "normal",
@@ -51,6 +51,7 @@ export const EXPLORE_TERMINATIONS = [
   "interrupted",
   "repository-initialization-failure",
   "context-loading-failure",
+  "model-refused",
   "execution-failure",
 ] as const;
 export type ExploreTermination = (typeof EXPLORE_TERMINATIONS)[number];

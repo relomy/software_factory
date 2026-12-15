@@ -5,6 +5,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
+import { composeRunRecord } from "./run-record.ts";
 import { exploreFixture } from "./explore-fixtures.ts";
 import { publishArgs } from "./explore-publish-fixtures.ts";
 import type { RunnerArguments } from "./cli-config-fixtures.ts";
@@ -123,6 +124,10 @@ for (const [name, body, reason] of [
     assert.match(comment, reason);
     assert.ok(comment.includes(ALLOWED), comment);
     assert.doesNotMatch(comment, /gpt-dupe|gpt-bare|gpt nope|agent:implement/u);
+    // The run's own record names the refusal, not a context-loading fault.
+    const record = composeRunRecord(await f.saved());
+    assert.equal(record.explore?.terminationReason, "model-refused");
+    assert.equal(record.stopCategory, "refusal");
   });
 
 test("explore refuses an untrusted author's issue for its author, whatever its footer says", async (t) => {
