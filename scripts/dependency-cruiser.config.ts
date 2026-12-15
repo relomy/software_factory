@@ -25,6 +25,7 @@ export const splitFolders = [
   "scripts/mutation",
   "coordinator/gh",
   "coordinator/report",
+  "coordinator/run-comment",
   "coordinator/writer-session",
   "coordinator/cli",
   "scripts/forwarded-request",

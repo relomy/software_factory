@@ -9,11 +9,10 @@ import {
 import { describeEndedRun } from "./cli-output.ts";
 import { chooseRequestModel, ModelRefusal } from "./request-model.ts";
 import { buildRunReport } from "./report.ts";
+import { parseRunComment } from "./run-comment.ts";
 import {
   composeRunRecord,
   fallbackRunRecord,
-  parseRunRecords,
-  runRecordMarker,
   runRecordOutputLine,
 } from "./run-record.ts";
 import type { RunRequest } from "./run-record.ts";
@@ -94,7 +93,9 @@ test("a run that publishes a pull request records every field", () => {
 test("the report body, the CLI summary and the job output carry the same record", async () => {
   const state = endedRun();
   const record = composeRunRecord(state);
-  assert.deepEqual(parseRunRecords(buildRunReport(state as never)), [record]);
+  assert.deepEqual(parseRunComment(buildRunReport(state as never)), {
+    record,
+  });
   const summary = describeEndedRun({
     state: state as never,
     stateDirectory: "/state",
@@ -274,15 +275,15 @@ test("model text, issue comments and errors cannot forge or alter a record", () 
     findings: [hostile],
   });
   const report = buildRunReport(state as never);
-  const records = parseRunRecords(report);
-  assert.deepEqual(records, [composeRunRecord(state)]);
-  assert.equal(records[0]!.stopCategory, "factory-fault");
+  const { record } = parseRunComment(report);
+  assert.deepEqual(record, composeRunRecord(state));
+  assert.equal(record!.stopCategory, "factory-fault");
   // Only the record's own marker survives at the start of a line.
   assert.equal(
     report.match(/^<!-- software-factory-run-record:/gmu)?.length,
     1,
   );
-  assert.ok(!JSON.stringify(records[0]).includes("forged"));
+  assert.ok(!JSON.stringify(record).includes("forged"));
 });
 
 test("a record holds closed values only, whatever the saved record names", () => {
@@ -420,22 +421,6 @@ test("a failure to write the job output changes nothing and the fallback never d
     }),
     false,
   );
-});
-
-test("an older body with the record bare at the very end, no closing details, still parses to one record", () => {
-  const record = composeRunRecord(endedRun());
-  const old = `${runRecordMarker(record)}\n### Run record\n\n\`\`\`json\n${JSON.stringify(record, null, 2)}\n\`\`\`\n`;
-  assert.ok(!old.includes("</details>"));
-  assert.deepEqual(parseRunRecords(`## Report\n\nSome text\n\n${old}`), [
-    record,
-  ]);
-});
-
-test("an Implement ended-run report parses back to exactly the record composed for it", () => {
-  const state = endedRun();
-  assert.deepEqual(parseRunRecords(buildRunReport(state as never)), [
-    composeRunRecord(state),
-  ]);
 });
 
 test("the record's workspace is a closed field: fresh, reused, or null when the run recorded none", () => {

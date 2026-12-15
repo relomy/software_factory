@@ -306,43 +306,7 @@ export function fallbackRunRecord(
   };
 }
 
-/** The marker line of a record: it names the run, so a retry's report carries its own and earlier ones stay unchanged. */
-export function runRecordMarker(record: RunRecord) {
-  return `<!-- ${RUN_RECORD_MARKER_PREFIX}${record.runId ?? record.taskId ?? "unknown"} -->`;
-}
-
-/** The block a report carries: the marker, a heading and the record as fenced JSON. */
-export function renderRunRecordBlock(record: RunRecord) {
-  return [
-    runRecordMarker(record),
-    "### Run record",
-    "",
-    "```json",
-    JSON.stringify(record, null, 2),
-    "```",
-  ].join("\n");
-}
-
 /** The record as the single line a job output carries. */
 export function runRecordOutputLine(record: RunRecord) {
   return `run-record=${JSON.stringify(record)}`;
-}
-
-// The record closes its report, alone or inside the last collapsed section, so only a block that ends the body counts: text above it, whatever it says, is not one.
-const BLOCK = new RegExp(
-  `^<!-- ${RUN_RECORD_MARKER_PREFIX}[A-Za-z0-9._-]+ -->\\n### Run record\\n\\n\`\`\`json\\n([^\`]*)\\n\`\`\`(?:\\n\\n</details>)?\\n?$`,
-  "u",
-);
-
-/** The records a report body carries: the one that ends it, in the exact shape `renderRunRecordBlock` writes, or none. */
-export function parseRunRecords(body: string): RunRecord[] {
-  const start = body.lastIndexOf(`<!-- ${RUN_RECORD_MARKER_PREFIX}`);
-  const match = start === -1 ? null : BLOCK.exec(body.slice(start));
-  if (!match) return [];
-  try {
-    const parsed = JSON.parse(match[1]!) as RunRecord;
-    return parsed.schema === RUN_RECORD_SCHEMA ? [parsed] : [];
-  } catch {
-    return [];
-  }
 }

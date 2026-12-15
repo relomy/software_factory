@@ -1,6 +1,5 @@
 // Retention of Explore experiment evidence and rendering of the saved report. The report text is replayed by `explore
 // publish`, so its format is fixed. Private to `coordinator/explore.ts`.
-import { withoutHostPaths } from "../resolved-model-observation.ts";
 import { join } from "node:path";
 import { lstatSync } from "node:fs";
 import { writePrivate } from "../private-files.ts";
@@ -12,9 +11,16 @@ import type {
   ArchitectureCandidate,
   ArchitectureReviewFields,
 } from "../architecture-review-result.ts";
-import { fenceFor, neutralizeMarkers } from "../markers.ts";
+import { neutralizeMarkers } from "../markers.ts";
 import type { CheckKind, Verdict } from "../result-shape.ts";
-import { composeRunRecord, renderRunRecordBlock } from "../run-record.ts";
+import { composeRunRecord } from "../run-record.ts";
+import {
+  collapsed,
+  fenced,
+  modelSelectionSection,
+  renderRunComment,
+} from "../run-comment.ts";
+import type { RunCommentSection } from "../run-comment.ts";
 
 const EXPLORE_SECTIONS = {
   question: "Question and scope",
@@ -85,16 +91,6 @@ function block(text: string) {
   return inert(open ? `${text}\n${open}` : text);
 }
 
-// Text in a fence of its own, which a fence inside it cannot close. A marker in it is neutralised.
-const fenced = (info: string, text: string) => {
-  const fence = fenceFor(text);
-  return `${fence}${info}\n${neutralizeMarkers(text)}\n${fence}`;
-};
-
-// A collapsed section.
-const collapsed = (title: string, body: string) =>
-  `<details>\n<summary>${title}</summary>\n\n${body}\n\n</details>`;
-
 // What a reader sees first: the verdict, its reason and the key points. An architecture review has none. A report cut
 // short by the deadline shows no verdict, whatever its draft held.
 function lead(output: ExploreOutput, partial: boolean) {
@@ -107,17 +103,21 @@ function lead(output: ExploreOutput, partial: boolean) {
 }
 
 // The checks Explore could not run, collapsed, for the operator or a triage job to run. Empty when there are none.
-function checksSection(checks: ExploreCheck[] | undefined) {
-  if (!checks?.length) return "";
-  return `\n\n${collapsed(
-    "Checks for the operator",
-    checks
-      .map(
-        (check, at) =>
-          `#### ${at + 1}. ${oneLine(check.kind)}\n\n${fenced("text", check.command)}\n\nSettles: ${oneLine(check.settles)}\n\nAnswers: ${oneLine(check.question)}`,
-      )
-      .join("\n\n"),
-  )}`;
+function checksSection(
+  checks: ExploreCheck[] | undefined,
+): RunCommentSection[] {
+  if (!checks?.length) return [];
+  return [
+    collapsed(
+      "Checks for the operator",
+      checks
+        .map(
+          (check, at) =>
+            `#### ${at + 1}. ${oneLine(check.kind)}\n\n${fenced("text", check.command)}\n\nSettles: ${oneLine(check.settles)}\n\nAnswers: ${oneLine(check.question)}`,
+        )
+        .join("\n\n"),
+    ),
+  ];
 }
 
 // A candidate's brief without its title: what the report shows under its heading, and the body of its filed issue.
@@ -235,30 +235,27 @@ export function createExploreReports({
     return output;
   };
   // Present only when the request footer's prompt could not be used.
-  // The run record, composed from the saved record as it stands when the report is rendered, last and collapsed.
-  const recordBlock = () =>
-    `\n\n${collapsed("Run record", renderRunRecordBlock(composeRunRecord({ ...state, kind: "explore" })))}`;
+  // The run record, composed from the saved record as it stands when the report is rendered.
+  const record = () => composeRunRecord({ ...state, kind: "explore" });
   // The run header, collapsed below the lead.
   const runDetails = (heading: string) =>
     collapsed(
       "Run",
       `${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}${state.explorePromptNote ? `\n\n> **Note:** ${state.explorePromptNote}` : ""}`,
     );
-  // The requested model and what each phase observed, without the host path of a session.
+  // The requested model and what each phase observed.
   const modelDetails = () =>
-    options.modelSelection
-      ? collapsed(
-          "Model selection",
-          `Requested model: ${options.modelSelection.provider} / ${options.modelSelection.model}${options.modelSelectionSource ? ` (${options.modelSelectionSource})` : ""}\nResolved model observations: ${JSON.stringify(state.modelObservations?.length ? state.modelObservations.map(withoutHostPaths) : "unknown")}`,
-        )
-      : "";
+    modelSelectionSection({
+      selection: options.modelSelection,
+      source: options.modelSelectionSource,
+      observations: state.modelObservations ?? [],
+    });
   const renderReport = (
     output: ExploreOutput,
     heading: string,
     partial = false,
   ) => {
     const summary = lead(output, partial);
-    const model = modelDetails();
     // The host's own record of the verdict, on a normal end only; model text cannot forge it (`neutralizeMarkers`).
     const marker =
       output.verdict && !partial
@@ -281,27 +278,37 @@ export function createExploreReports({
             .join("\n\n")
         : "No material modified conditions were tested.") +
       exploreContextReport(state.linkedContext as ExploreContext);
-    return (
-      `<!-- software-factory-explore:${id} -->\n` +
-      (summary ? `${marker}${summary}` : `## Explore: ${heading}`) +
-      `\n\n${runDetails(heading)}\n\n${model}${model ? "\n\n" : ""}` +
-      collapsed(summary ? "Full write-up" : "Report", body) +
-      checksSection(output.checksNotRun) +
-      recordBlock()
-    );
+    return renderRunComment({
+      marker: `<!-- software-factory-explore:${id} -->`,
+      lead: summary ? `${marker}${summary}` : `## Explore: ${heading}`,
+      sections: [
+        runDetails(heading),
+        ...modelDetails(),
+        collapsed(summary ? "Full write-up" : "Report", body),
+        ...checksSection(output.checksNotRun),
+      ],
+      record: record(),
+    });
   };
   const renderDeadlineReport = (draft: ExploreOutput | undefined) => {
     if (draft)
       return renderReport(draft, "PARTIAL — deadline-terminated", true);
-    const model = modelDetails();
-    return (
-      `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\n${runDetails("failure — deadline-terminated")}\n\n${model}${model ? "\n\n" : ""}No usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.\n\n` +
-      collapsed(
-        "Linked context",
-        exploreContextReport(state.linkedContext as ExploreContext),
-      ) +
-      recordBlock()
-    );
+    return renderRunComment({
+      marker: `<!-- software-factory-explore:${id} -->`,
+      lead: "## Explore: failure — deadline-terminated",
+      sections: [
+        runDetails("failure — deadline-terminated"),
+        ...modelDetails(),
+        {
+          text: "No usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.",
+        },
+        collapsed(
+          "Linked context",
+          exploreContextReport(state.linkedContext as ExploreContext),
+        ),
+      ],
+      record: record(),
+    });
   };
   return { retainExperiments, renderReport, renderDeadlineReport };
 }

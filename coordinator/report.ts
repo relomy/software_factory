@@ -6,7 +6,6 @@
 //   client.updateComment(issue, id, body) -> { id }
 // The reporter itself only enforces the writer-credential policy (`writer-session.ts`); it never shells out to
 // `gh` and never reads ambient credentials.
-import { withoutHostPaths } from "./resolved-model-observation.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { RUN_UUID, TASK_ID } from "./execution-run.ts";
@@ -22,8 +21,14 @@ import {
 import { appendStatusExplanation } from "./report/status-explanation.ts";
 import { appendVerifiedFacts } from "./report/verified-facts.ts";
 import { errorMessageText } from "./error-output.ts";
-import { detailsSection, humanSummaryLines } from "./report/human-summary.ts";
-import { composeRunRecord, renderRunRecordBlock } from "./run-record.ts";
+import { humanSummaryLines } from "./report/human-summary.ts";
+import { composeRunRecord } from "./run-record.ts";
+import {
+  collapsed,
+  modelSelectionSection,
+  renderRunComment,
+} from "./run-comment.ts";
+import type { RunCommentSection } from "./run-comment.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
 
@@ -158,11 +163,8 @@ function renderRunReport(
 ) {
   const outcome = readRunOutcome(state);
   if (state.publicationNeedsAttention && outcome.status !== "human-review")
-    return composeReport(
-      marker,
-      state,
-      env,
-      [
+    return composeReport(marker, state, env, {
+      sections: [
         [
           "What happened",
           [
@@ -170,8 +172,8 @@ function renderRunReport(
           ],
         ],
       ],
-      true,
-    );
+      attention: true,
+    });
   const technical = outcome.status === "failed";
   const model = state.implementationReport ?? {};
   const explanation: string[] = [];
@@ -250,56 +252,57 @@ function renderRunReport(
   }
   if (!state.history?.length) phases.push("- none");
 
-  return composeReport(marker, state, env, [
-    ["What happened", [...explanation]],
-    ["Summaries", summaries],
-    ["Verified facts", facts],
-    ["Phases recorded", phases],
-    ["Model selection", modelSelectionLines(state)],
-  ]);
+  return composeReport(marker, state, env, {
+    sections: [
+      ["What happened", [...explanation]],
+      ["Summaries", summaries],
+      ["Verified facts", facts],
+      ["Phases recorded", phases],
+    ],
+    closing: modelSelectionSection({
+      selection: state.executionConfig?.modelSelection,
+      source: state.executionConfig?.modelSelectionSource,
+      observations: (state.history ?? []).flatMap(
+        (entry) => entry.modelObservations ?? [],
+      ),
+    }),
+  });
 }
 
-// The model selection of the run: requested, and what each phase observed, without the host paths of the sessions.
-function modelSelectionLines(state: RunReportState) {
-  const selection = state.executionConfig?.modelSelection;
-  if (!selection) return [];
-  const observations = (state.history ?? []).flatMap(
-    (entry) => entry.modelObservations ?? [],
-  );
-  return [
-    `Requested model: ${selection.provider} / ${selection.model}${state.executionConfig?.modelSelectionSource ? ` (${state.executionConfig.modelSelectionSource})` : ""}`,
-    `Resolved model observations: ${JSON.stringify(observations.length ? observations.map(withoutHostPaths) : "unknown")}`,
-  ];
-}
-
-// The fixed human summary, then each section collapsed, then the run record last.
+// The fixed human summary as the lead, then each section collapsed; the run comment puts the run record last.
 function composeReport(
   marker: string,
   state: RunReportState,
   env: ReportEnv,
-  sections: [string, string[]][],
-  attention = false,
+  {
+    sections,
+    attention = false,
+    closing = [],
+  }: {
+    sections: [string, string[]][];
+    attention?: boolean;
+    closing?: RunCommentSection[];
+  },
 ) {
-  const lines = [
-    marker,
-    "",
-    ...humanSummaryLines(state, env, attention),
-    "",
-    ...detailsSection("Run", [
-      ...retryReportLines(state),
-      `## Factory run ${state.taskId}: ${state.status}`,
-    ]),
+  const parts: RunCommentSection[] = [
+    collapsed(
+      "Run",
+      [
+        ...retryReportLines(state),
+        `## Factory run ${state.taskId}: ${state.status}`,
+      ].join("\n"),
+    ),
   ];
   for (const [title, body] of sections)
     if (body.some((line) => line.trim()))
-      lines.push("", ...detailsSection(title, body));
-  lines.push(
-    "",
-    ...detailsSection("Run record", [
-      renderRunRecordBlock(composeRunRecord(state)),
-    ]),
-  );
-  return `${lines.join("\n")}\n`;
+      parts.push(collapsed(title, body.join("\n")));
+  parts.push(...closing);
+  return `${renderRunComment({
+    marker,
+    lead: ["", ...humanSummaryLines(state, env, attention)].join("\n"),
+    sections: parts,
+    record: composeRunRecord(state),
+  })}\n`;
 }
 
 // What the model's first turn lacked: no block at all, or a block whose content could not be used.

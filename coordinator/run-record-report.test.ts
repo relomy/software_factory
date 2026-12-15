@@ -8,7 +8,7 @@ import { main } from "./cli.ts";
 import { exploreFixture } from "./explore-fixtures.ts";
 import { report as exploreReport } from "./fixtures/explore.mjs";
 import { implemented, runReview, summary } from "./review-report-fixture.ts";
-import { parseRunRecords } from "./run-record.ts";
+import { parseRunComment } from "./run-comment.ts";
 import { withStopCode } from "./stop-code.ts";
 import {
   fakePublication,
@@ -19,9 +19,9 @@ import {
 
 // The one record a posted report ends with.
 function recordOf(body: string) {
-  const records = parseRunRecords(body);
-  assert.equal(records.length, 1, body);
-  return records[0]!;
+  const { record } = parseRunComment(body);
+  assert.ok(record, body);
+  return record;
 }
 
 const reviewed = {
@@ -88,20 +88,6 @@ test("an unreadable review posts a factory-fault record with an unknown review",
   assert.equal(record.stopCategory, "factory-fault");
   assert.equal(record.review, "unknown");
   assert.equal(record.pullRequest, 7);
-});
-
-test("an Explore report parses back to exactly the record it carries", async (t) => {
-  const f = await exploreFixture(t);
-  f.dependencies.createPhaseRunner = async () => ({
-    async run() {
-      return structuredClone(exploreReport);
-    },
-  });
-  assert.equal(await main(f.args, f.dependencies), 0);
-  const comment = f.published.at(-1) ?? "";
-  const written = [...comment.matchAll(/```json\n([^`]*)\n```/gu)].at(-1)![1]!;
-  assert.equal(comment.split("<!-- software-factory-run-record:").length, 2);
-  assert.deepEqual(parseRunRecords(comment), [JSON.parse(written)]);
 });
 
 test("an Explore run that ends inconclusive posts a completed record with the outcome", async (t) => {
@@ -173,6 +159,5 @@ test("hostile model and issue text cannot forge or alter the record in the poste
     assert.equal(record.stopCategory, stopCategory);
     assert.equal(record.status, status);
     assert.ok(!JSON.stringify(record).includes("forged"));
-    assert.ok(body.trimEnd().endsWith("```\n\n</details>"), body);
   }
 });
