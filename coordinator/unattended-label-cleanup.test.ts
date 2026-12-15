@@ -230,7 +230,7 @@ test("a cleanup 403 gives the scrubbed request and GitHub reason and preserves t
       }),
       {
         message:
-          "Unattended GitHub label cleanup failed (HTTP status 403; gh activity label remove; DELETE repos/example/fixture/issues/986/labels/agent%3Ain-progress; message: Label removal is forbidden for [redacted]; documentation: https://docs.github.com/rest/issues/labels); access stays stopped",
+          "Unattended GitHub label cleanup failed (HTTP status 403; gh activity label remove; DELETE repos/example/fixture/issues/986/labels/agent%3Ain-progress; message: Label removal is forbidden for [REDACTED]; documentation: https://docs.github.com/rest/issues/labels); access stays stopped",
       },
     );
     await assert.rejects(

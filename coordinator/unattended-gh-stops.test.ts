@@ -343,7 +343,7 @@ for (const [request, call] of [
       });
       const subcommand = request.replace(/ \d+$/u, "");
       await assert.rejects(call(tracker), {
-        message: `Unattended GitHub access failed (HTTP status 403; gh ${subcommand}; ${request}; message: Resource not accessible by integration [redacted]); no further GitHub calls permitted`,
+        message: `Unattended GitHub access failed (HTTP status 403; gh ${subcommand}; ${request}; message: Resource not accessible by integration [REDACTED]); no further GitHub calls permitted`,
       });
     }));
 
@@ -371,7 +371,7 @@ test("a token-shaped value in the refused request is not recorded", () =>
       (error: Error) => {
         assert.match(
           error.message,
-          /GET repos\/o\/r\/issues\?access_token=\[redacted\]\)/u,
+          /GET repos\/o\/r\/issues\?access_token=\[REDACTED\]\)/u,
         );
         assert.doesNotMatch(error.message, /ghs_|Authorization|key=/u);
         return true;

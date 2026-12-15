@@ -1,6 +1,8 @@
 // The gh tracker's issue labels: observe an issue's labels, add or remove one named label, and keep the writer
 // credential out of every diagnostic. Private to `coordinator/gh.ts`.
 
+import { redact } from "../redaction.ts";
+
 /**
  * The tracker's one gh call: the arguments, stdin, an abort signal, and the activity operation and label it reports.
  * Resolves with gh's stdout.
@@ -13,7 +15,14 @@ export type GhCall = (
   activityLabel?: string,
 ) => Promise<string>;
 
-/** `call`, with the writer secrets replaced in any failure message: gh stderr must never carry the credential. */
+// Rewrites the message, the stack (which repeats the message) and an Error cause, so the original text survives nowhere.
+function redactError(error: Error, secrets: readonly string[]) {
+  error.message = redact(error.message, secrets);
+  if (error.stack) error.stack = redact(error.stack, secrets);
+  if (error.cause instanceof Error) redactError(error.cause, secrets);
+}
+
+/** `call`, with the writer secrets and credential shapes redacted in any failure message: gh stderr must never carry the credential. */
 export function redactingCall(
   call: GhCall,
   secrets: () => readonly string[],
@@ -22,10 +31,7 @@ export function redactingCall(
     try {
       return await call(...args);
     } catch (error) {
-      if (error instanceof Error)
-        for (const secret of [...secrets()].sort((a, b) => b.length - a.length))
-          if (secret && error.message.includes(secret))
-            error.message = error.message.replaceAll(secret, "[redacted]");
+      if (error instanceof Error) redactError(error, secrets());
       throw error;
     }
   };
