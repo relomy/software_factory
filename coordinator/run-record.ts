@@ -14,7 +14,7 @@ import {
   stopCategoryOfExitCode,
   STOP_CODE_CATEGORY,
 } from "./run-outcome-read.ts";
-import { sumUsage, TOKEN_FIELDS, type TokenUsage } from "./model-usage.ts";
+import { sumUsage, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
@@ -128,21 +128,28 @@ const count = (value: unknown) =>
     : null;
 const countOr0 = (value: unknown) => count(value) ?? 0;
 
+// A saved usage as a typed one, or null when any field is not a count.
+function savedUsage(saved: SavedObject): TokenUsage | null {
+  const input = count(saved.input);
+  const output = count(saved.output);
+  const cacheRead = count(saved.cacheRead);
+  const cacheWrite = count(saved.cacheWrite);
+  const peakContext = count(saved.peakContext);
+  return input === null ||
+    output === null ||
+    cacheRead === null ||
+    cacheWrite === null ||
+    peakContext === null
+    ? null
+    : { input, output, cacheRead, cacheWrite, peakContext };
+}
+
 // The usage a phase's sessions saved, summed; not reported when it saved none or any of its sessions gave none.
 function phaseTokens(entry: SavedObject): RunRecordTokens {
   const sessions = Array.isArray(entry.modelCommands)
     ? entry.modelCommands.map(asObject)
     : [];
-  const usages = sessions.map((session) => {
-    const saved = asObject(session.usage);
-    const usage: Partial<TokenUsage> = {};
-    for (const field of TOKEN_FIELDS) {
-      const value = count(saved[field]);
-      if (value === null) return null;
-      usage[field] = value;
-    }
-    return usage as TokenUsage;
-  });
+  const usages = sessions.map((session) => savedUsage(asObject(session.usage)));
   if (!usages.length || usages.includes(null)) return "not-reported";
   // Summing is safe: a resumed turn reuses its session file, which `phase-execution.ts` replaces by path, and a phase's
   // other sessions are fresh ones with no message in common.

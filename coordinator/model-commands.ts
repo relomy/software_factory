@@ -93,8 +93,8 @@ function codexCommandText(command: unknown) {
 /** A reader fed one session line at a time. A line that is not JSON makes the read partial. */
 function commandReader(
   provider: "claude" | "codex",
-  tally = usageTally(),
-  main = true,
+  tally: ReturnType<typeof usageTally>,
+  main: boolean,
 ) {
   const commands: ModelCommand[] = [];
   // A resumed Claude session repeats earlier records, tool calls included: a call counts once, by its ID.
@@ -184,7 +184,7 @@ export function parseModelCommands(
   provider: "claude" | "codex",
   text: string,
 ): { commands: ModelCommand[]; partial: boolean; usage?: TokenUsage } {
-  const reader = commandReader(provider);
+  const reader = commandReader(provider, usageTally(), true);
   for (const line of text.split("\n")) reader.push(line);
   return reader.result();
 }

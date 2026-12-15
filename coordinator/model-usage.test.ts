@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { parseModelCommands, readModelCommands } from "./model-commands.ts";
-import { sumUsage } from "./model-usage.ts";
+import { sumUsage, usageTally } from "./model-usage.ts";
 
 const jsonl = (records: unknown[]) =>
   records.map((record) => JSON.stringify(record)).join("\n");
@@ -289,4 +289,50 @@ test("an unreadable session or subagent transcript gives no usage", async () => 
   const read = await readModelCommands("claude", session);
   assert.equal(read.partial, true);
   assert.equal(read.usage, undefined);
+});
+
+test("a Claude message with a malformed usage block gives the session no usage", () => {
+  const bad = claudeTurn("m2", { input: 1, output: 1, read: 0, write: 0 });
+  (bad.message.usage as Record<string, unknown>).input_tokens = "many";
+  assert.equal(
+    parseModelCommands(
+      "claude",
+      jsonl([
+        claudeTurn("m1", { input: 1, output: 1, read: 0, write: 0 }),
+        bad,
+      ]),
+    ).usage,
+    undefined,
+  );
+});
+
+test("usage that appears only in subagent files gives the session no usage", async () => {
+  const root = await directory();
+  const session = join(root, "s4.jsonl");
+  await writeFile(session, jsonl([{ type: "user" }]));
+  await mkdir(join(root, "s4", "subagents"), { recursive: true });
+  await writeFile(
+    join(root, "s4", "subagents", "agent-a.jsonl"),
+    jsonl([claudeTurn("a1", { input: 1, output: 2, read: 3, write: 4 })]),
+  );
+  assert.equal((await readModelCommands("claude", session)).usage, undefined);
+});
+
+test("a message id seen in a subagent file and then in the main session is counted once, and is main", () => {
+  const tally = usageTally();
+  const block = {
+    input_tokens: 10,
+    output_tokens: 5,
+    cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 90,
+  };
+  tally.claude("m1", block, false);
+  tally.claude("m1", block, true);
+  assert.deepEqual(tally.result(), {
+    input: 10,
+    output: 5,
+    cacheRead: 0,
+    cacheWrite: 90,
+    peakContext: 100,
+  });
 });

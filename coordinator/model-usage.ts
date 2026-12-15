@@ -14,25 +14,26 @@ export interface TokenUsage {
 /** The additive part of the usage. */
 export type Counts = Omit<TokenUsage, "peakContext">;
 
-export const TOKEN_FIELDS = [
-  "input",
-  "output",
-  "cacheRead",
-  "cacheWrite",
-  "peakContext",
-] as const;
-
 const COUNT_FIELDS = ["input", "output", "cacheRead", "cacheWrite"] as const;
 
-/** The usages added up; `peakContext` is the largest of theirs. */
-export function sumUsage(usages: TokenUsage[]): TokenUsage {
+export const TOKEN_FIELDS = [...COUNT_FIELDS, "peakContext"] as const;
+
+/** The counts added up. */
+export function sumCounts(counts: Counts[]): Counts {
   const sum = (field: (typeof COUNT_FIELDS)[number]) =>
-    usages.reduce((all, usage) => all + usage[field], 0);
+    counts.reduce((all, one) => all + one[field], 0);
   return {
     input: sum("input"),
     output: sum("output"),
     cacheRead: sum("cacheRead"),
     cacheWrite: sum("cacheWrite"),
+  };
+}
+
+/** The usages added up; `peakContext` is the largest of theirs. */
+export function sumUsage(usages: TokenUsage[]): TokenUsage {
+  return {
+    ...sumCounts(usages),
     peakContext: Math.max(...usages.map((usage) => usage.peakContext)),
   };
 }
@@ -62,7 +63,7 @@ const promptOf = (counts: Counts) =>
 /** The usage of one session read: a Claude message counts once by its ID however many records or files repeat it; a
  * Codex rollout's cumulative total is read at its largest, so a repeated event adds nothing. Shared by a session's
  * readers, so a resumed session and its subagent transcripts do not count a message twice. A number it cannot trust
- * (a message with no ID, a Codex rollout with no per-turn prompt size) makes the whole session report no usage. */
+ * (a message with no ID or a bad usage block, a Codex rollout with no per-turn prompt size) makes the whole session report no usage. */
 export function usageTally() {
   const claude = new Map<string, { counts: Counts; main: boolean }>();
   let untrusted = false;
@@ -74,8 +75,7 @@ export function usageTally() {
     /** One Claude assistant message's usage; `main` is false for a subagent transcript, which has its own context. */
     claude(id: unknown, block: unknown, main: boolean) {
       const counts = claudeCounts(block);
-      if (!counts) return;
-      if (typeof id !== "string") {
+      if (!counts || typeof id !== "string") {
         untrusted = true;
         return;
       }
@@ -118,17 +118,7 @@ export function usageTally() {
           .map(({ counts }) => promptOf(counts));
         // No main-session message: the peak is unknown, and a subagent's context is not the run's.
         if (!mainPrompts.length) return undefined;
-        const totals = sumUsage(
-          messages.map(
-            ({ counts: { input, output, cacheRead, cacheWrite } }) => ({
-              input,
-              output,
-              cacheRead,
-              cacheWrite,
-              peakContext: 0,
-            }),
-          ),
-        );
+        const totals = sumCounts(messages.map(({ counts }) => counts));
         return { ...totals, peakContext: Math.max(...mainPrompts) };
       }
       if (!codexTotal || codexPeak === undefined) return undefined;

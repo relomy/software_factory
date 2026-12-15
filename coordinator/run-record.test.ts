@@ -238,6 +238,7 @@ test("an Explore run that ended inconclusive is completed, and a deadline is a t
       ...extra,
     });
   const inconclusive = explore({});
+  assert.deepEqual(inconclusive.cost, { run: "not-reported", phases: [] });
   assert.equal(inconclusive.stopCategory, "completed");
   assert.deepEqual(inconclusive.explore, {
     outcome: "inconclusive",
