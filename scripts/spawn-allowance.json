@@ -163,7 +163,7 @@
   "coordinator/sandcastle-runner-boundary.test.ts": 118,
   "coordinator/sandcastle-runner-checks-setup.test.mjs": 106,
   "coordinator/sandcastle-runner-checks.test.ts": 114,
-  "coordinator/sandcastle-runner-claude-command.test.ts": 63,
+  "coordinator/sandcastle-runner-claude-command.test.ts": 21,
   "coordinator/sandcastle-runner-continuation-blocks.test.mjs": 160,
   "coordinator/sandcastle-runner-continuation-evidence.test.mjs": 123,
   "coordinator/sandcastle-runner-continuation-prompts.test.mjs": 400,

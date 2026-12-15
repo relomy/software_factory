@@ -18,36 +18,41 @@ const turn = async () => ({
 });
 
 // A harness whose sandbox runs the environment probe in a shell whose environment is exactly `env`, as the sandbox's
-// `exec` would, instead of answering it from `providerKeys`.
+// `exec` would, instead of answering it from `providerKeys`. `probes.count` is how many times the probe ran, so a case
+// that relies on it can show the probe was reached rather than pass because nothing matched.
 async function harnessWithSandboxEnv(
   env: Record<string, string>,
   extra: Parameters<typeof agentPhaseHarness>[1] = {},
 ) {
   const harness = await agentPhaseHarness(turn, extra);
+  const probes = { count: 0 };
   const answered = harness.sandbox.exec.bind(harness.sandbox);
-  harness.sandbox.exec = async (command, options) =>
-    command.startsWith("node -e ")
-      ? {
-          exitCode: 0,
-          stderr: "",
-          stdout: execFileSync("/bin/sh", ["-c", command], {
-            env: { PATH: process.env.PATH!, ...env },
-            encoding: "utf8",
-          }),
-        }
-      : await answered(command, options);
-  return harness;
+  harness.sandbox.exec = async (command, options) => {
+    if (!command.startsWith("node -e "))
+      return await answered(command, options);
+    probes.count += 1;
+    return {
+      exitCode: 0,
+      stderr: "",
+      stdout: execFileSync("/bin/sh", ["-c", command], {
+        env: { PATH: process.env.PATH!, ...env },
+        encoding: "utf8",
+      }),
+    };
+  };
+  return { harness, probes };
 }
 
 const runPhase = (harness: Awaited<ReturnType<typeof agentPhaseHarness>>) =>
   harness.runner.run("implementation", phaseContext(harness.head, {}));
 
 test("the sandbox probe accepts Sandcastle's default CLAUDE_CODE_TMPDIR", async () => {
-  const harness = await harnessWithSandboxEnv({
+  const { harness, probes } = await harnessWithSandboxEnv({
     CLAUDE_CODE_TMPDIR: "/private/sandbox/tmp",
   });
   try {
     await runPhase(harness);
+    assert.equal(probes.count, 1);
   } finally {
     await harness.cleanup();
   }
@@ -60,7 +65,7 @@ for (const name of [
   "CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB",
 ])
   test(`the sandbox probe still refuses ${name}, even beside CLAUDE_CODE_TMPDIR`, async () => {
-    const harness = await harnessWithSandboxEnv({
+    const { harness, probes } = await harnessWithSandboxEnv({
       [name]: "x",
       CLAUDE_CODE_TMPDIR: "/t",
     });
@@ -69,6 +74,7 @@ for (const name of [
         runPhase(harness),
         /disallowed provider configuration/u,
       );
+      assert.equal(probes.count, 1);
     } finally {
       await harness.cleanup();
     }
