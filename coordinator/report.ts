@@ -21,6 +21,7 @@ import {
 import { appendStatusExplanation } from "./report/status-explanation.ts";
 import { appendVerifiedFacts } from "./report/verified-facts.ts";
 import { errorMessageText } from "./error-output.ts";
+import { composeRunRecord, renderRunRecordBlock } from "./run-record.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
 
@@ -148,6 +149,8 @@ function renderRunReport(state: RunReportState, marker: string) {
       "",
       "Implementation publication requires operator attention. See the Actions job summary for the outcome and next steps.",
       "",
+      renderRunRecordBlock(composeRunRecord(state)),
+      "",
     ].join("\n");
   const technical = outcome.status === "failed";
   const model = state.implementationReport ?? {};
@@ -238,6 +241,7 @@ function renderRunReport(state: RunReportState, marker: string) {
       );
   }
   if (!state.history?.length) lines.push("- none");
+  lines.push("", renderRunRecordBlock(composeRunRecord(state)));
   return `${lines.join("\n")}\n`;
 }
 

@@ -1,6 +1,10 @@
 // Run execution: supervises an admitted run (diagnostics, phase runner, signals, deadline), hands it to the engine, and reports its outcome. Hides how a failed run's saved state is recovered and how the outcome becomes an exit code.
 import { resolve } from "node:path";
-import { writePublicationSummary } from "./actions-summary.ts";
+import {
+  writePublicationSummary,
+  writeRunRecordOutput,
+} from "./actions-summary.ts";
+import { composeRunRecord } from "./run-record.ts";
 import { describeEndedRun } from "./cli-output.ts";
 import { exitCodeOf, readRunOutcome } from "./run-outcome-read.ts";
 import { runTask } from "./engine.ts";
@@ -36,6 +40,7 @@ import {
 import { parseRecordedRunRepository } from "./saved-run-validation.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import { issueActivity } from "./source-association-request.ts";
+import { withStopCode } from "./stop-code.ts";
 // Two non-null assertions, links the types cannot express (a guard would be new behaviour):
 // `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`), and
 // `options.issue!` in a retry refusal (a retry is routed from `--issue`).
@@ -110,7 +115,10 @@ export async function executeAdmittedRun(
   process.once("SIGINT", onInterrupt);
   process.once("SIGTERM", onTerminate);
   const deadline = setTimeout(
-    () => controller.abort(new Error("Run exceeded its deadline")),
+    () =>
+      controller.abort(
+        withStopCode(new Error("Run exceeded its deadline"), "timeout"),
+      ),
     options.deadlineMinutes * 60_000,
   );
 
@@ -320,6 +328,9 @@ export async function executeAdmittedRun(
       ...publicationSummary(state),
       stopReason: hostAccess?.signal.reason,
     });
+  await writeRunRecordOutput(
+    composeRunRecord(state, { runId: lifecycle.runId }),
+  );
   const outcomeExit = exitCodeOf(readRunOutcome(state));
   const exitCode = runError
     ? outcomeExit || 1

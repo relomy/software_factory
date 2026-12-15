@@ -7,6 +7,8 @@ import {
 import { TASK_ID } from "./execution-run.ts";
 import { closedRefusalCode, REQUEST_NEXT_ACTION } from "./request-refusal.ts";
 import { closedRetryFacts } from "./retry-text.ts";
+import { runRecordOutputLine } from "./run-record.ts";
+import type { RunRecord } from "./run-record.ts";
 
 /** What a summary reads of one label sync's saved outcome. */
 interface SyncFacts {
@@ -171,4 +173,46 @@ function requestRouteLine({
 
 function confirmed(sync: SyncFacts) {
   return ["confirmed", "unchanged"].includes(sync.status as string);
+}
+
+/** Whether this process writes the factory workflow's job output: only under Actions, with the workflow's own flag. */
+function jobOutputPath(env: NodeJS.ProcessEnv) {
+  return env.FACTORY_ACTIONS_SUMMARY === "1" &&
+    env.GITHUB_ACTIONS === "true" &&
+    env.GITHUB_OUTPUT
+    ? env.GITHUB_OUTPUT
+    : undefined;
+}
+
+let recordWritten = false;
+
+/** Forgets that a record was written: for tests that share one process. */
+export function resetRunRecordOutput() {
+  recordWritten = false;
+}
+
+/** Writes the run record as the `run-record` job output. A failure to write is reported and changes nothing else: not
+ * the run's outcome, not its exit code. */
+export async function writeRunRecordOutput(
+  record: RunRecord,
+  { env = process.env, append = appendFile }: SummaryTarget = {},
+) {
+  const path = jobOutputPath(env);
+  if (!path) return;
+  try {
+    await append(path, `${runRecordOutputLine(record)}\n`);
+    recordWritten = true;
+  } catch {
+    console.error("Could not write the run record job output");
+  }
+}
+
+/** For the process entry point: when no record was written, the run ended before the engine saved one (a refusal, a 403,
+ * a crash), so the output carries a record from the request and the exit code alone. */
+export async function writeFallbackRunRecordOutput(
+  record: RunRecord,
+  target: SummaryTarget = {},
+) {
+  if (!recordWritten && record.operation)
+    await writeRunRecordOutput(record, target);
 }

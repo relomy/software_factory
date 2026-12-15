@@ -236,6 +236,7 @@ export async function prepareReviewRequest({
 
 export class ReviewRefusal extends Error {
   declare code: string;
+  readonly stopCode = "refusal";
 
   constructor(code: string, message: string) {
     super(message);

@@ -37,6 +37,8 @@ import {
 } from "./review-admission.ts";
 import { runWithOptions } from "./cli/run-path.ts";
 import { errorMessageText } from "./error-output.ts";
+import { writeFallbackRunRecordOutput } from "./actions-summary.ts";
+import { fallbackRunRecord } from "./run-record.ts";
 
 // The checkout refresh's session (`scripts/factory-checkout-refresh.ts`), the only caller: the App token's permissions
 // are Contents read only. It is not a coordinator command, so `main` and the forwarded receiver can never select it.
@@ -258,16 +260,21 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  main(process.argv.slice(2), {
+  const args = process.argv.slice(2);
+  main(args, {
     reportProcessLifecycle: true,
     gh: createGhRunner(),
   }).then(
-    (exitCode) => {
+    async (exitCode) => {
       if (exitCode !== undefined) process.exitCode = exitCode;
+      await writeFallbackRunRecordOutput(
+        fallbackRunRecord(args, exitCode ?? 0),
+      );
     },
-    (error) => {
+    async (error) => {
       console.error(errorMessageText(error));
       process.exitCode = 1;
+      await writeFallbackRunRecordOutput(fallbackRunRecord(args, 1, error));
     },
   );
 }

@@ -82,6 +82,8 @@ export interface ExploreRunState {
   report?: string;
   publication: ExplorePublication;
   error?: string;
+  /** Why a thrown error ended the run (`stop-code.ts`). */
+  stopCode?: string;
   cleanupError?: string;
   repositoryError?: string;
   draftError?: string;

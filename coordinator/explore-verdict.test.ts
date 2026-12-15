@@ -33,7 +33,12 @@ test("the comment leads with the verdict, its reason and the key points, then co
   const lead =
     "<!-- software-factory-explore-verdict:needs-a-human -->\n**Verdict: needs-a-human** — It needs a decision.\n\n- First\n\n- Second\n\n<details>\n<summary>Full write-up</summary>\n\n### Question and scope";
   assert.ok(comment.includes(lead), comment);
-  assert.ok(comment.endsWith("\n\n</details>"), comment);
+  assert.ok(
+    comment
+      .split("\n\n<!-- software-factory-run-record:")[0]!
+      .endsWith("\n\n</details>"),
+    comment,
+  );
   assert.equal(comment.match(/<details>/gu)?.length, 1);
   for (const title of ["Qualified conclusion", "Baseline and experimental"])
     assert.ok(comment.indexOf(title) > comment.indexOf("<details>"));
@@ -69,7 +74,8 @@ test("model text cannot close the collapse, forge the verdict marker or leave a 
     1,
   );
   assert.ok(comment.includes("-verdict:blocked -->"));
-  assert.equal(comment.match(/<!--/gu)?.length, 2);
+  // The explore marker, the verdict marker and the run record's.
+  assert.equal(comment.match(/<!--/gu)?.length, 3);
   assert.match(comment, /^- Point &lt;\/SUMMARY> ## Forged <\\!-- y$/mu);
   assert.match(comment, /unclosed\n```\n\n### /u);
 });

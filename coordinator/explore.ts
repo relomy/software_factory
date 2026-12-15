@@ -30,6 +30,9 @@ import {
 import { runExploreInvestigation } from "./explore/investigation.ts";
 import { handleExploreFailure } from "./explore/failure.ts";
 import { finalizeExplore } from "./explore/finalization.ts";
+import { withStopCode } from "./stop-code.ts";
+import { writeRunRecordOutput } from "./actions-summary.ts";
+import { composeRunRecord } from "./run-record.ts";
 
 type ModelSelection = ParsedExploreOptions["modelSelection"];
 
@@ -148,7 +151,12 @@ export async function runExploreCommand(
     let deadlineExpired = false;
     const deadline = setTimeout(() => {
       deadlineExpired = true;
-      controller.abort(new Error("Explore exceeded its overall deadline"));
+      controller.abort(
+        withStopCode(
+          new Error("Explore exceeded its overall deadline"),
+          "timeout",
+        ),
+      );
     }, options.deadlineMinutes * 60_000);
     const onInterrupt = () =>
       controller.abort(new Error("Explore interrupted"));
@@ -239,9 +247,16 @@ export async function runExploreCommand(
     terminationReason: state.terminationReason,
     publicationStatus: state.publication.status,
   });
+  const runRecord = composeRunRecord(state);
+  await writeRunRecordOutput(runRecord);
   console.log(
     JSON.stringify(
-      { ...state, statePath: join(directory, `${id}.json`), exitCode },
+      {
+        ...state,
+        statePath: join(directory, `${id}.json`),
+        exitCode,
+        runRecord,
+      },
       null,
       2,
     ),
