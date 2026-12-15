@@ -78,8 +78,6 @@ const boundedFields = <Name extends keyof typeof REVIEW_LIMITS>(
 ) =>
   Object.fromEntries(names.map((name) => [name, bounded(REVIEW_LIMITS[name])]));
 
-// An architecture review's members (`architecture-review-result.ts`), null in any other exploration. The schema is the
-// phase's, not the run's, so requiring `areasExamined` of a review is left to the shape check.
 // The lead of an ordinary Explore, null in an architecture review (the shape check requires each, or null, by run).
 const leadMembers: Record<string, ResultSchema> = {
   verdict: nullable({ type: "string", enum: [...VERDICTS] }),
@@ -92,6 +90,8 @@ const leadMembers: Record<string, ResultSchema> = {
   }),
 };
 
+// An architecture review's members (`architecture-review-result.ts`), null in any other exploration. The schema is the
+// phase's, not the run's, so requiring `areasExamined` of a review is left to the shape check.
 const reviewMembers: Record<string, ResultSchema> = {
   candidates: nullable({
     type: "array",
