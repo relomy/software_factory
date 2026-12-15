@@ -36,6 +36,10 @@ interface GitRunRepository {
   sourceCommonDirectory?: string;
 }
 
+// The refusal for a saved run that has no run repository, so it predates independent publication and must be re-run.
+const LEGACY_RUN_REFUSAL =
+  "This saved run predates independent publication and has no run repository; re-run the task";
+
 // Without explicit Git credentials, Git uses ambient authentication.
 // Independent publication resolves the destination from read-only source configuration,
 // validates in a separate repository, and pushes from the run repository.
@@ -251,7 +255,8 @@ export function createGitPublisher({
         throw new Error(
           "Publication requires the run's recorded starting commit",
         );
-      const home = runRepository?.repositoryPath ?? repositoryPath;
+      if (!runRepository) throw new Error(LEGACY_RUN_REFUSAL);
+      const home = runRepository.repositoryPath;
       try {
         await run(
           ["merge-base", "--is-ancestor", startingCommit, commit],
@@ -263,19 +268,6 @@ export function createGitPublisher({
         );
       }
       const ref = `refs/heads/${branch}`;
-      const mode =
-        expectedRemoteSha || requireAbsent
-          ? `--force-with-lease=${ref}:${expectedRemoteSha ?? ""}`
-          : "--force";
-      if (!runRepository) {
-        await onPush?.();
-        const result = await run(["push", mode, remote, `${commit}:${ref}`]);
-        return {
-          branch,
-          commit,
-          ...(result.prePush ? { prePush: result.prePush } : {}),
-        };
-      }
       const destination = await intended(runRepository, recovery);
       const { stdout } = await run(["ls-remote", destination, ref], home);
       const observed = stdout.trim().split(/\s+/u)[0] || null;

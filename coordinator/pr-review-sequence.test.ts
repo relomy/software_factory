@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { directPushPublisher } from "./direct-push-fixture.ts";
 // A factory PR-head run: it starts from the pull request's current head, goes through the review sequence, announces a
 // final-check failure without claiming draft, and refuses to run without writers or beside another start mode.
 import assert from "node:assert/strict";
@@ -8,7 +9,6 @@ import { join } from "node:path";
 import test from "node:test";
 import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
-import { createGitPublisher } from "./publication.ts";
 import {
   assertReviewedRun,
   commit,
@@ -60,7 +60,7 @@ for (const provider of ["codex", "claude"])
             coordinatorIdentity,
             reviewPullRequest: pullRequest(prHead, comparisonFor()),
             publication: {
-              git: createGitPublisher({
+              git: directPushPublisher({
                 secrets: () => [],
                 repositoryPath: work,
               }),
@@ -128,7 +128,7 @@ for (const provider of ["codex", "claude"])
           draft: false,
         },
         publication: {
-          git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+          git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
           tracker,
         },
       });

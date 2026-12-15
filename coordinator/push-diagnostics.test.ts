@@ -34,7 +34,6 @@ const nodeHook = (output: string, exitCode: number) =>
   `#!${process.execPath}\nprocess.stderr.write(${JSON.stringify(output)});\nprocess.exitCode = ${exitCode};\n`;
 
 interface PushFixtureHooks {
-  prePush?: string;
   preReceive?: string;
 }
 
@@ -56,13 +55,12 @@ interface PushError {
   message: string;
   code?: number | string;
   reason?: string;
-  hookOutputPath?: string;
   stderrOutputPath?: string;
 }
 
-// A work repository with one commit and a bare remote. `prePush` and `preReceive` are optional hook scripts.
+// A work repository with one commit and a bare remote. `preReceive` is an optional hook script of the remote.
 async function pushFixture(
-  { prePush, preReceive }: PushFixtureHooks = {},
+  { preReceive }: PushFixtureHooks = {},
   body: (fixture: PushFixture) => Promise<void>,
 ) {
   const root = await realpath(
@@ -84,13 +82,6 @@ async function pushFixture(
       "seed",
     );
     createScratchRepo(remote, { bare: true });
-    if (prePush) {
-      await mkdir(join(repo, ".hooks"));
-      await writeFile(join(repo, ".hooks", "pre-push"), prePush, {
-        mode: 0o700,
-      });
-      git(repo, "config", "core.hooksPath", ".hooks");
-    }
     if (preReceive)
       await writeFile(join(remote, "hooks", "pre-receive"), preReceive, {
         mode: 0o700,
@@ -141,31 +132,37 @@ const assertNoFragment = (output: string) => {
     );
 };
 
-// Bytes Git itself appends after a rejecting hook's own output.
-async function gitOwnOutputLength() {
+// Bytes of the retained tail that are not the remote hook's own payload: Git's prefix and closing lines.
+async function tailOverhead() {
+  const payload = 100;
   let length: number | undefined;
-  await pushFixture({ prePush: nodeHook("", 1) }, async ({ push }) => {
-    const error = await failure(push());
-    length = Buffer.byteLength(await readFile(error.hookOutputPath!, "utf8"));
-  });
-  return length;
+  await pushFixture(
+    { preReceive: nodeHook("a".repeat(payload), 1) },
+    async ({ push }) => {
+      const error = await failure(push());
+      length = Buffer.byteLength(
+        await readFile(error.stderrOutputPath!, "utf8"),
+      );
+    },
+  );
+  return length! - payload;
 }
 
 for (const offset of [1, 4, 17, 30, 35])
   test(`a token split ${offset} bytes into the 8 KiB window edge leaves no fragment`, async () => {
-    const gitOutput = await gitOwnOutputLength();
+    const overhead = await tailOverhead();
     // The window edge falls `offset` bytes inside the token.
-    const trailer = 8192 - gitOutput! - TOKEN.length + offset;
+    const trailer = 8192 - overhead - TOKEN.length + offset;
     await pushFixture(
       {
-        prePush: nodeHook(
+        preReceive: nodeHook(
           `${"p".repeat(100)}${TOKEN}${"t".repeat(trailer)}`,
           1,
         ),
       },
       async ({ push }) => {
         const error = await failure(push());
-        const output = await readFile(error.hookOutputPath!, "utf8");
+        const output = await readFile(error.stderrOutputPath!, "utf8");
         assert.ok(Buffer.byteLength(output) <= 8192);
         assertNoFragment(output);
       },
@@ -177,10 +174,10 @@ test("a token cut by the capture window of very long output leaves no fragment",
   const unit = `${"-".repeat(20)}${TOKEN}`;
   const line = `${unit.repeat(10)}\n`;
   return pushFixture(
-    { prePush: nodeHook(line.repeat(200), 1) },
+    { preReceive: nodeHook(line.repeat(200), 1) },
     async ({ push }) => {
       const error = await failure(push());
-      const output = await readFile(error.hookOutputPath!, "utf8");
+      const output = await readFile(error.stderrOutputPath!, "utf8");
       assert.ok(Buffer.byteLength(output) <= 8192);
       assert.match(output, /\[REDACTED\]/u);
       assertNoFragment(output);
@@ -244,15 +241,13 @@ test("a rejected credential is named when Git reports authentication failure", (
     }),
   ));
 
-test("a failed push whose hook passed keeps only the redacted stderr tail", () =>
+test("a failed push keeps only the redacted stderr tail", () =>
   pushFixture(
     {
-      prePush: nodeHook("hook ran fine\n", 0),
       preReceive: `#!/bin/sh\necho 'rejected by policy ${TOKEN}' >&2\nexit 1\n`,
     },
     async ({ push, diagnosticsDirectory }) => {
       const error = await failure(push());
-      assert.equal(error.hookOutputPath, undefined);
       await assert.rejects(readFile(join(diagnosticsDirectory, TAIL_FILE)), {
         code: "ENOENT",
       });
@@ -269,7 +264,6 @@ test("a failed push whose hook passed keeps only the redacted stderr tail", () =
 test("a rejected push retains redacted bounded Git stderr", () =>
   pushFixture(
     {
-      prePush: nodeHook("", 0),
       preReceive: `#!/bin/sh\necho 'remote: rejected ${TOKEN} https://user:password@example.invalid/path' >&2\nexit 1\n`,
     },
     async ({ push }) => {
@@ -286,14 +280,14 @@ test("a rejected push retains redacted bounded Git stderr", () =>
 test("token prefixes are redacted in any letter case", () =>
   pushFixture(
     {
-      prePush: nodeHook(
+      preReceive: nodeHook(
         `remote: GHP_${TOKEN_BODY}\nremote: Github_Pat_${TOKEN_BODY}\n`,
         1,
       ),
     },
     async ({ push }) => {
       const error = await failure(push());
-      const output = await readFile(error.hookOutputPath!, "utf8");
+      const output = await readFile(error.stderrOutputPath!, "utf8");
       assert.match(output, /\[REDACTED\]/u);
       assertNoFragment(output);
     },
@@ -304,10 +298,10 @@ test("a base64 x-access-token credential is redacted outside an Authorization li
     "base64",
   );
   return pushFixture(
-    { prePush: nodeHook(`trace: extraHeader=Basic ${encoded}\n`, 1) },
+    { preReceive: nodeHook(`trace: extraHeader=Basic ${encoded}\n`, 1) },
     async ({ push }) => {
       const error = await failure(push());
-      const output = await readFile(error.hookOutputPath!, "utf8");
+      const output = await readFile(error.stderrOutputPath!, "utf8");
       assert.ok(!output.includes(encoded.slice(8, 28)));
       assert.match(output, /trace: extraHeader=\[REDACTED\]/u);
     },
@@ -336,7 +330,7 @@ test("a successful observed push returns porcelain stdout", () =>
 
 test("a successful push stores no output tail, however much stderr it wrote", () =>
   pushFixture(
-    { prePush: nodeHook("hook chatter for a push that succeeds\n", 0) },
+    { preReceive: nodeHook("remote chatter for a push that succeeds\n", 0) },
     async ({ push, diagnosticsDirectory }) => {
       const result = await push(undefined, {}, ["--porcelain"]);
       assert.match(result.stdout, /refs\/heads\/factory\/diagnostic/u);
@@ -358,7 +352,6 @@ test("a rejected push stores no installation token or credential URL", () => {
   ];
   return pushFixture(
     {
-      prePush: nodeHook("", 0),
       preReceive: nodeHook(`${lines.join("\n")}\n`, 1),
     },
     async ({ push }) => {
@@ -381,12 +374,11 @@ test("a rejected push stores no installation token or credential URL", () => {
 
 test("each push attempt removes an earlier attempt's output tails", () =>
   pushFixture(
-    { prePush: nodeHook("hook rejected\n", 1) },
-    async ({ push, diagnosticsDirectory, repo }) => {
+    { preReceive: nodeHook("remote rejected\n", 1) },
+    async ({ push, diagnosticsDirectory, remote }) => {
       const error = await failure(push());
-      assert.ok(error.hookOutputPath);
       assert.ok(error.stderrOutputPath);
-      await writeFile(join(repo, ".hooks", "pre-push"), nodeHook("", 0), {
+      await writeFile(join(remote, "hooks", "pre-receive"), nodeHook("", 0), {
         mode: 0o700,
       });
       await push();
@@ -443,23 +435,17 @@ if (args[0] === "push") {
 
 // An opaque token that no prefix pattern matches, so only the session's secrets can redact it.
 for (const mode of ["github-app", "explicit-credential"] as const)
-  test(`a hook tail and a stderr tail holding each secret of a ${mode} session are redacted`, () => {
+  test(`a stderr tail holding each secret of a ${mode} session is redacted`, () => {
     const secrets = fakeWriterSession({
       mode,
       token: "opaque-fixture-writer-token",
     }).secrets();
     const leak = secrets.map((secret) => `leak: ${secret}\n`).join("");
-    return pushFixture({ prePush: nodeHook(leak, 1) }, async ({ push }) => {
+    return pushFixture({ preReceive: nodeHook(leak, 1) }, async ({ push }) => {
       const error = await failure(push(undefined, {}, [], secrets));
-      const outputs = await Promise.all(
-        [error.hookOutputPath, error.stderrOutputPath].map((path) =>
-          readFile(path!, "utf8"),
-        ),
-      );
-      for (const output of outputs) {
-        assert.match(output, /leak: \[REDACTED\]/u);
-        for (const secret of secrets)
-          assert.ok(!output.includes(secret), `${secret} survived`);
-      }
+      const output = await readFile(error.stderrOutputPath!, "utf8");
+      assert.match(output, /leak: \[REDACTED\]/u);
+      for (const secret of secrets)
+        assert.ok(!output.includes(secret), `${secret} survived`);
     });
   });

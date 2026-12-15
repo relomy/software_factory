@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { directPushPublisher } from "./direct-push-fixture.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,7 +8,6 @@ import test from "node:test";
 import { runTask } from "./engine.ts";
 import {
   closingReference,
-  createGitPublisher,
   createProductionPublication,
   publishDraftPullRequest,
 } from "./publication.ts";
@@ -36,7 +36,7 @@ test("passing checks publish the branch from main and open one draft PR before r
     const order: string[] = [];
     const trackerCalls: Call[] = [];
     const publication = {
-      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker(trackerCalls),
     };
     const wrapped = runner(order, head);
@@ -129,7 +129,7 @@ test("invalid implementation PR text blocks before creating a draft", () =>
           coordinatorIdentity,
           startFromMain: { repositoryPath: work },
           publication: {
-            git: createGitPublisher({
+            git: directPushPublisher({
               secrets: () => [],
               repositoryPath: work,
             }),
@@ -173,7 +173,7 @@ test("a multi-line title and a leftover closing directive are normalized and the
         coordinatorIdentity,
         startFromMain: { repositoryPath: work },
         publication: {
-          git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+          git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
           tracker: fakeTracker(calls),
         },
       },
@@ -216,7 +216,7 @@ test("the created draft PR body closes the source issue when the publication nam
     const head = await commitChange(work, "two\n");
     const calls: Call[] = [];
     const publication = {
-      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker(calls),
       closes: "#8",
     };
@@ -257,7 +257,7 @@ test("failed checks publish nothing", () =>
       coordinatorIdentity,
       startFromMain: { repositoryPath: work },
       publication: {
-        git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+        git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
         tracker: fakeTracker(trackerCalls),
       },
     });
@@ -283,7 +283,7 @@ test("an existing PR for the run is reused, not duplicated", () =>
         coordinatorIdentity,
         startFromMain: { repositoryPath: work },
         publication: {
-          git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+          git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
           tracker: fakeTracker(trackerCalls, existing),
         },
       },
@@ -344,7 +344,7 @@ async function runWithTitleCheck(
     git(work, "checkout", "-q", "-b", "impl");
     const head = await commitChange(work, "two\n");
     const publication = {
-      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker(outcome.calls),
       ...(checkTitle
         ? {

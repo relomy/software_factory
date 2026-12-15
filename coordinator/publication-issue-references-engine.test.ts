@@ -3,10 +3,10 @@
 // each repair as a warning. A fake tracker records what it was sent; never GitHub.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { directPushPublisher } from "./direct-push-fixture.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { createGitPublisher } from "./publication.ts";
 import {
   commitChange,
   coordinatorIdentity,
@@ -24,7 +24,7 @@ const options = (work: string, calls: Call[]) => ({
   coordinatorIdentity,
   startFromMain: { repositoryPath: work },
   publication: {
-    git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+    git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
     tracker: {
       ...fakeTracker(calls),
       async updatePullRequest(args: Record<string, unknown>) {

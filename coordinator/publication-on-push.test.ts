@@ -3,7 +3,6 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { it as nodeTest } from "node:test";
 import { testWithSeatbelt as it } from "./test-capabilities.ts";
 import { createGitPublisher } from "./publication.ts";
 import { fixture, ref } from "./publication-validation-fixtures.ts";
@@ -11,9 +10,8 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const branch = "factory/issue-8";
 
-for (const independent of [false, true]) {
-  const test = independent ? it : nodeTest;
-  test(`the ${independent ? "run-repository" : "legacy"} publisher records transport before an uncertain push`, async (t) => {
+{
+  it(`the run-repository publisher records transport before an uncertain push`, async (t) => {
     const f = await fixture(t);
     const marker = join(f.root, "push-started");
     const bin = join(f.root, "git");
@@ -42,8 +40,8 @@ process.exit(result.status ?? 1);
       diagnosticsDirectory: undefined,
       env: { PATH: `${f.root}:${process.env.PATH}` },
     });
-    const commit = independent ? f.commitInRun() : f.startingCommit;
-    const runRepository = independent ? f.runRepository : undefined;
+    const commit = f.commitInRun();
+    const runRepository = f.runRepository;
     await assert.rejects(
       publisher.publishBranch({
         branch,

@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { directPushPublisher } from "./direct-push-fixture.ts";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -115,7 +116,7 @@ test("the review comment embeds the published images; a publication failure is n
     git(work, "checkout", "-q", "-b", "factory/issue-8");
     const reviewed = await commitChange(work, "reviewed\n");
     const bodies: string[] = [];
-    await createGitPublisher({
+    await directPushPublisher({
       secrets: () => [],
       repositoryPath: work,
     }).publishBranch({
@@ -134,7 +135,7 @@ test("the review comment embeds the published images; a publication failure is n
       },
     };
     const publication = {
-      git: createGitPublisher({
+      git: directPushPublisher({
         secrets: () => [],
         repositoryPath: work,
         repo: "o/r",
