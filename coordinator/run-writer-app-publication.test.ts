@@ -202,33 +202,7 @@ process.exit(result.status ?? 1);
   return { code, calls, saved, output, operations };
 }
 
-test("unattended implementation publishes its draft, review comment and ready transition as the App", async (t) => {
-  const { code, calls, operations, output } = await publication(t);
-  assert.equal(code, 0, `${String(output.at(-1))}\n${calls.join("\n")}`);
-  assert.match(operations, /\["push",true\]/u);
-  assert.ok(
-    calls.some(
-      (call) => call.startsWith("pr create") && call.includes("--draft"),
-    ),
-  );
-  assert.ok(calls.some((call) => call.startsWith("pr ready 7 ")));
-  assert.ok(
-    calls.some((call) =>
-      call.startsWith(
-        "api --method POST repos/example/fixture/issues/7/comments",
-      ),
-    ),
-  );
-  assert.ok(
-    calls.some((call) =>
-      call.startsWith(
-        "api --method POST repos/example/fixture/issues/1/comments",
-      ),
-    ),
-  );
-});
-
-for (const operation of ["push", "ls-remote"] as const)
+for (const operation of ["ls-remote"] as const)
   test(`an expired App token on git ${operation} stops implementation with a safe report`, async (t) => {
     const { code, calls, saved, output, operations } = await publication(t, {
       expiry: operation,
@@ -239,23 +213,6 @@ for (const operation of ["push", "ls-remote"] as const)
     assert.match(JSON.stringify(output), /installation token expired/u);
     assert.ok(!calls.some((call) => call.startsWith("pr create")));
   });
-
-test("unattended Review pushes a fix and posts a review as the App", async (t) => {
-  const { code, calls, saved, output, operations } = await publication(t, {
-    command: "review",
-  });
-  assert.equal(code, 0, `${String(output.at(-1))}\n${calls.join("\n")}`);
-  assert.match(saved, /"mode": "github-app"/u);
-  assert.match(operations, /\["push",true\]/u);
-  assert.ok(
-    calls.some((call) =>
-      call.startsWith(
-        "api --method POST repos/example/fixture/issues/7/comments",
-      ),
-    ),
-  );
-  assert.ok(!calls.some((call) => /^pr (edit|ready)/u.test(call)));
-});
 
 test("an expired App token while fetching the Review comparison stops before starting", async (t) => {
   const { code, output, saved, calls } = await publication(t, {

@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createGhTracker, createImplementationWriters } from "./gh.ts";
+import { createGhTracker } from "./gh.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
 import {
   reviewRecords,
@@ -277,105 +277,6 @@ const result = spawnSync('/usr/bin/git', args, {
 });
 process.exit(result.status ?? 1);
 `;
-
-test("review --pr gives its writers the review task's diagnostics directory, so a hook-rejected push keeps its output tail", () =>
-  withReviewRequest(
-    {},
-    async ({ root, repository, remote, prHead, deps, canonical, args }) => {
-      git(
-        repository,
-        "remote",
-        "set-url",
-        "origin",
-        "https://github.com/o/r.git",
-      );
-      const bin = join(root, "bin");
-      await mkdir(bin);
-      await writeFile(join(bin, "git"), gitStandIn(remote), { mode: 0o700 });
-      await writeFile(
-        join(repository, ".git", "hooks", "pre-push"),
-        `#!${process.execPath}\nprocess.stderr.write('hook-tail-marker\\n');\nprocess.exitCode = 1;\n`,
-        { mode: 0o700 },
-      );
-      // openWriterSession refuses an App key under a temporary directory, so it lives in the operator's real home.
-      const tokenDirectory = await mkdtemp(
-        join(operatorHome, ".factory-review-key-test-"),
-      );
-      const app = fakeGithubApp({
-        installedOn: ["o/r"],
-        token: "synthetic-writer-canary",
-      });
-      const keyFile = await app.writeKey(tokenDirectory);
-      let writers:
-        | Awaited<ReturnType<typeof createImplementationWriters>>
-        | undefined;
-      const unattended = {
-        ...deps,
-        fetch: app.fetch,
-        gh: async (ghArgs: string[]) =>
-          ghArgs[0] === "api" && ghArgs[1]?.startsWith("repos/")
-            ? JSON.stringify(
-                ghArgs.includes("--paginate")
-                  ? [[]]
-                  : {
-                      title: "Source issue",
-                      body: "Source request",
-                      user: { login: "operator" },
-                      author_association: "OWNER",
-                    },
-              )
-            : "fixture-writer",
-        // Real writers (so the real publisher), reading the pull request through the fixture's tracker.
-        createWriters: async (
-          options: WithSession<Parameters<CreateWriters>[0]>,
-        ) => {
-          writers = await createImplementationWriters(options);
-          return { ...writers, tracker: (await deps.createWriters()).tracker };
-        },
-      };
-      const previous = process.env.PATH;
-      process.env.PATH = `${bin}:${previous}`;
-      try {
-        const out = await runCli(
-          args(
-            "--unattended",
-            ...["--writer-app-key-file", keyFile],
-            ...["--writer-app-client-id", app.clientId],
-            ...["--writer-app-slug", app.slug],
-          ),
-          unattended,
-        );
-        assert.equal(out.thrown, undefined);
-        assert.ok(writers);
-        let tailPath: string | undefined;
-        await assert.rejects(
-          writers.publication.git.publishBranch({
-            branch: "factory/diagnostic",
-            commit: prHead,
-            startingCommit: git(repository, "rev-parse", "main"),
-          }),
-          (error) => {
-            assert.ok(error instanceof Error);
-            assert.match(error.message, /hook failure; git push/u);
-            tailPath = /hook-output=(\S+)\)/u.exec(error.message)?.[1];
-            return true;
-          },
-        );
-        assert.ok(tailPath, "the failure reports hook-output=");
-        assert.match(
-          tailPath,
-          new RegExp(
-            `^${join(canonical, "diagnostics", "review-7-").replaceAll(".", "\\.")}[0-9a-f]{8}/push-hook-output-tail\\.log$`,
-            "u",
-          ),
-        );
-        assert.match(await readFile(tailPath, "utf8"), /hook-tail-marker/u);
-      } finally {
-        process.env.PATH = previous;
-        await rm(tokenDirectory, { recursive: true, force: true });
-      }
-    },
-  ));
 
 const REFUSAL =
   "gh issue comment post; POST repos/o/r/issues/7/comments; message: Resource not accessible by integration; documentation: https://docs.github.com/rest/issues/comments";

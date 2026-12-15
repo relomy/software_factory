@@ -1,5 +1,6 @@
 // Shared fixture of the PR-head review tests: a checkout on the pull request's branch with a moved-on target, the
 // pull request the run reviews, a fake tracker, and a review run through the real prompt. Not a test file.
+import { directPushPublisher } from "./direct-push-fixture.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { join } from "node:path";
 import { runTask } from "./engine.ts";
 import { buildPhasePrompt } from "./prompts.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
-import { createGitPublisher, runMarker } from "./publication.ts";
+import { runMarker } from "./publication.ts";
 import {
   createScratchRepo,
   git,
@@ -253,7 +254,7 @@ export async function reviewThroughPrompt(
     coordinatorIdentity,
     reviewPullRequest: pullRequest(prHead, comparisonFor()),
     publication: {
-      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker([], comments),
     },
   });

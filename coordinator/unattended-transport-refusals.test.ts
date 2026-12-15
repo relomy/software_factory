@@ -18,68 +18,7 @@ import {
 } from "./unattended-fixture.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-test("legacy unattended publication refuses multiple push destinations before transport", () =>
-  fixture(async ({ fetch, args, root, repo, state }) => {
-    const session = await unattendedWriterAccess(args, {
-      gh: async () => "fixture",
-      stateDirectory: state,
-      fetch,
-    });
-    git(
-      repo,
-      "config",
-      "--add",
-      "remote.origin.pushurl",
-      "https://github.com/example/fixture.git",
-    );
-    git(
-      repo,
-      "config",
-      "--add",
-      "remote.origin.pushurl",
-      "ssh://git@example.invalid/fixture.git",
-    );
-    const head = git(repo, "rev-parse", "HEAD");
-    const bin = join(root, "bin");
-    const marker = join(root, "network-attempt");
-    await mkdir(bin);
-    await writeFile(
-      join(bin, "git"),
-      `#!${process.execPath}
-const {spawnSync} = require('node:child_process');
-const args = process.argv.slice(2);
-if (['push', 'ls-remote'].includes(args[0])) {
-  require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'unexpected network');
-  process.exit(42);
-}
-process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
-`,
-      { mode: 0o700 },
-    );
-    const previous = process.env.PATH;
-    process.env.PATH = `${bin}:${previous}`;
-    try {
-      const publisher = createGitPublisher({
-        secrets: () => [],
-        repositoryPath: repo,
-        access: session.gitAccess,
-      });
-      await assert.rejects(
-        publisher.publishBranch({
-          branch: "factory/test",
-          commit: head,
-          startingCommit: head,
-        }),
-        /GitHub access failed/,
-      );
-      await assert.rejects(readFile(marker), { code: "ENOENT" });
-      await assert.rejects(session.gh(["pr", "view"]), /stopped/);
-    } finally {
-      process.env.PATH = previous;
-    }
-  }));
-
-for (const transport of ["fetch", "ls-remote", "push"])
+for (const transport of ["fetch", "ls-remote"])
   test(`URL-specific ambient authorization cannot reach git ${transport} in a legacy repository`, () =>
     fixture(async ({ fetch, args, repo, root, state }) => {
       const session = await unattendedWriterAccess(args, {
@@ -162,7 +101,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
       }
     }));
 
-for (const transport of ["ls-remote", "push"])
+for (const transport of ["ls-remote"])
   test(`rejected git ${transport} uses the designated credential and stops subsequent GitHub calls`, () =>
     fixture(async ({ fetch, args, root, repo }) => {
       const bin = join(root, "bin");

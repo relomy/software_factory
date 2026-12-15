@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { directPushPublisher } from "./direct-push-fixture.ts";
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -124,7 +125,7 @@ test("a workflow-file change ends failed before remote reads, pushes or PR creat
     const head = git(work, "rev-parse", "HEAD");
     assert.deepEqual(
       await workflowFiles(
-        createGitPublisher({ secrets: () => [], repositoryPath: work }),
+        directPushPublisher({ secrets: () => [], repositoryPath: work }),
         { startingCommit, commit: head },
       ),
       [".github/workflows/ci.yml"],

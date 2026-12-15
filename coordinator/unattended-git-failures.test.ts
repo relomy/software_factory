@@ -12,13 +12,6 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 for (const [operation, termination, category, exit] of [
   ["ls-remote", "process.exit(7)", "process-exit", 7],
-  ["push", "process.exit(7)", "process-exit", 7],
-  [
-    "push",
-    "process.kill(process.pid, 'SIGTERM')",
-    "command-failure",
-    "unknown",
-  ],
 ] satisfies [string, string, string, number | string][])
   test(`unattended git ${operation} ${category} retains safe failure metadata and stops later access`, () =>
     fixture(async ({ fetch, args, root, repo, state }) => {

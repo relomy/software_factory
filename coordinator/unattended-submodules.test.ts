@@ -14,7 +14,7 @@ import {
 } from "../scripts/test-support/scratch-git-repo.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
-for (const transport of ["push", "fetch", "missing-commit fetch"])
+for (const transport of ["fetch", "missing-commit fetch"])
   test(`unattended ${transport} never opens a submodule transport despite recursive configuration`, () =>
     fixture(async ({ fetch, args, root, repo, state }) => {
       const subSource = createScratchRepo(join(root, "sub-source"));

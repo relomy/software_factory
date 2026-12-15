@@ -1,12 +1,12 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { directPushPublisher } from "./direct-push-fixture.ts";
 // The review gate through `--review-pr` (a pull request the run did not create): the same rule as an implement run's
 // review. A held review ends needs-human with the pull request a draft, converting a ready one back; a clean one is
 // marked ready. Fake reviewer results through the run entry point; the fake tracker records what the operator would see.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { createGitPublisher } from "./publication.ts";
 import {
   assertReviewedRun,
   coordinatorIdentity,
@@ -49,7 +49,7 @@ async function review(
         ...options,
       },
       publication: {
-        git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+        git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
         tracker: fakeTracker(events, comments),
       },
     });

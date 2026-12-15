@@ -1,9 +1,10 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { directPushPublisher } from "./direct-push-fixture.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseIssueReferences } from "./issue-references.ts";
-import { createGitPublisher, publishDraftPullRequest } from "./publication.ts";
+import { publishDraftPullRequest } from "./publication.ts";
 import {
   commitChange,
   environment,
@@ -13,33 +14,13 @@ import {
 import type { Call } from "./publication-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-test("publication refuses a commit that does not descend from the recorded main commit", () =>
-  environment(async ({ remote, work }) => {
-    const main = git(work, "rev-parse", "main");
-    git(work, "checkout", "-q", "--orphan", "other");
-    await commitChange(work, "orphan\n");
-    const orphan = git(work, "rev-parse", "HEAD");
-    await assert.rejects(
-      createGitPublisher({
-        secrets: () => [],
-        repositoryPath: work,
-      }).publishBranch({
-        branch: "factory/y",
-        commit: orphan,
-        startingCommit: main,
-      }),
-      /does not descend/,
-    );
-    assert.equal(git(remote, "branch", "--list", "factory/*"), "");
-  }));
-
 test("publication without a recorded starting commit is refused", () =>
   environment(async ({ remote, work }) => {
     const head = await commitChange(work, "two\n");
     await assert.rejects(
       publishDraftPullRequest({
         publication: {
-          git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+          git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
           tracker: fakeTracker([]),
         },
         ...reviewable(head),
@@ -54,7 +35,7 @@ test("a retry after a failed PR create still leaves the remote branch at the com
     const main = git(work, "rev-parse", "main");
     const head = await commitChange(work, "two\n");
     const publication = {
-      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker([]),
     };
     publication.tracker.createDraftPullRequest = async () => {
@@ -99,7 +80,7 @@ test("a recorded publication is not trusted when the remote branch no longer hol
     const main = git(work, "rev-parse", "main");
     const head = await commitChange(work, "two\n");
     const publication = {
-      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker([]),
     };
     const first = await publishDraftPullRequest({
@@ -145,7 +126,7 @@ test("a merged pull request ends in a visible failure and never gets a duplicate
       await assert.rejects(
         publishDraftPullRequest({
           publication: {
-            git: createGitPublisher({
+            git: directPushPublisher({
               secrets: () => [],
               repositoryPath: work,
             }),
@@ -180,7 +161,7 @@ test("closed-unmerged pull requests are superseded: a new pull request links eac
     });
     const published = await publishDraftPullRequest({
       publication: {
-        git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+        git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
         tracker,
       },
       ...reviewable(head, { startingCommit: main }),
