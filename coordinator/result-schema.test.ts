@@ -81,6 +81,26 @@ const EXAMPLES: Record<string, Record<string, Record<string, unknown>>> = {
       result: "reviewed",
       summary: "ok",
       details: "all",
+      findings: [
+        {
+          axis: "spec",
+          title: "Missing guard",
+          path: "src/a.ts",
+          line: 3,
+          body: "No guard for empty input.",
+          severity: "required",
+          disposition: "fixed",
+          reason: null,
+        },
+      ],
+      criteria: [
+        {
+          criterion: "Rejects empty input",
+          evidence: "tested",
+          location: "a.test.ts: rejects empty input",
+          reason: null,
+        },
+      ],
       ...PR_TEXT,
     },
     question: {

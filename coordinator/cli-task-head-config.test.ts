@@ -116,7 +116,7 @@ test("an explicit task with --repo reads .factory.json at the task's head, not a
     const runners = recordingRunners({
       implementation: () => ({ result: "implemented", head }),
       review: (context) => ({
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       }),
     });
@@ -189,7 +189,7 @@ test("the setup commands from .factory.json reach the phase runner", () =>
     const runners = recordingRunners({
       implementation: () => ({ result: "implemented", head }),
       review: (context) => ({
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       }),
     });
@@ -264,7 +264,7 @@ test("the fixture runner without --repo loads nothing", () =>
       outcomes: {
         implementation: [{ result: "implemented", head: "3".repeat(40) }],
         checks: [{ head: "3".repeat(40), result: "passed" }],
-        review: [{ result: "approved" }],
+        review: [{ result: "reviewed" }],
       },
     });
     const result = spawnSync(

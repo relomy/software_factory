@@ -22,6 +22,7 @@ import type {
   PhaseExecutionScope,
 } from "./phase-execution-types.ts";
 import { errorMessageText } from "./error-output.ts";
+import { reviewGateOf, type ReviewFindingSet } from "./review-findings.ts";
 import { pullRequestBody } from "./publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 
@@ -88,15 +89,19 @@ export function makePhaseExecution({
   observationIdentity,
   phaseObservation,
 }: PhaseExecutionScope) {
-  const recordReviewNarrative = ({
-    summary,
-    details,
-  }: {
-    summary?: string;
-    details?: string;
-  }) => {
+  // `reviewed` is the structured part of a `reviewed` result, given for that result only: the findings are kept with the
+  // counts the gate is tuned on, zero when it has none.
+  const recordReviewNarrative = (
+    { summary, details }: { summary?: string; details?: string },
+    reviewed?: ReviewFindingSet,
+  ) => {
     state.reviewSummary = summary ?? null;
     state.reviewDetails = details ?? null;
+    if (reviewed) {
+      state.reviewFindings = [...(reviewed.findings ?? [])];
+      state.reviewCriteria = [...(reviewed.criteria ?? [])];
+      state.reviewGate = reviewGateOf(reviewed);
+    }
   };
 
   const recordSourceGitNotes = async (lines: string[]) => {
@@ -203,6 +208,9 @@ export function makePhaseExecution({
     if (name === "review") {
       delete state.reviewSummary;
       delete state.reviewDetails;
+      delete state.reviewFindings;
+      delete state.reviewCriteria;
+      delete state.reviewGate;
       delete state.reviewCommentPosted;
       delete state.reviewScreenshots;
       delete state.unmetVisualEvidenceNote;
@@ -349,7 +357,11 @@ export function makePhaseExecution({
       historyEntry.status = "completed";
       historyEntry.result = result;
       historyEntry.completedAt = new Date().toISOString();
-      if (review) recordReviewNarrative(review);
+      if (review)
+        recordReviewNarrative(
+          review,
+          review.result === "reviewed" ? review : undefined,
+        );
       if (checks) {
         state.checkAttempts.push({
           attempt: state.checkAttempts.length + 1,

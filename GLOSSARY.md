@@ -217,6 +217,15 @@ The coordinator-written line at the top of the review comment, above the **Revie
 **Review details**:
 The reviewer's full unverified account behind the review summary, covering its findings, their evidence and what was checked.
 
+**Review finding**:
+One structured problem a reviewer returns in its `reviewed` result: its axis (`standards` or `spec`), title, path, line (null when not tied to a line), body, **Required finding** or **Optional finding** severity, and **Disposition**. The reviewer also returns each acceptance criterion with its evidence (`tested`, `inferred`, `partial`, `missing` or `wrong`), a location and a reason. The coordinator validates both and decides the gate from them; the run record keeps counts. "Finding" stays off **Architecture candidate**.
+
+**Required finding** / **Optional finding**:
+The severity of a **Review finding**. Required: a correctness bug, a deviation from the spec or an acceptance criterion, or a break of a written rule in the repository's coding standards. Optional: anything else, such as a simplification. A required finding is never declined; an optional one never holds the pull request.
+
+**Disposition**:
+What the reviewer did about a **Review finding**: `fixed`, `declined` (with a reason; optional findings only) or `unresolved` (with a reason). An unresolved required finding, or a criterion at `partial`, `missing` or `wrong`, keeps the pull request a draft and ends the run `needs-human` (`unresolved-findings`). An `inferred` criterion needs a reason and is shown as deferred; it does not hold the pull request.
+
 ### Ratchets
 
 **Ratchet**:
@@ -269,6 +278,7 @@ The run stopped before the factory finished its own steps, at a point where only
 
 - `question`: the model asked a product question that needs a human decision. A blocker it gives with the question is context.
 - `blocked`: the model could not proceed (a failing check or hook it could not fix, missing context, an external dependency; in review, an unresolved correctness finding or a material criterion it could not verify) and reported the blocker; no decision was asked. When both apply, the model asks the question instead. It is retried like a `question`.
+- `unresolved-findings`: the review left a required **Review finding** unresolved or an acceptance criterion at `partial`, `missing` or `wrong`, so the pull request stayed a draft and `agent:needs-attention` is added. A human acts on the findings; a plain retry would only review again, so it is not retried.
 - `correction-exhausted`: a hook bypass that correction could not fix within its budget.
 - `invalid-pr-text`: the implementation's pull request title or body fields were missing or unusable even after the **Correction turn**, so no draft pull request is opened. A rerun can fix it, so it keeps this status and is retried without new input. The same fault in a reviewer's commit is a `failed` fault (below).
 

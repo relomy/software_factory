@@ -61,6 +61,7 @@ The coordinator injects `{ git, tracker, base?, closes? }`. The base defaults to
 | `tracker.updatePullRequest`      | `{ pullRequest, body }`                                                                                                      | The PR body is updated             |
 | `tracker.postReviewComment`      | `{ pullRequest, marker, body }`                                                                                              | `{ id, bodyPresent? }`             |
 | `tracker.markReady`              | `{ pullRequest }`                                                                                                            | PR with `draft: false`             |
+| `tracker.markDraft`              | `{ pullRequest }`                                                                                                            | PR with `draft: true`              |
 
 A PR carries `{ number, url, draft }`. Lookup may also return `state`, `head`, `baseBranch` and `crossRepository` for recovery checks. The tracker deduplicates review comments by marker. It confirms `bodyPresent` when it posts the requested body or finds that exact body already present. An ID alone gives the coordinator no body confirmation.
 

@@ -16,6 +16,11 @@ import {
 import type { RunnerResult } from "./runner-result-validation.ts";
 import { requireHead } from "./task-validation.ts";
 import { errorMessageText } from "./error-output.ts";
+import {
+  readReviewFindings,
+  type ReviewCriterion,
+  type ReviewFinding,
+} from "./review-findings.ts";
 
 /** The phases a run executes and normalizes a result for. */
 export type PhaseName = "implementation" | "correction" | "review" | "checks";
@@ -68,7 +73,9 @@ export type ReviewResult = ReviewNarrative &
         prBody?: string;
         prTextError?: string;
         prTextNormalizations?: string[];
-        findings?: undefined;
+        /** What the reviewer left, as structured data: the coordinator's gate and "Check before merging" read it. */
+        findings?: ReviewFinding[];
+        criteria?: ReviewCriterion[];
       })
     | (ReviewerHead & {
         result: "blocked";
@@ -86,20 +93,8 @@ export type ReviewResult = ReviewNarrative &
         result: "question";
         questions: string[];
         reviewedHead: string;
-        findings?: string[];
+        findings?: undefined;
       })
-    | {
-        result: "approved";
-        reviewedHead: string;
-        findings?: string[];
-        head?: undefined;
-      }
-    | {
-        result: "blocking";
-        reviewedHead: string;
-        findings: string[];
-        head?: undefined;
-      }
   );
 
 /** A normalized checks result at a head under test. */
@@ -127,7 +122,7 @@ export function stoppedForHuman<T extends { result: string }>(
 // The shared shape rules (result-shape.ts) run first; the runner already applies them to the model's block, so a
 // rejection here is a runner bug and ends the run `failed`. The `result` values this accepts beyond the model's own.
 const ENGINE_RESULTS: Record<string, string[]> = {
-  review: ["reviewed", "approved", "blocking", "question", "blocked"],
+  review: ["reviewed", "question", "blocked"],
   checks: ["passed", "failed"],
 };
 
@@ -288,6 +283,7 @@ function normalizeReview(value: RawResult): ReviewResult {
       ...optionalHead(value),
       ...optionalReviewedHead(value),
       ...narrative,
+      ...readReviewFindings(value),
       ...(carriesReviewText(value) ? optionalReviewBody(value) : {}),
     };
   if (stop?.result === "question" && value.reviewedHead === undefined)
@@ -298,36 +294,15 @@ function normalizeReview(value: RawResult): ReviewResult {
       questions: requireStrings(value.questions, "review questions"),
     };
   const reviewedHead = requireHead(value.reviewedHead, "reviewed head");
-  const findings = value.findings
-    ? requireStrings(value.findings, "review findings", { allowEmpty: true })
-    : undefined;
-  switch (value.result) {
-    case "approved":
-      return {
-        result: "approved",
-        reviewedHead,
-        ...narrative,
-        ...(findings ? { findings } : {}),
-      };
-    case "blocking":
-      if (!findings?.length) {
-        throw new Error("Blocking review must include at least one finding");
-      }
-      return { result: "blocking", reviewedHead, findings, ...narrative };
-    case "question": {
-      const questions = requireStrings(value.questions, "review questions");
-      return {
-        result: "question",
-        reviewedHead,
-        questions,
-        ...optionalHead(value),
-        ...narrative,
-        ...(findings ? { findings } : {}),
-      };
-    }
-    default:
-      throw new Error(`Unsupported review result: ${value.result}`);
-  }
+  if (value.result !== "question")
+    throw new Error(`Unsupported review result: ${value.result}`);
+  return {
+    result: "question",
+    reviewedHead,
+    questions: requireStrings(value.questions, "review questions"),
+    ...optionalHead(value),
+    ...narrative,
+  };
 }
 
 // A reviewer that gives pull request text gives all of it; one that gives none leaves the body as it was.

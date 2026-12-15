@@ -28,7 +28,7 @@ test("a saved independent run is recovered by reopening its recorded repository 
             roots.push(context.runRepository.repositoryPath);
             assert.equal(context.currentHead, editedHead);
             if (phase === "checks") return { result: "passed" };
-            return { result: "approved", reviewedHead: context.currentHead };
+            return { result: "reviewed", reviewedHead: context.currentHead };
           },
         },
         stateDirectory,
@@ -113,7 +113,7 @@ test("an interrupted initialization or a non-resumable independent run is refuse
       await assert.rejects(
         runTask(
           task,
-          { run: async () => ({ result: "approved" }) },
+          { run: async () => ({ result: "reviewed" }) },
           stateDirectory,
           {
             coordinatorIdentity,

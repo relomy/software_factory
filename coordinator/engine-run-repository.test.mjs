@@ -28,7 +28,7 @@ test("a new run initializes its repository once, before any phase, and every pha
               return { result: "implemented", head: editedHead };
             }
             if (phase === "checks") return { result: "passed" };
-            return { result: "approved", reviewedHead: context.currentHead };
+            return { result: "reviewed", reviewedHead: context.currentHead };
           },
         },
         stateDirectory,
@@ -90,7 +90,7 @@ test("a failed initialization ends the run with its storage recorded and never s
         {
           async run(phase) {
             phases.push(phase);
-            return { result: "approved" };
+            return { result: "reviewed" };
           },
         },
         stateDirectory,

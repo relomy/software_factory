@@ -40,7 +40,7 @@ test("a new implementation run creates its repository before the runner sees it 
               return { result: "implemented", head };
             }
             if (phase === "checks") return { result: "passed" };
-            return { result: "approved", reviewedHead: context.currentHead };
+            return { result: "reviewed", reviewedHead: context.currentHead };
           },
         };
       },

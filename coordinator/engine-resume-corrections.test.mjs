@@ -53,7 +53,7 @@ test("checks-only resume applies bounded check corrections before review", async
           }
           assert.equal(phase, "review");
           return {
-            result: "approved",
+            result: "reviewed",
             reviewedHead: context.currentHead,
           };
         },

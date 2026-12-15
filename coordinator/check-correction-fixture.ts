@@ -81,7 +81,7 @@ export function correctionRun({
             return { result: "implemented", head };
           }
           return {
-            result: "approved",
+            result: "reviewed",
             reviewedHead: context.currentHead,
           };
         },

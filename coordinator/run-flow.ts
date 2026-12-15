@@ -7,7 +7,6 @@ import { stoppedForHuman, type ChangeResult } from "./phase-result.ts";
 import { setupFinding } from "./sandbox-setup.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.ts";
 import { publishDraftPullRequest } from "./publication.ts";
-import { MAX_CORRECTION_CYCLES } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import type { RunFlowScope } from "./run-flow-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
@@ -33,7 +32,6 @@ export async function runFlow({
   phase,
   acceptOnce,
   attributedChecks,
-  correct,
   correctIfNeeded,
   rangeRejected,
   finalReview,
@@ -165,42 +163,14 @@ export async function runFlow({
         review.reviewedHead !== state.currentHead
       )
         throw new Error("Review identity does not match the current head");
-      // A new review result fails typecheck at the `never` below until the flow handles it.
+      // Every review result is one of these three; a new one fails typecheck at the `never` below until handled.
       switch (review.result) {
         case "reviewed":
         case "question":
         case "blocked":
           // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           return await finalReview({ review, publish: false });
-        case "approved":
-        case "blocking": {
-          state.reviewedHeads.push({ head: state.currentHead });
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          await persist(statePath, state);
-
-          if (review.result === "approved") {
-            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-            return await finish(statePath, state, "human-review", {
-              findings: [],
-            });
-          }
-          if (state.correctionCycles >= MAX_CORRECTION_CYCLES) {
-            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-            return await finish(statePath, state, "human-review", {
-              findings: review.findings,
-            });
-          }
-
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          const ended = await correct(review.findings);
-          if (ended) return ended;
-          break;
-        }
         default: {
-          // The old flow pushed the reviewed head and saved it before throwing on an unsupported result; keep that order.
-          state.reviewedHeads.push({ head: state.currentHead });
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          await persist(statePath, state);
           const unhandled: never = review;
           throw new Error(
             `Unsupported review result: ${(unhandled as { result: string }).result}`,

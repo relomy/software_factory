@@ -71,6 +71,7 @@ const REASON_KINDS: Readonly<Record<ReasonKind, true>> = {
   blocked: true,
   "correction-exhausted": true,
   "invalid-pr-text": true,
+  "unresolved-findings": true,
 };
 // What a saved `needs-human` record may name: a reason kind, or the fault it named before faults ended `failed`.
 const SAVED_NEEDS_HUMAN_KINDS: Readonly<
@@ -212,6 +213,8 @@ const NEEDS_HUMAN_RETRY: Readonly<
   blocked: { retry: "eligible", basis: "blocked" },
   "invalid-pr-text": { retry: "eligible", basis: "invalid-pr-text" },
   "correction-exhausted": NOT_RETRYABLE,
+  // A human acts on the findings; a plain retry would only review again.
+  "unresolved-findings": NOT_RETRYABLE,
   // Saved before faults ended `failed`: retried without new input, on the basis a `failed` end has.
   "invalid-result": { retry: "eligible", basis: "failed" },
   "before-reason-kinds": NOT_RETRYABLE,

@@ -14,6 +14,12 @@ import {
   OPTION_FIELDS,
   REVIEW_LIMITS,
 } from "./architecture-review-result.ts";
+import {
+  CRITERION_EVIDENCE,
+  FINDING_AXES,
+  FINDING_DISPOSITIONS,
+  FINDING_SEVERITIES,
+} from "./review-findings.ts";
 import { PULL_REQUEST_SECTION_FIELDS } from "./pull-request-text.ts";
 import {
   EXPERIMENT_FIELDS,
@@ -114,6 +120,36 @@ const reviewMembers: Record<string, ResultSchema> = {
   }),
 };
 
+const enumOf = (values: readonly string[]): ResultSchema => ({
+  type: "string",
+  enum: [...values],
+});
+
+// A review's findings and acceptance-criterion evidence (`review-findings.ts`). The cross-field rules (a required finding
+// is never declined, a reason where one is owed) are the shape check's.
+const reviewFindings: ResultSchema = {
+  type: "array",
+  items: closed({
+    axis: enumOf(FINDING_AXES),
+    title: nonBlank,
+    path: nonBlank,
+    line: nullable({ type: "integer" }),
+    body: nonBlank,
+    severity: enumOf(FINDING_SEVERITIES),
+    disposition: enumOf(FINDING_DISPOSITIONS),
+    reason: nullable(text),
+  }),
+};
+const reviewCriteria: ResultSchema = {
+  type: "array",
+  items: closed({
+    criterion: nonBlank,
+    evidence: enumOf(CRITERION_EVIDENCE),
+    location: text,
+    reason: nullable(text),
+  }),
+};
+
 // `question` and `blocked` are the same in every phase, besides the narrative a phase lets them carry.
 function humanStops(narrative: Record<string, ResultSchema>) {
   return [
@@ -140,6 +176,8 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
     branch(["reviewed"], {
       summary: text,
       details: text,
+      findings: reviewFindings,
+      criteria: reviewCriteria,
       ...fieldsOf(PULL_REQUEST_SECTION_FIELDS, nullable(text)),
     }),
     ...humanStops({ summary: nullable(text), details: nullable(text) }),

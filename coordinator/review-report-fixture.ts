@@ -33,6 +33,8 @@ interface ReviewReply {
   details?: string;
   questions?: string[];
   blocker?: string;
+  findings?: object[];
+  criteria?: object[];
 }
 
 interface ReviewFixtureOptions {

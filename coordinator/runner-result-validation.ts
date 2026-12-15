@@ -5,11 +5,13 @@
 // own rules (`normalizeResult`) still apply to them afterwards.
 import { fields, list, open, ShapeError, text } from "./shape-parsers.ts";
 
-function runnerResultRecord(value: unknown, at: string) {
+// A review's `findings` are structured objects, checked by the review's own rules (`review-findings.ts`), not a list of
+// strings like a checks result's.
+function runnerResultRecord(value: unknown, at: string, phase: string) {
   const record = fields(value, at);
   return open(record, {
     result: text(record.result, `${at}.result`),
-    ...(record.findings === undefined
+    ...(record.findings === undefined || phase === "review"
       ? {}
       : { findings: list(record.findings, `${at}.findings`, text) }),
   });
@@ -21,7 +23,7 @@ export type RunnerResult = ReturnType<typeof runnerResultRecord>;
 /** Checks what the runner returned for `phase` and returns it typed, refusing a result that does not match. */
 export function parseRunnerResult(value: unknown, phase: string): RunnerResult {
   try {
-    return runnerResultRecord(value, "result");
+    return runnerResultRecord(value, "result", phase);
   } catch (error) {
     if (!(error instanceof ShapeError)) throw error;
     throw new Error(

@@ -112,7 +112,7 @@ test("--no-writers: the end after an approved verdict carries a tier", async () 
         async run(phase) {
           if (phase === "implementation") return implementedResult(implemented);
           if (phase === "review")
-            return { result: "approved", reviewedHead: implemented };
+            return { result: "reviewed", reviewedHead: implemented };
           return { result: "passed" };
         },
       },
@@ -269,7 +269,7 @@ test("a review-only run posts its review comment with no tier line", async () =>
     { changedFiles: small },
   );
   assert.deepEqual(comments, [
-    `${reviewMarker("stopped-review")}\n\nFinal review of run \`stopped-review\` completed on commit ${head}; final checks passed on that commit.\n`,
+    `${reviewMarker("stopped-review")}\n\nFinal review of run \`stopped-review\` completed on commit ${head}; final checks passed on that commit.\n\n**Check before merging:**\nNothing to check: the review left nothing unresolved, declined or deferred.\n`,
   ]);
 });
 

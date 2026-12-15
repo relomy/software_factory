@@ -118,7 +118,7 @@ for (const mode of ["legacy", "parent", "changed"])
           assert.notEqual(mode, "parent");
           return phase === "checks"
             ? { result: "passed" }
-            : { result: "approved", reviewedHead: context.currentHead };
+            : { result: "reviewed", reviewedHead: context.currentHead };
         },
       };
       const run = () =>

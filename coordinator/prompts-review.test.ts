@@ -191,7 +191,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(preamble, /need no wrong runtime result/u, mode);
     assert.match(
       preamble,
-      /unsure whether something is a real problem, it is not a finding: list it under "Check before merging"[^.]*do not change code/u,
+      /unsure whether something is a real problem, it is not a finding: mention it in `details`[^.]*do not change code/u,
       mode,
     );
     for (const name of [
@@ -222,15 +222,16 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
       mode,
     );
     assert.doesNotMatch(body.CORRECTNESS, /empty trace table/u, mode);
-    // A confirmed defect left unresolved blocks; doubt goes to "Check before merging".
+    // A confirmed defect left unresolved is returned as a required, unresolved finding in a `reviewed` result, never
+    // through `blocked`; doubt goes to `details`.
     assert.match(
       template,
-      /confirmed correctness finding is unresolved[^.]*`blocked` result/u,
+      /confirmed correctness finding you could not fix is returned in `findings` as `required` and `unresolved`[^.]*do not return `blocked`/u,
       mode,
     );
     assert.match(
       template,
-      /A problem you are unsure is real is not a correctness finding[^.]*"Check before merging"/u,
+      /A problem you are unsure is real is not a correctness finding: mention it in `details`/u,
       mode,
     );
     assert.match(body.CORRECTNESS, /Trace changed values/u, mode);
@@ -312,7 +313,7 @@ test("review prompt closes a material inferred criterion instead of noting it, i
     assert.match(template, /A bare "no test covers this" does not qualify/u);
     assert.match(
       template,
-      /unsure whether something is a real problem[^.]*"Check before merging"/u,
+      /unsure whether something is a real problem[^.]*mention it in `details`/u,
     );
   }
 });

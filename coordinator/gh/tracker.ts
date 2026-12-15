@@ -156,6 +156,7 @@ export function createGhTracker({
     updatePullRequest,
     postReviewComment,
     markReady,
+    markDraft,
   } = pullRequestOperations({ repo, call, json, listComments, postComment });
   const { readDiscussion } = createDiscussionReader({
     repo,
@@ -181,6 +182,7 @@ export function createGhTracker({
     updatePullRequest,
     postReviewComment,
     markReady,
+    markDraft,
     readDiscussion,
     lockConversation,
   };

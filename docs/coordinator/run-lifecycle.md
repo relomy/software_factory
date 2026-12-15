@@ -86,8 +86,8 @@ Recording:
 Trigger:
 
 - `correctionRequest` decides from the attributed checks result and the hook-gate result alone. It corrects when any failure is `introduced` or the hook gate failed.
-- Correction runs after the initial implementation checks, review blocking findings, final checks and a hook-gate rejection.
-- Those four sites share `MAX_CORRECTION_CYCLES` (2), defined in `coordinator/check-correction.ts`. `correctIfNeeded` there reads it for the checks, hook-gate and final-checks sites; the review-blocking site reads it in `runFlow` (`coordinator/run-flow.ts`).
+- Correction runs after the initial implementation checks, final checks and a hook-gate rejection. A review's findings never start a correction: an unresolved one holds the pull request as a draft instead.
+- Those three sites share `MAX_CORRECTION_CYCLES` (2), defined in `coordinator/check-correction.ts`, which `correctIfNeeded` there reads.
 
 Prompt contract:
 
@@ -107,6 +107,14 @@ Hook-gate failures:
 
 - A hook-gate failure enters correction the same way.
 - The run ends `needs-human` (`correction-exhausted`) once the shared budget is spent with the gate still failing.
+
+## Review gate
+
+The reviewer returns `findings` and `criteria` as structured data in its `reviewed` result (`coordinator/review-findings.ts`; GLOSSARY.md, "Review finding" and "Disposition"). A result that breaks the rules (an unknown severity, disposition or evidence level, a `required` finding marked `declined`, a missing reason, `inferred` without a reason) is an invalid result, so it takes the `invalid-result` end below.
+
+- The coordinator writes "Check before merging" in the review comment from that data: unresolved findings, declined findings with reasons, then deferred `inferred` criteria with reasons, or a plain "nothing to check" line.
+- Any `required` finding left `unresolved`, or any criterion at `partial`, `missing` or `wrong`, holds the pull request. The reviewer's commits are still pushed, the pull request body updated and the comment posted, but the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). That adds `agent:needs-attention`. It applies to a standalone review and to the review phase of an implement run.
+- The run record keeps `reviewGate`: `requiredUnresolved`, `optionalDeclined`, `inferredDeferred` and `held`, with the findings and criteria themselves.
 
 ## Hook gate
 
@@ -327,6 +335,7 @@ Review is the final step.
 
 - The reviewer's resulting commit gets final checks. Failures allow corrections within the shared budget and deadline, then another check run.
 - On success the coordinator pushes with `--force-with-lease` against the last published SHA, posts the review comment (`tracker.postReviewComment`) and marks the pull request ready (`tracker.markReady`).
+- When the review gate holds (an unresolved required finding or an unmet criterion), the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). A factory-owned pull request that was already ready is converted back to a draft first (`tracker.markDraft`, `gh pr ready --undo`); one the factory does not own is left as it was, and the comment says so.
 - A moved remote head refuses the push; the run fails with the pull request still draft.
 - Persistent final-check failure ends `checks-failed` with the pull request still draft. It posts one best-effort pull request comment with fixed text pointing to the run report, deduplicated by a per-run marker.
 - A failed write of that comment is recorded as a `final-checks-notice-failed` event and does not change the outcome.
@@ -425,7 +434,7 @@ a `running` record saves it `failed`, so it retries; one that kept an ended
 outcome keeps that outcome's input rule. Unconfirmed cleanup refuses first,
 abandoned or not.
 
-These are refused: `correction-exhausted`; a `failed` end from a review (an
+These are refused: `correction-exhausted`; `unresolved-findings` (a human acts on the findings); a `failed` end from a review (an
 `invalid-result` or a reviewer's `invalid-pr-text`: the run reached review); a `needs-human` or
 `checks-failed` record saved before reason kinds with no derivable basis, or with
 a kind the code does not know; a status the code does not know; `running`,

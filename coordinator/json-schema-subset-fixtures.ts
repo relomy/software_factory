@@ -36,7 +36,10 @@ export function schemaAccepts(schema: Schema, value: unknown): boolean {
     );
   if (schema.type !== undefined) {
     const types = ([] as unknown[]).concat(schema.type);
-    if (!types.includes(typeOf(value))) return false;
+    const kind = typeOf(value);
+    const integer = kind === "number" && Number.isInteger(value);
+    if (!types.includes(kind) && !(integer && types.includes("integer")))
+      return false;
   }
   if (schema.enum && !(schema.enum as unknown[]).includes(value)) return false;
   if (typeof value === "string") {

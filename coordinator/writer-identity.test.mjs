@@ -50,7 +50,7 @@ function runner(seen = {}) {
       if (phase === "checks") return { result: "passed" };
       seen.review = context;
       return {
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       };
     },
