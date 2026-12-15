@@ -164,7 +164,14 @@ export const MODES: Record<ModeName, Mode> = {
 export async function run(
   mode: Mode,
   review: unknown,
-  { fake = fakePublication() }: { fake?: FakePublication } = {},
+  {
+    fake = fakePublication(),
+    reports,
+  }: {
+    fake?: FakePublication;
+    // Collects the bodies of the run reports the engine posts on the pull request, when the run reports.
+    reports?: string[];
+  } = {},
 ) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-unreadable-"));
   const phases: string[] = [];
@@ -173,6 +180,19 @@ export async function run(
     const options = {
       coordinatorIdentity,
       ...(mode.writers ? { publication: fake.publication } : {}),
+      ...(reports
+        ? {
+            report: {
+              issue: 7,
+              reporter: {
+                async publish({ body }: { body: string }) {
+                  reports.push(body);
+                  return { status: "published", commentId: 2 };
+                },
+              },
+            },
+          }
+        : {}),
       ...(mode.reviewPr
         ? {
             reviewPullRequest: {
