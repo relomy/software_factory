@@ -252,13 +252,19 @@ export interface ReviewEvidence {
 }
 
 const LEADING_CD = /^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*/u;
+// A trailing redirect (`2>&1`, `> out.log`) leaves the exit code as it was; a pipe does not (the last command's wins).
+const TRAILING_REDIRECT = /(?:\s+\d*>&\d+|\s*\d?>>?\s*[^\s;&|<>]+)+\s*$/u;
 // A command that chains, pipes or backgrounds another is not a run of the test command it contains.
 const COMPOUND = /[;&|\n]/u;
 
 // The command as the test it runs: a leading `cd <dir> &&` and surrounding whitespace stripped, or undefined when what
 // is left chains another command (`false && npm test`, `a; npm test`, `npm test | tail`).
 function runOf(command: string): string | undefined {
-  const bare = command.trim().replace(LEADING_CD, "").trim();
+  const bare = command
+    .trim()
+    .replace(LEADING_CD, "")
+    .replace(TRAILING_REDIRECT, "")
+    .trim();
   return COMPOUND.test(bare) ? undefined : bare;
 }
 
@@ -429,7 +435,7 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
       : []),
     ...(testFilesUnlisted
       ? [
-          "- Note: could not list the diff's test files, so whether the review read them was not checked.",
+          "- Not checked: could not list the diff's test files, so whether the review read them is unknown.",
         ]
       : []),
     ...unnamedBarriers.map(

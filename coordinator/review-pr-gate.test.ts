@@ -122,7 +122,10 @@ test("--review-pr: a clean review marks the pull request ready", async () => {
   assert.deepEqual(events, ["comment", "ready"]);
   // The fixture has no run repository to list the diff from, so the comment says that and nothing else.
   assert.doesNotMatch(comments[0]!, /Downgraded|Flagged/);
-  assert.match(comments[0]!, /could not list the diff's test files/);
+  assert.match(
+    comments[0]!,
+    /Not checked: could not list the diff's test files/,
+  );
 });
 
 test("--review-pr: an inferred criterion with a reason is ready and listed as deferred", async () => {

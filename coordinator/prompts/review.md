@@ -131,7 +131,7 @@ Once complete, give your result as your final output, in its `report` member, as
 - `evidence`: `tested`, `inferred`, `partial`, `missing` or `wrong`.
 - `location`: the test or code that supports it.
 - `reason`: required for every level but `tested`. For `inferred`, why a test is not practical; for `partial`, `missing` and `wrong`, what is left.
-- `redRun`: `{"command","exitCode","reverted"}` for a `tested` criterion: the test command you ran with the change reverted or mutated, its failing exit status, and what you reverted or mutated. Run that command again after restoring the change, so your commands hold the same command failing, then passing. The coordinator checks `redRun` against its own record of your commands and downgrades a `tested` criterion without that failing-then-passing pair to `inferred`. `null` for every other level.
+- `redRun`: `{"command","exitCode","reverted"}` for a `tested` criterion: the test command you ran with the change reverted or mutated, its failing exit status, and what you reverted or mutated. Run that command again after restoring the change, so your commands hold the same command failing, then passing. Run the failing and the passing command bare, the same both times, without pipes or chained commands, because a pipeline reports the last command's exit code. The coordinator checks `redRun` against its own record of your commands and downgrades a `tested` criterion without that failing-then-passing pair to `inferred`. `null` for every other level.
 
 A criterion at `partial`, `missing` or `wrong` that you did not fix holds the pull request as a draft, like an unresolved `required` finding.
 

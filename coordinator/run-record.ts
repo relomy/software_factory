@@ -32,6 +32,7 @@ export type RunRecordOperation = "implement" | "review" | "explore";
 export type RunRecordReview =
   | "unknown"
   | "not-reviewed"
+  // `testFilesUnlisted` stays out: it says a check did not run, which is a comment note, not a count to tune the gate on.
   | Omit<ReviewGate, "testFilesUnlisted">;
 
 /** The status a record names: one a saved record holds, or `ended` for an Explore run that ended normally. */

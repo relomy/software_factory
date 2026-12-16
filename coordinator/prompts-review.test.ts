@@ -331,6 +331,10 @@ test("the review prompt names redRun as its own bullet, checked against the comm
   );
   assert.match(bullet, /`null` for every other level/u);
   assert.match(
+    bullet,
+    /bare, the same both times, without pipes or chained commands, because a pipeline reports the last command's exit code/u,
+  );
+  assert.match(
     template,
     /Read the full diff, test files included:[^\n]*The coordinator checks that you read the test files\./u,
   );

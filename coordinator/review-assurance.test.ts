@@ -147,6 +147,26 @@ test("a failing run only counts when the same command, not a chained one, fails 
     ]),
     false,
   );
+  // A redirect does not change the exit code, so it does not make a command compound.
+  assert.equal(
+    downgradedBy([
+      run("cd x && npm test -- a.test.ts 2>&1", 1),
+      run("npm test -- a.test.ts 2>&1", 0),
+      run("npm test -- a.test.ts > out.log", 0),
+    ]),
+    false,
+  );
+  // `;` on both sides: the exit code is the last command's, so neither side is a run of the test.
+  assert.equal(
+    downgradedBy(
+      [
+        run("npm test -- a.test.ts; true", 1),
+        run("npm test -- a.test.ts; true", 0),
+      ],
+      "npm test -- a.test.ts; true",
+    ),
+    true,
+  );
   // The pass has to come after the failure.
   assert.equal(
     downgradedBy([
@@ -225,7 +245,7 @@ test("a diff whose test files cannot be listed shows a note instead of a silent 
   assert.equal(reviewGateOf(unlisted).testFilesUnlisted, true);
   assert.match(
     checkBeforeMergingLines(unlisted).join("\n"),
-    /could not list the diff's test files/,
+    /Not checked: could not list the diff's test files/,
   );
   const listed = assessReview({}, { diffTestFiles: [] });
   assert.equal(reviewGateOf(listed).testFilesUnlisted, false);

@@ -98,7 +98,7 @@ test("a clean review marks the pull request ready and says there is nothing to c
   assert.match(comment, /Check before merging/);
   // The fixture has no run repository to list the diff from, so the comment says that and nothing else.
   assert.doesNotMatch(comment, /Downgraded|Flagged/);
-  assert.match(comment, /could not list the diff's test files/);
+  assert.match(comment, /Not checked: could not list the diff's test files/);
 });
 
 test("a reviewed result without findings or criteria still records zero counts and no hold", async () => {

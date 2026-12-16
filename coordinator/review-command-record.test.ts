@@ -15,7 +15,10 @@ import {
 } from "./final-review-fixture.ts";
 import type { TrackerEvent } from "./final-review-fixture.ts";
 import { commentAt } from "./final-review-calls-fixture.ts";
-import type { ModelCommandsRecord } from "./model-commands.ts";
+import {
+  parseModelCommands,
+  type ModelCommandsRecord,
+} from "./model-commands.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 
 const redRun = {
@@ -113,3 +116,22 @@ for (const provider of ["claude", "codex"] as const) {
     assert.match(comment, /Downgraded from tested.*command record unavailable/);
   });
 }
+
+test("a codex review's bash -lc argv, read by the session parser, proves the red run through a redirect", async () => {
+  const item = (exit: number) =>
+    JSON.stringify({
+      type: "event_msg",
+      timestamp: "2026-01-01T00:00:00.000Z",
+      payload: {
+        type: "item_completed",
+        item: {
+          type: "CommandExecution",
+          command: ["bash", "-lc", "cd x && npm test -- a.test.ts 2>&1"],
+          exit_code: exit,
+        },
+      },
+    });
+  const { commands } = parseModelCommands("codex", `${item(1)}\n${item(0)}`);
+  const { evidence } = await review({ provider: "codex", commands });
+  assert.equal(evidence, "tested");
+});
