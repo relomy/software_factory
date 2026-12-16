@@ -16,8 +16,6 @@ import test from "node:test";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-// The trusted manual product CI script and its workflow run a pinned older
-// product revision that still has an npm lockfile; they stay on npm.
 const pnpmProjects = [".", "coordinator", "coordinator/browser-tools"];
 // Listed here on purpose: a test must not derive its expectations from
 // scripts/project-install.ts, the code whose project set it checks.
