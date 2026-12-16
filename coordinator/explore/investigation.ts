@@ -243,6 +243,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     issue: issue as ReferenceLoadOptions["issue"],
     comments: comments as ReferenceLoadOptions["comments"],
     github: progress.github as ExploreGithub & ReferenceLoadOptions["github"],
+    signal,
     bounded,
     context: state.linkedContext as ReferenceLoadOptions["context"],
   });
