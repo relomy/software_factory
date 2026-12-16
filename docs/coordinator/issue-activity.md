@@ -16,7 +16,8 @@ A direct `run --issue` execution, a manual task, a supported engine resume and a
   publication recovery, or starting a Review, clears attention. It adds and removes labels by name,
   preserves unrelated labels, and expects both labels to be provisioned once
   on the repository. A missing label produces a best-effort warning and does
-  not stop unattended GitHub access. Create the labels once in the repository:
+  not stop unattended GitHub access. `npm run onboard -- <owner/repo>` creates
+  them (and the factory's other labels) once per repository; to create them by hand:
 
   ```sh
   gh label create agent:in-progress --repo owner/name

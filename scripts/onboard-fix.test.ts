@@ -10,6 +10,8 @@ import {
   repository,
   served,
   servedAccount,
+  drifted,
+  TABLE,
   TEMPLATE,
   writeDispatchToken,
 } from "./onboard-fixture.ts";
@@ -22,20 +24,32 @@ test("fix creates only the missing request labels, with an App installation toke
 
   const report = await onboard(repository, "fix", fixture);
 
-  const labels = report.pieces.find(({ piece }) => piece === "request-labels");
+  const labels = report.pieces.find(
+    (entry) => entry.piece === "request-labels",
+  );
   assert.equal(labels?.status, "fixed");
   assert.match(
     labels?.detail ?? "",
-    /created agent:explore, agent:in-progress, agent:needs-attention/u,
+    /^created agent:explore, created agent:in-progress, created agent:needs-attention, created needs-triage/u,
   );
   const writes = fixture.gh.calls.filter(({ args }) => args[0] !== "api");
   const creates = writes.filter(({ args }) => args[0] === "label");
   assert.deepEqual(
     creates.map(({ args }) => args),
-    ["agent:explore", "agent:in-progress", "agent:needs-attention"].map(
-      (name) => ["label", "create", name, "--repo", repository],
-    ),
-    "create only: no label is renamed, edited or deleted",
+    TABLE.filter(
+      ({ name }) => !["agent:implement", "agent:review"].includes(name),
+    ).map(({ name, color, description }) => [
+      "label",
+      "create",
+      name,
+      "--repo",
+      repository,
+      "--color",
+      color,
+      "--description",
+      description,
+    ]),
+    'created with the table\'s colour and description; the existing label "bug" is untouched',
   );
   for (const { env } of creates)
     assert.ok(
@@ -463,3 +477,87 @@ for (const { name, options, hint } of [
     assertNoWrites(fixture);
   });
 }
+
+test("fix updates a drifted label, leaves a matching one and an outside one alone, and a second run writes nothing", async (t) => {
+  const fixture = await served(t, {
+    labels: [
+      ...drifted({
+        "needs-info": { color: "000000" },
+        "agent:review": { description: "" },
+      }).filter((label) => label.name !== "needs-decision"),
+      { name: "bug", color: "d73a4a", description: "Something is broken" },
+    ],
+  });
+  const writes = () =>
+    fixture.gh.calls.filter(({ args }) => args[0] === "label");
+
+  const first = await onboard(repository, "fix", fixture);
+
+  const labels = first.pieces.find((entry) => entry.piece === "request-labels");
+  assert.equal(labels?.status, "fixed");
+  assert.equal(
+    labels?.detail,
+    "updated agent:review, updated needs-info, created needs-decision",
+  );
+  assert.deepEqual(
+    writes().map(({ args }) => args.slice(0, 3)),
+    [
+      ["label", "edit", "agent:review"],
+      ["label", "edit", "needs-info"],
+      ["label", "create", "needs-decision"],
+    ],
+  );
+
+  forgetCalls(fixture);
+  const second = await onboard(repository, "fix", fixture);
+
+  assert.equal(
+    second.pieces.find((entry) => entry.piece === "request-labels")?.status,
+    "present",
+  );
+  assert.deepEqual(writes(), []);
+});
+
+test("a failed label update is blocked and names the label", async (t) => {
+  const fixture = await served(t, {
+    labels: drifted({ "needs-info": { color: "000000" } }),
+    fail: ["label edit needs-info"],
+  });
+
+  const report = await onboard(repository, "fix", fixture);
+
+  const labels = report.pieces.find(
+    (entry) => entry.piece === "request-labels",
+  );
+  assert.equal(labels?.status, "blocked");
+  assert.match(labels?.detail ?? "", /needs-info: .*HTTP 403/u);
+});
+
+test("fix updates a label whose description GitHub answers as null", async (t) => {
+  const fixture = await served(t, {
+    labels: drifted({ "needs-info": { description: null } }),
+  });
+
+  const report = await onboard(repository, "fix", fixture);
+
+  const labels = report.pieces.find(
+    (entry) => entry.piece === "request-labels",
+  );
+  assert.equal(labels?.status, "fixed");
+  assert.equal(labels?.detail, "updated needs-info");
+});
+
+test("a failed label create is blocked and names the label", async (t) => {
+  const fixture = await served(t, {
+    labels: TABLE.filter(({ name }) => name !== "needs-decision"),
+    fail: ["label create needs-decision"],
+  });
+
+  const report = await onboard(repository, "fix", fixture);
+
+  const labels = report.pieces.find(
+    (entry) => entry.piece === "request-labels",
+  );
+  assert.equal(labels?.status, "blocked");
+  assert.match(labels?.detail ?? "", /needs-decision: .*HTTP 403/u);
+});
