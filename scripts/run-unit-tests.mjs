@@ -99,9 +99,6 @@ function resolveTestGit() {
   }
 }
 
-// Whether the checkout has uncommitted changes, asked of the git the tests use,
-// not the xcode-select shim first on PATH. "unknown" when that git cannot be
-// resolved or cannot answer.
 export async function runUnitTests(
   files,
   {
