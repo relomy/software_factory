@@ -4,9 +4,14 @@ This document covers running and writing tests: the test-first rule, the unit ru
 
 ## Test first
 
-A behaviour change starts red: the new test fails, for the reason the change fixes, before the production code changes. Run it, read the failure, then write the code. A new module starts red too, including a test helper, fixture or other test-support file: its test exists and fails before the module does. Being test infrastructure does not exempt it.
+A behaviour change starts red: the new test fails, for the reason the change fixes, before the production code changes. Run it, read the failure, then write the code. A new module starts red too, including a test helper, fixture or other test-support file; being test infrastructure does not exempt it. Its red test is its own test, or the test that reaches it through its parent's interface, and it fails before the module exists.
 
-The PR's **Before** evidence is that red run, pasted. If the code came first, restore the red without touching your working tree. Make a detached worktree at the base (`git worktree add --detach <dir> <base>`), copy only the new and changed test files into it, run `npm run setup` there, run those tests, paste that run, then remove the worktree with `git worktree remove <dir>`.
+The PR's **Before** evidence is that red run, pasted. If the code came first, restore the red without touching your working tree:
+
+1. `git worktree add --detach <dir> $(git merge-base origin/main HEAD)`, with `<dir>` outside the repository.
+2. Copy only the new and changed test files into it, at the same relative paths.
+3. Run `npm run setup` in `<dir>`, then run those test files there. A test of a new module fails on the missing import, which is the red for that module.
+4. Paste that run, then `git worktree remove --force <dir>` (the copied files and `node_modules` are untracked, so a plain remove refuses).
 
 The `tdd` skill is the procedure.
 
