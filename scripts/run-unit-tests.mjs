@@ -48,9 +48,13 @@ export function hostLimits(cpus = availableParallelism()) {
 
 // On macOS /usr/bin/git is an xcode-select shim that costs about 3.4 ms of CPU
 // per spawn against 1.7 ms for the real binary, and git is 92% of the suite's
-// spawns. Run the real one directly: a symlink dir first on PATH, plus the two
-// locations git finds relative to its own real path (a bare symlink failed 32
-// tests). Production's sandboxed paths resolve the same binary through
+// spawns. Run the real one directly: a symlink first on PATH. Git finds its
+// helpers, templates and system config relative to the path it was started by,
+// not the link's target, so the link sits in bin/ beside links to the tree's
+// libexec/ and share/. Without them Apple git falls back to
+// /Applications/Xcode.app, which the Seatbelt sandbox cannot read on a host
+// with Xcode (the sandbox takes PATH from here but not the two variables below).
+// Production's sandboxed paths resolve the same binary through
 // resolveCommandLineToolsGit. Off darwin this changes nothing. On darwin a git
 // that cannot be resolved or lacks either directory throws before any test
 // starts, so a run never has a half-set environment or silently keeps the shim.
@@ -77,9 +81,13 @@ export function directGitEnv(
       );
     }
   }
-  const binDir = join(root, "git-bin");
-  mkdirSync(binDir);
+  const linkedUsr = join(root, "git-usr");
+  const binDir = join(linkedUsr, "bin");
+  mkdirSync(binDir, { recursive: true });
   symlinkSync(gitPath, join(binDir, "git"));
+  for (const name of ["libexec", "share"]) {
+    symlinkSync(join(usr, name), join(linkedUsr, name));
+  }
   return {
     PATH: [binDir, path].filter(Boolean).join(delimiter),
     GIT_EXEC_PATH: gitExecPath,
