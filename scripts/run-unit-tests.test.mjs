@@ -65,12 +65,12 @@ function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
   });
 }
 
-// A passing run prints the totals line, one slowest-files line, then the spawn report, and nothing else.
+// A passing run prints the totals line, one slowest-files line, then the spawn total, and nothing else.
 function assertTotalsThenSlowest(stdout, expectedTotals = totals) {
   assert.ok(stdout.startsWith(expectedTotals), stdout);
   assert.match(
     stdout.slice(expectedTotals.length),
-    /^slowest files: \d+\.\ds [^\n]+\nspawns: \d+ from \d+ files · [^\n]+\n(?:[^\n]*\n)*$/,
+    /^slowest files: \d+\.\ds [^\n]+\nspawns: \d+ from \d+ files\n$/,
     stdout,
   );
 }

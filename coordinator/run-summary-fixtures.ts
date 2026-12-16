@@ -17,7 +17,17 @@ export interface Entry {
   toolCallsUnavailable: string | null;
   modelCommands: { commands: { command: string; exitCode?: number }[] }[];
   usage: { output: number };
-  result: unknown;
+  submissions:
+    | {
+        available: true;
+        attempts: {
+          session: string;
+          submitted: unknown;
+          status: string;
+          error?: string;
+        }[];
+      }
+    | { available: false; reason: string };
 }
 export interface View {
   runId: string;
@@ -46,12 +56,18 @@ export interface SessionShape {
   exit: number;
   /** Output tokens on the assistant turn. */
   output: number;
+  /** The structured-output calls the model made, in order; a call with `error` was refused by the schema check. */
+  attempts?: { input: unknown; error?: string }[];
 }
 
 // A Claude session: one failing shell command, some reads, a structured result and usage on the assistant turn.
 export async function writeSession(
   path: string,
-  { reads, exit, output }: SessionShape = { reads: 1, exit: 2, output: 20 },
+  { reads, exit, output, attempts = [{ input: {} }] }: SessionShape = {
+    reads: 1,
+    exit: 2,
+    output: 20,
+  },
 ) {
   await mkdir(dirname(path), { recursive: true });
   const read = (index: number) => ({
@@ -82,7 +98,12 @@ export async function writeSession(
               input: { command: "false" },
             },
             ...Array.from({ length: reads }, (_, index) => read(index)),
-            { type: "tool_use", id: "t3", name: "StructuredOutput", input: {} },
+            ...attempts.map(({ input }, index) => ({
+              type: "tool_use",
+              id: `so${index}`,
+              name: "StructuredOutput",
+              input,
+            })),
           ],
         },
       },
@@ -98,6 +119,18 @@ export async function writeSession(
               content: `Exit code ${exit}\nboom`,
             },
           ],
+        },
+      },
+      {
+        type: "user",
+        timestamp: "2026-01-01T00:00:01.500Z",
+        message: {
+          content: attempts.map(({ error }, index) => ({
+            type: "tool_result",
+            tool_use_id: `so${index}`,
+            is_error: error !== undefined,
+            content: error ?? "Structured output provided successfully",
+          })),
         },
       },
       // A resumed session repeats an earlier call: it counts once.
