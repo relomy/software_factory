@@ -441,9 +441,6 @@
   "scripts/run-unit-tests.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/task-workspace.mjs": {
-    "typescript-only": 1
-  },
   "scripts/test-inventory-reporter.test.ts": {
     "typescript(no-unsafe-return)": 2
   },

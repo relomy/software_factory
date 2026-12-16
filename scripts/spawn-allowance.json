@@ -256,7 +256,6 @@
   "scripts/spawn-counter.test.ts": 7,
   "scripts/spawn-report.test.ts": 14,
   "scripts/standards-rules.test.ts": 19,
-  "scripts/task-workspace.test.ts": 17,
   "scripts/test-inventory-block-call-site.test.ts": 100,
   "scripts/test-inventory-block-finally.test.ts": 56,
   "scripts/test-inventory-block-hardening.test.ts": 135,
