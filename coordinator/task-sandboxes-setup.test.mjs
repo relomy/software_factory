@@ -342,3 +342,24 @@ test("a failure to prepare the setup inputs is tagged as the host's, and a sandb
     (error) => error === aborted && !hostPreparationFailureOf(error),
   );
 });
+
+test("a frozen error from the host preparation is wrapped and the wrapper is tagged", async () => {
+  const { request } = recorder();
+  const frozen = Object.freeze(new Error("fetch failed"));
+  await assert.rejects(
+    openTaskSandboxes({
+      ...request,
+      setupCommands: ["npm ci"],
+      setupTimeoutMs: 300_000,
+      prepareSetup: async () => {
+        throw frozen;
+      },
+    }),
+    (error) =>
+      error !== frozen &&
+      error.cause === frozen &&
+      error.message === "fetch failed" &&
+      hostPreparationFailureOf(error) &&
+      !hostPreparationFailureOf(frozen),
+  );
+});

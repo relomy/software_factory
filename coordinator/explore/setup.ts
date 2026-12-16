@@ -8,7 +8,6 @@ import {
   gitFileReader,
   loadFactoryConfig,
 } from "../factory-config.ts";
-import { hostGit } from "../host-git.ts";
 import { MAX_CHECK_TEXT, MAX_CHECKS } from "../result-shape.ts";
 import { setupFinding, type SetupFailure } from "../sandbox-setup.ts";
 
@@ -105,24 +104,4 @@ export function withSetupNote<Output extends Record<string, unknown>>(
       },
     ];
   return noted as Output;
-}
-
-// Removes the task workspace a failed first runner left in the run repository, so the retry opens a fresh one. The
-// task branch stays: the run repository made it, and its saved record names it. The runner's own discard keeps the
-// workspace for a run repository, and does nothing when its open failed before it had a handle, so the host removes
-// it by the recorded path. Each step tolerates "already gone".
-export function discardTaskWorkspace(run: {
-  repositoryPath: string;
-  taskWorkspace?: string;
-}) {
-  const git = (...args: string[]) => {
-    try {
-      hostGit(run.repositoryPath, ...args);
-    } catch {
-      // Already removed: nothing to do.
-    }
-  };
-  if (run.taskWorkspace)
-    git("worktree", "remove", "--force", run.taskWorkspace);
-  git("worktree", "prune");
 }

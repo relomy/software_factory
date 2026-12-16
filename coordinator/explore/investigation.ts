@@ -3,7 +3,7 @@
 // the finalization read afterwards. Private to `coordinator/explore.ts`.
 import { join } from "node:path";
 import { dropReviewFields } from "../architecture-review-result.ts";
-import { closeExecution } from "../execution-cleanup.ts";
+import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
 import {
   loadExploreReferences,
   type ReferenceLoadOptions,
@@ -16,7 +16,10 @@ import { lockRequestConversation } from "../request-lock.ts";
 import { chooseRequestModel, ModelRefusal } from "../request-model.ts";
 import { reportRequestRefusal } from "../request-refusal.ts";
 import { dropLeadFields, resultShapeError } from "../result-shape.ts";
-import { initializeRunRepository } from "../run-repository.ts";
+import {
+  discardTaskWorkspace,
+  initializeRunRepository,
+} from "../run-repository.ts";
 import { hostPreparationFailureOf, setupFailureOf } from "../sandbox-setup.ts";
 import {
   assertTrustedRequestAuthor,
@@ -27,7 +30,6 @@ import {
 import { fileCandidates } from "./candidate-filing.ts";
 import { validateExploreTarget } from "./github.ts";
 import {
-  discardTaskWorkspace,
   HOST_PREPARATION_NOTE,
   loadExploreSetup,
   setupFailureNote,
@@ -289,9 +291,10 @@ export async function runExploreInvestigation(run: InvestigationRun) {
       try {
         await closeExecution(progress.runner, { discard: true });
         // The runner's discard keeps a run repository's workspace, and has no handle when its open failed.
-        discardTaskWorkspace(state.runRepository!);
-      } catch {
-        // The original error stays the one reported; the runner is closed again, and its failure kept, at the end.
+        if (state.runRepository) discardTaskWorkspace(state.runRepository);
+      } catch (cleanupError) {
+        // The run's own error stays the one reported; the cleanup failure is kept beside it.
+        retainExecutionLease(state, cleanupError);
         throw error;
       }
       progress.runner = await openRunner([]);

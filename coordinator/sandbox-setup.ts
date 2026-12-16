@@ -23,8 +23,9 @@ export function setupFailureOf(error: unknown): SetupFailure | undefined {
 // What a host that could not prepare the setup's inputs (the fetch, a grant, credentials) throws: the error itself,
 // tagged. Setup has not run when it is thrown. An abort is never tagged.
 export function tagHostPreparationFailure(error: unknown) {
+  // A frozen or non-extensible error cannot take the tag, and is not changed: its wrapper carries it instead.
   const tagged =
-    error instanceof Error
+    error instanceof Error && Object.isExtensible(error)
       ? error
       : new Error(errorMessageText(error), { cause: error });
   return Object.assign(tagged, { hostPreparationFailure: true as const });

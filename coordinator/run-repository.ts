@@ -14,6 +14,7 @@ import {
   type RecordedRunRepository,
 } from "./saved-run-validation.ts";
 
+export { discardTaskWorkspace } from "./run-repository/discard-workspace.ts";
 export { containsPath } from "./run-repository/verification.ts";
 export type { RecordedRunRepository, RunRepositoryGit, RunRepositoryMetadata };
 

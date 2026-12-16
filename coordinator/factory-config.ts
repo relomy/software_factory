@@ -23,14 +23,14 @@ export type FactoryConfigProblem = "invalid-json" | "unknown-field" | "invalid";
 
 export class FactoryConfigError extends Error {
   readonly reason: FactoryConfigProblem;
-  constructor(message: string, reason: FactoryConfigProblem = "invalid") {
+  constructor(message: string, reason: FactoryConfigProblem) {
     super(message);
     this.name = "FactoryConfigError";
     this.reason = reason;
   }
 }
 
-type Fail = (problem: string, reason?: FactoryConfigProblem) => never;
+type Fail = (problem: string, reason: FactoryConfigProblem) => never;
 
 function strings(
   fail: Fail,
@@ -41,10 +41,11 @@ function strings(
   if (!Array.isArray(value) || (nonEmpty && value.length === 0))
     fail(
       `"${field}" must be ${nonEmpty ? "a non-empty" : "an"} array of non-blank strings`,
+      "invalid",
     );
   value.forEach((entry, index) => {
     if (typeof entry !== "string" || entry.trim() === "")
-      fail(`"${field}[${index}]" must be a non-blank string`);
+      fail(`"${field}[${index}]" must be a non-blank string`, "invalid");
   });
   return value;
 }
@@ -59,14 +60,14 @@ export function parseHandoffRules(
   defaults: Partial<HandoffConfig> = {},
 ): HandoffConfig {
   if (value === null || typeof value !== "object" || Array.isArray(value))
-    fail(`"${name}" must be a JSON object`);
+    fail(`"${name}" must be a JSON object`, "invalid");
   const section: Record<string, unknown> = { ...defaults, ...value };
   for (const key of Object.keys(section))
     if (!Object.hasOwn(DEFAULT_HANDOFF_CONFIG, key))
-      fail(`unknown field "${name}.${key}"`);
+      fail(`unknown field "${name}.${key}"`, "unknown-field");
   const { lineLimit } = section;
   if (!Number.isSafeInteger(lineLimit) || (lineLimit as number) < 1)
-    fail(`"${name}.lineLimit" must be a positive whole number`);
+    fail(`"${name}.lineLimit" must be a positive whole number`, "invalid");
   const patterns = (key: "lintConfigPaths" | "sensitivePaths") =>
     strings(fail, `${name}.${key}`, section[key]);
   return {
@@ -87,7 +88,7 @@ export async function loadFactoryConfig(
     );
   };
   const text = await readFileAtCommit({ commit, path: FACTORY_CONFIG_PATH });
-  if (text === undefined) fail("file is missing");
+  if (text === undefined) fail("file is missing", "invalid");
   let config: Record<string, unknown>;
   try {
     config = JSON.parse(text);
@@ -95,7 +96,7 @@ export async function loadFactoryConfig(
     fail(`not valid JSON (${(error as Error).message})`, "invalid-json");
   }
   if (config === null || typeof config !== "object" || Array.isArray(config))
-    fail("must be a JSON object");
+    fail("must be a JSON object", "invalid");
   for (const key of Object.keys(config))
     if (!KNOWN_FIELDS.has(key)) fail(`unknown field "${key}"`, "unknown-field");
 

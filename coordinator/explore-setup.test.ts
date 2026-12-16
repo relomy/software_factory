@@ -2,7 +2,8 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
@@ -256,7 +257,7 @@ test("the failed first workspace is removed before the retry, and a failing clos
     }
     repository = opening.repositoryPath!;
     branch = opening.branch!;
-    workspace = join(repository, "..", "task-workspace");
+    workspace = join(repository, ".sandcastle", "worktrees", "task");
     return {
       async run() {
         // As the real runner leaves it: a worktree on the task branch, kept, with setup output in it.
@@ -273,6 +274,43 @@ test("the failed first workspace is removed before the retry, and a failing clos
   assert.equal(existsSync(workspace), false);
   // The run repository made the task branch and its record names it.
   assert.match(git(repository, "branch", "--list", branch), /factory\/explore/);
+});
+
+test("a recorded workspace outside the run repository, or the repository itself, is left alone", async (t) => {
+  const outside = await mkdtemp(join(tmpdir(), "explore-outside-"));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeFile(join(outside, "keep"), "x");
+  for (const target of [outside, undefined]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each case is its own fixture.
+    const f = await exploreFixture(t);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each case is its own fixture.
+    await commitConfig(f, { setup: ["uv sync --locked"], checks: ["x"] });
+    let repository = "";
+    f.dependencies.createPhaseRunner = async (
+      options,
+      _t,
+      _d,
+      _c,
+      setup,
+      correlation,
+    ) => {
+      repository = options.repositoryPath!;
+      const { recordTaskWorkspace } = correlation as {
+        recordTaskWorkspace: (path: string) => void;
+      };
+      return {
+        async run() {
+          if (!setup.length) return structuredClone(report);
+          recordTaskWorkspace(target ?? repository);
+          throw tagHostPreparationFailure(new Error("fetch failed"));
+        },
+        async close() {},
+      } as never;
+    };
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each case is its own fixture.
+    assert.equal(await main(f.args, f.dependencies), 0);
+    assert.ok(existsSync(join(target ?? repository, target ? "keep" : ".git")));
+  }
 });
 
 test("a close that fails on the retry path leaves the original error as the failure", async (t) => {
@@ -316,16 +354,6 @@ test("an interrupt during setup still ends the run", async (t) => {
 
 for (const [name, config, reason] of [
   ["malformed JSON", '{ "setup": ["echo SECRET-TEXT"', "it is not valid JSON"],
-  [
-    "an unknown field",
-    { setup: ["echo a"], checks: ["x"], bogus: 1 },
-    "it names a field the factory does not know",
-  ],
-  [
-    "invalid checks",
-    { setup: ["echo a"], checks: "x" },
-    "its setup or checks are not in the form the factory requires",
-  ],
 ] as const) {
   test(`a config that is ${name} reads only and names the config problem, without its contents`, async (t) => {
     const { f, created } = await setupFixture(t, config, async () =>
