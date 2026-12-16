@@ -6,7 +6,12 @@ This document covers running and writing tests: the test-first rule, the unit ru
 
 A behaviour change starts red: the new test fails, for the reason the change fixes, before the production code changes. Run it, read the failure, then write the code.
 
-The PR's **Before** evidence is that red run, pasted. If the code came first, restore the red: set the production files aside, run the new tests, paste that run, then put the files back.
+The PR's **Before** evidence is that red run, pasted. If the code came first, restore the red without touching your working tree:
+
+1. `git worktree add --detach <dir> $(git merge-base origin/main HEAD)`, with `<dir>` outside the repository.
+2. Copy only the new and changed test files into it, at the same relative paths.
+3. Run `npm run setup` in `<dir>`, then run those test files there. A test of a new module fails on the missing import, which is the red for that module.
+4. Paste that run, then `git worktree remove --force <dir>` (the copied files and `node_modules` are untracked, so a plain remove refuses).
 
 The `tdd` skill is the procedure.
 
