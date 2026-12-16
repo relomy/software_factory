@@ -97,13 +97,14 @@ test("every workflow job runs on a hosted runner", () => {
   }
 });
 
-test("ci.yml and mutation.yml run on hosted runners only", () => {
+test("ci.yml, macos-seatbelt.yml and mutation.yml run on hosted runners only", () => {
   const directory = fileURLToPath(
     new URL("../.github/workflows", import.meta.url),
   );
   const runs = (name: string) =>
     runsOnValues(readFileSync(`${directory}/${name}`, "utf8"));
-  assert.deepEqual(runs("ci.yml"), ["ubuntu-latest", "macos-latest"]);
+  assert.deepEqual(runs("ci.yml"), ["ubuntu-latest"]);
+  assert.deepEqual(runs("macos-seatbelt.yml"), ["macos-latest"]);
   assert.deepEqual(runs("mutation.yml"), ["ubuntu-latest"]);
 });
 
@@ -111,8 +112,7 @@ test("the macOS job selects the Command Line Tools before the tests", () => {
   const directory = fileURLToPath(
     new URL("../.github/workflows", import.meta.url),
   );
-  const workflow = readFileSync(`${directory}/ci.yml`, "utf8");
-  const job = workflow.slice(workflow.indexOf("\n  seatbelt:"));
+  const job = readFileSync(`${directory}/macos-seatbelt.yml`, "utf8");
   const select = job.indexOf(
     "sudo xcode-select -s /Library/Developer/CommandLineTools",
   );
@@ -134,12 +134,13 @@ test("the hosted CI job uploads spawn-counts.json", () => {
 // steps in the existing `ci.yml` job, so adding a workflow file or a job means
 // editing this table on purpose, with the operator's approval in the PR.
 const WORKFLOW_INVENTORY = {
-  "ci.yml": ["test", "seatbelt"],
+  "ci.yml": ["test"],
   "factory-dispatch.yml": ["dispatch"],
+  "macos-seatbelt.yml": ["seatbelt"],
   "mutation.yml": ["mutation"],
 };
 const INVENTORY_RULE =
-  'docs/ci.md rule: "new CI checks are steps in the existing `ci.yml` job, not new jobs" (the macOS `seatbelt` job is the one exception). Add a step to the `test` job in ci.yml instead; change WORKFLOW_INVENTORY only with the operator\'s approval in the PR.';
+  'docs/ci.md rule: "new CI checks are steps in the existing `ci.yml` job, not new jobs" (the advisory macOS `seatbelt` job in `macos-seatbelt.yml` is the one exception). Add a step to the `test` job in ci.yml instead; change WORKFLOW_INVENTORY only with the operator\'s approval in the PR.';
 
 // Job ids: the two-space-indented keys directly under the top-level `jobs:`.
 function jobIds(workflow: string) {
