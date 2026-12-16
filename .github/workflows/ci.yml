@@ -179,6 +179,15 @@ jobs:
           git --exec-path
           env -i /usr/bin/git --exec-path
           env -i /usr/bin/git config --show-origin --system -l || true
+          ls -l /var/db/xcode_select_link /var/select 2>&1 || true
+          ls -l "$(getconf DARWIN_USER_TEMP_DIR)"xcrun_db 2>&1 || true
+          ls -d /Applications/Xcode*.app 2>&1 || true
+          # The same shim under a profile that cannot read Xcode, as the
+          # Seatbelt sandbox cannot.
+          deny='(version 1)(allow default)(deny file-read* (subpath "/Applications"))'
+          sandbox-exec -p "$deny" env -i PATH=/usr/bin:/bin /usr/bin/git --exec-path || true
+          sandbox-exec -p "$deny" env -i PATH=/usr/bin:/bin /usr/bin/xcrun -v --find git || true
+          sandbox-exec -p "$deny" env -i PATH=/usr/bin:/bin /usr/bin/git config --show-origin -l || true
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: package.json
