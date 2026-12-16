@@ -1,6 +1,7 @@
 // The per-run machine-readable summary (#1094): one file per run id in the run's diagnostics folder, joining what an
 // investigation otherwise rebuilds by hand: each phase attempt's session files, boundaries, tool-call counts, model
-// commands, token usage and submissions (what the model sent, read from the transcripts). Built from the saved run state and the sessions it names; best effort.
+// commands, token usage and submissions (what the model sent, read from the transcripts). Built from the saved run
+// state and the sessions it names; best effort.
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { isAbsolute, relative } from "node:path";
@@ -110,6 +111,7 @@ async function readSession(
       crlfDelay: Infinity,
     });
     for await (const line of lines) {
+      if (line.trim() === "") continue;
       let record: unknown;
       try {
         record = JSON.parse(line);

@@ -649,3 +649,47 @@ test("an Implement run resolves the coordinator revision once, and the summary r
     });
     assert.equal(resolutions, 1);
   }));
+
+test("a blank transcript line is skipped, not counted as unparsable", () =>
+  withSource(async ({ root }) => {
+    const whole = {
+      type: "assistant",
+      message: {
+        content: [
+          {
+            type: "tool_use",
+            id: "a",
+            name: "StructuredOutput",
+            input: { n: 1 },
+          },
+        ],
+      },
+    };
+    await writeFile(
+      join(root, "blank.jsonl"),
+      `${JSON.stringify(whole)}\n\n   \n{}\n`,
+    );
+    const summary = await buildRunSummary({
+      runId: "r1",
+      revision: { coordinatorCommit: "abc", coordinatorDirty: false },
+      outcome: null,
+      diagnosticsDirectory: root,
+      phases: [
+        {
+          kind: "implementation",
+          attempt: 1,
+          modelCommands: [
+            {
+              provider: "claude",
+              sessionPath: join(root, "blank.jsonl"),
+              commands: [],
+            },
+          ],
+        },
+      ],
+    });
+    const entry = summary.phases[0]!;
+    assert.ok(entry.submissions.available);
+    assert.equal("unparsableLines" in entry.submissions, false);
+    assert.notEqual(entry.sessionStatus, "partial");
+  }));
