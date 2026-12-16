@@ -14,6 +14,7 @@ import { repositorySlug } from "./host-git.ts";
 import { createGhRunner } from "./gh/command-runner.ts";
 import { createGhTracker } from "./gh/tracker.ts";
 import { trustPolicyOf } from "./trusted-text.ts";
+import type { ActivityTarget } from "./activity.ts";
 import type { ActiveWriterSession } from "./writer-session.ts";
 import type { DiscussionRequest } from "./gh/discussion.ts";
 
@@ -97,8 +98,8 @@ export async function createGhWriters({
     tracker,
     ...(session.activityGh
       ? {
-          activityTracker: (target: { repo: string; issue: number }) =>
-            createActivityTracker({ ...target, session }),
+          activityTracker: (target: ActivityTarget) =>
+            createActivityTracker({ target, session }),
         }
       : {}),
     reporter,
@@ -112,21 +113,17 @@ export async function createGhWriters({
 // issue's repository. Built lazily by the caller, so a skipped run never reaches a credential. The identity never
 // contains the token.
 export async function createActivityTracker({
-  repo,
-  issue,
+  target,
   session,
 }: {
-  repo: string;
-  issue?: number;
+  target: ActivityTarget;
   session: ActiveWriterSession;
 }) {
+  const { repo, number: issue } = target;
   return {
     tracker: createGhTracker({
       repo,
-      gh:
-        (issue === undefined
-          ? undefined
-          : session.activityGh?.({ repo, issue })) ?? session.gh,
+      gh: session.activityGh?.({ repo, issue }) ?? session.gh,
       secrets: session.secrets,
     }),
     identity: await session.identity(),

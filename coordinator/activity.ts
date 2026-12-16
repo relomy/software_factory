@@ -75,14 +75,12 @@ export {
 export interface ActivityRequest {
   source?: SourceIssue | null;
   /** The item the labels are written to; absent, the source issue is the target. */
-  target?: ActivityTarget | null;
+  target?: ActivityTarget;
   /** The run is a Review: with no target it has none, never the source issue. */
   review?: boolean;
   skipReason?: string;
-  createTracker: (request: {
-    source?: SourceIssue;
-    target?: ActivityTarget;
-  }) => unknown;
+  /** Builds the label transport for the run's effective target (absent: the run has none). */
+  createTracker: (request: { target?: ActivityTarget }) => unknown;
   canonicalDirectory: string;
   warn?: (message: string) => void;
   budgetMs?: number;
@@ -204,7 +202,7 @@ export async function admitActivity({
       // The saved attempt must own the requested running or terminal projection.
       if (requiresEnd ? !ended : !running) return null;
       return {
-        source: { repo: labelled.repo, issue: labelled.number },
+        target: labelled,
         desired: want,
       };
     };
@@ -243,7 +241,7 @@ export async function admitActivity({
   const createTracker = async ({ signal }: { signal?: AbortSignal } = {}) => {
     const { tracker, identity } =
       normalizeCreatedTracker(
-        (await activity.createTracker({ source, target })) as MadeTracker,
+        (await activity.createTracker({ target })) as MadeTracker,
       ) ?? {};
     if (identity && !signal?.aborted) builtIdentity = identity;
     return tracker;

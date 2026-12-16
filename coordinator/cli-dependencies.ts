@@ -2,7 +2,7 @@
 import type { WriteRunRecord } from "./actions-summary.ts";
 import type { createExploreGithub } from "./explore.ts";
 import type { createGhRunner } from "./gh.ts";
-import type { normalizeCreatedTracker } from "./activity.ts";
+import type { ActivityTarget, normalizeCreatedTracker } from "./activity.ts";
 import type { ExecutionDeps } from "./execution-inputs.ts";
 import type { FetchOpenBlockers } from "./issue-blockers.ts";
 import type { CreateWriters } from "./review-admission.ts";
@@ -28,7 +28,7 @@ export interface MainDependencies {
   createExploreGithub?: typeof createExploreGithub;
   /** Builds the label transport for a source issue: a bare tracker, or `{ tracker, identity }`. */
   createActivityTracker?: (
-    target: WithSession<{ repo: string; issue?: number }>,
+    request: WithSession<{ target: ActivityTarget }>,
   ) => MadeTracker | Promise<MadeTracker>;
   gh?: Gh;
   fetchIssue?: FetchIssue;

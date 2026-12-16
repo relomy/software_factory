@@ -9,6 +9,7 @@ import {
   synchronizeActivity,
   ATTENTION_LABEL,
   ACTIVITY_LABEL,
+  pullRequestTarget,
 } from "./activity.ts";
 import { createActivityTracker, createGhTracker } from "./gh.ts";
 import {
@@ -61,7 +62,7 @@ function syncLabel(
   return synchronizeActivity({
     createTracker: () => tracker,
     loadFacts: async () => ({
-      source: { repo: REPO, issue: PULL_REQUEST },
+      target: { repo: REPO, number: PULL_REQUEST },
       desired,
     }),
     record: () => {},
@@ -105,8 +106,7 @@ async function stoppedSession(
   );
   assert.equal(session.gitAccess.signal.aborted, true);
   const { tracker } = await createActivityTracker({
-    repo: REPO,
-    issue: PULL_REQUEST,
+    target: pullRequestTarget(REPO, PULL_REQUEST),
     session,
   });
   return { github, session, tracker };
