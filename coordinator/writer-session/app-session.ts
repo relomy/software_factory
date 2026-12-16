@@ -8,6 +8,7 @@ import type { Gh } from "../cli-dependencies.ts";
 import { hostGit, repositorySlug } from "../host-git.ts";
 import {
   isLabelCleanupAfterStop,
+  UNATTENDED_ACCESS_PREFIX,
   isMissingActivityLabel,
   isRefusedConversationLock,
   isRefusedReferenceRead,
@@ -179,7 +180,7 @@ export async function openAppSession({
   const assertActive = (repositoryPath?: string) => {
     if (stopped)
       throw new Error(
-        `Unattended GitHub access stopped after ${rejection?.category ?? "failure"}${rejection?.detail ? `: ${rejection.detail}` : ""}`,
+        `${UNATTENDED_ACCESS_PREFIX} stopped after ${rejection?.category ?? "failure"}${rejection?.detail ? `: ${rejection.detail}` : ""}`,
       );
     if (repositoryPath) {
       try {
@@ -211,7 +212,7 @@ export async function openAppSession({
     const category = named ? lead! : "GitHub access failure";
     const remainder = named ? rest.join("; ") : message;
     const error = new Error(
-      `Unattended GitHub access failed${message ? ` (${message})` : ""}; no further GitHub calls permitted`,
+      `${UNATTENDED_ACCESS_PREFIX} failed${message ? ` (${message})` : ""}; no further GitHub calls permitted`,
     );
     rejection = { category, detail: remainder };
     controller.abort(error);

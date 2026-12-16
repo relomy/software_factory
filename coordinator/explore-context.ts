@@ -1,3 +1,11 @@
+import {
+  normaliseReferenceUrl,
+  parseIssueUrl,
+  parseReferenceState,
+  type ReferenceState,
+} from "./explore-reference.ts";
+import { UNATTENDED_ACCESS_PREFIX } from "./writer-failure.ts";
+import { stopCodeOf } from "./stop-code.ts";
 import { UntrustedAuthorError } from "./trusted-text.ts";
 
 // Linked context has a separate envelope: it never displaces mandatory origin data.
@@ -11,6 +19,23 @@ interface ExploreReference {
   status: string;
   reason: string;
   content?: unknown;
+  state?: ReferenceState;
+}
+
+// What a run's own problem looks like to a stub read: a deadline, a 401 or 429, or the unattended session's refusal
+// of further GitHub access. An abort is checked against the signal, not the error. Everything else (a 404, a 5xx, a
+// network error, an unreadable response) is a failed read: the reference just gets no stub.
+// A 403, 404 or 410 is a refused read, the settled non-fatal case, so it is not listed.
+const RUN_STOPPING_STATUSES = [401, 429];
+function stopsTheRun(error: unknown) {
+  if (stopCodeOf(error) === "timeout") return true;
+  const failure: { status?: unknown; message?: unknown } | null =
+    typeof error === "object" ? error : null;
+  return (
+    RUN_STOPPING_STATUSES.some((status) => status === failure?.status) ||
+    (typeof failure?.message === "string" &&
+      failure.message.startsWith(UNATTENDED_ACCESS_PREFIX))
+  );
 }
 
 export interface ExploreContext {
@@ -24,7 +49,12 @@ export interface ReferenceLoadOptions {
   head: string;
   issue: { number?: unknown; body?: string | null };
   comments: { body: string }[];
-  github: { getReference: (url: string) => Promise<unknown> };
+  github: {
+    getReference: (url: string) => Promise<unknown>;
+    getReferenceState?: (url: string) => Promise<unknown>;
+  };
+  /** The investigation's signal: once aborted, nothing the loader reads is a failed read. */
+  signal?: AbortSignal;
   bounded: (read: () => unknown) => unknown;
   context: Pick<ExploreContext, "references" | "additionalOmissions">;
 }
@@ -35,6 +65,7 @@ export async function loadExploreReferences({
   issue,
   comments,
   github,
+  signal,
   bounded,
   context,
 }: ReferenceLoadOptions) {
@@ -61,6 +92,7 @@ export async function loadExploreReferences({
         url = `https://github.com/${target || repo}/issues/${number}`;
       }
       url = url.replace(/#.*$/u, "");
+      url = normaliseReferenceUrl(url, repo);
       if (seen.has(url)) continue;
       seen.add(url);
       if (candidates.length < MAX_CANDIDATES) candidates.push(url);
@@ -99,6 +131,19 @@ export async function loadExploreReferences({
         "Repository is outside the run's own repository and the token's scope; not fetched";
       continue;
     }
+    // The state is closed values only, so it is read for every same-repository issue or PR, whatever the
+    // content budget or the author's trust; a failed read leaves no state.
+    if (github.getReferenceState && parseIssueUrl(url)) {
+      try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Stub reads are bounded by MAX_CANDIDATES and run in order.
+        const read = await bounded(() => github.getReferenceState!(url));
+        const state = parseReferenceState(read);
+        if (state) reference.state = state;
+      } catch (error) {
+        // A problem of the run itself is not a failed read: it stops the run.
+        if (signal?.aborted || stopsTheRun(error)) throw error;
+      }
+    }
     if (attempts >= MAX_REFERENCES || bytes >= MAX_BYTES) {
       reference.reason = "Linked-reference count or byte budget exhausted";
       continue;
@@ -124,12 +169,9 @@ export async function loadExploreReferences({
     } catch (error) {
       if (error instanceof UntrustedAuthorError) {
         // The reference's URL comes from issue text, so only its `owner/repo#n` is echoed.
-        const ref =
-          /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/u.exec(
-            url,
-          );
+        const ref = parseIssueUrl(url);
         console.error(
-          `Dropped linked reference ${ref ? `${ref[1]}#${ref[2]}` : "(issue)"}: ${error.message}`,
+          `Dropped linked reference ${ref ? `${ref.target}#${ref.number}` : "(issue)"}: ${error.message}`,
         );
         reference.status = "omitted";
         reference.reason =

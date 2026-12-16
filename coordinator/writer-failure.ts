@@ -37,6 +37,8 @@ const API_OPERATION_LABELS = [
 ];
 // GitHub refusing the lock itself: no permission, a gone or archived conversation, or a conversation it cannot lock.
 // The credential still works, so the run goes on; any other status (401, 5xx, a transport failure) still stops it.
+/** The start of both errors the unattended session throws once its GitHub access has stopped. */
+export const UNATTENDED_ACCESS_PREFIX = "Unattended GitHub access";
 const REFUSED_LOCK_STATUSES = [403, 404, 410, 422];
 // GitHub refusing a linked-reference read (a pull request the token cannot read, a gone or private target). The
 // reference is then recorded as inaccessible and the run goes on; 401, 5xx and transport failures still stop it.
