@@ -104,6 +104,16 @@ jobs:
         run: npm run boundaries
       - name: Check documentation paths
         run: npm run docs:paths
+      - name: Check the tree is clean before the tests
+        # The spawn check only fails a clean tree (docs/ci.md), so a step that
+        # dirtied it would switch the check off without a word.
+        run: |
+          status="$(git status --porcelain)"
+          if [ -n "$status" ]; then
+            echo "::error::the tree is not clean before the tests, so the spawn check could not fail:"
+            echo "$status"
+            exit 1
+          fi
       - name: Record host load before the tests
         # Diagnostic only (docs/ci.md): never fails the job.
         continue-on-error: true
