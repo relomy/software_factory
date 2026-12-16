@@ -37,12 +37,11 @@ export const VERDICTS = [
   "resolved",
   "stale",
 ] as const;
-// Saved results and published comments from before the split carry `needs-a-human`. The shape check still accepts it
-// so a saved run can be published and rendered as written; the model-facing schema lists `VERDICTS` only.
-export const LEGACY_VERDICTS = ["needs-a-human"] as const;
-export type Verdict =
-  | (typeof VERDICTS)[number]
-  | (typeof LEGACY_VERDICTS)[number];
+// Saved results from before the split carry the retired `needs-a-human`. The shape check still accepts it so a saved
+// run can be published and rendered as written; the model-facing schema lists `VERDICTS` only.
+export const RETIRED_VERDICTS = ["needs-a-human"] as const;
+const ACCEPTED_VERDICTS = [...VERDICTS, ...RETIRED_VERDICTS] as const;
+export type Verdict = (typeof ACCEPTED_VERDICTS)[number];
 export const MAX_KEY_POINTS = 5;
 // A check Explore could not run, for the operator or a triage job to run (`checksNotRun`). The kinds are closed.
 export const CHECK_KINDS = [
@@ -68,7 +67,7 @@ export const EXPERIMENT_FIELDS = [
 // architecture review gives none, and `dropLeadFields` removes what it carried.
 function leadSummaryError(value: Record<string, unknown>) {
   const { verdict, verdictReason, keyPoints } = value;
-  if (![...VERDICTS, ...LEGACY_VERDICTS].includes(verdict as Verdict))
+  if (!ACCEPTED_VERDICTS.includes(verdict as Verdict))
     return `exploration verdict must be one of ${VERDICTS.join(", ")}`;
   if (typeof verdictReason !== "string" || !verdictReason.trim())
     return "exploration requires non-empty verdictReason";
