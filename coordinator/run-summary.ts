@@ -27,7 +27,8 @@ export interface PhaseSummary {
   toolCallsUnavailable: "codex" | "session-unavailable" | "no-session" | null;
   modelCommands: ModelCommandsRecord[];
   usage: TokenUsage | null;
-  result: unknown;
+  /** Every submission attempt in the transcripts, in order; never the runner's rebuilt result. */
+  submissions: Submissions;
 }
 
 export interface RunSummary {
@@ -54,13 +55,47 @@ const asRecord = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
-// Claude tool calls by tool name, each call once by its id (a resumed session repeats earlier records), or null when
-// the session cannot be read.
-async function countToolCalls(
+export interface SubmissionAttempt {
+  session: string;
+  /** What the model sent: a Claude `StructuredOutput` call's input, or a Codex session's final structured message
+   * (parsed from its text; the text itself when it is not JSON). Never the runner's rebuilt result. */
+  submitted: unknown;
+  /** `accepted` or `rejected` by the schema check; `unanswered` when the transcript has no outcome for the call. */
+  status: "accepted" | "rejected" | "unanswered";
+  /** The rejection text the model was shown. */
+  error?: string;
+}
+
+export type Submissions =
+  | { available: true; attempts: SubmissionAttempt[] }
+  | {
+      available: false;
+      reason: "no-session" | "session-unavailable" | "session-unreadable";
+    };
+
+interface SessionRead {
+  counts: Record<string, number>;
+  attempts: Omit<SubmissionAttempt, "session">[];
+}
+
+const textOf = (content: unknown): string =>
+  typeof content === "string"
+    ? content
+    : Array.isArray(content)
+      ? content.map((part) => asRecord(part).text ?? "").join("")
+      : "";
+
+// One pass over a session: Claude tool calls by tool name, each call once by its id (a resumed session repeats earlier
+// records), and every submission attempt in order, or null when the session cannot be read.
+async function readSession(
   path: string,
-): Promise<Record<string, number> | null> {
+  provider: "claude" | "codex",
+): Promise<SessionRead | null> {
   const seen = new Set<string>();
   const counts: Record<string, number> = {};
+  const attempts: SessionRead["attempts"] = [];
+  const claudeAttempts = new Map<string, SessionRead["attempts"][number]>();
+  let lastMessage: unknown;
   try {
     const lines = createInterface({
       input: createReadStream(path, { encoding: "utf8" }),
@@ -73,19 +108,64 @@ async function countToolCalls(
       } catch {
         continue;
       }
+      if (provider === "codex") {
+        const { type, payload } = asRecord(record);
+        const item = asRecord(asRecord(payload).item);
+        if (
+          type === "event_msg" &&
+          asRecord(payload).type === "item_completed" &&
+          item.type === "agent_message" &&
+          typeof item.text === "string"
+        )
+          lastMessage = item.text;
+        continue;
+      }
       const content = asRecord(asRecord(record).message).content;
       if (!Array.isArray(content)) continue;
       for (const block of content) {
-        const { type, id, name } = asRecord(block);
+        const {
+          type,
+          id,
+          name,
+          input,
+          tool_use_id,
+          is_error,
+          content: result,
+        } = asRecord(block);
+        if (type === "tool_result" && typeof tool_use_id === "string") {
+          const attempt = claudeAttempts.get(tool_use_id);
+          if (attempt?.status === "unanswered") {
+            attempt.status = is_error === true ? "rejected" : "accepted";
+            if (is_error === true) attempt.error = textOf(result);
+          }
+          continue;
+        }
         if (type !== "tool_use" || typeof name !== "string") continue;
         if (typeof id === "string") {
           if (seen.has(id)) continue;
           seen.add(id);
         }
         counts[name] = (counts[name] ?? 0) + 1;
+        if (name === "StructuredOutput") {
+          const attempt = {
+            submitted: input,
+            status: "unanswered" as const,
+          };
+          attempts.push(attempt);
+          if (typeof id === "string") claudeAttempts.set(id, attempt);
+        }
       }
     }
-    return counts;
+    if (typeof lastMessage === "string") {
+      let submitted: unknown = lastMessage;
+      try {
+        submitted = JSON.parse(lastMessage);
+      } catch {
+        // Not JSON: the text is what the model sent.
+      }
+      attempts.push({ submitted, status: "accepted" });
+    }
+    return { counts, attempts };
   } catch {
     return null;
   }
@@ -105,17 +185,30 @@ async function phaseSummary(
   const toolCalls: Record<string, number> = {};
   let unreadable = false;
   let counted = false;
-  for (const { provider, sessionPath, unavailable } of records) {
-    if (provider !== "claude" || !sessionPath || unavailable) continue;
-    counted = true;
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: one session stream at a time.
-    const counts = await countToolCalls(sessionPath);
-    if (!counts) unreadable = true;
-    for (const [name, count] of Object.entries(counts ?? {}))
-      toolCalls[name] = (toolCalls[name] ?? 0) + count;
-  }
+  let submissionsUnreadable = false;
   const shown = (path: string) =>
     isAbsolute(path) ? relative(diagnosticsDirectory, path) : path;
+  const attempts: SubmissionAttempt[] = [];
+  for (const { provider, sessionPath, unavailable } of records) {
+    if (!sessionPath || unavailable) {
+      submissionsUnreadable = true;
+      continue;
+    }
+    if (provider !== "claude" && provider !== "codex") {
+      submissionsUnreadable = true;
+      continue;
+    }
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: one session stream at a time.
+    const read = await readSession(sessionPath, provider);
+    if (!read) submissionsUnreadable = true;
+    for (const attempt of read?.attempts ?? [])
+      attempts.push({ session: shown(sessionPath), ...attempt });
+    if (provider !== "claude") continue;
+    counted = true;
+    if (!read) unreadable = true;
+    for (const [name, count] of Object.entries(read?.counts ?? {}))
+      toolCalls[name] = (toolCalls[name] ?? 0) + count;
+  }
   const withShownPath = (record: ModelCommandsRecord) => {
     const copy = { ...record };
     if (record.sessionPath) copy.sessionPath = shown(record.sessionPath);
@@ -149,7 +242,16 @@ async function phaseSummary(
       usages.length && usages.every((usage) => usage !== undefined)
         ? sumUsage(usages as TokenUsage[])
         : null,
-    result: facts.result ?? null,
+    submissions: !records.length
+      ? { available: false, reason: "no-session" }
+      : submissionsUnreadable
+        ? {
+            available: false,
+            reason: records.some(({ unavailable }) => unavailable)
+              ? "session-unavailable"
+              : "session-unreadable",
+          }
+        : { available: true, attempts },
   };
 }
 

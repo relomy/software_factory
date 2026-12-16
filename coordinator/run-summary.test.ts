@@ -90,38 +90,54 @@ test("a real run with implementation, review and one correction writes a complet
         join(diagnostics, "claude-sessions", `${phase}.jsonl`),
       ]),
     );
+    let implemented = "";
+    // What each model sent, wrapper and `null` fields included; the runner returns something else.
+    const submitted: Record<string, unknown> = {
+      implementation: { report: { result: "implemented", extra: null } },
+      correction: { report: { result: "implemented", extra: null } },
+      review: { report: { result: "reviewed", prSummary: null } },
+    };
+    const refused = {
+      error: "'findings' is not allowed",
+      input: { report: { findings: [] } },
+    };
+    for (const [phase, shape] of Object.entries(shapes))
+      shape.attempts = [
+        ...(phase === "review"
+          ? [{ input: refused.input, error: refused.error }]
+          : []),
+        { input: submitted[phase] },
+      ];
     await Promise.all(
       Object.entries(shapes).map(([phase, shape]) =>
         writeSession(sessions[phase]!, shape),
       ),
     );
-    let implemented = "";
-    const submitted: Record<string, unknown> = {};
     const code = await quiet(args(), {
       createPhaseRunner: sessionRunner(sessions, (phase, context) => {
         if (phase === "implementation") {
           implemented = commitOn(context, context.currentHead, "implement");
-          return (submitted[phase] = {
+          return {
             result: "implemented",
             head: implemented,
             droppedNote: dropped,
-          });
+          };
         }
         if (phase === "correction")
-          return (submitted[phase] = {
+          return {
             result: "implemented",
             head: commitOn(context, implemented, "correct"),
             droppedNote: dropped,
-          });
+          };
         if (phase === "checks")
           return context.head === implemented
             ? { result: "failed", findings: ["check-01 exited with code 1"] }
             : { result: "passed" };
-        return (submitted[phase] = {
+        return {
           result: "reviewed",
           reviewedHead: context.currentHead,
           droppedNote: dropped,
-        });
+        };
       }),
     });
     assert.equal(code, 0);
@@ -165,7 +181,37 @@ test("a real run with implementation, review and one correction writes a complet
         phase,
       );
       assert.equal(entry.usage.output, shape.output, phase);
-      assert.deepEqual(entry.result, submitted[phase], phase);
+      const attempts = entry.submissions.available
+        ? entry.submissions.attempts
+        : [];
+      assert.deepEqual(
+        attempts.map(({ submitted: sent, status, error }) => ({
+          submitted: sent,
+          status,
+          error,
+        })),
+        phase === "review"
+          ? [
+              {
+                submitted: refused.input,
+                status: "rejected",
+                error: refused.error,
+              },
+              {
+                submitted: submitted[phase],
+                status: "accepted",
+                error: undefined,
+              },
+            ]
+          : [
+              {
+                submitted: submitted[phase],
+                status: "accepted",
+                error: undefined,
+              },
+            ],
+        phase,
+      );
       assert.equal(entry.incomplete, false, phase);
     }
   }));
@@ -216,9 +262,15 @@ test("a correction and a continuation each get an entry mapped to their own sess
         ["correction", ["claude-sessions/c.jsonl"]],
       ],
     );
-    assert.deepEqual(summary.phases[2]!.result, {
-      result: "implemented",
-      note: "corrected",
+    assert.deepEqual(summary.phases[2]!.submissions, {
+      available: true,
+      attempts: [
+        {
+          session: "claude-sessions/c.jsonl",
+          submitted: {},
+          status: "accepted",
+        },
+      ],
     });
     assert.equal(summary.phases[2]!.toolCalls?.Bash, 1);
   }));
@@ -248,6 +300,13 @@ test("a phase with no session, or an unreadable one, is an unavailable entry and
       ],
     }),
   });
+  assert.deepEqual(
+    summary.phases.map(({ submissions }) => submissions),
+    [
+      { available: false, reason: "session-unavailable" },
+      { available: false, reason: "no-session" },
+    ],
+  );
   assert.deepEqual(
     summary.phases.map(({ sessionStatus, incomplete }) => [
       sessionStatus,
@@ -314,6 +373,34 @@ test("a Codex session's tool calls are not counted, which is not the same as non
     const entry = none.phases[0]!;
     assert.equal(entry.toolCalls, null);
     assert.equal(entry.toolCallsUnavailable, "codex");
+    assert.deepEqual(entry.submissions, {
+      available: false,
+      reason: "session-unreadable",
+    });
+    const message = { report: { result: "implemented", note: null } };
+    await writeFile(
+      join(root, "codex.jsonl"),
+      `${JSON.stringify({
+        type: "event_msg",
+        payload: {
+          type: "item_completed",
+          item: { type: "agent_message", text: JSON.stringify(message) },
+        },
+      })}\n`,
+    );
+    const read = await buildRunSummary({
+      runId: "r1",
+      revision: { coordinatorCommit: "abc", coordinatorDirty: false },
+      outcome: null,
+      diagnosticsDirectory: root,
+      phases: codex,
+    });
+    assert.deepEqual(read.phases[0]!.submissions, {
+      available: true,
+      attempts: [
+        { session: "codex.jsonl", submitted: message, status: "accepted" },
+      ],
+    });
     // A Claude session that made no calls was counted: zero calls is `{}`.
     await writeFile(join(root, "claude.jsonl"), "");
     const counted = await buildRunSummary({
