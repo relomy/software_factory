@@ -6,7 +6,7 @@ The CI workflow checks formatting, Oxlint and repo-relative Markdown paths on pu
 
 **Drafts are skipped.** The `test` job has `if: github.event_name != 'pull_request' || !github.event.pull_request.draft`. For a non-draft pull request CI runs on `opened`, `synchronize`, `reopened` and `edited`, and on `ready_for_review`; a draft gets none of them. Pushes to `main` and manual dispatches are unaffected. The reason: a factory run opens a draft pull request while it still runs its own review and final checks (`npm test`) on the same Mac, and a CI run started by that draft is a second full suite on the same 12 cores. The factory has already run its checks on that commit, so CI adds value when the pull request is ready for review. A pull request the review gate holds as a draft gets CI when the operator marks it ready. A job skipped by `if:` reports as skipped, which satisfies a required check, so a draft does not block on one. CI is still the gate: the operator merges only on a green check, which a draft never has until it is marked ready.
 
-**Rule: new CI checks are steps in the existing `ci.yml` job, not new jobs.** Hosted runners bill each job rounded up to a minute, so a 10-second job should not cost one. `scripts/workflow-runner.test.ts` enforces it by pinning the inventory of workflow files and job ids (`WORKFLOW_INVENTORY`); changing the inventory needs the operator's approval in the PR.
+**Rule: new CI checks are steps in the existing `ci.yml` job, not new jobs.** Hosted runners bill each job rounded up to a minute, so a 10-second job should not cost one. The one exception is the macOS `seatbelt` job ([below](#macos-seatbelt-job)), which needs a different operating system. `scripts/workflow-runner.test.ts` enforces the rule by pinning the inventory of workflow files and job ids (`WORKFLOW_INVENTORY`); changing the inventory needs the operator's approval in the PR.
 
 The first step after checkout and `setup-node` in the `test` job checks issue references in the pull request body (`scripts/pr-issue-references.mjs`). It needs only Node, not installed dependencies, so a bad body fails in about a second instead of after the format, lint and test steps. It runs on `pull_request` events (`if: always()`). Because later steps have the default `success()` condition, a failing body check skips the format, lint and test steps; fix the body and re-run the job. It fetches the pull request's current body from the REST API, not from the event payload, so editing the body and re-running the job checks the new text. The job's `permissions` are `contents`, `issues` and `pull-requests`, all `read`: the step reads the body and looks up each referenced issue. It checks `#N` references only; the `GH-N` form is not checked. The rule is `coordinator/issue-references.ts`, shared with the coordinator: before it opens or updates a pull request, publication repairs a body that breaks the rule (one marker per reference, `Refs ` before a bare `#N`) in every served repository, so a factory pull request does not fail this step on its own text. Each repair is a warning in the run report ([run-lifecycle.md](coordinator/run-lifecycle.md)). The CI check stays for pull requests opened by hand.
 
@@ -14,7 +14,7 @@ One accepted gap:
 
 - A draft is skipped, so a bad body on a draft is reported only when the pull request is marked ready.
 
-CI runs lint, the scripts typecheck (`npm run typecheck`), the dependency boundary check (`npm run boundaries`; [local-checks.md](local-checks.md#dependency-boundaries)), the documentation-path check and `npm run test:unit` as steps in the existing job. Locally, `npm test` runs those same checks. The output of the `npm run test:unit` step ends with one spawn total line, `spawns: <n> from <m> files` ([Spawn counts](TESTING.md#spawn-counts)); it is informational, cannot fail the step, and is read from main's CI output by a scheduled job outside this repository. There is no pre-push hook (#437): CI runs the full suite and is the gate for a push to this repository, from the factory or a human, and the operator merges only on a green CI check (decided 2026-11-24; branch protection is unavailable on this repository's plan). Run the tests for what you touched before pushing, and `npm test` when unsure. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies, in a disposable repository, that publication honours a pre-push hook it supplies in the approved tree.
+CI runs lint, the scripts typecheck (`npm run typecheck`), the dependency boundary check (`npm run boundaries`; [local-checks.md](local-checks.md#dependency-boundaries)), the documentation-path check and `npm run test:unit` as steps in the existing job. Locally, `npm test` runs those same checks. The hosted Linux job skips the Seatbelt tests; the [macOS job](#macos-seatbelt-job) runs them. The output of the `npm run test:unit` step ends with one spawn total line, `spawns: <n> from <m> files` ([Spawn counts](TESTING.md#spawn-counts)); it is informational, cannot fail the step, and is read from main's CI output by a scheduled job outside this repository. The step after it uploads the per-file counts (`spawn-counts.json`, written in the working directory) as the `spawn-counts` workflow artifact, so that job can name the files that grew; it runs after a failed test step too, and warns instead of failing when the file is missing. There is no pre-push hook (#437): CI runs the full suite and is the gate for a push to this repository, from the factory or a human, and the operator merges only on a green CI check (decided 2026-11-24; branch protection is unavailable on this repository's plan). Run the tests for what you touched before pushing, and `npm test` when unsure. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies, in a disposable repository, that publication honours a pre-push hook it supplies in the approved tree.
 
 Two diagnostic steps bracket `npm run test:unit`: "Record host load before the tests" and "Record host load after the tests" print the UTC time and `uptime` (the 1, 5 and 15 minute load averages). The runner is a shared Mac whose load varies, and nothing yet shows whether slow test steps come from other work on it. Read the two lines in the job log and join them to the step's duration to see whether slow runs start on a loaded host. The steps are diagnostics only: each has `continue-on-error: true` and its commands end in `|| true`, so they cannot fail the job, and the after step has `if: always()` so a failed, timed-out or cancelled test step still logs its load. They are steps, not a job, per the rule above.
 
@@ -24,11 +24,11 @@ The doc index in [README.md](../README.md) says which doc covers which topic.
 
 ### pnpm in CI
 
-`ci.yml` and `mutation.yml` both install the pin ([the pnpm pin](../coordinator/README.md#the-pnpm-pin) states it) with `pnpm/action-setup` (full-SHA pinned, reading `packageManager` from the root `package.json`) before `setup-node`, on the hosted runner and on the self-hosted Mac alike, so `CI_RUNNER_MODE` works in both directions and a bump needs no CI host action. The action bootstraps itself with npm and then switches to the pin, so corepack is never involved; on the Mac it puts pnpm and its store under the runner account's `setup-pnpm` directory. The "Report the pnpm in use" step in `ci.yml` is a permanent diagnostic: it prints `command -v pnpm`, `pnpm --version` and whether corepack is on `PATH`; read it first when a CI install fails on a version.
+`ci.yml` and `mutation.yml` both install the pin ([the pnpm pin](../coordinator/README.md#the-pnpm-pin) states it) with `pnpm/action-setup` (full-SHA pinned, reading `packageManager` from the root `package.json`) before `setup-node`, on the hosted Linux and macOS runners alike, so a bump needs no CI host action. The action bootstraps itself with npm and then switches to the pin, so corepack is never involved. The "Report the pnpm in use" step in `ci.yml` is a permanent diagnostic: it prints `command -v pnpm`, `pnpm --version` and whether corepack is on `PATH`; read it first when a CI install fails on a version.
 
-- `setup-node` caches with `cache: pnpm` keyed on `pnpm-lock.yaml` and `coordinator/pnpm-lock.yaml`. It needs the action first, since it asks pnpm for its store path. On the self-hosted Mac the cache restores (run 47447260627 at f8e14017: pnpm 12.26.0 from `pnpm/action-setup` under `/Users/cirunner/setup-pnpm/`); a hosted-runner restore is not recorded. `mutation.yml` installs the root project only, so it keys the cache on `pnpm-lock.yaml` alone.
-- Both projects install with `pnpm install --frozen-lockfile --ignore-scripts`. No install script is needed, because Sandcastle's native `machServices` option replaced the local patch ([ADR 0014](adr/0014-native-mach-grant-on-sandcastle-0-18.md)). The real-browser tests also need [provisioned browser tooling](coordinator/browser-validation.md#provisioning) and a Dashboard checkout, which CI does not have, so they skip on both runners.
-- The receiver in `factory_ops` runs `npm run setup` on the self-hosted Mac without the action, so it uses the host's standalone pnpm and needs the pin installed on the runner account (host check and bump: [the pnpm pin](../coordinator/README.md#the-pnpm-pin)).
+- `setup-node` caches with `cache: pnpm` keyed on `pnpm-lock.yaml` and `coordinator/pnpm-lock.yaml`. It needs the action first, since it asks pnpm for its store path. A hosted-runner cache restore is not recorded yet; check the first hosted run's log. `mutation.yml` installs the root project only, so it keys the cache on `pnpm-lock.yaml` alone.
+- Both projects install with `pnpm install --frozen-lockfile --ignore-scripts`. No install script is needed, because Sandcastle's native `machServices` option replaced the local patch ([ADR 0014](adr/0014-native-mach-grant-on-sandcastle-0-18.md)). The real-browser tests also need [provisioned browser tooling](coordinator/browser-validation.md#provisioning) and a Dashboard checkout, which CI does not have, so they skip on every CI runner.
+- The receiver in `factory_ops` runs `npm run setup` on its own host without the action, so it uses the host's standalone pnpm and needs the pin installed on the runner account (host check and bump: [the pnpm pin](../coordinator/README.md#the-pnpm-pin)).
 
 ### PR issue references
 
@@ -56,44 +56,33 @@ It allows the command, saying nothing, when the body has no unmarked `#N` or the
 - When the check cannot run, the hook fails open: it allows the command with a stderr warning. This covers `gh auth token` or the API failing, an unreadable `--body-file`, and a body the shell expands (`--body "$BODY"`, `$(...)`, piped stdin), which the hook does not run. A broken hook or an outage should not stop all PR work, and the CI step still checks the body on each push.
 - Only Claude Code sessions in this repository are covered. Codex agents, a terminal `gh`, a nested shell (`bash -c "gh pr ..."`) and the GitHub web UI are not; the CI step is the check that applies to everyone, at open and on each push.
 
-## Runner selection
+## Runners
 
-`ci.yml` picks its runner from the repository variable `CI_RUNNER_MODE`.
+Every workflow job runs on a GitHub-hosted runner. No workflow reads the retired `CI_RUNNER_MODE` variable or names a self-hosted label, and no self-hosted runner is registered to this repository. `scripts/workflow-runner.test.ts` fails any `runs-on` that is not `ubuntu-latest` or `macos-latest`, and any workflow text naming a self-hosted label or `CI_RUNNER_MODE`. The one dynamic value is the [forwarder](#forwarder)'s `FACTORY_FORWARDER_RUNS_ON` expression, which names no label itself.
 
-| `CI_RUNNER_MODE`              | Runner                                                                                     | Seatbelt tests |
-| ----------------------------- | ------------------------------------------------------------------------------------------ | -------------- |
-| unset, or any value but below | GitHub-hosted `ubuntu-latest`                                                              | skip           |
-| `self-hosted`                 | Mac runner `software-factory-ci` (labels `self-hosted, macOS, ARM64, software-factory-ci`) | run            |
+| Job                      | Workflow       | Runner          | Seatbelt tests |
+| ------------------------ | -------------- | --------------- | -------------- |
+| `test`                   | `ci.yml`       | `ubuntu-latest` | skip           |
+| `seatbelt`               | `ci.yml`       | `macos-latest`  | run            |
+| `mutation` (manual only) | `mutation.yml` | `ubuntu-latest` | skip           |
 
-Switch to the Mac: `gh variable set CI_RUNNER_MODE --body self-hosted`.
-Fall back to hosted: `gh variable delete CI_RUNNER_MODE`, after [checking hosted CI](#check-hosted-ci-before-switching-back).
+### macOS Seatbelt job
 
-- The Mac runs as the shared `cirunner` account, which is not a security boundary. Run trusted code only.
-- One runner serves every workflow, so CI queues behind other jobs.
-- Copy `runs-on` from `ci.yml` or use self-hosted labels; a hard-coded `ubuntu-latest` bypasses the switch and `scripts/workflow-runner.test.ts` fails it. The one exception is the [forwarder](#forwarder), which `CI_RUNNER_MODE` does not move.
-- A run keeps the runner label it was queued with. After a switch, cancel runs queued before it.
+The `seatbelt` job in `ci.yml` runs the whole unit suite (`npm run test:unit`) on a hosted macOS runner, because the Seatbelt tests, including the browser Seatbelt tests when browser tooling is present, need macOS and run only there. Hosted Linux skips them. The job:
 
-### Check hosted CI before switching back
+- selects the Command Line Tools first (`sudo xcode-select -s /Library/Developer/CommandLineTools`), because the tests resolve git through them (`resolveCommandLineToolsGit`) and a different `xcode-select` target makes that check skip or fail;
+- installs the pnpm pin with `pnpm/action-setup`, then Node 24 and both projects, as the `test` job does;
+- sets `FACTORY_LIST_SKIPS=1`, which makes the test reporter print one `skipped: <file> — <test>: <reason>` line per skipped test before the totals line (`scripts/test-summary-reporter.ts`; a skip with no reason prints `no reason given`). Read that list in the job log.
 
-The Mac can hide drift: it has a git identity, a macOS temporary directory, `xcrun` and many CPUs, and a hosted runner has none of them. Before deleting `CI_RUNNER_MODE`, run the suite on `ubuntu-latest` for one commit without touching the variable. `ci.yml` has a `runner` input on manual dispatch that overrides the variable for that run only:
+The job earns its place only while it executes the Seatbelt tests. The expected skips are the browser tests, which need [provisioned browser tooling](coordinator/browser-validation.md#provisioning) that CI does not have. A skip for any other reason, in particular the Command Line Tools git check, means the job no longer proves Seatbelt: stop and report it. It runs on the same triggers as `test` and, like it, is skipped for a draft pull request.
 
-```sh
-gh workflow run ci.yml --repo relomy/software_factory --ref BRANCH -f runner=hosted
-gh run list --repo relomy/software_factory --workflow ci.yml --branch BRANCH --limit 1
-gh run watch RUN_ID --repo relomy/software_factory --exit-status
-```
+### Hosted drift
 
-- `runner` is `hosted` or `self-hosted`; empty (and every other event) follows `CI_RUNNER_MODE`. Any value but `self-hosted` runs hosted, so a typo does not queue on the Mac.
-- The dispatch runs the workflow file at `BRANCH`, so it needs `ci.yml` with `workflow_dispatch` on the default branch, which it has. Use `main` to check what is about to be relied on.
-- The run shares the concurrency group `ci-CI-<ref>` with other runs on that ref, and a newer run cancels the older one. Dispatch one at a time per ref.
-- Green means the `Run deterministic tests` step passed, including its totals line. It takes about 5 to 6 minutes on 2 CPUs against the 10-minute job limit: if a hosted run nears 8 minutes, profile the slowest files before raising anything.
-- Hosted skips the Seatbelt tests (62 skipped on 2026-12-02), so a green hosted run does not replace the Mac run; both must pass.
-- Do this after changing the runner-related parts of the suite (`scripts/run-unit-tests.mjs`, fixtures that spawn git, token or temporary paths), and at least before any switch. The last hosted-green `main` run before the 2026-12-02 repair was 2026-11-20, and 16 days of Mac-only CI let four causes accumulate.
-- Then delete the variable (`gh variable delete CI_RUNNER_MODE`), which is the operator's step.
+A hosted runner has no git identity, and its temporary directory, `xcrun` and CPU count differ from a developer Mac. The unit runner supplies its own git identity and isolated `HOME` and `TMPDIR` (docs/TESTING.md), so the suite does not rely on the host. A hosted Linux run takes about 5 to 6 minutes on 2 CPUs against the 10-minute job limit: if a run nears 8 minutes, profile the slowest files before raising anything.
 
-### Precondition: fork code must not reach the Mac
+### Precondition: fork code must not reach a self-hosted runner
 
-Nothing in the workflows stops a fork PR from running on the Mac. The protection is repository settings: the repository is private and fork PR workflows are disabled (`run_workflows_from_fork_pull_requests: false`). If either changes, for example the repository goes public, set `CI_RUNNER_MODE` to `hosted` or delete it first, and delete `FACTORY_FORWARDER_RUNS_ON` ([Forwarder](#forwarder)).
+No self-hosted runner is registered to this repository and no workflow names one, so fork pull request code runs only on GitHub-hosted runners. Registering a self-hosted runner here, or any workflow naming one, breaks that precondition and the repository's public status. The protection is that the registry is empty (`gh api repos/relomy/software_factory/actions/runners` returns none) and the test above.
 
 ## Pipelines in workflow steps
 
@@ -103,7 +92,7 @@ A `run:` step without an explicit `shell:` runs as `bash -e`, without `pipefail`
 
 The receiver is not in this repository. The Factory dispatch workflow, `factory.yml`, and the self-hosted product runner live in the private `relomy/factory_ops` ([its doc](https://github.com/relomy/factory_ops/blob/main/docs/factory-receiver.md)). This repository only forwards: a request label on an issue or pull request here runs the [forwarder](#forwarder), `.github/workflows/factory-dispatch.yml`, which dispatches the receiver like any served repository's forwarder ([Forwarded requests](#forwarded-requests)). The receiver then fast-forwards the factory user's checkout of this repository (`scripts/factory-checkout-refresh.ts`) and runs the coordinator from it, so this repository keeps the code the receiver runs (`scripts/forwarded-request.ts`, `scripts/factory-checkout-refresh.ts`, `coordinator/`) but no workflow that runs on the Mac.
 
-No workflow here names a self-hosted runner except through the `CI_RUNNER_MODE` switch and the forwarder's `FACTORY_FORWARDER_RUNS_ON` ([Runner selection](#runner-selection)). The old in-repository receiver, the trusted manual product CI workflow and the runner smoke workflow are deleted ([#904](https://github.com/relomy/software_factory/issues/904)); the receiver's inputs, runner, account, queueing, deadline and variables are documented in `factory_ops`. The outcome of a request is visible in Actions ([ADR 0009](adr/0009-github-requests-operations-coordinator-decides.md)). The workflows are transport and display: the coordinator still owns admission, the lease, cleanup, publication and reporting.
+No workflow here names a self-hosted runner; the forwarder's `FACTORY_FORWARDER_RUNS_ON` is the only runner variable and is unset here ([Runners](#runners)). The old in-repository receiver, the trusted manual product CI workflow and the runner smoke workflow are deleted ([#904](https://github.com/relomy/software_factory/issues/904)); the receiver's inputs, runner, account, queueing, deadline and variables are documented in `factory_ops`. The outcome of a request is visible in Actions ([ADR 0009](adr/0009-github-requests-operations-coordinator-decides.md)). The workflows are transport and display: the coordinator still owns admission, the lease, cleanup, publication and reporting.
 
 Manual runs from the operator's shell go through the [factory-user wrapper](../coordinator/README.md#run-as-the-factory-user).
 
@@ -309,8 +298,8 @@ hosted, delete the variable
 (`gh variable delete FACTORY_FORWARDER_RUNS_ON -R <owner/repo>`); don't set it
 to blank or whitespace.
 
-- This repository sets it to its CI runner, `software-factory-ci`, so its
-  request labels wait behind its CI.
+- This repository leaves it unset, so its request labels run on the hosted
+  default.
 - **Order:** set the variable only after the runner it names is registered to
   that repository. Otherwise forwarder jobs sit queued and nothing is forwarded.
 - A public repository has no self-hosted runner registered
@@ -525,9 +514,7 @@ pushes never queue behind it. Inputs: base ref, head ref (default: the dispatche
 ref), comparison mode (`merge-base` or `direct`), explicit `paths` (space- or
 newline-separated; give either `paths` or `base`, never both) and a runtime budget in
 minutes (default 30). Refs are resolved to commit SHAs before the run, and the report
-records them. The job uses the same runner selection as `ci.yml`, so with
-`CI_RUNNER_MODE=self-hosted` it occupies the single `software-factory-ci` runner for
-its whole duration and blocks normal CI there. Dispatch it off-hours.
+records them. The job runs on a GitHub-hosted `ubuntu-latest` runner with a 350-minute job limit.
 `npm run mutation:staged`, `npm run mutation:diff` and `npm run mutation:paths` are the main local routes. See
 [mutation testing](mutation-testing.md) for the score policy, selectors, reports,
 runtime estimates and platform limits.

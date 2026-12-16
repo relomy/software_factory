@@ -40,12 +40,24 @@ export type ReporterEvent =
       type: "test:summary";
       data: { file: string | undefined; counts: SummaryCounts };
     }
-  | { type: "test:pass"; data: { nesting: number; name?: string } };
+  | {
+      type: "test:pass";
+      data: {
+        nesting: number;
+        name?: string;
+        file?: string;
+        skip?: boolean | string;
+      };
+    };
 
 export default async function* testSummaryReporter(
   source: AsyncIterable<ReporterEvent>,
 ) {
   let totals: SummaryCounts | undefined;
+  // Off by default so local output stays one line; the macOS CI job sets it so
+  // its log names every skipped test and why (docs/ci.md).
+  const listSkips = Boolean(process.env.FACTORY_LIST_SKIPS);
+  const skips: string[] = [];
   for await (const event of source) {
     const { type, data } = event;
     // The parent runner names file wrappers by path. Subtests have their
@@ -72,6 +84,14 @@ export default async function* testSummaryReporter(
         process.stderr.write(`\n${file} — ${data.name}\n  ${reason}\n`);
       }
     }
+    if (listSkips && type === "test:pass" && data.skip && data.name) {
+      const file = data.file
+        ? relative(process.cwd(), data.file)
+        : "(unknown file)";
+      const reason =
+        typeof data.skip === "string" ? data.skip : "no reason given";
+      skips.push(`skipped: ${file} — ${data.name}: ${reason}\n`);
+    }
     if (type === "test:summary" && data.file === undefined) {
       totals = data.counts;
     }
@@ -79,6 +99,7 @@ export default async function* testSummaryReporter(
   if (totals === undefined) {
     return;
   }
+  if (skips.length > 0) yield skips.join("");
   yield formatTotals(totals);
 }
 

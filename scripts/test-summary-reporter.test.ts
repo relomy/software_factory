@@ -87,3 +87,53 @@ test("prints nothing when the run emits no run-wide summary", async () => {
 
   assert.equal(output, "");
 });
+
+const skipEvents: ReporterEvent[] = [
+  {
+    type: "test:pass",
+    data: {
+      nesting: 1,
+      name: "needs a browser",
+      file: `${process.cwd()}/coordinator/a.test.ts`,
+      skip: "no browser",
+    },
+  },
+  {
+    type: "test:pass",
+    data: {
+      nesting: 1,
+      name: "bare skip",
+      file: `${process.cwd()}/b.test.ts`,
+      skip: true,
+    },
+  },
+  { type: "test:pass", data: { nesting: 1, name: "ran", skip: false } },
+  {
+    type: "test:summary",
+    data: {
+      file: undefined,
+      counts: counts({ tests: 3, passed: 1, skipped: 2 }),
+    },
+  },
+];
+
+test("lists each skipped test with its reason when FACTORY_LIST_SKIPS is set", async () => {
+  process.env.FACTORY_LIST_SKIPS = "1";
+  try {
+    assert.equal(
+      await collect(skipEvents),
+      "skipped: coordinator/a.test.ts — needs a browser: no browser\n" +
+        "skipped: b.test.ts — bare skip: no reason given\n" +
+        "tests 3 · pass 1 · fail 0 · skipped 2 · todo 0\n",
+    );
+  } finally {
+    delete process.env.FACTORY_LIST_SKIPS;
+  }
+});
+
+test("lists no skipped test without FACTORY_LIST_SKIPS", async () => {
+  assert.equal(
+    await collect(skipEvents),
+    "tests 3 · pass 1 · fail 0 · skipped 2 · todo 0\n",
+  );
+});
