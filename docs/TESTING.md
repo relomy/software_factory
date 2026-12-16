@@ -4,9 +4,9 @@ This document covers running and writing tests: the test-first rule, the unit ru
 
 ## Test first
 
-A behaviour change starts red: the new test fails, for the reason the change fixes, before the production code changes. Run it, read the failure, then write the code.
+A behaviour change starts red: the new test fails, for the reason the change fixes, before the production code changes. Run it, read the failure, then write the code. A new module starts red too, including a test helper, fixture or other test-support file: its test exists and fails before the module does. Being test infrastructure does not exempt it.
 
-The PR's **Before** evidence is that red run, pasted. If the code came first, restore the red: set the production files aside, run the new tests, paste that run, then put the files back.
+The PR's **Before** evidence is that red run, pasted. If the code came first, restore the red without touching your working tree. Make a detached worktree at the base (`git worktree add --detach <dir> <base>`), copy only the new and changed test files into it, run `npm run setup` there, run those tests, paste that run, then remove the worktree with `git worktree remove <dir>`.
 
 The `tdd` skill is the procedure.
 
