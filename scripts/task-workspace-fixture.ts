@@ -1,5 +1,5 @@
 // The task-workspace supervisor script, and the test wrapper for tests that read process state with /bin/ps.
-// Shared by the prepare-product-ci and task-workspace tests.
+// Shared by the task-workspace tests.
 import { test } from "node:test";
 import { resolve } from "node:path";
 import { psAvailable } from "../coordinator/test-capabilities.ts";

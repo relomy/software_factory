@@ -6,7 +6,6 @@
       "coordinator/writer-session/**",
       "coordinator/writer-session.ts",
       "coordinator/provider-credentials.ts",
-      "scripts/credential-probe.mjs",
       "scripts/onboard/dispatch-token.ts",
       "docs/agents/**"
     ]
