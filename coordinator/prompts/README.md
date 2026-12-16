@@ -186,8 +186,8 @@ publishes it as partial, or posts a failure notice; it never starts a rescue age
 
 Questions (#1080): the prompt reserves a question for something the owner must decide (scope, priority, trade-offs, policy).
 The `verdict` definition says a fact that reading or searching this repository at the starting revision can establish is
-established with a file and line citation, and the verdict is chosen from the answer; `needs-a-human` is never a request
-for the operator to verify it. A fact only partly checked is reported as unverified in `limitations` and does not settle
+established with a file and line citation, and the verdict is chosen from the answer; a verdict is never a request
+for the operator to verify it. The verdict is one of six values, each naming one next action for the owner: `easy-call`, `needs-decision`, `needs-info`, `blocked`, `resolved`, `stale`; anything remaining means `stale`, never `resolved`. The shape check still accepts the retired `needs-a-human` so a saved result can be published; the model-facing schema does not offer it. A fact only partly checked is reported as unverified in `limitations` and does not settle
 the verdict. `checksNotRun` keeps only what the sandbox cannot do; reading this repository is never one of them.
 `explore-outcomes.test.ts` pins the wording.
 

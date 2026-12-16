@@ -41,7 +41,7 @@ const output = {
       "missingEvidence",
     ].map((key) => [key, "fixture observation"]),
   ),
-  verdict: "needs-a-human",
+  verdict: "needs-decision",
   keyPoints: ["fixture observation"],
 };
 

@@ -9,7 +9,8 @@ import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.mjs";
-import { resultShapeError } from "./result-shape.ts";
+import { phaseResultSchema } from "./result-schema.ts";
+import { resultShapeError, VERDICTS } from "./result-shape.ts";
 
 async function published(t: TestContext, result: Record<string, unknown>) {
   const f = await exploreFixture(t);
@@ -25,13 +26,13 @@ async function published(t: TestContext, result: Record<string, unknown>) {
 test("the comment leads with the verdict, its reason and the key points, then collapses the full write-up", async (t) => {
   const { code, comment } = await published(t, {
     ...report,
-    verdict: "needs-a-human",
+    verdict: "needs-decision",
     verdictReason: "It needs a decision.",
     keyPoints: ["First", "Second"],
   });
   assert.equal(code, 0);
   const lead =
-    "<!-- software-factory-explore-verdict:needs-a-human -->\n**Verdict: needs-a-human** — It needs a decision.\n\n- First\n\n- Second\n\n<details>";
+    "<!-- software-factory-explore-verdict:needs-decision -->\n**Verdict: needs-decision** — It needs a decision.\n\n- First\n\n- Second\n\n<details>";
   assert.ok(comment.includes(lead), comment);
   const [, afterLead] = comment.split("- Second\n\n");
   assert.ok(afterLead!.startsWith("<details>"), comment);
@@ -49,7 +50,7 @@ test("the comment leads with the verdict, its reason and the key points, then co
 test("nothing but the marker and the verdict lead appears above the first details", async (t) => {
   const { comment } = await published(t, {
     ...report,
-    verdict: "needs-a-human",
+    verdict: "needs-decision",
     verdictReason: "It needs a decision.",
     keyPoints: ["First", "Second"],
   });
@@ -62,7 +63,7 @@ test("nothing but the marker and the verdict lead appears above the first detail
     [
       "<marker>",
       "<marker>",
-      "**Verdict: needs-a-human** — It needs a decision.",
+      "**Verdict: needs-decision** — It needs a decision.",
       "- First",
       "- Second",
     ],
@@ -115,9 +116,26 @@ test("the shape check requires an enumerated verdict, a reason and one to five k
   const error = (changes: Record<string, unknown>) =>
     resultShapeError("exploration", { ...report, ...changes });
   assert.equal(error({}), undefined);
-  for (const verdict of ["easy-call", "needs-a-human", "blocked"])
-    assert.equal(error({ verdict }), undefined);
-  assert.match(String(error({ verdict: "maybe" })), /verdict must be one of/u);
+  for (const verdict of VERDICTS) assert.equal(error({ verdict }), undefined);
+  assert.match(
+    String(error({ verdict: "maybe" })),
+    /verdict must be one of easy-call, needs-decision, needs-info, blocked, resolved, stale$/u,
+  );
+  // Migration: a saved result carrying the old value still renders; the model-facing schema does not offer it.
+  assert.equal(error({ verdict: "needs-a-human" }), undefined);
+  assert.ok(!(VERDICTS as readonly string[]).includes("needs-a-human"));
+  assert.doesNotMatch(
+    JSON.stringify(phaseResultSchema("exploration")),
+    /needs-a-human/u,
+  );
+  assert.deepEqual(VERDICTS, [
+    "easy-call",
+    "needs-decision",
+    "needs-info",
+    "blocked",
+    "resolved",
+    "stale",
+  ]);
   assert.match(String(error({ verdict: undefined })), /verdict must be/u);
   assert.match(String(error({ verdictReason: " " })), /verdictReason/u);
   assert.match(String(error({ keyPoints: [] })), /keyPoints/u);
@@ -245,4 +263,31 @@ test("the shape check rejects an unknown check kind and incomplete checks", () =
     /non-empty settles/u,
   );
   assert.match(String(error("gh api")), /checksNotRun/u);
+});
+
+for (const verdict of VERDICTS)
+  test(`the comment leads with the ${verdict} verdict and writes its marker`, async (t) => {
+    const { comment } = await published(t, {
+      ...report,
+      verdict,
+      verdictReason: "Reason.",
+      keyPoints: ["Point"],
+    });
+    assert.ok(
+      comment.includes(
+        `<!-- software-factory-explore-verdict:${verdict} -->\n**Verdict: ${verdict}** — Reason.`,
+      ),
+      comment,
+    );
+  });
+
+test("a saved result carrying the retired needs-a-human value still renders as written", async (t) => {
+  const { code, comment } = await published(t, {
+    ...report,
+    verdict: "needs-a-human",
+    verdictReason: "Old.",
+    keyPoints: ["Point"],
+  });
+  assert.equal(code, 0);
+  assert.ok(comment.includes("**Verdict: needs-a-human** — Old."), comment);
 });

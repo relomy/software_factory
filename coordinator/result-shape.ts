@@ -29,8 +29,20 @@ export const EXPLORATION_FIELDS = [
 ] as const;
 // The verdict of an ordinary Explore: a judgement about the issue (not how the run ended; see GLOSSARY.md). It is
 // advisory and applies no label. An architecture review gives none.
-export const VERDICTS = ["easy-call", "needs-a-human", "blocked"] as const;
-export type Verdict = (typeof VERDICTS)[number];
+export const VERDICTS = [
+  "easy-call",
+  "needs-decision",
+  "needs-info",
+  "blocked",
+  "resolved",
+  "stale",
+] as const;
+// Saved results and published comments from before the split carry `needs-a-human`. The shape check still accepts it
+// so a saved run can be published and rendered as written; the model-facing schema lists `VERDICTS` only.
+export const LEGACY_VERDICTS = ["needs-a-human"] as const;
+export type Verdict =
+  | (typeof VERDICTS)[number]
+  | (typeof LEGACY_VERDICTS)[number];
 export const MAX_KEY_POINTS = 5;
 // A check Explore could not run, for the operator or a triage job to run (`checksNotRun`). The kinds are closed.
 export const CHECK_KINDS = [
@@ -56,7 +68,7 @@ export const EXPERIMENT_FIELDS = [
 // architecture review gives none, and `dropLeadFields` removes what it carried.
 function leadSummaryError(value: Record<string, unknown>) {
   const { verdict, verdictReason, keyPoints } = value;
-  if (!VERDICTS.includes(verdict as Verdict))
+  if (![...VERDICTS, ...LEGACY_VERDICTS].includes(verdict as Verdict))
     return `exploration verdict must be one of ${VERDICTS.join(", ")}`;
   if (typeof verdictReason !== "string" || !verdictReason.trim())
     return "exploration requires non-empty verdictReason";
