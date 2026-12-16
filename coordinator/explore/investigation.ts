@@ -234,7 +234,15 @@ export async function runExploreInvestigation(run: InvestigationRun) {
         },
       }),
     );
-  const explore = (setupRan: boolean) =>
+  const explore = async (setupRan: boolean) => {
+    progress.exploration.startedAt = new Date().toISOString();
+    try {
+      return await runExploration(setupRan);
+    } finally {
+      progress.exploration.endedAt = new Date().toISOString();
+    }
+  };
+  const runExploration = (setupRan: boolean) =>
     bounded(() =>
       progress.runner!.run("exploration", {
         setupRan,
@@ -249,6 +257,14 @@ export async function runExploreInvestigation(run: InvestigationRun) {
         captureEvidence: async (evidence: ExploreEvidence) => {
           if (evidence.resolvedModel)
             (state.modelObservations ??= []).push(evidence.resolvedModel);
+          const { modelCommands } = evidence;
+          if (modelCommands)
+            progress.exploration.sessions = [
+              ...progress.exploration.sessions.filter(
+                ({ sessionPath }) => sessionPath !== modelCommands.sessionPath,
+              ),
+              modelCommands,
+            ];
           const path = join(
             "evidence",
             id,

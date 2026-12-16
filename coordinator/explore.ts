@@ -35,6 +35,7 @@ import { withStopCode } from "./stop-code.ts";
 import { writeRunRecordOutput } from "./actions-summary.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import { composeRunRecord } from "./run-record.ts";
+import { buildRunSummary } from "./run-summary.ts";
 
 type ModelSelection = ParsedExploreOptions["modelSelection"];
 
@@ -90,6 +91,8 @@ export async function runExploreCommand(
   const lease = await acquireLease(directory, id);
   let lifecycle;
   let state!: ExploreRunState;
+  let revision!: ReturnType<typeof resolveCoordinatorRevision>;
+  const progress = createProgress();
   // The whole acquired region releases the lease, including fallible diagnostics, directory and state setup.
   try {
     const statePath = join(directory, `${id}.json`);
@@ -114,6 +117,7 @@ export async function runExploreCommand(
       persist: (path, record) =>
         saveRecord(path, `${JSON.stringify(record, null, 2)}\n`),
     });
+    revision = resolveCoordinatorRevision();
     lifecycle = createProcessDiagnostics({
       diagnosticsDirectory: join(directory, "diagnostics", id),
       taskId: id,
@@ -122,7 +126,7 @@ export async function runExploreCommand(
     lifecycle.record("run-started", {
       kind: "explore",
       startingCommit: head,
-      ...resolveCoordinatorRevision(),
+      ...revision,
     });
     state = {
       taskId: id,
@@ -151,7 +155,6 @@ export async function runExploreCommand(
       renderReport,
       renderDeadlineReport,
     } = createExplorePersistence({ state, options, directory, id, head });
-    const progress = createProgress();
     const controller = new AbortController();
     const signal = hostAccess
       ? AbortSignal.any([controller.signal, hostAccess.signal])
@@ -254,6 +257,35 @@ export async function runExploreCommand(
     investigationOutcome: state.investigationOutcome,
     terminationReason: state.terminationReason,
     publicationStatus: state.publication.status,
+  });
+  await lifecycle.recordSummary(() => {
+    const exploration = progress.exploration;
+    const entry = state.history.find(
+      (raw) => (raw as { phase?: string }).phase === "exploration",
+    ) as { result?: unknown } | undefined;
+    return buildRunSummary({
+      runId: id,
+      revision,
+      outcome: {
+        investigationOutcome: state.investigationOutcome,
+        terminationReason: state.terminationReason,
+        publicationStatus: state.publication.status,
+      },
+      phases:
+        exploration.startedAt === undefined
+          ? []
+          : [
+              {
+                kind: "explore",
+                attempt: 1,
+                startedAt: exploration.startedAt,
+                endedAt: exploration.endedAt,
+                result: entry?.result,
+                modelCommands: exploration.sessions,
+              },
+            ],
+      diagnosticsDirectory: join(directory, "diagnostics", id),
+    });
   });
   const runRecord = composeRunRecord(state);
   await writeRunRecord(runRecord);
