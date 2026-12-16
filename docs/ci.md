@@ -70,7 +70,7 @@ Every workflow job runs on a GitHub-hosted runner. No workflow reads the retired
 
 The `seatbelt` job in `ci.yml` runs the whole unit suite (`npm run test:unit`) on a hosted macOS runner, because the Seatbelt tests, including the browser Seatbelt tests when browser tooling is present, need macOS and run only there. Hosted Linux skips them. The job:
 
-- selects the Command Line Tools first (`sudo xcode-select -s /Library/Developer/CommandLineTools`), because the tests resolve git through them (`resolveCommandLineToolsGit`) and a different `xcode-select` target makes that check skip or fail;
+- selects the Command Line Tools first (`sudo xcode-select -s /Library/Developer/CommandLineTools`), because the tests resolve git through them (`resolveCommandLineToolsGit`) and a different `xcode-select` target makes that check skip or fail. The hosted image selects Xcode, and a sandboxed child with a scrubbed environment runs the `/usr/bin/git` shim, which takes its target from `xcrun`'s cache; a cache that still names Xcode's git fails under Seatbelt on Xcode's system gitconfig (`unable to access '/Applications/Xcode.app/Contents/Developer/usr/share/git-core/gitconfig': Operation not permitted`). So the job also runs `xcrun --kill-cache`, sets `DEVELOPER_DIR` to the Command Line Tools for the whole job, and prints `xcode-select -p`, the git paths and the system gitconfig origin in a diagnostic step;
 - installs the pnpm pin with `pnpm/action-setup`, then Node 24 and both projects, as the `test` job does;
 - sets `FACTORY_LIST_SKIPS=1`, which makes the test reporter print one `skipped: <file> — <test>: <reason>` line per skipped test before the totals line (`scripts/test-summary-reporter.ts`; a skip with no reason prints `no reason given`) and one `ran: <file>: <count>` line per file with executed tests. `testWithSeatbelt` skips with the reason `not macOS` or `sandbox-exec unavailable`; node attributes such a skip to `coordinator/test-capabilities.ts`, not the calling test file. The reporter reads the flag only when it is exactly `1`;
 - tees the test output to `seatbelt-test.log`, then runs the gate step (below).
@@ -297,7 +297,7 @@ a policy whose path is `~ALL` restricts every workflow, so one that allows only
 the forwarder's events blocks the repository's other workflows, such as CI on
 `push`. The policy should not restrict actors. If it does, it must list both
 the owner and `relomy-factory[bot]`, because App-sent label events otherwise
-fail (ADR 0013, item 8). Onboarding checks this but cannot create the policy yet.
+fail (ADR 0013, item 8). Onboarding checks this but does not create the policy. The operator's own credentials can create it through the API (`POST /repos/<owner>/<repo>/actions/policies`, as was done for this repository), so the browser is not required.
 
 The repository variable `FACTORY_FORWARDER_RUNS_ON` chooses the forwarder's
 runner ([ADR 0018](adr/0018-a-repository-variable-chooses-the-forwarders-runner.md)). Its value must be a JSON list of runner labels, such as
@@ -382,7 +382,7 @@ or the App itself) or the operator (as a user). A policy that is disabled or in
 evaluate mode, or one for other workflows, blocks nothing. The hint links each
 blocking policy's own settings page, as GitHub's API links it
 (`https://github.com/<owner>/<repo>/settings/actions/rules/<id>`); fix the
-policy there, in the browser.
+policy there, or through the API (the operator's `gh` can create one with `POST /repos/<owner>/<repo>/actions/policies`, though onboarding itself never does).
 
 An active policy that restricts the forwarder and whose workflow paths are
 anything but the forwarder's own (`~ALL`, none, or a pattern such as

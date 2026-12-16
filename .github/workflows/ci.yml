@@ -98,35 +98,7 @@ jobs:
           date -u +%FT%TZ || true
           uptime || true
       - name: Run deterministic tests
-        shell: bash
-        run: npm run test:unit | tee seatbelt-test.log
-      - name: Fail unless the Seatbelt tests executed
-        shell: bash
-        run: |
-          # Skip lines read `skipped: <file> — <test>: <reason>`; only browser
-          # test files may skip. Run lines read `ran: <file>: <count>`.
-          bad=$(grep '^skipped: ' seatbelt-test.log | grep -v '^skipped: [^ ]*browser' || true)
-          if [ -n "$bad" ]; then
-            echo "Seatbelt tests skipped on macOS:"
-            echo "$bad"
-            exit 1
-          fi
-          files=$({
-            grep -rlE 'testWithSeatbelt|sandboxExecAvailable|SeatbeltSkipReason' coordinator --include='*.test.*'
-            ls coordinator/*seatbelt*.test.*
-          } | grep -v browser | sort -u)
-          if [ -z "$files" ]; then
-            echo "No Seatbelt test files found"
-            exit 1
-          fi
-          missing=0
-          for f in $files; do
-            if ! grep -qF "ran: $f: " seatbelt-test.log; then
-              echo "No test executed in $f"
-              missing=1
-            fi
-          done
-          exit $missing
+        run: npm run test:unit
       - name: Upload the per-file spawn counts
         # `npm test` writes spawn-counts.json in the working directory
         # (docs/TESTING.md, Spawn counts). Uploaded after a failed test step too;
@@ -178,6 +150,8 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Library/Developer/CommandLineTools
     permissions:
       contents: read
     steps:
@@ -188,7 +162,23 @@ jobs:
       - name: Select the Command Line Tools
         # The tests resolve git through the Command Line Tools
         # (resolveCommandLineToolsGit); Xcode's git must not be the one found.
-        run: sudo xcode-select -s /Library/Developer/CommandLineTools
+        # The hosted image selects Xcode, and the /usr/bin/git shim a sandboxed
+        # child runs reads xcrun's cache, which can still name Xcode's git
+        # (its system gitconfig then fails under Seatbelt), so drop the cache.
+        run: |
+          sudo xcode-select -s /Library/Developer/CommandLineTools
+          xcrun --kill-cache
+      - name: Show which git the Command Line Tools select
+        # Diagnostic only: names the git and system gitconfig a sandboxed
+        # check would reach, so a future mismatch shows in the log.
+        continue-on-error: true
+        run: |
+          xcode-select -p
+          env | grep -E '^(DEVELOPER_DIR|SDKROOT|TOOLCHAINS)=' || echo "no developer-dir variables set"
+          xcrun --find git
+          git --exec-path
+          env -i /usr/bin/git --exec-path
+          env -i /usr/bin/git config --show-origin --system -l || true
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: package.json
@@ -206,4 +196,32 @@ jobs:
       - name: Run the unit suite and list each skipped test with its reason
         env:
           FACTORY_LIST_SKIPS: "1"
-        run: npm run test:unit
+        shell: bash
+        run: npm run test:unit | tee seatbelt-test.log
+      - name: Fail unless the Seatbelt tests executed
+        shell: bash
+        run: |
+          # Skip lines read `skipped: <file> — <test>: <reason>`; only browser
+          # test files may skip. Run lines read `ran: <file>: <count>`.
+          bad=$(grep '^skipped: ' seatbelt-test.log | grep -v '^skipped: [^ ]*browser' || true)
+          if [ -n "$bad" ]; then
+            echo "Seatbelt tests skipped on macOS:"
+            echo "$bad"
+            exit 1
+          fi
+          files=$({
+            grep -rlE 'testWithSeatbelt|sandboxExecAvailable|SeatbeltSkipReason' coordinator --include='*.test.*'
+            ls coordinator/*seatbelt*.test.*
+          } | grep -v browser | sort -u)
+          if [ -z "$files" ]; then
+            echo "No Seatbelt test files found"
+            exit 1
+          fi
+          missing=0
+          for f in $files; do
+            if ! grep -qF "ran: $f: " seatbelt-test.log; then
+              echo "No test executed in $f"
+              missing=1
+            fi
+          done
+          exit $missing
