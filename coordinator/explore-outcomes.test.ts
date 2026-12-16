@@ -125,7 +125,8 @@ test("production investigation prompt preserves data and requires bounded autono
   const verdictLine = built.template.match(/^- verdict: .*$/mu)?.[0] ?? "";
   assert.doesNotMatch(built.template, /needs-a-human/u);
   for (const pattern of [
-    /"easy-call": the right change is clear.*a one-way door is never "easy-call"|"easy-call": the right change is clear/u,
+    /"easy-call": the right change is clear.*you would expect its pull request to need only a glance/u,
+    /A one-way door is never "easy-call"/u,
     /"needs-decision": the owner must decide something: scope, a name, a policy, a trade-off, or whether the work is still wanted \(closing as not planned is a decision\)/u,
     /"needs-info": facts only the reporter has/u,
     /"blocked": it waits on something outside this repository\./u,
