@@ -17,6 +17,7 @@ import {
 import { checkCommitHooks, checkCommitMessage } from "./hook-gate.ts";
 import type { TitleCheck } from "./invalid-pr-title.ts";
 import { hostGit } from "./host-git.ts";
+import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
 import { createLangfuseObserver } from "./observation.mjs";
 import {
   createProcessDiagnostics,
@@ -69,6 +70,7 @@ export async function executeAdmittedRun(
     taskId: task.id,
   });
   lifecycle.record("run-started", {
+    ...resolveCoordinatorRevision(),
     runner: options.runner,
     modelSelection: options.modelSelection,
     model: options.runner === "sandcastle" ? options.model : null,

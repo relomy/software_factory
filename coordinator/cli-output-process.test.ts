@@ -6,7 +6,11 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import { fileURLToPath } from "node:url";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 test("the CLI prints phase, error, evidence and writer identity for a failed --no-writers run and exits nonzero", async () => {
   const root = await mkdtemp(join(tmpdir(), "factory-cli-output-"));
@@ -54,7 +58,8 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
         "--state-dir",
         stateDirectory,
       ],
-      { encoding: "utf8" },
+      // Run from the target repository: its HEAD is not the coordinator checkout's.
+      { encoding: "utf8", cwd: repository },
     );
     assert.notEqual(result.status, 0);
     const output = JSON.parse(
@@ -89,6 +94,18 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
       lifecycle.map(({ event }) => event),
       ["run-started", "run-error", "run-ended", "process-exit"],
     );
+    const started = lifecycle[0];
+    const coordinatorCheckout = fileURLToPath(new URL("..", import.meta.url));
+    const coordinatorHead = git(coordinatorCheckout, "rev-parse", "HEAD");
+    assert.notEqual(git(repository, "rev-parse", "HEAD"), coordinatorHead);
+    assert.equal(started.coordinatorCommit, coordinatorHead);
+    assert.equal(typeof started.coordinatorDirty, "boolean");
+    for (const value of Object.values(started)) {
+      assert.equal(
+        JSON.stringify(value).includes(coordinatorCheckout.replace(/\/$/, "")),
+        false,
+      );
+    }
     assert.equal(new Set(lifecycle.map(({ runId }) => runId)).size, 1);
     assert.equal(lifecycle.at(-1).exitCode, result.status);
     assert.deepEqual(saved.diagnosticsRunIds, [lifecycle[0].runId]);
