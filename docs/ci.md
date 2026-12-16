@@ -28,8 +28,7 @@ The doc index in [README.md](../README.md) says which doc covers which topic.
 
 - `setup-node` caches with `cache: pnpm` keyed on `pnpm-lock.yaml` and `coordinator/pnpm-lock.yaml`. It needs the action first, since it asks pnpm for its store path. On the self-hosted Mac the cache restores (run 47447260627 at f8e14017: pnpm 12.26.0 from `pnpm/action-setup` under `/Users/cirunner/setup-pnpm/`); a hosted-runner restore is not recorded. `mutation.yml` installs the root project only, so it keys the cache on `pnpm-lock.yaml` alone.
 - Both projects install with `pnpm install --frozen-lockfile --ignore-scripts`. No install script is needed, because Sandcastle's native `machServices` option replaced the local patch ([ADR 0014](adr/0014-native-mach-grant-on-sandcastle-0-18.md)). The real-browser tests also need [provisioned browser tooling](coordinator/browser-validation.md#provisioning) and a Dashboard checkout, which CI does not have, so they skip on both runners.
-- `factory.yml` is the exception: its `npm run setup` step runs on the self-hosted Mac without the action, so it uses the host's standalone pnpm and needs the pin installed on the runner account (host check and bump: [the pnpm pin](../coordinator/README.md#the-pnpm-pin)).
-- The trusted manual product CI workflow is exempt: it stays on npm ([Trusted manual product CI](#trusted-manual-product-ci)).
+- The receiver in `factory_ops` runs `npm run setup` on the self-hosted Mac without the action, so it uses the host's standalone pnpm and needs the pin installed on the runner account (host check and bump: [the pnpm pin](../coordinator/README.md#the-pnpm-pin)).
 
 ### PR issue references
 
@@ -100,91 +99,20 @@ Nothing in the workflows stops a fork PR from running on the Mac. The protection
 
 A `run:` step without an explicit `shell:` runs as `bash -e`, without `pipefail`: in `cmd | tee log`, a failing `cmd` leaves the step green. Any pipeline whose command's exit status matters must preserve it, either with `shell: bash` (which adds `-o pipefail`; set it under `defaults.run` for the whole workflow) or by handling the status explicitly (for example `"${PIPESTATUS[0]}"`). `|| true` is only for output that is genuinely optional.
 
-## Workflows on the Mac runner
-
-All four run on `software-factory-ci` as the `cirunner` account. Read the workflow file for the current pins, inputs and gates; this section states what each one proves and where its trust ends.
-
-### Trusted manual product CI
-
-Workflow: `.github/workflows/manual-product-ci.yml`. Dispatch **Trusted manual product CI** on `main` (the job refuses other refs). It checks out the product revision pinned as a literal SHA in the workflow, then runs the checks in a temporary workspace through `scripts/prepare-product-ci.sh`. It does not update `/Users/cirunner/ci-checkout`.
-
-- Change the pin only through review.
-- It installs with npm and stays on npm until its pinned product revision moves: that revision carries an npm lockfile and is the Dashboard product checkout, not this repository, so the pnpm pin does not apply to it.
-- The product revision and its dependencies run as the persistent runner account. Dispatch only after reviewing that revision; this is not isolation for untrusted PR code.
-- A success is product-check evidence. It is not routing or isolation acceptance, and the workflow publishes no PR statuses. The log reports test skips.
-- The task deadline (ten minutes, `scripts/task-workspace.mjs`) and cancellation terminate the task's original process group. The workspace is removed only after that group exits; if it stays observable, the job fails and keeps the workspace for operator cleanup.
-- Process groups are not a containment boundary: a descendant that starts a new session or group escapes cleanup, and a forced kill of the wrapper can leave processes or workspace state behind.
-
-### Credential probe
-
-Opt-in input `credential_probe` of the manual workflow (default false); `cancellation_hold=true` is a separate input for cancellation and cleanup evidence.
-
-```sh
-gh workflow run manual-product-ci.yml --repo relomy/software_factory --ref main -f credential_probe=true -f cancellation_hold=false
-```
-
-- Preparation records SHA-256 fingerprints and byte lengths of the transient checkout token and its Basic-auth encoding in a mode-0600 file inside the owned temporary workspace. Only the fingerprints and a random environment marker cross the token-free exec boundary. Normal workspace cleanup removes them.
-- Before the product shell runs, the Node probe (`scripts/credential-probe.mjs`) inspects its own and its supervisor's launch environments with `/bin/ps -E -ww`. It requires the expected PID, parent, UID, script path, stable start identity and the marker, and compares fingerprints against every byte window of the output. Missing processes, unreadable environments or invalid proof fail closed. It emits only `supervisor pass/fail` and `product pass/fail` on stdout; either failure stops the product and fails the task. A failure also prints `<role> check failed: <name>` on stderr, where the name is a fixed label (for example `marker` or `token-fingerprint`), never a value. The fingerprint comparison matches any byte window, so a short or common-word token can collide with an unrelated launch variable such as a branch name; real tokens are long enough that this does not happen.
-- Scope: the supervisor and Node product launch environment at inspection time, for the exact token and encoding used in preparation. macOS can hide the environment of its protected system shell, so this does not cover direct shell inspection, later descendants, ancestor or runner credential isolation, filesystem secrecy or other encodings. A local fixture pass does not prove a live runner pass.
-- Removal plan: after a successful live probe and separate cancellation acceptance, remove the input, capture block, launcher selection, probe module and fixtures in a reviewed PR. Keep the credential scrub and exec boundary.
-
-### Runner smoke
-
-Workflow: `.github/workflows/cirunner-smoke.yml`. It checks that a manually dispatched job reaches the `cirunner` account, creates an isolated marker in the runner temp directory, and stops and reaps one disposable child while removing only its own fixture. A pre-existing fixture is reported and left for inspection. The `wait` mode is for cancellation cleanup; the job has a five-minute timeout.
-
-It does not check out repository code, run project CI or Seatbelt, prove runner isolation, or validate fork routing, required checks or supersession. Passing it is infrastructure evidence only; it does not authorize default-branch self-hosted CI.
-
-Success run:
-
-```sh
-gh workflow run cirunner-smoke.yml --repo relomy/software_factory --ref main -f mode=success
-gh run list --repo relomy/software_factory --workflow cirunner-smoke.yml --limit 1
-gh run view RUN_ID --repo relomy/software_factory --log
-```
-
-Confirm the job reports account `cirunner`, the marker check passed, the child was stopped and reaped, and the verified fixture was removed (the log prints its path).
-
-Cancellation run:
-
-```sh
-gh workflow run cirunner-smoke.yml --repo relomy/software_factory --ref main -f mode=wait
-# Wait until the job log reports the disposable child PID, then cancel.
-gh run cancel RUN_ID --repo relomy/software_factory
-gh run view RUN_ID --repo relomy/software_factory --log
-```
-
-A cancelled conclusion alone does not prove cleanup. Confirm the printed child process is gone and, as `cirunner`, the printed fixture path is absent. Run success mode again to check for leftover fixture state. Inspect a remaining fixture without deleting it automatically; remove only state positively identified as disposable smoke state, never a parent directory or a path outside the printed fixture.
-
 ## Factory requests
 
-Workflow: `.github/workflows/factory.yml`. This workflow starts only when you dispatch **Factory dispatch** on `main`, and is kept for rollback until [#904](https://github.com/relomy/software_factory/issues/904) deletes it. A request label on this repository does not start it: the [forwarder](#forwarder) sends the label to the receiver, like any served repository's ([Forwarded requests](#forwarded-requests)). The outcome is visible in Actions ([ADR 0009](adr/0009-github-requests-operations-coordinator-decides.md)). It is transport and display: the coordinator still owns admission, the lease, cleanup, publication and reporting.
+The receiver is not in this repository. The Factory dispatch workflow, `factory.yml`, and the self-hosted product runner live in the private `relomy/factory_ops` ([its doc](https://github.com/relomy/factory_ops/blob/main/docs/factory-receiver.md)). This repository only forwards: a request label on an issue or pull request here runs the [forwarder](#forwarder), `.github/workflows/factory-dispatch.yml`, which dispatches the receiver like any served repository's forwarder ([Forwarded requests](#forwarded-requests)). The receiver then fast-forwards the factory user's checkout of this repository (`scripts/factory-checkout-refresh.ts`) and runs the coordinator from it, so this repository keeps the code the receiver runs (`scripts/forwarded-request.ts`, `scripts/factory-checkout-refresh.ts`, `coordinator/`) but no workflow that runs on the Mac.
 
-```sh
-gh workflow run factory.yml --repo relomy/software_factory --ref main -f operation=implement -f number=123
-gh workflow run factory.yml --repo relomy/software_factory --ref main -f operation=explore -f number=123
-gh workflow run factory.yml --repo relomy/software_factory --ref main -f operation=review -f number=45
-```
+No workflow here names a self-hosted runner except through the `CI_RUNNER_MODE` switch and the forwarder's `FACTORY_FORWARDER_RUNS_ON` ([Runner selection](#runner-selection)). The old in-repository receiver, the trusted manual product CI workflow and the runner smoke workflow are deleted ([#904](https://github.com/relomy/software_factory/issues/904)); the receiver's inputs, runner, account, queueing, deadline and variables are documented in `factory_ops`. The outcome of a request is visible in Actions ([ADR 0009](adr/0009-github-requests-operations-coordinator-decides.md)). The workflows are transport and display: the coordinator still owns admission, the lease, cleanup, publication and reporting.
 
-- **Inputs:** `operation` (`implement`, `explore` or `review`) and `number` (a positive integer, validated in shell before anything else): the issue number, or for `review` the pull request number. There are no provider, model or runner inputs.
-- **What it runs:** `node coordinator/cli.ts run --issue N`, `explore --issue N` or `review --pr N` against a checkout of `main` with `--runner sandcastle`. The workflow passes no `--provider` or `--model`: the coordinator takes the ``Model: `provider/model` `` entry of the request issue's provenance footer, its body's last non-blank line (`implement` and `explore`), or otherwise the operation's default, both from `coordinator/model-allowlist.ts` ([coordinator README](../coordinator/README.md), [ADR 0017](adr/0017-a-request-chooses-its-model-from-a-reviewed-allowlist.md)). The run and Explore reports name the source after the requested model, `request footer` or `default for <operation>`. The step passes both credentials, the persistent `--codex-home` (`~/.local/share/software-factory/codex-home`) and, when the `FACTORY_CLAUDE_TOKEN_FILE` repository variable is set, `--claude-token-file`; a request for a model whose credential is missing fails before model work. The runner is a constant in the workflow. The coordinator step decides success or failure. The job summary uses bounded outcome facts and recovery instructions, plus, for an `implement` or `review` run that GitHub stopped with a 403, the refused call and GitHub's reason ([writer identity](coordinator/writer-identity.md)). Detailed diagnostics remain in the coordinator log.
-- **Runner and account:** the self-hosted runner `software-factory-mac-mini` (labels `self-hosted, macOS, ARM64, software-factory`), which runs as the factory user ([ADR 0016](adr/0016-factory-runs-execute-as-the-factory-user.md)) and holds the factory's model auth and canonical state directory. Until the runner moves, it still runs on the operator's account; see the ADR's staged cutover. Never the credential-free `software-factory-ci` runner, never GitHub-hosted runners. The job runs only on `refs/heads/main` and only for the repository owner.
-- **Trust:** workflow code on the default branch runs with the factory user's full access ([ADR 0016](adr/0016-factory-runs-execute-as-the-factory-user.md)). This rests on a single trusted operator and key ([ADR 0013](adr/0013-github-app-installation-token-as-the-writer-identity.md)): only the operator dispatches and applies request labels, and only the operator's App key mints the writer's tokens. Reassess it if the repository gains another operator or key.
-- **Token scoping:** the checkout uses `persist-credentials: false` and the coordinator receives no Actions token. Every request runs unattended as the GitHub App, including a local manual dispatch, so the runner needs no `gh` login. Manual runs from the operator's shell go through the [factory-user wrapper](../coordinator/README.md#run-as-the-factory-user). The coordinator step passes the repository variables `FACTORY_APP_KEY_FILE`, `FACTORY_APP_CLIENT_ID` and `FACTORY_APP_SLUG` (the key's absolute path on the runner and the App's public identifiers), and the coordinator mints a token scoped to Software Factory. Install `relomy-factory` on Software Factory. Missing or invalid configuration causes refusal. These runs record `github-app`. See the [writer identity rule](coordinator/writer-identity.md).
-- **Claude auth:** the repository variable `FACTORY_CLAUDE_TOKEN_FILE`, read by the "Run the coordinator" step only, holds the token file's absolute path on the runner (a path, not a secret). When it is empty, a request whose model is a Claude model (the `implement` and `review` default) is refused by the coordinator before model work; the request label is already consumed, so reapply it after setting the variable. See [Claude subscription execution](coordinator/claude.md#factory-requests).
-- **Telemetry (optional):** the repository variable `FACTORY_LANGFUSE_ENV_FILE`, read by the "Run the coordinator" step only, names a private key file. With it unset nothing changes. The file, its modes and the loader are described in [Langfuse observations](coordinator/observations.md#factory-requests).
-- **Review:** `review --pr N` is a thin request for the existing PR review path ([README](../coordinator/README.md#review-a-factory-pull-request)). The workflow reads no saved state; the coordinator verifies any factory marker against its saved publication before taking the lease. A repeated Review is a new review, not a refusal.
-- **Queueing:** the `factory` job (not the workflow) sets `concurrency: { group: factory, queue: max }`, which queues requests first-in-first-out instead of replacing a pending one (up to 100 pending runs). It is job level so that a run whose job `if:` is false is skipped without entering the group and queueing behind a real run. The coordinator's lease still decides whether a run may start. Do not add `cancel-in-progress`; it is invalid with `queue: max`.
-- **Deadline:** the job timeout is 60 minutes, above the 30-minute deadline the workflow passes to every operation plus cleanup. The coordinator's deadline, not the job timeout, should end runs.
-- **Refusals:** a refused request fails the job, for example a retry with no new input; a routing refusal of an Implement request also leaves one comment on the issue (ADR 0009), and if the App cannot post it the step summary is the only record. An implementation dispatch routes by saved state just like `agent:implement`; it does not refuse merely because a record exists. Inspect the coordinator step for the specific refusal.
-- **Dispatch needs the file on the default branch:** `workflow_dispatch` only triggers a workflow whose file exists on the default branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)), and the job refuses other refs.
-- **Lint:** actionlint 1.7.12 does not know the `queue` key of `concurrency` and reports it; GitHub documents it ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)). Run `actionlint -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/factory.yml` until actionlint supports it. The pattern matches only that message; do not widen it.
+Manual runs from the operator's shell go through the [factory-user wrapper](../coordinator/README.md#run-as-the-factory-user).
 
 ### Forwarded requests
 
-A served repository forwards a request label by calling the receiver: the
+A served repository, this one included, forwards a request label by calling the receiver: the
 Factory dispatch workflow, `factory.yml`, in `relomy/factory_ops`
 ([its doc](https://github.com/relomy/factory_ops/blob/main/docs/factory-receiver.md)).
-It is not the `factory.yml` above, which only takes manual dispatches. Every
+Every
 served repository may forward every operation: `implement` and `explore` with the label on an issue, `review` with the label on a pull
 request, each as `agent:<operation>`. A served repository is one the
 `relomy-factory` App is installed on whose default branch holds a valid

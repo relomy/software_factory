@@ -127,10 +127,7 @@ test("every workflow job selects its runner through CI_RUNNER_MODE or self-hoste
 // editing this table on purpose, with the operator's approval in the PR.
 const WORKFLOW_INVENTORY = {
   "ci.yml": ["test"],
-  "cirunner-smoke.yml": ["smoke"],
   "factory-dispatch.yml": ["dispatch"],
-  "factory.yml": ["factory"],
-  "manual-product-ci.yml": ["product"],
   "mutation.yml": ["mutation"],
 };
 const INVENTORY_RULE =
