@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, relative } from "node:path";
+import { delimiter, dirname, join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -472,6 +472,21 @@ test(
     const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const env = directGitEnv(root, { path: "/usr/bin:/bin" });
+    // The system gitconfig is found the same way, from the prefix git derives
+    // from where it was started. `--html-path` reports a path from that prefix
+    // without needing any file to exist, so it holds on a host with no Xcode
+    // too. Under /Applications is the failure this guards against.
+    const html = spawnSync("git", ["--html-path"], {
+      env: { PATH: env.PATH },
+      encoding: "utf8",
+    });
+    assert.equal(html.status, 0, html.stderr);
+    const prefix = join(root, "git-usr") + sep;
+    assert.ok(
+      html.stdout.trim().startsWith(prefix),
+      `git derived its prefix as ${html.stdout.trim()}, not inside ${prefix}`,
+    );
+    assert.ok(!html.stdout.includes("/Applications/"), html.stdout);
     const result = spawnSync("git", ["--exec-path"], {
       env: { PATH: env.PATH },
       encoding: "utf8",
