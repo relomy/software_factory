@@ -22,7 +22,12 @@ import type {
   PhaseExecutionScope,
 } from "./phase-execution-types.ts";
 import { errorMessageText } from "./error-output.ts";
-import { reviewGateOf, type ReviewFindingSet } from "./review-findings.ts";
+import {
+  assessReview,
+  reviewGateOf,
+  type ReviewFindingSet,
+} from "./review-findings.ts";
+import { diffTestFiles } from "./review-diff-tests.ts";
 import type { ModelCommandsRecord } from "./model-commands.ts";
 import { pullRequestBody } from "./publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
@@ -100,10 +105,31 @@ export function makePhaseExecution({
     state.reviewSummary = summary ?? null;
     state.reviewDetails = details ?? null;
     if (reviewed) {
+      state.reviewTestFilesUnread = reviewed.testFilesUnread === true;
       state.reviewFindings = [...(reviewed.findings ?? [])];
       state.reviewCriteria = [...(reviewed.criteria ?? [])];
       state.reviewGate = reviewGateOf(reviewed);
     }
+  };
+
+  // The review session's commands, or undefined when no record of them can be trusted (none read, or one unreadable).
+  const reviewCommands = (records: ModelCommandsRecord[] | undefined) =>
+    records?.length && !records.some((record) => record.unavailable)
+      ? records.flatMap((record) => record.commands)
+      : undefined;
+
+  // The test files of the diff the reviewer is told to read, from the run repository; undefined when it cannot be listed.
+  const reviewDiffTestFiles = (head: string | undefined) => {
+    const repository = state.runRepository?.repositoryPath;
+    const base = String(
+      state.pullRequestReview?.mergeBase ?? state.startingCommit ?? "",
+    );
+    const to =
+      head ??
+      (typeof state.currentHead === "string" ? state.currentHead : undefined);
+    return repository && base && to
+      ? diffTestFiles(String(repository), base, String(to))
+      : undefined;
   };
 
   const recordSourceGitNotes = async (lines: string[]) => {
@@ -219,6 +245,7 @@ export function makePhaseExecution({
       delete state.reviewDetails;
       delete state.reviewFindings;
       delete state.reviewCriteria;
+      delete state.reviewTestFilesUnread;
       delete state.reviewGate;
       delete state.reviewCommentPosted;
       delete state.reviewScreenshots;
@@ -379,7 +406,12 @@ export function makePhaseExecution({
       if (review)
         recordReviewNarrative(
           review,
-          review.result === "reviewed" ? review : undefined,
+          review.result === "reviewed"
+            ? assessReview(review, {
+                commands: reviewCommands(historyEntry.modelCommands),
+                diffTestFiles: reviewDiffTestFiles(review.head),
+              })
+            : undefined,
         );
       if (checks) {
         state.checkAttempts.push({

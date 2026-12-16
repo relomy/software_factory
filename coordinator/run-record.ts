@@ -35,6 +35,10 @@ export type RunRecordReview =
       requiredUnresolved: number;
       optionalDeclined: number;
       inferredDeferred: number;
+      downgradedTested: number;
+      unnamedBarriers: number;
+      allInferred: boolean;
+      testFilesUnread: boolean;
       held: boolean;
     };
 
@@ -180,6 +184,10 @@ function reviewOf(state: SavedObject, unreadable: boolean): RunRecordReview {
     requiredUnresolved: countOr0(gate.requiredUnresolved),
     optionalDeclined: countOr0(gate.optionalDeclined),
     inferredDeferred: countOr0(gate.inferredDeferred),
+    downgradedTested: countOr0(gate.downgradedTested),
+    unnamedBarriers: countOr0(gate.unnamedBarriers),
+    allInferred: gate.allInferred === true,
+    testFilesUnread: gate.testFilesUnread === true,
     held: gate.held,
   };
 }

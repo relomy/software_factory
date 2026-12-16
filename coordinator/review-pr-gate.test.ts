@@ -100,7 +100,12 @@ test("--review-pr: a clean review marks the pull request ready", async () => {
   const { state, events, comments } = await review({
     findings: [],
     criteria: [
-      { criterion: "Posts one", evidence: "tested", location: "a.test.ts" },
+      {
+        criterion: "Posts one",
+        evidence: "tested",
+        location: "a.test.ts",
+        redRun: { command: "npm test", exitCode: 1, reverted: "the guard" },
+      },
     ],
   });
   assert.equal(state.status, "human-review");

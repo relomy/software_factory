@@ -38,6 +38,11 @@ const covered = {
   criterion: "Posts one comment",
   evidence: "tested",
   location: "a.test.ts: posts one comment",
+  redRun: {
+    command: "npm test -- a.test.ts",
+    exitCode: 1,
+    reverted: "reverted src/a.ts to the base",
+  },
 };
 
 async function run(review: Record<string, unknown>): Promise<{
@@ -96,6 +101,10 @@ test("a reviewed result without findings or criteria still records zero counts a
       requiredUnresolved: 0,
       optionalDeclined: 0,
       inferredDeferred: 0,
+      downgradedTested: 0,
+      unnamedBarriers: 0,
+      allInferred: false,
+      testFilesUnread: false,
       held: false,
     });
   }
@@ -117,6 +126,10 @@ test("an unresolved required finding keeps the pull request draft and ends needs
     requiredUnresolved: 1,
     optionalDeclined: 0,
     inferredDeferred: 0,
+    downgradedTested: 0,
+    unnamedBarriers: 0,
+    allInferred: false,
+    testFilesUnread: false,
     held: true,
   });
 });

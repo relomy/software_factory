@@ -114,7 +114,7 @@ The reviewer returns `findings` and `criteria` as structured data in its `review
 
 - The coordinator writes "Check before merging" in the review comment from that data: unresolved findings, declined findings with reasons, then deferred `inferred` criteria with reasons, or a plain "nothing to check" line.
 - Any `required` finding left `unresolved`, or any criterion at `partial`, `missing` or `wrong`, holds the pull request. The reviewer's commits are still pushed, the pull request body updated and the comment posted, but the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). That adds `agent:needs-attention`. It applies to a standalone review and to the review phase of an implement run.
-- The run record keeps `reviewGate`: `requiredUnresolved`, `optionalDeclined`, `inferredDeferred` and `held`, with the findings and criteria themselves.
+- The run record keeps `reviewGate`: `requiredUnresolved`, `optionalDeclined`, `inferredDeferred`, `downgradedTested`, `unnamedBarriers`, `allInferred`, `testFilesUnread` and `held`, with the findings and criteria themselves.
 
 ## Hook gate
 
