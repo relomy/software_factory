@@ -9,14 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
 import {
-  compareSpawnCounts,
-  formatSpawnReport,
-  treeState,
+  formatSpawnTotal,
   readSpawnCounts,
   reportSpawns,
-  updatedAllowance,
+  writeSpawnCounts,
 } from "./spawn-report.ts";
 
 function scratch(t: test.TestContext): string {
@@ -48,244 +45,80 @@ test("reading a directory that does not exist counts nothing", (t) => {
   assert.deepEqual(readSpawnCounts(join(scratch(t), "none")), {});
 });
 
-test("sorts the files that ran into over, under, equal and without an entry", () => {
-  const comparison = compareSpawnCounts(
-    {
-      "over.test.ts": 12,
-      "under.test.ts": 4,
-      "equal.test.ts": 7,
-      "new.test.ts": 5,
-    },
-    {
-      "over.test.ts": 10,
-      "under.test.ts": 9,
-      "equal.test.ts": 7,
-      "gone.test.ts": 3,
-    },
-    [
-      "over.test.ts",
-      "under.test.ts",
-      "equal.test.ts",
-      "new.test.ts",
+test("the total line names the spawns and the files that ran, and files with no record count zero", () => {
+  assert.equal(
+    formatSpawnTotal({ "a.test.ts": 12, "b.test.ts": 4, "gone.test.ts": 99 }, [
+      "a.test.ts",
+      "b.test.ts",
       "quiet.test.ts",
-    ],
+    ]),
+    "spawns: 16 from 3 files\n",
   );
-  assert.deepEqual(comparison.over, [
-    { file: "over.test.ts", count: 12, allowed: 10 },
+});
+
+test("the total line has the shape the scheduled job parses", () => {
+  assert.match(
+    formatSpawnTotal({ "a.test.ts": 1 }, ["a.test.ts"]),
+    /^spawns: \d+ from \d+ files\n$/u,
+  );
+});
+
+test("writes the per-file counts of the files that ran, sorted", (t) => {
+  const root = scratch(t);
+  const path = join(root, "counts.json");
+  writeSpawnCounts(path, { "b.test.ts": 2, "a.test.ts": 1, "x.test.ts": 9 }, [
+    "b.test.ts",
+    "quiet.test.ts",
+    "a.test.ts",
   ]);
-  assert.deepEqual(comparison.under, [
-    { file: "under.test.ts", count: 4, allowed: 9 },
-  ]);
-  assert.deepEqual(comparison.missing, [{ file: "new.test.ts", count: 5 }]);
-  assert.equal(comparison.files, 5);
-  assert.equal(comparison.total, 28);
-});
-
-test("a file that started nothing and has no entry is within its allowance of zero", () => {
-  const comparison = compareSpawnCounts({}, {}, ["quiet.test.ts"]);
-  assert.deepEqual(comparison.missing, []);
-  assert.deepEqual(comparison.over, []);
-});
-
-test("an allowance entry for a file that did not run is ignored", () => {
-  const comparison = compareSpawnCounts(
-    { "a.test.ts": 1 },
-    { "a.test.ts": 1, "b.test.ts": 99 },
-    ["a.test.ts"],
-  );
-  assert.equal(comparison.allowedTotal, 1);
-});
-
-test("the report names files over allowance and without an entry, and totals", () => {
-  const comparison = compareSpawnCounts(
-    { "over.test.ts": 12, "new.test.ts": 5, "under.test.ts": 1 },
-    { "over.test.ts": 10, "under.test.ts": 9 },
-    ["over.test.ts", "new.test.ts", "under.test.ts"],
-  );
-  assert.equal(
-    formatSpawnReport(comparison),
-    [
-      "spawns: 18 from 3 files · allowance 19 · over 1 · under 1 · no entry 1",
-      "over allowance:",
-      "  over.test.ts 12 (allowed 10)",
-      "no allowance entry:",
-      "  new.test.ts 5",
-      "under allowance, largest drops:",
-      "  under.test.ts 1 (allowed 9)",
-      "",
-    ].join("\n"),
-  );
-});
-
-test("a run within its allowance prints one line", () => {
-  const comparison = compareSpawnCounts(
-    { "a.test.ts": 2 },
-    { "a.test.ts": 2 },
-    ["a.test.ts"],
-  );
-  assert.equal(
-    formatSpawnReport(comparison),
-    "spawns: 2 from 1 files · allowance 2 · over 0 · under 0 · no entry 0\n",
-  );
-});
-
-test("each list is capped, with the rest counted", () => {
-  const counts: Record<string, number> = {};
-  const files: string[] = [];
-  for (let index = 0; index < 13; index += 1) {
-    const file = `f${String(index).padStart(2, "0")}.test.ts`;
-    counts[file] = 1;
-    files.push(file);
-  }
-  const lines = formatSpawnReport(compareSpawnCounts(counts, {}, files)).split(
-    "\n",
-  );
-  assert.equal(lines.filter((line) => line.startsWith("  f")).length, 10);
-  assert.ok(lines.includes("  ... and 3 more"), lines.join("\n"));
-});
-
-test("regenerating replaces the entries of files that ran, keeps the others that still exist and drops the quiet and the gone", () => {
-  const allowance = updatedAllowance(
-    {
-      "ran.test.ts": 9,
-      "quiet.test.ts": 4,
-      "kept.test.ts": 6,
-      "gone.test.ts": 2,
-    },
-    { "ran.test.ts": 3, "new.test.ts": 1 },
-    ["ran.test.ts", "quiet.test.ts", "new.test.ts"],
-    (file) => file !== "gone.test.ts",
-  );
-  assert.deepEqual(allowance, {
-    "kept.test.ts": 6,
-    "new.test.ts": 1,
-    "ran.test.ts": 3,
+  const written = JSON.parse(readFileSync(path, "utf8")) as Record<
+    string,
+    number
+  >;
+  assert.deepEqual(written, {
+    "a.test.ts": 1,
+    "b.test.ts": 2,
+    "quiet.test.ts": 0,
   });
-  assert.deepEqual(Object.keys(allowance), [
-    "kept.test.ts",
-    "new.test.ts",
-    "ran.test.ts",
+  assert.deepEqual(Object.keys(written), [
+    "a.test.ts",
+    "b.test.ts",
+    "quiet.test.ts",
   ]);
 });
 
-test("reports a run against the allowance file and never throws for a missing one", (t) => {
+test("reports the total and writes the counts file", (t) => {
   const root = scratch(t);
   const dir = join(root, "counts");
   writeCounts(dir, { "a.test.ts": 2 });
-  const report = reportSpawns({
-    dir,
+  const countsPath = join(root, "out.json");
+  assert.equal(
+    reportSpawns({ dir, files: ["a.test.ts"], countsPath }),
+    "spawns: 2 from 1 files\n",
+  );
+  assert.deepEqual(JSON.parse(readFileSync(countsPath, "utf8")), {
+    "a.test.ts": 2,
+  });
+});
+
+test("a missing record directory totals zero and never throws", (t) => {
+  assert.equal(
+    reportSpawns({ dir: join(scratch(t), "none"), files: ["a.test.ts"] }),
+    "spawns: 0 from 1 files\n",
+  );
+});
+
+test("a counts file that cannot be written keeps the total line and adds one warning", (t) => {
+  const root = scratch(t);
+  const blocker = join(root, "blocker");
+  writeFileSync(blocker, "a file where a directory is needed");
+  const out = reportSpawns({
+    dir: join(root, "none"),
     files: ["a.test.ts"],
-    allowancePath: join(root, "absent.json"),
+    countsPath: join(blocker, "out.json"),
   });
   assert.match(
-    report,
-    /^spawns: 2 from 1 files · allowance 0 · over 0 · under 0 · no entry 1\n/u,
+    out,
+    /^spawns: 0 from 1 files\nspawn counts not written: .+\n$/u,
   );
-});
-
-test("updating writes the allowance file, sorted, and reports against it", (t) => {
-  const root = scratch(t);
-  const dir = join(root, "counts");
-  writeCounts(dir, { "b.test.ts": 2, "a.test.ts": 1 });
-  const allowancePath = join(root, "allowance.json");
-  const report = reportSpawns({
-    dir,
-    files: ["b.test.ts", "a.test.ts"],
-    allowancePath,
-    update: true,
-    exists: () => true,
-  });
-  assert.equal(
-    readFileSync(allowancePath, "utf8"),
-    `${JSON.stringify({ "a.test.ts": 1, "b.test.ts": 2 }, null, 2)}\n`,
-  );
-  assert.match(
-    report,
-    /^spawns: 3 from 2 files · allowance 3 · over 0 · under 0 · no entry 0\n/u,
-  );
-});
-
-test("a corrupt allowance file is reported as such and does not throw", (t) => {
-  const root = scratch(t);
-  const allowancePath = join(root, "allowance.json");
-  writeFileSync(allowancePath, "{ not json");
-  const report = reportSpawns({
-    dir: join(root, "counts"),
-    files: ["a.test.ts"],
-    allowancePath,
-  });
-  assert.match(report, /^spawn allowance unreadable: /u);
-});
-
-test("on a dirty tree the files over allowance are labelled not comparable, not as growth", () => {
-  const comparison = compareSpawnCounts(
-    { "over.test.ts": 12 },
-    { "over.test.ts": 10 },
-    ["over.test.ts"],
-  );
-  assert.equal(
-    formatSpawnReport(comparison, { tree: "dirty" }),
-    [
-      "spawns: 12 from 1 files · allowance 10 · over 1 (dirty tree) · under 0 · no entry 0",
-      "over allowance (not comparable, dirty tree):",
-      "  over.test.ts 12 (allowed 10)",
-      "",
-    ].join("\n"),
-  );
-});
-
-test("a tree is dirty with a modified, staged or untracked file, and clean otherwise", (t) => {
-  const repo = createScratchRepo(join(scratch(t), "repo"));
-  writeFileSync(join(repo, "a.txt"), "a\n");
-  git(repo, "add", "a.txt");
-  git(repo, "commit", "-q", "-m", "a");
-  assert.equal(treeState(repo), "clean");
-  writeFileSync(join(repo, "untracked.txt"), "x\n");
-  assert.equal(treeState(repo), "dirty");
-  rmSync(join(repo, "untracked.txt"));
-  writeFileSync(join(repo, "a.txt"), "changed\n");
-  assert.equal(treeState(repo), "dirty");
-  git(repo, "add", "a.txt");
-  assert.equal(treeState(repo), "dirty");
-});
-
-test("a directory that is not a repository, or a git that cannot run, is unknown", (t) => {
-  const root = scratch(t);
-  assert.equal(treeState(root), "unknown");
-  const repo = createScratchRepo(join(root, "repo"));
-  assert.equal(treeState(repo, join(root, "no-such-git")), "unknown");
-});
-
-test("an unknown tree is labelled not comparable too", () => {
-  const comparison = compareSpawnCounts(
-    { "over.test.ts": 12 },
-    { "over.test.ts": 10 },
-    ["over.test.ts"],
-  );
-  assert.equal(
-    formatSpawnReport(comparison, { tree: "unknown" }),
-    [
-      "spawns: 12 from 1 files · allowance 10 · over 1 (tree state unknown) · under 0 · no entry 0",
-      "over allowance (not comparable, tree state unknown):",
-      "  over.test.ts 12 (allowed 10)",
-      "",
-    ].join("\n"),
-  );
-});
-
-test("an update is refused unless the tree is clean, and writes nothing", (t) => {
-  const root = scratch(t);
-  const allowancePath = join(root, "allowance.json");
-  writeFileSync(allowancePath, '{"a.test.ts": 1}\n');
-  for (const tree of ["dirty", "unknown"] as const) {
-    const report = reportSpawns({
-      dir: join(root, "none"),
-      files: ["a.test.ts"],
-      allowancePath,
-      update: true,
-      tree,
-    });
-    assert.match(report, /refus.*(dirty tree|tree state unknown)/iu, report);
-    assert.equal(readFileSync(allowancePath, "utf8"), '{"a.test.ts": 1}\n');
-  }
 });

@@ -7,3 +7,4 @@
 node_modules/
 .venv/
 coordinator/node_modules/
+spawn-counts.json
