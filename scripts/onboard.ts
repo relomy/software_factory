@@ -127,13 +127,6 @@ async function factoryConfig(
   };
 }
 
-async function labelChangesNeeded(repository: string, gh: Gh) {
-  const pages = await api<
-    { name: string; color?: string; description?: string | null }[][]
-  >(gh, `repos/${repository}/labels`, "--paginate", "--slurp");
-  return labelChanges(pages.flat());
-}
-
 function requestLabels(repository: string, changes: LabelChange[]): Piece {
   if (!changes.length)
     return {
@@ -198,7 +191,7 @@ async function assess(
     pieces.push(config.piece);
     if (config.piece.status !== "present") return stop;
     reading = "request-labels";
-    const labels = await labelChangesNeeded(repository, gh);
+    const labels = await labelChanges(repository, gh);
     pieces.push(requestLabels(repository, labels));
     reading = "dispatch-secret";
     pieces.push(await dispatchSecret(repository, { gh, dispatchTokenFile }));

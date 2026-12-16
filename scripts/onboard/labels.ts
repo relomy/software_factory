@@ -1,6 +1,9 @@
 // The labels the factory relies on, and what onboarding does with them. One table defines each label's name, colour
 // and description; onboarding ensures them: a missing label is created, a drifted colour or description is updated,
 // and a label outside the table is never touched.
+import type { Gh } from "../onboard.ts";
+import { api } from "./gh-api.ts";
+
 export interface LabelSpec {
   name: string;
   /** Six hex digits, lowercase, without the leading `#`. */
@@ -9,14 +12,11 @@ export interface LabelSpec {
 }
 
 /** What a label needs: created whole, or updated in the fields that drifted. */
-export interface LabelChange {
-  name: string;
+export type LabelChange = LabelSpec & {
   action: "create" | "update";
-  color: string;
-  description: string;
   /** The drifted fields of an update, in report order. */
   drift: ("colour" | "description")[];
-}
+};
 
 export const FACTORY_LABELS: readonly LabelSpec[] = [
   {
@@ -69,11 +69,15 @@ export const FACTORY_LABELS: readonly LabelSpec[] = [
 
 const normalColor = (color: string) => color.replace(/^#/u, "").toLowerCase();
 
-/** The changes the table needs against the repository's labels; none for a label that matches. */
-export function labelChanges(
-  existing: { name: string; color?: string; description?: string | null }[],
-): LabelChange[] {
-  const byName = new Map(existing.map((label) => [label.name, label]));
+/**
+ * The changes the table needs against the repository's labels; none for a label that matches. GitHub answers a label
+ * without a description with `null`, which counts as an empty description.
+ */
+export async function labelChanges(repository: string, gh: Gh) {
+  const pages = await api<
+    { name: string; color?: string; description?: string | null }[][]
+  >(gh, `repos/${repository}/labels`, "--paginate", "--slurp");
+  const byName = new Map(pages.flat().map((label) => [label.name, label]));
   const changes: LabelChange[] = [];
   for (const spec of FACTORY_LABELS) {
     const found = byName.get(spec.name);
