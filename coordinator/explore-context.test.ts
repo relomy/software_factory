@@ -12,6 +12,7 @@ import { exploreFixture, linkedContext } from "./explore-fixtures.ts";
 import { buildPhasePrompt } from "./prompts.ts";
 import { text } from "./shape-parsers.ts";
 import { withStopCode } from "./stop-code.ts";
+import { UntrustedAuthorError } from "./trusted-text.ts";
 
 // `buildPhasePrompt` types `arguments` as a string record; this is the shape the test reads.
 interface BuiltPrompt {
@@ -315,10 +316,19 @@ test("the exploration prompt makes a reference's stub state an established fact,
 async function loadStubs(
   body: string,
   getReferenceState: (url: string) => Promise<unknown>,
+  extra: {
+    signal?: AbortSignal;
+    getReference?: (url: string) => Promise<unknown>;
+  } = {},
   repo = "owner/project",
 ) {
   const context = {
-    references: [] as { url: string; state?: unknown }[],
+    references: [] as {
+      url: string;
+      status: string;
+      reason: string;
+      state?: unknown;
+    }[],
     additionalOmissions: 0,
   };
   await loadExploreReferences({
@@ -327,23 +337,25 @@ async function loadStubs(
     issue: { number: 1, body },
     comments: [],
     github: {
-      getReference: async () => ({ content: "x" }),
+      getReference: extra.getReference ?? (async () => ({ content: "x" })),
       getReferenceState,
     },
+    ...(extra.signal ? { signal: extra.signal } : {}),
     bounded: async (read) => read(),
     context: context as never,
   });
   return context;
 }
 
-test("a stub read that hits a deadline, an abort or a credential failure propagates, and only a read failure is swallowed", async () => {
+test("a stub read rethrows only when the run itself has a problem, and any other failure leaves no stub", async () => {
   const stopped = [
     withStopCode(new Error("Explore exceeded its overall deadline"), "timeout"),
-    new Error("Explore interrupted"),
     new Error(
       "Unattended GitHub access failed (HTTP credential rejection); no further GitHub calls permitted",
     ),
-    Object.assign(new Error("HTTP 401"), { status: 401 }),
+    ...[401, 429].map((status) =>
+      Object.assign(new Error(`HTTP ${status}`), { status }),
+    ),
   ];
   await Promise.all(
     stopped.map((error) =>
@@ -355,9 +367,26 @@ test("a stub read that hits a deadline, an abort or a credential failure propaga
       ),
     ),
   );
+  // An abort or interrupt is the run's own signal, whatever the error says.
+  const interrupt = new AbortController();
+  interrupt.abort(new Error("Explore interrupted"));
+  const odd = new Error("anything at all");
+  await assert.rejects(
+    loadStubs(
+      "#5",
+      async () => {
+        throw odd;
+      },
+      { signal: interrupt.signal },
+    ),
+    (thrown) => thrown === odd,
+  );
   const failures = [
     Object.assign(new Error("HTTP 404"), { status: 404 }),
+    Object.assign(new Error("HTTP 403"), { status: 403 }),
+    Object.assign(new Error("HTTP 410"), { status: 410 }),
     Object.assign(new Error("HTTP 500"), { status: 500 }),
+    new Error("getaddrinfo ENOTFOUND api.github.com"),
     new SyntaxError("Unexpected token"),
     new UnreadableReferenceError("Unreadable linked state"),
   ];
@@ -372,6 +401,22 @@ test("a stub read that hits a deadline, an abort or a credential failure propaga
     contexts.map((context) => context.references[0]?.state),
     failures.map(() => undefined),
   );
+});
+
+test("an untrusted-author reference whose stub read fails stays omitted with no state", async () => {
+  const context = await loadStubs(
+    "#5",
+    async () => {
+      throw Object.assign(new Error("HTTP 404"), { status: 404 });
+    },
+    {
+      getReference: async () => {
+        throw new UntrustedAuthorError("linked issue #5 is untrusted");
+      },
+    },
+  );
+  assert.equal(context.references[0]?.status, "omitted");
+  assert.equal(context.references[0]?.state, undefined);
 });
 
 test("a same-repository pull request URL is the same candidate as #N and its issue URL, with one stub read", async () => {

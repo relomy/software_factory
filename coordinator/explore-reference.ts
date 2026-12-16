@@ -55,9 +55,22 @@ export function parseReferenceState(
   };
 }
 
+const ISSUE_URL =
+  /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d{1,9})$/u;
+
 /** The repository and number of a `https://github.com/<owner>/<repo>/issues/N` URL, else `undefined`. */
 export function parseIssueUrl(url: string) {
-  const match =
-    /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d{1,9})$/u.exec(url);
-  return match ? { target: match[1]!, number: match[2]! } : undefined;
+  const match = ISSUE_URL.exec(url);
+  return match?.[2] === "issues"
+    ? { target: match[1]!, number: Number(match[3]) }
+    : undefined;
+}
+
+/** A pull request URL of the run's own repository as the `/issues/N` URL the API reads it by, so `#N`, `/issues/N` and
+ * `/pull/N` are one candidate; any other URL is returned as it is. */
+export function normaliseReferenceUrl(url: string, repo: string) {
+  const match = ISSUE_URL.exec(url);
+  return match?.[2] === "pull" && match[1]!.toLowerCase() === repo.toLowerCase()
+    ? `https://github.com/${match[1]}/issues/${match[3]}`
+    : url;
 }

@@ -241,3 +241,48 @@ test("a closed issue over the byte budget is omitted whole yet carries its stub,
   });
   assert.doesNotMatch(JSON.stringify(reference), /SECRET/);
 });
+
+test("an untrusted author's issue is omitted unread but carries its stub, with no author text", async () => {
+  const github = await createExploreGithub({
+    repo: "owner/project",
+    session: fakeWriterSession({
+      mode: "gh-fallback",
+      gh: async () =>
+        JSON.stringify({
+          number: 7,
+          title: "SECRET STRANGER TITLE",
+          body: "SECRET STRANGER BODY",
+          state: "closed",
+          state_reason: "not_planned",
+          closed_at: "2026-11-02T00:00:00Z",
+          comments: 0,
+          user: { login: "stranger" },
+          author_association: "NONE",
+        }),
+    }),
+  });
+  const context: Parameters<typeof loadExploreReferences>[0]["context"] = {
+    references: [],
+    additionalOmissions: 0,
+  };
+  await loadExploreReferences({
+    repo: "owner/project",
+    head: "main",
+    issue: { number: 1, body: "see #7" },
+    comments: [],
+    github,
+    bounded: async (read) => read(),
+    context,
+  });
+  const [reference] = context.references;
+  assert.equal(reference?.status, "omitted");
+  assert.match(reference?.reason ?? "", /untrusted author/);
+  assert.deepEqual(reference?.state, {
+    number: 7,
+    kind: "issue",
+    state: "closed",
+    stateReason: "not_planned",
+    closedAt: "2026-11-02",
+  });
+  assert.doesNotMatch(JSON.stringify(reference), /SECRET/);
+});

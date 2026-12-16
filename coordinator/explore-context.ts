@@ -1,9 +1,14 @@
 import {
+  normaliseReferenceUrl,
   parseIssueUrl,
   parseReferenceState,
-  UnreadableReferenceError,
   type ReferenceState,
 } from "./explore-reference.ts";
+import { stopCodeOf } from "./stop-code.ts";
+import {
+  REFUSED_REFERENCE_STATUSES,
+  type WriterFailureInput,
+} from "./writer-failure.ts";
 import { UntrustedAuthorError } from "./trusted-text.ts";
 
 // Linked context has a separate envelope: it never displaces mandatory origin data.
@@ -20,13 +25,21 @@ interface ExploreReference {
   state?: ReferenceState;
 }
 
-// Only a failed read leaves a reference without a stub: an HTTP error (any status but 401, a credential rejection) or an
-// unreadable or invalid response. A deadline, an abort or a credential failure carries none of these and stops the run.
-function isReadFailure(error: unknown) {
-  if (error instanceof UnreadableReferenceError || error instanceof SyntaxError)
-    return true;
-  const status = (error as { status?: unknown } | null)?.status;
-  return Number.isInteger(status) && status !== 401;
+// What a run's own problem looks like to a stub read: a deadline, a 401 or 429, or the unattended session's refusal
+// of further GitHub access. An abort is checked against the signal, not the error. Everything else (a 404, a 5xx, a
+// network error, an unreadable response) is a failed read: the reference just gets no stub.
+// A refused read (`REFUSED_REFERENCE_STATUSES`: 403, 404, 410) is the settled non-fatal case, as for the content read.
+const RUN_STOPPING_STATUSES = [401, 429];
+function stopsTheRun(error: unknown) {
+  if (stopCodeOf(error) === "timeout") return true;
+  const failure = error as WriterFailureInput;
+  if (REFUSED_REFERENCE_STATUSES.includes(failure?.status as number))
+    return false;
+  return (
+    RUN_STOPPING_STATUSES.includes(failure?.status as number) ||
+    (typeof failure?.message === "string" &&
+      failure.message.startsWith("Unattended GitHub access failed"))
+  );
 }
 
 export interface ExploreContext {
@@ -44,6 +57,8 @@ export interface ReferenceLoadOptions {
     getReference: (url: string) => Promise<unknown>;
     getReferenceState?: (url: string) => Promise<unknown>;
   };
+  /** The investigation's signal: once aborted, nothing the loader reads is a failed read. */
+  signal?: AbortSignal;
   bounded: (read: () => unknown) => unknown;
   context: Pick<ExploreContext, "references" | "additionalOmissions">;
 }
@@ -54,6 +69,7 @@ export async function loadExploreReferences({
   issue,
   comments,
   github,
+  signal,
   bounded,
   context,
 }: ReferenceLoadOptions) {
@@ -80,13 +96,7 @@ export async function loadExploreReferences({
         url = `https://github.com/${target || repo}/issues/${number}`;
       }
       url = url.replace(/#.*$/u, "");
-      // A pull request is an issue to the API: the same candidate as `#N` and `/issues/N`.
-      const pull =
-        /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,9})$/u.exec(
-          url,
-        );
-      if (pull && pull[1]!.toLowerCase() === repo.toLowerCase())
-        url = `https://github.com/${pull[1]}/issues/${pull[2]}`;
+      url = normaliseReferenceUrl(url, repo);
       if (seen.has(url)) continue;
       seen.add(url);
       if (candidates.length < MAX_CANDIDATES) candidates.push(url);
@@ -134,8 +144,8 @@ export async function loadExploreReferences({
         const state = parseReferenceState(read);
         if (state) reference.state = state;
       } catch (error) {
-        // A deadline, an abort or a credential failure is not a failed read: it stops the run.
-        if (!isReadFailure(error)) throw error;
+        // A problem of the run itself is not a failed read: it stops the run.
+        if (signal?.aborted || stopsTheRun(error)) throw error;
       }
     }
     if (attempts >= MAX_REFERENCES || bytes >= MAX_BYTES) {

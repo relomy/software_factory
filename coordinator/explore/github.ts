@@ -116,7 +116,7 @@ export async function createExploreGithub({
     number,
   }: {
     target: string;
-    number: string;
+    number: number;
   }) => read<T>(`repos/${target}/issues/${number}`);
   return {
     identity,
@@ -151,7 +151,7 @@ export async function createExploreGithub({
           ? date(merged ? pr?.merged_at : issue.closed_at)
           : undefined;
       return {
-        number: Number(parsed.number),
+        number: parsed.number,
         kind,
         state,
         ...(stateReason ? { stateReason } : {}),
@@ -184,7 +184,7 @@ export async function createExploreGithub({
           repo: target,
           gh: boundedGh,
           secrets: session.secrets,
-        }).listComments(Number(number))) as LinkedComment[];
+        }).listComments(number)) as LinkedComment[];
         if (
           !Array.isArray(everyComment) ||
           everyComment.some((comment) => typeof comment.body !== "string") ||
