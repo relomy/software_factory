@@ -5,10 +5,6 @@ import {
   type ReferenceState,
 } from "./explore-reference.ts";
 import { stopCodeOf } from "./stop-code.ts";
-import {
-  REFUSED_REFERENCE_STATUSES,
-  type WriterFailureInput,
-} from "./writer-failure.ts";
 import { UntrustedAuthorError } from "./trusted-text.ts";
 
 // Linked context has a separate envelope: it never displaces mandatory origin data.
@@ -28,15 +24,14 @@ interface ExploreReference {
 // What a run's own problem looks like to a stub read: a deadline, a 401 or 429, or the unattended session's refusal
 // of further GitHub access. An abort is checked against the signal, not the error. Everything else (a 404, a 5xx, a
 // network error, an unreadable response) is a failed read: the reference just gets no stub.
-// A refused read (`REFUSED_REFERENCE_STATUSES`: 403, 404, 410) is the settled non-fatal case, as for the content read.
+// A 403, 404 or 410 is a refused read, the settled non-fatal case, so it is not listed.
 const RUN_STOPPING_STATUSES = [401, 429];
 function stopsTheRun(error: unknown) {
   if (stopCodeOf(error) === "timeout") return true;
-  const failure = error as WriterFailureInput;
-  if (REFUSED_REFERENCE_STATUSES.includes(failure?.status as number))
-    return false;
+  const failure: { status?: unknown; message?: unknown } | null =
+    typeof error === "object" ? error : null;
   return (
-    RUN_STOPPING_STATUSES.includes(failure?.status as number) ||
+    RUN_STOPPING_STATUSES.some((status) => status === failure?.status) ||
     (typeof failure?.message === "string" &&
       failure.message.startsWith("Unattended GitHub access failed"))
   );

@@ -40,7 +40,7 @@ const API_OPERATION_LABELS = [
 const REFUSED_LOCK_STATUSES = [403, 404, 410, 422];
 // GitHub refusing a linked-reference read (a pull request the token cannot read, a gone or private target). The
 // reference is then recorded as inaccessible and the run goes on; 401, 5xx and transport failures still stop it.
-export const REFUSED_REFERENCE_STATUSES = [403, 404, 410];
+const REFUSED_REFERENCE_STATUSES = [403, 404, 410];
 // What a failure's classifier reads from a runner error: every field may be absent or of another type at runtime.
 export interface WriterFailure {
   exitCode?: number;
