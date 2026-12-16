@@ -76,7 +76,7 @@ const commitOn = (
     message,
   );
 
-test("a real run with implementation, review and one correction writes a complete entry for each, each result as submitted", () =>
+test("a real run with implementation, review and one correction writes a complete entry for each, each submission as the model sent it", () =>
   withSource(async ({ stateDir, args }) => {
     const diagnostics = join(stateDir, "diagnostics", "task-one");
     const shapes: Record<string, SessionShape> = {
@@ -373,34 +373,6 @@ test("a Codex session's tool calls are not counted, which is not the same as non
     const entry = none.phases[0]!;
     assert.equal(entry.toolCalls, null);
     assert.equal(entry.toolCallsUnavailable, "codex");
-    assert.deepEqual(entry.submissions, {
-      available: false,
-      reason: "session-unreadable",
-    });
-    const message = { report: { result: "implemented", note: null } };
-    await writeFile(
-      join(root, "codex.jsonl"),
-      `${JSON.stringify({
-        type: "event_msg",
-        payload: {
-          type: "item_completed",
-          item: { type: "agent_message", text: JSON.stringify(message) },
-        },
-      })}\n`,
-    );
-    const read = await buildRunSummary({
-      runId: "r1",
-      revision: { coordinatorCommit: "abc", coordinatorDirty: false },
-      outcome: null,
-      diagnosticsDirectory: root,
-      phases: codex,
-    });
-    assert.deepEqual(read.phases[0]!.submissions, {
-      available: true,
-      attempts: [
-        { session: "codex.jsonl", submitted: message, status: "accepted" },
-      ],
-    });
     // A Claude session that made no calls was counted: zero calls is `{}`.
     await writeFile(join(root, "claude.jsonl"), "");
     const counted = await buildRunSummary({
@@ -424,6 +396,104 @@ test("a Codex session's tool calls are not counted, which is not the same as non
     });
     assert.deepEqual(counted.phases[0]!.toolCalls, {});
     assert.equal(counted.phases[0]!.toolCallsUnavailable, null);
+  }));
+
+test("a Codex session's final message is one submission whose acceptance is unknown", () =>
+  withSource(async ({ root }) => {
+    const codex = implementPhaseFacts({
+      history: [
+        {
+          phase: "implementation",
+          attempt: 1,
+          at: "2026-01-01T00:00:00.000Z",
+          completedAt: "2026-01-01T00:01:00.000Z",
+          submittedResult: { result: "implemented" },
+          modelCommands: [
+            {
+              provider: "codex",
+              sessionPath: join(root, "codex.jsonl"),
+              commands: [],
+            },
+          ],
+        },
+      ],
+    });
+    const build = () =>
+      buildRunSummary({
+        runId: "r1",
+        revision: { coordinatorCommit: "abc", coordinatorDirty: false },
+        outcome: null,
+        diagnosticsDirectory: root,
+        phases: codex,
+      });
+    assert.deepEqual((await build()).phases[0]!.submissions, {
+      available: false,
+      reason: "session-unreadable",
+    });
+    const message = { report: { result: "implemented", note: null } };
+    await writeFile(
+      join(root, "codex.jsonl"),
+      `${JSON.stringify({
+        type: "event_msg",
+        payload: {
+          type: "item_completed",
+          item: { type: "agent_message", text: JSON.stringify(message) },
+        },
+      })}\n`,
+    );
+    assert.deepEqual((await build()).phases[0]!.submissions, {
+      available: true,
+      attempts: [{ session: "codex.jsonl", submitted: message, status: null }],
+    });
+  }));
+
+test("a transcript line that cannot be parsed is counted and the phase is marked partial", () =>
+  withSource(async ({ root }) => {
+    const whole = {
+      type: "assistant",
+      message: {
+        content: [
+          {
+            type: "tool_use",
+            id: "a",
+            name: "StructuredOutput",
+            input: { n: 1 },
+          },
+        ],
+      },
+    };
+    await writeFile(
+      join(root, "cut.jsonl"),
+      `${JSON.stringify(whole)}\n{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"StructuredOutput","input":{"n"`,
+    );
+    const summary = await buildRunSummary({
+      runId: "r1",
+      revision: { coordinatorCommit: "abc", coordinatorDirty: false },
+      outcome: null,
+      diagnosticsDirectory: root,
+      phases: [
+        {
+          kind: "implementation",
+          attempt: 1,
+          modelCommands: [
+            {
+              provider: "claude",
+              sessionPath: join(root, "cut.jsonl"),
+              commands: [],
+            },
+          ],
+        },
+      ],
+    });
+    const entry = summary.phases[0]!;
+    assert.deepEqual(entry.submissions, {
+      available: true,
+      unparsableLines: 1,
+      attempts: [
+        { session: "cut.jsonl", submitted: { n: 1 }, status: "unanswered" },
+      ],
+    });
+    assert.equal(entry.sessionStatus, "partial");
   }));
 
 test("a failing summary write is reported through onError and never throws", async () => {

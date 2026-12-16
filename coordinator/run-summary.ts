@@ -1,6 +1,6 @@
 // The per-run machine-readable summary (#1094): one file per run id in the run's diagnostics folder, joining what an
 // investigation otherwise rebuilds by hand: each phase attempt's session files, boundaries, tool-call counts, model
-// commands, token usage and submitted result. Built from the saved run state and the sessions it names; best effort.
+// commands, token usage and submissions (what the model sent, read from the transcripts). Built from the saved run state and the sessions it names; best effort.
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { isAbsolute, relative } from "node:path";
@@ -60,14 +60,20 @@ export interface SubmissionAttempt {
   /** What the model sent: a Claude `StructuredOutput` call's input, or a Codex session's final structured message
    * (parsed from its text; the text itself when it is not JSON). Never the runner's rebuilt result. */
   submitted: unknown;
-  /** `accepted` or `rejected` by the schema check; `unanswered` when the transcript has no outcome for the call. */
-  status: "accepted" | "rejected" | "unanswered";
+  /** `accepted` or `rejected` (the tool result was an error); `unanswered` when the transcript has no outcome for the
+   * call; `null` for Codex, whose sessions carry no acceptance signal. */
+  status: "accepted" | "rejected" | "unanswered" | null;
   /** The rejection text the model was shown. */
   error?: string;
 }
 
 export type Submissions =
-  | { available: true; attempts: SubmissionAttempt[] }
+  | {
+      available: true;
+      attempts: SubmissionAttempt[];
+      /** Present when transcript lines could not be parsed: the attempts may be incomplete. */
+      unparsableLines?: number;
+    }
   | {
       available: false;
       reason: "no-session" | "session-unavailable" | "session-unreadable";
@@ -76,6 +82,7 @@ export type Submissions =
 interface SessionRead {
   counts: Record<string, number>;
   attempts: Omit<SubmissionAttempt, "session">[];
+  unparsableLines: number;
 }
 
 const textOf = (content: unknown): string =>
@@ -96,6 +103,7 @@ async function readSession(
   const attempts: SessionRead["attempts"] = [];
   const claudeAttempts = new Map<string, SessionRead["attempts"][number]>();
   let lastMessage: unknown;
+  let unparsableLines = 0;
   try {
     const lines = createInterface({
       input: createReadStream(path, { encoding: "utf8" }),
@@ -106,6 +114,7 @@ async function readSession(
       try {
         record = JSON.parse(line);
       } catch {
+        unparsableLines += 1;
         continue;
       }
       if (provider === "codex") {
@@ -163,9 +172,9 @@ async function readSession(
       } catch {
         // Not JSON: the text is what the model sent.
       }
-      attempts.push({ submitted, status: "accepted" });
+      attempts.push({ submitted, status: null });
     }
-    return { counts, attempts };
+    return { counts, attempts, unparsableLines };
   } catch {
     return null;
   }
@@ -189,18 +198,20 @@ async function phaseSummary(
   const shown = (path: string) =>
     isAbsolute(path) ? relative(diagnosticsDirectory, path) : path;
   const attempts: SubmissionAttempt[] = [];
+  let unparsableLines = 0;
   for (const { provider, sessionPath, unavailable } of records) {
-    if (!sessionPath || unavailable) {
-      submissionsUnreadable = true;
-      continue;
-    }
-    if (provider !== "claude" && provider !== "codex") {
+    if (
+      !sessionPath ||
+      unavailable ||
+      (provider !== "claude" && provider !== "codex")
+    ) {
       submissionsUnreadable = true;
       continue;
     }
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: one session stream at a time.
     const read = await readSession(sessionPath, provider);
     if (!read) submissionsUnreadable = true;
+    unparsableLines += read?.unparsableLines ?? 0;
     for (const attempt of read?.attempts ?? [])
       attempts.push({ session: shown(sessionPath), ...attempt });
     if (provider !== "claude") continue;
@@ -228,7 +239,10 @@ async function phaseSummary(
     sessions: records.flatMap(({ sessionPath }) =>
       sessionPath ? [shown(sessionPath)] : [],
     ),
-    sessionStatus: unreadable && status === "ok" ? "partial" : status,
+    sessionStatus:
+      (unreadable || unparsableLines > 0) && status === "ok"
+        ? "partial"
+        : status,
     toolCalls: counted ? toolCalls : null,
     toolCallsUnavailable: records.some(({ provider }) => provider === "codex")
       ? "codex"
@@ -251,7 +265,11 @@ async function phaseSummary(
               ? "session-unavailable"
               : "session-unreadable",
           }
-        : { available: true, attempts },
+        : {
+            available: true,
+            attempts,
+            ...(unparsableLines > 0 && { unparsableLines }),
+          },
   };
 }
 
