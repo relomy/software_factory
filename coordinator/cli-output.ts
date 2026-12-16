@@ -10,6 +10,7 @@ import {
 import type { RecordedCheckAttempt } from "./phase-execution-types.ts";
 import { describeCheckTimeout } from "./check-timeout.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
+import { taskWorktreeRoot } from "./run-repository.ts";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { blockerOf } from "./reason-kind.ts";
 import type { AutomaticRetry } from "./transient-fault.ts";
@@ -221,12 +222,7 @@ export function sandcastleWorktree(
 ) {
   const path =
     taskWorkspace ??
-    join(
-      repositoryPath,
-      ".sandcastle",
-      "worktrees",
-      branch.replaceAll("/", "-"),
-    );
+    join(taskWorktreeRoot(repositoryPath), branch.replaceAll("/", "-"));
   const retained = existsSync(path);
   // Independent steps joined by ";" (never "&&") so one step's failure cannot block the next.
   // Removal and branch deletion fail when the worktree or branch is already gone, so they tolerate it with "|| true".

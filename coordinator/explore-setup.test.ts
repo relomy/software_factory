@@ -2,8 +2,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
@@ -16,6 +15,7 @@ import { exploreFixture, type ExploreFixture } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.mjs";
 import { fields, list } from "./shape-parsers.ts";
 import { tagHostPreparationFailure } from "./sandbox-setup.ts";
+import { taskWorktreeRoot } from "./run-repository.ts";
 import { resultShapeError } from "./result-shape.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -257,7 +257,7 @@ test("the failed first workspace is removed before the retry, and a failing clos
     }
     repository = opening.repositoryPath!;
     branch = opening.branch!;
-    workspace = join(repository, ".sandcastle", "worktrees", "task");
+    workspace = join(taskWorktreeRoot(repository), "task");
     return {
       async run() {
         // As the real runner leaves it: a worktree on the task branch, kept, with setup output in it.
@@ -276,41 +276,39 @@ test("the failed first workspace is removed before the retry, and a failing clos
   assert.match(git(repository, "branch", "--list", branch), /factory\/explore/);
 });
 
-test("a recorded workspace outside the run repository, or the repository itself, is left alone", async (t) => {
-  const outside = await mkdtemp(join(tmpdir(), "explore-outside-"));
-  t.after(() => rm(outside, { recursive: true, force: true }));
-  await writeFile(join(outside, "keep"), "x");
-  for (const target of [outside, undefined]) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Each case is its own fixture.
-    const f = await exploreFixture(t);
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Each case is its own fixture.
-    await commitConfig(f, { setup: ["uv sync --locked"], checks: ["x"] });
-    let repository = "";
-    f.dependencies.createPhaseRunner = async (
-      options,
-      _t,
-      _d,
-      _c,
-      setup,
-      correlation,
-    ) => {
-      repository = options.repositoryPath!;
-      const { recordTaskWorkspace } = correlation as {
-        recordTaskWorkspace: (path: string) => void;
-      };
-      return {
-        async run() {
-          if (!setup.length) return structuredClone(report);
-          recordTaskWorkspace(target ?? repository);
-          throw tagHostPreparationFailure(new Error("fetch failed"));
-        },
-        async close() {},
-      } as never;
+test("a git failure while removing the failed workspace is kept beside the original error, which still ends the run", async (t) => {
+  const f = await exploreFixture(t);
+  await commitConfig(f, { setup: ["uv sync --locked"], checks: ["x"] });
+  let created = 0;
+  f.dependencies.createPhaseRunner = async (
+    options,
+    _task,
+    _directory,
+    _checks,
+    _setup,
+    correlation,
+  ) => {
+    created += 1;
+    const repository = options.repositoryPath!;
+    const { recordTaskWorkspace } = correlation as {
+      recordTaskWorkspace: (path: string) => void;
     };
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Each case is its own fixture.
-    assert.equal(await main(f.args, f.dependencies), 0);
-    assert.ok(existsSync(join(target ?? repository, target ? "keep" : ".git")));
-  }
+    return {
+      async run() {
+        const workspace = join(taskWorktreeRoot(repository), "task");
+        git(repository, "worktree", "add", workspace, options.branch!);
+        git(repository, "worktree", "lock", workspace);
+        recordTaskWorkspace(workspace);
+        throw tagHostPreparationFailure(new Error("fetch failed"));
+      },
+      async close() {},
+    } as never;
+  };
+  assert.notEqual(await main(f.args, f.dependencies), 0);
+  assert.equal(created, 1);
+  const saved = await f.saved();
+  assert.match(saved.cleanupError, /lock/iu);
+  assert.doesNotMatch(saved.cleanupError, /fetch failed/u);
 });
 
 test("a close that fails on the retry path leaves the original error as the failure", async (t) => {

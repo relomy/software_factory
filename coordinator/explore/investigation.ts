@@ -291,7 +291,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
       try {
         await closeExecution(progress.runner, { discard: true });
         // The runner's discard keeps a run repository's workspace, and has no handle when its open failed.
-        if (state.runRepository) discardTaskWorkspace(state.runRepository);
+        discardTaskWorkspace(state.runRepository);
       } catch (cleanupError) {
         // The run's own error stays the one reported; the cleanup failure is kept beside it.
         retainExecutionLease(state, cleanupError);
