@@ -54,10 +54,12 @@ export default async function* testSummaryReporter(
   source: AsyncIterable<ReporterEvent>,
 ) {
   let totals: SummaryCounts | undefined;
-  // Off by default so local output stays one line; the macOS CI job sets it so
-  // its log names every skipped test and why (docs/ci.md).
-  const listSkips = Boolean(process.env.FACTORY_LIST_SKIPS);
+  // Off by default so local output stays one line; the macOS CI job sets it to 1 so
+  // its log names every skipped test and why, and how many tests ran per file
+  // (docs/ci.md).
+  const listSkips = process.env.FACTORY_LIST_SKIPS === "1";
   const skips: string[] = [];
+  const ran = new Map<string, number>();
   for await (const event of source) {
     const { type, data } = event;
     // The parent runner names file wrappers by path. Subtests have their
@@ -84,6 +86,16 @@ export default async function* testSummaryReporter(
         process.stderr.write(`\n${file} — ${data.name}\n  ${reason}\n`);
       }
     }
+    if (
+      listSkips &&
+      type === "test:pass" &&
+      !data.skip &&
+      data.file &&
+      resolve(data.name ?? "") !== data.file
+    ) {
+      const file = relative(process.cwd(), data.file);
+      ran.set(file, (ran.get(file) ?? 0) + 1);
+    }
     if (listSkips && type === "test:pass" && data.skip && data.name) {
       const file = data.file
         ? relative(process.cwd(), data.file)
@@ -100,6 +112,8 @@ export default async function* testSummaryReporter(
     return;
   }
   if (skips.length > 0) yield skips.join("");
+  // Per file, so the macOS job can check each Seatbelt file executed something.
+  for (const [file, count] of ran) yield `ran: ${file}: ${count}\n`;
   yield formatTotals(totals);
 }
 

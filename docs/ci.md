@@ -72,9 +72,17 @@ The `seatbelt` job in `ci.yml` runs the whole unit suite (`npm run test:unit`) o
 
 - selects the Command Line Tools first (`sudo xcode-select -s /Library/Developer/CommandLineTools`), because the tests resolve git through them (`resolveCommandLineToolsGit`) and a different `xcode-select` target makes that check skip or fail;
 - installs the pnpm pin with `pnpm/action-setup`, then Node 24 and both projects, as the `test` job does;
-- sets `FACTORY_LIST_SKIPS=1`, which makes the test reporter print one `skipped: <file> — <test>: <reason>` line per skipped test before the totals line (`scripts/test-summary-reporter.ts`; a skip with no reason prints `no reason given`). Read that list in the job log.
+- sets `FACTORY_LIST_SKIPS=1`, which makes the test reporter print one `skipped: <file> — <test>: <reason>` line per skipped test before the totals line (`scripts/test-summary-reporter.ts`; a skip with no reason prints `no reason given`) and one `ran: <file>: <count>` line per file with executed tests. `testWithSeatbelt` skips with the reason `not macOS` or `sandbox-exec unavailable`; node attributes such a skip to `coordinator/test-capabilities.ts`, not the calling test file. The reporter reads the flag only when it is exactly `1`;
+- tees the test output to `seatbelt-test.log`, then runs the gate step (below).
 
-The job earns its place only while it executes the Seatbelt tests. The expected skips are the browser tests, which need [provisioned browser tooling](coordinator/browser-validation.md#provisioning) that CI does not have. A skip for any other reason, in particular the Command Line Tools git check, means the job no longer proves Seatbelt: stop and report it. It runs on the same triggers as `test` and, like it, is skipped for a draft pull request.
+The job earns its place only while it executes the Seatbelt tests, and its last step enforces that (#907's gate). The step `Fail unless the Seatbelt tests executed` reads `seatbelt-test.log` and fails the job when:
+
+- any `skipped:` line names a file whose path does not contain `browser`. The expected skips are the browser tests, which need [provisioned browser tooling](coordinator/browser-validation.md#provisioning) that CI does not have. Any other skip, in particular a `testWithSeatbelt` skip or the Command Line Tools git check, means the job no longer proves Seatbelt;
+- a non-browser test file that mentions `testWithSeatbelt`, `sandboxExecAvailable` or `SeatbeltSkipReason`, or is named `*seatbelt*.test.*`, has no `ran:` line, so nothing in it executed. No such file at all also fails.
+
+A failing gate is a report, not a retry: read the printed lines. The job runs on the same triggers as `test` and, like it, is skipped for a draft pull request.
+
+The browser Seatbelt tests run under `npm test` on a developer Mac with browser tooling provisioned, not in CI.
 
 ### Hosted drift
 

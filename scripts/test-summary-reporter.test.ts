@@ -137,3 +137,42 @@ test("lists no skipped test without FACTORY_LIST_SKIPS", async () => {
     "tests 3 · pass 1 · fail 0 · skipped 2 · todo 0\n",
   );
 });
+
+test("lists no skipped test when FACTORY_LIST_SKIPS is not 1", async () => {
+  process.env.FACTORY_LIST_SKIPS = "0";
+  try {
+    assert.equal(
+      await collect(skipEvents),
+      "tests 3 · pass 1 · fail 0 · skipped 2 · todo 0\n",
+    );
+  } finally {
+    delete process.env.FACTORY_LIST_SKIPS;
+  }
+});
+
+test("lists the executed test count per file when FACTORY_LIST_SKIPS is 1", async () => {
+  process.env.FACTORY_LIST_SKIPS = "1";
+  const file = `${process.cwd()}/coordinator/a.test.ts`;
+  try {
+    assert.equal(
+      await collect([
+        { type: "test:pass", data: { nesting: 0, name: file, file } },
+        { type: "test:pass", data: { nesting: 0, name: "one", file } },
+        { type: "test:pass", data: { nesting: 1, name: "two", file } },
+        {
+          type: "test:pass",
+          data: { nesting: 0, name: "skipped", file, skip: "why" },
+        },
+        {
+          type: "test:summary",
+          data: { file: undefined, counts: counts({ tests: 4, passed: 3 }) },
+        },
+      ]),
+      "skipped: coordinator/a.test.ts — skipped: why\n" +
+        "ran: coordinator/a.test.ts: 2\n" +
+        "tests 4 · pass 3 · fail 0 · skipped 0 · todo 0\n",
+    );
+  } finally {
+    delete process.env.FACTORY_LIST_SKIPS;
+  }
+});

@@ -98,7 +98,35 @@ jobs:
           date -u +%FT%TZ || true
           uptime || true
       - name: Run deterministic tests
-        run: npm run test:unit
+        shell: bash
+        run: npm run test:unit | tee seatbelt-test.log
+      - name: Fail unless the Seatbelt tests executed
+        shell: bash
+        run: |
+          # Skip lines read `skipped: <file> — <test>: <reason>`; only browser
+          # test files may skip. Run lines read `ran: <file>: <count>`.
+          bad=$(grep '^skipped: ' seatbelt-test.log | grep -v '^skipped: [^ ]*browser' || true)
+          if [ -n "$bad" ]; then
+            echo "Seatbelt tests skipped on macOS:"
+            echo "$bad"
+            exit 1
+          fi
+          files=$({
+            grep -rlE 'testWithSeatbelt|sandboxExecAvailable|SeatbeltSkipReason' coordinator --include='*.test.*'
+            ls coordinator/*seatbelt*.test.*
+          } | grep -v browser | sort -u)
+          if [ -z "$files" ]; then
+            echo "No Seatbelt test files found"
+            exit 1
+          fi
+          missing=0
+          for f in $files; do
+            if ! grep -qF "ran: $f: " seatbelt-test.log; then
+              echo "No test executed in $f"
+              missing=1
+            fi
+          done
+          exit $missing
       - name: Upload the per-file spawn counts
         # `npm test` writes spawn-counts.json in the working directory
         # (docs/TESTING.md, Spawn counts). Uploaded after a failed test step too;
@@ -142,8 +170,9 @@ jobs:
 
   # The Seatbelt tests need macOS, so they run here and nowhere else: the whole
   # unit suite on a hosted macOS runner, with each skipped test listed with its
-  # reason. A skip other than a browser test means the job no longer proves
-  # Seatbelt, so read the list (docs/ci.md, macOS Seatbelt job).
+  # reason. The gate step after the tests fails the job on a skip other than a
+  # browser test, or when a Seatbelt test file executed nothing (docs/ci.md,
+  # macOS Seatbelt job).
   seatbelt:
     name: Seatbelt tests on macOS
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
