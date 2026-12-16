@@ -19,7 +19,12 @@ export interface PhaseSummary {
   incomplete: boolean;
   sessions: string[];
   sessionStatus: SessionStatus;
-  toolCalls: Record<string, number>;
+  /** Claude tool calls by tool name; `null` when no session of the phase was counted (see `toolCallsUnavailable`). */
+  toolCalls: Record<string, number> | null;
+  /** Why some session's calls are not in `toolCalls`: `codex` (its sessions are not counted), `session-unavailable`
+   * (no Claude session could be read), `no-session` (the phase has none), or `null` when every session was counted.
+   * `{}` with `null` here means the model made no calls. */
+  toolCallsUnavailable: "codex" | "session-unavailable" | "no-session" | null;
   modelCommands: ModelCommandsRecord[];
   usage: TokenUsage | null;
   result: unknown;
@@ -99,8 +104,10 @@ async function phaseSummary(
   const records = facts.modelCommands ?? [];
   const toolCalls: Record<string, number> = {};
   let unreadable = false;
+  let counted = false;
   for (const { provider, sessionPath, unavailable } of records) {
     if (provider !== "claude" || !sessionPath || unavailable) continue;
+    counted = true;
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: one session stream at a time.
     const counts = await countToolCalls(sessionPath);
     if (!counts) unreadable = true;
@@ -129,7 +136,14 @@ async function phaseSummary(
       sessionPath ? [shown(sessionPath)] : [],
     ),
     sessionStatus: unreadable && status === "ok" ? "partial" : status,
-    toolCalls,
+    toolCalls: counted ? toolCalls : null,
+    toolCallsUnavailable: records.some(({ provider }) => provider === "codex")
+      ? "codex"
+      : counted
+        ? null
+        : records.length
+          ? "session-unavailable"
+          : "no-session",
     modelCommands: records.map(withShownPath),
     usage:
       usages.length && usages.every((usage) => usage !== undefined)
@@ -155,7 +169,8 @@ export function implementPhaseFacts(state: unknown): PhaseFacts[] {
       endedAt:
         typeof entry.completedAt === "string" ? entry.completedAt : undefined,
       error: entry.error,
-      result: entry.result,
+      // As the model submitted it, not the normalized result the saved state keeps under `result`.
+      result: entry.submittedResult,
     };
     const sessions = Array.isArray(entry.modelCommands)
       ? (entry.modelCommands as ModelCommandsRecord[])

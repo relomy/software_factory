@@ -45,6 +45,8 @@ export interface HistoryEntry {
   continuation?: { resumed?: boolean };
   correctionTurn?: unknown;
   result?: PhaseResult;
+  /** The result exactly as the runner returned it, before `normalizeResult` (the run summary keeps it). */
+  submittedResult?: unknown;
   completedAt?: string;
   error?: string;
   commits?: unknown;

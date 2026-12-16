@@ -25,6 +25,7 @@ import { publishExploreRun } from "./explore/report-publication.ts";
 import { createExplorePersistence } from "./explore/persistence.ts";
 import {
   createProgress,
+  explorePhaseFacts,
   type ExploreRun,
   type ExploreRunState,
 } from "./explore/progress.ts";
@@ -91,7 +92,7 @@ export async function runExploreCommand(
   const lease = await acquireLease(directory, id);
   let lifecycle;
   let state!: ExploreRunState;
-  let revision!: ReturnType<typeof resolveCoordinatorRevision>;
+  const revision = resolveCoordinatorRevision();
   const progress = createProgress();
   // The whole acquired region releases the lease, including fallible diagnostics, directory and state setup.
   try {
@@ -117,7 +118,6 @@ export async function runExploreCommand(
       persist: (path, record) =>
         saveRecord(path, `${JSON.stringify(record, null, 2)}\n`),
     });
-    revision = resolveCoordinatorRevision();
     lifecycle = createProcessDiagnostics({
       diagnosticsDirectory: join(directory, "diagnostics", id),
       taskId: id,
@@ -259,10 +259,6 @@ export async function runExploreCommand(
     publicationStatus: state.publication.status,
   });
   await lifecycle.recordSummary(() => {
-    const exploration = progress.exploration;
-    const entry = state.history.find(
-      (raw) => (raw as { phase?: string }).phase === "exploration",
-    ) as { result?: unknown } | undefined;
     return buildRunSummary({
       runId: id,
       revision,
@@ -271,19 +267,7 @@ export async function runExploreCommand(
         terminationReason: state.terminationReason,
         publicationStatus: state.publication.status,
       },
-      phases:
-        exploration.startedAt === undefined
-          ? []
-          : [
-              {
-                kind: "explore",
-                attempt: 1,
-                startedAt: exploration.startedAt,
-                endedAt: exploration.endedAt,
-                result: entry?.result,
-                modelCommands: exploration.sessions,
-              },
-            ],
+      phases: explorePhaseFacts(progress),
       diagnosticsDirectory: join(directory, "diagnostics", id),
     });
   });

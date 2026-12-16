@@ -159,6 +159,8 @@
   "coordinator/run-repository-reconcile.test.mjs": 92,
   "coordinator/run-repository-verification.test.mjs": 173,
   "coordinator/run-repository.test.mjs": 188,
+  "coordinator/run-summary-explore.test.ts": 137,
+  "coordinator/run-summary.test.ts": 318,
   "coordinator/run-writer-app-publication.test.ts": 686,
   "coordinator/run-writer-app.test.ts": 70,
   "coordinator/sandbox-hooks-unavailable.test.ts": 101,

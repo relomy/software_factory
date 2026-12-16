@@ -2,7 +2,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import {
   quiet,
@@ -11,102 +11,18 @@ import {
   withSource,
   type RunContext,
 } from "./cli-independent-task-fixtures.ts";
-import { exploreFixture } from "./explore-fixtures.ts";
 import { readModelCommands } from "./model-commands.ts";
 import { createProcessDiagnostics } from "./process-diagnostics.ts";
 import { buildRunSummary, implementPhaseFacts } from "./run-summary.ts";
-import { report } from "./fixtures/explore.mjs";
-
-interface Entry {
-  kind: string;
-  attempt: number;
-  startedAt: string;
-  endedAt: string;
-  incomplete: boolean;
-  sessions: string[];
-  sessionStatus: string;
-  toolCalls: Record<string, number>;
-  modelCommands: { commands: { command: string; exitCode?: number }[] }[];
-  usage: { output: number };
-  result: { result?: string };
-}
-interface View {
-  runId: string;
-  coordinatorCommit: string;
-  coordinatorDirty: boolean | null;
-  outcome: { status?: string; terminationReason?: string };
-  phases: Entry[];
-}
-
-async function readSummary(path: string) {
-  return JSON.parse(await readFile(path, "utf8")) as View;
-}
-
-function phaseAt(summary: View, index: number) {
-  const entry = summary.phases[index];
-  assert.ok(entry, `phase ${index}`);
-  return entry;
-}
-
-const line = (record: unknown) => `${JSON.stringify(record)}\n`;
-
-// A Claude session: one failing shell command, a structured result, and usage on the assistant turn.
-async function writeSession(path: string) {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(
-    path,
-    [
-      {
-        type: "assistant",
-        timestamp: "2026-01-01T00:00:00.000Z",
-        message: {
-          id: "m1",
-          usage: {
-            input_tokens: 10,
-            output_tokens: 20,
-            cache_read_input_tokens: 30,
-            cache_creation_input_tokens: 40,
-          },
-          content: [
-            {
-              type: "tool_use",
-              id: "t1",
-              name: "Bash",
-              input: { command: "false" },
-            },
-            { type: "tool_use", id: "t2", name: "Read", input: {} },
-            { type: "tool_use", id: "t3", name: "StructuredOutput", input: {} },
-          ],
-        },
-      },
-      {
-        type: "user",
-        timestamp: "2026-01-01T00:00:01.000Z",
-        message: {
-          content: [
-            {
-              type: "tool_result",
-              tool_use_id: "t1",
-              is_error: true,
-              content: "Exit code 2\nboom",
-            },
-          ],
-        },
-      },
-      // A resumed session repeats an earlier call: it counts once.
-      {
-        type: "assistant",
-        timestamp: "2026-01-01T00:00:02.000Z",
-        message: {
-          id: "m1",
-          content: [{ type: "tool_use", id: "t2", name: "Read", input: {} }],
-        },
-      },
-    ]
-      .map(line)
-      .join(""),
-  );
-}
+import {
+  countRevisionResolutions,
+  dropped,
+  phaseAt,
+  readSummary,
+  writeSession,
+  type SessionShape,
+} from "./run-summary-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const summaryFiles = async (directory: string) =>
   (await readdir(directory)).filter((name) =>
@@ -122,127 +38,190 @@ async function lifecycle(directory: string) {
     .map((entry) => JSON.parse(entry) as Record<string, unknown>);
 }
 
-test("a finished implement run writes one private summary entry per phase attempt with the session's facts", () =>
+type Captured = RunContext & {
+  captureEvidence: (evidence: unknown) => Promise<unknown>;
+};
+
+// A phase runner that hands each phase's session to the coordinator the way the real runner does, then answers with
+// the scripted result.
+function sessionRunner(
+  sessions: Record<string, string>,
+  answer: (phase: string, context: Captured) => unknown,
+) {
+  return async () => ({
+    async run(phase: string, context: Captured) {
+      const path = sessions[phase];
+      if (path)
+        await context.captureEvidence({
+          modelCommands: await readModelCommands("claude", path),
+        });
+      return answer(phase, context);
+    },
+  });
+}
+
+// A commit object on top of the context's current head: heads must exist, and a check keys on which head it reads.
+const commitOn = (
+  context: { runRepository: { repositoryPath: string } },
+  parent: string,
+  message: string,
+) =>
+  git(
+    context.runRepository.repositoryPath,
+    "commit-tree",
+    `${parent}^{tree}`,
+    "-p",
+    parent,
+    "-m",
+    message,
+  );
+
+test("a real run with implementation, review and one correction writes a complete entry for each, each result as submitted", () =>
   withSource(async ({ stateDir, args }) => {
     const diagnostics = join(stateDir, "diagnostics", "task-one");
-    const session = join(diagnostics, "claude-sessions", "s1.jsonl");
-    await writeSession(session);
-    const recorded = runners();
-    const base = recorded.createPhaseRunner;
+    const shapes: Record<string, SessionShape> = {
+      implementation: { reads: 1, exit: 2, output: 20 },
+      correction: { reads: 2, exit: 3, output: 21 },
+      review: { reads: 3, exit: 4, output: 22 },
+    };
+    const sessions = Object.fromEntries(
+      Object.keys(shapes).map((phase) => [
+        phase,
+        join(diagnostics, "claude-sessions", `${phase}.jsonl`),
+      ]),
+    );
+    await Promise.all(
+      Object.entries(shapes).map(([phase, shape]) =>
+        writeSession(sessions[phase]!, shape),
+      ),
+    );
+    let implemented = "";
+    const submitted: Record<string, unknown> = {};
     const code = await quiet(args(), {
-      createPhaseRunner: async (...rest: Parameters<typeof base>) => {
-        const runner = await base(...rest);
-        return {
-          async run(
-            phase: string,
-            context: RunContext & {
-              captureEvidence: (evidence: unknown) => Promise<unknown>;
-            },
-          ) {
-            if (phase === "implementation")
-              await context.captureEvidence({
-                modelCommands: await readModelCommands("claude", session),
-              });
-            return runner.run(phase, context);
-          },
-        };
-      },
+      createPhaseRunner: sessionRunner(sessions, (phase, context) => {
+        if (phase === "implementation") {
+          implemented = commitOn(context, context.currentHead, "implement");
+          return (submitted[phase] = {
+            result: "implemented",
+            head: implemented,
+            droppedNote: dropped,
+          });
+        }
+        if (phase === "correction")
+          return (submitted[phase] = {
+            result: "implemented",
+            head: commitOn(context, implemented, "correct"),
+            droppedNote: dropped,
+          });
+        if (phase === "checks")
+          return context.head === implemented
+            ? { result: "failed", findings: ["check-01 exited with code 1"] }
+            : { result: "passed" };
+        return (submitted[phase] = {
+          result: "reviewed",
+          reviewedHead: context.currentHead,
+          droppedNote: dropped,
+        });
+      }),
     });
     assert.equal(code, 0);
-    const files = await summaryFiles(diagnostics);
-    assert.equal(files.length, 1);
-    const path = join(diagnostics, files[0]!);
+    const [file] = await summaryFiles(diagnostics);
+    const path = join(diagnostics, file!);
     assert.equal((await stat(path)).mode & 0o777, 0o600);
     const summary = await readSummary(path);
     const events = await lifecycle(diagnostics);
     const started = events.find(({ event }) => event === "run-started")!;
     const ended = events.find(({ event }) => event === "run-ended")!;
-    assert.equal(files[0], `run-summary-${started.runId}.json`);
+    assert.equal(file, `run-summary-${started.runId}.json`);
     assert.equal(summary.runId, started.runId);
     assert.equal(summary.coordinatorCommit, started.coordinatorCommit);
     assert.equal(summary.coordinatorDirty, started.coordinatorDirty);
-    assert.equal(summary.outcome.status, ended.status);
+    assert.equal(summary.outcome?.status, ended.status);
     assert.deepEqual(
       summary.phases.map(({ kind, attempt }) => [kind, attempt]),
       [
         ["implementation", 1],
+        ["correction", 1],
         ["review", 1],
       ],
     );
-    const implementation = phaseAt(summary, 0);
-    const review = phaseAt(summary, 1);
-    assert.deepEqual(implementation.sessions, ["claude-sessions/s1.jsonl"]);
-    assert.equal(implementation.sessionStatus, "ok");
-    assert.deepEqual(implementation.toolCalls, {
-      Bash: 1,
-      Read: 1,
-      StructuredOutput: 1,
-    });
-    assert.equal(
-      implementation.modelCommands[0]!.commands[0]!.command,
-      "false",
-    );
-    assert.equal(implementation.modelCommands[0]!.commands[0]!.exitCode, 2);
-    assert.equal(implementation.usage.output, 20);
-    assert.equal(implementation.result.result, "implemented");
-    assert.equal(implementation.incomplete, false);
     const history = (
       (await readState(stateDir)) as {
-        history: { at: string; completedAt: string }[];
+        history: { phase: string; at: string; completedAt: string }[];
       }
-    ).history[0]!;
-    assert.equal(implementation.startedAt, history.at);
-    assert.equal(implementation.endedAt, history.completedAt);
-    assert.equal(review.sessionStatus, "unavailable");
+    ).history;
+    for (const [phase, shape] of Object.entries(shapes)) {
+      const entry = summary.phases.find(({ kind }) => kind === phase)!;
+      const saved = history.find((record) => record.phase === phase)!;
+      assert.deepEqual(entry.sessions, [`claude-sessions/${phase}.jsonl`]);
+      assert.equal(entry.sessionStatus, "ok", phase);
+      assert.equal(entry.startedAt, saved.at, phase);
+      assert.equal(entry.endedAt, saved.completedAt, phase);
+      assert.equal(entry.toolCalls?.Read, shape.reads, phase);
+      assert.equal(entry.toolCalls?.Bash, 1, phase);
+      assert.equal(
+        entry.modelCommands[0]!.commands[0]!.exitCode,
+        shape.exit,
+        phase,
+      );
+      assert.equal(entry.usage.output, shape.output, phase);
+      assert.deepEqual(entry.result, submitted[phase], phase);
+      assert.equal(entry.incomplete, false, phase);
+    }
   }));
 
-test("a correction and a continuation each get an entry mapped to their own session", async () => {
-  const root = (await import("node:os")).tmpdir();
-  const diagnostics = join(root, `run-summary-${process.pid}`);
-  await writeSession(join(diagnostics, "claude-sessions", "a.jsonl"));
-  await writeSession(join(diagnostics, "claude-sessions", "b.jsonl"));
-  await writeSession(join(diagnostics, "claude-sessions", "c.jsonl"));
-  const record = (name: string) =>
-    readModelCommands("claude", join(diagnostics, "claude-sessions", name));
-  const state = {
-    history: [
-      {
-        phase: "implementation",
-        attempt: 1,
-        at: "2026-01-01T00:00:00.000Z",
-        completedAt: "2026-01-01T00:01:00.000Z",
-        result: { result: "implemented" },
-        continuation: { resumed: true },
-        modelCommands: [await record("a.jsonl"), await record("b.jsonl")],
-      },
-      {
-        phase: "correction",
-        attempt: 1,
-        at: "2026-01-01T00:02:00.000Z",
-        completedAt: "2026-01-01T00:03:00.000Z",
-        result: { result: "corrected" },
-        modelCommands: [await record("c.jsonl")],
-      },
-    ],
-  };
-  const summary = await buildRunSummary({
-    runId: "r1",
-    revision: { coordinatorCommit: "abc", coordinatorDirty: false },
-    outcome: null,
-    phases: implementPhaseFacts(state),
-    diagnosticsDirectory: diagnostics,
-  });
-  assert.deepEqual(
-    summary.phases.map(({ kind, sessions }) => [kind, sessions]),
-    [
-      ["implementation", ["claude-sessions/a.jsonl"]],
-      ["continuation", ["claude-sessions/b.jsonl"]],
-      ["correction", ["claude-sessions/c.jsonl"]],
-    ],
-  );
-  assert.deepEqual(summary.phases[2]!.result, { result: "corrected" });
-  assert.equal(summary.phases[2]!.toolCalls.Bash, 1);
-});
+test("a correction and a continuation each get an entry mapped to their own session", () =>
+  withSource(async ({ root }) => {
+    const diagnostics = join(root, "diagnostics");
+    await Promise.all(
+      ["a", "b", "c"].map((name) =>
+        writeSession(join(diagnostics, "claude-sessions", `${name}.jsonl`)),
+      ),
+    );
+    const record = (name: string) =>
+      readModelCommands("claude", join(diagnostics, "claude-sessions", name));
+    const state = {
+      history: [
+        {
+          phase: "implementation",
+          attempt: 1,
+          at: "2026-01-01T00:00:00.000Z",
+          completedAt: "2026-01-01T00:01:00.000Z",
+          submittedResult: { result: "implemented", note: "first" },
+          continuation: { resumed: true },
+          modelCommands: [await record("a.jsonl"), await record("b.jsonl")],
+        },
+        {
+          phase: "correction",
+          attempt: 1,
+          at: "2026-01-01T00:02:00.000Z",
+          completedAt: "2026-01-01T00:03:00.000Z",
+          submittedResult: { result: "implemented", note: "corrected" },
+          modelCommands: [await record("c.jsonl")],
+        },
+      ],
+    };
+    const summary = await buildRunSummary({
+      runId: "r1",
+      revision: { coordinatorCommit: "abc", coordinatorDirty: false },
+      outcome: null,
+      phases: implementPhaseFacts(state),
+      diagnosticsDirectory: diagnostics,
+    });
+    assert.deepEqual(
+      summary.phases.map(({ kind, sessions }) => [kind, sessions]),
+      [
+        ["implementation", ["claude-sessions/a.jsonl"]],
+        ["continuation", ["claude-sessions/b.jsonl"]],
+        ["correction", ["claude-sessions/c.jsonl"]],
+      ],
+    );
+    assert.deepEqual(summary.phases[2]!.result, {
+      result: "implemented",
+      note: "corrected",
+    });
+    assert.equal(summary.phases[2]!.toolCalls?.Bash, 1);
+  }));
 
 test("a phase with no session, or an unreadable one, is an unavailable entry and an unfinished phase is incomplete", async () => {
   const summary = await buildRunSummary({
@@ -281,23 +260,84 @@ test("a phase with no session, or an unreadable one, is an unavailable entry and
   );
 });
 
-test("a second run of the same task keeps the first run's summary", async () => {
-  const written: string[] = [];
-  await Promise.all(
-    ["run-1", "run-2"].map((runId) =>
-      createProcessDiagnostics({
-        diagnosticsDirectory: "/state/diagnostics/task",
-        taskId: "task",
-        runId,
-        write: (path) => written.push(path),
-      }).recordSummary(() => ({ runId })),
-    ),
+test("a phase with a result and no error but no end time is incomplete, and the same phase with an end time is not", async () => {
+  const build = (endedAt?: string) =>
+    buildRunSummary({
+      runId: "r1",
+      revision: { coordinatorCommit: "abc", coordinatorDirty: false },
+      outcome: null,
+      diagnosticsDirectory: "/nowhere",
+      phases: [
+        {
+          kind: "implementation",
+          attempt: 1,
+          startedAt: "2026-01-01T00:00:00.000Z",
+          endedAt,
+          result: { result: "implemented" },
+        },
+      ],
+    });
+  assert.equal((await build()).phases[0]!.incomplete, true);
+  assert.equal(
+    (await build("2026-01-01T00:01:00.000Z")).phases[0]!.incomplete,
+    false,
   );
-  assert.deepEqual(written, [
-    "/state/diagnostics/task/run-summary-run-1.json",
-    "/state/diagnostics/task/run-summary-run-2.json",
-  ]);
 });
+
+test("a Codex session's tool calls are not counted, which is not the same as none", () =>
+  withSource(async ({ root }) => {
+    const codex: ReturnType<typeof implementPhaseFacts> = implementPhaseFacts({
+      history: [
+        {
+          phase: "implementation",
+          attempt: 1,
+          at: "2026-01-01T00:00:00.000Z",
+          completedAt: "2026-01-01T00:01:00.000Z",
+          submittedResult: { result: "implemented" },
+          modelCommands: [
+            {
+              provider: "codex",
+              sessionPath: join(root, "codex.jsonl"),
+              commands: [],
+            },
+          ],
+        },
+      ],
+    });
+    const none = await buildRunSummary({
+      runId: "r1",
+      revision: { coordinatorCommit: "abc", coordinatorDirty: false },
+      outcome: null,
+      diagnosticsDirectory: root,
+      phases: codex,
+    });
+    const entry = none.phases[0]!;
+    assert.equal(entry.toolCalls, null);
+    assert.equal(entry.toolCallsUnavailable, "codex");
+    // A Claude session that made no calls was counted: zero calls is `{}`.
+    await writeFile(join(root, "claude.jsonl"), "");
+    const counted = await buildRunSummary({
+      runId: "r1",
+      revision: { coordinatorCommit: "abc", coordinatorDirty: false },
+      outcome: null,
+      diagnosticsDirectory: root,
+      phases: [
+        {
+          kind: "implementation",
+          attempt: 1,
+          modelCommands: [
+            {
+              provider: "claude",
+              sessionPath: join(root, "claude.jsonl"),
+              commands: [],
+            },
+          ],
+        },
+      ],
+    });
+    assert.deepEqual(counted.phases[0]!.toolCalls, {});
+    assert.equal(counted.phases[0]!.toolCallsUnavailable, null);
+  }));
 
 test("a failing summary write is reported through onError and never throws", async () => {
   const errors: unknown[] = [];
@@ -317,6 +357,33 @@ test("a failing summary write is reported through onError and never throws", asy
   assert.equal(errors.length, 2);
 });
 
+test("a failing summary write leaves the run's outcome and exit code unchanged", () =>
+  withSource(async ({ stateDir, args }) => {
+    const diagnostics = join(stateDir, "diagnostics", "task-one");
+    const base = runners();
+    const code = await quiet(args(), {
+      // The run id is in the lifecycle before the runner is created: a directory where the summary goes fails its write.
+      createPhaseRunner: async (
+        ...rest: Parameters<typeof base.createPhaseRunner>
+      ) => {
+        const [{ runId }] = (await lifecycle(diagnostics)).slice(-1) as [
+          { runId: string },
+        ];
+        await mkdir(join(diagnostics, `run-summary-${runId}.json`));
+        return base.createPhaseRunner(...rest);
+      },
+    });
+    assert.equal(code, 0);
+    assert.equal(
+      ((await readState(stateDir)) as { status: string }).status,
+      "human-review",
+    );
+    assert.equal(
+      (await lifecycle(diagnostics)).some(({ event }) => event === "run-ended"),
+      true,
+    );
+  }));
+
 test("a failed run still writes a summary with the unfinished phase incomplete", () =>
   withSource(async ({ stateDir, args }) => {
     const code = await quiet(args(), {
@@ -330,7 +397,7 @@ test("a failed run still writes a summary with the unfinished phase incomplete",
     const diagnostics = join(stateDir, "diagnostics", "task-one");
     const [file] = await summaryFiles(diagnostics);
     const summary = await readSummary(join(diagnostics, file!));
-    assert.equal(summary.outcome.status, "failed");
+    assert.equal(summary.outcome?.status, "failed");
     assert.equal(phaseAt(summary, 0).kind, "implementation");
     assert.equal(phaseAt(summary, 0).incomplete, true);
   }));
@@ -359,42 +426,69 @@ test("a signalled run writes a summary with the interrupted phase incomplete", (
     assert.equal(phaseAt(summary, 0).incomplete, true);
   }));
 
-test("an Explore run writes an entry for the explore phase", async (t) => {
-  const f = await exploreFixture(t);
-  const directory = join(f.args[2]!, "state");
-  f.dependencies.createPhaseRunner = async () =>
-    ({
-      run: async (
-        _phase: string,
-        request: { captureEvidence: (evidence: unknown) => Promise<unknown> },
-      ) => {
-        const session = join(directory, "claude-sessions", "e.jsonl");
-        await writeSession(session);
-        await request.captureEvidence({
-          modelCommands: await readModelCommands("claude", session),
-        });
-        return report;
-      },
-      close: async () => {},
-    }) as never;
-  const { main } = await import("./cli.ts");
-  assert.equal(await main(f.args, f.dependencies), 0);
-  const { runId } = await f.saved();
-  const diagnostics = join(directory, "diagnostics", runId);
-  const summary = await readSummary(
-    join(diagnostics, `run-summary-${runId}.json`),
-  );
-  assert.equal(summary.runId, runId);
-  assert.equal(summary.phases.length, 1);
-  const entry = phaseAt(summary, 0);
-  assert.equal(entry.kind, "explore");
-  assert.equal(entry.incomplete, false);
-  assert.equal(entry.toolCalls.Bash, 1);
-  assert.equal(entry.modelCommands[0]!.commands[0]!.exitCode, 2);
-  assert.equal(entry.usage.output, 20);
-  assert.equal(entry.result.result, report.result);
-  assert.deepEqual(entry.sessions, [
-    join("..", "..", "claude-sessions", "e.jsonl"),
-  ]);
-  assert.equal(summary.outcome.terminationReason, "normal");
-});
+test("a run whose phase runner cannot be created writes a summary with no phases and no outcome", () =>
+  withSource(async ({ stateDir, args }) => {
+    await assert.rejects(
+      quiet(args(), {
+        createPhaseRunner: async () => {
+          throw new Error("no runner");
+        },
+      }),
+      /no runner/u,
+    );
+    const diagnostics = join(stateDir, "diagnostics", "task-one");
+    const files = await summaryFiles(diagnostics);
+    assert.equal(files.length, 1);
+    const summary = await readSummary(join(diagnostics, files[0]!));
+    assert.deepEqual(summary.phases, []);
+    assert.equal(summary.outcome, null);
+  }));
+
+test("a run refused because the task already has a saved state writes its own summary and leaves the first run's alone", () =>
+  withSource(async ({ stateDir, args }) => {
+    const diagnostics = join(stateDir, "diagnostics", "task-one");
+    assert.equal(await quiet(args(), runners()), 0);
+    const [first] = await summaryFiles(diagnostics);
+    const firstText = await readFile(join(diagnostics, first!), "utf8");
+    await assert.rejects(
+      quiet(args(), runners()),
+      /already has a state record/u,
+    );
+    const files = await summaryFiles(diagnostics);
+    assert.equal(files.length, 2);
+    const refused = files.find((name) => name !== first)!;
+    const summary = await readSummary(join(diagnostics, refused));
+    assert.deepEqual(summary.phases, []);
+    assert.equal(summary.outcome, null);
+    assert.equal(await readFile(join(diagnostics, first!), "utf8"), firstText);
+  }));
+
+test("two real runs of the same task leave both run summaries", () =>
+  withSource(async ({ stateDir, args }) => {
+    const diagnostics = join(stateDir, "diagnostics", "task-one");
+    assert.equal(
+      await quiet(
+        args(),
+        runners({ checks: () => ({ result: "failed", findings: ["x"] }) }),
+      ),
+      2,
+    );
+    const [first] = await summaryFiles(diagnostics);
+    const firstText = await readFile(join(diagnostics, first!), "utf8");
+    assert.equal(await quiet(args("--resume-checks"), runners()), 0);
+    const files = await summaryFiles(diagnostics);
+    assert.equal(files.length, 2);
+    assert.equal(await readFile(join(diagnostics, first!), "utf8"), firstText);
+    const runIds = (await lifecycle(diagnostics))
+      .filter(({ event }) => event === "run-started")
+      .map(({ runId }) => `run-summary-${String(runId)}.json`);
+    assert.deepEqual([...files].sort(), [...runIds].sort());
+  }));
+
+test("an Implement run resolves the coordinator revision once, and the summary reuses it", () =>
+  withSource(async ({ root, args }) => {
+    const resolutions = await countRevisionResolutions(root, async () => {
+      assert.equal(await quiet(args(), runners()), 0);
+    });
+    assert.equal(resolutions, 1);
+  }));
