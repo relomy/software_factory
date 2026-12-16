@@ -241,7 +241,3 @@ export function checkSpawns({
     };
   }
 }
-
-export function reportSpawns(options: Parameters<typeof checkSpawns>[0]) {
-  return checkSpawns(options).report;
-}

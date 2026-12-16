@@ -16,7 +16,6 @@ import {
   formatSpawnReport,
   treeState,
   readSpawnCounts,
-  reportSpawns,
   updatedAllowance,
 } from "./spawn-report.ts";
 
@@ -173,7 +172,7 @@ test("reports a run against the allowance file and never throws for a missing on
   const root = scratch(t);
   const dir = join(root, "counts");
   writeCounts(dir, { "a.test.ts": 2 });
-  const report = reportSpawns({
+  const { report } = checkSpawns({
     dir,
     files: ["a.test.ts"],
     allowancePath: join(root, "absent.json"),
@@ -189,7 +188,7 @@ test("updating writes the allowance file, sorted, and reports against it", (t) =
   const dir = join(root, "counts");
   writeCounts(dir, { "b.test.ts": 2, "a.test.ts": 1 });
   const allowancePath = join(root, "allowance.json");
-  const report = reportSpawns({
+  const { report } = checkSpawns({
     dir,
     files: ["b.test.ts", "a.test.ts"],
     allowancePath,
@@ -210,7 +209,7 @@ test("a corrupt allowance file is reported as such and does not throw", (t) => {
   const root = scratch(t);
   const allowancePath = join(root, "allowance.json");
   writeFileSync(allowancePath, "{ not json");
-  const report = reportSpawns({
+  const { report } = checkSpawns({
     dir: join(root, "counts"),
     files: ["a.test.ts"],
     allowancePath,
@@ -279,7 +278,7 @@ test("an update is refused unless the tree is clean, and writes nothing", (t) =>
   const allowancePath = join(root, "allowance.json");
   writeFileSync(allowancePath, '{"a.test.ts": 1}\n');
   for (const tree of ["dirty", "unknown"] as const) {
-    const report = reportSpawns({
+    const { report } = checkSpawns({
       dir: join(root, "none"),
       files: ["a.test.ts"],
       allowancePath,

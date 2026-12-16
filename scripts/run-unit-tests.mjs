@@ -263,26 +263,26 @@ export async function runUnitTests(
       // allowance, or a counter or report that cannot do its job, fails the
       // run, so a broken counter cannot switch the gate off. On a tree that is
       // not clean nothing is comparable and a failure is one warning line.
+      const spawnCheckEnforced = tree === "clean" && !updateSpawnAllowance;
       let spawnCheckFailed = false;
       if (countSpawns && !stopped) {
         try {
+          // The name the preload gives the file, from the same function.
+          // A file that cannot be resolved is left out, with a line naming it.
+          const owningNames = [];
+          for (const file of files) {
+            try {
+              owningNames.push(owningTestFileName(resolve(file)));
+            } catch (error) {
+              console.error(
+                `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
+              );
+              if (spawnCheckEnforced) spawnCheckFailed = true;
+            }
+          }
           const check = checkSpawns({
             dir: spawnCounts,
-            // The name the preload gives the file, from the same function.
-            // A file that cannot be resolved is left out, with a warning naming it.
-            files: files.flatMap((file) => {
-              try {
-                return [owningTestFileName(resolve(file))];
-              } catch (error) {
-                console.error(
-                  `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
-                );
-                if (tree === "clean" && !updateSpawnAllowance) {
-                  spawnCheckFailed = true;
-                }
-                return [];
-              }
-            }),
+            files: owningNames,
             allowancePath: spawnAllowancePath,
             update: updateSpawnAllowance,
             tree,
@@ -291,11 +291,11 @@ export async function runUnitTests(
           if (check.failed) spawnCheckFailed = true;
         } catch (error) {
           console.error(`spawn report skipped: ${error.message}`);
-          if (tree === "clean" && !updateSpawnAllowance) {
-            spawnCheckFailed = true;
-          }
+          if (spawnCheckEnforced) spawnCheckFailed = true;
         }
       }
+      // The raw records are a diagnostic copy, not part of the check, so
+      // failing to copy them stays a warning even on a clean tree.
       if (spawnLogDir !== undefined) {
         try {
           cpSync(spawnCounts, spawnLogDir, { recursive: true });
