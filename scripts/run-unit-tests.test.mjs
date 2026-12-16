@@ -57,8 +57,17 @@ function childEnv(env = process.env, { dropNodeOptions = false } = {}) {
   return copy;
 }
 
+// Nested runners start in a directory that is not a repository, so their tree
+// state is unknown: the spawn check cannot fail them, whatever the factory
+// checkout looks like (the check is proved in run-unit-tests-spawn-count.test.ts).
+const notARepository = mkdtempSync(join(tmpdir(), "runner-cwd-"));
+process.once("exit", () =>
+  rmSync(notARepository, { recursive: true, force: true }),
+);
+
 function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
   return spawnSync(process.execPath, [fileURLToPath(runner), ...files], {
+    cwd: notARepository,
     env: childEnv(env, { dropNodeOptions }),
     encoding: "utf8",
     timeout: 60_000,
