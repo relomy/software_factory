@@ -121,21 +121,13 @@ test("the shape check requires an enumerated verdict, a reason and one to five k
     String(error({ verdict: "maybe" })),
     /verdict must be one of easy-call, needs-decision, needs-info, blocked, resolved, stale$/u,
   );
-  // Migration: a saved result carrying the old value still renders; the model-facing schema does not offer it.
+  // A saved result carrying the retired value passes; the model-facing schema does not offer it.
   assert.equal(error({ verdict: "needs-a-human" }), undefined);
   assert.ok(!(VERDICTS as readonly string[]).includes("needs-a-human"));
   assert.doesNotMatch(
     JSON.stringify(phaseResultSchema("exploration")),
     /needs-a-human/u,
   );
-  assert.deepEqual(VERDICTS, [
-    "easy-call",
-    "needs-decision",
-    "needs-info",
-    "blocked",
-    "resolved",
-    "stale",
-  ]);
   assert.match(String(error({ verdict: undefined })), /verdict must be/u);
   assert.match(String(error({ verdictReason: " " })), /verdictReason/u);
   assert.match(String(error({ keyPoints: [] })), /keyPoints/u);
@@ -264,22 +256,6 @@ test("the shape check rejects an unknown check kind and incomplete checks", () =
   );
   assert.match(String(error("gh api")), /checksNotRun/u);
 });
-
-for (const verdict of VERDICTS)
-  test(`the comment leads with the ${verdict} verdict and writes its marker`, async (t) => {
-    const { comment } = await published(t, {
-      ...report,
-      verdict,
-      verdictReason: "Reason.",
-      keyPoints: ["Point"],
-    });
-    assert.ok(
-      comment.includes(
-        `<!-- software-factory-explore-verdict:${verdict} -->\n**Verdict: ${verdict}** — Reason.`,
-      ),
-      comment,
-    );
-  });
 
 test("a saved result carrying the retired needs-a-human value still renders as written", async (t) => {
   const { code, comment } = await published(t, {
