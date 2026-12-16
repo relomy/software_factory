@@ -39,7 +39,7 @@ The wrappers must not change behaviour. Each forwards `this`, the arguments and 
 
 ## Unit-test time budgets
 
-The factory also runs `npm test` inside its Seatbelt checks sandbox. macOS does not allow nested Seatbelt sandboxes. Tests that launch a native sandbox use the capability probe in `coordinator/test-capabilities.ts` and skip when that launch is unavailable. They still run on the unsandboxed macOS CI host.
+The factory also runs `npm test` inside its Seatbelt checks sandbox. macOS does not allow nested Seatbelt sandboxes. Tests that launch a native sandbox use the capability probe in `coordinator/test-capabilities.ts` and skip when that launch is unavailable. They still run in the macOS CI job (docs/ci.md, macOS Seatbelt job), where `FACTORY_LIST_SKIPS=1` lists each skipped test with its reason; the browser Seatbelt tests run by `npm test` on a Mac with browser tooling.
 
 The unit tests assume a busy shared host: the Mac that runs CI also runs agents' `npm test` runs and the factory, and its load average has reached 33 during CI. Spawning `npm` there took 1.2 to 3 s per call against about 0.3 s idle, so a fixed wall-clock bound of a few seconds fails a correct test. Budget policy, owned by `hangBounds` in `scripts/hang-bounds.ts`:
 

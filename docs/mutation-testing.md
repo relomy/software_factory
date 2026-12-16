@@ -170,11 +170,10 @@ installed rather than symlinked from the source repository. Tracked symlinks, ba
 submodules are rejected explicitly rather than allowing snapshot paths to escape.
 This is storage isolation, not a security boundary for untrusted tests.
 
-The workflow is manual and separate from `ci.yml`, with the same hosted-Linux or
-self-hosted-Mac runner selection. On the self-hosted runner it ties up the single
-`software-factory-ci` runner for its whole duration, blocking normal CI there: dispatch
-it off-hours. Node 24 is used in CI. Seatbelt tests only run
-where macOS and Seatbelt are available; Linux skips remain visible in baseline
+The workflow is manual and separate from `ci.yml`, and runs on a GitHub-hosted
+`ubuntu-latest` runner (350-minute job limit). Node 24 is used in CI. Seatbelt tests only run
+where macOS and Seatbelt are available, which is the macOS job of `ci.yml` and a
+developer Mac, not this workflow; Linux skips remain visible in baseline
 logs. Windows is unsupported because process-group cleanup uses POSIX signals.
 
 The run budget defaults to thirty minutes (`--budget-minutes`, or the workflow's
