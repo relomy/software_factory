@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("the CLI prints phase, error, evidence and writer identity for a failed --no-writers run and exits nonzero", async () => {
@@ -89,6 +90,13 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
       lifecycle.map(({ event }) => event),
       ["run-started", "run-error", "run-ended", "process-exit"],
     );
+    const started = lifecycle[0];
+    assert.equal(
+      started.coordinatorCommit,
+      resolveCoordinatorRevision().coordinatorCommit,
+    );
+    assert.equal(typeof started.coordinatorDirty, "boolean");
+    assert.equal(JSON.stringify(started).includes(root), false);
     assert.equal(new Set(lifecycle.map(({ runId }) => runId)).size, 1);
     assert.equal(lifecycle.at(-1).exitCode, result.status);
     assert.deepEqual(saved.diagnosticsRunIds, [lifecycle[0].runId]);

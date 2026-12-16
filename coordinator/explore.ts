@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
+import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
 import { hostGitPassthroughStderr } from "./host-git.ts";
 
 import { createProcessDiagnostics } from "./process-diagnostics.ts";
@@ -118,7 +119,11 @@ export async function runExploreCommand(
       taskId: id,
       runId: id,
     });
-    lifecycle.record("run-started", { kind: "explore", startingCommit: head });
+    lifecycle.record("run-started", {
+      kind: "explore",
+      startingCommit: head,
+      ...resolveCoordinatorRevision(),
+    });
     state = {
       taskId: id,
       runId: id,

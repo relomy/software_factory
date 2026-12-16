@@ -1,4 +1,5 @@
 // Run execution: supervises an admitted run (diagnostics, phase runner, signals, deadline), hands it to the engine, and reports its outcome. Hides how a failed run's saved state is recovered and how the outcome becomes an exit code.
+import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
 import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.ts";
 import { composeRunRecord } from "./run-record.ts";
@@ -69,6 +70,7 @@ export async function executeAdmittedRun(
     taskId: task.id,
   });
   lifecycle.record("run-started", {
+    ...resolveCoordinatorRevision(),
     runner: options.runner,
     modelSelection: options.modelSelection,
     model: options.runner === "sandcastle" ? options.model : null,
