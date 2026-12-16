@@ -71,10 +71,14 @@ test("starts two processes, one of them a node that starts one more", () => {
     quiet,
     'import { test } from "node:test";\ntest("passes", () => {});\n',
   );
-  const result = runRunner([spawner, quiet]);
+  // A dirty fixture repository, so the check cannot fail this run whatever
+  // state the factory checkout is in.
+  const repo = committedRepo(root, { "keep.txt": "keep" });
+  writeFileSync(join(repo, "uncommitted.txt"), "not committed\n");
+  const result = runIn(repo, [spawner, quiet], "{}");
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  const name = relative(realpathSync(process.cwd()), realpathSync(spawner));
+  const name = relative(realpathSync(repo), realpathSync(spawner));
   assert.match(
     result.stdout,
     new RegExp(
@@ -192,8 +196,7 @@ test("the runner can write the spawn allowance from a run and keep a copy of the
   );
 });
 
-// Counting and reporting never decide the result: a passing suite stays passing
-// when the report cannot be built.
+// On a tree that is not clean, counting and reporting never decide the result.
 function runWithOptions(file: string, options: string) {
   return spawnSync(
     process.execPath,
@@ -208,7 +211,7 @@ function runWithOptions(file: string, options: string) {
   );
 }
 
-test("a test file that is gone when the report is built does not fail a passing run", (t) => {
+test("a test file that is gone when the report is built is a warning on a dirty tree", (t) => {
   const root = scratch(t);
   const vanishing = join(root, "vanishing.test.mjs");
   writeFileSync(
@@ -218,13 +221,34 @@ import { test } from "node:test";
 test("passes, then removes its own file", () => { rmSync(new URL(import.meta.url)); });
 `,
   );
-  const result = runWithOptions(vanishing, "{}");
+  const repo = committedRepo(root, { "keep.txt": "keep" });
+  writeFileSync(join(repo, "uncommitted.txt"), "not committed\n");
+  const result = runIn(repo, [vanishing], "{}");
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.match(
     result.stderr,
     /^spawn report: cannot resolve .*vanishing\.test\.mjs: .+\n/mu,
   );
+});
+
+test("on a clean tree a counted file the report cannot resolve fails the run", (t) => {
+  const root = scratch(t);
+  const repo = committedRepo(root, { "keep.txt": "keep" });
+  const vanishing = join(repo, "vanishing.test.mjs");
+  writeFileSync(
+    vanishing,
+    `import { rmSync } from "node:fs";
+import { test } from "node:test";
+test("passes, then removes its own file", () => { rmSync(new URL(import.meta.url)); });
+`,
+  );
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "-m", "vanishing");
+  const result = runIn(repo, [vanishing], "{}");
+  assert.ifError(result.error);
+  assert.notEqual(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stderr, /spawn report: cannot resolve .*vanishing/u);
 });
 
 test("a copy of the records that cannot be written does not fail a passing run", (t) => {
@@ -284,7 +308,7 @@ test("the runner passes its reading of a dirty tree through to the report", (t) 
   );
 });
 
-test("the same run on a clean tree reports the file as plainly over allowance", (t) => {
+test("the same run on a clean tree reports the file as plainly over allowance and fails", (t) => {
   const root = scratch(t);
   const repo = committedRepo(root, { "spawner.test.mjs": oneSpawn });
   const allowancePath = join(root, "allowance.json");
@@ -294,8 +318,31 @@ test("the same run on a clean tree reports the file as plainly over allowance", 
     ["spawner.test.mjs"],
     `{ spawnAllowancePath: ${JSON.stringify(allowancePath)} }`,
   );
-  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.equal(result.status, 1, result.stderr + result.stdout);
   assert.match(result.stdout, /over 1 · [^\n]*\nover allowance:\n/u);
+  assert.match(result.stdout, /spawn check failed[^\n]*\n/iu);
+  assert.match(result.stdout, /npm run test:spawn-allowance/u);
+});
+
+test("a clean tree with a file at its allowance passes, and --no-spawn-count skips the check", (t) => {
+  const root = scratch(t);
+  const repo = committedRepo(root, { "spawner.test.mjs": oneSpawn });
+  const allowancePath = join(root, "allowance.json");
+  writeFileSync(allowancePath, '{"spawner.test.mjs": 1}\n');
+  const at = runIn(
+    repo,
+    ["spawner.test.mjs"],
+    `{ spawnAllowancePath: ${JSON.stringify(allowancePath)} }`,
+  );
+  assert.equal(at.status, 0, at.stderr + at.stdout);
+  writeFileSync(allowancePath, '{"spawner.test.mjs": 0}\n');
+  const skipped = runIn(
+    repo,
+    ["spawner.test.mjs"],
+    `{ countSpawns: false, spawnAllowancePath: ${JSON.stringify(allowancePath)} }`,
+  );
+  assert.equal(skipped.status, 0, skipped.stderr + skipped.stdout);
+  assert.ok(!skipped.stdout.includes("spawns:"), skipped.stdout);
 });
 
 test("an allowance update on a dirty tree is refused before any test runs, and writes nothing", (t) => {

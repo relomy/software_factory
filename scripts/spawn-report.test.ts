@@ -11,6 +11,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
 import {
+  checkSpawns,
   compareSpawnCounts,
   formatSpawnReport,
   treeState,
@@ -288,4 +289,92 @@ test("an update is refused unless the tree is clean, and writes nothing", (t) =>
     assert.match(report, /refus.*(dirty tree|tree state unknown)/iu, report);
     assert.equal(readFileSync(allowancePath, "utf8"), '{"a.test.ts": 1}\n');
   }
+});
+
+// The check: on a clean tree a file over its allowance, or with spawns and no
+// entry, fails the run; nothing else does.
+function checked(
+  t: test.TestContext,
+  counts: Record<string, number>,
+  allowance: Record<string, number>,
+  options: { tree?: "clean" | "dirty" | "unknown"; update?: boolean } = {},
+) {
+  const root = scratch(t);
+  const dir = join(root, "counts");
+  writeCounts(dir, counts);
+  const allowancePath = join(root, "allowance.json");
+  writeFileSync(allowancePath, JSON.stringify(allowance));
+  return checkSpawns({
+    dir,
+    files: Object.keys(counts),
+    allowancePath,
+    exists: () => true,
+    ...options,
+  });
+}
+
+test("a clean tree fails a file over its allowance and says what to do", (t) => {
+  const { failed, report } = checked(t, { "a.test.ts": 4 }, { "a.test.ts": 3 });
+  assert.equal(failed, true);
+  assert.match(report, /over 1 /u);
+  assert.match(report, /spawn check failed/iu);
+  assert.match(report, /confirm .*clean tree/iu);
+  assert.match(report, /CI's list is authoritative/u);
+  assert.match(report, /one test file grew/iu);
+  assert.match(report, /many files .*shared production or fixture path/iu);
+  assert.match(report, /npm run test:spawn-allowance/u);
+  assert.match(report, /cause in one line in the PR body/u);
+  assert.match(report, /createScratchRepo/u);
+  assert.match(report, /never hand-edit/iu);
+});
+
+test("a clean tree fails a file with spawns and no entry, as allowance 0", (t) => {
+  const { failed, report } = checked(t, { "new.test.ts": 1 }, {});
+  assert.equal(failed, true);
+  assert.match(report, /no entry 1/u);
+  assert.match(report, /npm run test:spawn-allowance/u);
+});
+
+test("a clean tree passes files at or under their allowance, and files that started nothing", (t) => {
+  const { failed, report } = checked(
+    t,
+    { "same.test.ts": 3, "less.test.ts": 1 },
+    { "same.test.ts": 3, "less.test.ts": 5 },
+  );
+  assert.equal(failed, false);
+  assert.doesNotMatch(report, /spawn check failed/iu);
+});
+
+test("a dirty or unknown tree never fails the check, whatever is over", (t) => {
+  for (const tree of ["dirty", "unknown"] as const) {
+    const { failed, report } = checked(
+      t,
+      { "a.test.ts": 9, "new.test.ts": 2 },
+      { "a.test.ts": 1 },
+      { tree },
+    );
+    assert.equal(failed, false, tree);
+    assert.doesNotMatch(report, /spawn check failed/iu);
+  }
+});
+
+test("writing the allowance never fails the check", (t) => {
+  const { failed } = checked(t, { "a.test.ts": 9 }, {}, { update: true });
+  assert.equal(failed, false);
+});
+
+test("an allowance that cannot be read fails a clean tree, not a dirty one", (t) => {
+  const root = scratch(t);
+  const allowancePath = join(root, "allowance.json");
+  writeFileSync(allowancePath, "{ not json");
+  const run = (tree: "clean" | "dirty") =>
+    checkSpawns({
+      dir: join(root, "counts"),
+      files: ["a.test.ts"],
+      allowancePath,
+      tree,
+    });
+  assert.equal(run("clean").failed, true);
+  assert.match(run("clean").report, /^spawn allowance unreadable: /u);
+  assert.equal(run("dirty").failed, false);
 });

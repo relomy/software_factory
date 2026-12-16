@@ -19,7 +19,7 @@ import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts"
 import { owningTestFileName } from "./run-unit-tests/owning-test-file.ts";
 import {
   NOT_COMPARABLE,
-  reportSpawns,
+  checkSpawns,
   SPAWN_ALLOWANCE_PATH,
   treeState,
 } from "./spawn-report.ts";
@@ -121,7 +121,7 @@ export async function runUnitTests(
     testConcurrency = hostLimits().testConcurrency,
     listProcesses = listProcessTable,
     // Count the processes each test file starts and print the report against
-    // the allowance (docs/TESTING.md#unit-runner). It only reports.
+    // the allowance (docs/TESTING.md#spawn-counts). On a clean tree the check fails the run.
     countSpawns = true,
     updateSpawnAllowance = false,
     spawnAllowancePath = SPAWN_ALLOWANCE_PATH,
@@ -259,32 +259,41 @@ export async function runUnitTests(
           .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
         console.log(`slowest files: ${slowest.join(" · ")}`);
       }
-      // Counting and reporting never decide the result: a failure here is one
-      // warning line, and the suite's status stands.
+      // On a clean tree the spawn check decides the result: a file over its
+      // allowance, or a counter or report that cannot do its job, fails the
+      // run, so a broken counter cannot switch the gate off. On a tree that is
+      // not clean nothing is comparable and a failure is one warning line.
+      let spawnCheckFailed = false;
       if (countSpawns && !stopped) {
         try {
-          console.log(
-            reportSpawns({
-              dir: spawnCounts,
-              // The name the preload gives the file, from the same function.
-              // A file that cannot be resolved is left out, with a warning naming it.
-              files: files.flatMap((file) => {
-                try {
-                  return [owningTestFileName(resolve(file))];
-                } catch (error) {
-                  console.error(
-                    `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
-                  );
-                  return [];
+          const check = checkSpawns({
+            dir: spawnCounts,
+            // The name the preload gives the file, from the same function.
+            // A file that cannot be resolved is left out, with a warning naming it.
+            files: files.flatMap((file) => {
+              try {
+                return [owningTestFileName(resolve(file))];
+              } catch (error) {
+                console.error(
+                  `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
+                );
+                if (tree === "clean" && !updateSpawnAllowance) {
+                  spawnCheckFailed = true;
                 }
-              }),
-              allowancePath: spawnAllowancePath,
-              update: updateSpawnAllowance,
-              tree,
-            }).trimEnd(),
-          );
+                return [];
+              }
+            }),
+            allowancePath: spawnAllowancePath,
+            update: updateSpawnAllowance,
+            tree,
+          });
+          console.log(check.report.trimEnd());
+          if (check.failed) spawnCheckFailed = true;
         } catch (error) {
           console.error(`spawn report skipped: ${error.message}`);
+          if (tree === "clean" && !updateSpawnAllowance) {
+            spawnCheckFailed = true;
+          }
         }
       }
       if (spawnLogDir !== undefined) {
@@ -294,7 +303,8 @@ export async function runUnitTests(
           console.error(`spawn records not copied: ${error.message}`);
         }
       }
-      return stopped ? 1 : (status ?? 1);
+      if (stopped) return 1;
+      return (status ?? 1) === 0 && spawnCheckFailed ? 1 : (status ?? 1);
     } finally {
       process.removeListener("SIGINT", stop);
       process.removeListener("SIGTERM", stop);

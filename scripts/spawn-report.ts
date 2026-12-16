@@ -1,7 +1,8 @@
 // Compares the processes each test file started with the checked-in allowance
 // (scripts/spawn-allowance.json). The unit runner records the counts
 // (scripts/run-unit-tests/spawn-count-preload.ts) and prints this report after
-// the run. It reports only: nothing here fails a run.
+// the run. On a clean tree a file over its allowance, or with spawns and no
+// entry, fails the run (checkSpawns); "under" never does.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -176,7 +177,27 @@ function readAllowance(path: string): SpawnAllowance {
   return JSON.parse(readFileSync(path, "utf8")) as SpawnAllowance;
 }
 
-export function reportSpawns({
+// What an agent does when the check fails. Printed with the failure.
+export const SPAWN_CHECK_GUIDANCE = [
+  "spawn check failed: the files above started more processes than scripts/spawn-allowance.json allows (a file with no entry is allowed none).",
+  "1. Confirm the overage on a clean tree. CI's list is authoritative; a focused run may miss files.",
+  "2. Find the cause. One test file grew: look at its new tests. Many files moved by a similar amount: a shared production or fixture path now starts a process per run.",
+  "3. Intended growth: run `npm run test:spawn-allowance` from a full run on a clean tree, commit the result with the causing change, and give the cause in one line in the PR body.",
+  "4. Unintended growth: fix it (repeated or uncached git calls, a fixture building a repo from scratch instead of createScratchRepo's template, retry or poll loops spawning per attempt, a production call tests could inject).",
+  "Never hand-edit the numbers.",
+].join("\n");
+
+export interface SpawnCheck {
+  report: string;
+  failed: boolean;
+}
+
+// The report plus the verdict. Only a clean tree can fail: a dirty or unknown
+// tree is not comparable. Writing the allowance (update) is not a check. An
+// allowance that cannot be read or compared fails a clean tree too, so a broken
+// counter cannot quietly switch the gate off; the escape hatch is the explicit
+// --no-spawn-count.
+export function checkSpawns({
   dir,
   files,
   allowancePath = SPAWN_ALLOWANCE_PATH,
@@ -190,10 +211,14 @@ export function reportSpawns({
   update?: boolean;
   exists?: (file: string) => boolean;
   tree?: TreeState;
-}): string {
+}): SpawnCheck {
   if (update && tree !== "clean") {
-    return `spawn allowance not updated: refusing to write counts from a tree that is not clean (${NOT_COMPARABLE[tree]})\n`;
+    return {
+      report: `spawn allowance not updated: refusing to write counts from a tree that is not clean (${NOT_COMPARABLE[tree]})\n`,
+      failed: false,
+    };
   }
+  const enforced = tree === "clean" && !update;
   try {
     const counts = readSpawnCounts(dir);
     let allowance = readAllowance(allowancePath);
@@ -201,10 +226,22 @@ export function reportSpawns({
       allowance = updatedAllowance(allowance, counts, files, exists);
       writeFileSync(allowancePath, `${JSON.stringify(allowance, null, 2)}\n`);
     }
-    return formatSpawnReport(compareSpawnCounts(counts, allowance, files), {
-      tree,
-    });
+    const comparison = compareSpawnCounts(counts, allowance, files);
+    const report = formatSpawnReport(comparison, { tree });
+    const failed =
+      enforced && (comparison.over.length > 0 || comparison.missing.length > 0);
+    return {
+      report: failed ? `${report}${SPAWN_CHECK_GUIDANCE}\n` : report,
+      failed,
+    };
   } catch (error) {
-    return `spawn allowance unreadable: ${error instanceof Error ? error.message : String(error)}\n`;
+    return {
+      report: `spawn allowance unreadable: ${error instanceof Error ? error.message : String(error)}\n`,
+      failed: enforced,
+    };
   }
+}
+
+export function reportSpawns(options: Parameters<typeof checkSpawns>[0]) {
+  return checkSpawns(options).report;
 }
