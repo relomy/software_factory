@@ -269,7 +269,7 @@ test("a review-only run posts its review comment with no tier line", async () =>
     { changedFiles: small },
   );
   assert.deepEqual(comments, [
-    `${reviewMarker("stopped-review")}\n\nFinal review of run \`stopped-review\` completed on commit ${head}; final checks passed on that commit.\n\n**Check before merging:**\nNothing to check: the review left nothing unresolved, declined or deferred.\n`,
+    `${reviewMarker("stopped-review")}\n\nFinal review of run \`stopped-review\` completed on commit ${head}; final checks passed on that commit.\n\n**Check before merging:**\n- Note: could not list the diff's test files, so whether the review read them was not checked.\n`,
   ]);
 });
 

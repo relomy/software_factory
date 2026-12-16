@@ -45,6 +45,15 @@ const covered = {
   },
 };
 
+// The review session's own record of `covered`'s red run, then its pass.
+const sessionCommands = {
+  provider: "claude" as const,
+  commands: [
+    { command: "npm test -- a.test.ts", exitCode: 1, error: true },
+    { command: "npm test -- a.test.ts", exitCode: 0 },
+  ],
+};
+
 async function run(review: Record<string, unknown>): Promise<{
   state: Awaited<ReturnType<typeof runTask>>;
   events: string[];
@@ -61,6 +70,7 @@ async function run(review: Record<string, unknown>): Promise<{
         if (phase === "implementation")
           return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
+        await context.captureEvidence!({ modelCommands: sessionCommands });
         return { result: "reviewed", head: context.currentHead, ...review };
       },
     };
@@ -86,7 +96,9 @@ test("a clean review marks the pull request ready and says there is nothing to c
   assert.equal(state.status, "human-review");
   assert.ok(events.includes("ready"));
   assert.match(comment, /Check before merging/);
-  assert.match(comment, /Nothing to check/);
+  // The fixture has no run repository to list the diff from, so the comment says that and nothing else.
+  assert.doesNotMatch(comment, /Downgraded|Flagged/);
+  assert.match(comment, /could not list the diff's test files/);
 });
 
 test("a reviewed result without findings or criteria still records zero counts and no hold", async () => {
@@ -105,6 +117,7 @@ test("a reviewed result without findings or criteria still records zero counts a
       unnamedBarriers: 0,
       allInferred: false,
       testFilesUnread: false,
+      testFilesUnlisted: true,
       held: false,
     });
   }
@@ -130,6 +143,7 @@ test("an unresolved required finding keeps the pull request draft and ends needs
     unnamedBarriers: 0,
     allInferred: false,
     testFilesUnread: false,
+    testFilesUnlisted: true,
     held: true,
   });
 });

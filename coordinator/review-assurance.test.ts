@@ -47,24 +47,28 @@ const failing: ModelCommand = {
 };
 const passing: ModelCommand = { command: "npm test -- a.test.ts", exitCode: 0 };
 
+const recorded = { commands: [failing, passing] };
+
 test("a tested criterion with no red-run record is downgraded and the comment says why", () => {
-  const { criteria } = assessReview({
-    criteria: [tested({ redRun: undefined })],
-  });
+  const { criteria } = assessReview(
+    { criteria: [tested({ redRun: undefined })] },
+    recorded,
+  );
   assert.equal(criteria[0]!.evidence, "inferred");
   const lines = checkBeforeMergingLines({ criteria }).join("\n");
   assert.match(lines, /Downgraded from tested.*no recorded red run/);
 });
 
 test("a tested criterion with a complete red-run record stays tested", () => {
-  const { criteria } = assessReview({ criteria: [tested()] });
+  const { criteria } = assessReview({ criteria: [tested()] }, recorded);
   assert.equal(criteria[0]!.evidence, "tested");
 });
 
 test("a recorded red run that does not exit failing is downgraded", () => {
-  const { criteria } = assessReview({
-    criteria: [tested({ redRun: { ...redRun, exitCode: 0 } })],
-  });
+  const { criteria } = assessReview(
+    { criteria: [tested({ redRun: { ...redRun, exitCode: 0 } })] },
+    recorded,
+  );
   assert.equal(criteria[0]!.evidence, "inferred");
 });
 
@@ -79,6 +83,78 @@ test("the coordinator's command record decides when it exists", () => {
     assert.equal(criteria[0]!.evidence, "inferred");
     assert.match(criteria[0]!.downgraded ?? "", /command record/);
   }
+});
+
+test("an unavailable command record downgrades a self-reported tested criterion", () => {
+  for (const evidence of [undefined, { commands: undefined }]) {
+    const { criteria } = assessReview({ criteria: [tested()] }, evidence);
+    assert.equal(criteria[0]!.evidence, "inferred");
+    assert.equal(criteria[0]!.downgraded, "command record unavailable");
+  }
+});
+
+const downgradedBy = (commands: ModelCommand[], command = redRun.command) =>
+  assessReview(
+    { criteria: [tested({ redRun: { ...redRun, command } })] },
+    { commands },
+  ).criteria[0]!.evidence === "inferred";
+const run = (command: string, exitCode: number): ModelCommand => ({
+  command,
+  exitCode,
+});
+
+test("a failing run only counts when the same command, not a chained one, fails and later passes", () => {
+  // A failure made by a chained `false &&` is not a failing run of the test.
+  assert.equal(
+    downgradedBy([
+      run("false && npm test -- a.test.ts", 1),
+      run("npm test -- a.test.ts", 0),
+    ]),
+    true,
+  );
+  for (const chained of [
+    "true; npm test -- a.test.ts",
+    "echo x || npm test -- a.test.ts",
+    "npm test -- a.test.ts | tail",
+    "cd repo && true && npm test -- a.test.ts",
+  ])
+    assert.equal(
+      downgradedBy([run(chained, 1), run("npm test -- a.test.ts", 0)]),
+      true,
+      chained,
+    );
+  // Another test file failing is not this one failing.
+  assert.equal(
+    downgradedBy([
+      run("npm test -- missing.test.ts", 1),
+      run("npm test -- a.test.ts", 0),
+    ]),
+    true,
+  );
+  // A bare `npm test` is not `npm test -- other`.
+  assert.equal(
+    downgradedBy(
+      [run("npm test -- other", 1), run("npm test -- other", 0)],
+      "npm test",
+    ),
+    true,
+  );
+  // A leading `cd <dir> &&` and surrounding whitespace do not matter.
+  assert.equal(
+    downgradedBy([
+      run("cd repo && npm test -- a.test.ts", 1),
+      run("  npm test -- a.test.ts \n", 0),
+    ]),
+    false,
+  );
+  // The pass has to come after the failure.
+  assert.equal(
+    downgradedBy([
+      run("npm test -- a.test.ts", 0),
+      run("npm test -- a.test.ts", 1),
+    ]),
+    true,
+  );
 });
 
 test("an inferred reason that names no barrier is flagged, one that names a barrier is not", () => {
@@ -143,10 +219,27 @@ test("no recorded test files over a diff with test files is flagged", () => {
   assert.equal(assessReview({}, {}).testFilesUnread, false);
 });
 
+test("a diff whose test files cannot be listed shows a note instead of a silent pass", () => {
+  const unlisted = assessReview({ criteria: [] }, { diffTestFiles: undefined });
+  assert.equal(unlisted.testFilesUnread, false);
+  assert.equal(reviewGateOf(unlisted).testFilesUnlisted, true);
+  assert.match(
+    checkBeforeMergingLines(unlisted).join("\n"),
+    /could not list the diff's test files/,
+  );
+  const listed = assessReview({}, { diffTestFiles: [] });
+  assert.equal(reviewGateOf(listed).testFilesUnlisted, false);
+  assert.doesNotMatch(
+    checkBeforeMergingLines(listed).join("\n"),
+    /could not list/,
+  );
+});
+
 test("the gate counts the new flags", () => {
-  const { criteria } = assessReview({
-    criteria: [tested({ redRun: undefined })],
-  });
+  const { criteria } = assessReview(
+    { criteria: [tested({ redRun: undefined })] },
+    recorded,
+  );
   const gate = reviewGateOf({ criteria });
   assert.equal(gate.downgradedTested, 1);
   assert.equal(gate.inferredDeferred, 1);

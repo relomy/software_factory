@@ -16,6 +16,7 @@ import {
 } from "./run-outcome-read.ts";
 import { sumUsage, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
+import type { ReviewGate } from "./review-findings.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
  * usage per phase and for the run, where 1 had the string `not-reported` (#1084). */
@@ -31,16 +32,7 @@ export type RunRecordOperation = "implement" | "review" | "explore";
 export type RunRecordReview =
   | "unknown"
   | "not-reviewed"
-  | {
-      requiredUnresolved: number;
-      optionalDeclined: number;
-      inferredDeferred: number;
-      downgradedTested: number;
-      unnamedBarriers: number;
-      allInferred: boolean;
-      testFilesUnread: boolean;
-      held: boolean;
-    };
+  | Omit<ReviewGate, "testFilesUnlisted">;
 
 /** The status a record names: one a saved record holds, or `ended` for an Explore run that ended normally. */
 export type RunRecordStatus = SavedStatus | "ended";

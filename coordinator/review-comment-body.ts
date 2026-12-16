@@ -8,6 +8,7 @@ import {
   reviewOutcome,
   type ReviewCriterion,
   type ReviewFinding,
+  type ReviewGate,
 } from "./review-findings.ts";
 import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
@@ -24,7 +25,7 @@ export function buildReviewCommentBody({
     reviewDetails?: string | null;
     reviewFindings?: ReviewFinding[] | null;
     reviewCriteria?: ReviewCriterion[] | null;
-    reviewTestFilesUnread?: boolean | null;
+    reviewGate?: ReviewGate | null;
     pullRequestReview?: {
       diffEmpty?: boolean;
       factoryOwned?: boolean;
@@ -48,7 +49,8 @@ export function buildReviewCommentBody({
     const result = {
       findings: state.reviewFindings ?? [],
       criteria: state.reviewCriteria ?? [],
-      testFilesUnread: state.reviewTestFilesUnread === true,
+      testFilesUnread: state.reviewGate?.testFilesUnread === true,
+      testFilesUnlisted: state.reviewGate?.testFilesUnlisted === true,
     };
     const held = reviewOutcome(result).held;
     // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.

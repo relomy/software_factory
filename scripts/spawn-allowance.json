@@ -138,6 +138,7 @@
   "coordinator/push-diagnostics.test.ts": 63,
   "coordinator/readiness-retirement.test.mjs": 3,
   "coordinator/review-blocked-report.test.ts": 5,
+  "coordinator/review-command-record.test.ts": 112,
   "coordinator/review-comparison.test.ts": 89,
   "coordinator/review-details-report.test.ts": 5,
   "coordinator/review-gate.test.ts": 129,

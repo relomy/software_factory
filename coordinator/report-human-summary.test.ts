@@ -133,3 +133,36 @@ test("the Actions run link comes from the env the caller passes, not from the pr
     /Actions run: none/u,
   );
 });
+
+test("the to-check count includes the review flags, so it cannot read 0 while a flag shows", () => {
+  const gate = {
+    requiredUnresolved: 0,
+    optionalDeclined: 0,
+    inferredDeferred: 0,
+    downgradedTested: 0,
+    unnamedBarriers: 0,
+    allInferred: false,
+    testFilesUnread: true,
+    testFilesUnlisted: false,
+    held: false,
+  };
+  const line = (reviewGate: typeof gate, criteria: unknown[] = []) =>
+    buildRunReport({
+      ...base,
+      status: "human-review",
+      reviewFindings: [],
+      reviewCriteria: criteria,
+      reviewGate,
+    } as never).split("\n")[5]!;
+  assert.match(line(gate), /Review: 0 fixes, 1 to check before merging$/u);
+  const inferred = {
+    criterion: "c",
+    evidence: "inferred",
+    location: "l",
+    reason: "only reachable through the live API",
+  };
+  assert.match(
+    line({ ...gate, testFilesUnread: false, allInferred: true }, [inferred]),
+    /Review: 0 fixes, 2 to check before merging$/u,
+  );
+});

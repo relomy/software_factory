@@ -57,6 +57,8 @@ export interface ReviewFindingSet {
   testFilesRead?: readonly string[];
   /** Set by the coordinator: the diff has test files and the review recorded none read. */
   testFilesUnread?: boolean;
+  /** Set by the coordinator: the diff's test files could not be listed, so the check on them did not run. */
+  testFilesUnlisted?: boolean;
 }
 
 /** The counts a review's run record keeps, so the gate can be tuned after a number of gated runs. */
@@ -72,6 +74,8 @@ export interface ReviewGate {
   allInferred: boolean;
   /** The diff has test files and the review recorded none read. */
   testFilesUnread: boolean;
+  /** The diff's test files could not be listed, so `testFilesUnread` is unchecked. */
+  testFilesUnlisted: boolean;
   held: boolean;
 }
 
@@ -240,14 +244,27 @@ export const isTestPath = (path: string) =>
   /(?:^|\/)test_[^/]*$/u.test(path);
 
 /** What the coordinator knows that the review does not say: the commands the review session ran (absent when the
- * record is unavailable, in which case the reviewer's red run stands as reported) and the diff's test files (absent
- * when the diff could not be listed). */
+ * record is unavailable, in which case no `tested` criterion can be proven and each is downgraded) and the diff's test
+ * files (absent when the diff could not be listed). */
 export interface ReviewEvidence {
   commands?: readonly ModelCommand[];
   diffTestFiles?: readonly string[];
 }
 
-// Why a `tested` criterion is not proven red, or undefined when it is.
+const LEADING_CD = /^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*/u;
+// A command that chains, pipes or backgrounds another is not a run of the test command it contains.
+const COMPOUND = /[;&|\n]/u;
+
+// The command as the test it runs: a leading `cd <dir> &&` and surrounding whitespace stripped, or undefined when what
+// is left chains another command (`false && npm test`, `a; npm test`, `npm test | tail`).
+function runOf(command: string): string | undefined {
+  const bare = command.trim().replace(LEADING_CD, "").trim();
+  return COMPOUND.test(bare) ? undefined : bare;
+}
+
+// Why a `tested` criterion is not proven red, or undefined when it is. A heuristic: the record holds the named command
+// failing, then the same command passing. It cannot see what the reviewer reverted, since a revert made with the Edit
+// tool is invisible to the command record, so no mutation step is required.
 function redRunGap(
   item: ReviewCriterion,
   commands: readonly ModelCommand[] | undefined,
@@ -257,10 +274,10 @@ function redRunGap(
     return "no recorded red run (the command, its failing exit status and what was reverted or mutated)";
   if (run.exitCode === 0)
     return "the recorded red run did not exit with a failing status";
-  if (!commands) return undefined;
-  const wanted = run.command.trim();
+  if (!commands) return "command record unavailable";
+  const wanted = runOf(run.command) ?? run.command.trim();
   const ran = commands.flatMap((entry, index) =>
-    entry.command.includes(wanted) ? [{ entry, index }] : [],
+    runOf(entry.command) === wanted ? [{ entry, index }] : [],
   );
   const red = ran.find(({ entry }) => commandFailed(entry));
   const restored = red
@@ -272,7 +289,9 @@ function redRunGap(
 }
 
 /** The review as the coordinator holds it: a `tested` criterion without a proven red run becomes `inferred`, with
- * the reason it was downgraded, and a review that recorded no test files over a diff that has some is marked. */
+ * the reason it was downgraded (the self-report alone never proves one, so an unavailable command record downgrades
+ * every `tested` criterion), a review that recorded no test files over a diff that has some is marked, and so is a
+ * diff whose test files could not be listed. */
 export function assessReview(
   review: ReviewFindingSet,
   { commands, diffTestFiles }: ReviewEvidence = {},
@@ -295,6 +314,7 @@ export function assessReview(
     testFilesUnread:
       (diffTestFiles?.length ?? 0) > 0 &&
       (review.testFilesRead?.length ?? 0) === 0,
+    testFilesUnlisted: diffTestFiles === undefined,
   };
 }
 
@@ -306,6 +326,7 @@ export function reviewOutcome({
   findings = [],
   criteria = [],
   testFilesUnread,
+  testFilesUnlisted,
 }: ReviewFindingSet) {
   const unresolvedFindings = findings.filter(
     (finding) =>
@@ -338,6 +359,7 @@ export function reviewOutcome({
     unnamedBarriers,
     allInferred,
     testFilesUnread: testFilesUnread === true,
+    testFilesUnlisted: testFilesUnlisted === true,
     held: unresolvedFindings.length + unmetCriteria.length > 0,
   };
 }
@@ -354,6 +376,7 @@ export function reviewGateOf(review: ReviewFindingSet): ReviewGate {
     unnamedBarriers: outcome.unnamedBarriers.length,
     allInferred: outcome.allInferred,
     testFilesUnread: outcome.testFilesUnread,
+    testFilesUnlisted: outcome.testFilesUnlisted,
     held: outcome.held,
   };
 }
@@ -386,6 +409,7 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
     unnamedBarriers,
     allInferred,
     testFilesUnread,
+    testFilesUnlisted,
   } = reviewOutcome(review);
   const lines = [
     ...unresolvedLines(review),
@@ -401,6 +425,11 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
     ...(testFilesUnread
       ? [
           "- Flagged: the diff has test files and the review recorded no test files read.",
+        ]
+      : []),
+    ...(testFilesUnlisted
+      ? [
+          "- Note: could not list the diff's test files, so whether the review read them was not checked.",
         ]
       : []),
     ...unnamedBarriers.map(

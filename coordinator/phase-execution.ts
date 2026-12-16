@@ -105,7 +105,6 @@ export function makePhaseExecution({
     state.reviewSummary = summary ?? null;
     state.reviewDetails = details ?? null;
     if (reviewed) {
-      state.reviewTestFilesUnread = reviewed.testFilesUnread === true;
       state.reviewFindings = [...(reviewed.findings ?? [])];
       state.reviewCriteria = [...(reviewed.criteria ?? [])];
       state.reviewGate = reviewGateOf(reviewed);
@@ -245,7 +244,6 @@ export function makePhaseExecution({
       delete state.reviewDetails;
       delete state.reviewFindings;
       delete state.reviewCriteria;
-      delete state.reviewTestFilesUnread;
       delete state.reviewGate;
       delete state.reviewCommentPosted;
       delete state.reviewScreenshots;
