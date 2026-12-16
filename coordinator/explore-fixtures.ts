@@ -6,6 +6,7 @@ import type { MainDependencies } from "./cli-dependencies.ts";
 import type { createExploreGithub } from "./explore.ts";
 import type { ActiveWriterIdentity } from "./writer-session.ts";
 import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.mjs";
+import { parseReferenceState } from "./explore-reference.ts";
 import { fields, list, text } from "./shape-parsers.ts";
 
 // The fake adapter the fixture builds: only the members the tests replace or spread. What each returns is `unknown`
@@ -119,7 +120,7 @@ export function linkedContext(value: unknown) {
       "linkedContext.references",
       (reference, at) => ({
         status: text(fields(reference, at).status, `${at}.status`),
-        state: fields(reference, at).state,
+        state: parseReferenceState(fields(reference, at).state),
       }),
     ),
     additionalOmissions: context.additionalOmissions,

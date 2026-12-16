@@ -1,3 +1,9 @@
+import {
+  parseIssueUrl,
+  parseReferenceState,
+  UnreadableReferenceError,
+  type ReferenceState,
+} from "./explore-reference.ts";
 import { UntrustedAuthorError } from "./trusted-text.ts";
 
 // Linked context has a separate envelope: it never displaces mandatory origin data.
@@ -11,7 +17,16 @@ interface ExploreReference {
   status: string;
   reason: string;
   content?: unknown;
-  state?: unknown;
+  state?: ReferenceState;
+}
+
+// Only a failed read leaves a reference without a stub: an HTTP error (any status but 401, a credential rejection) or an
+// unreadable or invalid response. A deadline, an abort or a credential failure carries none of these and stops the run.
+function isReadFailure(error: unknown) {
+  if (error instanceof UnreadableReferenceError || error instanceof SyntaxError)
+    return true;
+  const status = (error as { status?: unknown } | null)?.status;
+  return Number.isInteger(status) && status !== 401;
 }
 
 export interface ExploreContext {
@@ -65,6 +80,13 @@ export async function loadExploreReferences({
         url = `https://github.com/${target || repo}/issues/${number}`;
       }
       url = url.replace(/#.*$/u, "");
+      // A pull request is an issue to the API: the same candidate as `#N` and `/issues/N`.
+      const pull =
+        /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,9})$/u.exec(
+          url,
+        );
+      if (pull && pull[1]!.toLowerCase() === repo.toLowerCase())
+        url = `https://github.com/${pull[1]}/issues/${pull[2]}`;
       if (seen.has(url)) continue;
       seen.add(url);
       if (candidates.length < MAX_CANDIDATES) candidates.push(url);
@@ -105,13 +127,15 @@ export async function loadExploreReferences({
     }
     // The state is closed values only, so it is read for every same-repository issue or PR, whatever the
     // content budget or the author's trust; a failed read leaves no state.
-    if (github.getReferenceState && /\/issues\/\d+$/u.test(url)) {
+    if (github.getReferenceState && parseIssueUrl(url)) {
       try {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Stub reads are bounded by MAX_CANDIDATES and run in order.
-        const state = await bounded(() => github.getReferenceState!(url));
-        if (state && typeof state === "object") reference.state = state;
-      } catch {
-        // No stub and no invented state: the reference keeps its status below.
+        const read = await bounded(() => github.getReferenceState!(url));
+        const state = parseReferenceState(read);
+        if (state) reference.state = state;
+      } catch (error) {
+        // A deadline, an abort or a credential failure is not a failed read: it stops the run.
+        if (!isReadFailure(error)) throw error;
       }
     }
     if (attempts >= MAX_REFERENCES || bytes >= MAX_BYTES) {
@@ -139,12 +163,9 @@ export async function loadExploreReferences({
     } catch (error) {
       if (error instanceof UntrustedAuthorError) {
         // The reference's URL comes from issue text, so only its `owner/repo#n` is echoed.
-        const ref =
-          /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/u.exec(
-            url,
-          );
+        const ref = parseIssueUrl(url);
         console.error(
-          `Dropped linked reference ${ref ? `${ref[1]}#${ref[2]}` : "(issue)"}: ${error.message}`,
+          `Dropped linked reference ${ref ? `${ref.target}#${ref.number}` : "(issue)"}: ${error.message}`,
         );
         reference.status = "omitted";
         reference.reason =

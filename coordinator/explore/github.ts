@@ -3,6 +3,12 @@
 // `validateExploreTarget` is exported for the sibling modules only.
 import { createGhTracker } from "../gh.ts";
 import {
+  parseIssueUrl,
+  STATE_REASONS,
+  UnreadableReferenceError,
+  type ReferenceState,
+} from "../explore-reference.ts";
+import {
   assertTrustedRequestAuthor,
   readTrusted,
   restAuthor,
@@ -101,6 +107,17 @@ export async function createExploreGithub({
   if (!identity.login)
     throw new Error("Explore requires an attributable writer identity");
   const trust = trustPolicyOf(identity);
+  const read = <T>(endpoint: string) =>
+    boundedGh(["api", endpoint], { operation: "explore reference read" }).then(
+      JSON.parse as (text: string) => T,
+    );
+  const readIssue = <T>({
+    target,
+    number,
+  }: {
+    target: string;
+    number: string;
+  }) => read<T>(`repos/${target}/issues/${number}`);
   return {
     identity,
     getIssue: (issue: number) =>
@@ -109,21 +126,16 @@ export async function createExploreGithub({
       }).then(JSON.parse as (text: string) => ExploreIssue),
     listComments: tracker.listComments,
     lockConversation: tracker.lockConversation,
-    // The state of a same-repository issue or PR as closed values only: no title, body or other author text.
-    async getReferenceState(url: string) {
-      const match =
-        /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/u.exec(url);
-      if (!match) throw new Error("Unsupported linked reference");
-      const issue = JSON.parse(
-        await boundedGh(["api", `repos/${match[1]}/issues/${match[2]}`], {
-          operation: "explore reference read",
-        }),
-      ) as LinkedState;
+    async getReferenceState(url: string): Promise<ReferenceState> {
+      const parsed = parseIssueUrl(url);
+      if (!parsed)
+        throw new UnreadableReferenceError("Unsupported linked reference");
+      const issue = await readIssue<LinkedState>(parsed);
       const state =
         issue.state === "open" || issue.state === "closed"
           ? issue.state
           : undefined;
-      if (!state) throw new Error("Unreadable linked state");
+      if (!state) throw new UnreadableReferenceError("Unreadable linked state");
       const kind = issue.pull_request ? "pr" : "issue";
       const pr = issue.pull_request as { merged_at?: unknown } | undefined;
       const date = (value: unknown) =>
@@ -131,36 +143,33 @@ export async function createExploreGithub({
           ? value.slice(0, 10)
           : undefined;
       const merged = kind === "pr" ? Boolean(date(pr?.merged_at)) : undefined;
-      const reasons = ["completed", "not_planned", "reopened", "duplicate"];
+      const stateReason = STATE_REASONS.find(
+        (reason) => reason === issue.state_reason,
+      );
+      const closedAt =
+        state === "closed"
+          ? date(merged ? pr?.merged_at : issue.closed_at)
+          : undefined;
       return {
-        number: Number(match[2]),
+        number: Number(parsed.number),
         kind,
         state,
-        ...(typeof issue.state_reason === "string" &&
-        reasons.includes(issue.state_reason)
-          ? { stateReason: issue.state_reason }
-          : {}),
+        ...(stateReason ? { stateReason } : {}),
         ...(merged === undefined ? {} : { merged }),
-        ...(state === "closed"
-          ? { closedAt: date(merged ? pr?.merged_at : issue.closed_at) }
-          : {}),
+        ...(closedAt ? { closedAt } : {}),
       };
     },
     async getReference(url: string) {
-      const match =
-        /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues\/(\d+)|blob\/([^/]+)\/(.+))$/u.exec(
-          url,
-        );
-      if (!match) throw new Error("Unsupported linked reference");
-      const [, target, number, ref, path] = match;
-      const read = <T>(endpoint: string) =>
-        boundedGh(["api", endpoint], {
-          operation: "explore reference read",
-        }).then(JSON.parse as (text: string) => T);
-      if (number) {
-        const issue = await read<LinkedIssue>(
-          `repos/${target}/issues/${number}`,
-        );
+      const parsed = parseIssueUrl(url);
+      const blob = parsed
+        ? undefined
+        : /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/blob\/([^/]+)\/(.+)$/u.exec(
+            url,
+          );
+      if (!parsed && !blob) throw new Error("Unsupported linked reference");
+      if (parsed) {
+        const { target, number } = parsed;
+        const issue = await readIssue<LinkedIssue>(parsed);
         if (
           issue.pull_request ||
           typeof issue.title !== "string" ||
@@ -186,6 +195,7 @@ export async function createExploreGithub({
         const comments = readTrusted(source, everyComment, trust);
         return { issue, comments };
       }
+      const [, target, ref, path] = blob!;
       const doc = await read<LinkedDocument>(
         `repos/${target}/contents/${path}?ref=${encodeURIComponent(decodeURIComponent(ref!))}`,
       );

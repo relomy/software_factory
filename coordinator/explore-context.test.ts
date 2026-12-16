@@ -6,9 +6,12 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
+import { loadExploreReferences } from "./explore-context.ts";
+import { UnreadableReferenceError } from "./explore-reference.ts";
 import { exploreFixture, linkedContext } from "./explore-fixtures.ts";
 import { buildPhasePrompt } from "./prompts.ts";
 import { text } from "./shape-parsers.ts";
+import { withStopCode } from "./stop-code.ts";
 
 // `buildPhasePrompt` types `arguments` as a string record; this is the shape the test reads.
 interface BuiltPrompt {
@@ -216,7 +219,14 @@ test("Explore never fetches references outside its own repository and reports th
     reads.push(url);
     return { content: "Known evidence" };
   };
+  const stubbed: string[] = [];
+  f.github.getReferenceState = async (url) => {
+    stubbed.push(url);
+    return { number: 1, kind: "issue", state: "open" };
+  };
   assert.equal(await main(f.args, f.dependencies), 0);
+  // No stub is read, or recorded, outside the run's own repository.
+  assert.deepEqual(stubbed, reads);
   // The comparison is case-insensitive, so only the run's own repository is read.
   assert.deepEqual(reads, [
     "https://github.com/Owner/Project/issues/7",
@@ -226,6 +236,10 @@ test("Explore never fetches references outside its own repository and reports th
   assert.deepEqual(
     refs.map((ref) => ref.status),
     ["out-of-scope", "out-of-scope", "out-of-scope", "read", "read"],
+  );
+  assert.deepEqual(
+    refs.map((ref) => ref.state === undefined),
+    [true, true, true, false, false],
   );
   const [report] = f.published;
   assert.ok(report);
@@ -256,7 +270,8 @@ test("every same-repository candidate carries a state stub, read or not, and a f
   const stubbed: string[] = [];
   f.github.getReferenceState = async (url) => {
     stubbed.push(url);
-    if (url.endsWith("/12")) throw new Error("HTTP 500");
+    if (url.endsWith("/12"))
+      throw Object.assign(new Error("HTTP 404"), { status: 404 });
     return {
       number: Number(url.split("/").pop()),
       kind: "issue",
@@ -294,4 +309,120 @@ test("the exploration prompt makes a reference's stub state an established fact,
   assert.match(prompt, /`state` stub/);
   assert.match(prompt, /established fact/);
   assert.match(prompt, /Do not hand it to the operator as a check/);
+});
+
+// The stub read through `loadExploreReferences` itself, with the caller's `bounded` and a recording adapter.
+async function loadStubs(
+  body: string,
+  getReferenceState: (url: string) => Promise<unknown>,
+  repo = "owner/project",
+) {
+  const context = {
+    references: [] as { url: string; state?: unknown }[],
+    additionalOmissions: 0,
+  };
+  await loadExploreReferences({
+    repo,
+    head: "main",
+    issue: { number: 1, body },
+    comments: [],
+    github: {
+      getReference: async () => ({ content: "x" }),
+      getReferenceState,
+    },
+    bounded: async (read) => read(),
+    context: context as never,
+  });
+  return context;
+}
+
+test("a stub read that hits a deadline, an abort or a credential failure propagates, and only a read failure is swallowed", async () => {
+  const stopped = [
+    withStopCode(new Error("Explore exceeded its overall deadline"), "timeout"),
+    new Error("Explore interrupted"),
+    new Error(
+      "Unattended GitHub access failed (HTTP credential rejection); no further GitHub calls permitted",
+    ),
+    Object.assign(new Error("HTTP 401"), { status: 401 }),
+  ];
+  await Promise.all(
+    stopped.map((error) =>
+      assert.rejects(
+        loadStubs("#5", async () => {
+          throw error;
+        }),
+        (thrown) => thrown === error,
+      ),
+    ),
+  );
+  const failures = [
+    Object.assign(new Error("HTTP 404"), { status: 404 }),
+    Object.assign(new Error("HTTP 500"), { status: 500 }),
+    new SyntaxError("Unexpected token"),
+    new UnreadableReferenceError("Unreadable linked state"),
+  ];
+  const contexts = await Promise.all(
+    failures.map((error) =>
+      loadStubs("#5", async () => {
+        throw error;
+      }),
+    ),
+  );
+  assert.deepEqual(
+    contexts.map((context) => context.references[0]?.state),
+    failures.map(() => undefined),
+  );
+});
+
+test("a same-repository pull request URL is the same candidate as #N and its issue URL, with one stub read", async () => {
+  const stubbed: string[] = [];
+  const state = { number: 9, kind: "pr", state: "open" };
+  const context = await loadStubs(
+    "https://github.com/owner/project/pull/9 #9 https://github.com/owner/project/issues/9 https://github.com/other/repo/pull/3",
+    async (url) => {
+      stubbed.push(url);
+      return state;
+    },
+  );
+  assert.deepEqual(stubbed, ["https://github.com/owner/project/issues/9"]);
+  assert.deepEqual(
+    context.references.map((ref) => [ref.url, ref.state]),
+    [
+      ["https://github.com/owner/project/issues/9", state],
+      ["https://github.com/other/repo/pull/3", undefined],
+    ],
+  );
+});
+
+test("a stub the adapter returns is kept only when every field is a closed value, and keeps no other field", async () => {
+  const good = {
+    number: 5,
+    kind: "issue",
+    state: "closed",
+    stateReason: "completed",
+    closedAt: "2026-12-10",
+  };
+  const invalid: unknown[] = [
+    { ...good, kind: "discussion" },
+    { ...good, state: "merged" },
+    { ...good, stateReason: "because I said so" },
+    { ...good, merged: "yes" },
+    { ...good, closedAt: "yesterday" },
+    { ...good, closedAt: "2026-12-10T09:30:00Z" },
+    { ...good, number: "5" },
+    "closed",
+    null,
+  ];
+  const contexts = await Promise.all(
+    invalid.map((state) => loadStubs("#5", async () => state)),
+  );
+  assert.deepEqual(
+    contexts.map((context) => context.references[0]?.state),
+    invalid.map(() => undefined),
+  );
+  const context = await loadStubs("#5", async () => ({
+    ...good,
+    title: "SECRET TITLE",
+  }));
+  assert.deepEqual(context.references[0]?.state, good);
 });

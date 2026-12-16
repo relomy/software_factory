@@ -3,6 +3,7 @@ import "./test-git-env.ts";
 // The production Explore adapter's linked-reference reads, over a fake `gh`.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { loadExploreReferences } from "./explore-context.ts";
 import { createExploreGithub } from "./explore.ts";
 import { fakeWriterSession } from "./writer-session-fake.ts";
 
@@ -193,4 +194,50 @@ test("a reference's state stub holds closed values only, for a merged PR, a clos
   ]);
   assert.doesNotMatch(JSON.stringify(stubs), /SECRET/);
   await assert.rejects(github.getReferenceState(`${base}404`), /404/);
+});
+
+test("a closed issue over the byte budget is omitted whole yet carries its stub, with no author text", async () => {
+  const github = await createExploreGithub({
+    repo: "owner/project",
+    session: fakeWriterSession({
+      mode: "gh-fallback",
+      gh: async (args) => {
+        if (args.includes("--paginate")) return JSON.stringify([[]]);
+        return JSON.stringify({
+          number: 355,
+          title: "SECRET TITLE",
+          body: "SECRET BODY ".repeat(1000),
+          state: "closed",
+          state_reason: "completed",
+          closed_at: "2026-12-10T09:30:00Z",
+          comments: 0,
+          ...operator,
+        });
+      },
+    }),
+  });
+  const context: Parameters<typeof loadExploreReferences>[0]["context"] = {
+    references: [],
+    additionalOmissions: 0,
+  };
+  await loadExploreReferences({
+    repo: "owner/project",
+    head: "main",
+    issue: { number: 1, body: "blocked by #355" },
+    comments: [],
+    github,
+    bounded: async (read) => read(),
+    context,
+  });
+  const [reference] = context.references;
+  assert.equal(reference?.status, "omitted");
+  assert.match(reference?.reason ?? "", /byte budget/);
+  assert.deepEqual(reference?.state, {
+    number: 355,
+    kind: "issue",
+    state: "closed",
+    stateReason: "completed",
+    closedAt: "2026-12-10",
+  });
+  assert.doesNotMatch(JSON.stringify(reference), /SECRET/);
 });
