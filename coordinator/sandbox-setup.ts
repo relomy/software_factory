@@ -20,6 +20,25 @@ export function setupFailureOf(error: unknown): SetupFailure | undefined {
     : undefined;
 }
 
+// What a host that could not prepare the setup's inputs (the fetch, a grant, credentials) throws: the error itself,
+// tagged. Setup has not run when it is thrown. An abort is never tagged.
+export function tagHostPreparationFailure(error: unknown) {
+  const tagged =
+    error instanceof Error
+      ? error
+      : new Error(errorMessageText(error), { cause: error });
+  return Object.assign(tagged, { hostPreparationFailure: true as const });
+}
+
+export function hostPreparationFailureOf(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { hostPreparationFailure?: unknown }).hostPreparationFailure ===
+      true
+  );
+}
+
 // One setup diagnostic: `started`, then `finished` with the outcome.
 export interface SetupDiagnostic {
   event: string;

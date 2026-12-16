@@ -29,6 +29,7 @@ interface PromptContext {
   browserValidation?: string;
   repositoryStandards?: string;
   noBrowserNotice?: string;
+  setupRan?: boolean;
 }
 
 type PromptArguments = Record<string, string | null | undefined>;
@@ -70,6 +71,9 @@ export function factoryPrTemplate(template: string): string {
     );
   return template.replace(HUMAN_CLOSING_SENTENCE, FACTORY_CLOSING_SENTENCE);
 }
+
+const SETUP_RAN_NOTICE =
+  "The host already ran this repository's setup in the workspace, so do not re-run dependency installs.";
 
 const PHASES = new Set([
   "implementation",
@@ -130,6 +134,8 @@ export async function buildPhasePrompt(
     browserValidation: context.browserValidation ?? "",
     // Empty unless the repository is on the browser allowlist (browser-review-runner.ts).
     noBrowserNotice: context.noBrowserNotice ?? "",
+    // Empty unless the target's setup ran in this run's sandbox (explore/investigation.ts).
+    setupNotice: context.setupRan ? SETUP_RAN_NOTICE : "",
   };
   const promptName =
     phase === "exploration"

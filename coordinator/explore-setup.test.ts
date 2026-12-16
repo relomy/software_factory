@@ -1,6 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -13,6 +14,7 @@ import {
 import { exploreFixture, type ExploreFixture } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.mjs";
 import { fields, list } from "./shape-parsers.ts";
+import { tagHostPreparationFailure } from "./sandbox-setup.ts";
 import { resultShapeError } from "./result-shape.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -174,14 +176,16 @@ test("an error that is not a setup failure still fails the run", async (t) => {
   assert.equal(created.length, 1);
 });
 
-test("a host preparation failure before the first turn degrades to reading only, without its details", async (t) => {
+test("a host preparation failure degrades to reading only, without its details", async (t) => {
   const { f, created, events } = await setupFixture(
     t,
     { setup: ["uv sync --locked"], checks: ["npm test"] },
     async (setup) => {
       if (setup.length)
-        throw new Error(
-          "git fetch /Users/someone/private/dfs-common failed: token ghp_secret rejected",
+        throw tagHostPreparationFailure(
+          new Error(
+            "git fetch /Users/someone/private/dfs-common failed: token ghp_secret rejected",
+          ),
         );
       return structuredClone(report);
     },
@@ -199,18 +203,102 @@ test("a host preparation failure before the first turn degrades to reading only,
   assert.equal((await f.saved()).terminationReason, "normal");
 });
 
-test("an error after the runner reported readiness is not a preparation failure", async (t) => {
+for (const [name, message] of [
+  ["a sandbox probe failure", "Sandbox probe failed: /Users/someone/.codex"],
+  ["an API-key or auth preflight failure", "Provider auth preflight failed"],
+  ["a model error after readiness", "model crashed"],
+] as const) {
+  test(`${name} fails the run, tagged or not by timing`, async (t) => {
+    const { f, created } = await setupFixture(
+      t,
+      { setup: ["uv sync --locked"], checks: ["npm test"] },
+      async (_setup, context) => {
+        if (name !== "a model error after readiness")
+          // Before readiness, where the old timing rule would have degraded it.
+          throw new Error(message);
+        await context.readyForFirstTurn?.();
+        throw new Error(message);
+      },
+      { reportsReadiness: true },
+    );
+    assert.notEqual(await main(f.args, f.dependencies), 0);
+    assert.equal(created.length, 1);
+  });
+}
+
+test("the failed first workspace is removed before the retry, and a failing close cannot hide the original error", async (t) => {
+  const f = await exploreFixture(t);
+  await commitConfig(f, { setup: ["uv sync --locked"], checks: ["x"] });
+  let workspace = "";
+  let branch = "";
+  let repository = "";
+  let existedAtRetry: boolean | undefined;
+  f.dependencies.createPhaseRunner = async (
+    options,
+    _task,
+    _d,
+    _c,
+    setup,
+    correlation,
+  ) => {
+    const opening = options;
+    const { recordTaskWorkspace } = correlation as {
+      recordTaskWorkspace: (path: string) => void;
+    };
+    if (setup.length === 0) {
+      existedAtRetry = existsSync(workspace);
+      return {
+        async run() {
+          return structuredClone(report);
+        },
+        async close() {},
+      } as never;
+    }
+    repository = opening.repositoryPath!;
+    branch = opening.branch!;
+    workspace = join(repository, "..", "task-workspace");
+    return {
+      async run() {
+        // As the real runner leaves it: a worktree on the task branch, kept, with setup output in it.
+        git(repository, "worktree", "add", workspace, branch);
+        await writeFile(join(workspace, "partial"), "setup output");
+        recordTaskWorkspace(workspace);
+        throw tagHostPreparationFailure(new Error("fetch failed"));
+      },
+      async close() {},
+    } as never;
+  };
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.equal(existedAtRetry, false);
+  assert.equal(existsSync(workspace), false);
+  // The run repository made the task branch and its record names it.
+  assert.match(git(repository, "branch", "--list", branch), /factory\/explore/);
+});
+
+test("a close that fails on the retry path leaves the original error as the failure", async (t) => {
   const { f, created } = await setupFixture(
     t,
     { setup: ["uv sync --locked"], checks: ["npm test"] },
-    async (_setup, context) => {
-      await context.readyForFirstTurn?.();
-      throw new Error("model crashed");
+    async (setup) => {
+      const error = failing(setup);
+      if (error) throw error;
+      return structuredClone(report);
     },
-    { reportsReadiness: true },
   );
+  const create = f.dependencies.createPhaseRunner;
+  f.dependencies.createPhaseRunner = async (...args) => {
+    const runner = await create(...args);
+    return Object.assign(runner, {
+      async close() {
+        throw new Error("cleanup exploded");
+      },
+    });
+  };
   assert.notEqual(await main(f.args, f.dependencies), 0);
   assert.equal(created.length, 1);
+  const saved = await f.saved();
+  assert.match(saved.cleanupError ?? "", /cleanup exploded/);
+  assert.doesNotMatch(saved.cleanupError ?? "", /^$/);
 });
 
 test("an interrupt during setup still ends the run", async (t) => {
@@ -226,10 +314,18 @@ test("an interrupt during setup still ends the run", async (t) => {
   assert.equal(created.length, 1);
 });
 
-for (const [name, config] of [
-  ["malformed JSON", '{ "setup": ["echo SECRET-TEXT"'],
-  ["an unknown field", { setup: ["echo a"], checks: ["x"], bogus: 1 }],
-  ["invalid checks", { setup: ["echo a"], checks: "x" }],
+for (const [name, config, reason] of [
+  ["malformed JSON", '{ "setup": ["echo SECRET-TEXT"', "it is not valid JSON"],
+  [
+    "an unknown field",
+    { setup: ["echo a"], checks: ["x"], bogus: 1 },
+    "it names a field the factory does not know",
+  ],
+  [
+    "invalid checks",
+    { setup: ["echo a"], checks: "x" },
+    "its setup or checks are not in the form the factory requires",
+  ],
 ] as const) {
   test(`a config that is ${name} reads only and names the config problem, without its contents`, async (t) => {
     const { f, created } = await setupFixture(t, config, async () =>
@@ -238,7 +334,7 @@ for (const [name, config] of [
     assert.equal(await main(f.args, f.dependencies), 0);
     assert.deepEqual(created, [{ checks: [], setup: [] }]);
     const body = f.published[0]!;
-    assert.match(body, /\.factory\.json could not be used/);
+    assert.ok(body.includes(`.factory.json could not be used (${reason})`));
     assert.doesNotMatch(body, /SECRET-TEXT|echo a|bogus/);
     assert.equal((await f.saved()).terminationReason, "normal");
   });
@@ -257,26 +353,49 @@ test("a target without setup behaves as before, with no limitation added", async
   }
 });
 
-test("an architecture review keeps the setup note, and no lead fields", async (t) => {
-  const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
-  await commitConfig(f, { setup: ["uv sync --locked"], checks: ["x"] });
-  recordRunners(f, async (setup) => {
-    const error = failing(setup);
-    if (error) throw error;
-    return structuredClone(REVIEW);
+for (const [name, config, runs, note] of [
+  [
+    "a failed setup command",
+    { setup: ["uv sync --locked"], checks: ["x"] },
+    async (setup: string[]) => {
+      const error = failing(setup);
+      if (error) throw error;
+      return structuredClone(REVIEW);
+    },
+    /setup exited with code 1: uv sync --locked/,
+  ],
+  [
+    "a host preparation failure",
+    { setup: ["uv sync --locked"], checks: ["x"] },
+    async (setup: string[]) => {
+      if (setup.length) throw tagHostPreparationFailure(new Error("fetch"));
+      return structuredClone(REVIEW);
+    },
+    /host could not prepare the target's setup inputs/,
+  ],
+  [
+    "an unusable config",
+    "{ not json",
+    async () => structuredClone(REVIEW),
+    /\.factory\.json could not be used \(it is not valid JSON\)/,
+  ],
+] as const) {
+  test(`an architecture review keeps the note for ${name}, and no lead fields`, async (t) => {
+    const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
+    await commitConfig(f, config);
+    recordRunners(f, runs);
+    assert.equal(await main(f.args, f.dependencies), 0);
+    const body = f.published[0]!;
+    assert.match(body, note);
+    assert.doesNotMatch(body, /Checks for the operator/);
+    assert.equal(
+      resultShapeError("exploration", await savedResult(f), {
+        architectureReview: true,
+      }),
+      undefined,
+    );
   });
-  assert.equal(await main(f.args, f.dependencies), 0);
-  const body = f.published[0]!;
-  assert.match(body, /setup exited with code 1: uv sync --locked/);
-  assert.doesNotMatch(body, /Checks for the operator/);
-  const step = await savedResult(f);
-  assert.equal(
-    resultShapeError("exploration", step, {
-      architectureReview: true,
-    }),
-    undefined,
-  );
-});
+}
 
 test("the setup note keeps the saved result within the schema, even with a long command and a full checks list", async (t) => {
   const command = `uv sync ${"x".repeat(3000)}`;

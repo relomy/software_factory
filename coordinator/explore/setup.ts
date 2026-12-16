@@ -8,6 +8,7 @@ import {
   gitFileReader,
   loadFactoryConfig,
 } from "../factory-config.ts";
+import { hostGit } from "../host-git.ts";
 import { MAX_CHECK_TEXT, MAX_CHECKS } from "../result-shape.ts";
 import { setupFinding, type SetupFailure } from "../sandbox-setup.ts";
 
@@ -20,38 +21,45 @@ export interface SetupNote {
 
 // The setup commands to run, and the note a config that could not be used leaves. A repository without a
 // `.factory.json`, or with one that has no setup, has none and no note: Explore behaves as it did before it ran setup.
+// Only a config problem or a failed git read is a note; anything else is a bug and propagates.
 export async function loadExploreSetup(
   repositoryPath: string,
   commit: string,
 ): Promise<{ setup: string[]; note?: SetupNote }> {
+  const readFileAtCommit = gitFileReader({
+    repositoryPath: resolve(repositoryPath),
+  });
+  let text: string | undefined;
   try {
-    const readFileAtCommit = gitFileReader({
-      repositoryPath: resolve(repositoryPath),
-    });
-    const text = await readFileAtCommit({ commit, path: FACTORY_CONFIG_PATH });
-    if (text === undefined) return { setup: [] };
+    text = await readFileAtCommit({ commit, path: FACTORY_CONFIG_PATH });
+  } catch {
+    return { setup: [], note: configNote("unreadable") };
+  }
+  if (text === undefined) return { setup: [] };
+  try {
     const { setup } = await loadFactoryConfig(
       { commit },
       { readFileAtCommit: async () => text },
     );
     return { setup };
   } catch (error) {
-    return { setup: [], note: configNote(error) };
+    if (error instanceof FactoryConfigError)
+      return { setup: [], note: configNote(error.reason) };
+    throw error;
   }
 }
 
-// A closed description of why the config could not be used: never the file's text, a field name or a git error.
-function configNote(error: unknown): SetupNote {
-  const message = error instanceof FactoryConfigError ? error.message : "";
-  const reason = message.includes("not valid JSON")
-    ? "it is not valid JSON"
-    : message.includes("unknown field")
-      ? "it names a field the factory does not know"
-      : message
-        ? "its setup or checks are not in the form the factory requires"
-        : "it could not be read from the starting revision";
+// The closed description of why the config could not be used: never the file's text, a field name or a git error.
+const CONFIG_REASONS = {
+  "invalid-json": "it is not valid JSON",
+  "unknown-field": "it names a field the factory does not know",
+  invalid: "its setup or checks are not in the form the factory requires",
+  unreadable: "it could not be read from the starting revision",
+} as const;
+
+function configNote(reason: keyof typeof CONFIG_REASONS): SetupNote {
   return {
-    limitation: `The target's ${FACTORY_CONFIG_PATH} could not be used (${reason}), so no setup ran and this run read only: nothing that needs prepared dependencies was run.`,
+    limitation: `The target's ${FACTORY_CONFIG_PATH} could not be used (${CONFIG_REASONS[reason]}), so no setup ran and this run read only: nothing that needs prepared dependencies was run.`,
   };
 }
 
@@ -97,4 +105,24 @@ export function withSetupNote<Output extends Record<string, unknown>>(
       },
     ];
   return noted as Output;
+}
+
+// Removes the task workspace a failed first runner left in the run repository, so the retry opens a fresh one. The
+// task branch stays: the run repository made it, and its saved record names it. The runner's own discard keeps the
+// workspace for a run repository, and does nothing when its open failed before it had a handle, so the host removes
+// it by the recorded path. Each step tolerates "already gone".
+export function discardTaskWorkspace(run: {
+  repositoryPath: string;
+  taskWorkspace?: string;
+}) {
+  const git = (...args: string[]) => {
+    try {
+      hostGit(run.repositoryPath, ...args);
+    } catch {
+      // Already removed: nothing to do.
+    }
+  };
+  if (run.taskWorkspace)
+    git("worktree", "remove", "--force", run.taskWorkspace);
+  git("worktree", "prune");
 }

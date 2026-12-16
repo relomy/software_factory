@@ -17,7 +17,7 @@ import { chooseRequestModel, ModelRefusal } from "../request-model.ts";
 import { reportRequestRefusal } from "../request-refusal.ts";
 import { dropLeadFields, resultShapeError } from "../result-shape.ts";
 import { initializeRunRepository } from "../run-repository.ts";
-import { setupFailureOf } from "../sandbox-setup.ts";
+import { hostPreparationFailureOf, setupFailureOf } from "../sandbox-setup.ts";
 import {
   assertTrustedRequestAuthor,
   readTrusted,
@@ -27,6 +27,7 @@ import {
 import { fileCandidates } from "./candidate-filing.ts";
 import { validateExploreTarget } from "./github.ts";
 import {
+  discardTaskWorkspace,
   HOST_PREPARATION_NOTE,
   loadExploreSetup,
   setupFailureNote,
@@ -231,9 +232,10 @@ export async function runExploreInvestigation(run: InvestigationRun) {
         },
       }),
     );
-  const explore = () =>
+  const explore = (setupRan: boolean) =>
     bounded(() =>
       progress.runner!.run("exploration", {
+        setupRan,
         readyForFirstTurn: acceptOnce,
         draftDirectory,
         evidenceDirectory,
@@ -269,24 +271,32 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   // Setup runs in the runner's open, before any model turn. When it, or the host's preparation for it, fails, the run
   // does not: it reads on in a workspace that was not prepared, and says so. An abort or interrupt still ends it.
   const exploreWithSetupFallback = async () => {
-    let opened = false;
     try {
       progress.runner = await openRunner(setup);
-      opened = true;
       if (!progress.runner.reportsReadiness) await acceptOnce();
-      return { output: await explore() };
+      return { output: await explore(setup.length > 0) };
     } catch (error) {
-      if (signal.aborted || !setup.length) throw error;
+      // Only a failed setup command or a host that could not prepare its inputs degrades; a failed sandbox probe, an
+      // auth preflight or a model error does not.
       const failure = setupFailureOf(error);
-      // A runner that reports readiness does so once its preparation is done, so an error before it is one.
-      const preparing =
-        !opened || (progress.runner!.reportsReadiness && !acceptance);
-      if (!failure && !preparing) throw error;
+      if (
+        signal.aborted ||
+        !setup.length ||
+        !(failure || hostPreparationFailureOf(error))
+      )
+        throw error;
       const note = failure ? setupFailureNote(failure) : HOST_PREPARATION_NOTE;
-      await closeExecution(progress.runner, { discard: true });
+      try {
+        await closeExecution(progress.runner, { discard: true });
+        // The runner's discard keeps a run repository's workspace, and has no handle when its open failed.
+        discardTaskWorkspace(state.runRepository!);
+      } catch {
+        // The original error stays the one reported; the runner is closed again, and its failure kept, at the end.
+        throw error;
+      }
       progress.runner = await openRunner([]);
       if (!progress.runner.reportsReadiness) await acceptOnce();
-      return { output: await explore(), note };
+      return { output: await explore(false), note };
     }
   };
   const { output: explored, note: setupNote } =

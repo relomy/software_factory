@@ -18,14 +18,19 @@ export type ReadFileAtCommit = (file: {
   path: string;
 }) => Promise<string | undefined>;
 
+// Why a config could not be used, as a closed code a caller can report without echoing the problem text.
+export type FactoryConfigProblem = "invalid-json" | "unknown-field" | "invalid";
+
 export class FactoryConfigError extends Error {
-  constructor(message: string) {
+  readonly reason: FactoryConfigProblem;
+  constructor(message: string, reason: FactoryConfigProblem = "invalid") {
     super(message);
     this.name = "FactoryConfigError";
+    this.reason = reason;
   }
 }
 
-type Fail = (problem: string) => never;
+type Fail = (problem: string, reason?: FactoryConfigProblem) => never;
 
 function strings(
   fail: Fail,
@@ -75,9 +80,10 @@ export async function loadFactoryConfig(
   { commit }: { commit: string },
   { readFileAtCommit }: { readFileAtCommit: ReadFileAtCommit },
 ) {
-  const fail: Fail = (problem) => {
+  const fail: Fail = (problem, reason) => {
     throw new FactoryConfigError(
       `${FACTORY_CONFIG_PATH} at ${commit.slice(0, 7)}: ${problem}`,
+      reason,
     );
   };
   const text = await readFileAtCommit({ commit, path: FACTORY_CONFIG_PATH });
@@ -86,12 +92,12 @@ export async function loadFactoryConfig(
   try {
     config = JSON.parse(text);
   } catch (error) {
-    fail(`not valid JSON (${(error as Error).message})`);
+    fail(`not valid JSON (${(error as Error).message})`, "invalid-json");
   }
   if (config === null || typeof config !== "object" || Array.isArray(config))
     fail("must be a JSON object");
   for (const key of Object.keys(config))
-    if (!KNOWN_FIELDS.has(key)) fail(`unknown field "${key}"`);
+    if (!KNOWN_FIELDS.has(key)) fail(`unknown field "${key}"`, "unknown-field");
 
   return {
     setup:
