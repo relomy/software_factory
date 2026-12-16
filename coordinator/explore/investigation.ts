@@ -15,15 +15,9 @@ import { selectedModelOptions } from "../model-selection.ts";
 import { lockRequestConversation } from "../request-lock.ts";
 import { chooseRequestModel, ModelRefusal } from "../request-model.ts";
 import { reportRequestRefusal } from "../request-refusal.ts";
-import {
-  dropLeadFields,
-  MAX_CHECKS,
-  resultShapeError,
-} from "../result-shape.ts";
+import { dropLeadFields, resultShapeError } from "../result-shape.ts";
 import { initializeRunRepository } from "../run-repository.ts";
-import { loadConfig } from "../execution-inputs.ts";
-import { FactoryConfigError } from "../factory-config.ts";
-import { setupFinding, type SetupFailure } from "../sandbox-setup.ts";
+import { setupFailureOf } from "../sandbox-setup.ts";
 import {
   assertTrustedRequestAuthor,
   readTrusted,
@@ -32,6 +26,13 @@ import {
 } from "../trusted-text.ts";
 import { fileCandidates } from "./candidate-filing.ts";
 import { validateExploreTarget } from "./github.ts";
+import {
+  HOST_PREPARATION_NOTE,
+  loadExploreSetup,
+  setupFailureNote,
+  withSetupNote,
+  type SetupNote,
+} from "./setup.ts";
 import type {
   ExploreComment,
   ExploreEvidence,
@@ -79,48 +80,6 @@ type InvestigationRun = Pick<
   | "renderReport"
 >;
 
-// The setup commands of the target's `.factory.json` at the starting revision. A repository without a usable config
-// has none, which is how Explore behaved before it ran setup.
-async function loadExploreSetup(repositoryPath: string, head: string) {
-  try {
-    return (await loadConfig(repositoryPath, head)).setup;
-  } catch (error) {
-    if (error instanceof FactoryConfigError) return [];
-    throw error;
-  }
-}
-
-// The failed setup command an error carries, when it is one.
-function setupFailureOf(error: unknown): SetupFailure | undefined {
-  return typeof error === "object" && error !== null
-    ? (error as { setupFailure?: SetupFailure }).setupFailure
-    : undefined;
-}
-
-// Said in the report when setup failed: the run read without a prepared workspace.
-function noteSetupFailure(
-  output: { limitations?: unknown; checksNotRun?: unknown },
-  failure: SetupFailure,
-) {
-  const finding = setupFinding(failure, { withOutput: false });
-  output.limitations =
-    `${output.limitations ?? ""}\n\nThe target's setup failed (${finding}), so the workspace was not prepared and this run read only: nothing that needs the prepared dependencies was run.`.trim();
-  const checks: unknown[] = Array.isArray(output.checksNotRun)
-    ? output.checksNotRun
-    : [];
-  if (checks.length < MAX_CHECKS)
-    output.checksNotRun = [
-      ...checks,
-      {
-        kind: "host-command",
-        command: failure.command,
-        settles:
-          "Whether the target's setup succeeds, and any reproduction that needs its prepared dependencies",
-        question: "What did the setup failure keep this run from checking?",
-      },
-    ];
-}
-
 export async function runExploreInvestigation(run: InvestigationRun) {
   const {
     state,
@@ -160,7 +119,10 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   state.executionConfig.repositoryPath = options.repositoryPath;
   state.executionConfig.runRepository = options.runRepository;
   save();
-  const setup = await loadExploreSetup(options.repositoryPath, head);
+  const { setup, note: configNote } = await loadExploreSetup(
+    options.repositoryPath,
+    head,
+  );
   progress.stage = "context-loading";
   progress.github = await bounded(() => createGithub({ repo, signal: signal }));
   state.writerIdentity = progress.github.identity;
@@ -269,8 +231,6 @@ export async function runExploreInvestigation(run: InvestigationRun) {
         },
       }),
     );
-  progress.runner = await openRunner(setup);
-  if (!progress.runner.reportsReadiness) await acceptOnce();
   const explore = () =>
     bounded(() =>
       progress.runner!.run("exploration", {
@@ -306,27 +266,45 @@ export async function runExploreInvestigation(run: InvestigationRun) {
         },
       }),
     );
-  let setupFailure: SetupFailure | undefined;
-  let output;
-  try {
-    output = await explore();
-  } catch (error) {
-    setupFailure = setup.length ? setupFailureOf(error) : undefined;
-    if (!setupFailure) throw error;
-    // A failed setup does not end the run: it reads on in a workspace that was not prepared.
-    await closeExecution(progress.runner);
-    progress.runner = await openRunner([]);
-    if (!progress.runner.reportsReadiness) await acceptOnce();
-    output = await explore();
-  }
+  // Setup runs in the runner's open, before any model turn. When it, or the host's preparation for it, fails, the run
+  // does not: it reads on in a workspace that was not prepared, and says so. An abort or interrupt still ends it.
+  const exploreWithSetupFallback = async () => {
+    let opened = false;
+    try {
+      progress.runner = await openRunner(setup);
+      opened = true;
+      if (!progress.runner.reportsReadiness) await acceptOnce();
+      return { output: await explore() };
+    } catch (error) {
+      if (signal.aborted || !setup.length) throw error;
+      const failure = setupFailureOf(error);
+      // A runner that reports readiness does so once its preparation is done, so an error before it is one.
+      const preparing =
+        !opened || (progress.runner!.reportsReadiness && !acceptance);
+      if (!failure && !preparing) throw error;
+      const note = failure ? setupFailureNote(failure) : HOST_PREPARATION_NOTE;
+      await closeExecution(progress.runner, { discard: true });
+      progress.runner = await openRunner([]);
+      if (!progress.runner.reportsReadiness) await acceptOnce();
+      return { output: await explore(), note };
+    }
+  };
+  const { output: explored, note: setupNote } =
+    await exploreWithSetupFallback();
   const { architectureReview } = state;
-  const invalid = resultShapeError("exploration", output, {
+  const invalid = resultShapeError("exploration", explored, {
     architectureReview,
   });
   if (invalid) throw new Error(invalid);
-  if (setupFailure) noteSetupFailure(output, setupFailure);
-  if (architectureReview) dropLeadFields(output);
-  else dropReviewFields(output);
+  if (architectureReview) dropLeadFields(explored);
+  else dropReviewFields(explored);
+  // Said after the lead fields are dropped, so an architecture review keeps it, and checked again as saved.
+  const notes = [configNote, setupNote].filter(
+    (note): note is SetupNote => note !== undefined,
+  );
+  const output = notes.reduce(withSetupNote, explored);
+  const unfit = resultShapeError("exploration", output, { architectureReview });
+  if (unfit) throw new Error(unfit);
   retainExperiments(output);
   state.investigationOutcome = output.result;
   state.terminationReason = "normal";

@@ -73,6 +73,31 @@ test("phase runner gives the writer secrets to its host setup preparer", async (
   }
 });
 
+test("an Explore runner prepares its setup through the same host preparer Implement's runner gets", async () => {
+  const fixture = await nativeFixture();
+  const sandbox = setupSandbox(fixture);
+  const requests = [];
+  const runner = nativeRunner(fixture, async () => sandbox, [], {
+    exploration: true,
+    checks: [],
+    setup: ["uv sync --locked"],
+    createSetupPreparer: ({ sourcePath }) => {
+      assert.equal(sourcePath, fixture.source);
+      return async ({ revision }) => {
+        requests.push(revision);
+      };
+    },
+  });
+  try {
+    await runner.open();
+    assert.deepEqual(requests, [fixture.head]);
+    assert.ok(sandbox.commands.includes("uv sync --locked"));
+  } finally {
+    await runner.close();
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
 test("native execution retains temporary directories and permits repeated successful close", async () => {
   const fixture = await nativeFixture();
   let agentTemp;

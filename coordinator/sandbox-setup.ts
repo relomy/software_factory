@@ -13,6 +13,13 @@ export interface SetupFailure {
   hint?: string;
 }
 
+// The failed setup command an error carries (see `setupError`), when it carries one.
+export function setupFailureOf(error: unknown): SetupFailure | undefined {
+  return typeof error === "object" && error !== null
+    ? (error as { setupFailure?: SetupFailure }).setupFailure
+    : undefined;
+}
+
 // One setup diagnostic: `started`, then `finished` with the outcome.
 export interface SetupDiagnostic {
   event: string;
