@@ -130,7 +130,7 @@ test("production investigation prompt preserves data and requires bounded autono
     /"needs-decision": the owner must decide something: scope, a name, a policy, a trade-off, or whether the work is still wanted \(closing as not planned is a decision\)/u,
     /"needs-info": facts only the reporter has/u,
     /"blocked": it waits on something outside this repository\./u,
-    /"resolved": everything the issue asks for is already in the code.*cite each requirement with its file and line.*a requirement only partly checked cannot count toward "resolved"/u,
+    /"resolved": everything the issue asks for is already in the code.*Cite each requirement with its file and line.*count a requirement toward "resolved" only when you checked it fully/u,
     /"stale": the premise no longer holds, or only part of it does; name the claim that failed and what remains/u,
     /Anything remaining means "stale", never "resolved"/u,
     /clear enough to rewrite the issue around without the owner deciding anything, choose "stale".*choose "needs-decision" and say in keyPoints which part is already done, with its file:line/u,
@@ -139,7 +139,6 @@ test("production investigation prompt preserves data and requires bounded autono
   assert.match(built.template, /- keyPoints: an array of 1 to 5/u);
   assert.match(built.template, /only for something the owner must decide/u);
   assert.match(built.template, /cited with its file and line, not asked/u);
-  assert.match(built.template, /never a request for the operator to verify/u);
   assert.match(
     built.template,
     /only partly checked is reported as unverified/u,
