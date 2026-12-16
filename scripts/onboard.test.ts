@@ -5,6 +5,7 @@ import {
   assertNoWrites,
   repository,
   served,
+  drifted,
   TEMPLATE,
 } from "./onboard-fixture.ts";
 import { onboard, reportPasses } from "./onboard.ts";
@@ -101,6 +102,27 @@ for (const { name, config, problem } of [
   });
 }
 
+test("check reports each drifted label colour or description by name, without writing", async (t) => {
+  const fixture = await served(t, {
+    labels: drifted({
+      "agent:explore": { color: "#8250DF", description: "old" },
+      "needs-triage": { color: "000000" },
+      "agent:review": { color: "1D76DB" },
+    }),
+  });
+
+  const { pieces } = await onboard(repository, "check", fixture);
+
+  const labels = pieces.find(({ piece }) => piece === "request-labels");
+  assert.equal(labels?.status, "missing");
+  assert.equal(
+    labels?.detail,
+    "drifted agent:explore (description), needs-triage (colour)",
+    "colour compares case-insensitively and without a leading #",
+  );
+  assertNoWrites(fixture);
+});
+
 test("check reports missing request labels and a missing dispatch secret with fix hints", async (t) => {
   const fixture = await served(t, {
     labels: ["bug", "agent:implement", "agent:review"],
@@ -114,9 +136,9 @@ test("check reports missing request labels and a missing dispatch secret with fi
   assert.equal(labels?.status, "missing");
   assert.match(
     labels?.detail ?? "",
-    /agent:explore, agent:in-progress, agent:needs-attention/u,
+    /missing agent:explore, agent:in-progress, agent:needs-attention, needs-triage, needs-info, ready-for-agent, needs-decision/u,
   );
-  assert.match(labels?.hint ?? "", /gh label create .* --repo relomy\/served/u);
+  assert.match(labels?.hint ?? "", /npm run onboard -- relomy\/served/u);
   assert.equal(secret?.status, "missing");
   assert.match(
     secret?.hint ?? "",

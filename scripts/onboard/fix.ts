@@ -1,6 +1,6 @@
 // Fix mode of the onboarding command, private to `scripts/onboard.ts`: it turns each missing piece of the assessment
 // into a write, and reports the piece as fixed, or blocked with the reason. Identities follow #672: the App
-// installation token creates labels (create only, never rename or delete); the operator's gh sets the secret; the
+// installation token ensures labels (create, or update colour and description; never rename or delete); the operator's gh sets the secret; the
 // forwarder is committed by the operator and its pull request opened by the App (`./forwarder.ts`).
 import type { Gh, Mint, Piece } from "../onboard.ts";
 import {
@@ -8,37 +8,52 @@ import {
   readDispatchToken,
   setDispatchSecret,
 } from "./dispatch-token.ts";
+import type { LabelChange } from "./labels.ts";
 import { openForwarderPullRequest, type ForwarderState } from "./forwarder.ts";
 
-async function createLabels(
+async function ensureLabels(
   repository: string,
-  labels: string[],
+  changes: LabelChange[],
   { gh, mint }: { gh: Gh; mint: Mint },
 ): Promise<Piece> {
-  const created: string[] = [];
+  const done: string[] = [];
   let label = "the installation token";
   try {
     const token = await mint({ issues: "write" });
-    for (label of labels) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One label at a time, so a failure names what was created.
-      await gh(["label", "create", label, "--repo", repository], {
-        env: { GH_TOKEN: token },
-      });
-      created.push(label);
+    for (const change of changes) {
+      label = change.name;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One label at a time, so a failure names what was done.
+      await gh(
+        [
+          "label",
+          change.action === "create" ? "create" : "edit",
+          change.name,
+          "--repo",
+          repository,
+          "--color",
+          change.color,
+          "--description",
+          change.description,
+        ],
+        { env: { GH_TOKEN: token } },
+      );
+      done.push(
+        `${change.action === "create" ? "created" : "updated"} ${label}`,
+      );
     }
   } catch (error) {
     // gh's and the minting module's errors name the call and GitHub's answer; the token is only in gh's env.
     return {
       piece: "request-labels",
       status: "blocked",
-      detail: `created ${created.join(", ") || "none"}; ${label}: ${(error as Error).message}`,
-      hint: "Fix the cause, then run the command again; it creates only the labels still missing",
+      detail: `${done.join(", ") || "nothing written"}; ${label}: ${(error as Error).message}`,
+      hint: "Fix the cause, then run the command again; it writes only the labels still missing or drifted",
     };
   }
   return {
     piece: "request-labels",
     status: "fixed",
-    detail: `created ${labels.join(", ")}`,
+    detail: done.join(", "),
   };
 }
 
@@ -61,7 +76,7 @@ export async function fixPieces(
   }: {
     gh: Gh;
     mint: Mint;
-    labels: string[];
+    labels: LabelChange[];
     forwarder?: ForwarderState;
     dispatchTokenFile: string;
   },
@@ -87,7 +102,7 @@ export async function fixPieces(
     if (replacing && secretWanted(piece)) fixed.push(piece);
     else if (piece.status !== "missing") fixed.push(piece);
     else if (piece.piece === "request-labels")
-      fixed.push(await createLabels(repository, labels, { gh, mint }));
+      fixed.push(await ensureLabels(repository, labels, { gh, mint }));
     else if (piece.piece === "dispatch-secret" && token !== undefined)
       fixed.push(await setDispatchSecret(repository, { gh, token }));
     // Without state the assessment found an open onboarding pull request: nothing to write.

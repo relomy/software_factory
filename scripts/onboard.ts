@@ -19,6 +19,11 @@ import { fixPieces } from "./onboard/fix.ts";
 import { assessForwarder } from "./onboard/forwarder.ts";
 import { api } from "./onboard/gh-api.ts";
 import { appInstallation, FACTORY_REPOSITORY } from "./onboard/installation.ts";
+import {
+  describeChanges,
+  labelChanges,
+  type LabelChange,
+} from "./onboard/labels.ts";
 import { assessActionsPolicy } from "./onboard/policy.ts";
 import { refreshAll, type RefreshReport } from "./onboard/refresh.ts";
 
@@ -61,13 +66,6 @@ export type Fetch = Parameters<typeof mintInstallationToken>[0]["fetch"];
 export type Mint = (permissions: Record<string, string>) => Promise<string>;
 
 const TARGET_REPOS_DOC = `https://github.com/${FACTORY_REPOSITORY}/blob/main/docs/coordinator/target-repos.md`;
-export const REQUEST_LABELS = [
-  "agent:implement",
-  "agent:explore",
-  "agent:review",
-  "agent:in-progress",
-  "agent:needs-attention",
-];
 
 // The piece, and the default branch's commit it was read at, which the forwarder is read at too.
 async function factoryConfig(
@@ -129,29 +127,25 @@ async function factoryConfig(
   };
 }
 
-async function missingLabels(repository: string, gh: Gh) {
-  const pages = await api<{ name: string }[][]>(
-    gh,
-    `repos/${repository}/labels`,
-    "--paginate",
-    "--slurp",
-  );
-  const names = new Set(pages.flat().map(({ name }) => name));
-  return REQUEST_LABELS.filter((label) => !names.has(label));
+async function labelChangesNeeded(repository: string, gh: Gh) {
+  const pages = await api<
+    { name: string; color?: string; description?: string | null }[][]
+  >(gh, `repos/${repository}/labels`, "--paginate", "--slurp");
+  return labelChanges(pages.flat());
 }
 
-function requestLabels(repository: string, missing: string[]): Piece {
-  if (!missing.length)
+function requestLabels(repository: string, changes: LabelChange[]): Piece {
+  if (!changes.length)
     return {
       piece: "request-labels",
       status: "present",
-      detail: "all five agent:* labels exist",
+      detail: "every factory label exists with its colour and description",
     };
   return {
     piece: "request-labels",
     status: "missing",
-    detail: `missing ${missing.join(", ")}`,
-    hint: `Run npm run onboard -- ${repository} to create them, or create each: gh label create <name> --repo ${repository}`,
+    detail: describeChanges(changes),
+    hint: `Run npm run onboard -- ${repository} to create or update them`,
   };
 }
 
@@ -204,7 +198,7 @@ async function assess(
     pieces.push(config.piece);
     if (config.piece.status !== "present") return stop;
     reading = "request-labels";
-    const labels = await missingLabels(repository, gh);
+    const labels = await labelChangesNeeded(repository, gh);
     pieces.push(requestLabels(repository, labels));
     reading = "dispatch-secret";
     pieces.push(await dispatchSecret(repository, { gh, dispatchTokenFile }));

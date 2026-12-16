@@ -399,11 +399,17 @@ a valid `.factory.json` on the default branch, which it never writes, and the
 shared [dispatch token file](#dispatch-token), created once for every
 repository.
 
-`npm run onboard -- <owner/repo>` fixes what is missing among the request
-labels, the dispatch secret and the forwarder, after the same assessment as the
+`npm run onboard -- <owner/repo>` fixes what is missing or drifted among the
+factory's labels, the dispatch secret and the forwarder, after the same assessment as the
 check below, and marks each piece it changed as fixed. The App installation
-token creates each missing `agent:*` request label; it never renames or deletes
-a label. The operator's `gh` sets `FACTORY_DISPATCH_TOKEN` from the shared
+token ensures the factory's labels (the five `agent:*` request labels and the
+triage labels `needs-triage`, `needs-info`, `ready-for-agent` and
+`needs-decision`; one table in `scripts/onboard/labels.ts`): it creates a
+missing label with the table's colour and description, and updates the colour
+and description of one that differs. It never renames or deletes a label and
+never touches one outside the table, so re-running the command is how a new or
+changed label reaches an onboarded repository. Updating a label needs the same
+Issues write grant as creating one. The operator's `gh` sets `FACTORY_DISPATCH_TOKEN` from the shared
 [dispatch token file](#dispatch-token), passing the value on stdin, never in
 argv, and never printing it. When the secret is missing, the token file is
 read before any write: a missing, empty or group- or world-readable file blocks
@@ -426,7 +432,9 @@ not a failure.
 
 `npm run onboard -- <owner/repo> --check` reports, read-only, whether a source
 repository has each onboarding piece: the `relomy-factory` installation, a valid
-`.factory.json` on its default branch, the five `agent:*` request labels, the
+`.factory.json` on its default branch, the factory's labels (missing ones, and each
+label whose colour or description differs from the table, by name; colour is
+compared without case or a leading `#`), the
 `FACTORY_DISPATCH_TOKEN` secret (by name; GitHub never returns its value) and a
 forwarder identical to the template. Each
 piece is present, missing or blocked, with a fix hint. A missing installation or

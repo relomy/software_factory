@@ -31,19 +31,41 @@ export {
 
 export const repository = "relomy/served";
 // Spelled out, not imported, so the test does not agree with the module by construction.
-const REQUEST_LABELS = [
-  "agent:implement",
-  "agent:explore",
-  "agent:review",
-  "agent:in-progress",
-  "agent:needs-attention",
-];
+export interface FixtureLabel {
+  name: string;
+  color: string;
+  description: string;
+}
+export const TABLE: FixtureLabel[] = [
+  ["agent:implement", "fb8c00", "Request: the factory implements this issue"],
+  ["agent:explore", "8250df", "Request: the factory explores this issue"],
+  ["agent:review", "1d76db", "Request: the factory reviews this pull request"],
+  ["agent:in-progress", "fbca04", "The factory is working on this"],
+  [
+    "agent:needs-attention",
+    "d93f0b",
+    "A factory run ended and needs the owner's attention",
+  ],
+  ["needs-triage", "f9d0c4", "Maintainer needs to evaluate this ticket"],
+  ["needs-info", "d876e3", "Waiting on the reporter for more information"],
+  ["ready-for-agent", "0e8a16", "Fully specified and ready for an agent run"],
+  [
+    "needs-decision",
+    "5319e7",
+    "The owner decides, closes as completed, or rewrites the issue",
+  ],
+].map(([name = "", color = "", description = ""]) => ({
+  name,
+  color,
+  description,
+}));
 const VALID_CONFIG = JSON.stringify({ checks: ["npm test"] });
 
 export interface Served extends ForwarderOptions {
   app?: FakeGithubAppOptions;
   config?: string | undefined;
-  labels?: string[];
+  /** A name stands for the label as the table has it; an object for one that may differ. */
+  labels?: (string | FixtureLabel)[];
   secrets?: string[];
   /** gh calls (a substring of the joined arguments) that fail as GitHub refusing them. */
   fail?: string[];
@@ -66,7 +88,19 @@ export interface AccountRepository extends Omit<Served, "app"> {
 // and secrets the command creates are listed on the next read, so a second run sees the first run's writes.
 function repositoryHandlers(name: string, options: Served) {
   const config = "config" in options ? options.config : VALID_CONFIG;
-  const labels = new Set(options.labels ?? REQUEST_LABELS);
+  const labels = new Map<string, FixtureLabel>(
+    (options.labels ?? TABLE).map((label) => {
+      const full =
+        typeof label === "string"
+          ? (TABLE.find((known) => known.name === label) ?? {
+              name: label,
+              color: "ededed",
+              description: "",
+            })
+          : label;
+      return [full.name, full];
+    }),
+  );
   const secrets = new Set(options.secrets ?? ["FACTORY_DISPATCH_TOKEN"]);
   // A write GitHub refuses, or the write applied to the fixture's state.
   const refuse = (args: string[]) =>
@@ -74,9 +108,24 @@ function repositoryHandlers(name: string, options: Served) {
   const write = (args: string[]) => {
     if (refuse(args))
       return new Error(`gh ${args[0] ?? ""} failed (exit 1): HTTP 403`);
-    if (!["label create", "secret set"].includes(args.slice(0, 2).join(" ")))
+    const call = args.slice(0, 2).join(" ");
+    if (!["label create", "label edit", "secret set"].includes(call))
       return new Error(`unexpected gh call: ${args.join(" ")}`);
-    (args[0] === "label" ? labels : secrets).add(args[2] ?? "");
+    if (args[0] !== "label") secrets.add(args[2] ?? "");
+    else {
+      const flag = (option: string) => args[args.indexOf(option) + 1] ?? "";
+      const labelName = args[2] ?? "";
+      const known = labels.get(labelName);
+      if (call === "label edit" && !known)
+        return new Error(`gh label edit: no label ${labelName}`);
+      labels.set(labelName, {
+        name: labelName,
+        color: flag("--color") || (known?.color ?? ""),
+        description: args.includes("--description")
+          ? flag("--description")
+          : (known?.description ?? ""),
+      });
+    }
     return "";
   };
   const forwarder = forwarderState(name, options, refuse);
@@ -96,9 +145,7 @@ function repositoryHandlers(name: string, options: Served) {
       content: Buffer.from(config ?? "").toString("base64"),
     },
     [`repos/${name}/labels`]: (args: string[]) =>
-      refuse(args)
-        ? httpError(502, "Server Error")
-        : [[...labels].map((label) => ({ name: label }))],
+      refuse(args) ? httpError(502, "Server Error") : [[...labels.values()]],
     [`repos/${name}/actions/secrets`]: () => [
       {
         total_count: secrets.size,
@@ -233,4 +280,11 @@ export function assertNoWrites({
         /^\/app\/installations\/\d+\/access_tokens$/u.test(path),
       `App write: ${method} ${path}`,
     );
+}
+
+/** The table's labels with the given fields changed, by label name. */
+export function drifted(patches: Record<string, Partial<FixtureLabel>>) {
+  return TABLE.map((label) => {
+    return Object.assign(structuredClone(label), patches[label.name]);
+  });
 }
