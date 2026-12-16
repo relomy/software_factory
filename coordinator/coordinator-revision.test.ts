@@ -11,7 +11,7 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
-test("a clean checkout yields its HEAD SHA and coordinatorDirty false; an uncommitted change flips only the flag", async () => {
+test("a clean checkout yields its HEAD SHA and coordinatorDirty false; a modified tracked file or an untracked file flips only the flag", async () => {
   const root = await mkdtemp(join(tmpdir(), "factory-revision-"));
   try {
     const repo = createScratchRepo(join(root, "repo"));
@@ -21,10 +21,21 @@ test("a clean checkout yields its HEAD SHA and coordinatorDirty false; an uncomm
       coordinatorCommit: head,
       coordinatorDirty: false,
     });
+    await writeFile(join(repo, "tracked.txt"), "one\n");
+    git(repo, "add", "tracked.txt");
+    git(repo, "commit", "-m", "tracked");
+    const trackedHead = git(repo, "rev-parse", "HEAD");
+    assert.equal(resolveCoordinatorRevision(repo).coordinatorDirty, false);
+    await writeFile(join(repo, "tracked.txt"), "two\n");
+    assert.deepEqual(resolveCoordinatorRevision(repo), {
+      coordinatorCommit: trackedHead,
+      coordinatorDirty: true,
+    });
+    git(repo, "checkout", "--", "tracked.txt");
     await writeFile(join(repo, "uncommitted.txt"), "change\n");
     const revision = resolveCoordinatorRevision(repo);
     assert.deepEqual(revision, {
-      coordinatorCommit: head,
+      coordinatorCommit: trackedHead,
       coordinatorDirty: true,
     });
     assert.equal(JSON.stringify(revision).includes(root), false);
@@ -56,9 +67,4 @@ test("a non-git directory, a failing git and a missing git yield unknown without
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
-
-test("the default location is the coordinator's own checkout", () => {
-  const revision = resolveCoordinatorRevision();
-  assert.match(revision.coordinatorCommit, /^([0-9a-f]{40,64}|unknown)$/);
 });

@@ -9,8 +9,8 @@ import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
-import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
 import { hostGitPassthroughStderr } from "./host-git.ts";
+import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
 
 import { createProcessDiagnostics } from "./process-diagnostics.ts";
 import { admitActivity } from "./activity.ts";
