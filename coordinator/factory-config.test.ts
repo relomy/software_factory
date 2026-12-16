@@ -139,6 +139,38 @@ for (const [name, contents, problem] of rejected) {
   });
 }
 
+for (const [name, contents, reason] of [
+  ["invalid JSON", "{ nope", "invalid-json"],
+  ["an unknown top-level field", '{"checks":["a"],"extra":1}', "unknown-field"],
+  [
+    "an unknown nested field",
+    '{"checks":["a"],"handoff":{"bogus":1}}',
+    "unknown-field",
+  ],
+  ["a missing file", undefined, "invalid"],
+  ["bad checks", '{"checks":"a"}', "invalid"],
+  ["a bad setup entry", '{"setup":[" "],"checks":["a"]}', "invalid"],
+  [
+    "a bad handoff limit",
+    '{"checks":["a"],"handoff":{"lineLimit":0}}',
+    "invalid",
+  ],
+  [
+    "a handoff that is not an object",
+    '{"checks":["a"],"handoff":[]}',
+    "invalid",
+  ],
+  ["a config that is not an object", "[]", "invalid"],
+] as const) {
+  test(`${name} carries the closed reason ${reason}`, async () => {
+    await assert.rejects(load(contents), (error) => {
+      assert.ok(error instanceof FactoryConfigError);
+      assert.equal(error.reason, reason);
+      return true;
+    });
+  });
+}
+
 async function withRepository(body: (repository: string) => Promise<void>) {
   const repository = await mkdtemp(join(tmpdir(), "factory-config-repo-"));
   try {

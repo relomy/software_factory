@@ -197,6 +197,35 @@ test("implementation and correction prompts say setup already ran and a husky co
   }
 });
 
+test("the exploration prompt says the workspace was set up only when setup ran", async () => {
+  const exploration = { ...task, input: { ...task.input, issue: {} } };
+  const ran = await buildPhasePrompt(
+    "exploration",
+    exploration,
+    { ...context, setupRan: true },
+    [],
+  );
+  const notRan = await buildPhasePrompt(
+    "exploration",
+    exploration,
+    { ...context, setupRan: false },
+    [],
+  );
+  const absent = await buildPhasePrompt(
+    "exploration",
+    exploration,
+    context,
+    [],
+  );
+  assert.match(
+    String(ran.arguments.setupNotice),
+    /already ran this repository's setup[^.]*do not re-run dependency installs/u,
+  );
+  assert.equal(notRan.arguments.setupNotice, "");
+  assert.equal(absent.arguments.setupNotice, "");
+  assert.match(ran.template, /\{\{setupNotice\}\}/u);
+});
+
 test("unknown phases are rejected", async () => {
   await assert.rejects(
     buildPhasePrompt("nope", task, context, []),

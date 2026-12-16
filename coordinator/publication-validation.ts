@@ -25,7 +25,7 @@ import {
   writePrivateOutputTail,
 } from "./push-output.ts";
 import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.mjs";
-import { runSetupCommand } from "./sandbox-setup.ts";
+import { runSetupCommand, setupFailureOf } from "./sandbox-setup.ts";
 import { isMissing } from "./missing-file.ts";
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -209,11 +209,9 @@ export async function validatePublication({
               },
             },
           ).catch(async (error: unknown) => {
-            if (error instanceof Error && "setupFailure" in error) {
-              const { hint, output } = error.setupFailure as {
-                hint?: string;
-                output: string;
-              };
+            const failure = setupFailureOf(error);
+            if (error instanceof Error && failure) {
+              const { hint, output } = failure;
               const path = await writePrivateOutputTail(
                 diagnosticsDirectory,
                 "publication-setup-output-tail.log",

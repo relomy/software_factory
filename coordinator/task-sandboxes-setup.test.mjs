@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { hostPreparationFailureOf } from "./sandbox-setup.ts";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import { recorder } from "./task-sandboxes-fixtures.mjs";
 
@@ -295,4 +296,70 @@ test("an aborted run interrupts a running setup command", async () => {
   controller.abort(new Error("Received SIGINT"));
   await assert.rejects(opening, /Received SIGINT/);
   assert.deepEqual(events.slice(-2), ["close model", "close worktree"]);
+});
+
+test("a failure to prepare the setup inputs is tagged as the host's, and a sandbox failure or an abort is not", async () => {
+  const hostFailure = new Error("fetch failed");
+  const { request } = recorder();
+  const open = (overrides) =>
+    openTaskSandboxes({
+      ...request,
+      setupCommands: ["npm ci"],
+      setupTimeoutMs: 300_000,
+      ...overrides,
+    });
+  await assert.rejects(
+    open({
+      prepareSetup: async () => {
+        throw hostFailure;
+      },
+    }),
+    (error) => error === hostFailure && hostPreparationFailureOf(error),
+  );
+  const sandboxFailure = new Error("sandbox did not start");
+  await assert.rejects(
+    open({
+      prepareSetup: async () => ({
+        directory: "/inputs",
+        cleanup() {},
+      }),
+      sandboxProvider: () => {
+        throw sandboxFailure;
+      },
+    }),
+    (error) => error === sandboxFailure && !hostPreparationFailureOf(error),
+  );
+  const controller = new AbortController();
+  const aborted = new Error("aborted");
+  await assert.rejects(
+    open({
+      signal: controller.signal,
+      prepareSetup: async () => {
+        controller.abort();
+        throw aborted;
+      },
+    }),
+    (error) => error === aborted && !hostPreparationFailureOf(error),
+  );
+});
+
+test("a frozen error from the host preparation is wrapped and the wrapper is tagged", async () => {
+  const { request } = recorder();
+  const frozen = Object.freeze(new Error("fetch failed"));
+  await assert.rejects(
+    openTaskSandboxes({
+      ...request,
+      setupCommands: ["npm ci"],
+      setupTimeoutMs: 300_000,
+      prepareSetup: async () => {
+        throw frozen;
+      },
+    }),
+    (error) =>
+      error !== frozen &&
+      error.cause === frozen &&
+      error.message === "fetch failed" &&
+      hostPreparationFailureOf(error) &&
+      !hostPreparationFailureOf(frozen),
+  );
 });

@@ -37,6 +37,7 @@ conditional prose.
   the model asks the question and gives the blocker as context. `correction.md` offers the same three results.
 - Added a conditional pointer to CODING_STANDARDS.md, AGENTS.md, CLAUDE.md, GLOSSARY and ADRs.
 - Added a `{{noBrowserNotice}}` argument after `{{prTemplate}}` (#1015). It is empty except for a repository on the browser validation allowlist, where the coordinator fills it from `implementation-no-browser.md`: the phase has no browser, and required screenshots are written as pending review.
+- Added a `{{setupNotice}}` argument to `exploration.md` and `architecture-review.md`. It is empty unless the target's setup ran in the Explore sandbox, where it says the workspace was set up and not to re-run dependency installs (#1087).
 
 ## Deviations from the Sandcastle text (review.md)
 

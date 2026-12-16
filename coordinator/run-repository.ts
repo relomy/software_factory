@@ -14,7 +14,11 @@ import {
   type RecordedRunRepository,
 } from "./saved-run-validation.ts";
 
-export { containsPath } from "./run-repository/verification.ts";
+export { discardTaskWorkspace } from "./run-repository/discard-workspace.ts";
+export {
+  containsPath,
+  taskWorktreeRoot,
+} from "./run-repository/verification.ts";
 export type { RecordedRunRepository, RunRepositoryGit, RunRepositoryMetadata };
 
 // What `initializeRunRepository` is asked to create: the run's storage under `directory`, pinned to `startingCommit`.

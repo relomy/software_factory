@@ -7,7 +7,7 @@ import {
   lstatSync,
   existsSync,
 } from "node:fs";
-import { join, resolve, relative, isAbsolute } from "node:path";
+import { join, resolve, relative, isAbsolute, sep } from "node:path";
 import { fields } from "../shape-parsers.ts";
 import type { RecordedRunRepository } from "../saved-run-validation.ts";
 
@@ -166,5 +166,14 @@ function exitStatus(error: unknown) {
 
 export function containsPath(parent: string, child: string) {
   const path = relative(parent, child);
-  return path === "" || (!path.startsWith(`..`) && !isAbsolute(path));
+  return (
+    path === "" ||
+    (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path))
+  );
+}
+
+// Where Sandcastle creates a task's managed worktree (`createWorktree` joins `.sandcastle` and `worktrees` under the
+// repository, in its dist/chunk-6W6QEGUY.js). Creation's recorded path and the discard's containment share this.
+export function taskWorktreeRoot(repositoryPath: string) {
+  return join(repositoryPath, ".sandcastle", "worktrees");
 }

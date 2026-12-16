@@ -83,6 +83,8 @@ export interface PhaseContext {
   draftDirectory?: string;
   evidenceDirectory?: string;
   browserValidation?: string;
+  // Whether the target's setup ran in the sandbox this phase runs in, which the exploration prompt tells the model.
+  setupRan?: boolean;
 }
 
 // What an observer receives and may flush; it never decides execution.

@@ -13,6 +13,33 @@ export interface SetupFailure {
   hint?: string;
 }
 
+// The failed setup command an error carries (see `setupError`), when it carries one.
+export function setupFailureOf(error: unknown): SetupFailure | undefined {
+  return typeof error === "object" && error !== null
+    ? (error as { setupFailure?: SetupFailure }).setupFailure
+    : undefined;
+}
+
+// What a host that could not prepare the setup's inputs (the fetch, a grant, credentials) throws: the error itself,
+// tagged. Setup has not run when it is thrown. An abort is never tagged.
+export function tagHostPreparationFailure(error: unknown) {
+  // A frozen or non-extensible error cannot take the tag, and is not changed: its wrapper carries it instead.
+  const tagged =
+    error instanceof Error && Object.isExtensible(error)
+      ? error
+      : new Error(errorMessageText(error), { cause: error });
+  return Object.assign(tagged, { hostPreparationFailure: true as const });
+}
+
+export function hostPreparationFailureOf(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { hostPreparationFailure?: unknown }).hostPreparationFailure ===
+      true
+  );
+}
+
 // One setup diagnostic: `started`, then `finished` with the outcome.
 export interface SetupDiagnostic {
   event: string;
