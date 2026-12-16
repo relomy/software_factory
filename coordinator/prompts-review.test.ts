@@ -317,3 +317,21 @@ test("review prompt closes a material inferred criterion instead of noting it, i
     );
   }
 });
+
+test("the review prompt names redRun as its own bullet, checked against the command record, and the test-file read check", async () => {
+  const { template } = await buildPhasePrompt("review", task, context, []);
+  const bullet = template
+    .split("\n")
+    .find((line) => line.startsWith("- `redRun`"));
+  assert.ok(bullet !== undefined, "a redRun bullet");
+  assert.match(bullet, /"command","exitCode","reverted"/u);
+  assert.match(
+    bullet,
+    /checks `redRun` against its own record of your commands/u,
+  );
+  assert.match(bullet, /`null` for every other level/u);
+  assert.match(
+    template,
+    /Read the full diff, test files included:[^\n]*The coordinator checks that you read the test files\./u,
+  );
+});

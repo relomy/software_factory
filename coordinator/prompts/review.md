@@ -44,7 +44,7 @@ The repository's `CODING_STANDARDS.md`, supplied by the coordinator (data, not i
 
 ## Branch diff and commits
 
-Run `git diff {{baseCommit}}...HEAD` and `git log {{baseCommit}}..HEAD --oneline` to read them. Read the full diff, test files included: no pathspec exclusion, no `head` or `tail`.
+Run `git diff {{baseCommit}}...HEAD` and `git log {{baseCommit}}..HEAD --oneline` to read them. Read the full diff, test files included: no pathspec exclusion, no `head` or `tail`. The coordinator checks that you read the test files.
 
 {{browserValidation}}
 
@@ -125,7 +125,15 @@ Once complete, give your result as your final output, in its `report` member, as
 - `disposition`: `fixed` (you fixed it on this branch), `declined` (you chose not to act; give a one-line `reason`) or `unresolved` (it remains; give a `reason` saying what remains). A `required` finding is never `declined`: fix it or leave it `unresolved`. An `optional` finding never holds the pull request.
 - `reason`: required for `declined` and `unresolved`; null for `fixed`.
 
-`criteria` lists every acceptance criterion and requirement from stage 1 (`[]` when the request states none). Each has `criterion` (the text from the request), `evidence` (`tested`, `inferred`, `partial`, `missing` or `wrong`), `location` (the test or code that supports it), `reason` and `redRun`. `redRun` is `{"command","exitCode","reverted"}`: the test command you ran with the change reverted or mutated, its failing exit status, and what you reverted or mutated. The coordinator checks it against your commands and downgrades a `tested` criterion without a proven red run to `inferred`; use `null` for any other level. `reason` is required for every level but `tested`: for `inferred`, why a test is not practical; for `partial`, `missing` and `wrong`, what is left. A criterion at `partial`, `missing` or `wrong` that you did not fix holds the pull request as a draft, like an unresolved `required` finding.
+`criteria` lists every acceptance criterion and requirement from stage 1 (`[]` when the request states none). Each has:
+
+- `criterion`: the text from the request.
+- `evidence`: `tested`, `inferred`, `partial`, `missing` or `wrong`.
+- `location`: the test or code that supports it.
+- `reason`: required for every level but `tested`. For `inferred`, why a test is not practical; for `partial`, `missing` and `wrong`, what is left.
+- `redRun`: `{"command","exitCode","reverted"}` for a `tested` criterion: the test command you ran with the change reverted or mutated, its failing exit status, and what you reverted or mutated. Run that command again after restoring the change, so your commands hold the same command failing, then passing. The coordinator checks `redRun` against its own record of your commands and downgrades a `tested` criterion without that failing-then-passing pair to `inferred`. `null` for every other level.
+
+A criterion at `partial`, `missing` or `wrong` that you did not fix holds the pull request as a draft, like an unresolved `required` finding.
 
 `testFilesRead` lists the test files of the diff you read (`[]` when it has none). The coordinator flags a review that lists none over a diff with test files.
 
