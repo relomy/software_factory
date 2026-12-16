@@ -34,31 +34,57 @@ export const repository = "relomy/served";
 export interface FixtureLabel {
   name: string;
   color: string;
-  description: string;
+  /** GitHub answers `null` for a label without a description. */
+  description: string | null;
 }
-export const TABLE: FixtureLabel[] = [
-  ["agent:implement", "fb8c00", "Request: the factory implements this issue"],
-  ["agent:explore", "8250df", "Request: the factory explores this issue"],
-  ["agent:review", "1d76db", "Request: the factory reviews this pull request"],
-  ["agent:in-progress", "fbca04", "The factory is working on this"],
-  [
-    "agent:needs-attention",
-    "d93f0b",
-    "A factory run ended and needs the owner's attention",
-  ],
-  ["needs-triage", "f9d0c4", "Maintainer needs to evaluate this ticket"],
-  ["needs-info", "d876e3", "Waiting on the reporter for more information"],
-  ["ready-for-agent", "0e8a16", "Fully specified and ready for an agent run"],
-  [
-    "needs-decision",
-    "5319e7",
-    "The owner decides, closes as completed, or rewrites the issue",
-  ],
-].map(([name = "", color = "", description = ""]) => ({
-  name,
-  color,
-  description,
-}));
+export const TABLE: (FixtureLabel & { description: string })[] = [
+  {
+    name: "agent:implement",
+    color: "fb8c00",
+    description: "Request: the factory implements this issue",
+  },
+  {
+    name: "agent:explore",
+    color: "8250df",
+    description: "Request: the factory explores this issue",
+  },
+  {
+    name: "agent:review",
+    color: "1d76db",
+    description: "Request: the factory reviews this pull request",
+  },
+  {
+    name: "agent:in-progress",
+    color: "fbca04",
+    description: "The factory is working on this",
+  },
+  {
+    name: "agent:needs-attention",
+    color: "d93f0b",
+    description: "A factory run ended and needs the owner's attention",
+  },
+  {
+    name: "needs-triage",
+    color: "f9d0c4",
+    description: "Maintainer needs to evaluate this ticket",
+  },
+  {
+    name: "needs-info",
+    color: "d876e3",
+    description: "Waiting on the reporter for more information",
+  },
+  {
+    name: "ready-for-agent",
+    color: "0e8a16",
+    description: "Fully specified and ready for an agent run",
+  },
+  {
+    name: "needs-decision",
+    color: "5319e7",
+    description:
+      "The owner decides, closes as completed, or rewrites the issue",
+  },
+];
 const VALID_CONFIG = JSON.stringify({ checks: ["npm test"] });
 
 export interface Served extends ForwarderOptions {
@@ -284,7 +310,7 @@ export function assertNoWrites({
 
 /** The table's labels with the given fields changed, by label name. */
 export function drifted(patches: Record<string, Partial<FixtureLabel>>) {
-  return TABLE.map((label) => {
-    return Object.assign(structuredClone(label), patches[label.name]);
-  });
+  const labels: FixtureLabel[] = [];
+  for (const label of TABLE) labels.push({ ...label, ...patches[label.name] });
+  return labels;
 }

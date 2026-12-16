@@ -532,3 +532,32 @@ test("a failed label update is blocked and names the label", async (t) => {
   assert.equal(labels?.status, "blocked");
   assert.match(labels?.detail ?? "", /needs-info: .*HTTP 403/u);
 });
+
+test("fix updates a label whose description GitHub answers as null", async (t) => {
+  const fixture = await served(t, {
+    labels: drifted({ "needs-info": { description: null } }),
+  });
+
+  const report = await onboard(repository, "fix", fixture);
+
+  const labels = report.pieces.find(
+    (entry) => entry.piece === "request-labels",
+  );
+  assert.equal(labels?.status, "fixed");
+  assert.equal(labels?.detail, "updated needs-info");
+});
+
+test("a failed label create is blocked and names the label", async (t) => {
+  const fixture = await served(t, {
+    labels: TABLE.filter(({ name }) => name !== "needs-decision"),
+    fail: ["label create needs-decision"],
+  });
+
+  const report = await onboard(repository, "fix", fixture);
+
+  const labels = report.pieces.find(
+    (entry) => entry.piece === "request-labels",
+  );
+  assert.equal(labels?.status, "blocked");
+  assert.match(labels?.detail ?? "", /needs-decision: .*HTTP 403/u);
+});

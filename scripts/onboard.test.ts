@@ -111,16 +111,29 @@ test("check reports each drifted label colour or description by name, without wr
     }),
   });
 
-  const { pieces } = await onboard(repository, "check", fixture);
+  const report = await onboard(repository, "check", fixture);
 
-  const labels = pieces.find(({ piece }) => piece === "request-labels");
+  const labels = report.pieces.find(({ piece }) => piece === "request-labels");
   assert.equal(labels?.status, "missing");
   assert.equal(
     labels?.detail,
     "drifted agent:explore (description), needs-triage (colour)",
     "colour compares case-insensitively and without a leading #",
   );
+  assert.equal(reportPasses(report), false);
   assertNoWrites(fixture);
+});
+
+test("check reports a label whose description GitHub answers as null as drifted", async (t) => {
+  const fixture = await served(t, {
+    labels: drifted({ "needs-info": { description: null } }),
+  });
+
+  const { pieces } = await onboard(repository, "check", fixture);
+
+  const labels = pieces.find(({ piece }) => piece === "request-labels");
+  assert.equal(labels?.status, "missing");
+  assert.equal(labels?.detail, "drifted needs-info (description)");
 });
 
 test("check reports missing request labels and a missing dispatch secret with fix hints", async (t) => {
