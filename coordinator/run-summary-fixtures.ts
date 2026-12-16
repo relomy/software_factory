@@ -112,9 +112,9 @@ export async function writeSession(
   );
 }
 
-export // Counts how often the coordinator's own checkout is asked for its revision: a `git` ahead of the real one on PATH
+// Counts how often the coordinator's own checkout is asked for its revision: a `git` ahead of the real one on PATH
 // that logs each `rev-parse HEAD` run from the coordinator directory.
-async function countRevisionResolutions(
+export async function countRevisionResolutions(
   root: string,
   body: () => Promise<void>,
 ) {
