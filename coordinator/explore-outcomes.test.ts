@@ -132,7 +132,7 @@ test("production investigation prompt preserves data and requires bounded autono
     /"blocked": it waits on something outside this repository\./u,
     /"resolved": everything the issue asks for is already in the code.*Cite each requirement with its file and line.*count a requirement toward "resolved" only when you checked it fully/u,
     /"stale": the premise no longer holds, or only part of it does; name the claim that failed and what remains/u,
-    /Anything remaining means "stale", never "resolved"/u,
+    /everything the issue asks for is already in the code, and anything remaining rules it out/u,
     /clear enough to rewrite the issue around without the owner deciding anything, choose "stale".*choose "needs-decision" and say in keyPoints which part is already done, with its file:line/u,
   ])
     assert.match(verdictLine, pattern);
