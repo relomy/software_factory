@@ -60,6 +60,8 @@ Complete and inconclusive results exit 0 only with normal termination, successfu
 
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately beneath the state directory.
 
+Each run also writes a private machine-readable run summary, `diagnostics/<run-id>/run-summary-<run-id>.json`, with one `explore` entry for the investigation ([coordinator README](../../coordinator/README.md)).
+
 ## Abandoning a stranded run
 
 A crash can leave a run with `terminationReason` null and a stale lease. After inspecting and stopping any descendants and clearing the lease by hand only when safe, `node coordinator/cli.ts abandon` records the operator's decision locally ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). It needs no label, issue association or GitHub credential and runs no model, reporter or publication.

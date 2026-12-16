@@ -27,6 +27,18 @@ export interface ModelCommandsRecord {
   unavailable?: true;
 }
 
+/** `list` with `record` added. A resumed turn reads the same session file again, with the earlier turns' commands in
+ * it: it replaces the record already kept for that file. */
+export function upsertSession(
+  list: ModelCommandsRecord[],
+  record: ModelCommandsRecord,
+): ModelCommandsRecord[] {
+  return [
+    ...list.filter(({ sessionPath }) => sessionPath !== record.sessionPath),
+    record,
+  ];
+}
+
 const MAX_COMMAND_CHARS = 1000;
 
 const bound = (text: string) =>
