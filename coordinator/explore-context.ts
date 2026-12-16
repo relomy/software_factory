@@ -4,6 +4,7 @@ import {
   parseReferenceState,
   type ReferenceState,
 } from "./explore-reference.ts";
+import { UNATTENDED_ACCESS_PREFIX } from "./writer-failure.ts";
 import { stopCodeOf } from "./stop-code.ts";
 import { UntrustedAuthorError } from "./trusted-text.ts";
 
@@ -33,7 +34,7 @@ function stopsTheRun(error: unknown) {
   return (
     RUN_STOPPING_STATUSES.some((status) => status === failure?.status) ||
     (typeof failure?.message === "string" &&
-      failure.message.startsWith("Unattended GitHub access failed"))
+      failure.message.startsWith(UNATTENDED_ACCESS_PREFIX))
   );
 }
 

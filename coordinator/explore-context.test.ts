@@ -353,6 +353,9 @@ test("a stub read rethrows only when the run itself has a problem, and any other
     new Error(
       "Unattended GitHub access failed (HTTP credential rejection); no further GitHub calls permitted",
     ),
+    new Error(
+      "Unattended GitHub access stopped after HTTP credential rejection",
+    ),
     ...[401, 429].map((status) =>
       Object.assign(new Error(`HTTP ${status}`), { status }),
     ),
