@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createGhTracker } from "./gh.ts";
+import { replayPullRequestReader } from "./cli.ts";
+import type { TrustPolicy } from "./trusted-text.ts";
 import {
   PULL_REQUEST_TRACKER_METHODS,
   pullRequestReader,
@@ -115,6 +117,27 @@ test("every method of the gh tracker is classified as a read or a write, and a r
     undefined,
   );
   assert.deepEqual(Object.keys(reader), ["getPullRequest"]);
+});
+
+test("the production wiring hands a replay a reader over the session's gh that exposes only the pull request read", async () => {
+  await withReviewRequest({}, async (fixture) => {
+    const calls: string[][] = [];
+    const gh = async (args: string[]) => {
+      calls.push(args);
+      return "{}";
+    };
+    const reader = await replayPullRequestReader(
+      { gh, secrets: () => [] },
+      async (): Promise<TrustPolicy> => ({}),
+    )({ repositoryPath: fixture.repository });
+    assert.deepEqual(Object.keys(reader), [...PULL_REQUEST_TRACKER_METHODS]);
+    await reader.getPullRequest({ number: 7 }).catch(() => undefined);
+    assert.ok(calls.length > 0, "the read goes through the session's gh");
+    assert.deepEqual(
+      calls.map((call) => call.slice(0, 2).join(" ")),
+      ["pr view", "api repos/o/r/issues/7"],
+    );
+  });
 });
 
 interface Counters {
