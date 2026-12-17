@@ -53,7 +53,7 @@ test("a manual task with input.sourceIssue saves its association before the labe
     assert.equal(seen.remove?.[0], "human-review");
     assert.deepEqual(tracker.labels, ["bug"]);
     // One transport serves the add and the removal.
-    assert.deepEqual(built, [{ repo: "o/r", issue: 7 }]);
+    assert.deepEqual(built, [{ repo: "o/r", number: 7, kind: "issue" }]);
     const saved = await readJson(fixture.statePath());
     assert.equal(saved.activity?.policy, "enabled");
     assert.equal(saved.activity?.sync?.status, "confirmed");

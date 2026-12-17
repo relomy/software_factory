@@ -1,7 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { admitActivity, effectiveTarget } from "./activity.ts";
+import { admitActivity } from "./activity.ts";
 import { hostGit } from "./host-git.ts";
 import { captureCoordinatorIdentity } from "./coordinator-identity.ts";
 import { persist } from "./run-persistence.ts";
@@ -165,11 +165,7 @@ export async function runTask(
       intervention,
       reopenRunRepository,
       suppliedSource: activityRequest?.source,
-      suppliedTarget: effectiveTarget({
-        review: activityRequest?.review,
-        supplied: activityRequest?.target,
-        source: activityRequest?.source,
-      }),
+      suppliedTarget: activity?.requestedTarget,
       resumePublication,
       retryEnded,
       diagnosticsRunId,

@@ -151,10 +151,7 @@ test("a resume that supplies no association inherits the saved one: the label is
     assert.equal(operations(tracker).includes("add"), true);
     assert.equal(operations(tracker).includes("remove"), true);
     // The transport is built for the saved association's repository and issue.
-    assert.deepEqual(
-      built.map(({ repo, issue }) => ({ repo, issue })),
-      [{ repo: "o/r", issue: 7 }],
-    );
+    assert.deepEqual(built, [{ repo: "o/r", number: 7, kind: "issue" }]);
   }));
 
 test("a legacy record without an association takes a validated explicit one on resume, or a visible skip, never an inference", () =>

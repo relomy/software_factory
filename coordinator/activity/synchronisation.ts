@@ -2,6 +2,7 @@
 // Reporting is ancillary: every failure here is contained and never changes how an execution ends.
 import { stat } from "node:fs/promises";
 import type { WriterIdentity } from "../writer-session.ts";
+import type { ActivityTarget } from "./activity-target.ts";
 import { isMissing } from "../missing-file.ts";
 
 export const ACTIVITY_LABEL = "agent:in-progress";
@@ -40,7 +41,7 @@ export type MadeTracker = CreatedTracker | null | undefined;
 
 /** The current authoritative local facts: the explicit source and whether the label should be present. */
 interface ActivityFacts {
-  target: { repo: string; number: number };
+  target: Pick<ActivityTarget, "repo" | "number">;
   desired: "present" | "absent";
 }
 
