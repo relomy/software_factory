@@ -14,6 +14,7 @@ import {
   formatComparison,
   parseManifest,
   parseReplayArguments,
+  replayReport,
   parseReport,
   reviewCommandArguments,
   unreplayedEntry,
@@ -21,8 +22,6 @@ import {
   type ManifestEntry,
   type ReplayArguments,
   type ReplayEntry,
-  type ReplayOptions,
-  type ReplayReport,
 } from "./review-replay.ts";
 
 const run = promisify(execFile);
@@ -85,6 +84,8 @@ async function replayOne(
         stateDirectory,
         provider: options.provider,
         model: options.model,
+        claudeTokenFile: options.claudeTokenFile,
+        codexHome: options.codexHome,
       }),
     );
     const seconds = Math.round((Date.now() - started) / 100) / 10;
@@ -154,18 +155,12 @@ async function replay(args: string[]) {
     async (done, entry) => [...(await done), await replayEntry(entry, options)],
     Promise.resolve([]),
   );
-  const reportOptions: ReplayOptions = {
-    provider: options.provider,
-    model: options.model,
+  const report = replayReport({
+    options,
     promptRevision,
-  };
-  const report: ReplayReport = {
-    schemaVersion: 1,
-    kind: "review-replay-report",
     createdAt: new Date().toISOString(),
-    options: reportOptions,
     entries,
-  };
+  });
   await writeFile(options.out, `${JSON.stringify(report, null, 2)}\n`);
   console.log(`report: ${options.out}`);
 }

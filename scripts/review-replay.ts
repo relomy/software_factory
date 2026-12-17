@@ -348,6 +348,9 @@ export function reviewCommandArguments(facts: {
   stateDirectory: string;
   provider: string;
   model: string;
+  /** Forwarded verbatim; `review` alone decides which provider each pairs with. */
+  claudeTokenFile?: string | null;
+  codexHome?: string | null;
 }): string[] {
   const { number, checkout, runner, stateDirectory, provider, model } = facts;
   return [
@@ -366,6 +369,10 @@ export function reviewCommandArguments(facts: {
     provider,
     "--model",
     model,
+    ...(facts.claudeTokenFile
+      ? ["--claude-token-file", facts.claudeTokenFile]
+      : []),
+    ...(facts.codexHome ? ["--codex-home", facts.codexHome] : []),
   ];
 }
 
@@ -398,6 +405,7 @@ export function endedRunSummary(
 export const USAGE = `usage:
   node scripts/review-replay-cli.ts replay --out <report.json> --provider <p> --model <m>
       [--checkout <owner/name>=<path>]... [--prompt-revision <git ref>] [--manifest <file>] [--runner <r>]
+      [--claude-token-file <file>] [--codex-home <dir>]
   node scripts/review-replay-cli.ts compare <baseline.json> <candidate.json>`;
 
 export interface ReplayArguments {
@@ -409,6 +417,9 @@ export interface ReplayArguments {
   /** A manifest file, or null for the checked-in one. */
   manifest: string | null;
   runner: string;
+  /** Credentials for each `review`, forwarded verbatim and never recorded in the report. */
+  claudeTokenFile: string | null;
+  codexHome: string | null;
 }
 
 const VALUE_FLAGS = new Set([
@@ -419,6 +430,8 @@ const VALUE_FLAGS = new Set([
   "--manifest",
   "--runner",
   "--checkout",
+  "--claude-token-file",
+  "--codex-home",
 ]);
 
 export function parseReplayArguments(args: string[]): ReplayArguments {
@@ -456,8 +469,31 @@ export function parseReplayArguments(args: string[]): ReplayArguments {
     promptRevision: values.get("--prompt-revision") ?? null,
     manifest: values.get("--manifest") ?? null,
     runner: values.get("--runner") ?? "sandcastle",
+    claudeTokenFile: values.get("--claude-token-file") ?? null,
+    codexHome: values.get("--codex-home") ?? null,
   };
   return parsed;
+}
+
+/** The saved report. Its options are provider, model and prompt revision only: credential flags never reach it. */
+export function replayReport(facts: {
+  options: ReplayArguments;
+  promptRevision: string;
+  createdAt: string;
+  entries: ReplayEntry[];
+}): ReplayReport {
+  const { options, promptRevision, createdAt, entries } = facts;
+  return {
+    schemaVersion: 1,
+    kind: "review-replay-report",
+    createdAt,
+    options: {
+      provider: options.provider,
+      model: options.model,
+      promptRevision,
+    },
+    entries,
+  };
 }
 
 export interface ComparisonRow {

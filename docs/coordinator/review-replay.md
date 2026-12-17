@@ -13,8 +13,11 @@ A replay re-runs the Review stage on a fixed set of pull requests and records wh
 ```sh
 node scripts/review-replay-cli.ts replay --out candidate.json \
   --checkout relomy/software_factory=/path/to/checkout \
-  --provider claude --model <model> --prompt-revision <git ref>
+  --provider claude --model <model> --prompt-revision <git ref> \
+  --claude-token-file /absolute/private/directory/token
 ```
+
+`--claude-token-file <file>` and `--codex-home <dir>` are optional. The harness forwards each, verbatim, to every `review` run and omits it when not given; the coordinator refuses ambient auth, so a `--provider claude` replay needs `--claude-token-file` ([claude.md](claude.md)). The harness does not check the provider and flag pairing: `review` refuses a wrong one, and that run is recorded as `failed`. The report records provider, model and prompt revision only, never a credential value or path.
 
 A replay reads GitHub and writes nothing there: it runs `review --replay`, which posts no review comment, adds no label, pushes nothing and posts no ended-run report ([coordinator/README.md](../../coordinator/README.md#review-a-factory-pull-request)). A reviewer's fix commit stays in the run's workspace. `--provider` and `--model` are required (the coordinator needs an explicit model with the sandcastle runner).
 
