@@ -4,12 +4,12 @@ import test from "node:test";
 import {
   compareReports,
   formatComparison,
-  parseManifest,
   parseReport,
   scoreDefects,
   type ReplayEntry,
   type ReplayReport,
 } from "./review-replay.ts";
+import { parseManifest } from "./review-replay-manifest-parser.ts";
 
 const read = (name: string) =>
   readFileSync(new URL(name, import.meta.url), "utf8");
@@ -110,13 +110,14 @@ test("a defect may name what limits a review from confirming it, and the score c
   assert.throws(() => parseManifest(bad(3)), /defect x.*limitedBy/);
 });
 
-test("only the 1128 defect a review cannot confirm by running tests is marked sandbox-limited", () => {
+test("only the 1124 and 1128 defects a review cannot confirm by running tests are marked limited", () => {
   const manifest = checkedIn();
   const limited = manifest.pullRequests
     .flatMap(({ defects }) => defects)
     .filter(({ limitedBy }) => limitedBy)
     .map(({ id, limitedBy }) => [id, limitedBy]);
   assert.deepEqual(limited, [
+    ["implement-test-cannot-fail", "PR body says it is fixed"],
     ["rebuilt-env-escapes-sweep", "sandbox: /bin/ps denied (#1147)"],
   ]);
 });

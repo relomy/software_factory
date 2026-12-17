@@ -4,9 +4,9 @@ A replay re-runs the Review stage on a fixed set of pull requests and records wh
 
 ## Files
 
-- `scripts/review-replay-manifest.json`: the pull requests to replay (`repository`, `number`) and each one's known defects (`id`, `text`, `keywords`, and an optional `limitedBy`). It holds no host paths. `limitedBy` says what keeps a review from confirming the defect by running tests (for 1128's `rebuilt-env-escapes-sweep`, `sandbox: /bin/ps denied (#1147)`, until #1147 lands; `reviewer-ps-denied` is not limited, because a review sees the refusal itself); it is not scored, it is copied into each report's defect and `compare` prints it beside a limited defect the candidate did not match. Add a defect when someone records one; a pull request may start with none (software_factory 1125).
+- `scripts/review-replay-manifest.json`: the pull requests to replay (`repository`, `number`, an optional `head`; see [Pinned heads](#pinned-heads)) and each one's known defects (`id`, `text`, `keywords`, and an optional `limitedBy`). It holds no host paths. `limitedBy` says what keeps a review from confirming the defect by running tests (for 1128's `rebuilt-env-escapes-sweep`, `sandbox: /bin/ps denied (#1147)`, until #1147 lands; `reviewer-ps-denied` is not limited, because a review sees the refusal itself); it is not scored, it is copied into each report's defect and `compare` prints it beside a limited defect the candidate did not match. Add a defect when someone records one; a pull request may start with none (software_factory 1125).
 - `scripts/review-replay-baseline.json`: the six Review runs from #1139 as a saved report, so a comparison needs no old code. It covers only those six pull requests, so a manifest pull request added later (software_factory 1153, factory_ops 190) shows as `only in candidate`. It was written by hand, and its `note` says so (`compare` prints each report's `note` first): every defect `not-matched`, 0 findings, about 5 commands, seconds not recorded (`null`).
-- `scripts/review-replay-cli.ts`: the `replay` and `compare` commands. The pure parts (manifest, scoring, report, comparison) are in `scripts/review-replay.ts`.
+- `scripts/review-replay-cli.ts`: the `replay` and `compare` commands. The manifest parser is `scripts/review-replay-manifest-parser.ts`; the other pure parts (scoring, report, comparison) are in `scripts/review-replay.ts`.
 
 ## Run a replay
 
@@ -31,6 +31,14 @@ For each manifest entry the harness runs `node coordinator/cli.ts review --pr <n
 - A run that leaves no readable run summary is recorded as `failed` with the reason, and the replay goes on; the report is always written.
 - `--prompt-revision` names the coordinator revision whose prompts are under test. The review uses the prompts of the checkout the harness runs from, so the ref must resolve to that checkout's HEAD; the harness refuses otherwise. The report records the commit.
 - The review is the real one with no GitHub writes. It refuses a pull request from a fork or an untrusted author.
+
+## Pinned heads
+
+By default a replay reviews the pull request at the head GitHub reports, which for a merged pull request is its final head. A defect that was found and fixed before merge exists only at an earlier commit, so a review of the final head can never catch it. An entry's optional `head` (a full 40-hex sha, lower-cased on parse) pins the commit: the harness passes it as `--head <sha>` to that entry's `review --replay` and omits `--head` for an entry without one. The report records the head on each pinned entry (`head`); an unpinned entry has none.
+
+`review --replay` finds a non-final commit by fetching its sha from `origin` first, then `refs/pull/<n>/head`. That ref carries only the final head, so a commit a force-push dropped is on no ref and only the sha fetch reaches it (GitHub serves a commit by sha while it is still stored). A pinned commit that cannot be fetched fails that entry, naming the sha.
+
+A pinned head does not hide what GitHub says now: the pull request body is read live. Mark a defect the body gives away with `limitedBy` (software_factory 1124 says its defect was fixed). Pin one commit per entry: software_factory 1128 is pinned to its first commit, where its docs and rebuilt-env defects exist; `reviewer-ps-denied` exists at any of its commits.
 
 ## The report
 

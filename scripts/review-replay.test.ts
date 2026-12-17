@@ -13,7 +13,6 @@ import {
   endedRunSummary,
   entryFromSummaryText,
   formatComparison,
-  parseManifest,
   parseReplayArguments,
   parseReport,
   replayReport,
@@ -23,6 +22,7 @@ import {
   type ReplayEntry,
   type ReplayReport,
 } from "./review-replay.ts";
+import { parseManifest } from "./review-replay-manifest-parser.ts";
 
 const manifestText = JSON.stringify({
   schemaVersion: 1,

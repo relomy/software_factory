@@ -13,17 +13,19 @@ import {
   endedRunSummary,
   entryFromSummaryText,
   formatComparison,
-  parseManifest,
   parseReplayArguments,
   replayReport,
   parseReport,
   replayReviewArguments,
   unreplayedEntry,
   USAGE,
-  type ManifestEntry,
   type ReplayArguments,
   type ReplayEntry,
 } from "./review-replay.ts";
+import {
+  parseManifest,
+  type ManifestEntry,
+} from "./review-replay-manifest-parser.ts";
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -126,6 +128,7 @@ async function replayOne(
       const { stdout } = await startReview(
         replayReviewArguments({
           number: entry.number,
+          head: entry.head,
           checkout,
           stateDirectory,
           options,
