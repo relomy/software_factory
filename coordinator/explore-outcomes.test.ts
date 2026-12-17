@@ -119,10 +119,12 @@ test("production investigation prompt preserves data and requires bounded autono
   assert.match(built.arguments.discussion!, /Final comment/);
   assert.match(built.template, /competing explanations/);
   assert.match(built.template, /Do not commit/);
-  assert.equal(built.arguments.draftDirectory, "/private/runtime/drafts");
-  assert.match(built.template, /meaningful.*milestones/);
-  assert.match(built.template, /atomic rename/);
-  const verdictLine = built.template.match(/^- verdict: .*$/mu)?.[0] ?? "";
+  assert.match(built.arguments.draftSection!, /: \/private\/runtime\/drafts/);
+  assert.match(built.arguments.draftSection!, /meaningful.*milestones/);
+  assert.match(built.arguments.draftSection!, /atomic rename/);
+  const verdictLine =
+    built.template.match(/^- verdict: [\s\S]*?(?=^- verdictReason:)/mu)?.[0] ??
+    "";
   assert.doesNotMatch(built.template, /needs-a-human/u);
   for (const pattern of [
     /"easy-call": the right change is clear.*you would expect its pull request to need only a glance/u,
@@ -133,7 +135,8 @@ test("production investigation prompt preserves data and requires bounded autono
     /"resolved": everything the issue asks for is already in the code.*Cite each requirement with its file and line.*count a requirement toward "resolved" only when you checked it fully/u,
     /"stale": the premise no longer holds, or only part of it does; name the claim that failed and what remains/u,
     /everything the issue asks for is already in the code, and anything remaining rules it out/u,
-    /clear enough to rewrite the issue around without the owner deciding anything, choose "stale".*choose "needs-decision" and say in keyPoints which part is already done, with its file:line/u,
+    /clear enough to rewrite the issue around without the owner deciding anything, choose "stale"/u,
+    /say in keyPoints which part, with its file:line, so the decision is about the remainder only/u,
   ])
     assert.match(verdictLine, pattern);
   assert.match(built.template, /- keyPoints: an array of 1 to 5/u);

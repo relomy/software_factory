@@ -17,7 +17,7 @@ import { UntrustedAuthorError } from "./trusted-text.ts";
 // `buildPhasePrompt` types `arguments` as a string record; this is the shape the test reads.
 interface BuiltPrompt {
   template: string;
-  arguments: { linkedContext?: string };
+  arguments: { linkedContextSection?: string };
 }
 
 test("Explore reads first-hop references from the full discussion and discloses its bounded context", async (t) => {
@@ -58,10 +58,13 @@ test("Explore reads first-hop references from the full discussion and discloses 
     [],
   );
   assert.match(
-    text(prompt.arguments.linkedContext, "linkedContext"),
+    text(prompt.arguments.linkedContextSection, "linkedContextSection"),
     /Confirmed/,
   );
-  assert.match(prompt.template, /Do not follow further linked references/);
+  assert.match(
+    text(prompt.arguments.linkedContextSection, "linkedContextSection"),
+    /do not follow further linked references/,
+  );
 });
 
 test("Explore limits linked reads and explicitly reports inaccessible, unsupported and over-budget context", async (t) => {
@@ -304,12 +307,12 @@ test("every same-repository candidate carries a state stub, read or not, and a f
 
 test("the exploration prompt makes a reference's stub state an established fact, not a check for the operator", async () => {
   const prompt = await readFile(
-    join(import.meta.dirname, "prompts", "exploration.md"),
+    join(import.meta.dirname, "prompts", "exploration-linked-context.md"),
     "utf8",
   );
   assert.match(prompt, /`state` stub/);
   assert.match(prompt, /established fact/);
-  assert.match(prompt, /Do not hand it to the operator as a check/);
+  assert.match(prompt, /do not ask the operator to open that reference/);
 });
 
 // The stub read through `loadExploreReferences` itself, with the caller's `bounded` and a recording adapter.

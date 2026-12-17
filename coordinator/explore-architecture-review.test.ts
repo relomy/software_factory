@@ -199,10 +199,23 @@ test("the review prompt keeps ordinary Explore's input blocks and rules", async 
       readFile(join(PROMPTS, `${name}.md`), "utf8"),
     ),
   );
+  const fragments = (
+    await Promise.all(
+      ["exploration-linked-context", "exploration-drafts"].map((name) =>
+        readFile(join(PROMPTS, `${name}.md`), "utf8"),
+      ),
+    )
+  ).join("\n");
   for (const start of SHARED_RULES) {
-    const line = ordinary!.split("\n").find((text) => text.includes(start));
+    const source = fragments.includes(start) ? fragments : ordinary!;
+    const line = source.split("\n").find((text) => text.includes(start));
     assert.ok(line, start);
-    assert.ok(review!.split("\n").includes(line), start);
+    if (source === ordinary)
+      assert.ok(review!.split("\n").includes(line), start);
+  }
+  for (const placeholder of ["{{linkedContextSection}}", "{{draftSection}}"]) {
+    assert.ok(ordinary!.includes(placeholder), placeholder);
+    assert.ok(review!.includes(placeholder), placeholder);
   }
   const placeholders = (template: string) =>
     new Set(template.match(/\{\{\w+\}\}/gu));

@@ -204,3 +204,10 @@ pre-existing ones alone. Only an `introduced` failure or a hook-gate failure tri
 finding reaches the prompt, so the legend covers `[unknown]` ones that ride along (see
 [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#correction)). The labels are part of the `findings` argument, so no new template argument was added. The
 model's own claims never decide a label.
+
+## Prompt trim (#1185)
+
+- `{{prTemplate}}` carries `pr-template.md`'s three headings, the "pick the smallest view" rule and a one-line list of views, not its sketch examples or source comment (`factoryPrTemplate`).
+- `implementation.md` and `correction.md` take their setup and hook rules from `workspace-rules.md` through `{{workspaceRules}}`, so the two cannot differ.
+- `exploration.md` takes its linked-context and draft paragraphs from `exploration-linked-context.md` and `exploration-drafts.md`, only when the run has linked references or a draft directory.
+- Step 3 of `implementation.md` and `correction.md` end on a checkable criterion; Explore stops when every competing explanation has a cited observation or a named reason it could not be tested.
