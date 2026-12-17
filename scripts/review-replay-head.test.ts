@@ -150,6 +150,8 @@ test("the checked-in manifest pins the defects fixed before merge to the commit 
     "relomy/software_factory#1124": HEAD,
     "relomy/software_factory#1128": "f2d3e13702974cea89d7ffa1ce07385de1d988a7",
     "relomy/software_factory#1130": "58bc00f9cc98cb6447fda82beaa6fe3e3d0de6a1",
+    "relomy/software_factory#1171": "88aac6d67055a695ba051a413bed01f1e48761ad",
+    "relomy/software_factory#1179": "9fd739dceb8bbd70814771ddcd46e0cda5bdd1da",
     "relomy/factory_ops#174": "ca678caca4b52e1b9450b3ec6e8fd02cd0c9f635",
     "relomy/factory_ops#176": "d8009f7f7ca99083862102e9c0f2280da87e5868",
   });
