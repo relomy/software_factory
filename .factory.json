@@ -1,6 +1,12 @@
 {
   "setup": ["npm run setup"],
-  "checks": ["npm test", "npm run format:check"],
+  "checks": [
+    "npm run lint",
+    "npm run typecheck",
+    "npm run boundaries",
+    "npm run docs:paths",
+    "npm run format:check"
+  ],
   "handoff": {
     "sensitivePaths": [
       "coordinator/writer-session/**",
