@@ -262,6 +262,8 @@ export async function runExploreCommand(
     return buildRunSummary({
       runId: id,
       revision,
+      target: { repo, number: options.issue },
+      operation: "explore",
       outcome: {
         investigationOutcome: state.investigationOutcome,
         terminationReason: state.terminationReason,

@@ -32,10 +32,25 @@ export interface PhaseSummary {
   submissions: Submissions;
 }
 
+/** The summary's field layout. Renaming or removing a field, or changing a value's shape, bumps it. */
+export const RUN_SUMMARY_SCHEMA_VERSION = 1;
+
+export type SummaryOperation = "implement" | "review" | "explore";
+
+/** The repository (in its canonical case, as origin names it) and the issue or pull request number a run is about. */
+export interface SummaryTarget {
+  repo: string;
+  number: number;
+}
+
 export interface RunSummary {
+  schemaVersion: number;
   runId: string;
   coordinatorCommit: string;
   coordinatorDirty: boolean | null;
+  /** `null` for a run with no issue or pull request (a task file with no source issue). */
+  target: SummaryTarget | null;
+  operation: SummaryOperation;
   outcome: unknown;
   phases: PhaseSummary[];
 }
@@ -314,20 +329,27 @@ export function implementPhaseFacts(state: unknown): PhaseFacts[] {
 export async function buildRunSummary({
   runId,
   revision,
+  target,
+  operation,
   outcome,
   phases,
   diagnosticsDirectory,
 }: {
   runId: string;
   revision: { coordinatorCommit: string; coordinatorDirty: boolean | null };
+  target: SummaryTarget | null;
+  operation: SummaryOperation;
   outcome: unknown;
   phases: PhaseFacts[];
   diagnosticsDirectory: string;
 }): Promise<RunSummary> {
   return {
+    schemaVersion: RUN_SUMMARY_SCHEMA_VERSION,
     runId,
     coordinatorCommit: revision.coordinatorCommit,
     coordinatorDirty: revision.coordinatorDirty,
+    target,
+    operation,
     outcome,
     phases: await Promise.all(
       phases.map((facts) => phaseSummary(facts, diagnosticsDirectory)),
@@ -338,3 +360,32 @@ export async function buildRunSummary({
 /** The run-end category of a saved state: `readRunOutcome`'s closed outcome, or null with no saved state. */
 export const outcomeOf = (state: unknown) =>
   state === undefined ? null : readRunOutcome(state);
+
+/**
+ * What an Implement or Review run is about: a Review's pull request, else the source issue the run already resolved.
+ * The saved target and source association are lower-cased, so the repository's canonical case comes from the checkout's
+ * origin, which is the same repository whenever the lower-cased names agree.
+ */
+export function implementSummaryFacts(
+  options: { reviewPullRequest?: number; repositoryPath?: string },
+  sourceIssue: { repo: string; issue: number } | undefined,
+  checkoutSlug: (repositoryPath: string) => string | undefined,
+): { operation: SummaryOperation; target: SummaryTarget | null } {
+  const review = options.reviewPullRequest !== undefined;
+  const slug = options.repositoryPath
+    ? checkoutSlug(options.repositoryPath)
+    : undefined;
+  const repo = review ? slug : sourceIssue?.repo;
+  const number = review ? options.reviewPullRequest : sourceIssue?.issue;
+  const canonical =
+    slug !== undefined && repo?.toLowerCase() === slug.toLowerCase()
+      ? slug
+      : repo;
+  return {
+    operation: review ? "review" : "implement",
+    target:
+      canonical !== undefined && number !== undefined
+        ? { repo: canonical, number }
+        : null,
+  };
+}
