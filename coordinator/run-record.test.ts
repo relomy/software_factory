@@ -13,6 +13,7 @@ import { parseRunComment } from "./run-comment.ts";
 import {
   composeRunRecord,
   fallbackRunRecord,
+  runRecordOutputJson,
   runRecordOutputLine,
 } from "./run-record.ts";
 import type { RunRequest } from "./run-record.ts";
@@ -600,4 +601,11 @@ test("a fallback record and an Explore record have no phases and report no cost"
     run: "not-reported",
     phases: [],
   });
+});
+
+test("a record's output line and its output value both give back the JSON", () => {
+  const record = composeRunRecord(endedRun());
+  const json = JSON.stringify(record);
+  assert.equal(runRecordOutputJson(runRecordOutputLine(record)), json);
+  assert.equal(runRecordOutputJson(`${json}\n`), json);
 });

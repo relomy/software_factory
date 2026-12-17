@@ -12,6 +12,11 @@ import {
   type Writers,
 } from "./execution-inputs.ts";
 import { repositorySlug } from "./host-git.ts";
+import { firstClosingReference } from "./issue-references.ts";
+import {
+  NO_SOURCE_ISSUE_NOTICE,
+  unusableSourceNotice,
+} from "./review-no-source.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
 import {
   newReviewTaskId,
@@ -82,25 +87,28 @@ export async function prepareReview(
   });
   options.branch = provenance.branch;
   let task = reviewTask({ taskId, pullRequest });
-  if (provenance.source) {
-    options.sourceIssue = describeSourceIssue(provenance.source);
-    const source = (await fetchIssue(
-      provenance.source.repo,
-      provenance.source.issue,
-    ).catch((error: unknown) => {
-      // The source issue's title and body reach the model: one written by an untrusted author refuses the review.
-      throw error instanceof UntrustedAuthorError
-        ? new ReviewRefusal("untrusted-author", error.message)
-        : error;
-    })) as {
-      title: string;
-      body?: string | null;
+  const repository = repositorySlugOrUndefined(repositoryPath);
+  const closing = provenance.source
+    ? undefined
+    : resolveSourceIssue(provenance.pullRequest.body, repository);
+  const sourceIssue = provenance.source ?? closing;
+  const read = sourceIssue
+    ? await readSourceIssue(fetchIssue, sourceIssue, Boolean(closing))
+    : undefined;
+  if (sourceIssue && read && "source" in read) {
+    options.sourceIssue = describeSourceIssue(sourceIssue);
+    task = {
+      ...task,
+      title: read.source.title,
+      request: read.source.body ?? "",
     };
-    task = { ...task, title: source.title, request: source.body ?? "" };
   } else {
     task = {
       ...task,
-      request: "No source issue is available for this pull request.",
+      request:
+        closing && read && "unusable" in read
+          ? unusableSourceNotice(closing.issue, read.unusable)
+          : NO_SOURCE_ISSUE_NOTICE,
     };
   }
   // A review does not lock the pull request: GitHub refuses the App's own review comment on a locked pull request
@@ -110,6 +118,56 @@ export async function prepareReview(
     request: { task, writers, provenance },
   };
 }
+
+// A saved association wins and the body is ignored; without one, the body's first closing reference names the source
+// issue. The repository is lower-cased here, the form a saved association takes.
+function resolveSourceIssue(
+  body: string | null | undefined,
+  repository: string | undefined,
+) {
+  if (!repository) return undefined;
+  const issue = firstClosingReference(body ?? "", repository);
+  return issue === undefined
+    ? undefined
+    : { repo: repository.toLowerCase(), issue };
+}
+
+// Reads the source issue. A closing reference that names a missing issue or a pull request is `unusable` with its reason,
+// not an error: it is the pull request author's text, and a typo must not fail the review. A saved association that
+// cannot be read still fails it, as does an untrusted author.
+async function readSourceIssue(
+  fetchIssue: (repo: string, issue: number) => Promise<unknown>,
+  { repo, issue }: { repo: string; issue: number },
+  fromBody: boolean,
+): Promise<
+  { source: { title: string; body?: string | null } } | { unusable: string }
+> {
+  let record: unknown;
+  try {
+    record = await fetchIssue(repo, issue);
+  } catch (error) {
+    // The source issue's title and body reach the model: one written by an untrusted author refuses the review.
+    if (error instanceof UntrustedAuthorError)
+      throw new ReviewRefusal("untrusted-author", error.message);
+    if (fromBody && isMissingIssue(error))
+      return { unusable: "it was not found" };
+    throw error;
+  }
+  if (fromBody && isPullRequestRecord(record))
+    return { unusable: "it is a pull request, not an issue" };
+  return { source: record as { title: string; body?: string | null } };
+}
+
+// A read that found no such issue: GitHub's 404 (or 410), however the session reports it.
+const isMissingIssue = (error: unknown) =>
+  [404, 410].includes((error as { status?: number } | undefined)?.status ?? 0);
+
+// The issues API returns pull requests too, marking them with `pull_request`.
+const isPullRequestRecord = (record: unknown) =>
+  typeof record === "object" &&
+  record !== null &&
+  ("pull_request" in record ||
+    /\/pull\/\d+$/u.test((record as { url?: string }).url ?? ""));
 
 function repositorySlugOrUndefined(repositoryPath: string) {
   try {

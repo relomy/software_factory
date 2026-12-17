@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { finishPhase } from "./phase-outcome.ts";
+import { normalizeResult } from "./phase-result.ts";
+import { assessReview, type ReviewFindingSet } from "./review-findings.ts";
 
 const beforeHead = "a".repeat(40);
 const movedHead = "b".repeat(40);
@@ -88,3 +90,43 @@ for (const phase of ["implementation", "correction"])
       assert.deepEqual(finished, { ...output, head: movedHead });
     });
   }
+
+// A reviewed output through `finishPhase`, then `normalizeResult` and the gate, as the engine runs them.
+async function testFileCheckOf(extra: Record<string, unknown>) {
+  const forwarded = await finishPhase(
+    "review",
+    {
+      result: { commits: [] },
+      output: { result: "reviewed", findings: [], criteria: [], ...extra },
+      beforeHead,
+    },
+    readers(movedHead),
+  );
+  const review = normalizeResult("review", forwarded as { result: string });
+  return {
+    forwarded,
+    check: assessReview(review as ReviewFindingSet, {
+      diffTestFiles: ["a.test.ts"],
+    }).testFileCheck,
+  };
+}
+
+test("review: testFilesRead survives finishPhase, so a diff with test files reads as read", async () => {
+  const { check } = await testFileCheckOf({ testFilesRead: ["a.test.ts"] });
+  assert.equal(check, "read");
+});
+
+test("review: a reviewed output without testFilesRead over a diff with test files is unread", async () => {
+  const { check } = await testFileCheckOf({});
+  assert.equal(check, "unread");
+});
+
+test("review: a malformed testFilesRead is not forwarded", async () => {
+  const outputs = await Promise.all(
+    ["a.test.ts", [1], null].map((bad) =>
+      testFileCheckOf({ testFilesRead: bad }),
+    ),
+  );
+  for (const { forwarded } of outputs)
+    assert.equal("testFilesRead" in (forwarded as object), false);
+});

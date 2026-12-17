@@ -3,7 +3,7 @@
 **Outcome:** ✅ Ready for review
 **Your action:** Review the pull request and merge it, or send it back.
 **Links:** PR: https://example.invalid/pull/7 · Actions run: none
-**Checks and review:** Checks not run · Review: none
+**Checks and review:** Checks not run · Review: none · No source issue was found; no acceptance criteria were checked
 
 <details>
 <summary>Run</summary>

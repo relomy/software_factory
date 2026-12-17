@@ -6,6 +6,10 @@ import { readRunOutcome } from "../run-outcome-read.ts";
 import { reviewOutcome } from "../review-findings.ts";
 import type { ReviewCriterion, ReviewFinding } from "../review-findings.ts";
 import { savedReviewGate, type SavedReviewGate } from "../review-gate.ts";
+import {
+  NO_SOURCE_ISSUE_SUMMARY,
+  reviewHadNoSource,
+} from "../review-no-source.ts";
 import { WORKFLOW_FILES_NEED_HUMAN } from "../workflow-files-need-human.ts";
 
 /** The fields of the ended run the summary reads. */
@@ -20,6 +24,7 @@ export interface HumanSummaryState {
   reviewCriteria?: ReviewCriterion[] | null;
   reviewGate?: SavedReviewGate | null;
   pullRequestReview?: unknown;
+  sourceAssociation?: unknown;
   checkAttempts?: { result: string }[];
   publication?: {
     pullRequest?: { url?: string; number?: number } | null;
@@ -198,6 +203,6 @@ export function humanSummaryLines(
     `**Outcome:** ${outcome}`,
     `**Your action:** ${action}`,
     `**Links:** ${links.join(" · ")}`,
-    `**Checks and review:** ${checksText(state)} · ${reviewText(state)}`,
+    `**Checks and review:** ${checksText(state)} · ${reviewText(state)}${reviewHadNoSource(state) ? ` · ${NO_SOURCE_ISSUE_SUMMARY}` : ""}`,
   ];
 }

@@ -10,6 +10,10 @@ import {
   type ReviewFinding,
 } from "./review-findings.ts";
 import { savedReviewGate, type SavedReviewGate } from "./review-gate.ts";
+import {
+  NO_SOURCE_ISSUE_NOTICE,
+  reviewHadNoSource,
+} from "./review-no-source.ts";
 import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
 export function buildReviewCommentBody({
@@ -26,6 +30,7 @@ export function buildReviewCommentBody({
     reviewFindings?: ReviewFinding[] | null;
     reviewCriteria?: ReviewCriterion[] | null;
     reviewGate?: SavedReviewGate | null;
+    sourceAssociation?: unknown;
     pullRequestReview?: {
       diffEmpty?: boolean;
       factoryOwned?: boolean;
@@ -73,7 +78,11 @@ export function buildReviewCommentBody({
   const comparison = state.pullRequestReview;
   const nothingToReview =
     comparison?.diffEmpty === true && published.commit === comparison.head;
-  const top = unmetNote ? `${marker}\n\n${unmetNote}` : marker;
+  const notes = [
+    unmetNote,
+    reviewHadNoSource(state) ? `**${NO_SOURCE_ISSUE_NOTICE}**` : undefined,
+  ].filter(Boolean);
+  const top = notes.length ? `${marker}\n\n${notes.join("\n\n")}` : marker;
   // An implement run's comment then has its handoff tier, on one line. `finish` saves the same function's result
   // from the same facts. A review-only run has no tier.
   const opening = comparison ? top : `${top}\n\n${handoffLine(state)}`;

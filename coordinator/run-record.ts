@@ -359,7 +359,18 @@ export function fallbackRunRecord(
   };
 }
 
+/** The name of the job output that carries a record: its line is `run-record=<json>`. */
+export const RUN_RECORD_OUTPUT_PREFIX = "run-record=";
+
 /** The record as the single line a job output carries. */
 export function runRecordOutputLine(record: RunRecord) {
-  return `run-record=${JSON.stringify(record)}`;
+  return `${RUN_RECORD_OUTPUT_PREFIX}${JSON.stringify(record)}`;
+}
+
+/** The JSON a record's output line or output value holds: the text without the output name when it has one. */
+export function runRecordOutputJson(text: string) {
+  const trimmed = text.trim();
+  return trimmed.startsWith(RUN_RECORD_OUTPUT_PREFIX)
+    ? trimmed.slice(RUN_RECORD_OUTPUT_PREFIX.length)
+    : trimmed;
 }
