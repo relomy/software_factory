@@ -16,6 +16,8 @@ import {
   runRecordOutputLine,
 } from "./run-record.ts";
 import type { RunRequest } from "./run-record.ts";
+import { reviewGateOf } from "./review-findings.ts";
+import type { SavedReviewGate } from "./review-findings.ts";
 import { STOP_CATEGORIES } from "./run-outcome-read.ts";
 import { stopCodeOf, withStopCode } from "./stop-code.ts";
 
@@ -36,6 +38,8 @@ function endedRun(extra: Record<string, unknown> = {}) {
     },
     publication: { pullRequest: { number: 1060, url: "https://x" } },
     reviewGate: {
+      findings: 4,
+      fixed: 2,
       requiredUnresolved: 1,
       optionalDeclined: 2,
       inferredDeferred: 3,
@@ -71,6 +75,8 @@ test("a run that publishes a pull request records every field", () => {
     explore: null,
     stopCategory: "completed",
     review: {
+      findings: 4,
+      fixed: 2,
       requiredUnresolved: 1,
       optionalDeclined: 2,
       inferredDeferred: 3,
@@ -120,6 +126,44 @@ test("the report body, the CLI summary and the job output carry the same record"
   });
   assert.deepEqual(lines, [`${runRecordOutputLine(record)}\n`]);
   assert.deepEqual(JSON.parse(lines[0]!.slice("run-record=".length)), record);
+});
+
+test("a record saved before the counts existed reads them as unknown, not zero", () => {
+  const old: SavedReviewGate = {
+    requiredUnresolved: 1,
+    optionalDeclined: 2,
+    inferredDeferred: 3,
+    downgradedTested: 0,
+    unnamedBarriers: 0,
+    allInferred: false,
+    testFileCheck: "unlisted",
+    held: true,
+  };
+  const record = composeRunRecord(endedRun({ reviewGate: old }));
+  assert.ok(typeof record.review === "object");
+  assert.equal(record.review.findings, null);
+  assert.equal(record.review.fixed, null);
+  assert.equal(record.review.requiredUnresolved, 1);
+});
+
+test("the record's review carries the counts the gate computed from the findings", () => {
+  const finding = {
+    axis: "spec" as const,
+    title: "Dedup",
+    path: "src/a.ts",
+    line: 12,
+    body: "Two requests make two comments.",
+    severity: "required" as const,
+    disposition: "fixed" as const,
+  };
+  const reviewGate = reviewGateOf({
+    findings: [finding, { ...finding, disposition: "unresolved" }, finding],
+    criteria: [],
+  });
+  const record = composeRunRecord(endedRun({ reviewGate }));
+  assert.ok(typeof record.review === "object");
+  assert.equal(record.review.findings, 3);
+  assert.equal(record.review.fixed, 2);
 });
 
 test("a run with no pull request, a retried run and a deadline run", () => {

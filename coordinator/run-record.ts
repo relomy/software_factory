@@ -29,7 +29,14 @@ export type RunRecordOperation = "implement" | "review" | "explore";
 
 /** What the review gate saved (#69): the counts the pull request is held on. `unknown` is a review whose result was
  * unreadable; `not-reviewed` is a run that saved no gate. */
-export type RunRecordReview = "unknown" | "not-reviewed" | ReviewGate;
+export type RunRecordReview = "unknown" | "not-reviewed" | RunRecordReviewGate;
+
+/** The gate as a record holds it. `findings` and `fixed` are `null` (unknown, not zero) in a record saved before they
+ * were kept; a review that submitted no findings has `0` for both. */
+export type RunRecordReviewGate = Omit<ReviewGate, "findings" | "fixed"> & {
+  findings: number | null;
+  fixed: number | null;
+};
 
 /** The status a record names: one a saved record holds, or `ended` for an Explore run that ended normally. */
 export type RunRecordStatus = SavedStatus | "ended";
@@ -170,6 +177,8 @@ function reviewOf(state: SavedObject, unreadable: boolean): RunRecordReview {
   const gate = asObject(state.reviewGate);
   if (typeof gate.held !== "boolean") return "not-reviewed";
   return {
+    findings: count(gate.findings),
+    fixed: count(gate.fixed),
     requiredUnresolved: countOr0(gate.requiredUnresolved),
     optionalDeclined: countOr0(gate.optionalDeclined),
     inferredDeferred: countOr0(gate.inferredDeferred),
