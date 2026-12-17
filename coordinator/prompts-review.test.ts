@@ -191,7 +191,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(preamble, /need no wrong runtime result/u, mode);
     assert.match(
       preamble,
-      /unsure whether something is a real problem, it is not a finding: mention it in `details`[^.]*do not change code/u,
+      /unsure whether something is a problem and a probe is cheap[^.]*probe it and record the probe in `audit\.risks`/u,
       mode,
     );
     for (const name of [
@@ -231,7 +231,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     );
     assert.match(
       template,
-      /A problem you are unsure is real is not a correctness finding: mention it in `details`/u,
+      /A risk you are unsure of is probed or listed as an unresolved `optional` finding/u,
       mode,
     );
     assert.match(body.CORRECTNESS, /Trace changed values/u, mode);
@@ -311,10 +311,8 @@ test("review prompt closes a material inferred criterion instead of noting it, i
       /including any material criterion marked `inferred`/u,
     );
     assert.match(template, /A bare "no test covers this" does not qualify/u);
-    assert.match(
-      template,
-      /unsure whether something is a real problem[^.]*mention it in `details`/u,
-    );
+    assert.doesNotMatch(template, /it is not a finding: mention it/u);
+    assert.doesNotMatch(template, /A problem you are unsure is real is not/u);
   }
 });
 
@@ -337,5 +335,57 @@ test("the review prompt names redRun as its own bullet, checked against the comm
   assert.match(
     template,
     /Read the full diff, test files included:[^\n]*The coordinator checks that you read the test files\./u,
+  );
+});
+
+test("the review prompt probes uncertain risks and names the audit lists", async () => {
+  const { template } = await buildPhasePrompt("review", task, context, []);
+  const report = template.split("# REPORT")[1];
+  assert.ok(report !== undefined, "the REPORT section");
+  assert.match(
+    template,
+    /unsure whether something is a problem[^.]*probe[^.]*`audit\.risks`/u,
+  );
+  assert.match(template, /probe that shows the problem makes it a finding/u);
+  assert.match(
+    template,
+    /cannot be probed[^.]*changes no code[^.]*unresolved `optional` finding[^.]*barrier/u,
+  );
+  assert.match(
+    template,
+    /reports no defect lists, in `audit\.risks`, each risk it considered and the probe that ruled it out/u,
+  );
+  for (const field of [
+    "commandsRun",
+    "red",
+    "claims",
+    "risks",
+    "defects",
+    "couldNotRun",
+  ]) {
+    const line = report
+      .split("\n")
+      .find((row) => row.startsWith(`- \`audit.${field}\``));
+    assert.ok(line !== undefined, `an audit.${field} line in REPORT`);
+  }
+  assert.match(
+    template,
+    /`audit\.claims`[^.]*each factual claim in the pull request body[^.]*stale name[^.]*command or search/u,
+  );
+  assert.match(
+    template,
+    /`audit\.couldNotRun`[^.]*command and its exact error\. The criterion[^.]*`inferred` only with a `reason` quoting that row/u,
+  );
+  assert.match(
+    template,
+    /needs no human decision is fixed[^.]*command you ran proves the fix[^.]*reason no command could prove it/u,
+  );
+  assert.match(
+    template,
+    /At most 5 probe commands beyond[^.]*configured checks[^.]*idle limit/u,
+  );
+  assert.match(
+    template,
+    /inspects the host[^.]*one read-only run[^.]*real layout[^.]*`audit\.couldNotRun` row/u,
   );
 });

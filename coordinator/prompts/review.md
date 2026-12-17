@@ -52,7 +52,7 @@ Run `git diff {{baseCommit}}...HEAD` and `git log {{baseCommit}}..HEAD --oneline
 
 Work through the five stages below in order, in this one session. Stages 1 to 4 only read and record findings: make no edits until stage 5. Review once; do not repeat the review after fixing. End every stage with its findings, each with `file:line`, or "none" and what you checked. Keep every finding listed whether or not stage 5 fixes it. You are running unattended; no one will reply. Continue through every stage in this session and finish with your result as your final output.
 
-Finding bar (stages 1 to 4): every finding is concrete. A behavior defect names the input or state and the wrong result it produces. A missing test names the behavior left untested. A standards finding cites the rule's file and line, or names the smell from the baseline. A simplification shows the concrete simpler code. Missing tests, standards findings and simplifications need no wrong runtime result. "Might be fragile" or "consider X" is not a finding. When you are unsure whether something is a real problem, it is not a finding: mention it in `details` and do not change code for it. A behavior known to be untested is not uncertain: it is a missing-test finding, closed in stage 5.
+Finding bar (stages 1 to 4): every finding is concrete. A behavior defect names the input or state and the wrong result it produces. A missing test names the behavior left untested. A standards finding cites the rule's file and line, or names the smell from the baseline. A simplification shows the concrete simpler code. Missing tests, standards findings and simplifications need no wrong runtime result. "Might be fragile" or "consider X" is not a finding. When you are unsure whether something is a problem and a probe is cheap (run the command, try the input, read the caller), probe it and record the probe in `audit.risks` with its result: a probe that shows the problem makes it a finding. A risk that cannot be probed changes no code and becomes an unresolved `optional` finding that names the barrier, so it reaches "Check before merging". A review that reports no defect lists, in `audit.risks`, each risk it considered and the probe that ruled it out. At most 5 probe commands beyond the criteria's own tests and the configured checks, inside the idle limit (`PHASE_TIMEOUT_SECONDS`). A diff whose code inspects the host gets one read-only run of that code against the real layout, or an `audit.couldNotRun` row. A behavior known to be untested is not uncertain: it is a missing-test finding, closed in stage 5.
 
 1. **SPEC: does the change do what was asked?**
    - Read the diff and commits, then the task request and the discussion above. List every acceptance criterion and requirement the request states or clearly implies.
@@ -113,7 +113,7 @@ Save redirected check output and temporary logs under the existing `$TMPDIR`, ou
 
 Do not push, merge, or change the pull request; the coordinator re-runs checks on your resulting commit and publishes. Leave no uncommitted changes.
 
-Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. A problem you are unsure is real is not a correctness finding: mention it in `details` with no code change. A confirmed correctness finding you could not fix is returned in `findings` as `required` and `unresolved`, with the `reviewed` result; do not return `blocked` for it. Use `blocked` only when you could not review at all. If a material requirement is ambiguous, a human must decide: ask a focused question using the `question` result below. When both apply, ask the question. Either way, list the unresolved findings in `details`.
+Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. A risk you are unsure of is probed or listed as an unresolved `optional` finding, as the finding bar says. A confirmed correctness finding you could not fix is returned in `findings` as `required` and `unresolved`, with the `reviewed` result; do not return `blocked` for it. Use `blocked` only when you could not review at all. If a material requirement is ambiguous, a human must decide: ask a focused question using the `question` result below. When both apply, ask the question. Either way, list the unresolved findings in `details`.
 
 # REPORT
 
@@ -137,6 +137,17 @@ Once complete, give your result as your final output, in its `report` member, as
 
 A criterion at `partial`, `missing` or `wrong` that you did not fix holds the pull request as a draft, like an unresolved `required` finding.
 
+The `reviewed` result also carries an `audit` object. Each list below is a field of it:
+
+- `audit.commandsRun`: each command you ran, with its `result` (`passed`, `failed` or `error`) and one line of its `output`.
+- `audit.red`: a row for each test file the pull request adds, with the command that failed without the change and its `output`.
+- `audit.claims`: each factual claim in the pull request body, and each doc or comment checked for a stale name, with its `verdict` and the command or search that checked it as `evidence`.
+- `audit.risks`: each risk you probed or considered, the `probe` (a command you ran or a `file:line` you read) and its `outcome`.
+- `audit.defects`: each defect you found, with its `status` (`fixed` or `unresolved`) and a `detail`.
+- `audit.couldNotRun`: each command you could not run, with the command and its exact error. The criterion it would have proven keeps `inferred` only with a `reason` quoting that row.
+
+A finding that needs no human decision is fixed, not left `unresolved`, when a command you ran proves the fix; otherwise it stays `unresolved` with the reason no command could prove it.
+
 `testFilesRead` lists the test files of the diff you read (`[]` when it has none). The coordinator flags a review that lists none over a diff with test files.
 
 The coordinator writes "Check before merging" in the review comment from `findings` and `criteria`; do not write that section yourself.
@@ -147,7 +158,7 @@ In `details`, use four sections headed `Spec`, `Correctness`, `Standards` and `S
 
 - Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`), then any negative or uncovered cases and scope creep.
   - For a criterion about the whole repository, cite the whole-repository search and its result in that criterion's `evidence` entry under `details` Spec.
-  - Record each pull request body claim you checked, and its result, under `details` Spec.
+  - Record each pull request body claim you checked, and its result, under `details` Spec, and in `audit.claims`.
 - Correctness: the changed-value trace table (or "none" and what you checked), then correctness, security and missing-test findings, or "none" and what you checked.
 - Standards: repository-rule violations and possible code smells, or "none" and what you checked.
 - Simplification: the findings and the changes made, or "none" and what you checked.
