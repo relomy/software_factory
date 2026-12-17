@@ -164,6 +164,13 @@ const reviewCriteria: ResultSchema = {
     evidence: enumOf(CRITERION_EVIDENCE),
     location: text,
     reason: nullable(text),
+    redRun: nullable(
+      closed({
+        command: nonBlank,
+        exitCode: { type: "integer" },
+        reverted: nonBlank,
+      }),
+    ),
   }),
 };
 
@@ -195,6 +202,7 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
       details: text,
       findings: reviewFindings,
       criteria: reviewCriteria,
+      testFilesRead: nullable(textList),
       ...fieldsOf(PULL_REQUEST_SECTION_FIELDS, nullable(text)),
     }),
     ...humanStops({ summary: nullable(text), details: nullable(text) }),

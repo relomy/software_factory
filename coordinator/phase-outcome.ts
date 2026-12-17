@@ -13,6 +13,7 @@ interface ModelOutput {
   details?: unknown;
   findings?: unknown;
   criteria?: unknown;
+  testFilesRead?: unknown;
   prTitle?: unknown;
   prSummary?: unknown;
   prEvidence?: unknown;
@@ -75,7 +76,7 @@ export async function finishPhase(
           head: afterHead,
           reviewedHead: beforeHead,
           ...narrative,
-          ...fieldsOf(output, ["findings", "criteria"]),
+          ...fieldsOf(output, ["findings", "criteria", "testFilesRead"]),
           ...fieldsOf(output, REVIEW_PULL_REQUEST_TEXT_FIELDS),
         };
   }
@@ -192,6 +193,8 @@ const FORWARDED_FIELDS = {
   details: (value: unknown) => typeof value === "string",
   findings: Array.isArray,
   criteria: Array.isArray,
+  testFilesRead: (value: unknown) =>
+    Array.isArray(value) && value.every((file) => typeof file === "string"),
   choices: Array.isArray,
   blocker: (value: unknown) => typeof value === "string",
   prTitle: (value: unknown) => value !== undefined,

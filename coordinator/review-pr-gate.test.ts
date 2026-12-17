@@ -16,6 +16,7 @@ import {
   task,
 } from "./pr-review-fixture.ts";
 import type { ReviewContext } from "./pr-review-fixture.ts";
+import type { PhaseContext } from "./run-task-types.ts";
 
 const unresolved = {
   axis: "spec",
@@ -39,6 +40,15 @@ async function review(
     const runner = {
       async run(phase: string, context: ReviewContext) {
         if (phase === "checks") return { result: "passed" };
+        await (context as PhaseContext).captureEvidence!({
+          modelCommands: {
+            provider: "claude",
+            commands: [
+              { command: "npm test", exitCode: 1, error: true },
+              { command: "npm test", exitCode: 0 },
+            ],
+          },
+        });
         return { result: "reviewed", head: context.currentHead, ...reviewed };
       },
     };
@@ -100,12 +110,22 @@ test("--review-pr: a clean review marks the pull request ready", async () => {
   const { state, events, comments } = await review({
     findings: [],
     criteria: [
-      { criterion: "Posts one", evidence: "tested", location: "a.test.ts" },
+      {
+        criterion: "Posts one",
+        evidence: "tested",
+        location: "a.test.ts",
+        redRun: { command: "npm test", exitCode: 1, reverted: "the guard" },
+      },
     ],
   });
   assert.equal(state.status, "human-review");
   assert.deepEqual(events, ["comment", "ready"]);
-  assert.match(comments[0]!, /Nothing to check/);
+  // The fixture has no run repository to list the diff from, so the comment says that and nothing else.
+  assert.doesNotMatch(comments[0]!, /Downgraded|Flagged/);
+  assert.match(
+    comments[0]!,
+    /Not checked: could not list the diff's test files/,
+  );
 });
 
 test("--review-pr: an inferred criterion with a reason is ready and listed as deferred", async () => {

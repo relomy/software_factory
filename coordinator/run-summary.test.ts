@@ -249,6 +249,8 @@ test("a correction and a continuation each get an entry mapped to their own sess
     };
     const summary = await buildRunSummary({
       runId: "r1",
+      target: null,
+      operation: "implement",
       revision: { coordinatorCommit: "abc", coordinatorDirty: false },
       outcome: null,
       phases: implementPhaseFacts(state),
@@ -278,6 +280,8 @@ test("a correction and a continuation each get an entry mapped to their own sess
 test("a phase with no session, or an unreadable one, is an unavailable entry and an unfinished phase is incomplete", async () => {
   const summary = await buildRunSummary({
     runId: "r1",
+    target: null,
+    operation: "implement",
     revision: { coordinatorCommit: "abc", coordinatorDirty: null },
     outcome: null,
     diagnosticsDirectory: "/nowhere",
@@ -323,6 +327,8 @@ test("a phase with a result and no error but no end time is incomplete, and the 
   const build = (endedAt?: string) =>
     buildRunSummary({
       runId: "r1",
+      target: null,
+      operation: "implement",
       revision: { coordinatorCommit: "abc", coordinatorDirty: false },
       outcome: null,
       diagnosticsDirectory: "/nowhere",
@@ -365,6 +371,8 @@ test("a Codex session's tool calls are not counted, which is not the same as non
     });
     const none = await buildRunSummary({
       runId: "r1",
+      target: null,
+      operation: "implement",
       revision: { coordinatorCommit: "abc", coordinatorDirty: false },
       outcome: null,
       diagnosticsDirectory: root,
@@ -377,6 +385,8 @@ test("a Codex session's tool calls are not counted, which is not the same as non
     await writeFile(join(root, "claude.jsonl"), "");
     const counted = await buildRunSummary({
       runId: "r1",
+      target: null,
+      operation: "implement",
       revision: { coordinatorCommit: "abc", coordinatorDirty: false },
       outcome: null,
       diagnosticsDirectory: root,
@@ -421,6 +431,8 @@ test("a Codex session's final message is one submission whose acceptance is unkn
     const build = () =>
       buildRunSummary({
         runId: "r1",
+        target: null,
+        operation: "implement",
         revision: { coordinatorCommit: "abc", coordinatorDirty: false },
         outcome: null,
         diagnosticsDirectory: root,
@@ -468,6 +480,8 @@ test("a transcript line that cannot be parsed is counted and the phase is marked
     );
     const summary = await buildRunSummary({
       runId: "r1",
+      target: null,
+      operation: "implement",
       revision: { coordinatorCommit: "abc", coordinatorDirty: false },
       outcome: null,
       diagnosticsDirectory: root,
@@ -671,6 +685,8 @@ test("a blank transcript line is skipped, not counted as unparsable", () =>
     );
     const summary = await buildRunSummary({
       runId: "r1",
+      target: null,
+      operation: "implement",
       revision: { coordinatorCommit: "abc", coordinatorDirty: false },
       outcome: null,
       diagnosticsDirectory: root,

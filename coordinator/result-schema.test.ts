@@ -102,8 +102,14 @@ const EXAMPLES: Record<string, Record<string, Record<string, unknown>>> = {
           evidence: "tested",
           location: "a.test.ts: rejects empty input",
           reason: null,
+          redRun: {
+            command: "npm test",
+            exitCode: 1,
+            reverted: "removed the guard",
+          },
         },
       ],
+      testFilesRead: ["a.test.ts"],
       ...PR_TEXT,
     },
     question: {

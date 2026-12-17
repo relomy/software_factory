@@ -16,6 +16,7 @@ import {
 } from "./run-outcome-read.ts";
 import { sumUsage, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
+import { testFileCheckOf, type ReviewGate } from "./review-findings.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
  * usage per phase and for the run, where 1 had the string `not-reported` (#1084). */
@@ -28,15 +29,14 @@ export type RunRecordOperation = "implement" | "review" | "explore";
 
 /** What the review gate saved (#69): the counts the pull request is held on. `unknown` is a review whose result was
  * unreadable; `not-reviewed` is a run that saved no gate. */
-export type RunRecordReview =
-  | "unknown"
-  | "not-reviewed"
-  | {
-      requiredUnresolved: number;
-      optionalDeclined: number;
-      inferredDeferred: number;
-      held: boolean;
-    };
+export type RunRecordReview = "unknown" | "not-reviewed" | RunRecordReviewGate;
+
+/** The gate as a record holds it. `findings` and `fixed` are `null` (unknown, not zero) in a record saved before they
+ * were kept; a review that submitted no findings has `0` for both. */
+export type RunRecordReviewGate = Omit<ReviewGate, "findings" | "fixed"> & {
+  findings: number | null;
+  fixed: number | null;
+};
 
 /** The status a record names: one a saved record holds, or `ended` for an Explore run that ended normally. */
 export type RunRecordStatus = SavedStatus | "ended";
@@ -177,9 +177,15 @@ function reviewOf(state: SavedObject, unreadable: boolean): RunRecordReview {
   const gate = asObject(state.reviewGate);
   if (typeof gate.held !== "boolean") return "not-reviewed";
   return {
+    findings: count(gate.findings),
+    fixed: count(gate.fixed),
     requiredUnresolved: countOr0(gate.requiredUnresolved),
     optionalDeclined: countOr0(gate.optionalDeclined),
     inferredDeferred: countOr0(gate.inferredDeferred),
+    downgradedTested: countOr0(gate.downgradedTested),
+    unnamedBarriers: countOr0(gate.unnamedBarriers),
+    allInferred: gate.allInferred === true,
+    testFileCheck: testFileCheckOf(gate.testFileCheck) ?? "unlisted",
     held: gate.held,
   };
 }
@@ -370,7 +376,18 @@ export function fallbackRunRecord(
   };
 }
 
+/** The name of the job output that carries a record: its line is `run-record=<json>`. */
+export const RUN_RECORD_OUTPUT_PREFIX = "run-record=";
+
 /** The record as the single line a job output carries. */
 export function runRecordOutputLine(record: RunRecord) {
-  return `run-record=${JSON.stringify(record)}`;
+  return `${RUN_RECORD_OUTPUT_PREFIX}${JSON.stringify(record)}`;
+}
+
+/** The JSON a record's output line or output value holds: the text without the output name when it has one. */
+export function runRecordOutputJson(text: string) {
+  const trimmed = text.trim();
+  return trimmed.startsWith(RUN_RECORD_OUTPUT_PREFIX)
+    ? trimmed.slice(RUN_RECORD_OUTPUT_PREFIX.length)
+    : trimmed;
 }

@@ -1,0 +1,274 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { childEnv } from "./test-support/child-env.ts";
+
+// The interface the receiver workflow (factory_ops 954eb1e) calls these two scripts through, so the workflow can run
+// them unchanged: the CLI verbs, the environment variable names, the `pr=` step output, the `::warning::`
+// annotations, the ledger path and its row fields, and the exit codes. The scripts run as the workflow runs them: a
+// subprocess in the checkout, with only these variables set.
+const COORDINATOR_COMMAND = fileURLToPath(
+  new URL("./coordinator-command.ts", import.meta.url),
+);
+const AUTO_REVIEW = fileURLToPath(new URL("./auto-review.ts", import.meta.url));
+const repo = "owner/served-repo";
+const implementRecord = JSON.stringify({
+  schema: 2,
+  operation: "implement",
+  target: { repository: "owner/served-repo", number: 9 },
+  pullRequest: 1060,
+});
+const reviewRecord = JSON.stringify({
+  schema: 2,
+  operation: "review",
+  review: {
+    findings: 4,
+    fixed: 2,
+    requiredUnresolved: 1,
+    optionalDeclined: 2,
+    inferredDeferred: 3,
+    downgradedTested: 0,
+    unnamedBarriers: 0,
+    allInferred: false,
+    testFileCheck: "unlisted",
+    held: true,
+  },
+});
+
+function scratch(t: test.TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "receiver-interface-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function autoReview(
+  dir: string,
+  verb: string[],
+  env: Record<string, string>,
+  { ledger = true } = {},
+) {
+  return spawnSync(process.execPath, [AUTO_REVIEW, ...verb], {
+    cwd: dir,
+    encoding: "utf8",
+    env: childEnv({
+      PATH: process.env.PATH,
+      HOME: dir,
+      ...(ledger ? { AUTO_REVIEW_LEDGER: join(dir, "reviews.jsonl") } : {}),
+      ...env,
+    }),
+  });
+}
+
+test("plan writes pr=<n> to GITHUB_OUTPUT, or an empty pr= when nothing is planned", (t) => {
+  const dir = scratch(t);
+  const output = join(dir, "output");
+  const planned = autoReview(dir, ["plan"], {
+    TARGET_REPO: repo,
+    IMPLEMENT_RECORD: implementRecord,
+    GITHUB_OUTPUT: output,
+  });
+  assert.equal(planned.status, 0, planned.stderr);
+  assert.equal(readFileSync(output, "utf8"), "pr=1060\n");
+
+  const none = join(dir, "none");
+  const skipped = autoReview(dir, ["plan"], {
+    TARGET_REPO: repo,
+    IMPLEMENT_RECORD: JSON.stringify({
+      schema: 2,
+      operation: "implement",
+      pullRequest: null,
+    }),
+    GITHUB_OUTPUT: none,
+  });
+  assert.equal(skipped.status, 0, skipped.stderr);
+  assert.equal(readFileSync(none, "utf8"), "pr=\n");
+});
+
+test("an empty Implement record is a ::warning:: annotation, not a failure", (t) => {
+  const dir = scratch(t);
+  const result = autoReview(dir, ["plan"], {
+    TARGET_REPO: repo,
+    IMPLEMENT_RECORD: "",
+    GITHUB_OUTPUT: join(dir, "output"),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^::warning::/mu);
+});
+
+test("start then record append the ledger's started and finished rows", (t) => {
+  const dir = scratch(t);
+  const env = { TARGET_REPO: repo, REVIEW_PR: "1060" };
+  assert.equal(autoReview(dir, ["start"], env).status, 0);
+  const done = autoReview(dir, ["record"], {
+    ...env,
+    REVIEW_OUTCOME: "success",
+    REVIEW_RECORD: reviewRecord,
+  });
+  assert.equal(done.status, 0, done.stderr);
+  const [started, finished] = readFileSync(join(dir, "reviews.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+  assert.deepEqual(Object.keys(started ?? {}), [
+    "repo",
+    "pr",
+    "event",
+    "startedAt",
+  ]);
+  assert.deepEqual(
+    { ...finished, startedAt: 0, endedAt: 0, durationMs: 0 },
+    {
+      repo,
+      pr: 1060,
+      event: "finished",
+      startedAt: 0,
+      endedAt: 0,
+      durationMs: 0,
+      outcome: "success",
+      requiredUnresolved: 1,
+      optionalDeclined: 2,
+      inferredDeferred: 3,
+      held: true,
+      findings: 4,
+      fixed: 2,
+    },
+  );
+});
+
+test("record after a failed start is a ::warning:: annotation and writes nothing", (t) => {
+  const dir = scratch(t);
+  const result = autoReview(dir, ["record"], {
+    TARGET_REPO: repo,
+    REVIEW_PR: "5",
+    REVIEW_OUTCOME: "failure",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^::warning::/mu);
+});
+
+test("without AUTO_REVIEW_LEDGER the ledger is auto-review/reviews.jsonl under the home share directory", (t) => {
+  const dir = scratch(t);
+  autoReview(
+    dir,
+    ["start"],
+    { TARGET_REPO: repo, REVIEW_PR: "7" },
+    { ledger: false },
+  );
+  const text = readFileSync(
+    join(dir, ".local/share/software-factory/auto-review/reviews.jsonl"),
+    "utf8",
+  );
+  assert.equal((JSON.parse(text) as { pr: number }).pr, 7);
+});
+
+test("an unknown verb, a bare call or a bad repository or number exits non-zero", (t) => {
+  const dir = scratch(t);
+  assert.notEqual(autoReview(dir, ["bogus"], {}).status, 0);
+  assert.notEqual(autoReview(dir, [], {}).status, 0);
+  assert.notEqual(
+    autoReview(dir, ["start"], { TARGET_REPO: "owner", REVIEW_PR: "5" }).status,
+    0,
+  );
+  assert.notEqual(
+    autoReview(dir, ["start"], { TARGET_REPO: repo, REVIEW_PR: "x" }).status,
+    0,
+  );
+});
+
+// A stand-in for coordinator/cli.ts in the working directory, where the script looks for it: it records its argv and
+// the environment's STUB_EXIT, announces itself and exits on SIGTERM with 7.
+function stubCoordinator(dir: string) {
+  mkdirSync(join(dir, "coordinator"));
+  writeFileSync(
+    join(dir, "coordinator/cli.ts"),
+    `import { writeFileSync } from "node:fs";
+writeFileSync("argv.json", JSON.stringify(process.argv.slice(2)));
+process.on("SIGTERM", () => process.exit(7));
+if (process.env.STUB_EXIT) process.exit(Number(process.env.STUB_EXIT));
+console.log("ready");
+setInterval(() => {}, 1000);
+`,
+  );
+}
+const coordinatorEnv = (dir: string, extra: Record<string, string> = {}) =>
+  childEnv({
+    PATH: process.env.PATH,
+    HOME: "/home/factory",
+    OPERATION: "implement",
+    NUMBER: "12",
+    FORWARDED_CHECKOUT: "/served-repo",
+    APP_KEY_FILE: "/key.pem",
+    APP_CLIENT_ID: "Iv23fixture",
+    APP_SLUG: "fixture-app",
+    CLAUDE_TOKEN_FILE: "/token",
+    ...extra,
+  });
+
+test("coordinator-command takes no arguments and runs the coordinator from the working directory", (t) => {
+  const dir = scratch(t);
+  stubCoordinator(dir);
+  const result = spawnSync(process.execPath, [COORDINATOR_COMMAND], {
+    cwd: dir,
+    encoding: "utf8",
+    env: coordinatorEnv(dir, { STUB_EXIT: "3" }),
+  });
+  assert.equal(result.status, 3, result.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "argv.json"), "utf8")), [
+    ...["run", "--issue", "12", "--repo", "/served-repo"],
+    ...["--runner", "sandcastle", "--deadline-minutes", "30"],
+    ...[
+      "--codex-home",
+      "/home/factory/.local/share/software-factory/codex-home",
+    ],
+    ...["--claude-token-file", "/token", "--unattended"],
+    ...["--writer-app-key-file", "/key.pem"],
+    ...["--writer-app-client-id", "Iv23fixture"],
+    ...["--writer-app-slug", "fixture-app"],
+    "--route-saved-state",
+  ]);
+});
+
+test("coordinator-command names the missing variable and exits non-zero", (t) => {
+  const dir = scratch(t);
+  stubCoordinator(dir);
+  for (const name of ["OPERATION", "NUMBER", "CLAUDE_TOKEN_FILE"]) {
+    const env = coordinatorEnv(dir);
+    delete env[name];
+    const result = spawnSync(process.execPath, [COORDINATOR_COMMAND], {
+      cwd: dir,
+      encoding: "utf8",
+      env,
+    });
+    assert.notEqual(result.status, 0, name);
+    assert.match(result.stderr, new RegExp(name), name);
+  }
+});
+
+test("coordinator-command forwards SIGTERM to the coordinator and exits with its code", async (t) => {
+  const dir = scratch(t);
+  stubCoordinator(dir);
+  const child = spawn(process.execPath, [COORDINATOR_COMMAND], {
+    cwd: dir,
+    env: coordinatorEnv(dir),
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  t.after(() => child.kill("SIGKILL"));
+  await new Promise<void>((resolve) =>
+    child.stdout.on("data", (data: Buffer) => {
+      if (String(data).includes("ready")) resolve();
+    }),
+  );
+  child.kill("SIGTERM");
+  const code = await new Promise((resolve) => child.on("exit", resolve));
+  assert.equal(code, 7);
+});

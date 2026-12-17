@@ -22,17 +22,20 @@ export const issueFetcher =
     {
       trust,
       report,
+      operation = "read issue",
     }: {
       /** The run's own identity, resolved when the issue is read. */
       trust: () => Promise<TrustPolicy>;
       /** Where the drop is reported; the run's output by default. */
       report?: (line: string) => void;
+      /** The label the issue read carries, so a failure names it and a caller can tell its own read apart. */
+      operation?: "read issue" | "read source issue";
     },
   ): FetchIssue =>
   async (repo, issue) => {
     const read = JSON.parse(
       await run(["api", `repos/${repo}/issues/${issue}`], {
-        operation: "read issue",
+        operation,
       }),
     ) as RestIssue;
     const pages = JSON.parse(

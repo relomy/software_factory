@@ -120,6 +120,19 @@ test("a forwarded request DELETE that returns 503 is never replayed", async (t) 
   assert.deepEqual(waits, []);
 });
 
+test("a forwarded request whose issue is missing (HTTP 404) still stops access with the session's message", async (t) => {
+  const { run } = await failingRequest(t, {
+    repository: "relomy/dk_results",
+    operation: "implement",
+    failAt: "read issue",
+    status: 404,
+  });
+  await assert.rejects(
+    run,
+    /^(?:Error: )?Unattended GitHub access failed \(HTTP status 404; gh read issue/u,
+  );
+});
+
 const receiverCalls = ["read issue", "read label events", "delete label"];
 const paths: {
   name: string;
@@ -161,7 +174,7 @@ for (const { name: path, repository, operation, failures } of paths)
         assert.match(
           error.message,
           new RegExp(
-            `^Unattended GitHub access failed \\(HTTP status 403; gh ${failAt}; request-id=${requestId}; ${method} repos/${repository}/[^;]+; message: Resource not accessible by integration; documentation: https://docs\\.github\\.com/rest\\); no further GitHub calls permitted$`,
+            `^(?:Error: )?Unattended GitHub access failed \\(HTTP status 403; gh ${failAt}; request-id=${requestId}; ${method} repos/${repository}/[^;]+; message: Resource not accessible by integration; documentation: https://docs\\.github\\.com/rest\\); no further GitHub calls permitted$`,
             "u",
           ),
         );
