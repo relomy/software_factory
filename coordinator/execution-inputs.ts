@@ -10,6 +10,7 @@ import { gitFileReader, loadFactoryConfig } from "./factory-config.ts";
 import type { HandoffConfig } from "./handoff-tier.ts";
 import type { ConversationLocker } from "./request-lock.ts";
 import type { RunRepositoryMetadata } from "./run-repository.ts";
+import type { ActivityTarget } from "./activity.ts";
 import type { SeedOptions } from "./run-start.ts";
 import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
 import { parseExecutionConfig } from "./execution-config-validation.ts";
@@ -66,7 +67,7 @@ export interface Commands {
 export interface Writers {
   /** The run's GitHub tracker; every writer can lock a request's conversation. */
   tracker: ConversationLocker;
-  activityTracker?: (target: { repo: string; issue: number }) => unknown;
+  activityTracker?: (target: ActivityTarget) => unknown;
   report?: unknown;
   publication?: RunTaskOptions["publication"];
   discussionReader?: RunTaskOptions["discussionReader"];
@@ -116,7 +117,7 @@ export interface ExecutionDeps {
     setup: unknown[],
     correlation: PhaseCorrelation,
   ) => Promise<PhaseRunner>;
-  createActivityTracker: (target: { repo: string; issue: number }) => unknown;
+  createActivityTracker: (request: { target: ActivityTarget }) => unknown;
   coordinatorIdentity?: unknown;
   reportProcessLifecycle: boolean;
   hostAccess?: HostAccess;

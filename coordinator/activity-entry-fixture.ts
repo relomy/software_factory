@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ActivityTarget } from "./activity.ts";
 import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { FakeTracker } from "./activity-typed-fixtures.ts";
@@ -43,7 +44,7 @@ export interface EntryLines {
   thrown?: unknown;
 }
 
-/** The repository and issue a label transport is built for. */
+/** The repository and number of the target a label transport is built for. */
 export interface TransportRequest {
   repo: string;
   issue?: number;
@@ -182,10 +183,12 @@ export function dependencies({
   return {
     createPhaseRunner: phaseRunner.createPhaseRunner,
     createActivityTracker: async ({
-      session: _session,
-      ...request
-    }: TransportRequest & { session: unknown }) => {
-      built.push(request);
+      target,
+    }: {
+      target: ActivityTarget;
+      session: unknown;
+    }) => {
+      built.push({ repo: target.repo, issue: target.number });
       return {
         tracker,
         identity: { mode: "gh-fallback", login: "operator" } as const,

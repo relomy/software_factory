@@ -71,7 +71,7 @@ export function effectiveTarget({
   source,
 }: {
   review?: boolean;
-  supplied?: ActivityTarget | null;
+  supplied?: ActivityTarget;
   saved?: ActivityTarget;
   source?: SourceIssue | null;
 }): ActivityTarget | undefined {

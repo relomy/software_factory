@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { pullRequestTarget } from "./activity.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -44,8 +45,9 @@ test("a none session cannot build writers, a label tracker or an Explore adapter
     const session = fakeWriterSession({ mode: "none" });
     // @ts-expect-error A `none` session offers no write operation: the writers take only a session that can write.
     void createGhWriters({ repo: "o/r", repositoryPath: ".", session });
+    const target = pullRequestTarget("o/r", 1);
     // @ts-expect-error The label tracker writes labels: it takes only a session that can write.
-    void createActivityTracker({ repo: "o/r", session });
+    void createActivityTracker({ target, session });
     // @ts-expect-error The Explore adapter publishes a report: it takes only a session that can write.
     void createExploreGithub({ repo: "o/r", session });
   };
