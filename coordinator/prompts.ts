@@ -3,6 +3,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectExplorePrompt } from "./explore-prompt-selection.ts";
 import { errorMessageText } from "./error-output.ts";
+import {
+  EXPLORATION_NULL_MEMBERS,
+  phaseResultSchema,
+} from "./result-schema.ts";
 
 // The task a prompt is built for, and the phase context it reads: only the fields the templates use.
 interface PromptTask {
@@ -82,6 +86,29 @@ const PHASES = new Set([
   "exploration",
 ]);
 
+const quoted = (names: readonly string[]) =>
+  names.map((name) => `\`${name}\``).join(", ");
+
+// The sentence that names every member the exploration schema requires, read from `phaseResultSchema("exploration")`
+// so the prompt cannot drift from it, and says which of them this variant sends as null.
+export function explorationResultMembers(architectureReview: boolean): string {
+  const report = (
+    phaseResultSchema("exploration")?.properties as
+      | Record<string, { anyOf?: { required?: string[] }[] }>
+      | undefined
+  )?.report;
+  const required = report?.anyOf?.[0]?.required;
+  if (!required) throw new Error("The exploration schema has no report branch");
+  const nulls = architectureReview
+    ? EXPLORATION_NULL_MEMBERS.review
+    : EXPLORATION_NULL_MEMBERS.ordinary;
+  return `The report has exactly these members, all required and no others: ${quoted(required)}. ${
+    architectureReview
+      ? "This is an architecture review"
+      : "This is an ordinary Explore"
+  }, so ${quoted(nulls)} must each be present with the value \`null\`.`;
+}
+
 // Phase prompts are Sandcastle native prompt files. The runner hands `promptFile` and `promptArgs`
 // to Sandcastle, which substitutes {{name}} once and never expands or executes argument text
 // (validated model-free in native-templating.test.ts). Only arguments the template references are passed.
@@ -147,6 +174,8 @@ export async function buildPhasePrompt(
   const referenced = new Set(
     [...template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((match) => match[1]!),
   );
+  if (phase === "exploration")
+    available.resultMembers = explorationResultMembers(architectureReview);
   const args: PromptArguments = {};
   for (const key of referenced) {
     if (!Object.hasOwn(available, key))
