@@ -17,7 +17,32 @@ Create `~/.config/software-factory/setup-git` with mode `0700` for the factory u
 }
 ```
 
-Create a fine-grained GitHub token scoped to the single upstream repository with **Contents: Read-only** and an expiration. Use a dedicated token for setup, separate from the writer and `gh` login. Save its value to `nba-sheet-dfs-common.token` in the grant directory with mode `0600`. Keep the grants directory outside task mounts, Git worktrees, PATH directories and temporary directories. Supply the token through the operator's private provisioning channel.
+Create a fine-grained GitHub token scoped to the single upstream repository with **Contents: Read-only** and an expiration. Use a token for setup that is separate from the writer and `gh` login.
+
+By default, give each consuming repository its own token. The operator may instead deliberately share one read token across several served repositories that use the same upstream. In that case each consumer's grant entry names the same `credential`, and there is one `.token` file. For example, two consumers can share the `dfs-common-read` credential:
+
+```json
+{
+  "example/app-one": {
+    "dfs-common": {
+      "upstream": "example/dfs-common",
+      "credential": "dfs-common-read"
+    }
+  },
+  "example/app-two": {
+    "dfs-common": {
+      "upstream": "example/dfs-common",
+      "credential": "dfs-common-read"
+    }
+  }
+}
+```
+
+Name a shared credential after the upstream rather than after one consumer, as `dfs-common-read` does above.
+
+Rotating or revoking a shared token breaks every repository that uses it at once, so rotate it for all of its consumers together. Do not share a token where one consumer must be revocable on its own.
+
+Save the token's value to `nba-sheet-dfs-common.token` in the grant directory with mode `0600`. Keep the grants directory outside task mounts, Git worktrees, PATH directories and temporary directories. Supply the token through the operator's private provisioning channel.
 
 The coordinator uses the token only for a host fetch from the approved HTTPS upstream. Git's ambient credential helpers, configuration and redirects are disabled for the fetch. Approved lock entries use `https://github.com/owner/repo` with an optional `.git` suffix and a full commit SHA in the fragment. GitHub owner and repository names are matched case-insensitively against the grant. Setup uses the URL spelling from the lock entry with the scheme and host normalized. Unsupported spellings such as an SSH URL or a trailing slash fail during preparation.
 
