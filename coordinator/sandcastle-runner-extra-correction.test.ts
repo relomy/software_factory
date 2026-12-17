@@ -123,6 +123,32 @@ for (const [kind, stdout] of [
     }
   });
 
+test("an addendum is added to the prompt of a pull request text correction, which stays the one turn", async () => {
+  const harness = await continuationHarness({
+    first: ({ moveHead, committed }) => {
+      moveHead();
+      return { stdout: reviewed("first"), commits: [{ sha: committed }] };
+    },
+    resumed: () => ({ stdout: reviewed("second") }),
+  });
+  harness.context.requirePullRequestText = true;
+  harness.context.correctionAddendum = () => "Also add the audit.";
+  try {
+    await run(harness);
+    assert.equal(prompts(harness).length, 1);
+    assert.match(
+      prompts(harness)[0]!,
+      /pull request text .*\n\nAlso add the audit\.$/su,
+    );
+    assert.equal(
+      (harness.corrections.at(-1) as { kind: string }).kind,
+      "pr-text",
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 test("the hook may answer asynchronously", async () => {
   const harness = await continuationHarness({
     first: () => ({ stdout: reviewed("first") }),

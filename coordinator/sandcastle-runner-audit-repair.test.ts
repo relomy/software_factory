@@ -13,7 +13,13 @@ import {
 
 const AUDIT = {
   commandsRun: [],
-  red: [{ testFile: "a.test.ts", command: "npm test", output: "1 failed" }],
+  red: [
+    {
+      testFile: "a.test.ts",
+      command: "node --test a.test.ts",
+      output: "1 failed",
+    },
+  ],
   claims: [],
   risks: [],
   defects: [],

@@ -143,14 +143,17 @@ export function makePhaseExecution({
   // The review's one correction turn is also how a result that lacks its audit, or the red evidence for an added test
   // file, goes back to the model in the same session (the mechanism the screenshot check uses). A caller's own claim on
   // the turn is added to the prompt, so neither is lost. What is still missing after it is flagged, not held.
+  const auditPromptOf = (output: unknown) => {
+    const head = (output as { head?: unknown } | null)?.head;
+    return auditRepairPrompt(
+      output,
+      reviewDiffTestFiles(typeof head === "string" ? head : undefined),
+    );
+  };
   const auditCorrection =
     (other: ExtraCorrection | undefined): ExtraCorrection =>
     async (output) => {
-      const head = (output as { head?: unknown } | null)?.head;
-      const prompt = auditRepairPrompt(
-        output,
-        reviewDiffTestFiles(typeof head === "string" ? head : undefined),
-      );
+      const prompt = auditPromptOf(output);
       const theirs = await other?.(output);
       if (!prompt) return theirs;
       return {
@@ -402,6 +405,7 @@ export function makePhaseExecution({
         ...context,
         ...(name === "review"
           ? {
+              correctionAddendum: auditPromptOf,
               extraCorrection: auditCorrection(
                 (context as { extraCorrection?: ExtraCorrection })
                   .extraCorrection,
