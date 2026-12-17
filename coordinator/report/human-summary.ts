@@ -162,8 +162,9 @@ function reviewText(state: HumanSummaryState) {
   const outcome = reviewOutcome({
     ...review,
     testFilesUnread: state.reviewGate?.testFilesUnread,
+    testFilesUnlisted: state.reviewGate?.testFilesUnlisted,
   });
-  // Downgraded and unnamed-barrier criteria are inferred, so the deferred count holds them; the other two flags add a
+  // Downgraded and unnamed-barrier criteria are inferred, so the deferred count holds them; the other flags add a
   // line of their own to the review comment, and count here so the number is never 0 while a flag shows.
   const toCheck =
     outcome.unresolvedFindings.length +
@@ -171,7 +172,8 @@ function reviewText(state: HumanSummaryState) {
     outcome.declinedFindings.length +
     outcome.deferredCriteria.length +
     Number(outcome.allInferred) +
-    Number(outcome.testFilesUnread);
+    Number(outcome.testFilesUnread) +
+    Number(outcome.testFilesUnlisted);
   return `Review: ${fixes} fix${fixes === 1 ? "" : "es"}, ${toCheck} to check before merging`;
 }
 

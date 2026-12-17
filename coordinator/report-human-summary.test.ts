@@ -184,3 +184,24 @@ test("a review gate saved before the review flags existed prints no undefined", 
   assert.match(body, /Required findings unresolved: 1;/u);
   assert.doesNotMatch(body, /undefined/u);
 });
+
+test("the to-check count includes a diff whose test files could not be listed", () => {
+  const body = buildRunReport({
+    ...base,
+    status: "human-review",
+    reviewFindings: [],
+    reviewCriteria: [],
+    reviewGate: {
+      requiredUnresolved: 0,
+      optionalDeclined: 0,
+      inferredDeferred: 0,
+      downgradedTested: 0,
+      unnamedBarriers: 0,
+      allInferred: false,
+      testFilesUnread: false,
+      testFilesUnlisted: true,
+      held: false,
+    },
+  } as never);
+  assert.match(body, /Review: 0 fixes, 1 to check before merging$/mu);
+});
