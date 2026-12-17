@@ -14,7 +14,7 @@ import {
   unresolvedLines,
   type ReviewCriterion,
   type ReviewFinding,
-  type ReviewGate,
+  type SavedReviewGate,
 } from "../review-findings.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
@@ -47,7 +47,7 @@ interface StatusExplanationState extends UnusableResultState, RefusedRun {
   questions?: string[];
   reviewFindings?: ReviewFinding[] | null;
   reviewCriteria?: ReviewCriterion[] | null;
-  reviewGate?: ReviewGate | null;
+  reviewGate?: SavedReviewGate | null;
   pullRequestReview?: { factoryOwned?: boolean } | null;
   failedStage?: string;
   automaticRetries?: AutomaticRetry[];

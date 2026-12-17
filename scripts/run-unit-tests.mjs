@@ -132,6 +132,7 @@ export async function runUnitTests(
     suiteTimeoutMs = suiteTimeoutFromEnv() ?? hostLimits().suiteTimeoutMs,
     testConcurrency = hostLimits().testConcurrency,
     listProcesses = listProcessTable,
+    listEnvironmentTable = listProcessTableWithEnvironment,
     // Count the processes each test file starts and print the total
     // (docs/TESTING.md#spawn-counts). It only reports.
     countSpawns = true,
@@ -193,6 +194,7 @@ export async function runUnitTests(
             .filter(Boolean)
             .join(" "),
           ...(countSpawns && { FACTORY_SPAWN_COUNT_DIR: spawnCounts }),
+          [RUN_MARKER_ENV]: root,
           TEMP: temporary,
           TMP: temporary,
           TMPDIR: temporary,
@@ -257,6 +259,11 @@ export async function runUnitTests(
     process.once("SIGTERM", stop);
     try {
       const [status] = await once(runner, "close");
+      // The one sweep, after every end: a normal finish, the deadline and both
+      // signals all kill the runner, which closes here. A detached fixture
+      // child outlives its test: it left the test's process group and, once
+      // the parent exits, the tree walk can no longer reach it.
+      sweepMarked(root, listEnvironmentTable);
       if (!stopped && fileDurations.length > 0) {
         const slowest = slowestFirst(fileDurations)
           .slice(0, SLOWEST_SHOWN)
@@ -352,6 +359,62 @@ function listProcessTable() {
     timeout: 1000,
     stdio: ["ignore", "pipe", "pipe"],
   });
+}
+
+// Every process the runner starts inherits this variable, whatever group it
+// is in, so a leftover is found by it after its parent has gone.
+const RUN_MARKER_ENV = "FACTORY_UNIT_RUN_ROOT";
+
+function listProcessTableWithEnvironment() {
+  const args =
+    process.platform === "darwin"
+      ? ["-axwwEo", "pid=,pgid=,command="]
+      : ["axewwo", "pid=,pgid=,args="];
+  return execFileSync("/bin/ps", args, {
+    encoding: "utf8",
+    timeout: 5000,
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+// One ps line of the whole table: pid, process group, then the command (and,
+// with the environment listing, its environment).
+export function parseProcessLine(line) {
+  const match = /^\s*(?<pid>\d+)\s+(?<pgid>\d+)\s+(?<rest>.*)$/u.exec(line);
+  if (match === null) return null;
+  const { pid, pgid, rest } = match.groups;
+  return { pid: Number(pid), pgid: Number(pgid), rest };
+}
+
+function sweepMarked(root, listEnvironmentTable) {
+  let output;
+  try {
+    output = listEnvironmentTable();
+  } catch (error) {
+    console.error(
+      `Unit suite leftover sweep skipped: ${error.message.trim().split("\n")[0]}`,
+    );
+    return;
+  }
+  const marker = `${RUN_MARKER_ENV}=${root}`;
+  for (const line of output.split("\n")) {
+    const parsed = parseProcessLine(line);
+    if (parsed === null || !parsed.rest.includes(marker)) continue;
+    const { pid, pgid } = parsed;
+    if (pid === process.pid) continue;
+    try {
+      // A group leader takes its group with it; any other process only itself.
+      if (pgid === pid) killGroup(pid);
+      else process.kill(pid, "SIGKILL");
+    } catch (error) {
+      if (error.code !== "ESRCH") {
+        console.error(
+          `Unit suite leftover ${pid} not killed: ${error.message}`,
+        );
+      }
+    }
+  }
 }
 
 function killTestTree(pid, listProcesses) {

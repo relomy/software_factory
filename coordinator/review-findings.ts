@@ -71,6 +71,9 @@ export const testFileCheckOf = (value: unknown) =>
 
 /** The counts a review's run record keeps, so the gate can be tuned after a number of gated runs. */
 export interface ReviewGate {
+  /** The findings the review submitted, and how many of them it marked fixed: what a review's yield is compared on. */
+  findings: number;
+  fixed: number;
   requiredUnresolved: number;
   optionalDeclined: number;
   inferredDeferred: number;
@@ -84,6 +87,10 @@ export interface ReviewGate {
   testFileCheck: TestFileCheck;
   held: boolean;
 }
+
+/** A gate as read back from saved state: `findings` and `fixed` are absent from one saved before they were kept. */
+export type SavedReviewGate = Omit<ReviewGate, "findings" | "fixed"> &
+  Partial<Pick<ReviewGate, "findings" | "fixed">>;
 
 type Raw = Record<string, unknown>;
 
@@ -353,6 +360,9 @@ export function reviewOutcome({
   const unmetCriteria = criteria.filter((item) =>
     UNMET_EVIDENCE.includes(item.evidence),
   );
+  const fixedFindings = findings.filter(
+    (finding) => finding.disposition === "fixed",
+  );
   const declinedFindings = findings.filter(
     (finding) => finding.disposition === "declined",
   );
@@ -367,8 +377,9 @@ export function reviewOutcome({
   const allInferred =
     criteria.length > 0 &&
     deferredCriteria.length === criteria.length &&
-    !findings.some((finding) => finding.disposition === "fixed");
+    fixedFindings.length === 0;
   return {
+    fixedFindings,
     unresolvedFindings,
     unmetCriteria,
     declinedFindings,
@@ -388,6 +399,8 @@ export function reviewOutcome({
 export function reviewGateOf(review: ReviewFindingSet): ReviewGate {
   const outcome = reviewOutcome(review);
   return {
+    findings: review.findings?.length ?? 0,
+    fixed: outcome.fixedFindings.length,
     requiredUnresolved: outcome.unresolvedFindings.length,
     optionalDeclined: outcome.declinedFindings.filter(
       (finding) => finding.severity === "optional",

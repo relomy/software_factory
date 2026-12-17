@@ -16,11 +16,12 @@ import {
 } from "./execution-inputs.ts";
 import { checkCommitHooks, checkCommitMessage } from "./hook-gate.ts";
 import type { TitleCheck } from "./invalid-pr-title.ts";
-import { hostGit } from "./host-git.ts";
+import { hostGit, repositorySlug } from "./host-git.ts";
 import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
 import {
   buildRunSummary,
   implementPhaseFacts,
+  implementSummaryFacts,
   outcomeOf,
 } from "./run-summary.ts";
 import { createLangfuseObserver } from "./observation.mjs";
@@ -76,12 +77,25 @@ export async function executeAdmittedRun(
     taskId: task.id,
   });
   const revision = resolveCoordinatorRevision();
-  // The run's summary: the saved state's phases, or none when the run never reached a saved state.
+  // The run's summary: the saved state's phases, or none when the run never reached a saved state. Its target and
+  // operation come from the request the run was admitted with, so a refused run names them too.
+  const summaryFacts = implementSummaryFacts(
+    options,
+    sourceIssue,
+    (repositoryPath) => {
+      try {
+        return repositorySlug(resolve(repositoryPath));
+      } catch {
+        return undefined;
+      }
+    },
+  );
   const recordSummary = (saved?: unknown) =>
     lifecycle.recordSummary(() =>
       buildRunSummary({
         runId: lifecycle.runId,
         revision,
+        ...summaryFacts,
         outcome: outcomeOf(saved),
         phases: implementPhaseFacts(saved),
         diagnosticsDirectory,

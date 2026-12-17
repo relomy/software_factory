@@ -9,7 +9,7 @@ import {
   testFileCheckOf,
   type ReviewCriterion,
   type ReviewFinding,
-  type ReviewGate,
+  type SavedReviewGate,
 } from "./review-findings.ts";
 import {
   NO_SOURCE_ISSUE_NOTICE,
@@ -30,7 +30,7 @@ export function buildReviewCommentBody({
     reviewDetails?: string | null;
     reviewFindings?: ReviewFinding[] | null;
     reviewCriteria?: ReviewCriterion[] | null;
-    reviewGate?: ReviewGate | null;
+    reviewGate?: SavedReviewGate | null;
     sourceAssociation?: unknown;
     pullRequestReview?: {
       diffEmpty?: boolean;
