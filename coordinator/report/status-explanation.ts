@@ -10,6 +10,7 @@ import {
 } from "./unusable-result.ts";
 import {
   reviewOutcome,
+  testFileCheckOf,
   unresolvedLines,
   type ReviewCriterion,
   type ReviewFinding,
@@ -261,6 +262,7 @@ function unresolvedFindingsLines(state: StatusExplanationState) {
   const review = {
     findings: state.reviewFindings ?? [],
     criteria: state.reviewCriteria ?? [],
+    testFileCheck: testFileCheckOf(state.reviewGate?.testFileCheck),
   };
   const gate = state.reviewGate;
   const outcome = reviewOutcome(review);
@@ -273,7 +275,7 @@ function unresolvedFindingsLines(state: StatusExplanationState) {
     ...(gate
       ? [
           "",
-          `Required findings unresolved: ${gate.requiredUnresolved}; optional findings declined: ${gate.optionalDeclined}; inferred criteria deferred: ${gate.inferredDeferred}; held: ${gate.held ? "yes" : "no"}.`,
+          `Required findings unresolved: ${gate.requiredUnresolved}; optional findings declined: ${gate.optionalDeclined}; inferred criteria deferred: ${gate.inferredDeferred}; tested criteria downgraded: ${gate.downgradedTested ?? 0}; inferred without a named barrier: ${gate.unnamedBarriers ?? 0}; held: ${gate.held ? "yes" : "no"}.`,
         ]
       : []),
     ...(outcome.held

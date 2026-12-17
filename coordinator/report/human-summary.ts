@@ -3,8 +3,12 @@
 // wrote can reach the lines above the first collapse. Private to `coordinator/report.ts`.
 import { type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
-import { reviewOutcome } from "../review-findings.ts";
-import type { ReviewCriterion, ReviewFinding } from "../review-findings.ts";
+import { reviewOutcome, testFileCheckOf } from "../review-findings.ts";
+import type {
+  ReviewCriterion,
+  ReviewFinding,
+  ReviewGate,
+} from "../review-findings.ts";
 import { WORKFLOW_FILES_NEED_HUMAN } from "../workflow-files-need-human.ts";
 
 /** The fields of the ended run the summary reads. */
@@ -17,6 +21,7 @@ export interface HumanSummaryState {
   setupFailure?: unknown;
   reviewFindings?: ReviewFinding[] | null;
   reviewCriteria?: ReviewCriterion[] | null;
+  reviewGate?: ReviewGate | null;
   pullRequestReview?: unknown;
   checkAttempts?: { result: string }[];
   publication?: {
@@ -154,12 +159,21 @@ function reviewText(state: HumanSummaryState) {
   const fixes = review.findings.filter(
     (finding) => finding.disposition === "fixed",
   ).length;
-  const outcome = reviewOutcome(review);
+  const outcome = reviewOutcome({
+    ...review,
+    testFileCheck: testFileCheckOf(state.reviewGate?.testFileCheck),
+  });
+  // Downgraded and unnamed-barrier criteria are inferred, so the deferred count holds them; the other flags add a
+  // line of their own to the review comment, and count here so the number is never 0 while a flag shows.
   const toCheck =
     outcome.unresolvedFindings.length +
     outcome.unmetCriteria.length +
     outcome.declinedFindings.length +
-    outcome.deferredCriteria.length;
+    outcome.deferredCriteria.length +
+    (outcome.allInferred ? 1 : 0) +
+    (outcome.testFileCheck === "unread" || outcome.testFileCheck === "unlisted"
+      ? 1
+      : 0);
   return `Review: ${fixes} fix${fixes === 1 ? "" : "es"}, ${toCheck} to check before merging`;
 }
 

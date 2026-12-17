@@ -16,6 +16,7 @@ import {
 } from "./run-outcome-read.ts";
 import { sumUsage, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
+import { testFileCheckOf, type ReviewGate } from "./review-findings.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
  * usage per phase and for the run, where 1 had the string `not-reported` (#1084). */
@@ -28,15 +29,7 @@ export type RunRecordOperation = "implement" | "review" | "explore";
 
 /** What the review gate saved (#69): the counts the pull request is held on. `unknown` is a review whose result was
  * unreadable; `not-reviewed` is a run that saved no gate. */
-export type RunRecordReview =
-  | "unknown"
-  | "not-reviewed"
-  | {
-      requiredUnresolved: number;
-      optionalDeclined: number;
-      inferredDeferred: number;
-      held: boolean;
-    };
+export type RunRecordReview = "unknown" | "not-reviewed" | ReviewGate;
 
 /** The status a record names: one a saved record holds, or `ended` for an Explore run that ended normally. */
 export type RunRecordStatus = SavedStatus | "ended";
@@ -180,6 +173,10 @@ function reviewOf(state: SavedObject, unreadable: boolean): RunRecordReview {
     requiredUnresolved: countOr0(gate.requiredUnresolved),
     optionalDeclined: countOr0(gate.optionalDeclined),
     inferredDeferred: countOr0(gate.inferredDeferred),
+    downgradedTested: countOr0(gate.downgradedTested),
+    unnamedBarriers: countOr0(gate.unnamedBarriers),
+    allInferred: gate.allInferred === true,
+    testFileCheck: testFileCheckOf(gate.testFileCheck) ?? "unlisted",
     held: gate.held,
   };
 }

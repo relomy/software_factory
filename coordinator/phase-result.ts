@@ -76,6 +76,7 @@ export type ReviewResult = ReviewNarrative &
         /** What the reviewer left, as structured data: the coordinator's gate and "Check before merging" read it. */
         findings?: ReviewFinding[];
         criteria?: ReviewCriterion[];
+        testFilesRead?: string[];
       })
     | (ReviewerHead & {
         result: "blocked";

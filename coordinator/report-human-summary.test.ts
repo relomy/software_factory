@@ -133,3 +133,73 @@ test("the Actions run link comes from the env the caller passes, not from the pr
     /Actions run: none/u,
   );
 });
+
+test("the to-check count includes the review flags, so it cannot read 0 while a flag shows", () => {
+  const gate = {
+    requiredUnresolved: 0,
+    optionalDeclined: 0,
+    inferredDeferred: 0,
+    downgradedTested: 0,
+    unnamedBarriers: 0,
+    allInferred: false,
+    testFileCheck: "unread",
+    held: false,
+  };
+  const line = (reviewGate: typeof gate, criteria: unknown[] = []) =>
+    buildRunReport({
+      ...base,
+      status: "human-review",
+      reviewFindings: [],
+      reviewCriteria: criteria,
+      reviewGate,
+    } as never).split("\n")[5]!;
+  assert.match(line(gate), /Review: 0 fixes, 1 to check before merging$/u);
+  const inferred = {
+    criterion: "c",
+    evidence: "inferred",
+    location: "l",
+    reason: "only reachable through the live API",
+  };
+  assert.match(
+    line({ ...gate, testFileCheck: "read", allInferred: true }, [inferred]),
+    /Review: 0 fixes, 2 to check before merging$/u,
+  );
+});
+
+test("a review gate saved before the review flags existed prints no undefined", () => {
+  const body = buildRunReport({
+    ...base,
+    status: "needs-human",
+    reasonKind: "unresolved-findings",
+    reviewFindings: [],
+    reviewCriteria: [],
+    reviewGate: {
+      requiredUnresolved: 1,
+      optionalDeclined: 0,
+      inferredDeferred: 0,
+      held: true,
+    },
+  } as never);
+  assert.match(body, /Required findings unresolved: 1;/u);
+  assert.doesNotMatch(body, /undefined/u);
+});
+
+test("the to-check count includes a diff whose test files could not be listed", () => {
+  const body = buildRunReport({
+    ...base,
+    status: "human-review",
+    reviewFindings: [],
+    reviewCriteria: [],
+    reviewGate: {
+      requiredUnresolved: 0,
+      optionalDeclined: 0,
+      inferredDeferred: 0,
+      downgradedTested: 0,
+      unnamedBarriers: 0,
+      allInferred: false,
+      testFileCheck: "unlisted",
+      held: false,
+    },
+  } as never);
+  assert.match(body, /Review: 0 fixes, 1 to check before merging$/mu);
+});

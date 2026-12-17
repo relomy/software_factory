@@ -38,6 +38,20 @@ const covered = {
   criterion: "Posts one comment",
   evidence: "tested",
   location: "a.test.ts: posts one comment",
+  redRun: {
+    command: "npm test -- a.test.ts",
+    exitCode: 1,
+    reverted: "reverted src/a.ts to the base",
+  },
+};
+
+// The review session's own record of `covered`'s red run, then its pass.
+const sessionCommands = {
+  provider: "claude" as const,
+  commands: [
+    { command: "npm test -- a.test.ts", exitCode: 1, error: true },
+    { command: "npm test -- a.test.ts", exitCode: 0 },
+  ],
 };
 
 async function run(review: Record<string, unknown>): Promise<{
@@ -56,6 +70,7 @@ async function run(review: Record<string, unknown>): Promise<{
         if (phase === "implementation")
           return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
+        await context.captureEvidence!({ modelCommands: sessionCommands });
         return { result: "reviewed", head: context.currentHead, ...review };
       },
     };
@@ -81,7 +96,9 @@ test("a clean review marks the pull request ready and says there is nothing to c
   assert.equal(state.status, "human-review");
   assert.ok(events.includes("ready"));
   assert.match(comment, /Check before merging/);
-  assert.match(comment, /Nothing to check/);
+  // The fixture has no run repository to list the diff from, so the comment says that and nothing else.
+  assert.doesNotMatch(comment, /Downgraded|Flagged/);
+  assert.match(comment, /Not checked: could not list the diff's test files/);
 });
 
 test("a reviewed result without findings or criteria still records zero counts and no hold", async () => {
@@ -96,6 +113,10 @@ test("a reviewed result without findings or criteria still records zero counts a
       requiredUnresolved: 0,
       optionalDeclined: 0,
       inferredDeferred: 0,
+      downgradedTested: 0,
+      unnamedBarriers: 0,
+      allInferred: false,
+      testFileCheck: "unlisted",
       held: false,
     });
   }
@@ -117,6 +138,10 @@ test("an unresolved required finding keeps the pull request draft and ends needs
     requiredUnresolved: 1,
     optionalDeclined: 0,
     inferredDeferred: 0,
+    downgradedTested: 0,
+    unnamedBarriers: 0,
+    allInferred: false,
+    testFileCheck: "unlisted",
     held: true,
   });
 });
