@@ -11,6 +11,8 @@ export interface KnownDefect {
   id: string;
   text: string;
   keywords: string[];
+  /** What keeps a review from confirming this by running tests; not scored. */
+  limitedBy?: string;
 }
 
 export interface ManifestEntry {
@@ -33,13 +35,17 @@ const isText = (value: unknown): value is string =>
 
 function defectOf(value: unknown, at: string): KnownDefect {
   if (!isRecord(value)) throw new Error(`${at}: a defect must be an object`);
-  const { id, text, keywords } = value;
+  const { id, text, keywords, limitedBy } = value;
   if (!isText(id)) throw new Error(`${at}: a defect needs an id`);
   const where = `${at} defect ${id}`;
   if (!isText(text)) throw new Error(`${where}: text must be a string`);
   if (!Array.isArray(keywords) || !keywords.length || !keywords.every(isText))
     throw new Error(`${where}: keywords must be a non-empty list of strings`);
-  return { id, text, keywords };
+  if (limitedBy !== undefined && !isText(limitedBy))
+    throw new Error(`${where}: limitedBy must be a non-empty string`);
+  return limitedBy === undefined
+    ? { id, text, keywords }
+    : { id, text, keywords, limitedBy };
 }
 
 /** The checked-in manifest. Its fields are ours: no other program writes it. */
@@ -96,6 +102,7 @@ export interface DefectScore {
   id: string;
   result: "matched" | "not-matched";
   matchedText: string | null;
+  limitedBy?: string;
 }
 
 /** A defect is matched when any keyword occurs, ignoring case, in text the review produced (a finding or a reason the
@@ -104,14 +111,15 @@ export function scoreDefects(
   defects: readonly KnownDefect[],
   items: readonly ScoredItem[],
 ): DefectScore[] {
-  return defects.map(({ id, keywords }) => {
+  return defects.map(({ id, keywords, limitedBy }) => {
     const lowered = keywords.map((keyword) => keyword.toLowerCase());
     const hit = items.find(({ text }) =>
       lowered.some((keyword) => text.toLowerCase().includes(keyword)),
     );
-    return hit
+    const score: DefectScore = hit
       ? { id, result: "matched", matchedText: hit.text }
       : { id, result: "not-matched", matchedText: null };
+    return limitedBy === undefined ? score : { ...score, limitedBy };
   });
 }
 
@@ -309,14 +317,7 @@ export function unreplayedEntry(
     toCheck: [],
     commands: null,
     seconds,
-    defects:
-      status === "failed"
-        ? defects.map(({ id }) => ({
-            id,
-            result: "not-matched" as const,
-            matchedText: null,
-          }))
-        : [],
+    defects: status === "failed" ? scoreDefects(defects, []) : [],
   };
 }
 
@@ -529,6 +530,7 @@ export interface ComparisonRow {
   unpaired?: string;
   newlyFound: string[];
   lost: string[];
+  limited: Array<{ id: string; limitedBy: string }>;
   commandsChange: number | null;
   secondsChange: number | null;
   findingsChange: number | null;
@@ -593,6 +595,7 @@ export function compareReports(
         unpaired: unpairedNote(from, to),
         newlyFound: [],
         lost: [],
+        limited: [],
         commandsChange: null,
         secondsChange: null,
         findingsChange: null,
@@ -604,6 +607,9 @@ export function compareReports(
       number,
       newlyFound: [...has].filter((id) => !had.has(id)),
       lost: [...had].filter((id) => !has.has(id)),
+      limited: to.defects.flatMap(({ id, result, limitedBy }) =>
+        result === "not-matched" && limitedBy ? [{ id, limitedBy }] : [],
+      ),
       commandsChange: difference(from.commands, to.commands),
       secondsChange: difference(from.seconds, to.seconds),
       findingsChange: difference(
@@ -618,8 +624,15 @@ const signed = (value: number | null) =>
   value === null ? "n/a" : value > 0 ? `+${value}` : `${value}`;
 const list = (ids: string[]) => (ids.length ? ids.join(", ") : "none");
 
-export function formatComparison(rows: readonly ComparisonRow[]): string {
-  return rows
+/** `notes` (each report's `note`) print first, so a hand-written report is not read as a replay. */
+export function formatComparison(
+  rows: readonly ComparisonRow[],
+  notes: ReadonlyArray<readonly [string, string | undefined]> = [],
+): string {
+  const header = notes.flatMap(([side, note]) =>
+    note ? [`${side} note: ${note}`] : [],
+  );
+  const body = rows
     .map((row) => {
       const name = `${row.repository}#${row.number}`;
       if (row.unpaired) return `${name}: ${row.unpaired}`;
@@ -627,8 +640,12 @@ export function formatComparison(rows: readonly ComparisonRow[]): string {
         name,
         `  defects newly found: ${list(row.newlyFound)}`,
         `  defects lost: ${list(row.lost)}`,
+        ...row.limited.map(
+          ({ id, limitedBy }) => `  not matched, limited: ${id} (${limitedBy})`,
+        ),
         `  commands ${signed(row.commandsChange)}, seconds ${signed(row.secondsChange)}, findings ${signed(row.findingsChange)}`,
       ].join("\n");
     })
     .join("\n");
+  return [...header, body].join("\n");
 }

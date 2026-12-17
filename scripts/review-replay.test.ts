@@ -83,7 +83,11 @@ test("the checked-in manifest parses and names the software_factory pull request
   const numbers = manifest.pullRequests
     .filter(({ repository }) => repository === "relomy/software_factory")
     .map(({ number }) => number);
-  assert.deepEqual(numbers, [1124, 1125, 1128, 1130]);
+  assert.deepEqual(numbers, [1124, 1125, 1128, 1130, 1153]);
+  const stray = manifest.pullRequests
+    .filter(({ repository }) => repository === "relomy/factory_ops")
+    .map(({ number }) => number);
+  assert.deepEqual(stray, [174, 176, 190]);
 });
 
 const defect = {
@@ -724,13 +728,16 @@ test("a comparison states an unknown figure and a pull request replayed on one s
   assert.match(text, /1128.*candidate skipped: not accessible/);
 });
 
-test("the saved baseline parses and lists every manifest defect as not-matched", () => {
+test("the saved baseline parses and lists its manifest defects as not-matched; a pull request added later is only in the candidate", () => {
   const read = (name: string) =>
     readFileSync(new URL(name, import.meta.url), "utf8");
   const manifest = parseManifest(read("review-replay-manifest.json"));
   const baseline = parseReport(read("review-replay-baseline.json"));
-  assert.equal(baseline.entries.length, manifest.pullRequests.length);
+  const names = manifest.pullRequests.map(
+    ({ repository, number }) => `${repository}#${number}`,
+  );
   for (const entry of baseline.entries) {
+    assert.ok(names.includes(`${entry.repository}#${entry.number}`));
     assert.equal(entry.findings?.submitted, 0);
     assert.ok(entry.defects.every(({ result }) => result === "not-matched"));
   }
