@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { isAbsolute, relative } from "node:path";
 import type { ModelCommandsRecord } from "./model-commands.ts";
 import { sumUsage, type TokenUsage } from "./model-usage.ts";
+import { replayFacts } from "./replay-facts.ts";
 import { readRunOutcome } from "./run-outcome-read.ts";
 
 export type SessionStatus = "ok" | "partial" | "unavailable";
@@ -362,7 +363,7 @@ export async function buildRunSummary({
     phases: await Promise.all(
       phases.map((facts) => phaseSummary(facts, diagnosticsDirectory)),
     ),
-    ...(replay ? { replay, ...(replayHead ? { replayHead } : {}) } : {}),
+    ...replayFacts(replay, replayHead),
   };
 }
 
@@ -406,11 +407,6 @@ export function implementSummaryFacts(
       canonical !== undefined && number !== undefined
         ? { repo: canonical, number }
         : null,
-    ...(options.replay
-      ? {
-          replay: true as const,
-          ...(options.replayHead ? { replayHead: options.replayHead } : {}),
-        }
-      : {}),
+    ...replayFacts(options.replay, options.replayHead),
   };
 }

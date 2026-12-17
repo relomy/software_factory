@@ -16,6 +16,7 @@ import {
 } from "./run-outcome-read.ts";
 import { sumUsage, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
+import { replayFacts } from "./replay-facts.ts";
 import { savedReviewGate, type NormalisedReviewGate } from "./review-gate.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
@@ -317,14 +318,7 @@ export function composeRunRecord(
       cause: closedOrNull(SLUG, retry.cause) ?? "unknown",
     })),
     workspace: memberOrNull(WORKSPACES, asObject(state.workspace).kind),
-    ...(state.replay === true
-      ? {
-          replay: true as const,
-          ...(closedOrNull(REVISION, state.replayHead)
-            ? { replayHead: closedOrNull(REVISION, state.replayHead)! }
-            : {}),
-        }
-      : {}),
+    ...replayFacts(state.replay, closedOrNull(REVISION, state.replayHead)),
   };
 }
 
