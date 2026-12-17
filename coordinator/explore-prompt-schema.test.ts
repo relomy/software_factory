@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { schemaAccepts } from "./json-schema-subset-fixtures.ts";
 import { buildPhasePrompt, context, task } from "./prompts-fixture.ts";
-import { phaseResultSchema } from "./result-schema.ts";
+import {
+  EXPLORATION_NULL_MEMBERS,
+  phaseResultSchema,
+} from "./result-schema.ts";
 
 const FILED_BY =
   "Filed by factory_ops job `weekly-review` · Explore prompt: `architecture-review`";
@@ -18,13 +21,16 @@ const branchSchema = (
   schema.properties as Record<string, { anyOf: { required: string[] }[] }>
 ).report!.anyOf[0]!;
 
-async function render(body: string) {
-  const built = await buildPhasePrompt(
+const build = (body: string) =>
+  buildPhasePrompt(
     "exploration",
     { ...task, input: { ...task.input, issue: { body } } },
     { ...context, evidenceDirectory: "/evidence", draftDirectory: "/drafts" },
     [],
   );
+
+async function render(body: string) {
+  const built = await build(body);
   let prompt = built.template;
   for (const [key, value] of Object.entries(built.arguments))
     prompt = prompt.replaceAll(`{{${key}}}`, String(value));
@@ -52,6 +58,27 @@ for (const variant of VARIANTS) {
     for (const member of branchSchema.required)
       assert.ok(prompt.includes(`\`${member}\``), `missing member ${member}`);
     assert.doesNotMatch(prompt, /\{\{resultMembers\}\}/u);
+  });
+
+  // The per-field bullets (`- name: guidance`) stay hand-written; each must still name a member this variant sends
+  // with a value, so a renamed or removed member fails here instead of leaving a stale description.
+  test(`the ${variant.name} prompt describes only members its schema has`, async () => {
+    const { template } = await build(variant.body);
+    const described = [...template.matchAll(/^- ([A-Za-z]+):/gmu)].map(
+      (match) => match[1]!,
+    );
+    const nulls = variant.review
+      ? EXPLORATION_NULL_MEMBERS.review
+      : EXPLORATION_NULL_MEMBERS.ordinary;
+    const members = branchSchema.required.filter(
+      (member) => !nulls.includes(member),
+    );
+    assert.ok(described.length > 0, "the prompt describes its fields");
+    for (const name of described)
+      assert.ok(
+        members.includes(name),
+        `${name} is described but is no member of this variant's schema`,
+      );
   });
 
   test(`the ${variant.name} prompt's example passes the schema as the report`, async () => {
