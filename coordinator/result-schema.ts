@@ -52,7 +52,14 @@ const nonBlank: ResultSchema = { type: "string", pattern: "\\S" };
 const nullable = (schema: ResultSchema): ResultSchema => {
   if (typeof schema.type !== "string")
     throw new Error("nullable needs a schema with a single type name");
-  return { ...schema, type: [schema.type, "null"] };
+  // A JSON Schema enum is checked apart from the type, so an enum must list null for null to pass.
+  return {
+    ...schema,
+    type: [schema.type, "null"],
+    ...(Array.isArray(schema.enum)
+      ? { enum: [...(schema.enum as unknown[]), null] }
+      : {}),
+  };
 };
 const textList: ResultSchema = { type: "array", items: text };
 const questions: ResultSchema = {
@@ -265,6 +272,13 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
       ...reviewMembers,
     }),
   ],
+};
+
+/** The members each exploration variant sends as null: an ordinary Explore sends the review's, an architecture review
+ * the lead's. Read from the schema's own member tables, so a prompt cannot drift from them. */
+export const EXPLORATION_NULL_MEMBERS = {
+  ordinary: Object.keys(reviewMembers),
+  review: Object.keys(leadMembers),
 };
 
 /** The schema of `phase`'s result, or undefined for a phase the model does not run. */
