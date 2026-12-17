@@ -27,13 +27,13 @@ export const issueFetcher =
       trust: () => Promise<TrustPolicy>;
       /** Where the drop is reported; the run's output by default. */
       report?: (line: string) => void;
-    }
+    },
   ): FetchIssue =>
   async (repo, issue) => {
     const read = JSON.parse(
       await run(["api", `repos/${repo}/issues/${issue}`], {
         operation: "read issue",
-      })
+      }),
     ) as RestIssue;
     const pages = JSON.parse(
       await run(
@@ -43,8 +43,8 @@ export const issueFetcher =
           "--paginate",
           "--slurp",
         ],
-        { operation: "read issue comments" }
-      )
+        { operation: "read issue comments" },
+      ),
     ) as unknown[][];
     const policy = await trust();
     const isPullRequest = /\/pull\/\d+$/u.test(read.html_url ?? "");
@@ -54,7 +54,7 @@ export const issueFetcher =
       target,
       pages.flat() as RestIssue[],
       policy,
-      report
+      report,
     );
     return { ...read, url: read.html_url, comments: kept };
   };

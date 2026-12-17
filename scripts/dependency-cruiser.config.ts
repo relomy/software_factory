@@ -1,18 +1,21 @@
 // Dependency boundary check, run by `npm run boundaries`.
 //
-// Each oversized parent keeps its extracted modules in one folder named after
-// it (#504). Only the parent file and the parent's own tests may import from
-// that folder. The folders need not exist: the rule matches nothing until a
-// file appears in one. Two more rules (#625) forbid `coordinator/` importing
-// `scripts/` outside the shared test support, and production code importing
-// test-only files. Import cycles are oxlint's `import/no-cycle`, not this check.
+// A split folder holds a module's private implementation (#504, #1057): the
+// folder beside a parent file of the same name, which may be a deliberate deep
+// module or a file split for size. Only the parent file may import from the
+// folder, so a test goes through the parent's interface and a refactor inside
+// the folder cannot break it. The folders need not exist: the rule matches
+// nothing until a file appears in one. Two more rules (#625) forbid
+// `coordinator/` importing `scripts/` outside the shared test support, and
+// production code importing test-only files. Import cycles are oxlint's
+// `import/no-cycle`, not this check.
 //
 // Repo-local on purpose: this is a pilot, so it stays out of `ts-standard`
 // until the rule has proved itself.
 import type { IConfiguration } from "dependency-cruiser";
 
 // The single source of truth for which folders are split folders. A folder's
-// parent and tests are derived from its name: `coordinator/publication/` has
+// parent is derived from its name: `coordinator/publication/` has
 // the parent `coordinator/publication.ts`.
 export const splitFolders = [
   "coordinator/sandcastle-runner",
@@ -22,6 +25,7 @@ export const splitFolders = [
   "scripts/mutation",
   "coordinator/gh",
   "coordinator/report",
+  "coordinator/run-comment",
   "coordinator/writer-session",
   "coordinator/cli",
   "scripts/forwarded-request",
@@ -30,6 +34,7 @@ export const splitFolders = [
   "scripts/claude-failure-acceptance",
   "scripts/onboard",
   "scripts/test-inventory-pairs",
+  "coordinator/browser-review-runner",
 ];
 
 // Files the parser cannot read. `parser: "swc"` is the only parser that reads
@@ -42,26 +47,25 @@ export const unparsableFiles = ["coordinator/retry-archive.ts"];
 const sourceExtension = "(?:mjs|cjs|js|mts|cts|ts)";
 
 // `from.path` has one capture group for a file inside any folder (`$1`) and one
-// per split folder for that folder's parent and tests (`$2` on). The rule's
-// `to.pathNot` lets the importer reach exactly the folder it captured. A group
-// that did not take part in the match is empty, and `^/` matches no
-// repository-relative path.
-//   in a folder:  `coordinator/publication/x.ts`              captures `coordinator/publication`
-//   the parent:   `coordinator/publication.mjs` or `.ts`       captures `coordinator/publication`
-//   its tests:    `coordinator/publication.test.ts` and
-//                 `coordinator/publication-summary.test.ts`    capture `coordinator/publication`
-// A non-test file with a dash (`coordinator/publication-summary.ts`) is not
-// the parent, so it stays outside the boundary. The expression has no nested
-// quantifier: dependency-cruiser refuses a rule it judges unsafe.
-const parentAndTests = splitFolders.map(
-  (folder) =>
-    `^(${folder})(?:\\.${sourceExtension}|(?:\\.|-[^/]*\\.)test\\.${sourceExtension})$`
+// per split folder for that folder's parent (`$2` on). The rule's `to.pathNot`
+// lets the importer reach exactly the folder it captured. A group that did not
+// take part in the match is empty, and `^/` matches no repository-relative
+// path.
+//   in a folder:  `coordinator/publication/x.ts`         captures `coordinator/publication`
+//   the parent:   `coordinator/publication.mjs` or `.ts`  captures `coordinator/publication`
+// Tests (`coordinator/publication.test.ts`,
+// `coordinator/publication-summary.test.ts`) and other files with a dash
+// (`coordinator/publication-summary.ts`) are not the parent, so they stay
+// outside the boundary. The expression has no nested quantifier:
+// dependency-cruiser refuses a rule it judges unsafe.
+const parents = splitFolders.map(
+  (folder) => `^(${folder})\\.${sourceExtension}$`,
 );
 // The final `^` makes the rule apply to every other file, which captures nothing.
-const importerPath = ["^([^/]+/[^/]+)/", ...parentAndTests, "^"].join("|");
+const importerPath = ["^([^/]+/[^/]+)/", ...parents, "^"].join("|");
 const allowedTargets = Array.from(
   { length: splitFolders.length + 1 },
-  (_group, index) => `^$${index + 1}/`
+  (_group, index) => `^$${index + 1}/`,
 ).join("|");
 
 // Test-only files, by the repository's naming: tests (`x.test.ts`), fixtures
@@ -88,7 +92,7 @@ const config: IConfiguration = {
     {
       name: "split-folder-is-private-to-its-parent",
       comment:
-        "Modules in a split folder are private to the parent file of the same name and the parent's tests (#504). Import the parent instead.",
+        "Modules in a split folder are a module's private implementation, importable only by the parent file of the same name (#504, #1057). Import the parent instead, and test through it.",
       severity: "error",
       from: { path: importerPath },
       to: {

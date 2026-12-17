@@ -52,7 +52,7 @@ for (const [name, text, error] of [
         task,
         runner,
         stateDirectory,
-        options(work, fakeTracker(events))
+        options(work, fakeTracker(events)),
       );
 
       assert.equal(state.status, "needs-human");
@@ -66,7 +66,7 @@ for (const [name, text, error] of [
       const report = buildRunReport(state as RunReportState);
       assert.match(
         report,
-        /The pull request title or body the implementation returned was missing or unusable\./u
+        /The pull request title or body the implementation returned was missing or unusable\./u,
       );
       assert.match(report, /No draft pull request was opened\./u);
       assert.doesNotMatch(report, /product question/iu);

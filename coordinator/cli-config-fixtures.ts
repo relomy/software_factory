@@ -35,7 +35,7 @@ export async function commitFile(
   repository: string,
   name: string,
   contents: string,
-  message: string
+  message: string,
 ) {
   await writeFile(join(repository, name), contents);
   git(repository, "add", ".");
@@ -62,7 +62,7 @@ export async function writeTask(root: string, task: unknown) {
 export const exists = (path: string) =>
   stat(path).then(
     () => true,
-    () => false
+    () => false,
   );
 
 // Runs the CLI in-process with its console output captured.
@@ -70,7 +70,7 @@ export const exists = (path: string) =>
 export async function runCli(
   args: string[],
   deps?: MainDeps,
-  { errors }: { errors?: string[] } = {}
+  { errors }: { errors?: string[] } = {},
 ) {
   const log = console.log;
   const error = console.error;
@@ -108,7 +108,7 @@ export function recordingRunners(handlers: PhaseHandlers = {}) {
       task: RunnerArguments[1],
       stateDirectory: RunnerArguments[2],
       checks: RunnerArguments[3],
-      setup: RunnerArguments[4]
+      setup: RunnerArguments[4],
     ) => {
       created.push({ checks });
       runs.push({ options, task, stateDirectory, checks });
@@ -135,7 +135,7 @@ export async function reviewPrEnvironment(
   {
     baseConfig,
     reportedPrHead,
-  }: { baseConfig: string; reportedPrHead?: string }
+  }: { baseConfig: string; reportedPrHead?: string },
 ) {
   return withRoot(async ({ root, repository, stateDir }) => {
     const remote = join(root, "remote.git");
@@ -145,13 +145,13 @@ export async function reviewPrEnvironment(
       repository,
       ".factory.json",
       factoryJson({ checks: ["stale"] }),
-      "one"
+      "one",
     );
     const baseTip = await commitFile(
       repository,
       ".factory.json",
       baseConfig,
-      "base tip"
+      "base tip",
     );
     git(repository, "push", "-q", "origin", "main");
     // The source checkout's own main is stale; only origin has the base tip.
@@ -161,7 +161,7 @@ export async function reviewPrEnvironment(
       repository,
       ".factory.json",
       factoryJson({ checks: ["pr-head"] }),
-      "pr head"
+      "pr head",
     );
     git(repository, "push", "-q", "origin", "factory/original");
     git(repository, "checkout", "-q", "main");

@@ -56,14 +56,14 @@ test("an Implement request retries a rejected push and reconciles lost responses
       git: {
         ...gitPublisher,
         async publishBranch(
-          input: Parameters<typeof gitPublisher.publishBranch>[0]
+          input: Parameters<typeof gitPublisher.publishBranch>[0],
         ) {
           try {
             await gitPublisher.publishBranch(input);
           } catch (error) {
             assert.match(
               (error as Error).message,
-              /pre-receive hook declined/u
+              /pre-receive hook declined/u,
             );
             throw new Error("rejected push: private diagnostic", {
               cause: error,
@@ -124,7 +124,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
         _directory: RunnerArguments[2],
         checks: RunnerArguments[3],
         setup: RunnerArguments[4],
-        runnerContext: { checksOnly?: boolean } | undefined
+        runnerContext: { checksOnly?: boolean } | undefined,
       ) => {
         assert.deepEqual(checks, ["true"]);
         assert.deepEqual(setup, ["true"]);
@@ -142,7 +142,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
                 repositoryPath,
                 "config",
                 "user.email",
-                "factory@example.invalid"
+                "factory@example.invalid",
               );
               git(repositoryPath, "config", "user.name", "Factory Test");
               git(
@@ -151,7 +151,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
                 "-q",
                 "--allow-empty",
                 "-m",
-                "implementation"
+                "implementation",
               );
               head = git(repositoryPath, "rev-parse", "HEAD");
               git(repositoryPath, "update-ref", taskRef, head);
@@ -159,7 +159,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
                 result: "implemented",
                 head,
                 prTitle: "feat: do it",
-                prSummary: "Change",
+                prSummary: "Change\n\n```text\nsave\n```",
                 prEvidence: "Before and after",
                 prMergeDanger: "Door and scope",
               };
@@ -177,13 +177,13 @@ test("an Implement request retries a rejected push and reconciles lost responses
       JSON.parse(
         await readFile(
           join(stateDir, "github-owner-repo-issue-29.json"),
-          "utf8"
-        )
+          "utf8",
+        ),
       );
     assert.equal(await quiet(args, dependencies), 1);
     const original = await saved();
     const intent = original.events.find(
-      (event: { type: string }) => event.type === "publication-started"
+      (event: { type: string }) => event.type === "publication-started",
     );
     assert.equal(
       await gitPublisher.remoteBranchSha({
@@ -191,7 +191,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
         recovery: undefined,
         runRepository: undefined,
       }),
-      null
+      null,
     );
     assert.match(original.error, /private diagnostic/u);
     assert.doesNotMatch(comments[0]!.body, /private diagnostic/u);
@@ -200,9 +200,9 @@ test("an Implement request retries a rejected push and reconciles lost responses
       git(
         original.runRepository.repositoryPath,
         "rev-parse",
-        intent.retainedRef
+        intent.retainedRef,
       ),
-      head
+      head,
     );
     git(source, "commit", "-q", "--allow-empty", "-m", "advance main");
     const { repositoryPath, taskRef } = original.runRepository;
@@ -220,7 +220,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
         recovery: undefined,
         runRepository: undefined,
       }),
-      null
+      null,
     );
     assert.equal(pullRequest, undefined);
     failChecks = false;
@@ -232,7 +232,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
         recovery: undefined,
         runRepository: undefined,
       }),
-      head
+      head,
     );
     assert.equal(await quiet(recoveryArgs, dependencies), 1);
     assert.equal((await saved()).publication, undefined);
@@ -247,8 +247,8 @@ test("an Implement request retries a rejected push and reconciles lost responses
     assert.equal(comments.length, 1);
     assert.ok(
       recovered.reportHistory.some(
-        (entry: { status: string }) => entry.status === "failed"
-      )
+        (entry: { status: string }) => entry.status === "failed",
+      ),
     );
     assert.deepEqual(phases, [
       "implementation",
@@ -261,6 +261,6 @@ test("an Implement request retries a rejected push and reconciles lost responses
     ]);
     await assert.rejects(
       quiet(args, dependencies),
-      /no eligible unfinished implementation publication/
+      /no eligible unfinished implementation publication/,
     );
   }));

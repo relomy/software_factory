@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 export const FORWARDER_PATH = ".github/workflows/factory-dispatch.yml";
 export const TEMPLATE = await readFile(
   new URL("onboard/factory-dispatch.yml", import.meta.url),
-  "utf8"
+  "utf8",
 );
 /** The `owner/repo` of a template's only GitHub API call, which must be a `factory.yml` dispatch. */
 export function dispatchTarget(template = TEMPLATE) {
@@ -14,7 +14,7 @@ export function dispatchTarget(template = TEMPLATE) {
   assert.equal(urls.length, 1, "the template makes one GitHub API call");
   const target =
     /^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)\/actions\/workflows\/factory\.yml\/dispatches$/u.exec(
-      urls[0] ?? ""
+      urls[0] ?? "",
     )?.[1];
   assert.ok(target, `not a factory.yml dispatch: ${urls[0]}`);
   return target;
@@ -26,7 +26,7 @@ export const HEAD = "c0ffee1234567890";
 export function httpError(status: number, message: string) {
   return Object.assign(
     new Error(`gh api failed (exit 1): ${message} (HTTP ${status})`),
-    { status }
+    { status },
   );
 }
 
@@ -45,7 +45,7 @@ export interface ForwarderOptions {
 export function forwarderState(
   repository: string,
   options: ForwarderOptions,
-  refuse: (args: string[]) => boolean
+  refuse: (args: string[]) => boolean,
 ) {
   const files = new Map<string, string | undefined>([
     [HEAD, "forwarder" in options ? options.forwarder : TEMPLATE],
@@ -61,7 +61,7 @@ export function forwarderState(
   const handlers = {
     [`repos/${repository}/contents/${FORWARDER_PATH}`]: (
       args: string[],
-      { input }: { input?: string }
+      { input }: { input?: string },
     ) => {
       if (refuse(args)) return httpError(403, "Resource not accessible");
       if (args.includes("PUT")) {
@@ -83,7 +83,7 @@ export function forwarderState(
     },
     [`repos/${repository}/git/refs`]: (
       args: string[],
-      { input }: { input?: string }
+      { input }: { input?: string },
     ) => {
       if (refuse(args)) return httpError(403, "Resource not accessible");
       const { ref = "", sha = "" } = body(input);
@@ -94,7 +94,7 @@ export function forwarderState(
     },
     [`repos/${repository}/pulls`]: (
       args: string[],
-      { input }: { input?: string }
+      { input }: { input?: string },
     ) => {
       if (refuse(args)) return httpError(403, "Resource not accessible");
       const url = (number: number) =>

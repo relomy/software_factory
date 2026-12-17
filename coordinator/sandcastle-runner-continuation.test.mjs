@@ -33,7 +33,7 @@ test("a turn without a result block is resumed once, and the resumed turn's resu
     assert.equal(resumes[0].prompt, CONTINUATION_PROMPT);
     assert.match(
       resumes[0].resumeOptions.logging.path,
-      /check-retention-test-implementation-1-continuation\.raw\.log$/
+      /check-retention-test-implementation-1-continuation\.raw\.log$/,
     );
     assert.deepEqual(harness.continuations.at(-1), {
       kind: "missing",
@@ -47,7 +47,7 @@ test("a turn without a result block is resumed once, and the resumed turn's resu
     const returned = harness.evidence.filter((item) => item.returned);
     assert.deepEqual(
       returned.map((item) => item.returned.stdout),
-      ["I will move on to the fixes next.", IMPLEMENTED]
+      ["I will move on to the fixes next.", IMPLEMENTED],
     );
   } finally {
     await harness.cleanup();
@@ -106,7 +106,7 @@ test("a resume that throws stays a failure for a present but invalid block too",
   try {
     await assert.rejects(
       harness.runner.run("review", harness.context),
-      /Resuming the model after a turn with no valid result failed: codex exited with code 1/
+      /Resuming the model after a turn with no valid result failed: codex exited with code 1/,
     );
   } finally {
     await harness.cleanup();
@@ -128,19 +128,19 @@ test("a resumed turn that still has no result fails the phase as before, keeps t
         assert.match(error.message, /contained no <factory-result> block/);
         assert.match(
           error.message,
-          /implementation-attempt-001-1\.json \(first turn\)/
+          /implementation-attempt-001-1\.json \(first turn\)/,
         );
         assert.match(
           error.message,
-          /implementation-attempt-001-2\.json \(resumed turn\)/
+          /implementation-attempt-001-2\.json \(resumed turn\)/,
         );
         assert.equal(error.modelWork.head, harness.committed);
         return true;
-      }
+      },
     );
     assert.equal(
       harness.calls.filter((call) => call.kind === "resume").length,
-      1
+      1,
     );
     assert.equal(harness.continuations.at(-1).evidence.length, 2);
   } finally {
@@ -160,7 +160,7 @@ test("a turn with a valid result is not resumed", async () => {
     await harness.runner.run("implementation", harness.context);
     assert.deepEqual(
       harness.calls.map((call) => call.kind),
-      ["run"]
+      ["run"],
     );
     assert.deepEqual(harness.continuations, []);
   } finally {
@@ -181,15 +181,15 @@ test("the model session is captured, one iteration is requested and the resumed 
     const [run, resume] = harness.calls;
     assert.equal(run.options.agent.captureSessions, true);
     assert.ok(
-      run.options.agent.buildInteractiveArgs({}).includes("gpt-6-luna")
+      run.options.agent.buildInteractiveArgs({}).includes("gpt-6-luna"),
     );
     assert.equal(
       harness.evidence.filter((item) => item.returnedState === "available")
         .length,
-      2
+      2,
     );
     for (const item of harness.evidence.filter(
-      (candidateItem) => candidateItem.returnedState === "available"
+      (candidateItem) => candidateItem.returnedState === "available",
     ))
       assert.deepEqual(item.modelSelection, {
         provider: "codex",
@@ -213,7 +213,7 @@ for (const repeated of [false, true]) {
     const first = await fixture("pr-215-review-stray-summary.txt");
     const corrected = first.replace(
       "}</summary></factory-result>",
-      "}</factory-result>"
+      "}</factory-result>",
     );
     const final = repeated ? first : corrected;
     const harness = await continuationHarness({
@@ -235,7 +235,7 @@ for (const repeated of [false, true]) {
               assert.ok(turn.blocks[0].endsWith("</summary>"));
             }
             return true;
-          }
+          },
         );
       } else {
         const result = await harness.runner.run("review", harness.context);
@@ -244,9 +244,9 @@ for (const repeated of [false, true]) {
           JSON.parse(
             corrected.slice(
               "<factory-result>".length,
-              corrected.indexOf("</factory-result>")
-            )
-          ).summary
+              corrected.indexOf("</factory-result>"),
+            ),
+          ).summary,
         );
       }
       assert.equal(resumePrompts(harness).length, 1);
@@ -255,7 +255,7 @@ for (const repeated of [false, true]) {
       assert.equal(harness.evidence[0].resultRead.kind, "invalid");
       assert.equal(
         harness.evidence[1].resultRead.kind,
-        repeated ? "invalid" : "valid"
+        repeated ? "invalid" : "valid",
       );
     } finally {
       await harness.cleanup();

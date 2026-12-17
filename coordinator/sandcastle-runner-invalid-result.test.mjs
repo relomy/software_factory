@@ -5,6 +5,7 @@ import test from "node:test";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import {
+  block,
   committedModelHarness,
   committingTurn,
   continuationHarness,
@@ -30,15 +31,15 @@ test("a result still invalid after the resume rejects with the typed error carry
         assert.equal(error.kind, "invalid");
         assert.match(
           error.resultError,
-          /^Unexpected non-whitespace character after JSON at position 3015/
+          /^Unexpected non-whitespace character after JSON at position 3015/,
         );
         assert.deepEqual(
           error.blocks,
           [
             ...resumed.matchAll(
-              /<factory-result>([\s\S]*?)<\/factory-result>/gu
+              /<factory-result>([\s\S]*?)<\/factory-result>/gu,
             ),
-          ].map((match) => match[1])
+          ].map((match) => match[1]),
         );
         assert.equal(error.turns.length, 2);
         assert.match(error.turns[0].error, /position 3308/);
@@ -49,7 +50,7 @@ test("a result still invalid after the resume rejects with the typed error carry
           [
             "/state/evidence/check-retention-test/implementation-attempt-001-1.json",
             "/state/evidence/check-retention-test/implementation-attempt-001-2.json",
-          ]
+          ],
         );
         // Head and commits come from git and the recorded commits, never from the damaged text.
         assert.equal(error.head, harness.committed);
@@ -60,7 +61,7 @@ test("a result still invalid after the resume rejects with the typed error carry
         assert.match(error.message, /implementation-attempt-001-1\.json/);
         assert.match(error.message, /implementation-attempt-001-2\.json/);
         return true;
-      }
+      },
     );
     assert.equal(resumePrompts(harness).length, 1);
   } finally {
@@ -89,7 +90,7 @@ test("a result still invalid after the resume with no commit carries no head, an
           '{"result":"question","questions":["Which behavior?"]}}',
         ]);
         return true;
-      }
+      },
     );
   } finally {
     await harness.cleanup();
@@ -109,7 +110,7 @@ test("a missing block after the resume still rejects as a plain failure, even wh
         assert.equal(error instanceof InvalidResultError, false);
         assert.match(error.message, /contained no <factory-result> block/);
         return true;
-      }
+      },
     );
   } finally {
     await harness.cleanup();
@@ -130,7 +131,7 @@ test("a result block that is absent names the raw-output evidence too, and keeps
         assert.ok(error.message.includes(harness.evidencePath));
         assert.equal(error.modelWork.head, harness.committed);
         return true;
-      }
+      },
     );
   } finally {
     await harness.cleanup();
@@ -157,9 +158,56 @@ test("an invalid result from a turn with no resume function is not resumed and r
         assert.equal(error.turns.length, 1);
         assert.deepEqual(error.blocks, ['{"result":"implemented"']);
         return true;
-      }
+      },
     );
     assert.deepEqual(continuations, []);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a review that declines a required finding is resumed with the rule, and still invalid after it rejects as an invalid review", async () => {
+  const declined = block(
+    JSON.stringify({
+      result: "reviewed",
+      summary: "Done",
+      details: "Done",
+      findings: [
+        {
+          axis: "spec",
+          title: "Dedup is missing",
+          path: "src/a.ts",
+          line: 12,
+          body: "Two identical requests create two comments.",
+          severity: "required",
+          disposition: "declined",
+          reason: "Not worth it",
+        },
+      ],
+      criteria: [],
+    }),
+  );
+  const harness = await continuationHarness({
+    first: () => ({ stdout: declined }),
+    resumed: committingTurn(declined),
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("review", harness.context),
+      (error) => {
+        assert.ok(error instanceof InvalidResultError);
+        assert.equal(error.phase, "review");
+        assert.match(
+          error.resultError,
+          /is required, so it cannot be declined/,
+        );
+        assert.equal(error.head, harness.committed);
+        return true;
+      },
+    );
+    const resumes = resumePrompts(harness);
+    assert.equal(resumes.length, 1);
+    assert.match(resumes[0].prompt, /is required, so it cannot be declined/);
   } finally {
     await harness.cleanup();
   }

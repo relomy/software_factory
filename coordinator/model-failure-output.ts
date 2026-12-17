@@ -39,7 +39,7 @@ export function createModelFailureCapture() {
       turn = { stream: "", errors: "" };
     },
     onAgentStreamEvent(
-      event: { type?: string; line?: unknown } | null | undefined
+      event: { type?: string; line?: unknown } | null | undefined,
     ) {
       if (event?.type !== "raw" || typeof event.line !== "string") return;
       const line = event.line.replace(/\n$/u, "");
@@ -69,7 +69,7 @@ function alreadyIn(message: string, output: string) {
 export async function retainModelFailure(
   error: unknown,
   capture: { output(): string },
-  writeDiagnostic: (contents: string) => unknown
+  writeDiagnostic: (contents: string) => unknown,
 ) {
   const stderr = errorMessageText(error);
   const output = capture.output();
@@ -86,7 +86,9 @@ export async function retainModelFailure(
   }
   try {
     await writeDiagnostic(
-      ["stderr:", errorExcerpt(stderr), "", "stdout stream:", output].join("\n")
+      ["stderr:", errorExcerpt(stderr), "", "stdout stream:", output].join(
+        "\n",
+      ),
     );
   } catch {
     // The original failure is what the caller reports.

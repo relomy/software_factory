@@ -40,21 +40,21 @@ for (const [kind, diagnostic, code] of [
     execFileSync(
       "git",
       ["remote", "add", "origin", "https://github.com/owner/repo.git"],
-      { cwd: root }
+      { cwd: root },
     );
     const record = join(root, `${taskId}.json`);
     if (kind === "read") await mkdir(record);
     else
       await writeFile(
         record,
-        kind === "parse" ? "private-invalid-json" : JSON.stringify(saved)
+        kind === "parse" ? "private-invalid-json" : JSON.stringify(saved),
       );
     await writeFile(
       join(root, "gh"),
       kind === "main"
         ? `#!/bin/sh\ncase "$*" in\n*--paginate*) printf '%s\\n' '[[{"body":"New comment","user":{"login":"relomy"},"author_association":"OWNER"}]]';;\n*) printf '%s\\n' '{"title":"Task","html_url":"https://github.com/owner/repo/issues/1","user":{"login":"relomy"},"author_association":"OWNER"}';;\nesac\n`
         : "#!/bin/sh\necho private-issue-diagnostic >&2\nexit 2\n",
-      { mode: 0o700 }
+      { mode: 0o700 },
     );
     const summaryPath = join(root, "summary.md");
     const result = spawnSync(
@@ -79,7 +79,7 @@ for (const [kind, diagnostic, code] of [
           GITHUB_STEP_SUMMARY: summaryPath,
           FACTORY_ACTIONS_SUMMARY: "1",
         },
-      }
+      },
     );
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, diagnostic);

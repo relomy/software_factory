@@ -1,1 +1,13 @@
-{ "setup": ["npm run setup"], "checks": ["npm test", "npm run format:check"] }
+{
+  "setup": ["npm run setup"],
+  "checks": ["npm test", "npm run format:check"],
+  "handoff": {
+    "sensitivePaths": [
+      "coordinator/writer-session/**",
+      "coordinator/writer-session.ts",
+      "coordinator/provider-credentials.ts",
+      "scripts/onboard/dispatch-token.ts",
+      "docs/agents/**"
+    ]
+  }
+}

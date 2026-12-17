@@ -44,7 +44,7 @@ test("retry report lines name the prior run and avoid private paths and model te
   assert.match(lines.join("\n"), /Its edits were not carried over/);
   assert.doesNotMatch(
     lines.join("\n"),
-    /DISTINCTIVE_ARCHIVE_PATH|archive\/|DISTINCTIVE_STATE_DIRECTORY|DISTINCTIVE_OLD_(QUESTION|SUMMARY|BLOCKER)/
+    /DISTINCTIVE_ARCHIVE_PATH|archive\/|DISTINCTIVE_STATE_DIRECTORY|DISTINCTIVE_OLD_(QUESTION|SUMMARY|BLOCKER)/,
   );
   assert.deepEqual(retryReportLines({}), []);
 });
@@ -65,7 +65,7 @@ test("retry report substitutes closed placeholders for invalid saved facts", () 
 test("a retry of a checks-failed run names its basis; another status names only a reason it knows", () => {
   const line = (
     retryOf: Readonly<{ status: unknown; reasonKind: string | null }>,
-    basis?: string
+    basis?: string,
   ) =>
     retryReportLines({
       ...state,
@@ -143,6 +143,6 @@ test("retry lines lead the report without including archived model text", () => 
   assert.ok(body.indexOf("Retry of run") < body.indexOf("## Factory run"));
   assert.doesNotMatch(
     body,
-    /DISTINCTIVE_ARCHIVE_PATH|DISTINCTIVE_STATE_DIRECTORY|DISTINCTIVE_OLD_(QUESTION|SUMMARY|BLOCKER)/
+    /DISTINCTIVE_ARCHIVE_PATH|DISTINCTIVE_STATE_DIRECTORY|DISTINCTIVE_OLD_(QUESTION|SUMMARY|BLOCKER)/,
   );
 });

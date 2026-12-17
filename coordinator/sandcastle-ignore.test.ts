@@ -36,7 +36,7 @@ test("a repository with no .sandcastle creates the self-ignoring file, and git t
   assert.deepEqual(outcome, { outcome: "created" });
   assert.equal(
     await readFile(ignorePath(root), "utf8"),
-    ".gitignore\n.env\nlogs/\nworktrees/\n"
+    ".gitignore\n.env\nlogs/\nworktrees/\n",
   );
   // What Sandcastle and the factory leave behind there.
   await mkdir(join(root, ".sandcastle", "worktrees", "w"), { recursive: true });
@@ -79,7 +79,7 @@ test("an existing file that leaves worktrees/ unignored is present-incomplete, u
   assert.equal(await readFile(ignorePath(root), "utf8"), original);
   assert.deepEqual(
     warnings.mock.calls.map((call) => call.arguments.join(" ")),
-    [describeSandcastleIgnore(outcome)]
+    [describeSandcastleIgnore(outcome)],
   );
 });
 
@@ -96,6 +96,6 @@ test("each outcome, and a run that never reached it, has a one-line description"
     assert.match(describeSandcastleIgnore({ outcome }), /^Sandcastle ignore/);
   assert.match(
     describeSandcastleIgnore({ outcome: "present-incomplete" }),
-    /\.sandcastle\/worktrees\//
+    /\.sandcastle\/worktrees\//,
   );
 });

@@ -6,7 +6,7 @@ import { rename, rm, writeFile } from "node:fs/promises";
 // temporary file removed. Nothing is synced to disk beyond what `rename` gives.
 export async function saveRecordAtomically(
   path: string,
-  contents: string
+  contents: string,
 ): Promise<void> {
   const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
   try {

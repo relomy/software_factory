@@ -19,6 +19,14 @@ export function ok(result: { status: number | null; stderr: string }) {
   assert.equal(result.status, 0, result.stderr);
 }
 
+// The ratchet CLI under test runs oxlint on one thread: the same diagnostics for
+// about half the CPU on these small fixtures (see `oxlintThreadArgs`). Production
+// lint, the hook and CI do not set it.
+export const singleThreadedOxlint = {
+  ...process.env,
+  RATCHET_OXLINT_THREADS: "1",
+};
+
 export const root = join(import.meta.dirname, "..", "..");
 export const allowance = "scripts/ratchet-allowance.json";
 export const rule = "test/count";
@@ -34,7 +42,7 @@ export const listed = entries({ "big.ts": { [rule]: 1 } });
 export const lines = (n: number, tag = "line") => `// ${tag}\n`.repeat(n);
 export const grew = (from: number, to: number, file = "big.ts") =>
   new RegExp(
-    `${file}:1:1: ${rule.replace(/[()]/g, "\\$&")}: grew from ${from} to ${to} lines`
+    `${file}:1:1: ${rule.replace(/[()]/g, "\\$&")}: grew from ${from} to ${to} lines`,
   );
 
 // A scratch repository with a comment-only source file and a base Allowance.
@@ -66,6 +74,7 @@ export function fixture(t: TestContext) {
     spawnSync(process.execPath, ["scripts/ratchet-cli.ts", ...args], {
       cwd,
       encoding: "utf8",
+      env: singleThreadedOxlint,
     });
   return { cwd, git, write, run, base: git("rev-parse", "HEAD") };
 }

@@ -37,7 +37,7 @@ test("reads --body-file against the working directory", () => {
     assert.deepEqual(
       bodiesOf(command),
       [{ kind: "file", path: "/work/repo/body.md" }],
-      command
+      command,
     );
   }
   assert.deepEqual(bodiesOf("gh pr create -F /tmp/b.md"), [
@@ -80,7 +80,7 @@ test("reports a body it cannot read as unknown", () => {
 test("finds the command in a chain, with a prefix, a repo flag or a directory change", () => {
   const found = parseGhPrCommands(
     "git push && cd sub; GH_TOKEN=x gh -R o/r pr create -b 'Fixes #1' | tee log",
-    cwd
+    cwd,
   );
   assert.deepEqual(found, [
     {
@@ -94,11 +94,11 @@ test("finds the command in a chain, with a prefix, a repo flag or a directory ch
   assert.equal(
     parseGhPrCommands("echo hi\ngh pr edit 3 -b x # gh pr edit 4 -b y", cwd)
       .length,
-    1
+    1,
   );
   assert.equal(
     parseGhPrCommands("(gh pr create -b x) || gh pr create -b y", cwd).length,
-    2
+    2,
   );
 });
 
@@ -116,7 +116,7 @@ test("reads the target and repository of merge and edit", () => {
   ]);
   assert.deepEqual(
     targets("gh pr merge https://github.com/o/r/pull/12 --auto"),
-    [{ target: "https://github.com/o/r/pull/12", repo: "o/r" }]
+    [{ target: "https://github.com/o/r/pull/12", repo: "o/r" }],
   );
   assert.deepEqual(targets("gh pr merge feature/x -R a/b -t subject -b body"), [
     { target: "feature/x", repo: "a/b" },

@@ -45,9 +45,9 @@ async function startupFailure(entryPoint: (typeof ENTRY_POINTS)[number]) {
         dashboard.stateDirectory,
         "diagnostics",
         run.state.taskId,
-        diagnostic
+        diagnostic,
       ),
-      "utf8"
+      "utf8",
     );
     assert.ok(log.includes(CHROMIUM_OUTPUT.trim()), entryPoint);
 
@@ -58,7 +58,7 @@ async function startupFailure(entryPoint: (typeof ENTRY_POINTS)[number]) {
       questions: run.state.questions,
       evidence: { status: evidence!.status, error: evidence!.error },
       stderr: run.stderr.filter((line) =>
-        line.startsWith("Browser validation")
+        line.startsWith("Browser validation"),
       ),
       guidance,
     };

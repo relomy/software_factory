@@ -34,7 +34,7 @@ test("correlates ownership to the selected run and preserves contradictory evide
           { type: "diagnostics-linked", runId: "old" },
           { type: "diagnostics-linked", runId: "new" },
         ],
-      })
+      }),
     );
     await writeFile(
       join(directory, "active-task.lock"),
@@ -43,7 +43,7 @@ test("correlates ownership to the selected run and preserves contradictory evide
         pid: 123,
         acquiredAt: "2026-01-01T00:00:03Z",
         token: "secret-token",
-      })
+      }),
     );
     await writeFile(
       join(directory, "diagnostics", "task", "coordinator-lifecycle.jsonl"),
@@ -62,7 +62,7 @@ test("correlates ownership to the selected run and preserves contradictory evide
           pid: 456,
           at: "2027-01-01T00:00:00Z",
         }),
-      ].join("\n")
+      ].join("\n"),
     );
     const output: string[] = [];
     const original = console.log;
@@ -75,7 +75,7 @@ test("correlates ownership to the selected run and preserves contradictory evide
             startedAt: "2026-01-01T00:00:00Z",
           }),
         }),
-        0
+        0,
       );
       const task = (JSON.parse(output.pop()!) as StatusOutput).tasks[0]!;
       assert.equal(task.runId, "new");
@@ -90,7 +90,7 @@ test("correlates ownership to the selected run and preserves contradictory evide
             startedAt: "2026-01-01T00:00:00Z",
           }),
         }),
-        0
+        0,
       );
       const unobserved = (JSON.parse(output.pop()!) as StatusOutput).tasks[0]!;
       assert.equal(unobserved.group, "Needs attention");
@@ -102,7 +102,7 @@ test("correlates ownership to the selected run and preserves contradictory evide
             startedAt: "2026-01-02T00:00:00Z",
           }),
         }),
-        0
+        0,
       );
       const raw = output.pop()!;
       const reused = (JSON.parse(raw) as StatusOutput).tasks[0]!;
@@ -126,7 +126,7 @@ test("correlates ownership to the selected run and preserves contradictory evide
             pid: 123,
             at: "2026-01-01T00:00:04Z",
           }),
-        ].join("\n")
+        ].join("\n"),
       );
       assert.equal(
         await main(["status", "--state-dir", directory, "--json"], {
@@ -135,12 +135,12 @@ test("correlates ownership to the selected run and preserves contradictory evide
             startedAt: "2026-01-01T00:00:00Z",
           }),
         }),
-        0
+        0,
       );
       assert.equal(
         (JSON.parse(output.pop()!) as StatusOutput).tasks[0]!.ownership
           .confidence,
-        "contradictory"
+        "contradictory",
       );
     } finally {
       console.log = original;
@@ -161,17 +161,17 @@ test("partial diagnostics retain valid activity and lease errors mark affected t
         status: "readiness-complete",
         diagnosticsRunIds: ["run"],
         events: [{ type: "diagnostics-linked", runId: "run" }],
-      })
+      }),
     );
     await writeFile(join(directory, "active-task.lock"), "invalid lease");
     await writeFile(
       join(directory, "diagnostics", "task", "coordinator-lifecycle.jsonl"),
-      `${JSON.stringify({ taskId: "task", runId: "run", event: "run-started", at: "2026-01-01T00:00:00Z" })}\ninvalid line\n`
+      `${JSON.stringify({ taskId: "task", runId: "run", event: "run-started", at: "2026-01-01T00:00:00Z" })}\ninvalid line\n`,
     );
     const result = spawnSync(
       process.execPath,
       ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.equal(result.status, 1);
     const output = JSON.parse(result.stdout) as StatusOutput;
@@ -179,7 +179,7 @@ test("partial diagnostics retain valid activity and lease errors mark affected t
     assert.equal(output.tasks[0]!.group, "Needs attention");
     assert.match(
       output.tasks[0]!.reasons.join("; "),
-      /Inspection is incomplete/
+      /Inspection is incomplete/,
     );
     assert.equal(output.tasks[0]!.errors.length, 2);
   } finally {
@@ -193,7 +193,7 @@ test("nonterminal uncertainty and terminal identity contradictions remain visibl
     await mkdir(join(directory, "diagnostics", "failed"), { recursive: true });
     await writeFile(
       join(directory, "running.json"),
-      JSON.stringify({ taskId: "running", status: "running" })
+      JSON.stringify({ taskId: "running", status: "running" }),
     );
     await writeFile(
       join(directory, "failed.json"),
@@ -202,29 +202,29 @@ test("nonterminal uncertainty and terminal identity contradictions remain visibl
         status: "failed",
         diagnosticsRunIds: ["run-1"],
         events: [{ type: "diagnostics-linked", runId: "run-1" }],
-      })
+      }),
     );
     await writeFile(
       join(directory, "active-task.lock"),
-      JSON.stringify({ taskId: "failed", pid: 2 })
+      JSON.stringify({ taskId: "failed", pid: 2 }),
     );
     await writeFile(
       join(directory, "diagnostics", "failed", "coordinator-lifecycle.jsonl"),
-      `${JSON.stringify({ taskId: "failed", runId: "run-1", event: "run-started", pid: 1, at: "2026-01-01T00:00:00Z" })}\n`
+      `${JSON.stringify({ taskId: "failed", runId: "run-1", event: "run-started", pid: 1, at: "2026-01-01T00:00:00Z" })}\n`,
     );
     const result = spawnSync(
       process.execPath,
       ["coordinator/cli.ts", "status", "--state-dir", directory],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.equal(result.status, 0);
     assert.match(
       result.stdout,
-      /running[\s\S]*Nonterminal ownership is uncertain or contradictory/
+      /running[\s\S]*Nonterminal ownership is uncertain or contradictory/,
     );
     assert.match(
       result.stdout,
-      /failed[\s\S]*Lease and diagnostics identify different processes/
+      /failed[\s\S]*Lease and diagnostics identify different processes/,
     );
     assert.doesNotMatch(result.stdout, /Recent outcomes:/);
   } finally {

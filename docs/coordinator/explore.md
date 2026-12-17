@@ -51,7 +51,7 @@ The separate linked-context allowance is 8 KiB per reference and 24 KiB total of
 The JSON output and the private `<run-id>.json` record expose three fields separately:
 
 - `investigationOutcome`: `complete`, `inconclusive` or null. A complete finding can establish invalidity or prior resolution.
-- `terminationReason`: `normal`, `deadline`, `interrupted`, `repository-initialization-failure`, `context-loading-failure` or `execution-failure`.
+- `terminationReason`: `normal`, `deadline`, `interrupted`, `repository-initialization-failure`, `context-loading-failure`, `model-refused` or `execution-failure`.
 - `publication.status`: `published`, `not-published`, `publishing`, `conflict` or `failed`.
 
 The record also carries `finalEndedAt`: the end fact saved atomically with the final outcome after the runner closed and the retained head was captured. It is not an outcome, not the actual process-stop time, and not a claim that cleanup or publication succeeded; `normal`, `deadline` and the other terminations are saved earlier or later without it. A record without it is unresolved ([issue-activity.md](issue-activity.md#explore)).
@@ -59,6 +59,8 @@ The record also carries `finalEndedAt`: the end fact saved atomically with the f
 Complete and inconclusive results exit 0 only with normal termination, successful publication and, for an architecture review, every candidate filed and the review issue closed. All other ends exit 1. Reports include the starting commit and the writer identity: the GitHub App's bot for every factory run; for an attended run outside the factory user, `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
 
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately beneath the state directory.
+
+Each run also writes a private machine-readable run summary, `diagnostics/<run-id>/run-summary-<run-id>.json`, with one `explore` entry for the investigation ([coordinator README](../../coordinator/README.md)).
 
 ## Abandoning a stranded run
 

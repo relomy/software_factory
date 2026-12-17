@@ -1,13 +1,14 @@
 import { constants } from "node:fs";
 import { chmod, mkdir, open, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { redact } from "./redaction.ts";
 
 const HOOK_OUTPUT_TAIL = "push-hook-output-tail.log";
 export const PUSH_OUTPUT_TAIL = "push-output-tail.log";
 
 export async function writeHookOutputTail(
   directory: string | undefined,
-  tail: string | undefined
+  tail: string | undefined,
 ) {
   return await writePrivateOutputTail(directory, HOOK_OUTPUT_TAIL, tail);
 }
@@ -23,7 +24,7 @@ export async function removeOutputTails(directory: string | undefined) {
 export async function writePrivateOutputTail(
   directory: string | undefined,
   filename: string,
-  tail: string | undefined
+  tail: string | undefined,
 ) {
   if (!directory || !tail) return undefined;
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -35,7 +36,7 @@ export async function writePrivateOutputTail(
       constants.O_CREAT |
       constants.O_TRUNC |
       constants.O_NOFOLLOW,
-    0o600
+    0o600,
   );
   try {
     await output.chmod(0o600);
@@ -49,12 +50,6 @@ export async function writePrivateOutputTail(
 export const OUTPUT_LIMIT = 8192;
 // Redaction runs on a window wider than the retained bound, so a secret near the retained edge is whole when it is replaced.
 const CAPTURE_LIMIT = OUTPUT_LIMIT * 8;
-const REDACTED = "[REDACTED]";
-const TOKEN_PATTERN =
-  /(?:gh[pousr]_|github_pat_)(?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9_-])){20,}/giu;
-// Base64 of `x-access-token:` at the start of an encoded credential.
-const BASIC_CREDENTIAL_PREFIX = "eC1hY2Nlc3MtdG9rZW46";
-
 // Captures push output as a bounded window and yields a redacted tail of at most OUTPUT_LIMIT bytes.
 export function createOutputTail() {
   let window = Buffer.alloc(0);
@@ -76,22 +71,9 @@ export function createOutputTail() {
         : window.subarray(lineBreak + 1).toString("utf8");
     },
     // Redacts the whole window first, then enforces the bound on the redacted text.
-    // `secrets` is the writer session's list (token, auth header, decoded credential); pattern redaction follows.
+    // `secrets` is the writer session's list (token, auth header, decoded credential).
     redacted(secrets: readonly string[]) {
-      let output = this.text();
-      // Longest first, so a secret that contains another (the decoded credential holds the token) goes whole.
-      for (const secret of [...secrets].sort((a, b) => b.length - a.length))
-        if (secret) output = output.replaceAll(secret, REDACTED);
-      output = output
-        .replace(/(Authorization:\s*)[^\r\n]+/giu, `$1${REDACTED}`)
-        // Userinfo runs to the last `@` in the URL token, so a `/` or `@` inside a password is redacted too.
-        .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)\S*@/giu, `$1${REDACTED}@`)
-        // No word boundaries: a token glued to other text is still a token. A stateless `ghs_` token is JWT-like, so `-` and an inner `.` belong to it; a `.` counts only when a token character follows, so a sentence's final period is kept.
-        .replace(TOKEN_PATTERN, REDACTED)
-        .replace(
-          new RegExp(`${BASIC_CREDENTIAL_PREFIX}[A-Za-z0-9+/_=-]*`, "gu"),
-          REDACTED
-        );
+      const output = redact(this.text(), secrets);
       const bounded = Buffer.from(output).subarray(-OUTPUT_LIMIT);
       // Skip a partial UTF-8 character so decoding cannot expand the byte count.
       let start = 0;
@@ -133,7 +115,7 @@ export function gitFailureReason(error: unknown) {
       ? stderr.toString("utf8")
       : typeof stderr === "string"
         ? stderr
-        : ""
+        : "",
   );
 }
 export function appendPushRejections(error: Error & { stdout?: unknown }) {

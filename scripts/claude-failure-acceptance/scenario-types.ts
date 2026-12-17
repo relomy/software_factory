@@ -38,7 +38,7 @@ export interface FailureScenario {
   // A method, so a test's runner that reads the options this scenario always sets fits.
   createRunner?(
     options: RunnerOptions,
-    emit: (event: StreamEvent) => void
+    emit: (event: StreamEvent) => void,
   ): ScenarioRunner;
   nativeCreateWorktree?: NonNullable<RunnerOptions["createWorktreeImpl"]>;
 }

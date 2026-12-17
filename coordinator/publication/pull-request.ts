@@ -5,10 +5,16 @@
 import { diffBaseOfSavedRun, type SavedDiffBaseInputs } from "../diff-base.ts";
 import {
   pullRequestBody,
+  repairedBody,
   runMarker,
   type PublishTask,
 } from "./pull-request-body.ts";
-import { WorkflowFilesNeedHuman } from "../workflow-files-need-human.ts";
+import { InvalidPrTitle, type TitleCheck } from "../invalid-pr-title.ts";
+import {
+  workflowPaths,
+  WorkflowFilesNeedHuman,
+} from "../workflow-files-need-human.ts";
+import type { ChangedFile } from "./git-publisher.ts";
 
 export interface PullRequest {
   number?: number;
@@ -40,11 +46,11 @@ interface PublicationRunRepository {
 }
 
 interface PublicationGit {
-  workflowFilesChanged: (request: {
+  changedFiles: (request: {
     startingCommit: string;
     commit: string;
     runRepository?: PublicationRunRepository;
-  }) => Promise<string[]>;
+  }) => Promise<ChangedFile[]>;
   remoteBranchSha: (request: {
     branch: string;
     runRepository?: PublicationRunRepository;
@@ -69,6 +75,9 @@ export interface Publication {
   tracker: PublicationTracker;
   base?: string;
   closes?: string;
+  // The target's `commit-msg` hook verdict on a pull request title as of the starting commit: undefined when it
+  // accepts the title or the target has none, otherwise the hook's output. Absent when nothing checks titles.
+  checkTitle?: TitleCheck;
 }
 
 type PublishedPullRequest = {
@@ -81,19 +90,23 @@ type PublishedPullRequest = {
 // Saved run state, not validated on load; `diffBaseOfSavedRun` reads `pullRequestReview` and accepts anything there.
 export interface PublishState extends SavedDiffBaseInputs {
   publication?: PublishedPullRequest;
+  // What the commits to publish change, saved for the handoff tier with the head it describes.
+  publishedChanges?: { head: string; files: ChangedFile[] };
   currentHead: string;
   startingCommit?: string;
   runRepository?: PublicationRunRepository;
   executionConfig?: { setupCommands?: string[] } & Record<string, unknown>;
   prTitle?: unknown;
   prBody?: unknown;
+  // Warnings for the run report: each repair of the pull request body's issue references.
+  prBodyRepairs?: string[];
 }
 
 // A closed, unmerged pull request of an earlier run, which a new one replaces; a saved pull request of this run
 // that was closed is not an earlier run's and keeps refusing.
 function isSuperseded(
   pullRequest: PullRequest | null | undefined,
-  saved: PullRequest | null | undefined
+  saved: PullRequest | null | undefined,
 ) {
   return pullRequest?.state === "closed" && !saved;
 }
@@ -150,7 +163,7 @@ export async function publishDraftPullRequest({
   reportOnly?: boolean;
   onPush?: () => Promise<void>;
 }) {
-  const { git, tracker, base = "main", closes } = publication;
+  const { git, tracker, base = "main", closes, checkTitle } = publication;
   const prior = state.publication;
   const branch = prior?.branch ?? publicationBranch(task.id);
   const commit = state.currentHead;
@@ -162,13 +175,15 @@ export async function publishDraftPullRequest({
     ...(recovery ? { recovery } : {}),
   };
   const setupCommands = state.executionConfig?.setupCommands ?? [];
-  const workflowFiles = await git.workflowFilesChanged({
+  const changedFiles = await git.changedFiles({
     startingCommit: state.startingCommit,
     commit,
     runRepository: state.runRepository,
   });
+  const workflowFiles = workflowPaths(changedFiles.map((file) => file.path));
   if (workflowFiles.length > 0)
     throw new WorkflowFilesNeedHuman(commit, workflowFiles);
+  state.publishedChanges = { head: commit, files: changedFiles };
   // Validation re-runs setup with the diff base the run's sandboxes saw (none when it cannot be determined).
   const runDiffBase = diffBaseOfSavedRun(state);
   const remoteSha = await git.remoteBranchSha({ branch, ...independent });
@@ -177,7 +192,7 @@ export async function publishDraftPullRequest({
   if (recovery) {
     if (remoteSha && remoteSha !== commit)
       throw new Error(
-        "The remote publication branch points to a different commit; inspect the branch before retrying"
+        "The remote publication branch points to a different commit; inspect the branch before retrying",
       );
     recoveredPullRequest = await tracker.findPullRequest({
       branch,
@@ -198,11 +213,11 @@ export async function publishDraftPullRequest({
           recoveredPullRequest.number !== prior.pullRequest.number))
     )
       throw new Error(
-        "The existing pull request conflicts with saved publication; inspect it before retrying"
+        "The existing pull request conflicts with saved publication; inspect it before retrying",
       );
     if ((prior?.pullRequest || reportOnly) && !recoveredPullRequest)
       throw new Error(
-        "The saved pull request could not be reconciled; inspect it before retrying"
+        "The saved pull request could not be reconciled; inspect it before retrying",
       );
     if (
       reportOnly &&
@@ -213,7 +228,7 @@ export async function publishDraftPullRequest({
         recoveredPullRequest!.draft !== prior!.pullRequest!.draft)
     )
       throw new Error(
-        "The published pull request no longer matches the saved outcome; inspect it before retrying"
+        "The published pull request no longer matches the saved outcome; inspect it before retrying",
       );
     if (reportOnly) return prior;
   }
@@ -221,14 +236,14 @@ export async function publishDraftPullRequest({
   if (prior) {
     if (remoteSha !== commit && remoteSha !== prior.commit) {
       throw new Error(
-        `Remote branch ${branch} moved to ${remoteSha ?? "nothing"} since publication at ${prior.commit}; refusing to overwrite it`
+        `Remote branch ${branch} moved to ${remoteSha ?? "nothing"} since publication at ${prior.commit}; refusing to overwrite it`,
       );
     }
     expectedRemoteSha = prior.commit;
   } else if (update) {
     if (!remoteSha)
       throw new Error(
-        `There is no remote branch ${branch} to update; refusing an unguarded force push`
+        `There is no remote branch ${branch} to update; refusing an unguarded force push`,
       );
     expectedRemoteSha = remoteSha;
   }
@@ -251,7 +266,7 @@ export async function publishDraftPullRequest({
   const verified = await git.remoteBranchSha({ branch, ...independent });
   if (verified !== commit)
     throw new Error(
-      `Remote branch ${branch} is at ${verified ?? "nothing"} after publishing, expected ${commit}`
+      `Remote branch ${branch} is at ${verified ?? "nothing"} after publishing, expected ${commit}`,
     );
   if (!recovery && prior && prior.commit === commit && prior.pullRequest)
     return prior;
@@ -269,7 +284,7 @@ export async function publishDraftPullRequest({
     ["closed", "merged"].includes(pullRequest.state as string)
   ) {
     throw new Error(
-      `Pull request #${pullRequest.number} for run ${task.id} is ${pullRequest.state}; not creating a duplicate`
+      `Pull request #${pullRequest.number} for run ${task.id} is ${pullRequest.state}; not creating a duplicate`,
     );
   }
   if (!pullRequest) {
@@ -277,21 +292,29 @@ export async function publishDraftPullRequest({
     const { prTitle, prBody } = state;
     if (typeof prTitle !== "string" || typeof prBody !== "string")
       throw new Error(
-        "Publication requires the run's pull request title and body"
+        "Publication requires the run's pull request title and body",
       );
+    const rejection = await checkTitle?.({
+      title: prTitle,
+      startingCommit: state.startingCommit,
+    });
+    if (rejection !== undefined) throw new InvalidPrTitle(prTitle, rejection);
     // GitHub closes the source issue when this pull request merges into the default branch.
     pullRequest = await tracker.createDraftPullRequest({
       branch,
       base,
       title: prTitle,
-      body: pullRequestBody({
-        prBody,
-        task,
-        closes,
-        startingCommit: state.startingCommit,
-        commit,
-        supersedes,
-      }),
+      body: repairedBody(
+        pullRequestBody({
+          prBody,
+          task,
+          closes,
+          startingCommit: state.startingCommit,
+          commit,
+          supersedes,
+        }),
+        state,
+      ),
     });
   }
   return {

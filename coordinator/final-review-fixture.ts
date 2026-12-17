@@ -3,10 +3,10 @@
 // Not a test file.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { directPushPublisher } from "./direct-push-fixture.ts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createGitPublisher } from "./publication.ts";
 import {
   createScratchRepo,
   git,
@@ -45,7 +45,10 @@ interface ReadyArgs {
 
 /** One tracker call in the order it was made: a bare name, or a name with its arguments. */
 export type TrackerEvent =
-  string | ["comment", CommentArgs] | ["edit", EditArgs] | ["ready", ReadyArgs];
+  | string
+  | ["comment", CommentArgs]
+  | ["edit", EditArgs]
+  | ["ready", ReadyArgs];
 
 /** The fake tracker; a test may delete or replace `updatePullRequest`. */
 export interface FakeTracker {
@@ -71,7 +74,7 @@ export const prText = prTextFields;
 export const reviewPrText = reviewPrTextFields;
 
 export async function environment(
-  body: (environment: Environment) => Promise<void>
+  body: (environment: Environment) => Promise<void>,
 ) {
   const root = await mkdtemp(join(tmpdir(), "factory-final-review-"));
   try {
@@ -124,7 +127,7 @@ export function options(work: string, tracker: FakeTracker, report?: unknown) {
     coordinatorIdentity,
     startFromMain: { repositoryPath: work },
     publication: {
-      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
       tracker,
     },
     ...(report ? { report } : {}),

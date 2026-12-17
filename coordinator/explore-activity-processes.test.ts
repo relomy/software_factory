@@ -13,81 +13,94 @@ import { exists, LABEL } from "./activity-process-fixture.ts";
 import { SYNC_BUDGET_MS } from "./activity.ts";
 import { withFixture } from "./explore-activity-process-fixture.ts";
 
-for (const point of [
+// The pause points in the order one Explore reaches them. A single run is held at each in turn, with the full set of
+// contenders probed at every pause, and then released to the next.
+const points = [
   "accepted",
-  "early-save",
   "runner-close",
+  "early-save",
   "final-save",
   "final-sync",
-]) {
-  test(
-    `engine, Explore and publication contenders fail promptly while an Explore is paused at ${point}, then proceed after release`,
-    { timeout: 120_000 },
-    () =>
-      withFixture(
-        async ({
-          canonical,
-          alias,
-          explore,
-          publish,
-          engine,
-          labels,
-          calls,
-          exploreRecord,
-        }) => {
-          const first = explore("a", 9, { barriers: [point] });
+];
+
+test(
+  "engine, Explore and publication contenders fail promptly at every pause point of an Explore, then proceed after release",
+  { timeout: 120_000 },
+  () =>
+    withFixture(
+      async ({
+        canonical,
+        alias,
+        explore,
+        publish,
+        engine,
+        labels,
+        calls,
+        exploreRecord,
+      }) => {
+        const first = explore("a", 9, { barriers: points });
+        for (const [index, point] of points.entries()) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           await first.reached(point);
           // The lease is held through cleanup, the final-end save and the final synchronization.
-          assert.equal(await exists(join(canonical, "active-task.lock")), true);
-          assert.equal((await labels()).includes(LABEL), true);
+          assert.equal(
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+            await exists(join(canonical, "active-task.lock")),
+            true,
+            point,
+          );
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+          assert.equal((await labels()).includes(LABEL), true, point);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           const runId = (await exploreRecord()).taskId;
 
           const contenders = [
-            explore("b0", 9),
-            explore("b1", 9, { stateDir: alias }),
-            publish("b2", runId),
-            engine("b4", 8),
+            explore(`b${index}0`, 9),
+            explore(`b${index}1`, 9, { stateDir: alias }),
+            publish(`b${index}2`, runId),
+            engine(`b${index}4`, 8),
           ];
           for (const contender of contenders) {
             // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
             const result = await contender.done;
-            assert.notEqual(result.code, 0);
+            assert.notEqual(result.code, 0, point);
             assert.match(result.stderr, /single-active-task lease/u);
           }
-          assert.equal((await labels()).includes(LABEL), true);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+          assert.equal((await labels()).includes(LABEL), true, point);
           // Refused commands made no label call.
           assert.equal(
-            (await calls()).some(
-              (line) => line.startsWith("b") && !line.endsWith("writers")
-            ),
-            false
-          );
-
-          await first.release(point);
-          const finished = await first.done;
-          assert.equal(finished.code, 0, finished.stderr);
-          assert.deepEqual(await labels(), ["bug"]);
-          assert.equal(
-            await exists(join(canonical, "active-task.lock")),
-            false
-          );
-
-          // Released: the same commands now proceed.
-          const record = await exploreRecord();
-          assert.equal(typeof record.finalEndedAt, "string");
-          for (const start of [
-            () => publish("c0", runId),
-            () => explore("c2", 9),
-          ]) {
             // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-            const result = await start().done;
-            assert.equal(result.code, 0, result.stderr);
-          }
-          assert.deepEqual(await labels(), ["bug"]);
+            (await calls()).some(
+              (line) => line.startsWith("b") && !line.endsWith("writers"),
+            ),
+            false,
+            point,
+          );
+
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+          await first.release(point);
         }
-      )
-  );
-}
+        const finished = await first.done;
+        assert.equal(finished.code, 0, finished.stderr);
+        assert.deepEqual(await labels(), ["bug"]);
+        assert.equal(await exists(join(canonical, "active-task.lock")), false);
+
+        // Released: the same commands now proceed.
+        const record = await exploreRecord();
+        assert.equal(typeof record.finalEndedAt, "string");
+        for (const start of [
+          () => publish("c0", record.taskId),
+          () => explore("c2", 9),
+        ]) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+          const result = await start().done;
+          assert.equal(result.code, 0, result.stderr);
+        }
+        assert.deepEqual(await labels(), ["bug"]);
+      },
+    ),
+);
 
 test(
   "an Explore held at final-save for longer than the label synchronization budget still removes its label after release",
@@ -102,7 +115,7 @@ test(
       const finished = await first.done;
       assert.equal(finished.code, 0, finished.stderr);
       assert.deepEqual(await labels(), ["bug"]);
-    })
+    }),
 );
 
 test(
@@ -125,16 +138,16 @@ test(
       assert.deepEqual(await labels(), ["bug"]);
       assert.equal(
         (await calls()).some(
-          (line) => line.startsWith("u ") && !line.includes("comment")
+          (line) => line.startsWith("u ") && !line.includes("comment"),
         ),
-        false
+        false,
       );
       await unmanaged.release("runner-close");
       const finished = await unmanaged.done;
       assert.equal(finished.code, 0, finished.stderr);
       assert.match(finished.stderr, /skipped \(alternate-state-directory/u);
       assert.deepEqual(await labels(), ["bug"]);
-    })
+    }),
 );
 
 test(
@@ -167,7 +180,7 @@ test(
         await rm(join(canonical, "active-task.lock"));
         assert.match(
           (await engine("blocked", 8).done).stderr,
-          /Explore record without trustworthy final-end evidence/u
+          /Explore record without trustworthy final-end evidence/u,
         );
         assert.equal((await labels()).includes(LABEL), true);
 
@@ -182,6 +195,6 @@ test(
         // New managed work is admitted once the abandoned record is resolved.
         const next = await explore("next", 9).done;
         assert.equal(next.code, 0, next.stderr);
-      }
-    )
+      },
+    ),
 );

@@ -22,7 +22,7 @@ test("publishes the approved head from independent storage to the resolved remot
       branch: "factory/issue-8",
       runRepository: f.runRepository,
     }),
-    null
+    null,
   );
   await f.publisher.publishBranch({
     branch: "factory/issue-8",
@@ -135,7 +135,7 @@ test(
       ],
     });
     assert.equal(git(f.remote, "rev-parse", ref), head);
-  }
+  },
 );
 test("a failing setup command blocks publication and names the command", async (t) => {
   const f = await fixture(t);
@@ -148,7 +148,7 @@ test("a failing setup command blocks publication and names the command", async (
       runRepository: f.runRepository,
       setupCommands: ["echo broken >&2; exit 3"],
     }),
-    /Setup command failed in the publication validation sandbox \(exit code 3\): echo broken >&2; exit 3/u
+    /Setup command failed in the publication validation sandbox \(exit code 3\): echo broken >&2; exit 3/u,
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
@@ -158,7 +158,7 @@ test("a setup failure exposes only its bounded summary, without the raw subproce
   const canary = "synthetic-setup-output-canary";
   await writeFile(
     join(f.repo, "setup-failure.mjs"),
-    `process.stdout.write(${JSON.stringify(canary)} + "x".repeat(5000)); process.exit(3);\n`
+    `process.stdout.write(${JSON.stringify(canary)} + "x".repeat(5000)); process.exit(3);\n`,
   );
   git(f.repo, "add", "setup-failure.mjs");
   const head = await f.commitInRun("two\n");
@@ -173,12 +173,12 @@ test("a setup failure exposes only its bounded summary, without the raw subproce
     (error: Error) => {
       assert.match(
         error.message,
-        /Setup command failed in the publication validation sandbox \(exit code 3\)/
+        /Setup command failed in the publication validation sandbox \(exit code 3\)/,
       );
       assert.equal(error.cause, undefined);
       assert.equal(inspect(error, { depth: null }).includes(canary), false);
       return true;
-    }
+    },
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
 });
@@ -188,7 +188,7 @@ it("publishDraftPullRequest hands the run's recorded setup commands to the publi
   const seen: (string[] | undefined)[] = [];
   const publication = {
     git: {
-      workflowFilesChanged: async () => [],
+      changedFiles: async () => [],
       remoteBranchSha: async () => null,
       publishBranch: async (args: { setupCommands?: string[] }) =>
         seen.push(args.setupCommands),
@@ -213,7 +213,7 @@ it("publishDraftPullRequest hands the run's recorded setup commands to the publi
         executionConfig: { setupCommands: ["npm run setup"] },
       },
     }),
-    /after publishing/u
+    /after publishing/u,
   );
   assert.deepEqual(seen, [["npm run setup"]]);
 });
@@ -233,18 +233,18 @@ test("a failing pre-push hook blocks publication and keeps redacted output in a 
     });
   await assert.rejects(
     publish(["chmod -x .githooks/pre-push"]),
-    /required pre-push hook is unavailable/u
+    /required pre-push hook is unavailable/u,
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
   await assert.rejects(
     publish([]),
     (error: Error) =>
       error.message.includes(path) &&
-      !/hook-diagnostic|secret/u.test(error.message)
+      !/hook-diagnostic|secret/u.test(error.message),
   );
   assert.match(
     await readFile(path, "utf8"),
-    /hook-diagnostic\nAuthorization: \[REDACTED\]/u
+    /hook-diagnostic\nAuthorization: \[REDACTED\]/u,
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);

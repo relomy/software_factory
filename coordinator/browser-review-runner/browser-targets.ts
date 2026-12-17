@@ -1,0 +1,52 @@
+// Which reviews get browser validation: a host-side allowlist keyed by GitHub slug. It is coordinator code, and
+// nothing is read from the repository under review, so a head cannot grant itself the browser (ADR 0014).
+import { repositorySlug } from "../host-git.ts";
+
+export interface BrowserTarget {
+  repository: string;
+  // How to serve the head under review from fixtures only, bound to loopback.
+  fixture: string;
+  serverCommand: string;
+  // The paths whose change requires screenshots (visual-evidence.ts): a directory ends in `/`, a filename prefix ends
+  // in `*` (`src/lib/live*`), and any other entry is one exact file. A `*` anywhere else matches literally, so a
+  // test over the allowlist rejects it.
+  uiPaths: string[];
+}
+
+// Keys are lower case: GitHub slugs are case-insensitive.
+const TARGETS = new Map<string, BrowserTarget>([
+  [
+    "relomy/dk_dashboard",
+    {
+      repository: "relomy/dk_dashboard",
+      fixture: "Dashboard mock fixtures (VITE_USE_MOCK=true)",
+      serverCommand:
+        "VITE_USE_MOCK=true node node_modules/vite/bin/vite.js --host 127.0.0.1",
+      uiPaths: [
+        "src/components/",
+        "src/routes/",
+        "src/App.css",
+        "src/tailwind.css",
+        "src/lib/live*",
+        "src/lib/playerCardView.ts",
+      ],
+    },
+  ],
+]);
+
+// A standalone pull request review and the review within an implementation run opt in the same way.
+export function browserValidationTarget({
+  repositoryPath,
+}: {
+  repositoryPath?: string;
+}) {
+  if (!repositoryPath) return undefined;
+  let slug: string | undefined;
+  try {
+    slug = repositorySlug(repositoryPath);
+  } catch {
+    // No GitHub origin, so no slug to allow.
+    return undefined;
+  }
+  return slug ? TARGETS.get(slug.toLowerCase()) : undefined;
+}

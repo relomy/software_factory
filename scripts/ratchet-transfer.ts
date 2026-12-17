@@ -16,7 +16,7 @@ import {
 export function typeScriptTransferRefusal(
   from: string,
   to: string,
-  options: { root: string; git: GitRun; baseRef?: string }
+  options: { root: string; git: GitRun; baseRef?: string },
 ): string | undefined {
   if (from === to) return `${from} and ${to} are the same file`;
   if (!to.endsWith(".ts")) {
@@ -41,7 +41,7 @@ export function seedConversion(
   allowance: Allowance,
   from: string,
   to: string,
-  violations: readonly Violation[]
+  violations: readonly Violation[],
 ): Allowance {
   if (!isJavaScriptPath(from) || isJavaScriptPath(to)) return allowance;
   const counts: Record<string, number> = {};

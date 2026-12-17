@@ -2,6 +2,10 @@
 // turn whose result could not be read, the evidence for each turn, and the invalid-result outcome. Private to
 // `coordinator/sandcastle-runner.ts`.
 import { findClaudeSessionOnHost } from "@ai-hero/sandcastle";
+import {
+  readModelCommands,
+  type ModelCommandsRecord,
+} from "../model-commands.ts";
 import { resultReadEvidence } from "../agent-result-reading.ts";
 import { InvalidResultError } from "../invalid-result-error.ts";
 import {
@@ -66,7 +70,7 @@ export async function invalidResultError(
     commits: unknown;
     beforeHead: string;
     message: string;
-  }
+  },
 ) {
   const turn = (turnRead: ResultRead, evidence?: Evidence) => ({
     kind: turnRead.kind,
@@ -85,7 +89,7 @@ export async function invalidResultError(
     phase,
     turns: [
       ...earlier.map(({ read: earlierRead, evidence }) =>
-        turn(earlierRead, evidence)
+        turn(earlierRead, evidence),
       ),
       turn(read, finalEvidence),
     ],
@@ -101,12 +105,12 @@ export function captureLastTurnEvidence(
   turn: Turn | undefined,
   built: unknown,
   context: EvidenceContext,
-  read: ResultRead | undefined
+  read: ResultRead | undefined,
 ) {
   if (turn) return captureTurnEvidence(runner, turn, built, context, read);
   return context.captureEvidence?.({
     promptEvidence: unavailablePromptEvidence(
-      "the resumed turn ended before it returned a result"
+      "the resumed turn ended before it returned a result",
     ),
   });
 }
@@ -118,27 +122,35 @@ export async function captureTurnEvidence(
   turn: Turn,
   built: unknown,
   context: EvidenceContext,
-  read: ResultRead | undefined
+  read: ResultRead | undefined,
 ) {
   const sessionId = turn.iterations?.find(
-    (iteration) => iteration.sessionId
+    (iteration) => iteration.sessionId,
   )?.sessionId;
+  const provider =
+    runner.modelSelection.provider === "claude" ? "claude" : "codex";
+  const findSession =
+    provider === "claude"
+      ? (id: string) =>
+          findClaudeSessionOnHost(
+            id,
+            runner.claudeSessionStorage.hostProjectsDir,
+          )
+      : runner.findCodexSession;
   const promptEvidence = await capturePromptEvidence({
     built: built as Parameters<typeof capturePromptEvidence>[0]["built"],
     sessionId,
-    findSession:
-      runner.modelSelection.provider === "claude"
-        ? (id: string) =>
-            findClaudeSessionOnHost(
-              id,
-              runner.claudeSessionStorage.hostProjectsDir
-            )
-        : runner.findCodexSession,
+    findSession,
   });
+  const modelCommands = await readSessionCommands(
+    provider,
+    sessionId,
+    findSession,
+  );
   const resolvedModel = await observeResolvedModel(
     runner.modelSelection,
     turn,
-    promptEvidence
+    promptEvidence,
   );
   return context.captureEvidence?.({
     modelSelection: runner.modelSelection,
@@ -146,15 +158,34 @@ export async function captureTurnEvidence(
     returnedState: "available",
     returned: turn,
     promptEvidence,
+    modelCommands,
     ...(read ? { resultRead: resultReadEvidence(read) } : {}),
   });
+}
+
+// The commands the model ran in the turn's native session. A session that cannot be found or read is an
+// `unavailable` record, so the run comment does not show it as a turn without commands.
+async function readSessionCommands(
+  provider: "claude" | "codex",
+  sessionId: string | undefined,
+  findSession: (id: string) => Promise<unknown>,
+): Promise<ModelCommandsRecord> {
+  try {
+    const found = sessionId
+      ? ((await findSession(sessionId)) as { path?: string } | null)
+      : null;
+    if (found?.path) return await readModelCommands(provider, found.path);
+  } catch {
+    // Not found: the record below says so.
+  }
+  return { commands: [], unavailable: true };
 }
 
 // The error for an unreadable result. `evidencePath` is where the raw output was retained; the message names it so
 // the offending text can be read.
 export function readFailure(
   { error, cause }: ResultRead,
-  evidencePath?: string
+  evidencePath?: string,
 ) {
   const where = evidencePath ? ` (raw output: ${evidencePath})` : "";
   const problem = cause
@@ -167,19 +198,19 @@ export function readFailure(
 export function resumeFailure(
   error: unknown,
   firstRead: ResultRead,
-  firstEvidence?: Evidence
+  firstEvidence?: Evidence,
 ) {
   const reason = errorMessageText(error);
   return new Error(
     `Resuming the model after a turn with no valid result failed: ${reason} (first turn raw output: ${firstEvidence?.absolutePath})`,
-    { cause: readFailure(firstRead, firstEvidence?.absolutePath) }
+    { cause: readFailure(firstRead, firstEvidence?.absolutePath) },
   );
 }
 
 // Where the raw output was retained: the one turn's evidence file, or both turns' after a continuation.
 export function rawOutputEvidence(
   firstEvidence?: Evidence,
-  finalEvidence?: Evidence
+  finalEvidence?: Evidence,
 ) {
   if (!firstEvidence) return finalEvidence?.absolutePath;
   return `${firstEvidence.absolutePath} (first turn), ${finalEvidence?.absolutePath} (resumed turn)`;

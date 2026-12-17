@@ -5,10 +5,11 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dropReviewFields } from "../architecture-review-result.ts";
 import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
-import { resultShapeError } from "../result-shape.ts";
+import { dropLeadFields, resultShapeError } from "../result-shape.ts";
 import { validateExploreTarget } from "./github.ts";
 import type { ExploreOutput, ExploreRun } from "./progress.ts";
 import { errorMessageText } from "../error-output.ts";
+import { stopCodeOf } from "../stop-code.ts";
 
 // `deadlineExpired` is passed by value: it is only read before the first `await`, after the last write to it.
 type FailureRun = Pick<
@@ -30,7 +31,7 @@ type FailureRun = Pick<
 export async function handleExploreFailure(
   run: FailureRun,
   error: unknown,
-  deadlineExpired: boolean
+  deadlineExpired: boolean,
 ) {
   const {
     state,
@@ -47,7 +48,10 @@ export async function handleExploreFailure(
     renderDeadlineReport,
   } = run;
   state.error = errorMessageText(error);
-  if (progress.stage !== "publication")
+  state.stopCode = stopCodeOf(error);
+  if (state.stopCode === "refusal" && progress.stage === "context-loading")
+    state.terminationReason = "model-refused";
+  else if (progress.stage !== "publication")
     state.terminationReason = `${progress.stage}-failure`;
   // A candidate filing fails after the report is published, which it stays.
   else if (state.publication.status !== "published")
@@ -61,7 +65,7 @@ export async function handleExploreFailure(
   if (signal.aborted && progress.stage === "publication") {
     retainExecutionLease(
       lease,
-      new Error("Publication aborted; termination is unconfirmed")
+      new Error("Publication aborted; termination is unconfirmed"),
     );
     state.cleanupError = lease.cleanupError;
     // The retained lock and `cleanupError` refuse the publish these errors name, so each must say what clears them.
@@ -93,9 +97,14 @@ export async function handleExploreFailure(
             })
           )
             continue;
-          if (!architectureReview) dropReviewFields(draft);
+          if (architectureReview) dropLeadFields(draft);
+          else dropReviewFields(draft);
           retainExperiments(draft);
-          const report = renderReport(draft, "PARTIAL — deadline-terminated");
+          const report = renderReport(
+            draft,
+            "PARTIAL — deadline-terminated",
+            true,
+          );
           if (report.length > 60_000) continue;
           state.latestDraft = path;
           deadlineDraft = draft;
@@ -125,9 +134,9 @@ export async function handleExploreFailure(
     const publicationTimer = setTimeout(
       () =>
         publicationController.abort(
-          new Error("Deadline report publication timed out")
+          new Error("Deadline report publication timed out"),
         ),
-      30_000
+      30_000,
     );
     let abort!: () => void;
     try {
@@ -145,7 +154,7 @@ export async function handleExploreFailure(
           });
           validateExploreTarget(
             await publisher.getIssue(options.issue),
-            options.issue
+            options.issue,
           );
           publicationController.signal.throwIfAborted();
           state.writerIdentity = publisher.identity;
@@ -159,7 +168,7 @@ export async function handleExploreFailure(
       if (!comment?.id)
         // oxlint-disable-next-line eslint/preserve-caught-error -- Missing publication identity is a new failure, independent of the outer investigation error.
         throw new Error(
-          "GitHub publication returned no comment identity; publication is unconfirmed"
+          "GitHub publication returned no comment identity; publication is unconfirmed",
         );
       state.publication = {
         ...state.publication,
@@ -170,7 +179,7 @@ export async function handleExploreFailure(
       if (publicationController.signal.aborted) {
         retainExecutionLease(
           lease,
-          new Error("Deadline publication aborted; termination is unconfirmed")
+          new Error("Deadline publication aborted; termination is unconfirmed"),
         );
         state.cleanupError = lease.cleanupError;
       }

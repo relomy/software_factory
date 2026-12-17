@@ -34,7 +34,7 @@ test("a setup that leaves unignored changes is refused as a non-retryable failur
       sourceGit("worktree", "list", "--porcelain")
         .split("\n")
         .filter((line) => line.startsWith("worktree ")).length,
-      1
+      1,
     );
   } finally {
     await rm(testFixture.root, { recursive: true, force: true });
@@ -58,7 +58,7 @@ test("a setup whose output is gitignored leaves the worktree and branch in place
     assert.ok((await stat(worktreePath)).isDirectory());
     assert.match(
       sourceGit("branch", "--list", "factory/native-test"),
-      /native-test/
+      /native-test/,
     );
     await runner.close();
   } finally {
@@ -90,9 +90,9 @@ test("the generated hooks reach the task worktree before setup runs, and the out
     assert.deepEqual(outcomes, [expected]);
     assert.deepEqual(
       warn.mock.calls.filter((call) =>
-        call.arguments.join(" ").includes("Git hooks")
+        call.arguments.join(" ").includes("Git hooks"),
       ),
-      []
+      [],
     );
     assert.ok((await stat(join(worktreePath, ".husky/_/pre-commit"))).isFile()); // oxlint-disable-line standards/no-untracked-test-input -- the fixture generates this `.husky/_` in its own temporary tree
     const [diagnostic] = (
@@ -102,10 +102,10 @@ test("the generated hooks reach the task worktree before setup runs, and the out
       JSON.parse(
         await readFile(
           join(testFixture.root, "diagnostics", diagnostic),
-          "utf8"
-        )
+          "utf8",
+        ),
       ),
-      { taskId: task.id, ...expected }
+      { taskId: task.id, ...expected },
     );
     await runner.close();
   } finally {
@@ -121,7 +121,7 @@ test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the
     beforeWorktree: async () => {
       existedAtWorktree = await stat(ignoreFile).then(
         () => true,
-        () => false
+        () => false,
       );
     },
   });
@@ -135,7 +135,7 @@ test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the
     assert.deepEqual(outcomes, [{ outcome: "created" }]);
     assert.equal(
       await readFile(ignoreFile, "utf8"),
-      ".gitignore\n.env\nlogs/\nworktrees/\n"
+      ".gitignore\n.env\nlogs/\nworktrees/\n",
     );
     const [diagnostic] = (
       await readdir(join(testFixture.root, "diagnostics"))
@@ -144,10 +144,10 @@ test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the
       JSON.parse(
         await readFile(
           join(testFixture.root, "diagnostics", diagnostic),
-          "utf8"
-        )
+          "utf8",
+        ),
       ),
-      { taskId: task.id, outcome: "created" }
+      { taskId: task.id, outcome: "created" },
     );
     await runner.close();
   } finally {
@@ -162,7 +162,7 @@ test("hooks that are configured but absent from the source are recorded as unava
     execFileSync(
       "git",
       ["-C", testFixture.source, "config", "core.hooksPath", ".husky/_"],
-      { stdio: "ignore" }
+      { stdio: "ignore" },
     );
     const outcomes = [];
     await runner.open(undefined, testFixture.head, {
@@ -178,4 +178,176 @@ test("hooks that are configured but absent from the source are recorded as unava
   } finally {
     await rm(testFixture.root, { recursive: true, force: true });
   }
+});
+
+const reuseCases = [
+  {
+    name: "a fresh worktree",
+    reuse: false,
+    logs: [],
+    fetchWarning: "not-seen",
+  },
+  {
+    name: "a reused worktree",
+    reuse: true,
+    logs: [],
+    fetchWarning: "not-seen",
+  },
+  {
+    name: "a reused worktree after a failed fetch",
+    reuse: true,
+    logs: [
+      "Could not fetch from origin (reusing worktree at /x as-is, branch 'b')",
+    ],
+    fetchWarning: "seen",
+  },
+  {
+    name: "a fresh worktree whose log line carries colour codes",
+    reuse: false,
+    logs: [
+      "\u001b[33mCould not fetch from origin (reusing worktree at /x as-is, branch 'b')\u001b[0m",
+    ],
+    fetchWarning: "seen",
+  },
+  {
+    name: "a reused worktree whose warning follows other text",
+    reuse: true,
+    logs: [
+      "[sandcastle] Could not fetch from origin (reusing worktree at /x as-is, branch 'b')",
+    ],
+    fetchWarning: "seen",
+  },
+];
+
+for (const { name, reuse, logs, fetchWarning } of reuseCases)
+  test(`opening ${name} records whether it was reused, the head it found and the fetch`, async (t) => {
+    const log = t.mock.method(console, "log", () => {});
+    const {
+      fixture: testFixture,
+      runner,
+      worktreePath,
+      sourceGit,
+    } = await realGitRunner({ setup: [], logs });
+    try {
+      if (reuse)
+        sourceGit(
+          "worktree",
+          "add",
+          "-b",
+          "factory/native-test",
+          worktreePath,
+          testFixture.head,
+        );
+      const recorded = [];
+      await runner.open(undefined, testFixture.head, {
+        recordWorkspace: async (workspace) => recorded.push(workspace),
+      });
+      assert.deepEqual(recorded, [
+        {
+          kind: reuse ? "reused" : "fresh",
+          foundHead: reuse ? testFixture.head : null,
+          expectedHead: testFixture.head,
+          fetchWarning,
+        },
+      ]);
+      // The log line still reaches the console: the run is unchanged.
+      assert.equal(
+        log.mock.calls.filter((call) =>
+          String(call.arguments[0]).includes("Could not fetch"),
+        ).length,
+        logs.length,
+      );
+      await runner.close();
+    } finally {
+      await rm(testFixture.root, { recursive: true, force: true });
+    }
+  });
+
+test("a worktree request that throws still records what was known, and the error propagates unchanged", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const failure = new Error("worktree creation failed");
+  const {
+    fixture: testFixture,
+    runner,
+    worktreePath,
+    sourceGit,
+  } = await realGitRunner({
+    setup: [],
+    logs: ["Could not fetch from origin (reusing worktree at /x as-is)"],
+    failure,
+  });
+  try {
+    sourceGit(
+      "worktree",
+      "add",
+      "-b",
+      "factory/native-test",
+      worktreePath,
+      testFixture.head,
+    );
+    const recorded = [];
+    await assert.rejects(
+      runner.open(undefined, testFixture.head, {
+        recordWorkspace: async (workspace) => recorded.push(workspace),
+      }),
+      (error) => error === failure,
+    );
+    assert.deepEqual(recorded, [
+      {
+        kind: "reused",
+        foundHead: testFixture.head,
+        expectedHead: testFixture.head,
+        fetchWarning: "seen",
+      },
+    ]);
+  } finally {
+    await rm(testFixture.root, { recursive: true, force: true });
+  }
+});
+
+test("only a worktree on exactly the task branch counts as reused, not one on a branch it prefixes", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const {
+    fixture: testFixture,
+    runner,
+    sourceGit,
+  } = await realGitRunner({
+    setup: [],
+  });
+  try {
+    sourceGit(
+      "worktree",
+      "add",
+      "-b",
+      "factory/native-test-2",
+      join(testFixture.root, "other-worktree"),
+      testFixture.head,
+    );
+    const recorded = [];
+    await runner.open(undefined, testFixture.head, {
+      recordWorkspace: async (workspace) => recorded.push(workspace),
+    });
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0].kind, "fresh");
+    assert.equal(recorded[0].foundHead, null);
+    await runner.close();
+  } finally {
+    await rm(testFixture.root, { recursive: true, force: true });
+  }
+});
+
+test("the installed Sandcastle still words the failed-fetch warning the way the factory matches it", async () => {
+  const dist = new URL(
+    "./node_modules/@ai-hero/sandcastle/dist/",
+    import.meta.url,
+  );
+  const sources = await Promise.all(
+    (await readdir(dist))
+      .filter((name) => name.endsWith(".js"))
+      .map((name) => readFile(new URL(name, dist), "utf8")),
+  );
+  assert.ok(
+    sources.some((source) => source.includes("Could not fetch from origin")),
+    "Sandcastle no longer logs 'Could not fetch from origin'; update FETCH_FAILED in workspace-reuse.ts",
+  );
 });

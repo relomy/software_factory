@@ -24,7 +24,7 @@ interface Scenario {
 // value, and records what it saw; the pre-push hook, run in the same environment, fails it unless it sees the same.
 async function publishSeeing(
   t: TestContext,
-  scenario: (f: Fixture) => Promise<Scenario>
+  scenario: (f: Fixture) => Promise<Scenario>,
 ) {
   const f = await fixture(t, {
     ignore: "seen-diff-base",

@@ -33,7 +33,7 @@ interface UnreadableReviewState {
 // or the record names no run repository (a legacy record: there is no fallback to the source checkout, ADR 0006).
 export function savedCommitCommands(
   state: SavedCommitState,
-  { sourcePath, branch, pushBranch = branch }: SavedCommitTarget
+  { sourcePath, branch, pushBranch = branch }: SavedCommitTarget,
 ) {
   const runRepository = state.runRepository?.repositoryPath;
   if (!runRepository) return null;
@@ -41,7 +41,7 @@ export function savedCommitCommands(
     .filter(
       (entry) =>
         ["failed", "invalid-result"].includes(entry.status!) &&
-        entry.modelWork?.head
+        entry.modelWork?.head,
     )
     .at(-1)?.modelWork!.head;
   if (!head || head === state.publication?.commit) return null;

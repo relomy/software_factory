@@ -86,8 +86,8 @@ Recording:
 Trigger:
 
 - `correctionRequest` decides from the attributed checks result and the hook-gate result alone. It corrects when any failure is `introduced` or the hook gate failed.
-- Correction runs after the initial implementation checks, review blocking findings, final checks and a hook-gate rejection.
-- Those four sites share `MAX_CORRECTION_CYCLES` (2), defined in `coordinator/check-correction.ts`. `correctIfNeeded` there reads it for the checks, hook-gate and final-checks sites; the review-blocking site reads it in `runFlow` (`coordinator/run-flow.ts`).
+- Correction runs after the initial implementation checks, final checks and a hook-gate rejection. A review's findings never start a correction: an unresolved one holds the pull request as a draft instead.
+- Those three sites share `MAX_CORRECTION_CYCLES` (2), defined in `coordinator/check-correction.ts`, which `correctIfNeeded` there reads.
 
 Prompt contract:
 
@@ -107,6 +107,14 @@ Hook-gate failures:
 
 - A hook-gate failure enters correction the same way.
 - The run ends `needs-human` (`correction-exhausted`) once the shared budget is spent with the gate still failing.
+
+## Review gate
+
+The reviewer returns `findings` and `criteria` as structured data in its `reviewed` result (`coordinator/review-findings.ts`; GLOSSARY.md, "Review finding" and "Disposition"). A result that breaks the rules (an unknown severity, disposition or evidence level, a `required` finding marked `declined`, a missing reason, `inferred` without a reason) is an invalid result, so it takes the `invalid-result` end below.
+
+- The coordinator writes "Check before merging" in the review comment from that data: unresolved findings, declined findings with reasons, then deferred `inferred` criteria with reasons, or a plain "nothing to check" line.
+- Any `required` finding left `unresolved`, or any criterion at `partial`, `missing` or `wrong`, holds the pull request. The reviewer's commits are still pushed, the pull request body updated and the comment posted, but the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). That adds `agent:needs-attention`. It applies to a standalone review and to the review phase of an implement run.
+- The run record keeps `reviewGate`: `requiredUnresolved`, `optionalDeclined`, `inferredDeferred` and `held`, with the findings and criteria themselves.
 
 ## Hook gate
 
@@ -139,17 +147,11 @@ Limits:
 
 ## Ends and the CLI summary
 
-Exit codes and status:
+What each end means (exit code, `reasonKind`, labels, pull request, retry, the report's Your action line) is in [run-ends.md](run-ends.md). The `status` string in the JSON summary is the source of truth.
 
-- The CLI exit code follows the end status. [coordinator/README.md](../../coordinator/README.md#exit-codes) has the table; `exitCodeOf` in `coordinator/run-outcome-read.ts` is the source.
-- The `status` string in the JSON summary is the source of truth.
+A `needs-human` end and its state:
 
-`needs-human` ends:
-
-- Every `needs-human` end carries a `reasonKind` in run state, distinct from the free-text `reason`. The report words the end by its kind.
-- The kinds are the `ReasonKind` union in `coordinator/reason-kind.ts`. A kind added there without a retry decision (`retryEligibilityOf` in `coordinator/run-outcome-read.ts`), report wording (`coordinator/report/status-explanation.ts`) or retry-text wording (`coordinator/retry-reason-kinds.test.ts`) fails typecheck.
-- An implementation that raises a question or reports a blocker after edits (committed or not) ends `needs-human`, not `failed`.
-- A `blocked` or `question` end always writes run state's `blocker` (`null` when a question gave none), which the report and the CLI summary read. Only a record without the field, saved before this, falls back to `implementationReport.blocker`. A `blocked` result ends with reason kind `blocked`; the report says the run stopped on a blocker it could not resolve. Product-question wording is only for `question`.
+- A `blocked` or `question` end always writes run state's `blocker` (`null` when a question gave none), which the report and the CLI summary read. Only a record without the field, saved before this, falls back to `implementationReport.blocker`.
 - That state keeps the questions, the blocker and, for uncommitted edits, a diff summary (`implementationReport.diffSummary`). The edits stay in the retained worktree.
 - The report always says whether checks were run.
 
@@ -164,7 +166,7 @@ JSON summary, printed by every ended run:
 Preserved model work:
 
 - The ended-run report keeps the model's work whenever the model was invoked and the task branch head moved before the phase failed, whatever the failure (source-git guard, unreadable result, post-model check, a model run that threw).
-- Under Summary, the ended-run report shows the implementation summary, review summary and review details in that order when available. It leaves out the review details if the run recorded a posted review comment and has a review summary. Each part is labelled as model-reported and unverified. The review comment shows the review summary followed by the review details when available.
+- Under Summary, the ended-run report shows the implementation summary, review summary and review details in that order when available. It leaves out the review details if the run recorded a posted review comment and has a review summary. Each part is labelled as model-reported and unverified. The review comment shows the review summary followed by the review details when available. On an implement run it opens with the handoff tier on one line: `**Handoff tier: <tier>** for commit <sha>: <reason>; <reason>`. A review that owed screenshots and has none puts the unmet visual evidence note above all of this ([browser-validation.md](browser-validation.md#when-screenshots-are-required)).
 - The report shows the commit the model left (for example `Implementation commit` or `Reviewer commit`, marked "(the phase then failed)") and the task branch at that commit.
 - That commit exists only on the local task branch, and the cleanup command's `git branch -D` deletes the branch.
 - So the summary also carries `preserveCommand`, printed before `cleanupCommand`, whenever a failed phase (or an implementation, correction or review phase that ended `invalid-result`) saved a commit the remote does not hold.
@@ -224,6 +226,7 @@ Missing and invalid turns are continued; a valid turn is not.
 The Continuation is not the only in-session turn. After it (or after the first turn, when it was not needed), the runner asks whether the turn just read has a failure the coordinator cannot normalize: pull request text that breaks a rule (`pr-text`, `coordinator/pull-request-text.ts`), or a result that is still **invalid** after the Continuation (`invalid-result`). If so, the same session is resumed once more, with the validation error as the prompt (`coordinator/sandcastle-runner/correction-turn.ts`), before the run ends and before any GitHub write.
 
 - The budgets are separate: a phase may spend the Continuation and then the correction turn, so at most two in-session turns per run, neither counted against the task's 3-run cap.
+- When neither of those applies, a phase's caller may claim the same single turn for a usable result through the context's `extraCorrection` hook (`extra`). The hook is asked only when the turn can be resumed, and may answer asynchronously. The runner sends its prompt as opaque text. A reply that cannot be used (no valid result, or a pull request text problem) does not replace the result the hook was asked about: that one stands, and the hook's `onUnusableReply` is called ([#1008](https://github.com/relomy/software_factory/issues/1008)).
 - A **missing** result is not corrected; it stays a failure as above. The phase evidence (`resultRead`) is kept for each turn.
 - The turn is recorded in the history entry as `correctionTurn: { kind, reason, evidence }`, and the report lists it. It writes its own log, `<task>-<phase>-<n>-correction.log`.
 - It applies when the run publishes (`requirePullRequestText`). A turn that a model fixes continues to publication; if it is still wrong, an implementation's PR-text failure ends `needs-human` (`invalid-pr-text`), a reviewer's ends `failed` (`invalid-pr-text`), and a still-invalid result takes the `invalid-result` end below, with all three turns in `invalidResult`.
@@ -302,7 +305,7 @@ After every agent phase, the captured sessions tree (`<codex-home>/sessions`, wh
 
 Policy lives in [writer-identity.md](writer-identity.md). Mechanics:
 
-- Every factory run (`factory.yml` or `scripts/factory-as-user.sh`) is unattended and writes with the GitHub App installation token the run minted. The attended writers remain in the CLI for runs outside the factory user: they use the scoped credential in the `FACTORY_WRITER_TOKEN` environment variable when set. It is read once, when the run opens its writer session, and never passed on the command line; the session serves it as `GH_TOKEN` for `gh`, as a git auth header for push and through `secrets()` for redaction and for refusing a setup PAT equal to it.
+- Every factory run (the `factory_ops` receiver or `scripts/factory-as-user.sh`) is unattended and writes with the GitHub App installation token the run minted. The attended writers remain in the CLI for runs outside the factory user: they use the scoped credential in the `FACTORY_WRITER_TOKEN` environment variable when set. It is read once, when the run opens its writer session, and never passed on the command line; the session serves it as `GH_TOKEN` for `gh`, as a git auth header for push and through `secrets()` for redaction and for refusing a setup PAT equal to it.
 - Attended without it, those writers fall back to the operator's current `gh` login and ambient git credentials.
 - The identity actually used (`github-app`, `explicit-credential` or `gh-fallback`, plus the App's `<slug>[bot]` or the `gh` login when resolvable, never the token) is recorded as `writerIdentity` in the run state, the CLI output and the ended-run report.
 - With `--no-writers` the identity is recorded as `{ mode: "none" }` and no GitHub writes are made.
@@ -326,6 +329,7 @@ Review is the final step.
 
 - The reviewer's resulting commit gets final checks. Failures allow corrections within the shared budget and deadline, then another check run.
 - On success the coordinator pushes with `--force-with-lease` against the last published SHA, posts the review comment (`tracker.postReviewComment`) and marks the pull request ready (`tracker.markReady`).
+- When the review gate holds (an unresolved required finding or an unmet criterion), the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). A factory-owned pull request that was already ready is converted back to a draft first (`tracker.markDraft`, `gh pr ready --undo`); one the factory does not own is left as it was, and the comment says so.
 - A moved remote head refuses the push; the run fails with the pull request still draft.
 - Persistent final-check failure ends `checks-failed` with the pull request still draft. It posts one best-effort pull request comment with fixed text pointing to the run report, deduplicated by a per-run marker.
 - A failed write of that comment is recorded as a `final-checks-notice-failed` event and does not change the outcome.
@@ -424,7 +428,7 @@ a `running` record saves it `failed`, so it retries; one that kept an ended
 outcome keeps that outcome's input rule. Unconfirmed cleanup refuses first,
 abandoned or not.
 
-These are refused: `correction-exhausted`; a `failed` end from a review (an
+These are refused: `correction-exhausted`; `unresolved-findings` (a human acts on the findings); a `failed` end from a review (an
 `invalid-result` or a reviewer's `invalid-pr-text`: the run reached review); a `needs-human` or
 `checks-failed` record saved before reason kinds with no derivable basis, or with
 a kind the code does not know; a status the code does not know; `running`,
@@ -438,9 +442,11 @@ old one untouched, which is why a `sourceGitDiff` alone does not refuse it.
 A pull request closed unmerged on the publication branch, whether or not it
 carries the run marker (one opened by hand counts), does not block a new
 run for the same task. Publication force-pushes the branch, opens a new draft
-pull request and lists every closed pull request under `Supersedes:` in its
-body. An open unmarked pull request or a merged one on the branch still
+pull request and lists every closed pull request in its body as
+`Refs #<n> (superseded, closed unmerged).`. An open unmarked pull request or a merged one on the branch still
 refuses, even when closed ones are also present.
+
+Before the coordinator opens or updates a pull request it checks the assembled body (the model's text and the footer) against the issue-reference rule in `coordinator/issue-references.ts`, the module `scripts/pr-issue-references.mjs` also uses, in every served repository whether or not its CI runs that script. It repairs rather than fails or parks the run: a comma list after `Refs` or `Part of` becomes one marker per reference (`Refs #1, #2` becomes `Refs #1. Refs #2.`), a comma list after a closing keyword keeps `Closes` for the first reference and uses `Refs` for the rest (the footer's `Closes` is the only closing reference), and a bare `#N` gets `Refs ` in front. A bare `#N` that is a pull request passes the rule, but the repair cannot tell and prefixes it too. A body that passes is published byte for byte. Each repair is saved as `prBodyRepairs` and listed under `Warnings:` in the run report's Summary section, naming the original and repaired text.
 
 A task has at most three total runs. A retried run that ends `failed` counts
 toward the cap and is itself retryable until the cap is reached, at which point
@@ -482,7 +488,7 @@ Sequence, complete when the run reaches an end status:
 - The engine checks that the run record is self-consistent (the repository's recorded head equals the run's head).
 - It reopens the recorded run repository and its task workspace (never the source repository, never a guessed location) and verifies ownership, independent objects and the exact recorded head.
 - Only then does it change the saved state and resume, skipping implementation.
-- It uses the saved setup and check commands and does not re-read `.factory.json`.
+- It uses the saved setup and check commands and handoff tier rules and does not re-read `.factory.json`.
 - The runner reopens the preserved task workspace at that head. If that workspace holds uncommitted or untracked work, the open stops with that work untouched.
 - A task head ahead of the saved head (a model commit made before the state was saved) is adopted only when it descends from the recorded head, and is recorded as a `head-reconciled` event.
 - Publication records a `publication-started` event before the push.

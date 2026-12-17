@@ -7,8 +7,11 @@ import { isAbsolute, join, resolve } from "node:path";
 import { hostGit } from "../host-git.ts";
 import { privateGitSetup } from "../private-git-setup.ts";
 import { validatePublication } from "../publication-validation.ts";
-import { workflowPaths } from "../workflow-files-need-human.ts";
 import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
+import {
+  publishScreenshots,
+  type ScreenshotFile,
+} from "./screenshot-publisher.ts";
 
 function assertPublicationDestination(destination: string) {
   if (!destination.includes("://")) return;
@@ -17,15 +20,25 @@ function assertPublicationDestination(destination: string) {
   const url = new URL(destination);
   if (url.password || url.search || (url.username && url.protocol !== "ssh:"))
     throw new Error(
-      "Publication validation requires a destination URL without embedded credentials or query parameters"
+      "Publication validation requires a destination URL without embedded credentials or query parameters",
     );
 }
+
+/** A path the run's commits touched, with its net line counts from the merge-base to the published head. */
+export type ChangedFile = { path: string } & (
+  | { added: number; deleted: number }
+  | { binary: true }
+);
 
 interface GitRunRepository {
   repositoryPath: string;
   sourcePath?: string;
   sourceCommonDirectory?: string;
 }
+
+// The refusal for a saved run that has no run repository, so it predates independent publication and must be re-run.
+const LEGACY_RUN_REFUSAL =
+  "This saved run predates independent publication and has no run repository; re-run the task";
 
 // Without explicit Git credentials, Git uses ambient authentication.
 // Independent publication resolves the destination from read-only source configuration,
@@ -39,6 +52,7 @@ export function createGitPublisher({
   createSetupPreparer = privateGitSetup,
   access,
   diagnosticsDirectory,
+  beforeScreenshotPush,
 }: {
   repositoryPath: string;
   remote?: string;
@@ -48,6 +62,8 @@ export function createGitPublisher({
   createSetupPreparer?: typeof privateGitSetup;
   access?: GitAccess;
   diagnosticsDirectory?: string;
+  // A test seam: runs before each attempt to push the screenshot branch.
+  beforeScreenshotPush?: () => void | Promise<void>;
 }) {
   const run = createGuardedGit({
     repositoryPath,
@@ -59,7 +75,7 @@ export function createGitPublisher({
   });
   const intended = async (
     runRepository: GitRunRepository,
-    recovery: boolean
+    recovery: boolean,
   ) => {
     // Resolve the actual push URL, including pushurl and pushInsteadOf.
     const configured = (
@@ -78,11 +94,11 @@ export function createGitPublisher({
     if (recovery && repo) {
       const target =
         /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/iu.exec(
-          configured
+          configured,
         )?.[1];
       if (target?.replace(/\.git$/iu, "").toLowerCase() !== repo.toLowerCase())
         throw new Error(
-          "The Git publication destination does not match the saved GitHub repository; inspect origin and its push URL"
+          "The Git publication destination does not match the saved GitHub repository; inspect origin and its push URL",
         );
     }
     const destination =
@@ -100,12 +116,12 @@ export function createGitPublisher({
     const candidates = await Promise.all(own.map((path) => realpath(path)));
     if (candidates.some((path) => real === path || real === join(path, ".git")))
       throw new Error(
-        `Publication remote ${remote} resolves to a run's own repository (${destination}); refusing to publish to it`
+        `Publication remote ${remote} resolves to a run's own repository (${destination}); refusing to publish to it`,
       );
     return destination;
   };
   return {
-    async workflowFilesChanged({
+    async changedFiles({
       startingCommit,
       commit,
       runRepository,
@@ -115,17 +131,44 @@ export function createGitPublisher({
       runRepository?: GitRunRepository;
     }) {
       const repository = runRepository?.repositoryPath ?? repositoryPath;
-      const changed = hostGit(
-        repository,
+      const records = (...args: string[]) =>
+        hostGit(repository, ...args)
+          .split("\0")
+          .filter(Boolean);
+      const touched = records(
         "log",
         "--diff-merges=separate",
         "--format=",
         "--name-only",
         "--no-renames",
         "-z",
-        `${startingCommit}..${commit}`
+        `${startingCommit}..${commit}`,
       );
-      return workflowPaths(changed.split("\0"));
+      const net = new Map(
+        records(
+          "diff",
+          "--numstat",
+          "--no-renames",
+          "-z",
+          `${startingCommit}...${commit}`,
+        ).map((record) => {
+          const [added, deleted, ...rest] = record.split("\t");
+          const path = rest.join("\t");
+          // Git prints `-` for both counts of a binary file.
+          const file: ChangedFile =
+            added === "-"
+              ? { path, binary: true }
+              : { path, added: Number(added), deleted: Number(deleted) };
+          return [path, file];
+        }),
+      );
+      // A path whose changes cancel out has no net record; it stays listed.
+      return [...new Set(touched)]
+        .sort()
+        .map(
+          (path): ChangedFile =>
+            net.get(path) ?? { path, added: 0, deleted: 0 },
+        );
     },
     async retainCommit({
       runRepository,
@@ -138,11 +181,31 @@ export function createGitPublisher({
       const home = (runRepository as GitRunRepository).repositoryPath;
       const existing = await run(
         ["for-each-ref", "--format=%(objectname)", ref],
-        home
+        home,
       );
       if (existing.stdout.trim() !== commit)
         await run(["update-ref", ref, commit, ""], home);
       return ref;
+    },
+    async publishScreenshots({
+      pullNumber,
+      files,
+    }: {
+      pullNumber: number | undefined;
+      files: ScreenshotFile[];
+    }) {
+      const destination = (
+        await run(["remote", "get-url", "--push", remote])
+      ).stdout.trim();
+      assertPublicationDestination(destination);
+      return publishScreenshots({
+        run,
+        destination,
+        repo,
+        pullNumber,
+        files,
+        beforePush: beforeScreenshotPush,
+      });
     },
     async remoteBranchSha({
       branch,
@@ -160,7 +223,7 @@ export function createGitPublisher({
               await intended(runRepository, recovery),
               `refs/heads/${branch}`,
             ],
-            runRepository.repositoryPath
+            runRepository.repositoryPath,
           )
         : await run(["ls-remote", remote, `refs/heads/${branch}`]);
       return stdout.trim().split(/\s+/u)[0] || null;
@@ -190,40 +253,28 @@ export function createGitPublisher({
     }) {
       if (!startingCommit)
         throw new Error(
-          "Publication requires the run's recorded starting commit"
+          "Publication requires the run's recorded starting commit",
         );
-      const home = runRepository?.repositoryPath ?? repositoryPath;
+      if (!runRepository) throw new Error(LEGACY_RUN_REFUSAL);
+      const home = runRepository.repositoryPath;
       try {
         await run(
           ["merge-base", "--is-ancestor", startingCommit, commit],
-          home
+          home,
         );
       } catch {
         throw new Error(
-          `Commit ${commit} does not descend from the recorded starting commit ${startingCommit}`
+          `Commit ${commit} does not descend from the recorded starting commit ${startingCommit}`,
         );
       }
       const ref = `refs/heads/${branch}`;
-      const mode =
-        expectedRemoteSha || requireAbsent
-          ? `--force-with-lease=${ref}:${expectedRemoteSha ?? ""}`
-          : "--force";
-      if (!runRepository) {
-        await onPush?.();
-        const result = await run(["push", mode, remote, `${commit}:${ref}`]);
-        return {
-          branch,
-          commit,
-          ...(result.prePush ? { prePush: result.prePush } : {}),
-        };
-      }
       const destination = await intended(runRepository, recovery);
       const { stdout } = await run(["ls-remote", destination, ref], home);
       const observed = stdout.trim().split(/\s+/u)[0] || null;
       const expected = expectedRemoteSha ?? (requireAbsent ? null : observed);
       if (expected !== observed)
         throw new Error(
-          `Publication destination changed for ${ref}; expected ${expected ?? "absence"}, observed ${observed ?? "absence"}`
+          `Publication destination changed for ${ref}; expected ${expected ?? "absence"}, observed ${observed ?? "absence"}`,
         );
       const prePushHook = await validatePublication({
         sourcePath: repositoryPath,
@@ -252,14 +303,14 @@ export function createGitPublisher({
           `${commit}:${ref}`,
         ],
         home,
-        { transport: "validated-push" }
+        { transport: "validated-push" },
       );
       if (
         expected !== commit &&
         result.stdout.split("\n").some((line) => line.startsWith("=\t"))
       )
         throw new Error(
-          `Publication destination changed for ${ref}; the approved commit arrived during validation`
+          `Publication destination changed for ${ref}; the approved commit arrived during validation`,
         );
       return { branch, commit, ...(prePushHook ? { prePushHook } : {}) };
     },

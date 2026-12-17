@@ -28,7 +28,7 @@ test("--resume-checks of a checks-failed run starts a fresh correlated attempt t
     const tracker = fakeTracker();
     const first = await runCli(
       fixture.args(),
-      dependencies({ tracker, phaseRunner: checksFailed() })
+      dependencies({ tracker, phaseRunner: checksFailed() }),
     );
     assert.notEqual(first.code, 0);
     const before = await readJson(fixture.statePath());
@@ -59,7 +59,7 @@ test("--resume-checks of a checks-failed run starts a fresh correlated attempt t
     });
     const out = await runCli(
       fixture.args("--resume-checks"),
-      dependencies({ tracker: resumedTracker })
+      dependencies({ tracker: resumedTracker }),
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     const after = await readJson(fixture.statePath());
@@ -92,7 +92,7 @@ test("a resume that supplies a different source issue is refused before the reta
       dependencies({
         tracker: fakeTracker(),
         phaseRunner: checksFailed(),
-      })
+      }),
     );
     assert.notEqual(first.code, 0);
     const before = await readFile(fixture.statePath(), "utf8");
@@ -102,7 +102,7 @@ test("a resume that supplies a different source issue is refused before the reta
     const phaseRunner = runners();
     const out = await runCli(
       fixture.args("--resume-checks"),
-      dependencies({ tracker, phaseRunner })
+      dependencies({ tracker, phaseRunner }),
     );
     // A refusal names the error and never reprints the saved execution's outcome as this attempt's result.
     assert.ok(out.thrown instanceof Error);
@@ -120,7 +120,7 @@ test("a resume that supplies no association inherits the saved one: the label is
       dependencies({
         tracker: fakeTracker(),
         phaseRunner: checksFailed(),
-      })
+      }),
     );
     assert.notEqual(first.code, 0);
     assert.deepEqual((await readJson(fixture.statePath())).sourceAssociation, {
@@ -131,7 +131,7 @@ test("a resume that supplies no association inherits the saved one: the label is
     // The resume's task file and flags name no association at all.
     const task = fields(
       JSON.parse(await readFile(fixture.taskPath, "utf8")),
-      "the task"
+      "the task",
     );
     delete fields(task.input, "input").sourceIssue;
     await writeFile(fixture.taskPath, JSON.stringify(task));
@@ -139,7 +139,7 @@ test("a resume that supplies no association inherits the saved one: the label is
     const built: TransportRequest[] = [];
     const out = await runCli(
       fixture.args("--resume-checks"),
-      dependencies({ tracker, built })
+      dependencies({ tracker, built }),
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     assert.doesNotMatch(out.err.join("\n"), /skipped/);
@@ -153,7 +153,7 @@ test("a resume that supplies no association inherits the saved one: the label is
     // The transport is built for the saved association's repository and issue.
     assert.deepEqual(
       built.map(({ repo, issue }) => ({ repo, issue })),
-      [{ repo: "o/r", issue: 7 }]
+      [{ repo: "o/r", issue: 7 }],
     );
   }));
 
@@ -165,19 +165,19 @@ test("a legacy record without an association takes a validated explicit one on r
         dependencies({
           tracker: fakeTracker(),
           phaseRunner: checksFailed(),
-        })
+        }),
       );
       assert.notEqual(first.code, 0);
       assert.equal(
         (await readJson(fixture.statePath())).sourceAssociation,
-        undefined
+        undefined,
       );
 
       // Resume without any association: a visible skip, nothing retargeted.
       const skippedTracker = fakeTracker();
       const skipped = await runCli(
         fixture.args("--resume-checks"),
-        dependencies({ tracker: skippedTracker, phaseRunner: checksFailed() })
+        dependencies({ tracker: skippedTracker, phaseRunner: checksFailed() }),
       );
       assert.notEqual(skipped.code, 0);
       assert.deepEqual(skippedTracker.calls, []);
@@ -187,7 +187,7 @@ test("a legacy record without an association takes a validated explicit one on r
       const tracker = fakeTracker();
       const out = await runCli(
         fixture.args("--resume-checks", "--source-issue", "7"),
-        dependencies({ tracker })
+        dependencies({ tracker }),
       );
       assert.equal(out.code, 0, out.err.join("\n"));
       const saved = await readJson(fixture.statePath());
@@ -195,7 +195,7 @@ test("a legacy record without an association takes a validated explicit one on r
       assert.equal(saved.activity?.policy, "enabled");
       assert.equal(operations(tracker).includes("add"), true);
     },
-    { sourceIssue: null }
+    { sourceIssue: null },
   ));
 
 test("a resume in an alternate directory works with a visible skip, its own lease and no transport", () =>
@@ -206,14 +206,14 @@ test("a resume in an alternate directory works with a visible skip, its own leas
       dependencies({
         tracker: fakeTracker(),
         phaseRunner: checksFailed(),
-      })
+      }),
     );
     assert.notEqual(first.code, 0);
     const built: TransportRequest[] = [];
     const tracker = fakeTracker();
     const out = await runCli(
       fixture.args("--resume-checks", ...alternate),
-      dependencies({ tracker, built })
+      dependencies({ tracker, built }),
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     assert.deepEqual(built, []);
@@ -231,25 +231,25 @@ test("a supported resume is still refused when a different canonical execution i
       dependencies({
         tracker: fakeTracker(),
         phaseRunner: checksFailed(),
-      })
+      }),
     );
     assert.notEqual(first.code, 0);
     // A different execution that arose after the first one ended and never resolved.
     await writeFile(
       join(fixture.canonical, "other-task.json"),
-      JSON.stringify({ taskId: "other-task", status: "running" })
+      JSON.stringify({ taskId: "other-task", status: "running" }),
     );
     const before = await readFile(fixture.statePath(), "utf8");
     const tracker = fakeTracker();
     const phaseRunner = runners();
     const out = await runCli(
       fixture.args("--resume-checks"),
-      dependencies({ tracker, phaseRunner })
+      dependencies({ tracker, phaseRunner }),
     );
     assert.ok(out.thrown instanceof Error);
     assert.match(
       out.thrown?.message ?? "",
-      /Managed activity refused: other-task\.json/
+      /Managed activity refused: other-task\.json/,
     );
     assert.deepEqual(out.out, []);
     assert.deepEqual(phaseRunner.phases, []);

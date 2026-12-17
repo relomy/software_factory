@@ -6,6 +6,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
+import { testWithSeatbelt } from "./test-capabilities.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import {
   prTextFields,
@@ -24,8 +25,8 @@ async function publication(
     expiry,
   }: {
     command?: "run" | "review";
-    expiry?: "push" | "ls-remote" | "fetch" | "gh";
-  } = {}
+    expiry?: "push" | "ls-remote" | "fetch";
+  } = {},
 ) {
   const f = await appFixture(t, {
     installedOn: ["example/fixture"],
@@ -33,18 +34,26 @@ async function publication(
   });
   await writeFile(
     join(f.repo, ".factory.json"),
-    JSON.stringify({ checks: ["true"] })
+    JSON.stringify({ checks: ["true"] }),
   );
   git(f.repo, "add", ".factory.json");
   git(f.repo, "commit", "-qm", "checks");
   const marker = join(f.root, "transport");
   const remoteRef = join(f.root, "remote-ref");
   const title = "feat(fixture): add a file";
-  async function edit(contents = "feature\n") {
-    await writeFile(join(f.repo, "feature.txt"), contents);
-    git(f.repo, "add", "feature.txt");
-    git(f.repo, "commit", "-qm", title);
-    return git(f.repo, "rev-parse", "HEAD");
+  // A commit in the source checkout, or in the run's independent repository when the phase was given one.
+  async function edit(
+    contents = "feature\n",
+    runRepository?: { repositoryPath: string; taskRef: string },
+  ) {
+    const repository = runRepository?.repositoryPath ?? f.repo;
+    await writeFile(join(repository, "feature.txt"), contents);
+    git(repository, "add", "feature.txt");
+    git(repository, "commit", "-qm", title);
+    const committed = git(repository, "rev-parse", "HEAD");
+    if (runRepository)
+      git(repository, "update-ref", runRepository.taskRef, committed);
+    return committed;
   }
   let head = git(f.repo, "rev-parse", "HEAD");
   if (command === "review") {
@@ -61,7 +70,8 @@ const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('nod
 const { spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const args = process.argv.slice(2);
-if (['push', 'ls-remote', 'fetch'].includes(args[0])) {
+// The run repository fetches the starting commit from the local source checkout; that is not transport to origin.
+if (['push', 'ls-remote'].includes(args[0]) || (args[0] === 'fetch' && args.includes('origin'))) {
   if (!args.includes(args[0] === 'fetch' ? 'origin' : ${JSON.stringify(origin)})) process.exit(40);
   const headerHash = createHash('sha256').update(process.env.GIT_CONFIG_VALUE_2 ?? '').digest('hex');
   appendFileSync(${JSON.stringify(marker)}, JSON.stringify([args[0], headerHash === process.env.FACTORY_TEST_HEADER_HASH]) + '\\n');
@@ -80,7 +90,7 @@ if (['push', 'ls-remote', 'fetch'].includes(args[0])) {
 const result = spawnSync('/usr/bin/git', args, { stdio: 'inherit' });
 process.exit(result.status ?? 1);
 `,
-    { mode: 0o700 }
+    { mode: 0o700 },
   );
   const calls: string[] = [];
   const output: unknown[] = [];
@@ -111,11 +121,7 @@ process.exit(result.status ?? 1);
         author_association: "OWNER",
       });
     if (argv[0] === "pr") {
-      if (argv[1] === "list") {
-        if (expiry === "gh")
-          throw Object.assign(new Error("Unauthorized"), { status: 401 });
-        return "[]";
-      }
+      if (argv[1] === "list") return "[]";
       if (argv[1] === "create") return pullUrl;
       if (argv[1] === "ready") return "";
       if (argv[1] === "view")
@@ -145,21 +151,30 @@ process.exit(result.status ?? 1);
       });
     assert.fail("Unexpected GitHub command");
   };
-  const args =
+  const request =
     command === "run"
       ? f.request(command)
       : f
           .request(command)
           .flatMap((arg) =>
-            arg === "--issue" ? ["--pr"] : arg === "1" ? ["7"] : [arg]
+            arg === "--issue" ? ["--pr"] : arg === "1" ? ["7"] : [arg],
           );
+  // The sandcastle runner gives the run an independent repository, so publication validates and pushes from it.
+  const args = [
+    ...request,
+    ...["--runner", "sandcastle", "--model", "m"],
+    ...["--codex-home", join(f.root, "codex")],
+  ];
   const code = await main(args, {
     gh,
     fetch: f.app.fetch,
     createPhaseRunner: async () => ({
-      async run(phase: string) {
+      async run(
+        phase: string,
+        context: { runRepository: { repositoryPath: string; taskRef: string } },
+      ) {
         if (phase === "implementation") {
-          head = await edit();
+          head = await edit("feature\n", context.runRepository);
           return {
             result: "implemented",
             head,
@@ -172,7 +187,10 @@ process.exit(result.status ?? 1);
           result: "reviewed",
           reviewedHead: head,
           ...(command === "review"
-            ? { head: await edit("reviewed feature\n"), ...reviewPrTextFields }
+            ? {
+                head: await edit("reviewed feature\n", context.runRepository),
+                ...reviewPrTextFields,
+              }
             : {}),
         };
       },
@@ -201,83 +219,74 @@ process.exit(result.status ?? 1);
   ])
     assert.ok(
       !visible.includes(JSON.stringify(secret).slice(1, -1)),
-      "writer credential data stays on the host"
+      "writer credential data stays on the host",
     );
   return { code, calls, saved, output, operations };
 }
 
-test("unattended implementation publishes its draft, review comment and ready transition as the App", async (t) => {
-  const { code, calls, operations, output } = await publication(t);
-  assert.equal(code, 0, `${String(output.at(-1))}\n${calls.join("\n")}`);
-  assert.match(operations, /\["push",true\]/u);
-  assert.ok(
-    calls.some(
-      (call) => call.startsWith("pr create") && call.includes("--draft")
-    )
-  );
-  assert.ok(calls.some((call) => call.startsWith("pr ready 7 ")));
-  assert.ok(
-    calls.some((call) =>
-      call.startsWith(
-        "api --method POST repos/example/fixture/issues/7/comments"
-      )
-    )
-  );
-  assert.ok(
-    calls.some((call) =>
-      call.startsWith(
-        "api --method POST repos/example/fixture/issues/1/comments"
-      )
-    )
-  );
-});
+testWithSeatbelt(
+  "unattended implementation publishes its draft, review comment and ready transition as the App",
+  async (t) => {
+    const { code, calls, operations, output } = await publication(t);
+    assert.equal(code, 0, `${String(output.at(-1))}\n${calls.join("\n")}`);
+    assert.match(operations, /\["push",true\]/u);
+    assert.ok(
+      calls.some(
+        (call) => call.startsWith("pr create") && call.includes("--draft"),
+      ),
+    );
+    assert.ok(calls.some((call) => call.startsWith("pr ready 7 ")));
+    assert.ok(
+      calls.some((call) =>
+        call.startsWith(
+          "api --method POST repos/example/fixture/issues/7/comments",
+        ),
+      ),
+    );
+    assert.ok(
+      calls.some((call) =>
+        call.startsWith(
+          "api --method POST repos/example/fixture/issues/1/comments",
+        ),
+      ),
+    );
+  },
+);
 
 for (const operation of ["push", "ls-remote"] as const)
-  test(`an expired App token on git ${operation} stops implementation with a safe report`, async (t) => {
+  testWithSeatbelt(
+    `an expired App token on git ${operation} stops implementation with a safe report`,
+    async (t) => {
+      const { code, calls, saved, output, operations } = await publication(t, {
+        expiry: operation,
+      });
+      assert.equal(code, 1);
+      assert.match(operations, new RegExp(operation, "u"));
+      assert.match(saved, /installation token expired/u);
+      assert.match(JSON.stringify(output), /installation token expired/u);
+      assert.ok(!calls.some((call) => call.startsWith("pr create")));
+    },
+  );
+
+testWithSeatbelt(
+  "unattended Review pushes a fix and posts a review as the App",
+  async (t) => {
     const { code, calls, saved, output, operations } = await publication(t, {
-      expiry: operation,
+      command: "review",
     });
-    assert.equal(code, 1);
-    assert.match(operations, new RegExp(operation, "u"));
-    assert.match(saved, /installation token expired/u);
-    assert.match(JSON.stringify(output), /installation token expired/u);
-    assert.ok(!calls.some((call) => call.startsWith("pr create")));
-  });
-
-test("an expired App token on gh stops implementation with a safe report", async (t) => {
-  const { code, calls, saved, output } = await publication(t, { expiry: "gh" });
-  assert.equal(code, 1);
-  assert.match(saved, /installation token expired/u);
-  assert.match(JSON.stringify(output), /installation token expired/u);
-  assert.deepEqual(
-    calls.map((call) => call.split(" ").slice(0, 2).join(" ")),
-    [
-      // The issue and its comments, then the lock's read and write, then the publication's search.
-      "api repos/example/fixture/issues/1",
-      "api repos/example/fixture/issues/1/comments",
-      "api repos/example/fixture/issues/1",
-      "api --method",
-      "pr list",
-    ]
-  );
-});
-
-test("unattended Review pushes a fix and posts a review as the App", async (t) => {
-  const { code, calls, saved, output, operations } = await publication(t, {
-    command: "review",
-  });
-  assert.equal(code, 0, `${String(output.at(-1))}\n${calls.join("\n")}`);
-  assert.match(saved, /"mode": "github-app"/u);
-  assert.match(operations, /\["push",true\]/u);
-  assert.ok(
-    calls.some((call) =>
-      call.startsWith(
-        "api --method POST repos/example/fixture/issues/7/comments"
-      )
-    )
-  );
-  assert.ok(!calls.some((call) => /^pr (edit|ready)/u.test(call)));
-});
+    assert.equal(code, 0, `${String(output.at(-1))}\n${calls.join("\n")}`);
+    assert.match(saved, /"mode": "github-app"/u);
+    assert.match(operations, /\["push",true\]/u);
+    assert.ok(
+      calls.some((call) =>
+        call.startsWith(
+          "api --method POST repos/example/fixture/issues/7/comments",
+        ),
+      ),
+    );
+    assert.ok(!calls.some((call) => /^pr (edit|ready)/u.test(call)));
+  },
+);
 
 test("an expired App token while fetching the Review comparison stops before starting", async (t) => {
   const { code, output, saved, calls } = await publication(t, {
@@ -290,11 +299,9 @@ test("an expired App token while fetching the Review comparison stops before sta
   assert.deepEqual(
     calls.map((call) => call.split(" ").slice(0, 2).join(" ")),
     [
-      // The pull request and its author, then the accepted request's lock (a read and a write).
+      // The pull request and its author; a Review does not lock the pull request.
       "pr view",
       "api repos/example/fixture/issues/7",
-      "api repos/example/fixture/issues/7",
-      "api --method",
-    ]
+    ],
   );
 });

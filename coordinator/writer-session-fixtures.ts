@@ -22,7 +22,7 @@ export async function privateDirectory(t: TestContext) {
 
 export async function writerFixture(t: TestContext) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), ".factory-writer-test-"))
+    await mkdtemp(join(tmpdir(), ".factory-writer-test-")),
   );
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = await privateDirectory(t);
@@ -32,7 +32,7 @@ export async function writerFixture(t: TestContext) {
     "remote",
     "add",
     "origin",
-    "https://github.com/example/fixture.git"
+    "https://github.com/example/fixture.git",
   );
   git(repo, "commit", "--allow-empty", "-qm", "seed");
   return {
@@ -51,7 +51,7 @@ interface GhCall {
 // An unattended Explore request for the GitHub App writer over a fake App API, and a `gh` that records its calls.
 export async function appFixture(
   t: TestContext,
-  options: FakeGithubAppOptions = { installedOn: ["example/fixture"] }
+  options: FakeGithubAppOptions = { installedOn: ["example/fixture"] },
 ) {
   const f = await writerFixture(t);
   const app = fakeGithubApp(options);
@@ -59,7 +59,7 @@ export async function appFixture(
   const calls: GhCall[] = [];
   const gh = async (
     args: string[],
-    { env }: { env?: Record<string, string> } = {}
+    { env }: { env?: Record<string, string> } = {},
   ) => {
     calls.push({ args, env });
     return "[]";

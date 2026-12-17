@@ -98,7 +98,7 @@ test("a rule the base allowance already counts cannot seed, however it is introd
   assert.equal(grown.ok, false);
   assert.deepEqual(
     grown.failures.map(({ file }) => file),
-    ["a.ts", "b.ts"]
+    ["a.ts", "b.ts"],
   );
   assert.deepEqual([...seedableRules(new Set([call, member]), base)], [member]);
 });
@@ -173,7 +173,7 @@ test("a scoped run bounds only the files it measured", () => {
   assert.equal(result.ok, false);
   assert.deepEqual(
     result.failures.map(({ file }) => file),
-    ["a.ts"]
+    ["a.ts"],
   );
 });
 

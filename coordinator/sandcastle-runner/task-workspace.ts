@@ -26,6 +26,10 @@ import {
   type SourceCheckout,
 } from "./source-checkout.ts";
 import { checkOpenedWorkspace } from "./workspace-checks.ts";
+import {
+  findBranchWorktreeHead,
+  observeWorktreeCreation,
+} from "./workspace-reuse.ts";
 
 type SetupRecord = Parameters<Diagnostics["writeSetupRecord"]>[0];
 type Guard = ReturnType<RunnerSettings["openSourceGitGuard"]>;
@@ -34,7 +38,10 @@ type Sandboxes = Awaited<ReturnType<typeof openTaskSandboxes>>;
 export type WorkspaceRecorders = Partial<
   Pick<
     PhaseContext,
-    "recordSandboxHooks" | "recordSandcastleIgnore" | "observation"
+    | "recordSandboxHooks"
+    | "recordSandcastleIgnore"
+    | "recordWorkspace"
+    | "observation"
   >
 >;
 // The adapters the sandboxes open with: the runner passes its own fields, which stay assignable (sandcastle-runner.ts).
@@ -111,7 +118,7 @@ export class TaskWorkspace<Sandbox> {
     if (this.#sandbox || this.#runRepository) {
       if (this.#runRepository?.repositoryPath !== runRepository.repositoryPath)
         throw new Error(
-          `Phase runner is not rooted in run repository ${path}; refusing to continue in another repository`
+          `Phase runner is not rooted in run repository ${path}; refusing to continue in another repository`,
         );
       return;
     }
@@ -126,7 +133,7 @@ export class TaskWorkspace<Sandbox> {
     signal: AbortSignal | undefined,
     expectedHead: string | undefined,
     recorders: WorkspaceRecorders,
-    { createWorktree, resolveGitTool, sandboxProvider }: SandboxAdapters
+    { createWorktree, resolveGitTool, sandboxProvider }: SandboxAdapters,
   ) {
     if (this.#closing)
       throw new Error("Execution cleanup has started; start a new run");
@@ -146,13 +153,13 @@ export class TaskWorkspace<Sandbox> {
       gitToolPath,
       this.#sourcePath,
       settings.branch,
-      this.#runRepository ? expectedHead : settings.task.input.head
+      this.#runRepository ? expectedHead : settings.task.input.head,
     );
     // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
     await prepareSandcastleIgnore(
       this.#checkout(),
       this.#recording(),
-      recorders.recordSandcastleIgnore
+      recorders.recordSandcastleIgnore,
     );
     process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
     try {
@@ -168,7 +175,22 @@ export class TaskWorkspace<Sandbox> {
         sandboxProvider === seatbelt ||
         settings.requiresTerminationConfirmation(sandboxProvider);
       this.#taskSandboxes = await openTaskSandboxes({
-        createWorktree,
+        createWorktree: async (
+          options: Parameters<typeof createWorktree>[0],
+        ) => {
+          let foundHead: string | null;
+          try {
+            foundHead = this.#findExistingWorktreeHead();
+          } catch {
+            // An unreadable listing is not a fresh worktree: leave the run unobserved.
+            return createWorktree(options);
+          }
+          return observeWorktreeCreation(
+            { foundHead, expectedHead },
+            () => createWorktree(options),
+            async (workspace) => recorders.recordWorkspace?.(workspace),
+          );
+        },
         worktree: {
           cwd: this.#sourcePath,
           branch: settings.branch,
@@ -192,7 +214,7 @@ export class TaskWorkspace<Sandbox> {
             this.#checkout(),
             this.#recording(),
             worktreePath,
-            recorders.recordSandboxHooks
+            recorders.recordSandboxHooks,
           ),
         signal,
         preserveWorktree:
@@ -240,7 +262,7 @@ export class TaskWorkspace<Sandbox> {
         expectedHead,
         reopened: Boolean(this.#runRepository),
         setupCommands: settings.setup.length,
-      }
+      },
     );
   }
 
@@ -263,9 +285,17 @@ export class TaskWorkspace<Sandbox> {
     return result.stdout.trim();
   }
 
+  // The committed `CODING_STANDARDS.md` at the reviewed head, or "" when the repository has none.
+  async readStandards() {
+    const result = await this.#exec(
+      "git show HEAD:CODING_STANDARDS.md 2>/dev/null || true",
+    );
+    return result.stdout;
+  }
+
   async readWorkingTreeStatus() {
     const result = await this.#exec(
-      "git status --porcelain --untracked-files=all"
+      "git status --porcelain --untracked-files=all",
     );
     return result.stdout.trim();
   }
@@ -282,6 +312,15 @@ export class TaskWorkspace<Sandbox> {
       this.#taskSandboxes = undefined;
     })();
     return this.#closeOutcome;
+  }
+
+  // The head of a worktree already on the task branch, or null when there is none; throws when it cannot list them.
+  #findExistingWorktreeHead() {
+    return findBranchWorktreeHead(
+      this.#gitToolPath,
+      this.#sourcePath,
+      this.#settings.branch,
+    );
   }
 
   #checkout(): SourceCheckout {

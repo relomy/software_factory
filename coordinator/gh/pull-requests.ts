@@ -5,7 +5,7 @@ import { restAuthor, type RestEntry } from "../trusted-text.ts";
 import type { GhCall } from "./issue-labels.ts";
 
 /** `gh` with JSON output: resolves with the parsed stdout, unvalidated; `T` is the shape the caller reads. */
-export type GhJson = <T>(args: string[]) => Promise<T>;
+export type GhJson = <T>(args: string[], operation?: string) => Promise<T>;
 
 /** An issue or pull request comment, as far as it is read here (unvalidated JSON). */
 interface GhComment {
@@ -96,7 +96,7 @@ export function pullRequestOperations({
         (contested.length === 1 && !findByMarker(contested, marker)))
     )
       throw new Error(
-        "A conflicting pull request uses the publication branch; inspect it before retrying"
+        "A conflicting pull request uses the publication branch; inspect it before retrying",
       );
     const marked = list.filter((entry) => findByMarker([entry], marker));
     // A merged pull request blocks whatever else is on the branch; an open one keeps its behaviour.
@@ -149,7 +149,7 @@ export function pullRequestOperations({
       body: pr.body ?? "",
       // `gh pr view` has no association for the author; the REST issue endpoint serves pull requests too.
       author: restAuthor(
-        await json<RestEntry>(["api", `repos/${repo}/issues/${number}`])
+        await json<RestEntry>(["api", `repos/${repo}/issues/${number}`]),
       ),
     };
   }
@@ -181,13 +181,13 @@ export function pullRequestOperations({
         "--body-file",
         "-",
       ],
-      body
+      body,
     );
     const url = out.trim().split("\n").at(-1)!;
     const number = Number(url.match(/\/pull\/(\d+)/)?.[1]);
     if (!Number.isInteger(number))
       throw new Error(
-        `Could not read the pull request number from gh output: ${url}`
+        `Could not read the pull request number from gh output: ${url}`,
       );
     return { number, url, draft: true };
   }
@@ -209,7 +209,7 @@ export function pullRequestOperations({
         "--body-file",
         "-",
       ],
-      body
+      body,
     );
     return pullRequest;
   }
@@ -239,6 +239,23 @@ export function pullRequestOperations({
     await call(["pr", "ready", String(pullRequest.number), "--repo", repo]);
     return { ...pullRequest, draft: false };
   }
+
+  // `gh pr ready --undo` is GitHub's `convertPullRequestToDraft`. Converting a draft again changes nothing.
+  async function markDraft<PullRequest extends PullRequestReference>({
+    pullRequest,
+  }: {
+    pullRequest: PullRequest;
+  }) {
+    await call([
+      "pr",
+      "ready",
+      String(pullRequest.number),
+      "--repo",
+      repo,
+      "--undo",
+    ]);
+    return { ...pullRequest, draft: true };
+  }
   return {
     findPullRequest,
     getPullRequest,
@@ -246,5 +263,6 @@ export function pullRequestOperations({
     updatePullRequest,
     postReviewComment,
     markReady,
+    markDraft,
   };
 }

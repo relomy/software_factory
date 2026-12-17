@@ -81,7 +81,7 @@ function oneLineMessage(error: unknown): string {
 
 // --symbol, --test, --block and --into-existing belong to the --pair before them.
 function collectPairs(
-  tokens: ReturnType<typeof parseArgs<ParseConfig>>["tokens"]
+  tokens: ReturnType<typeof parseArgs<ParseConfig>>["tokens"],
 ): PairSpec[] {
   const pairs: PairSpec[] = [];
   for (const token of tokens ?? []) {
@@ -133,7 +133,7 @@ function collectPairs(
     const methods = pair.symbols.some(isMethodSymbol);
     if (pair.renames.length > 0 && pair.blocks.length === 0 && !methods) {
       throw new Error(
-        "--rename needs a --block on the same --pair (or a --symbol <Class>.<method>)"
+        "--rename needs a --block on the same --pair (or a --symbol <Class>.<method>)",
       );
     }
   }
@@ -177,7 +177,7 @@ function main(argv: string[]): number {
   } catch (error) {
     const message = errorMessageText(error);
     console.error(
-      `${message}\n${USAGE}\nRESULT: ERROR (exit 2): ${oneLineMessage(error)}`
+      `${message}\n${USAGE}\nRESULT: ERROR (exit 2): ${oneLineMessage(error)}`,
     );
     return 2;
   }
@@ -211,7 +211,7 @@ function main(argv: string[]): number {
   } catch (error) {
     const message = errorMessageText(error);
     console.error(
-      `test-inventory: ${message}\nRESULT: ERROR (exit 2): ${oneLineMessage(error)}`
+      `test-inventory: ${message}\nRESULT: ERROR (exit 2): ${oneLineMessage(error)}`,
     );
     return 2;
   }

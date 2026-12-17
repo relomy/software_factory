@@ -22,7 +22,7 @@ for (const [label, status] of [
         gh: async () => {
           throw Object.assign(
             new Error(`gh api failed (exit 1): HTTP ${status}`),
-            { exitCode: 1, status }
+            { exitCode: 1, status },
           );
         },
       });
@@ -33,7 +33,7 @@ for (const [label, status] of [
       });
       await assert.rejects(
         tracker.addIssueLabel({ repo: "o/r", issue: 7, label }),
-        new RegExp(`HTTP status ${status}`)
+        new RegExp(`HTTP status ${status}`),
       );
       await assert.rejects(session.gh(["pr", "view"]), /stopped/u);
       assert.equal(session.gitAccess.signal.aborted, true);
@@ -44,7 +44,7 @@ test("real gh 404s on activity label existence reads leave unattended access ope
     const script = join(root, "gh-404");
     await writeFile(
       script,
-      `#!${process.execPath}\nconst args = process.argv.slice(2).join(' ');\nif (args.includes('/labels/agent%3A')) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }\nconsole.log('{}');\n`
+      `#!${process.execPath}\nconst args = process.argv.slice(2).join(' ');\nif (args.includes('/labels/agent%3A')) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }\nconsole.log('{}');\n`,
     );
     await chmod(script, 0o700);
     const runner = createGhRunner({ command: script });
@@ -66,7 +66,7 @@ test("real gh 404s on activity label existence reads leave unattended access ope
           assert.match(error.message, new RegExp(label));
           assert.match(error.message, /gh label create/);
           return true;
-        }
+        },
       );
     }
     assert.equal(session.gitAccess.signal.aborted, false);
@@ -85,6 +85,8 @@ for (const status of [403, 500])
             exitCode: 1,
           });
         },
+        // A 500 on this read is retried first (`unattended-gh-retry.test.ts`); no real pause.
+        wait: async () => {},
       });
       const tracker = createGhTracker({
         secrets: session.secrets,
@@ -97,7 +99,7 @@ for (const status of [403, 500])
           issue: 7,
           label: "agent:in-progress",
         }),
-        new RegExp(`HTTP status ${status}`)
+        new RegExp(`HTTP status ${status}`),
       );
       assert.equal(session.gitAccess.signal.aborted, true);
       await assert.rejects(session.gh(["api", "later call"]), /stopped/u);
@@ -148,7 +150,7 @@ for (const operation of ["add", "remove"])
         request,
         operation === "add"
           ? /could not be added/
-          : /may not be on the issue or may not exist/
+          : /may not be on the issue or may not exist/,
       );
       assert.equal(session.gitAccess.signal.aborted, false);
       await session.gh(["api", "later call"]);
@@ -177,7 +179,7 @@ test("activity label HTTP 401 still stops unattended access", () =>
         issue: 1,
         label: "agent:in-progress",
       }),
-      /HTTP status 401/
+      /HTTP status 401/,
     );
     assert.equal(session.gitAccess.signal.aborted, true);
   }));
@@ -225,7 +227,7 @@ test("an unattended Explore reference to another repository issues no gh call an
     });
     assert.deepEqual(
       context.references.map((reference) => reference.status),
-      ["out-of-scope", "read"]
+      ["out-of-scope", "read"],
     );
     assert.ok(calls.every((endpoint) => !endpoint.includes("relomy/other")));
     // A cross-repository reference must not trip the credential-rejection stop.
@@ -239,6 +241,167 @@ test("an unattended Explore reference to another repository issues no gh call an
         comments: 0,
         user: { login: "operator" },
         author_association: "OWNER",
-      })
+      }),
+    );
+  }));
+
+const TOKEN_SHAPED = "ghs_0123456789abcdefghijklmnopqrstuvwxyzAB";
+
+test("a 403 on the review-comment POST names its operation, endpoint and GitHub's reason, and still stops access", () =>
+  fixture(async ({ fetch, args, state }) => {
+    const session = await unattendedWriterAccess(args, {
+      stateDirectory: state,
+      fetch,
+      gh: async (commandArgs) => {
+        if (commandArgs.includes("--paginate")) return "[[]]";
+        throw Object.assign(
+          new Error(
+            `gh api failed (exit 1): ${TOKEN_SHAPED} Resource not accessible (HTTP 403)`,
+          ),
+          {
+            exitCode: 1,
+            status: 403,
+            githubMessage: `Resource not accessible by integration ${TOKEN_SHAPED}`,
+            documentationUrl: "https://docs.github.com/rest/issues/comments",
+          },
+        );
+      },
+    });
+    const tracker = createGhTracker({
+      secrets: session.secrets,
+      repo: "o/r",
+      gh: session.gh,
+    });
+    await assert.rejects(
+      tracker.postReviewComment({
+        pullRequest: { number: 986 },
+        marker: "<!-- m -->",
+        body: "b",
+      }),
+      (error: Error) => {
+        assert.match(error.message, /HTTP status 403/u);
+        assert.match(error.message, /issue comment post/u);
+        assert.match(error.message, /POST repos\/o\/r\/issues\/986\/comments/u);
+        assert.match(error.message, /Resource not accessible by integration/u);
+        assert.match(
+          error.message,
+          /docs\.github\.com\/rest\/issues\/comments/u,
+        );
+        assert.doesNotMatch(error.message, new RegExp(TOKEN_SHAPED));
+        assert.doesNotMatch(error.message, /ghs_/u);
+        return true;
+      },
+    );
+    assert.equal(session.gitAccess.signal.aborted, true);
+    await assert.rejects(session.gh(["api", "later call"]), (error: Error) => {
+      assert.match(error.message, /stopped/u);
+      assert.match(error.message, /Resource not accessible/u);
+      return true;
+    });
+  }));
+
+for (const [request, call] of [
+  [
+    "pr edit 986",
+    (tracker: ReturnType<typeof createGhTracker>) =>
+      tracker.updatePullRequest({ pullRequest: { number: 986 }, body: "b" }),
+  ],
+  [
+    "pr ready 986",
+    (tracker: ReturnType<typeof createGhTracker>) =>
+      tracker.markReady({ pullRequest: { number: 986 } }),
+  ],
+  [
+    "pr create",
+    (tracker: ReturnType<typeof createGhTracker>) =>
+      tracker.createDraftPullRequest({
+        branch: "h",
+        base: "main",
+        title: "t",
+        body: "b",
+      }),
+  ],
+] as const)
+  test(`a 403 on ${request} records the subcommand and GitHub's reason`, () =>
+    fixture(async ({ fetch, args, state, root }) => {
+      // The wording the installed `gh` prints for a 403 on these subcommands.
+      const script = join(root, "gh-403");
+      await writeFile(
+        script,
+        `#!${process.execPath}\nprocess.stderr.write('HTTP 403: Resource not accessible by integration ${TOKEN_SHAPED} (https://api.github.com/graphql)\\n');\nprocess.exitCode = 1;\n`,
+        { mode: 0o700 },
+      );
+      const session = await unattendedWriterAccess(args, {
+        stateDirectory: state,
+        fetch,
+        gh: createGhRunner({ command: script }),
+      });
+      const tracker = createGhTracker({
+        secrets: session.secrets,
+        repo: "o/r",
+        gh: session.gh,
+      });
+      const subcommand = request.replace(/ \d+$/u, "");
+      await assert.rejects(call(tracker), {
+        message: `Unattended GitHub access failed (HTTP status 403; gh ${subcommand}; ${request}; message: Resource not accessible by integration [REDACTED]); no further GitHub calls permitted`,
+      });
+    }));
+
+test("a token-shaped value in the refused request is not recorded", () =>
+  fixture(async ({ fetch, args, state }) => {
+    const session = await unattendedWriterAccess(args, {
+      stateDirectory: state,
+      fetch,
+      gh: async () => {
+        throw Object.assign(new Error("gh api failed"), {
+          exitCode: 1,
+          status: 403,
+        });
+      },
+    });
+    await assert.rejects(
+      session.gh([
+        "api",
+        `repos/o/r/issues?access_token=${TOKEN_SHAPED}`,
+        "-H",
+        `Authorization: Bearer ${TOKEN_SHAPED}`,
+        "--field",
+        `key=${TOKEN_SHAPED}`,
+      ]),
+      (error: Error) => {
+        assert.match(
+          error.message,
+          /GET repos\/o\/r\/issues\?access_token=\[REDACTED\]\)/u,
+        );
+        assert.doesNotMatch(error.message, /ghs_|Authorization|key=/u);
+        return true;
+      },
+    );
+  }));
+
+test("a 403 on the review-comment list names its operation", () =>
+  fixture(async ({ fetch, args, state }) => {
+    const session = await unattendedWriterAccess(args, {
+      stateDirectory: state,
+      fetch,
+      gh: async () => {
+        throw Object.assign(new Error("gh api failed"), {
+          exitCode: 1,
+          status: 403,
+        });
+      },
+    });
+    const tracker = createGhTracker({
+      secrets: session.secrets,
+      repo: "o/r",
+      gh: session.gh,
+    });
+    await assert.rejects(
+      tracker.postReviewComment({
+        pullRequest: { number: 986 },
+        marker: "m",
+        body: "b",
+      }),
+      /HTTP status 403; gh issue comment list; GET repos\/o\/r\/issues\/986\/comments/u,
     );
   }));

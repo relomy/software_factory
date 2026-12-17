@@ -16,7 +16,7 @@ test("a passing head is never re-run on the starting commit", async () => {
   const { runner, calls } = fakeRunner({ [head]: { result: "passed" } });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.equal(checks.result, "passed");
   assert.deepEqual(checks.failures, []);
@@ -30,7 +30,7 @@ test("a check that passes on the starting commit and fails at head is introduced
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.equal(checks.result, "failed");
   assert.deepEqual(checks.failures, [
@@ -42,7 +42,7 @@ test("a check that passes on the starting commit and fails at head is introduced
   ]);
   assert.deepEqual(
     calls.map((call) => call.kind),
-    ["head", "baseline"]
+    ["head", "baseline"],
   );
   assert.equal(calls[1]?.commit, base);
 });
@@ -54,11 +54,11 @@ test("a check that fails identically on the starting commit is pre-existing", as
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(
     checks.failures.map((failure) => failure.attribution),
-    ["pre-existing"]
+    ["pre-existing"],
   );
 });
 
@@ -66,20 +66,20 @@ test("mixed failures are labelled per check, with one baseline run", async () =>
   const { runner, calls } = fakeRunner({
     [head]: failed(
       "check-02 exited with code 1",
-      "check-03 exited with code 1"
+      "check-03 exited with code 1",
     ),
     [base]: failed("check-03 exited with code 2"),
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(
     checks.failures.map(({ check, attribution }) => [check, attribution]),
     [
       ["check-02", "introduced"],
       ["check-03", "pre-existing"],
-    ]
+    ],
   );
   assert.equal(calls.filter((call) => call.kind === "baseline").length, 1);
 });
@@ -91,11 +91,11 @@ test("a baseline run that cannot complete labels every failure unknown", async (
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(
     checks.failures.map((failure) => failure.attribution),
-    ["unknown"]
+    ["unknown"],
   );
 });
 
@@ -108,7 +108,7 @@ test("a baseline result that is neither passed nor failed is refused as malforme
   });
   await assert.rejects(
     runChecksAndAttribute({ head, baseCommit: base }, { runner }),
-    { message: "Unsupported checks result: question" }
+    { message: "Unsupported checks result: question" },
   );
 });
 
@@ -118,15 +118,15 @@ test("a head that is the starting commit has no baseline, so failures are unknow
   });
   const checks = await runChecksAndAttribute(
     { head: base, baseCommit: base },
-    { runner }
+    { runner },
   );
   assert.deepEqual(
     checks.failures.map((failure) => failure.attribution),
-    ["unknown"]
+    ["unknown"],
   );
   assert.deepEqual(
     calls.map((call) => call.kind),
-    ["head"]
+    ["head"],
   );
 });
 
@@ -178,7 +178,7 @@ test("there is no correction request when no failure is introduced and the hook 
       checks,
       hookBypass: { detected: false, evidence: [] },
     }),
-    null
+    null,
   );
   const unknown = {
     result: "failed",

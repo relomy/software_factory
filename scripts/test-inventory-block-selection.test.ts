@@ -50,7 +50,7 @@ test("a block pair names its function and anchors in the report", (t) => {
   ]);
   assert.match(
     output,
-    /pair 1: cli\.mjs \(block executeRun: const first = prepare\(options\); \.\. const second = finish\(first\);\) -> extract\.mjs/
+    /pair 1: cli\.mjs \(block executeRun: const first = prepare\(options\); \.\. const second = finish\(first\);\) -> extract\.mjs/,
   );
   assert.match(output, /remainder of cli\.mjs -> cli\.mjs/);
 });
@@ -69,19 +69,19 @@ test("a block names a declared function and anchors that each match one statemen
     ]);
   assert.throws(
     run({ symbol: "nope" }),
-    /block function nope is not declared at top level in cli\.mjs/
+    /block function nope is not declared at top level in cli\.mjs/,
   );
   assert.throws(
     run({ first: "const missing = 1;" }),
-    /block start `const missing = 1;` matches no statement in the body of executeRun in cli\.mjs/
+    /block start `const missing = 1;` matches no statement in the body of executeRun in cli\.mjs/,
   );
   assert.throws(
     run({ last: "const label = options.label;" }),
-    /block end `const label = options\.label;` matches no statement after the block start in executeRun/
+    /block end `const label = options\.label;` matches no statement after the block start in executeRun/,
   );
   assert.throws(
     run({ first: "const" }),
-    /block start `const` matches 3 statements in the body of executeRun in cli\.mjs; lengthen it/
+    /block start `const` matches 3 statements in the body of executeRun in cli\.mjs; lengthen it/,
   );
 });
 
@@ -102,23 +102,23 @@ test("the command line takes a block as <function>: <first> .. <last>", (t) => {
         ...rename,
         "--strip-types",
       ],
-      { cwd: f.root, encoding: "utf8" }
+      { cwd: f.root, encoding: "utf8" },
     );
   const ok = run(
     "executeRun: let total = 0; .. for (const n of options.values)",
-    ["--rename", "options.values=values"]
+    ["--rename", "options.values=values"],
   );
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.equal(lastLine(ok.stdout), "RESULT: PASS (1 advisory)");
   const unrenamed = run(
-    "executeRun: let total = 0; .. for (const n of options.values)"
+    "executeRun: let total = 0; .. for (const n of options.values)",
   );
   assert.equal(unrenamed.status, 1, unrenamed.stdout);
   assert.match(lastLine(unrenamed.stdout)!, /^RESULT: FAIL \(exit 1\)/);
   const noBlock = spawnSync(
     process.execPath,
     [CLI, "--base", "HEAD", "--pair", "cli.mjs=sum.ts", "--rename", "a=b"],
-    { cwd: f.root, encoding: "utf8" }
+    { cwd: f.root, encoding: "utf8" },
   );
   assert.equal(noBlock.status, 2);
   assert.match(noBlock.stderr, /--rename needs a --block on the same --pair/);
@@ -131,14 +131,14 @@ test("the command line takes a block as <function>: <first> .. <last>", (t) => {
   const orphan = spawnSync(
     process.execPath,
     [CLI, "--base", "HEAD", "--block", "executeRun: x"],
-    { cwd: f.root, encoding: "utf8" }
+    { cwd: f.root, encoding: "utf8" },
   );
   assert.equal(orphan.status, 2);
   assert.match(orphan.stderr, /--block must follow a --pair/);
   const orphanRename = spawnSync(
     process.execPath,
     [CLI, "--base", "HEAD", "--rename", "a=b"],
-    { cwd: f.root, encoding: "utf8" }
+    { cwd: f.root, encoding: "utf8" },
   );
   assert.equal(orphanRename.status, 2);
   assert.match(orphanRename.stderr, /--rename must follow a --pair/);
@@ -157,7 +157,7 @@ test("a block end that matches several statements after the start is ambiguous",
           blocks: [{ ...STEPS_BLOCK, last: "const" }],
         }),
       ]),
-    /block end `const` matches 2 statements after the block start in executeRun; lengthen it/
+    /block end `const` matches 2 statements after the block start in executeRun; lengthen it/,
   );
 });
 
@@ -173,7 +173,7 @@ test("a block cannot share a pair or a base file's function with --symbol", (t) 
       prove(f, [
         pair("cli.mjs", "extract.mjs", { ...block, symbols: ["executeRun"] }),
       ]),
-    /block in executeRun: the whole function is also selected by --symbol/
+    /block in executeRun: the whole function is also selected by --symbol/,
   );
   assert.throws(
     () =>
@@ -181,7 +181,7 @@ test("a block cannot share a pair or a base file's function with --symbol", (t) 
         pair("cli.mjs", "extract.mjs", block),
         pair("cli.mjs", "extract.mjs", { symbols: ["executeRun"] }),
       ]),
-    /block in executeRun: the whole function is also selected by --symbol/
+    /block in executeRun: the whole function is also selected by --symbol/,
   );
   assert.throws(
     () =>
@@ -191,6 +191,6 @@ test("a block cannot share a pair or a base file's function with --symbol", (t) 
           symbols: ["other"],
         }),
       ]),
-    /--block cannot share a --pair with --symbol or --test/
+    /--block cannot share a --pair with --symbol or --test/,
   );
 });

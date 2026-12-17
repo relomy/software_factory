@@ -24,14 +24,14 @@ for (const stripTypes of STRIP) {
       t,
       { "cli.mjs": head(["body"]), "turns.mjs": TURNS },
       [BODY_PAIR],
-      { stripTypes }
+      { stripTypes },
     );
     passes(output, exitCode, 1);
     assert.match(output, /block Runner\.runPhase: let result; \.\. try/);
     assert.match(output, /\[added call site\]/);
     assert.match(
       output,
-      /\[applied rename\] this -> runner \(\d+ occurrences\)/
+      /\[applied rename\] this -> runner \(\d+ occurrences\)/,
     );
   });
 
@@ -41,7 +41,7 @@ for (const stripTypes of STRIP) {
         t,
         { "cli.mjs": head([part]), [file]: FILES[file] },
         [selected],
-        { stripTypes }
+        { stripTypes },
       );
       passes(output, exitCode, 1);
       assert.match(output, new RegExp(`block Runner\\.runPhase > ${part}: `));
@@ -54,7 +54,7 @@ test("the three clauses of one method move together, each rename one advisory", 
   const { exitCode, output } = proveMethod(
     t,
     { "cli.mjs": head(["try", "catch", "finally"]), ...FILES },
-    PARTS.map(([, selected]) => selected)
+    PARTS.map(([, selected]) => selected),
   );
   passes(output, exitCode, 3);
 });
@@ -63,7 +63,7 @@ test("a let destructuring of a parameter lets the block reassign its names", (t)
   const { exitCode, output } = proveMethod(
     t,
     { "cli.mjs": head(["catch"]), "recover.mjs": RECOVER },
-    [CATCH_PAIR]
+    [CATCH_PAIR],
   );
   passes(output, exitCode, 1);
   assert.match(output, /\[added extraction code\]/);
@@ -74,7 +74,7 @@ test("a let destructuring of a parameter lets the block reassign its names", (t)
       "cli.mjs": head(["catch"]),
       "recover.mjs": RECOVER.replace("= state;", "= readState();"),
     },
-    [CATCH_PAIR]
+    [CATCH_PAIR],
   );
   assert.equal(other.exitCode, 1, other.output);
 });
@@ -82,10 +82,10 @@ test("a let destructuring of a parameter lets the block reassign its names", (t)
 test("a typed head function is compared as stripped code", (t) => {
   const typed = RECOVER.replace(
     "(runner, error, state, context)",
-    "(runner: Runner, error: unknown, state: State, context: Context)"
+    "(runner: Runner, error: unknown, state: State, context: Context)",
   ).replace(
     "export async",
-    "interface Runner {\n  capture(e: unknown): Promise<string>;\n}\nexport async"
+    "interface Runner {\n  capture(e: unknown): Promise<string>;\n}\nexport async",
   );
   const { exitCode, output } = proveMethod(
     t,
@@ -94,7 +94,7 @@ test("a typed head function is compared as stripped code", (t) => {
       "recover.ts": typed,
     },
     [{ ...CATCH_PAIR, head: "recover.ts" }],
-    { stripTypes: true }
+    { stripTypes: true },
   );
   assert.equal(exitCode, 0, output);
   assert.match(output, /RESULT: PASS \(\d+ advisory\)/);

@@ -31,7 +31,7 @@ async function withSource(body) {
     const source = createScratchRepo(join(root, "source"));
     await writeFile(
       join(source, ".factory.json"),
-      JSON.stringify({ checks: ["true"], setup: ["true"] })
+      JSON.stringify({ checks: ["true"], setup: ["true"] }),
     );
     git(source, "add", ".");
     git(source, "commit", "-q", "-m", "seed");
@@ -39,7 +39,7 @@ async function withSource(body) {
     const taskPath = join(root, "task.json");
     await writeFile(
       taskPath,
-      JSON.stringify({ id: "task-one", request: "Do it.", input: { head } })
+      JSON.stringify({ id: "task-one", request: "Do it.", input: { head } }),
     );
     const stateDir = join(root, "state");
     await body({
@@ -92,7 +92,7 @@ const approving = {
       if (phase === "implementation")
         return { result: "implemented", head: context.currentHead };
       if (phase === "checks") return { result: "passed" };
-      return { result: "approved", reviewedHead: context.currentHead };
+      return { result: "reviewed", reviewedHead: context.currentHead };
     },
   }),
 };
@@ -112,7 +112,7 @@ const lifecycleRunIds = async (stateDir, taskId) =>
   (
     await readFile(
       join(stateDir, "diagnostics", taskId, "coordinator-lifecycle.jsonl"),
-      "utf8"
+      "utf8",
     )
   )
     .trim()
@@ -128,7 +128,7 @@ test("run prints the runId of the execution that ended, matching its saved state
     assert.equal(out.code, 0, out.err.join("\n"));
     const printed = JSON.parse(out.out[0]);
     const state = JSON.parse(
-      await readFile(join(stateDir, "task-one.json"), "utf8")
+      await readFile(join(stateDir, "task-one.json"), "utf8"),
     );
     const recorded = await lifecycleRunIds(stateDir, "task-one");
     assert.match(printed.runId, /^[0-9a-f-]{36}$/u);
@@ -150,17 +150,17 @@ test("a second execution of the same task prints its own runId, not the first ex
     const first = JSON.parse((await capture(args(), redChecks)).out[0]);
     // Recovery of the saved run is a new execution with a new diagnostics id.
     const second = JSON.parse(
-      (await capture(args("--resume-checks"), redChecks)).out[0]
+      (await capture(args("--resume-checks"), redChecks)).out[0],
     );
     const state = JSON.parse(
-      await readFile(join(stateDir, "task-one.json"), "utf8")
+      await readFile(join(stateDir, "task-one.json"), "utf8"),
     );
     assert.notEqual(second.runId, first.runId);
     assert.deepEqual(state.diagnosticsRunIds, [first.runId, second.runId]);
     assert.equal(second.runId, state.diagnosticsRunIds.at(-1));
     assert.equal(
       (await lifecycleRunIds(stateDir, "task-one")).at(-1),
-      second.runId
+      second.runId,
     );
   }));
 
@@ -172,7 +172,7 @@ test("a refusal before any run id is allocated stays an explained refusal with n
         id: "task-two",
         request: "Do it.",
         input: { head: "f".repeat(40) },
-      })
+      }),
     );
     const argv = args();
     argv[argv.indexOf("--task") + 1] = join(root, "unknown-head.json");
@@ -182,9 +182,9 @@ test("a refusal before any run id is allocated stays an explained refusal with n
     assert.equal(
       await readdir(stateDir).then(
         (names) => names.includes("diagnostics"),
-        () => false
+        () => false,
       ),
-      false
+      false,
     );
   }));
 
@@ -192,11 +192,11 @@ test("describeEndedRun reports the runId it is given, and fabricates none when i
   const state = { taskId: "task-one", status: "needs-human", history: [] };
   assert.equal(
     describeEndedRun({ state, stateDirectory: "/state", runId: "run-1" }).runId,
-    "run-1"
+    "run-1",
   );
   assert.equal(
     "runId" in describeEndedRun({ state, stateDirectory: "/state" }),
-    false
+    false,
   );
 });
 
@@ -213,14 +213,14 @@ test("explore prints the runId of its execution, matching its saved state and di
     assert.match(printed.runId, /^explore-[0-9a-f-]+$/u);
     assert.deepEqual(
       [...new Set(await lifecycleRunIds(fixture.canonical, printed.taskId))],
-      [printed.runId]
+      [printed.runId],
     );
     assert.equal(
       out.out
         .at(-1)
         .split("\n")
         .some((line) => line === `  "runId": "${printed.runId}",`),
-      true
+      true,
     );
   }));
 
@@ -237,7 +237,7 @@ test("a run that fails after its record is linked still prints that execution's 
     assert.equal(out.code, 1);
     const printed = JSON.parse(out.out[0]);
     const state = JSON.parse(
-      await readFile(join(stateDir, "task-one.json"), "utf8")
+      await readFile(join(stateDir, "task-one.json"), "utf8"),
     );
     assert.equal(printed.status, "failed");
     assert.match(printed.error, /model exploded/u);

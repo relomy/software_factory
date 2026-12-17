@@ -1,4 +1,5 @@
 import { githubRequestId } from "./github-request-id.ts";
+import { redact } from "./redaction.ts";
 
 /** The operation labels of a request's conversation lock (`request-lock.ts`), as `gh/conversation-lock.ts` attaches them. */
 export const CONVERSATION_LOCK_OPERATIONS = {
@@ -6,15 +7,25 @@ export const CONVERSATION_LOCK_OPERATIONS = {
   lock: "lock conversation",
 } as const;
 const ACTIVITY_LABEL_OPERATIONS = [
+  "activity label read",
   "activity label existence read",
   "activity label add",
   "activity label remove",
 ];
+const IN_PROGRESS = "agent:in-progress";
+const NEEDS_ATTENTION = "agent:needs-attention";
+const ACTIVITY_LABELS = [IN_PROGRESS, NEEDS_ATTENTION];
+// The stops after which the credential still works: GitHub refused one request (403, an `issue is locked` comment
+// among them) or failed it (5xx). A 401, a credential rejection, an expired token or a hook failure is not one.
+const CLEANUP_STOPS = /^HTTP status (?:403|5\d\d)$/u;
 // Constant labels a call site may attach to an `api` call so a failure names its operation.
 // Only these exact strings are reported; anything else falls back to `api request`.
 const API_OPERATION_LABELS = [
   "explore issue read",
   "explore reference read",
+  // The tracker's issue and pull request comment calls (`gh/tracker.ts`), a review comment's among them.
+  "issue comment list",
+  "issue comment post",
   ...ACTIVITY_LABEL_OPERATIONS,
   // The forwarded-request receiver's calls (`scripts/forwarded-request.ts`).
   "read issue",
@@ -26,6 +37,8 @@ const API_OPERATION_LABELS = [
 ];
 // GitHub refusing the lock itself: no permission, a gone or archived conversation, or a conversation it cannot lock.
 // The credential still works, so the run goes on; any other status (401, 5xx, a transport failure) still stops it.
+/** The start of both errors the unattended session throws once its GitHub access has stopped. */
+export const UNATTENDED_ACCESS_PREFIX = "Unattended GitHub access";
 const REFUSED_LOCK_STATUSES = [403, 404, 410, 422];
 // GitHub refusing a linked-reference read (a pull request the token cannot read, a gone or private target). The
 // reference is then recorded as inaccessible and the run goes on; 401, 5xx and transport failures still stop it.
@@ -37,18 +50,54 @@ export interface WriterFailure {
   status?: number;
   message?: string;
   requestId?: unknown;
+  githubMessage?: unknown;
+  documentationUrl?: unknown;
 }
 export type WriterFailureInput = WriterFailure | null | undefined;
 
 export function isMissingActivityLabel(
   error: WriterFailureInput,
   operation: string,
-  label: string | undefined
+  label: string | undefined,
 ) {
   return (
     writerFailureReason(error) === "HTTP status 404" &&
     ACTIVITY_LABEL_OPERATIONS.includes(operation) &&
-    ["agent:in-progress", "agent:needs-attention"].includes(label as string)
+    ACTIVITY_LABELS.includes(label as string)
+  );
+}
+/**
+ * A stopped session can observe its own activity target, remove in-progress and add needs-attention (#972).
+ * Match the exact requests the tracker sends, including stdin for the add. Operation labels are diagnostic metadata.
+ */
+export function isLabelCleanupAfterStop(
+  stop: string | undefined,
+  { repo, issue }: { repo: string; issue: number },
+  args: string[],
+  input: string | undefined,
+) {
+  if (!CLEANUP_STOPS.test(stop ?? "")) return false;
+  const labels = `repos/${repo}/issues/${issue}/labels`;
+  const matches = (...expected: string[]) =>
+    args.length === expected.length &&
+    expected.every((arg, index) => arg === args[index]);
+  if (input !== undefined)
+    return (
+      matches("api", "--method", "POST", labels, "--input", "-") &&
+      input === JSON.stringify({ labels: [NEEDS_ATTENTION] })
+    );
+  return (
+    matches("api", `${labels}?per_page=100`, "--paginate", "--slurp") ||
+    matches(
+      "api",
+      `repos/${repo}/labels/${encodeURIComponent(NEEDS_ATTENTION)}`,
+    ) ||
+    matches(
+      "api",
+      "--method",
+      "DELETE",
+      `${labels}/${encodeURIComponent(IN_PROGRESS)}`,
+    )
   );
 }
 export function missingActivityLabelError() {
@@ -59,17 +108,17 @@ export function missingActivityLabelError() {
 }
 export function isRefusedConversationLock(
   error: WriterFailureInput,
-  operation: string
+  operation: string,
 ) {
   return (
     (Object.values(CONVERSATION_LOCK_OPERATIONS) as string[]).includes(
-      operation
+      operation,
     ) && REFUSED_LOCK_STATUSES.includes(error?.status as number)
   );
 }
 export function isRefusedReferenceRead(
   error: WriterFailureInput,
-  operation: string
+  operation: string,
 ) {
   return (
     operation === "explore reference read" &&
@@ -80,12 +129,12 @@ export function refusedConversationLockError(error: WriterFailureInput) {
   // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe status crosses, never the raw error.
   return Object.assign(
     new Error(`GitHub returned HTTP status ${error?.status}`),
-    { status: error?.status }
+    { status: error?.status },
   );
 }
 export function safeWriterFailureReason(
   error: WriterFailureInput,
-  operation: string
+  operation: string,
 ) {
   const exit =
     Number.isInteger(error?.exitCode) &&
@@ -123,15 +172,79 @@ const COMMAND_OPERATIONS = [
 
 export function safeApiOperation(
   commandArgs: string[],
-  label: string | undefined
+  label: string | undefined,
 ) {
   const operation = `${commandArgs[0]} ${commandArgs[1]}`;
   if (COMMAND_OPERATIONS.includes(operation)) return operation;
   if (commandArgs[0] !== "api") return "command";
-  // A call site's constant label, never the endpoint or any runtime input.
+  // A call site's constant label, never the endpoint or any runtime input: a 403 alone adds those (`forbiddenDetail`).
   return API_OPERATION_LABELS.includes(label as string)
     ? (label as string)
     : "api request";
+}
+
+const MAX_DETAIL_LENGTH = 500;
+function scrub(text: string, secrets: readonly string[]) {
+  return (
+    redact(text, secrets)
+      // oxlint-disable-next-line no-control-regex -- Control characters must not reach a report.
+      .replace(/[\u0000-\u001f\u007f]+/gu, " ")
+      .replace(/;\s/gu, ", ")
+      .trim()
+  );
+}
+
+// The request a 403 refused: `METHOD endpoint` of a `gh api` call, or the subcommand and pull request number of a
+// `gh pr` call. Never headers, input or other flags.
+function requestLine(commandArgs: string[]) {
+  if (commandArgs[0] === "pr") {
+    const [, subcommand, number = ""] = commandArgs;
+    if (!COMMAND_OPERATIONS.includes(`pr ${subcommand}`)) return undefined;
+    return `pr ${subcommand}${/^\d+$/u.test(number) ? ` ${number}` : ""}`;
+  }
+  return apiRequestLine(commandArgs);
+}
+
+function apiRequestLine(commandArgs: string[]) {
+  if (commandArgs[0] !== "api") return undefined;
+  let method: string | undefined;
+  let endpoint: string | undefined;
+  for (let index = 1; index < commandArgs.length; index += 1) {
+    const arg = commandArgs[index]!;
+    if (arg === "--method" || arg === "-X") method = commandArgs[(index += 1)];
+    else if (arg.startsWith("--method=")) method = arg.slice(9);
+    else if (/^--?[A-Za-z]/u.test(arg)) {
+      // Flags that take a value (headers, input, fields, jq) never name the endpoint.
+      if (
+        /^(?:--(?:header|input|field|raw-field|jq|template|cache|hostname)|-[HFfq])$/u.test(
+          arg,
+        )
+      )
+        index += 1;
+    } else endpoint ??= arg;
+  }
+  if (!endpoint) return undefined;
+  return `${(method ?? "GET").toUpperCase()} ${endpoint}`;
+}
+
+/**
+ * What a 403 adds to the closed reason so it explains itself: the request line and GitHub's own `message` and
+ * `documentation_url`, scrubbed of credentials and bounded as a whole. Empty for any other status.
+ */
+export function forbiddenDetail(
+  error: WriterFailureInput,
+  commandArgs: string[],
+  secrets: readonly string[],
+) {
+  if (error?.status !== 403) return "";
+  const parts: string[] = [];
+  const request = requestLine(commandArgs);
+  if (request) parts.push(scrub(request, secrets));
+  if (typeof error.githubMessage === "string" && error.githubMessage)
+    parts.push(`message: ${scrub(error.githubMessage, secrets)}`);
+  if (typeof error.documentationUrl === "string" && error.documentationUrl)
+    parts.push(`documentation: ${scrub(error.documentationUrl, secrets)}`);
+  return parts.join("; ").slice(0, MAX_DETAIL_LENGTH);
 }
 
 // Extract only a closed reason category from a GitHub command failure.
@@ -145,7 +258,7 @@ export function writerFailureReason(error: WriterFailureInput) {
   if (status !== undefined) return `HTTP status ${status}`;
   if (
     /(?:credential|authentication|authorization).{0,30}(?:reject|denied|invalid)|(?:reject|denied|invalid).{0,30}(?:credential|authentication|authorization)/iu.test(
-      error?.message ?? ""
+      error?.message ?? "",
     )
   )
     return "credential rejection";

@@ -88,7 +88,7 @@ test("a human-review end with an unreadable review says so, that the PR was left
   const body = buildRunReport(state);
   assert.match(
     body,
-    /review result unreadable; raw review posted on the PR; PR left draft/
+    /review result unreadable; raw review posted on the PR; PR left draft/,
   );
   assert.match(body, /Exit 0 here does not mean the PR is ready\./);
   assert.doesNotMatch(body, /ready for human review/i);
@@ -140,7 +140,7 @@ test("an unreadable review on a PR that is not draft says it was left as it was"
   const body = buildRunReport(state);
   assert.match(
     body,
-    /review result unreadable; raw review posted on the PR; PR left as it was/
+    /review result unreadable; raw review posted on the PR; PR left as it was/,
   );
   assert.doesNotMatch(body, /PR left draft/);
 });
@@ -152,7 +152,7 @@ test("a failed unreadable review with a reviewer commit reports the commit, the 
   assert.doesNotMatch(body, /product question/i);
   assert.match(
     body,
-    /the model's result report was unusable and nothing from it was used/i
+    /the model's result report was unusable and nothing from it was used/i,
   );
   assert.match(body, /The review phase's <factory-result> block/);
   assert.ok(body.includes(`Error: ${error}`));
@@ -162,8 +162,8 @@ test("a failed unreadable review with a reviewer commit reports the commit, the 
   assert.match(
     body,
     new RegExp(
-      `- Reviewer commit: ${head} \\(its result report was then unusable\\)`
-    )
+      `- Reviewer commit: ${head} \\(its result report was then unusable\\)`,
+    ),
   );
   // The review ran no checks; the PR stayed as it was; the raw block went to the PR as a comment.
   assert.doesNotMatch(body, /configured checks ran on it/);
@@ -173,15 +173,15 @@ test("a failed unreadable review with a reviewer commit reports the commit, the 
   assert.match(
     body,
     new RegExp(
-      `git -C '/work/repo' fetch '/run/repository' '${head}' && git -C '/work/repo' branch 'factory/issue-37-saved-5555555' '${head}'`
-    )
+      `git -C '/work/repo' fetch '/run/repository' '${head}' && git -C '/work/repo' branch 'factory/issue-37-saved-5555555' '${head}'`,
+    ),
   );
   // The push goes to the pull request's own branch, not the task branch's name.
   assert.match(
     body,
     new RegExp(
-      `git -C '/work/repo' push origin '${head}:refs/heads/factory/review-task'`
-    )
+      `git -C '/work/repo' push origin '${head}:refs/heads/factory/review-task'`,
+    ),
   );
 });
 
@@ -226,12 +226,15 @@ test("a raw block or error holding any factory marker reaches the report with no
     // The report's own marker leads its body; only the text after it is the model's.
     const [ownMarker, ...rest] = body.split("\n");
     assert.equal(ownMarker, reportMarker(state.taskId));
-    const text = rest.join("\n");
+    // The run record's own marker closes the body; it holds no model text.
+    const text = rest
+      .join("\n")
+      .split("\n<!-- software-factory-run-record:")[0]!;
     for (const marker of markers)
       assert.equal(
         findByMarker([{ body: text }], marker),
         undefined,
-        `${name} report: ${marker}`
+        `${name} report: ${marker}`,
       );
     assert.doesNotMatch(text, /<!--/);
   }

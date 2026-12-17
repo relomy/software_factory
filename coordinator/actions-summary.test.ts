@@ -37,16 +37,45 @@ test("the Actions summary tells the operator to remove stale labels in GitHub ev
   assert.match(summary, /Exact commit recoverability: available/);
   assert.match(
     summary,
-    /After `status` shows execution `github-owner-repo-issue-29` ended \(or after `abandon`\), remove its stale `agent:in-progress` label in GitHub/
+    /After `status` shows execution `github-owner-repo-issue-29` ended \(or after `abandon`\), remove its stale `agent:in-progress` label in GitHub/,
   );
   assert.doesNotMatch(
     summary,
-    /coordinator\/cli\.ts|--unattended|--writer|```/
+    /coordinator\/cli\.ts|--unattended|--writer|```/,
   );
   assert.doesNotMatch(
     summary,
-    /sensitive content|secret credential|private\/host/
+    /sensitive content|secret credential|private\/host/,
   );
+});
+
+test("the Actions summary names a GitHub 403 refusal as a code span, and omits the line without one", async () => {
+  const summaryFor = async (stopReason?: unknown) => {
+    let summary!: string;
+    await writePublicationSummary({
+      taskId: "github-owner-repo-issue-29",
+      state: undefined,
+      stopReason,
+      stoppedAt: "draft pull request publication",
+      recoverability: "available",
+      next: "Reapply agent:implement.",
+      env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
+      append: async (_destination, content) => {
+        summary = content;
+      },
+    });
+    return summary;
+  };
+  const refused = await summaryFor({
+    githubRefusal: "Resource not accessible by `integration`",
+  });
+  // The text is a code span with its own backticks neutralised, so it cannot render a link or a mention.
+  assert.match(
+    refused,
+    /\nGitHub refused \(HTTP 403\): `Resource not accessible by 'integration'`\n/,
+  );
+  assert.doesNotMatch(await summaryFor({}), /GitHub refused/);
+  assert.doesNotMatch(await summaryFor({ githubRefusal: 403 }), /refused/);
 });
 
 test("route refusal summary contains only the closed code and next action", async () => {
@@ -116,6 +145,47 @@ test("request summary names each routed path with closed facts only", async () =
       });
       assert.match(summary, expected);
       assert.doesNotMatch(summary, /\/private|error/);
-    })
+    }),
   );
+});
+
+test("the Actions summary repair text names the pull request a review labelled", async () => {
+  let summary!: string;
+  await writePublicationSummary({
+    taskId: "review-7-abcdef12",
+    state: {
+      activityTarget: { repo: "o/r", number: 7, kind: "pull-request" },
+      activity: {
+        policy: "enabled",
+        sync: { operation: "remove", status: "failed" },
+      },
+    } as Parameters<typeof writePublicationSummary>[0]["state"],
+    stoppedAt: "review",
+    next: "Inspect the saved run.",
+    env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
+    append: async (_path, content) => {
+      summary = content;
+    },
+  });
+  assert.match(
+    summary,
+    /remove its stale `agent:in-progress` label on pull request o\/r#7 in GitHub/,
+  );
+});
+
+test("route refusal summary names a model refusal plainly, with no raw value", async () => {
+  let summary!: string;
+  await writeRequestSummary({
+    code: "model-not-allowed",
+    env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
+    append: async (_path, content) => {
+      summary = content;
+    },
+  });
+  assert.match(
+    summary,
+    /\nRefused: the request's `Model:` entry is not on the allowlist\.\n/,
+  );
+  assert.match(summary, /Refusal: model-not-allowed/);
+  assert.doesNotMatch(summary, /Refused: .*not-retryable/);
 });

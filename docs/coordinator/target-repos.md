@@ -1,4 +1,4 @@
-How a repository the factory works on declares its setup and check commands in `.factory.json`.
+How a repository the factory works on declares its setup and check commands, and its handoff tier rules, in `.factory.json`.
 
 ## `.factory.json`
 
@@ -11,10 +11,10 @@ A run takes its commands from `.factory.json` at the root of the source reposito
 }
 ```
 
-- The file is a JSON object with only `setup` and `checks`. `checks` is required: a non-empty array of non-blank strings. `setup` is optional: an array of non-blank strings.
+- The file is a JSON object with only `setup`, `checks` and `handoff`. `checks` is required: a non-empty array of non-blank strings. `setup` is optional: an array of non-blank strings. `handoff` is optional ([Handoff tier rules](#handoff-tier-rules)).
 - A missing or invalid file ends the command with a non-zero exit and a message naming the file, the short commit and the field. No run state is written and nothing is written to GitHub.
 - Setup commands are recorded in the run state (`executionConfig.setupCommands`). Check commands feed the phase runner, the prompts' `{{checks}}` and `executionConfig.checkCommands`. `executionConfig.factoryConfigCommit` records the commit the file was read from.
-- The model's own commits never change a run's commands: they are fixed at the starting commit.
+- The model's own commits never change a run's commands or handoff rules: they are fixed at the starting commit.
 
 Which commit the file is read from:
 
@@ -23,9 +23,32 @@ Which commit the file is read from:
 | `run --issue` (implement from main) | the tip of `main`                                                                                                                  |
 | `run --task <file> --repo`          | the task's `input.head`                                                                                                            |
 | `run --review-pr`                   | the tip of the pull request's target (base) branch, fetched from `origin`; never the PR head (the checks still run on the PR head) |
-| `run --resume-checks`               | not re-read: the commands saved in the run state are used; a state with no `setupCommands` or no check commands is refused         |
+| `run --resume-checks`               | not re-read: what the run state saved is used; a state with no `setupCommands` or no check commands is refused                     |
 
 The fixture runner without `--repo` loads nothing.
+
+## Handoff tier rules
+
+The optional `handoff` object tightens or widens which of the repository's implement runs end `fast-lane` ([GLOSSARY.md](../../GLOSSARY.md), "Handoff tier"). `coordinator/handoff-tier.ts` holds the rules.
+
+```json
+{
+  "checks": ["npm test"],
+  "handoff": {
+    "lineLimit": 80,
+    "lintConfigPaths": [".oxlintrc.json", "lint/**"],
+    "sensitivePaths": ["src/auth/**", "**/*.pem"]
+  }
+}
+```
+
+| Field             | Default | Meaning                                                                                                              |
+| ----------------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| `lineLimit`       | 50      | A change of this many added plus deleted lines, or more, is `full-review`. A positive whole number.                  |
+| `lintConfigPaths` | none    | A change whose every changed path matches is not held to the line limit. It waives nothing else. Empty turns it off. |
+| `sensitivePaths`  | none    | Added to the built-in sensitive paths, which cannot be removed.                                                      |
+
+Patterns are globs matched against the whole repository path (`path.matchesGlob` syntax), and `*` and `**` also match dot files. Name a folder's contents as `folder/**`; `folder/` matches nothing. An unknown field in `handoff` is refused like any other invalid `.factory.json`. A run records the rules in `executionConfig.handoff`.
 
 ## Setup semantics
 
@@ -77,6 +100,7 @@ A source repository may use any package manager; its `setup` is its own command 
 
 - A pnpm 12 source repository needs nothing extra in sandboxes: `XDG_RUNTIME_DIR` is set for every sandbox ([sandbox-boundaries.md](sandbox-boundaries.md#temporary-directories)), and publication setup exports `pnpm_config_ignore_scripts` ([ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md)).
 - The host's standalone pnpm is the one sandboxes run. Pin the repository's pnpm exactly to the host version or set `pmOnFail: error`, so a mismatch fails at once instead of downloading another pnpm in every sandbox.
+- A .NET repository needs nothing extra in sandboxes: `DOTNET_CLI_HOME` and the NuGet cache paths are task-owned directories in the task cache ([sandbox-boundaries.md](sandbox-boundaries.md#environment-mounts-and-auth)). Each task's first `dotnet restore` downloads its packages, so it needs the network and may be slower than a warm host.
 - A stale host pnpm shows as `ERR_PNPM_BAD_PM_VERSION` in a setup failure. The model-sandbox report for it says main is red and to fix main, so read the setup output before fixing main. Check the host as in [the pnpm pin](../../coordinator/README.md#the-pnpm-pin).
 
 ## Trust boundary

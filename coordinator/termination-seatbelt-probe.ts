@@ -25,7 +25,7 @@ try {
     "commit",
     "--allow-empty",
     "-m",
-    "probe"
+    "probe",
   );
   worktree = await createWorktree({
     cwd: directory,
@@ -50,7 +50,7 @@ try {
           ready();
         }
       },
-    }
+    },
   );
   running.catch(() => {});
   await Promise.race([
@@ -63,7 +63,7 @@ try {
   await running;
   process.kill(child!, 0);
   console.log(
-    "Observed: native close returned and parent exec settled while detached child remained alive (20-second self-expiry)."
+    "Observed: native close returned and parent exec settled while detached child remained alive (20-second self-expiry).",
   );
 
   // A separate coordinator exits after retaining the lease; acquisition must
@@ -72,15 +72,15 @@ try {
   const owner = spawnSync(
     process.execPath,
     ["--input-type=module", "-e", program, directory],
-    { encoding: "utf8", timeout: 5000 }
+    { encoding: "utf8", timeout: 5000 },
   );
   assert.equal(owner.status, 0, owner.stderr);
   await assert.rejects(
     acquireLease(directory, "next"),
-    /single-active-task lease/
+    /single-active-task lease/,
   );
   console.log(
-    "Observed: actual acquisition refused after retaining coordinator exited."
+    "Observed: actual acquisition refused after retaining coordinator exited.",
   );
 } finally {
   if (child) {

@@ -30,6 +30,8 @@ export const PULL_REQUEST_SECTION_FIELDS = SECTIONS.map(({ field }) => field);
 const CLOSING_DIRECTIVE =
   /^[ \t]*(?:clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[ \t]+(?:#[0-9]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+)(?:\s|$)/iu;
 const TEMPLATE_HEADING = /^[ \t]*## (?:Summary|Evidence|Merge Danger)[ \t]*$/iu;
+const OPENING_FENCE = /^ {0,3}(`{3,})[^`]*$/u;
+const CLOSING_FENCE = /^ {0,3}(`{3,})[ \t]*$/u;
 const MARKER = /<!--[ \t]*software-factory-/iu;
 
 function nonEmptyText(value: unknown, field: string) {
@@ -38,15 +40,35 @@ function nonEmptyText(value: unknown, field: string) {
   return value;
 }
 
+/** Whether the lines hold a backtick fence that is opened, has a non-blank content line and is closed by a fence at
+ * least as long (CommonMark); an unclosed fence would swallow the rest of the body on GitHub. */
+function hasClosedNonEmptyFence(lines: string[]) {
+  let openLength = 0;
+  let hasContent = false;
+  for (const line of lines) {
+    if (!openLength) {
+      openLength = OPENING_FENCE.exec(line)?.[1]?.length ?? 0;
+      hasContent = false;
+      continue;
+    }
+    const closeLength = CLOSING_FENCE.exec(line)?.[1]?.length ?? 0;
+    if (closeLength >= openLength) {
+      if (hasContent) return true;
+      openLength = 0;
+    } else if (line.trim()) hasContent = true;
+  }
+  return false;
+}
+
 function renderSection(
   value: unknown,
   { field, heading }: (typeof SECTIONS)[number],
-  normalizations: string[]
+  normalizations: string[],
 ) {
   const text = nonEmptyText(value, field);
   if (MARKER.test(text))
     throw new Error(
-      `${field} cannot contain coordinator-owned factory markers`
+      `${field} cannot contain coordinator-owned factory markers`,
     );
   let lines = text.split(/\r?\n/u);
   // A model that repeats its own section's heading wrote the template literally; the coordinator's heading replaces it.
@@ -60,12 +82,12 @@ function renderSection(
   }
   if (lines.some((line) => TEMPLATE_HEADING.test(line)))
     throw new Error(
-      `${field} cannot contain a "## Summary", "## Evidence" or "## Merge Danger" heading; the coordinator writes them`
+      `${field} cannot contain a "## Summary", "## Evidence" or "## Merge Danger" heading; the coordinator writes them`,
     );
   const kept = lines.filter((line) => {
     if (!CLOSING_DIRECTIVE.test(line)) return true;
     normalizations.push(
-      `${field}: stripped the issue-closing directive "${line.trim()}"`
+      `${field}: stripped the issue-closing directive "${line.trim()}"`,
     );
     return false;
   });
@@ -74,7 +96,11 @@ function renderSection(
     throw new Error(
       lines.some((line) => CLOSING_DIRECTIVE.test(line))
         ? `Result requires a non-empty ${field} after its issue-closing directives were removed`
-        : `Result requires a non-empty ${field}`
+        : `Result requires a non-empty ${field}`,
+    );
+  if (field === "prSummary" && !hasClosedNonEmptyFence(kept))
+    throw new Error(
+      "prSummary requires a fenced sketch (a ``` block of pseudocode, a call tree, a file tree, a diff or Mermaid, chosen by the template's guidance), closed by a matching fence and not empty; none was found",
     );
   return body;
 }
@@ -83,7 +109,7 @@ function renderSection(
  * no title of its own (the implementation owns it), so it passes `title: false` and a stray `prTitle` is ignored. */
 export function renderPullRequestText(
   value: PullRequestTextFields,
-  { title }: { title: boolean }
+  { title }: { title: boolean },
 ): RenderedPullRequestText {
   const normalizations: string[] = [];
   let prTitle: string | undefined;
@@ -122,7 +148,7 @@ export function carriesReviewText(value: PullRequestTextFields) {
 export function pullRequestTextProblem(
   phase: string,
   output: PullRequestTextFields,
-  { required, committed }: { required: boolean; committed: boolean }
+  { required, committed }: { required: boolean; committed: boolean },
 ) {
   if (phase === "implementation")
     return output.result === "implemented" && required

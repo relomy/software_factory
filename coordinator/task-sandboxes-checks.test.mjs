@@ -72,7 +72,7 @@ test("a checks setup failure closes that sandbox, names the command, skips use, 
         output: "lockfile out of date",
       });
       return true;
-    }
+    },
   );
   assert.deepEqual(events, [
     "sandbox checks",
@@ -112,7 +112,7 @@ test("a baseline setup failure closes the sandbox, worktree and branch, skips us
       assert.equal(error.setupFailure.command, "npm ci");
       assert.equal(error.setupFailure.exitCode, 4);
       return true;
-    }
+    },
   );
   assert.deepEqual(events.slice(-3), [
     "close checks",
@@ -171,7 +171,7 @@ test("a baseline checks sandbox is still discarded when its use throws", async (
     sandboxes.withBaselineChecks("def", async () => {
       throw new Error("checks blew up");
     }),
-    /checks blew up/
+    /checks blew up/,
   );
   assert.deepEqual(events.slice(-3), [
     "close checks",
@@ -188,7 +188,7 @@ test("a checks sandbox is still closed when its use throws, and the next attempt
     sandboxes.withChecks(async () => {
       throw new Error("checks blew up");
     }),
-    /checks blew up/
+    /checks blew up/,
   );
   assert.deepEqual(events, ["sandbox checks", "close checks"]);
   events.length = 0;

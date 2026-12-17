@@ -75,7 +75,7 @@ test("accepted execution is saved with its source association before the label i
     assert.equal(seen.add.activity?.label, LABEL);
     assert.match(
       text(seen.add.activity.attempt, "attempt"),
-      /^[0-9a-f-]{36}$/u
+      /^[0-9a-f-]{36}$/u,
     );
     assert.equal(seen.add.activity?.sync?.status, "pending");
     assert.equal(seen.remove.status, "human-review");
@@ -88,7 +88,7 @@ test("accepted execution is saved with its source association before the label i
     assert.equal(saved.activity?.sync?.attempt, saved.activity?.attempt);
     assert.equal(
       tracker.calls.every((call) => call.repo === "o/r" && call.issue === 7),
-      true
+      true,
     );
   }));
 
@@ -111,7 +111,7 @@ for (const name of [
       assert.equal(operations(tracker).includes("remove"), true);
       const controlSaved = await savedRecord(
         join(root, "control"),
-        "activity-task"
+        "activity-task",
       );
       assert.deepEqual(outcomeOf(saved), outcomeOf(controlSaved));
       if (name === "failed") {
@@ -134,7 +134,7 @@ test("implementation attention follows the ended outcome and clears when a repla
       "human-review",
       state,
       { activity },
-      taskNamed("replacement")
+      taskNamed("replacement"),
     );
     assert.equal(replaced.result.status, "human-review");
     assert.deepEqual(tracker.labels, ["bug"]);
@@ -147,11 +147,11 @@ test("a missing attention label warns and leaves unattended GitHub access availa
     execFileSync(
       "git",
       ["remote", "add", "origin", "https://github.com/o/r.git"],
-      { cwd: repo }
+      { cwd: repo },
     );
     // openWriterSession refuses an App key under a temporary directory, so it lives in the operator's home.
     const tokenDirectory = await mkdtemp(
-      join(homedir(), ".factory-activity-key-test-")
+      join(homedir(), ".factory-activity-key-test-"),
     );
     try {
       const app = fakeGithubApp({ installedOn: ["o/r"] });
@@ -176,17 +176,17 @@ test("a missing attention label warns and leaves unattended GitHub access availa
           gh: async (args) => {
             if (
               ["agent%3Aneeds-attention", "agent%3Ain-progress"].some((label) =>
-                args.join(" ").includes(`labels/${label}`)
+                args.join(" ").includes(`labels/${label}`),
               ) &&
               !args.join(" ").includes("issues/7/labels")
             )
               throw Object.assign(
                 new Error("gh api failed (exit 1): gh: Not Found (HTTP 404)"),
-                { exitCode: 1, status: 404 }
+                { exitCode: 1, status: 404 },
               );
             return args.includes("--slurp") ? "[[]]" : "{}";
           },
-        }
+        },
       );
       const { activity, warnings } = activityFor(state, undefined, {
         clearAttention: true,
@@ -209,23 +209,23 @@ test("a missing attention label warns and leaves unattended GitHub access availa
           },
         },
         state,
-        { activity, coordinatorIdentity }
+        { activity, coordinatorIdentity },
       );
       assert.equal(result.status, "needs-human");
       assert.ok(startDetail !== undefined);
       assert.match(
         text(startDetail, "detail"),
-        /agent:in-progress.*gh label create agent:in-progress/u
+        /agent:in-progress.*gh label create agent:in-progress/u,
       );
       const saved = await savedRecord(state, "activity-task");
       assert.ok(saved.activity?.attentionSync?.detail !== undefined);
       assert.match(
         text(saved.activity?.attentionSync?.detail, "detail"),
-        /agent:needs-attention.*gh label create agent:needs-attention/u
+        /agent:needs-attention.*gh label create agent:needs-attention/u,
       );
       assert.match(
         warnings.join(" "),
-        /agent:needs-attention.*gh label create agent:needs-attention/u
+        /agent:needs-attention.*gh label create agent:needs-attention/u,
       );
       assert.ok(session.gitAccess && session.gh);
       assert.equal(session.gitAccess.signal.aborted, false);

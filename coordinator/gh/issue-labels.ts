@@ -1,6 +1,8 @@
 // The gh tracker's issue labels: observe an issue's labels, add or remove one named label, and keep the writer
 // credential out of every diagnostic. Private to `coordinator/gh.ts`.
 
+import { redact } from "../redaction.ts";
+
 /**
  * The tracker's one gh call: the arguments, stdin, an abort signal, and the activity operation and label it reports.
  * Resolves with gh's stdout.
@@ -10,22 +12,26 @@ export type GhCall = (
   input?: string,
   signal?: AbortSignal,
   operation?: string,
-  activityLabel?: string
+  activityLabel?: string,
 ) => Promise<string>;
 
-/** `call`, with the writer secrets replaced in any failure message: gh stderr must never carry the credential. */
+// Rewrites the message, the stack (which repeats the message) and an Error cause, so the original text survives nowhere.
+function redactError(error: Error, secrets: readonly string[]) {
+  error.message = redact(error.message, secrets);
+  if (error.stack) error.stack = redact(error.stack, secrets);
+  if (error.cause instanceof Error) redactError(error.cause, secrets);
+}
+
+/** `call`, with the writer secrets and credential shapes redacted in any failure message: gh stderr must never carry the credential. */
 export function redactingCall(
   call: GhCall,
-  secrets: () => readonly string[]
+  secrets: () => readonly string[],
 ): GhCall {
   return async (...args) => {
     try {
       return await call(...args);
     } catch (error) {
-      if (error instanceof Error)
-        for (const secret of [...secrets()].sort((a, b) => b.length - a.length))
-          if (secret && error.message.includes(secret))
-            error.message = error.message.replaceAll(secret, "[redacted]");
+      if (error instanceof Error) redactError(error, secrets());
       throw error;
     }
   };
@@ -76,7 +82,7 @@ export function issueLabelOperations({
     input?: string,
     signal?: AbortSignal,
     operation?: string,
-    activityLabel?: string
+    activityLabel?: string,
   ) => {
     // GitHub slugs are case-insensitive and the saved association is lower-cased, so the match is too.
     if (String(repoName).toLowerCase() !== repo.toLowerCase())
@@ -98,7 +104,8 @@ export function issueLabelOperations({
         "--slurp",
       ],
       undefined,
-      signal
+      signal,
+      "activity label read",
     );
     const pagesOfLabels = JSON.parse(out || "null") as GhLabel[][] | null;
     const labels = Array.isArray(pagesOfLabels) ? pagesOfLabels.flat() : null;
@@ -120,7 +127,7 @@ export function issueLabelOperations({
         undefined,
         signal,
         "activity label existence read",
-        label
+        label,
       );
     } catch (error) {
       if (signal?.aborted) throw error;
@@ -128,7 +135,7 @@ export function issueLabelOperations({
       throw new Error(
         (error as GhError)?.status === 404
           ? `Repository label ${label} could not be found or accessed; it is not created. If missing, create it with gh label create ${label} (${(error as GhError).message})`
-          : `Repository label ${label} cannot be read; it is not created (${(error as GhError).message})`
+          : `Repository label ${label} cannot be read; it is not created (${(error as GhError).message})`,
       );
     }
     try {
@@ -145,13 +152,13 @@ export function issueLabelOperations({
         JSON.stringify({ labels: [label] }),
         signal,
         "activity label add",
-        label
+        label,
       );
     } catch (error) {
       if (signal?.aborted || (error as GhError)?.status !== 404) throw error;
       // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the label setup guidance without retaining raw transport fields or causes.
       throw new Error(
-        `Repository label ${label} could not be added; if missing, create it with gh label create ${label} (${(error as GhError).message})`
+        `Repository label ${label} could not be added; if missing, create it with gh label create ${label} (${(error as GhError).message})`,
       );
     }
   }
@@ -174,13 +181,13 @@ export function issueLabelOperations({
         undefined,
         signal,
         "activity label remove",
-        label
+        label,
       );
     } catch (error) {
       if (signal?.aborted || (error as GhError)?.status !== 404) throw error;
       // oxlint-disable-next-line eslint/preserve-caught-error -- Preserve the failure summary without retaining raw transport fields or causes.
       throw new Error(
-        `Repository label ${label} could not be removed; it may not be on the issue or may not exist (${(error as GhError).message})`
+        `Repository label ${label} could not be removed; it may not be on the issue or may not exist (${(error as GhError).message})`,
       );
     }
   }

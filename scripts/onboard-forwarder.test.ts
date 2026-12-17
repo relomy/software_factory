@@ -39,7 +39,7 @@ function assertAppNeverWritesWorkflows(fixture: Fixture) {
     if (env?.GH_TOKEN)
       assert.ok(
         !/\/contents\/|\/git\//u.test(args.join(" ")),
-        `App write: ${args.join(" ")}`
+        `App write: ${args.join(" ")}`,
       );
   for (const { body } of fixture.app.requests) {
     assert.equal(body?.permissions?.workflows, undefined);
@@ -57,7 +57,7 @@ test("fix commits the template to a branch with the operator's gh, and the App o
   assert.equal(piece?.status, "fixed");
   assert.match(
     piece?.detail ?? "",
-    /opened https:\/\/github\.com\/relomy\/served\/pull\/10/u
+    /opened https:\/\/github\.com\/relomy\/served\/pull\/10/u,
   );
   assert.equal(reportPasses(report), true);
   const [ref, commit, pull, ...rest] = writes(fixture);
@@ -75,12 +75,12 @@ test("fix commits the template to a branch with the operator's gh, and the App o
   assert.equal(
     Buffer.from(commit?.body.content ?? "", "base64").toString("utf8"),
     TEMPLATE,
-    "the commit holds the canonical template"
+    "the commit holds the canonical template",
   );
   assert.ok(
     !("author" in (commit?.body ?? {})) &&
       !("committer" in (commit?.body ?? {})),
-    "GitHub makes the operator author and committer"
+    "GitHub makes the operator author and committer",
   );
   assert.equal(pull?.method, "POST");
   assert.equal(pull?.path, `repos/${repository}/pulls`);
@@ -91,16 +91,16 @@ test("fix commits the template to a branch with the operator's gh, and the App o
   assert.match(pull?.body.body ?? "", /^Adds `\.github\/workflows\//u);
   assert.ok(
     fixture.app.tokens.includes(pull?.appToken ?? ""),
-    "the App opens the pull request, its token only in gh's env"
+    "the App opens the pull request, its token only in gh's env",
   );
   assert.ok(
     fixture.app.requests.some(
       ({ body }) =>
         JSON.stringify(body?.permissions) ===
-        JSON.stringify({ contents: "read", pull_requests: "write" })
+        JSON.stringify({ contents: "read", pull_requests: "write" }),
     ),
     // Without contents read, GitHub refuses a private repository's pull request: "not all refs are readable".
-    "the App token that opens the pull request may read contents and write pull requests only"
+    "the App token that opens the pull request may read contents and write pull requests only",
   );
   assertAppNeverWritesWorkflows(fixture);
 });
@@ -122,11 +122,11 @@ test("fix replaces a stale forwarder on the branch, naming the blob it replaces"
   assert.equal(pull?.body.title, title);
   assert.match(
     pull?.body.body ?? "",
-    /^Replaces the existing `\.github\/workflows\/factory-dispatch\.yml` with relomy\/software_factory's current template/u
+    /^Replaces the existing `\.github\/workflows\/factory-dispatch\.yml` with relomy\/software_factory's current template/u,
   );
   assert.match(
     pull?.body.body ?? "",
-    /FACTORY_DISPATCH_TOKEN.*\(relomy\/software_factory#935\).*merge promptly/su
+    /FACTORY_DISPATCH_TOKEN.*\(relomy\/software_factory#935\).*merge promptly/su,
   );
   assertAppNeverWritesWorkflows(fixture);
 });
@@ -159,12 +159,12 @@ for (const { name, branch, commits } of [
     assert.equal(forwarderPiece(report)?.status, "fixed");
     assert.equal(
       writes(fixture).filter(({ method }) => method === "PUT").length,
-      commits
+      commits,
     );
     assert.equal(fixture.forwarder.files.get(BRANCH), TEMPLATE);
     assert.deepEqual(
       fixture.forwarder.pulls.map(({ head }) => head),
-      [BRANCH]
+      [BRANCH],
     );
     assertAppNeverWritesWorkflows(fixture);
   });

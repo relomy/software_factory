@@ -32,7 +32,7 @@ test("a stranded running engine run becomes failed with its prior phase, history
     assert.equal(after.finishedAt, "2026-11-15T12:00:00.000Z");
     assert.match(
       text(after.error, "error"),
-      /abandoned by the operator.*inspected and stopped/u
+      /abandoned by the operator.*inspected and stopped/u,
     );
     // Unfinished started entries, the implementation result, repository, head and every other fact survive.
     assert.deepEqual(after.history, before.history);
@@ -52,7 +52,7 @@ test("a stranded running engine run becomes failed with its prior phase, history
     assert.equal(added[0].execution.kind, "engine");
     assert.match(
       text(added[0].execution.contentDigest, "contentDigest"),
-      /^[a-f0-9]{64}$/u
+      /^[a-f0-9]{64}$/u,
     );
     assert.equal(added[0].prior.outcome, "running");
     assert.equal(added[0].prior.phase, "review");
@@ -60,15 +60,15 @@ test("a stranded running engine run becomes failed with its prior phase, history
     assert.equal(added[0].attestation.evidence, "operator-notes/2026-11-15");
     assert.equal(
       result.contentDigest,
-      contentDigest(await readFile(path, "utf8"))
+      contentDigest(await readFile(path, "utf8")),
     );
     assert.equal(await exists(lockPathOf(environment.stateDirectory)), false);
     // Retained evidence stays; abandonment adds no temporary file, report or cleanup artifact.
     assert.equal(
       (await readdir(environment.stateDirectory)).some((name) =>
-        /\.tmp$|report|\.lock$/u.test(name)
+        /\.tmp$|report|\.lock$/u.test(name),
       ),
-      false
+      false,
     );
   }));
 
@@ -118,7 +118,7 @@ test("a failed atomic save reports failure, keeps the prior record, and releases
           throw new Error("disk full");
         },
       }),
-      /disk full/u
+      /disk full/u,
     );
     assert.equal(await readFile(path, "utf8"), before);
     assert.equal(await exists(lockPathOf(environment.stateDirectory)), false);
@@ -141,7 +141,7 @@ test("any existing lease refuses promptly and is left untouched", () =>
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         abandon(environment.stateDirectory),
-        /single-active-task lease/u
+        /single-active-task lease/u,
       );
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       assert.equal(await readFile(lock, "utf8"), contents);

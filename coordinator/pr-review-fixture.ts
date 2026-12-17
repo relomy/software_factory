@@ -1,5 +1,6 @@
 // Shared fixture of the PR-head review tests: a checkout on the pull request's branch with a moved-on target, the
 // pull request the run reviews, a fake tracker, and a review run through the real prompt. Not a test file.
+import { directPushPublisher } from "./direct-push-fixture.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { join } from "node:path";
 import { runTask } from "./engine.ts";
 import { buildPhasePrompt } from "./prompts.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
-import { createGitPublisher, runMarker } from "./publication.ts";
+import { runMarker } from "./publication.ts";
 import {
   createScratchRepo,
   git,
@@ -26,19 +27,19 @@ interface ReviewedRun {
 
 // A PR-head run records its pull request review and its pull request; one that does not fails here.
 export function assertReviewedRun(
-  state: SavedRun
+  state: SavedRun,
 ): asserts state is SavedRun & ReviewedRun {
   assert.ok(state.pullRequestReview, "the run records its review");
   const recorded = state.publication?.pullRequest;
   assert.ok(
     typeof recorded === "object" && recorded !== null,
-    "the run records its pull request"
+    "the run records its pull request",
   );
 }
 
 // A review through the prompt saw the review phase and recorded the run; one that did not fails here.
 export function assertReviewed(
-  result: PromptReview & { state: SavedRun }
+  result: PromptReview & { state: SavedRun },
 ): asserts result is Required<PromptReview> & {
   state: SavedRun & ReviewedRun;
 } {
@@ -48,7 +49,7 @@ export function assertReviewed(
       result.baseCommit !== undefined &&
       result.diff !== undefined &&
       result.log !== undefined,
-    "the review phase ran"
+    "the review phase ran",
   );
   assertReviewedRun(result.state);
 }
@@ -69,7 +70,7 @@ export async function commit(
   work: string,
   file: string,
   content: string,
-  message: string
+  message: string,
 ) {
   await writeFile(join(work, file), content);
   git(work, "add", ".");
@@ -95,7 +96,7 @@ export interface PrReviewEnvironment {
 // then moves on (unless `empty`), so the PR's changes are not the same as "everything since the target tip".
 export async function environment(
   body: (env: PrReviewEnvironment) => Promise<void>,
-  { target = "main", empty = false } = {}
+  { target = "main", empty = false } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "factory-pr-review-"));
   try {
@@ -123,7 +124,7 @@ export async function environment(
       "push",
       "-q",
       "origin",
-      "factory/original:refs/heads/factory/original"
+      "factory/original:refs/heads/factory/original",
     );
     if (!empty) {
       git(work, "checkout", "-q", target);
@@ -197,6 +198,10 @@ export function fakeTracker(events: unknown[], comments: string[] = []) {
       events.push("ready");
       return { ...args.pullRequest, draft: false };
     },
+    async markDraft(args: { pullRequest: object }) {
+      events.push("draft");
+      return { ...args.pullRequest, draft: true };
+    },
   };
 }
 
@@ -213,7 +218,7 @@ export function runPromptCommands(built: BuiltPrompt, work: string) {
   assert.ok(
     built.template.includes("git diff {{baseCommit}}...HEAD") &&
       built.template.includes("git log {{baseCommit}}..HEAD --oneline"),
-    "the review prompt no longer tells the reviewer how to read the range"
+    "the review prompt no longer tells the reviewer how to read the range",
   );
   return {
     baseCommit,
@@ -233,7 +238,7 @@ interface PromptReview {
 
 export async function reviewThroughPrompt(
   { work, prHead, comparisonFor, stateDirectory }: PrReviewEnvironment,
-  { comments = [] }: { comments?: string[] } = {}
+  { comments = [] }: { comments?: string[] } = {},
 ) {
   const seen: PromptReview = {};
   const runner = {
@@ -249,7 +254,7 @@ export async function reviewThroughPrompt(
     coordinatorIdentity,
     reviewPullRequest: pullRequest(prHead, comparisonFor()),
     publication: {
-      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker([], comments),
     },
   });

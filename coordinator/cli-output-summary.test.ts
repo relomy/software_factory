@@ -84,7 +84,7 @@ test("an ended run's summary names each continuation with its reason and both tu
   assert.deepEqual(
     describeEndedRun({ state: failedState, stateDirectory: "/state" })
       .continuations,
-    []
+    [],
   );
 });
 
@@ -166,7 +166,7 @@ test("the ended-run summary carries the Sandcastle ignore outcome, or an explici
     {
       outcome: "not-run",
       summary: describeSandcastleIgnore({ outcome: "not-run" }),
-    }
+    },
   );
 });
 
@@ -204,7 +204,7 @@ async function cleanupFixture({
     spawnSync(
       "sh",
       ["-c", sandcastleWorktree(repository, branch).cleanupCommand],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
   const branches = () => git(repository, "branch", "--list", branch);
   return { root, run, branches, path };
@@ -267,17 +267,17 @@ test("the ended-run summary's blocker is the end's own, and the implementation's
         implementationReport,
       }),
       "Correction blocker.",
-      reasonKind
+      reasonKind,
     );
   // A question that gave no blocker saves null, which is not replaced by an earlier phase's blocker.
   assert.equal(
     blockerOf({ reasonKind: "question", blocker: null, implementationReport }),
-    null
+    null,
   );
   // A record saved before ends kept their own blocker has no field.
   assert.equal(
     blockerOf({ reasonKind: "question", implementationReport }),
-    "Implementation blocker."
+    "Implementation blocker.",
   );
   assert.equal(blockerOf({ reasonKind: "question" }), null);
 });

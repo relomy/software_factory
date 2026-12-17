@@ -42,7 +42,7 @@ test(
         await rm(tempDirectory, { recursive: true, force: true });
       }
     });
-  }
+  },
 );
 
 test(
@@ -57,7 +57,8 @@ test(
       assert.ok(sandbox);
       let agentEnv: Fields | undefined;
       let heredoc:
-        { exitCode: number; stdout: string; stderr?: string } | undefined;
+        | { exitCode: number; stdout: string; stderr?: string }
+        | undefined;
       sandbox.run = async (options) => {
         const agent = fields(fields(options, "options").agent, "agent");
         agentEnv =
@@ -66,7 +67,7 @@ test(
           .map(([name, value]) => `${name}='${value}'`)
           .join(" ");
         heredoc = await sandbox.exec(
-          `${env} zsh -c 'cat <<EOF\nfactory-heredoc\nEOF'`
+          `${env} zsh -c 'cat <<EOF\nfactory-heredoc\nEOF'`,
         );
         return {
           stdout:
@@ -86,7 +87,7 @@ test(
       assert.equal(heredoc?.exitCode, 0);
       assert.equal(heredoc?.stdout.trim(), "factory-heredoc");
     });
-  }
+  },
 );
 
 test(
@@ -112,10 +113,10 @@ test(
           JSON.parse(
             await readFile(
               join(runner.diagnosticsDirectory, `${setupPrefix}.json`),
-              "utf8"
-            )
+              "utf8",
+            ),
           ),
-          "setup record"
+          "setup record",
         );
         assert.equal(setupRecord.exitCode, 0);
         assert.equal(setupRecord.runId, "test-run-id");
@@ -123,14 +124,14 @@ test(
         assert.match(
           await readFile(
             join(runner.diagnosticsDirectory, `${setupPrefix}.stderr`),
-            "utf8"
+            "utf8",
           ),
-          /setup stderr/
+          /setup stderr/,
         );
         const setupEvents = (
           await readFile(
             join(runner.diagnosticsDirectory, `${setupPrefix}.events.jsonl`),
-            "utf8"
+            "utf8",
           )
         )
           .trim()
@@ -138,16 +139,16 @@ test(
           .map((line) => fields(JSON.parse(line), "setup event"));
         assert.deepEqual(
           setupEvents.map(({ event }) => event),
-          ["started", "finished"]
+          ["started", "finished"],
         );
         assert.equal(
           (await stat(runner.diagnosticsDirectory)).mode & 0o777,
-          0o700
+          0o700,
         );
         for (const extension of ["events.jsonl", "stdout", "stderr", "json"]) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: inspect one fixture artifact at a time.
           const info = await stat(
-            join(runner.diagnosticsDirectory, `${setupPrefix}.${extension}`)
+            join(runner.diagnosticsDirectory, `${setupPrefix}.${extension}`),
           );
           assert.equal(info.mode & 0o777, 0o600);
         }
@@ -164,17 +165,17 @@ test(
           }) => {
             assert.equal(
               (await checks.exec("cat setup.marker")).stdout.trim(),
-              "ran"
+              "ran",
             );
             assert.equal(
               (await checks.exec("cat order.log")).stdout,
-              "first\nsecond\nfirst\nsecond\n"
+              "first\nsecond\nfirst\nsecond\n",
             );
-          }
+          },
         );
-      }
+      },
     );
-  }
+  },
 );
 
 test(
@@ -182,7 +183,7 @@ test(
   { skip: skipReason() },
   async () => {
     const root = await realpath(
-      await mkdtemp(join(tmpdir(), "factory-setup-timeout-test-"))
+      await mkdtemp(join(tmpdir(), "factory-setup-timeout-test-")),
     );
     try {
       const source = join(root, "app");
@@ -220,21 +221,21 @@ test(
           assert.ok(error instanceof Error && "setupFailure" in error);
           assert.equal(
             fields(error.setupFailure, "setupFailure").timedOut,
-            true
+            true,
           );
           assert.match(
             error.message,
-            /timed out in the model sandbox after 500ms/
+            /timed out in the model sandbox after 500ms/,
           );
           return true;
-        }
+        },
       );
       assert.ok(Date.now() - started < 15_000);
       assert.equal(
         git(source, "worktree", "list", "--porcelain")
           .split("\n")
           .filter((line) => line.startsWith("worktree ")).length,
-        1
+        1,
       );
       // Closing the sandbox stopped the command rather than leaving it running on the host.
       let running = true;
@@ -251,7 +252,7 @@ test(
     } finally {
       await rm(root, { recursive: true, force: true });
     }
-  }
+  },
 );
 
 test(
@@ -284,9 +285,9 @@ test(
           git(source, "worktree", "list", "--porcelain")
             .split("\n")
             .filter((line) => line.startsWith("worktree ")).length,
-          2
+          2,
         );
-      }
+      },
     );
-  }
+  },
 );

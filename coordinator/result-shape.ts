@@ -4,6 +4,7 @@
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. Implementation PR text has additional engine rules.
 import { architectureReviewError } from "./architecture-review-result.ts";
+import { reviewFindingsError } from "./review-findings.ts";
 
 export const MODEL_RESULTS = {
   exploration: ["complete", "inconclusive"],
@@ -26,6 +27,33 @@ export const EXPLORATION_FIELDS = [
   "baseline",
   "missingEvidence",
 ] as const;
+// The verdict of an ordinary Explore: a judgement about the issue (not how the run ended; see GLOSSARY.md). It is
+// advisory and applies no label. An architecture review gives none.
+export const VERDICTS = [
+  "easy-call",
+  "needs-decision",
+  "needs-info",
+  "blocked",
+  "resolved",
+  "stale",
+] as const;
+// Saved results from before the split carry the retired `needs-a-human`. The shape check still accepts it so a saved
+// run can be published and rendered as written; the model-facing schema lists `VERDICTS` only.
+export const RETIRED_VERDICTS = ["needs-a-human"] as const;
+const ACCEPTED_VERDICTS = [...VERDICTS, ...RETIRED_VERDICTS] as const;
+export type Verdict = (typeof ACCEPTED_VERDICTS)[number];
+export const MAX_KEY_POINTS = 5;
+// A check Explore could not run, for the operator or a triage job to run (`checksNotRun`). The kinds are closed.
+export const CHECK_KINDS = [
+  "github-api",
+  "other-repository",
+  "host-command",
+  "live-reproduction",
+] as const;
+export type CheckKind = (typeof CHECK_KINDS)[number];
+export const CHECK_TEXT_FIELDS = ["command", "settles", "question"] as const;
+export const MAX_CHECKS = 10;
+export const MAX_CHECK_TEXT = 2_000;
 export const EXPERIMENT_FIELDS = [
   "name",
   "condition",
@@ -34,6 +62,54 @@ export const EXPERIMENT_FIELDS = [
   "expected",
   "observed",
 ] as const;
+
+// The lead of an ordinary Explore: its verdict, a one-line reason and at most MAX_KEY_POINTS findings or questions. An
+// architecture review gives none, and `dropLeadFields` removes what it carried.
+function leadSummaryError(value: Record<string, unknown>) {
+  const { verdict, verdictReason, keyPoints } = value;
+  if (!ACCEPTED_VERDICTS.includes(verdict as Verdict))
+    return `exploration verdict must be one of ${VERDICTS.join(", ")}`;
+  if (typeof verdictReason !== "string" || !verdictReason.trim())
+    return "exploration requires non-empty verdictReason";
+  if (
+    !Array.isArray(keyPoints) ||
+    keyPoints.length < 1 ||
+    keyPoints.length > MAX_KEY_POINTS ||
+    keyPoints.some((point) => typeof point !== "string" || !point.trim())
+  )
+    return `exploration keyPoints must be 1 to ${MAX_KEY_POINTS} non-empty strings`;
+  return undefined;
+}
+
+// The optional checks list: at most MAX_CHECKS closed-kind entries, each with bounded non-empty text.
+function checksNotRunError(value: Record<string, unknown>) {
+  const { checksNotRun } = value;
+  if (checksNotRun === undefined) return undefined;
+  if (!Array.isArray(checksNotRun) || checksNotRun.length > MAX_CHECKS)
+    return `exploration checksNotRun must be an array of at most ${MAX_CHECKS} checks`;
+  for (const check of checksNotRun as Array<Record<string, unknown>>) {
+    if (!CHECK_KINDS.includes(check?.kind as CheckKind))
+      return `exploration check kind must be one of ${CHECK_KINDS.join(", ")}`;
+    for (const key of CHECK_TEXT_FIELDS) {
+      const text = check[key];
+      if (
+        typeof text !== "string" ||
+        !text.trim() ||
+        text.length > MAX_CHECK_TEXT
+      )
+        return `exploration check requires non-empty ${key} of at most ${MAX_CHECK_TEXT} characters`;
+    }
+  }
+  return undefined;
+}
+
+/** Removes the lead members from the result of an architecture review, which gives no verdict. */
+export function dropLeadFields(fields: Record<string, unknown>) {
+  delete fields.verdict;
+  delete fields.verdictReason;
+  delete fields.keyPoints;
+  delete fields.checksNotRun;
+}
 
 function modelResults(phase: string): readonly string[] | undefined {
   return Object.hasOwn(MODEL_RESULTS, phase)
@@ -66,7 +142,7 @@ export function resultShapeError(
     allowedResults?: readonly unknown[];
     architectureReview?: boolean;
     areasOptional?: boolean;
-  } = {}
+  } = {},
 ) {
   if (!allowedResults) return `Unknown task phase: ${phase}`;
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -78,6 +154,12 @@ export function resultShapeError(
       if (typeof value[key] !== "string" || !value[key].trim())
         return `exploration requires non-empty ${key}`;
     }
+    const leadError = architectureReview ? undefined : leadSummaryError(value);
+    if (leadError) return leadError;
+    const checksError = architectureReview
+      ? undefined
+      : checksNotRunError(value);
+    if (checksError) return checksError;
     if (!Array.isArray(value.experiments))
       return "exploration requires an experiments array (empty when no modified conditions were tested)";
     for (const experiment of value.experiments as Array<
@@ -90,7 +172,7 @@ export function resultShapeError(
       if (
         !Array.isArray(experiment.artifacts) ||
         experiment.artifacts.some(
-          (path) => typeof path !== "string" || !path.trim()
+          (path) => typeof path !== "string" || !path.trim(),
         )
       )
         return "exploration experiment requires an artifacts array of relative paths";
@@ -110,6 +192,10 @@ export function resultShapeError(
     typeof value.details !== "string"
   )
     return "review details must be a string";
+  if (phase === "review" && value.result === "reviewed") {
+    const error = reviewFindingsError(value);
+    if (error) return error;
+  }
   if (value.blocker !== undefined && typeof value.blocker !== "string")
     return `${phase} blocker must be a string`;
   if (value.choices !== undefined && !Array.isArray(value.choices))
@@ -128,7 +214,7 @@ export type HumanStopResult =
 // output) and the engine's `normalizeResult` parse through here.
 export function humanStopOf(
   phase: string,
-  value: { result?: unknown; questions?: unknown; blocker?: unknown }
+  value: { result?: unknown; questions?: unknown; blocker?: unknown },
 ): HumanStopResult | undefined {
   const read = readHumanStop(phase, value);
   if (read && "error" in read) throw new Error(read.error);
@@ -139,7 +225,7 @@ export function humanStopOf(
 // with it; `humanStopOf` throws it.
 function readHumanStop(
   phase: string,
-  value: { result?: unknown; questions?: unknown; blocker?: unknown }
+  value: { result?: unknown; questions?: unknown; blocker?: unknown },
 ): { stop: HumanStopResult } | { error: string } | undefined {
   const { questions, blocker } = value;
   if (value.result === "question") {

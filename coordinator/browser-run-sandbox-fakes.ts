@@ -8,11 +8,18 @@ import { gitChildEnv } from "./git-env.ts";
 import { hostGit } from "./host-git.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
+export interface AgentTurn {
+  stdout: string;
+  commits: { sha: string }[];
+  // Resumes the same session with a follow-up prompt, as the native run result does.
+  resume?: (prompt: string) => Promise<AgentTurn>;
+}
+
 export type Agent = (
   phase: string,
   guidance: string,
-  worktree: string
-) => Promise<{ stdout: string; commits: { sha: string }[] }>;
+  worktree: string,
+) => Promise<AgentTurn>;
 
 const ok = (stdout = ""): ExecResult => ({ exitCode: 0, stdout, stderr: "" });
 
@@ -55,7 +62,7 @@ export function fakeFileSandbox({
         env: gitChildEnv({ ...process.env, ...options.env }),
       });
       for (const [, kind = "", value = ""] of result.stdout.matchAll(
-        /^(\w+) sees FACTORY_DIFF_BASE=(.*)$/gmu
+        /^(\w+) sees FACTORY_DIFF_BASE=(.*)$/gmu,
       ))
         sandbox.diffBaseProbes.push({ kind, value });
       return {
@@ -71,7 +78,7 @@ export function fakeFileSandbox({
       const turn = await agent(
         phase,
         run.promptArgs.browserValidation ?? "",
-        worktree
+        worktree,
       );
       return { iterations: [], ...turn };
     },
@@ -88,7 +95,7 @@ export type FileSandbox = ReturnType<typeof fakeFileSandbox>;
 // As Sandcastle does, it lives in that repository's `.sandcastle/worktrees/` in a folder named for the branch, and a
 // later run (a recovery) reuses the one that already holds the branch.
 export function fakeWorktrees(
-  open: (options: SandboxOptions, worktree: string) => FileSandbox
+  open: (options: SandboxOptions, worktree: string) => FileSandbox,
 ) {
   return async ({
     cwd,
@@ -100,7 +107,7 @@ export function fakeWorktrees(
     const worktreePath = join(
       cwd,
       ".sandcastle/worktrees",
-      branch.replaceAll("/", "-")
+      branch.replaceAll("/", "-"),
     );
     const exists =
       spawnSync("git", ["-C", cwd, "rev-parse", "--verify", "-q", branch], {
@@ -113,7 +120,7 @@ export function fakeWorktrees(
         "add",
         ...(exists
           ? [worktreePath, branch]
-          : ["-b", branch, worktreePath, baseBranch])
+          : ["-b", branch, worktreePath, baseBranch]),
       );
     return {
       worktreePath,

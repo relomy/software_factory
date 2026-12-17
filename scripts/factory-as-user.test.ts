@@ -39,7 +39,7 @@ case " $* " in
     exit "\${FAKE_REFRESH_STATUS:-0}" ;;
 esac
 `,
-    { mode: 0o755 }
+    { mode: 0o755 },
   );
   try {
     const result = spawnSync("bash", [wrapper, ...args], {
@@ -238,4 +238,14 @@ test("an unknown command, a --repo override and missing App settings are refused
     assert.notEqual(status, 0, args.join(" "));
     assert.deepEqual(calls, [], args.join(" "));
   }
+});
+
+// The README tells operators to run the wrapper directly, which needs the execute bit. Tests spawn `bash <wrapper>`,
+// so only the index mode catches a lost bit. The index is read, not the file system, which ignores modes on some hosts.
+test("the wrapper is committed as an executable file", () => {
+  const result = spawnSync("git", ["ls-files", "-s", "--", wrapper], {
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^100755 /);
 });

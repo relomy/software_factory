@@ -6,12 +6,48 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  CHROMIUM_RENDEZVOUS_PREFIX,
+  machServiceGrant,
+} from "./browser-review-runner.ts";
+import {
   factoryResult,
   FIXTURE_TOOLS,
   withBrowserRunner,
 } from "./browser-review-fixtures.ts";
 
-const PREFIX = "org.chromium.Chromium.MachPortRendezvousServer.";
+const PREFIX = CHROMIUM_RENDEZVOUS_PREFIX;
+
+// The factory-side narrowness of the Mach grant (ADR 0014): Sandcastle's own check refuses profile text but accepts
+// `com.apple.*`, so a name outside one narrow dot-terminated namespace must be refused before it reaches Sandcastle.
+const TOO_WIDE: unknown[] = [
+  "",
+  "com.",
+  "com.apple.",
+  "org.chromium.",
+  "org.chromium.Chromium",
+  'org.chromium.Chromium."))(allow default)(deny file-write* (literal "/x',
+  "org.chromium.Chromium. ",
+  ".org.chromium.Chromium.",
+  "org..chromium.Chromium.",
+  "org.chromium.Chromium.*",
+  ["org.chromium.Chromium."],
+];
+
+test("a grant wider than a three-label namespace is rejected before it reaches Sandcastle", () => {
+  for (const prefix of TOO_WIDE)
+    assert.throws(
+      () => machServiceGrant(prefix),
+      { name: "TypeError", message: /three labels/u },
+      JSON.stringify(prefix),
+    );
+});
+
+test("the Chromium rendezvous prefix passes the check and becomes one register and one lookup prefix", () => {
+  assert.deepEqual(machServiceGrant(CHROMIUM_RENDEZVOUS_PREFIX), {
+    register: [`${CHROMIUM_RENDEZVOUS_PREFIX}*`],
+    lookup: [`${CHROMIUM_RENDEZVOUS_PREFIX}*`],
+  });
+});
 
 test("an opted-in review runs the reviewer in a review-only sandbox with the grant and read-only tooling", () =>
   withBrowserRunner({}, async (harness) => {
@@ -45,7 +81,7 @@ test("an opted-in review runs the reviewer in a review-only sandbox with the gra
     assert.notEqual(
       process.env.PATH,
       review!.hostPath,
-      "the host PATH is back"
+      "the host PATH is back",
     );
     assert.equal(review!.closed, true, "closed as soon as the phase ended");
     assert.equal(model!.closed, false);
@@ -80,10 +116,10 @@ test("checks and every other model phase of an opted-in run get no grant", () =>
       for (const sandbox of harness.sandboxes)
         assert.ok(
           !sandbox.options.mounts.some(
-            (mount) => mount.hostPath === FIXTURE_TOOLS.directory
-          )
+            (mount) => mount.hostPath === FIXTURE_TOOLS.directory,
+          ),
         );
-    }
+    },
   ));
 
 const EXPLORATION = Object.fromEntries(
@@ -98,8 +134,10 @@ const EXPLORATION = Object.fromEntries(
     "conclusion",
     "baseline",
     "missingEvidence",
-  ].map((field) => [field, "none"])
+    "verdictReason",
+  ].map((field) => [field, "none"]),
 );
+Object.assign(EXPLORATION, { verdict: "easy-call", keyPoints: ["none"] });
 
 test("an Explore run of the allowlisted repository explores in the model sandbox, with no grant and no browser", () =>
   withBrowserRunner(
@@ -126,9 +164,9 @@ test("an Explore run of the allowlisted repository explores in the model sandbox
       assert.deepEqual(harness.granted(), []);
       assert.doesNotMatch(
         JSON.stringify(harness.sandboxes[0]!.runs[0]!.promptArgs),
-        /playwright|chromium|browser validation/i
+        /playwright|chromium|browser validation/i,
       );
-    }
+    },
   ));
 
 const NOT_OPTED_IN = [
@@ -164,12 +202,12 @@ for (const { name, setup } of NOT_OPTED_IN)
         assert.equal(run!.promptArgs.browserValidation ?? "", "");
         assert.doesNotMatch(
           JSON.stringify(run!.promptArgs),
-          /playwright|chromium|browser validation/i
+          /playwright|chromium|browser validation/i,
         );
         assert.ok(
-          !harness.evidence.some((item) => "browserValidation" in item)
+          !harness.evidence.some((item) => "browserValidation" in item),
         );
-      }
+      },
     ));
 
 test("the allowlist matches the GitHub slug whatever the origin URL's form or letter case", () =>
@@ -178,5 +216,5 @@ test("the allowlist matches the GitHub slug whatever the origin URL's form or le
     async (harness) => {
       await harness.review();
       assert.equal(harness.granted().length, 1);
-    }
+    },
   ));

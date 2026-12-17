@@ -94,7 +94,7 @@ test("the command line takes --no-advisory and documents it in the usage", (t) =
         "--strip-types",
         ...flags,
       ],
-      { cwd: f.root, encoding: "utf8" }
+      { cwd: f.root, encoding: "utf8" },
     );
   assert.equal(run().status, 0);
   const strict = run("--no-advisory");

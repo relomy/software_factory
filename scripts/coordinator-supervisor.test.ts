@@ -41,7 +41,7 @@ test("supervisor captures full child output and the real child exit code", async
       .map((line) => JSON.parse(line));
     assert.deepEqual(
       events.map(({ event }) => event),
-      ["child-started", "child-exit"]
+      ["child-started", "child-exit"],
     );
     assert.equal(events[1].exitCode, 7);
     assert.equal(events[0].childPid, record.childPid);
@@ -89,7 +89,7 @@ test("supervisor writes a terminal record when the command cannot be spawned", a
       runId: "spawn-error-fixture",
     });
     const timeout = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("supervisor did not settle")), 1000)
+      setTimeout(() => reject(new Error("supervisor did not settle")), 1000),
     );
     const record = await Promise.race([run, timeout]);
 
@@ -100,10 +100,10 @@ test("supervisor writes a terminal record when the command cannot be spawned", a
       JSON.parse(
         await readFile(
           record.eventsPath.replace(/\.events\.jsonl$/, ".exit.json"),
-          "utf8"
-        )
+          "utf8",
+        ),
       ),
-      record
+      record,
     );
     const events = (await readFile(record.eventsPath, "utf8"))
       .trim()
@@ -111,7 +111,7 @@ test("supervisor writes a terminal record when the command cannot be spawned", a
       .map((line) => JSON.parse(line));
     assert.deepEqual(
       events.map(({ event }) => event),
-      ["child-started", "child-spawn-error"]
+      ["child-started", "child-spawn-error"],
     );
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -163,7 +163,7 @@ async function runSupervisorCli(root: string, config: Partial<SupervisedRun>) {
   const configPath = join(root, "config.json");
   await writeFile(
     configPath,
-    JSON.stringify({ ...config, cwd: root, logDirectory: join(root, "logs") })
+    JSON.stringify({ ...config, cwd: root, logDirectory: join(root, "logs") }),
   );
   return spawnSync(
     process.execPath,
@@ -171,7 +171,7 @@ async function runSupervisorCli(root: string, config: Partial<SupervisedRun>) {
       fileURLToPath(new URL("./coordinator-supervisor.ts", import.meta.url)),
       configPath,
     ],
-    { encoding: "utf8" }
+    { encoding: "utf8" },
   );
 }
 

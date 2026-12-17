@@ -20,14 +20,14 @@ test("workflow publication refusal reports passing checks, retained commit and m
   assert.match(body, new RegExp(`refs/factory/publication/${commit}`));
   assert.match(
     body,
-    /your own checkout of the target repository, where `origin` is its GitHub remote/
+    /your own checkout of the target repository, where `origin` is its GitHub remote/,
   );
   assert.match(body, /git fetch '\/runs\/workflow-task\.git'/);
   assert.match(body, /git push origin/);
   assert.ok(
     body.includes(
-      "gh pr create --head 'factory/workflow-aaaaaaaaaaaa' --base 'release/1.x' --fill"
-    )
+      "gh pr create --head 'factory/workflow-aaaaaaaaaaaa' --base 'release/1.x' --fill",
+    ),
   );
 });
 
@@ -47,7 +47,7 @@ test("workflow refusal handles a prior publication, quoted repository path and l
   });
   assert.match(
     body,
-    /previously published branch factory\/existing was not updated/
+    /previously published branch factory\/existing was not updated/,
   );
   assert.ok(body.includes("git fetch '/runs/operator'\\''s repo'"));
   assert.match(body, /--base 'main'/);
@@ -56,8 +56,8 @@ test("workflow refusal handles a prior publication, quoted repository path and l
   assert.doesNotMatch(legacy, /commit is retained at/);
   assert.ok(
     legacy.includes(
-      `git push origin '${commit}:refs/heads/factory/workflow-aaaaaaaaaaaa'`
-    )
+      `git push origin '${commit}:refs/heads/factory/workflow-aaaaaaaaaaaa'`,
+    ),
   );
   assert.match(legacy, /gh pr create --head 'factory\/workflow-aaaaaaaaaaaa'/);
 });

@@ -3,9 +3,11 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { WriteRunRecord } from "./actions-summary.ts";
 import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
 import type { SavedDiffBaseInputs } from "./diff-base.ts";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.ts";
+import type { HandoffConfig } from "./handoff-tier.ts";
 import type { ConversationLocker } from "./request-lock.ts";
 import type { RunRepositoryMetadata } from "./run-repository.ts";
 import type { SeedOptions } from "./run-start.ts";
@@ -33,6 +35,7 @@ export interface ExecutionConfig {
   checkCommands?: unknown;
   setupCommands?: unknown;
   factoryConfigCommit?: string | null;
+  handoff?: HandoffConfig;
   authDirectory?: string | null;
   repositoryPath?: string | null;
   branch?: string | null;
@@ -56,11 +59,14 @@ export interface Commands {
   setup: unknown[];
   checks: unknown;
   commit: string | null;
+  /** The handoff tier rules; absent where no .factory.json was read, or a saved run predates them. */
+  handoff?: HandoffConfig;
 }
 
 export interface Writers {
   /** The run's GitHub tracker; every writer can lock a request's conversation. */
   tracker: ConversationLocker;
+  activityTracker?: (target: { repo: string; issue: number }) => unknown;
   report?: unknown;
   publication?: RunTaskOptions["publication"];
   discussionReader?: RunTaskOptions["discussionReader"];
@@ -108,7 +114,7 @@ export interface ExecutionDeps {
     stateDirectory: string,
     checks: unknown,
     setup: unknown[],
-    correlation: PhaseCorrelation
+    correlation: PhaseCorrelation,
   ) => Promise<PhaseRunner>;
   createActivityTracker: (target: { repo: string; issue: number }) => unknown;
   coordinatorIdentity?: unknown;
@@ -116,12 +122,13 @@ export interface ExecutionDeps {
   hostAccess?: HostAccess;
   summarizeInActions: boolean;
   setRequestSummary: (facts: unknown) => void;
+  writeRunRecord: WriteRunRecord;
 }
 
 export async function readSavedState(stateDirectory: string, taskId: string) {
   try {
     return JSON.parse(
-      await readFile(resolve(stateDirectory, `${taskId}.json`), "utf8")
+      await readFile(resolve(stateDirectory, `${taskId}.json`), "utf8"),
     );
   } catch (error) {
     if (isMissing(error)) return undefined;
@@ -146,7 +153,7 @@ export function historicalCodexSelection(state?: SavedState) {
       fileURLToPath(new URL("..", import.meta.url)),
       "rev-parse",
       "--verify",
-      `${state.coordinatorIdentity.commit}:coordinator/sandcastle-runner.mjs`
+      `${state.coordinatorIdentity.commit}:coordinator/sandcastle-runner.mjs`,
     );
     // Codex-only runner shipped at the #163 integration baseline.
     return blob === "bd5b0a8c01b071076765c0398393a7d2a9f75003"
@@ -164,22 +171,24 @@ export function savedCommands(saved: SavedState | undefined, taskId: string) {
     throw new Error(`No saved checks-failed state exists for task ${taskId}`);
   if (saved.executionConfig?.readinessOnly === true)
     throw new Error(
-      "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution"
+      "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution",
     );
-  const { checkCommands, setupCommands, factoryConfigCommit } =
+  const { checkCommands, setupCommands, factoryConfigCommit, handoff } =
     saved.executionConfig ?? {};
   if (!Array.isArray(setupCommands))
     throw new Error(
-      `Saved state for task ${taskId} predates .factory.json and records no setup commands; --resume-checks cannot use it`
+      `Saved state for task ${taskId} predates .factory.json and records no setup commands; --resume-checks cannot use it`,
     );
   if (!Array.isArray(checkCommands))
     throw new Error(
-      `Saved state for task ${taskId} records no check commands; --resume-checks cannot use it`
+      `Saved state for task ${taskId} records no check commands; --resume-checks cannot use it`,
     );
   return {
     setup: setupCommands,
     checks: checkCommands,
     commit: factoryConfigCommit ?? null,
+    // Left out, not undefined: a resume must equal the saved execution configuration key for key.
+    ...(handoff ? { handoff } : {}),
   };
 }
 
@@ -189,7 +198,7 @@ export function ensureCommitAvailable(
   repositoryPath: string,
   commit: string,
   label = "Commit",
-  access?: HostAccess
+  access?: HostAccess,
 ) {
   try {
     hostGit(repositoryPath, "cat-file", "-e", `${commit}^{commit}`);
@@ -208,20 +217,20 @@ export function ensureCommitAvailable(
           cwd: repositoryPath,
           env: gitChildEnv({ ...process.env, ...access?.env }),
           stdio: ["ignore", "ignore", "pipe"],
-        }
+        },
       );
       return;
     } catch (error) {
       if (access) throw access.reject(gitFailureReason(error));
     }
     throw new Error(
-      `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin`
+      `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin`,
     );
   }
 }
 
-// The check and setup commands come from .factory.json at the run's starting commit, validated before any
-// writer, worktree or sandbox exists. A resume uses the commands saved with the run; runs using
+// The check and setup commands and the handoff rules come from .factory.json at the run's starting commit, validated
+// before any writer, worktree or sandbox exists. A resume uses what was saved with the run; runs using
 // the fixture runner without --repo use none.
 export const loadConfig = async (repositoryPath: string, commit: string) => ({
   ...(await loadFactoryConfig(
@@ -230,7 +239,7 @@ export const loadConfig = async (repositoryPath: string, commit: string) => ({
       readFileAtCommit: gitFileReader({
         repositoryPath: resolve(repositoryPath),
       }),
-    }
+    },
   )),
   commit,
 });
@@ -239,7 +248,7 @@ export const loadConfig = async (repositoryPath: string, commit: string) => ({
 // request: it has no default and keeps requiring --model.
 function requestOperation(
   kind: "run" | "publication-recovery" | "review",
-  options: CliOptions
+  options: CliOptions,
 ) {
   if (options.runner !== "sandcastle" || namesModel(options)) return undefined;
   if (kind === "review") return "review";
@@ -290,8 +299,8 @@ export async function resolveExecutionInputs({
       chooseRequestModel(
         options,
         operation,
-        kind === "run" ? task.request : undefined
-      )
+        kind === "run" ? task.request : undefined,
+      ),
     );
   else {
     options.modelSelectionSource = savedExecution?.modelSelectionSource;
@@ -308,7 +317,7 @@ export async function resolveExecutionInputs({
     assertModelSelection(options.modelSelection);
     Object.assign(
       options,
-      selectedModelOptions(options, options.modelSelection)
+      selectedModelOptions(options, options.modelSelection),
     );
   } else if (options.resumeChecks || resumePublication)
     options.model = savedExecution?.model ?? undefined;
@@ -321,7 +330,7 @@ export async function resolveExecutionInputs({
         resolve(options.repositoryPath),
         task.input.head,
         "Task head",
-        hostAccess
+        hostAccess,
       );
     commands = await loadConfig(options.repositoryPath, task.input.head);
   }

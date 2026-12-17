@@ -14,8 +14,10 @@ import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
 import {
   correctionFailure,
   correctionProblem,
+  extraCorrectionProblem,
   type Correction,
 } from "./correction-turn.ts";
+import type { ExtraCorrection } from "../run-task-types.ts";
 import {
   recordAgentTurnFailure,
   type Continuation,
@@ -52,7 +54,7 @@ interface ModelTurn extends Turn {
   commits: unknown[];
   resume?: (
     prompt: string,
-    options: { logging: unknown }
+    options: { logging: unknown },
   ) => Promise<ModelTurn>;
 }
 
@@ -63,6 +65,7 @@ interface TurnsContext extends FailureContext {
   readyForFirstTurn?: () => Promise<void>;
   // Whether the run publishes, so the model's pull request text must be usable (a run that publishes nothing needs none).
   requirePullRequestText?: boolean;
+  extraCorrection?: ExtraCorrection;
   recordCorrectionTurn?: (record: unknown) => Promise<void>;
   recordSourceGitNotes: (notes: unknown) => void;
 }
@@ -78,7 +81,7 @@ type TurnsRunner = Parameters<typeof cleanupAgentPhase>[0] &
     sourceGitGuard: () => Promise<{
       around: <T>(
         work: () => Promise<T>,
-        options: { onInformational: (lines: string[]) => unknown }
+        options: { onInformational: (lines: string[]) => unknown },
       ) => Promise<T>;
     }>;
     readClaudeToken: () => Promise<string | undefined>;
@@ -91,7 +94,7 @@ type ObserveTurn = (
   observe: unknown,
   sequence: number,
   work: () => Promise<unknown>,
-  findSession: unknown
+  findSession: unknown,
 ) => Promise<ModelTurn>;
 
 // The guarded region of `runAgentPhase`. The runner is read where each member is used, because the browser review
@@ -114,7 +117,7 @@ export async function runAgentTurns(
     phase: string;
     context: TurnsContext;
     boundary: Record<string, unknown>;
-  }
+  },
 ) {
   let result!: ModelTurn;
   // The latest model turn and what its output held, read once per turn. Kept even when the guard then rejects the
@@ -128,6 +131,8 @@ export async function runAgentTurns(
   let continuation: Continuation | undefined;
   // Set when the phase also spent its correction turn, after the Continuation if there was one (`correction-turn.ts`).
   let correction: Correction | undefined;
+  // Set when an extra correction's reply could not be used: the read of the result it was asked about, which stands.
+  let kept: ResultRead | undefined;
   // The final turn's evidence record, once captured.
   let finalEvidence: Evidence | undefined;
   let agentTempDirectory: string | undefined;
@@ -138,21 +143,26 @@ export async function runAgentTurns(
   // Codex reads its schema from a file, written once for both turns; Claude takes it inline.
   let codexSchemaPath: string | undefined;
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
-  // rule, or a result still invalid after the Continuation), the model's session is resumed once more. Its own budget:
-  // a phase that spent the Continuation still gets it. What stays wrong after it is reported as before.
+  // rule, or a result still invalid after the Continuation), or else when `context.extraCorrection` asks for it, the
+  // model's session is resumed once more. Its own budget: a phase that spent the Continuation still gets it. What stays
+  // wrong after it is reported as before, except that an unusable reply to an extra correction leaves the earlier result.
   const correctTurn = async (latest: ModelTurn): Promise<ModelTurn> => {
-    const problem = correctionProblem(phase, read, {
-      required: context.requirePullRequestText === true,
-      committed: latest.commits.length > 0,
-    });
-    if (!problem || typeof latest.resume !== "function") return latest;
+    // Checked first: the hook's caller may record that the turn was spent, so it is only asked when there is one.
+    if (typeof latest.resume !== "function") return latest;
+    const required = context.requirePullRequestText === true;
+    const problem =
+      correctionProblem(phase, read, {
+        required,
+        committed: latest.commits.length > 0,
+      }) ?? (await extraCorrectionProblem(read, context.extraCorrection));
+    if (!problem) return latest;
     const priorRead = read;
     const priorEvidence = await captureTurnEvidence(
       runner,
       latest,
       built,
       context,
-      priorRead
+      priorRead,
     );
     correction = {
       kind: problem.kind,
@@ -176,10 +186,10 @@ export async function runAgentTurns(
         () =>
           latest.resume!(problem.prompt, {
             logging: modelLogging(
-              correctionLogPath.replace(/\.log$/, ".raw.log")
+              correctionLogPath.replace(/\.log$/, ".raw.log"),
             ),
           }).catch(invocationFailure),
-        runner.findCodexSession
+        runner.findCodexSession,
       );
     } catch (error) {
       if (context.signal?.aborted) throw error;
@@ -188,7 +198,21 @@ export async function runAgentTurns(
     turn = corrected;
     read = readAgentResult(corrected.stdout, phase, shape) as ResultRead;
     correction.resumed = true;
-    return { ...corrected, commits: [...latest.commits, ...corrected.commits] };
+    const commits = [...latest.commits, ...corrected.commits];
+    // The extra correction only asked more of a usable result, so a reply that cannot be used costs nothing.
+    if (
+      problem.kind === "extra" &&
+      (read.kind !== "valid" ||
+        correctionProblem(phase, read, {
+          required,
+          committed: commits.length > 0,
+        }))
+    ) {
+      kept = priorRead;
+      correction.reason = `${problem.reason}; its reply could not be used, so the earlier result stands`;
+      problem.onUnusableReply?.();
+    }
+    return { ...corrected, commits };
   };
   try {
     agentTempDirectory = await runner.createAgentTempDirectory();
@@ -202,7 +226,7 @@ export async function runAgentTurns(
     await context.readyForFirstTurn?.();
     await runner.diagnostics.write(
       preflightPath.split("/").at(-1)!,
-      `${JSON.stringify(boundary, null, 2)}\n`
+      `${JSON.stringify(boundary, null, 2)}\n`,
     );
     const guard = await runner.sourceGitGuard();
     if (runner.nativeExecutionStarted) {
@@ -229,7 +253,7 @@ export async function runAgentTurns(
                         runner.claudeSessionStorage,
                         agentTempDirectory!,
                         (await runner.readClaudeToken())!,
-                        resultSchema
+                        resultSchema,
                       )
                     : codex(runner.model, {
                         captureSessions: true,
@@ -251,12 +275,12 @@ export async function runAgentTurns(
                 logging: modelLogging(logPath.replace(/\.log$/, ".raw.log")),
               })
               .catch(invocationFailure),
-          runner.findCodexSession
+          runner.findCodexSession,
         ));
         const firstRead = (read = readAgentResult(
           first.stdout,
           phase,
-          shape
+          shape,
         ) as ResultRead);
         if (firstRead.kind === "valid" || typeof first.resume !== "function")
           return await correctTurn(first);
@@ -265,7 +289,7 @@ export async function runAgentTurns(
           first,
           built,
           context,
-          firstRead
+          firstRead,
         );
         continuation = {
           kind: firstRead.kind,
@@ -291,11 +315,11 @@ export async function runAgentTurns(
                   : CONTINUATION_PROMPT,
                 {
                   logging: modelLogging(
-                    continuationLogPath.replace(/\.log$/, ".raw.log")
+                    continuationLogPath.replace(/\.log$/, ".raw.log"),
                   ),
-                }
+                },
               ).catch(invocationFailure),
-            runner.findCodexSession
+            runner.findCodexSession,
           );
         } catch (error) {
           // An abort ends the phase as it does in the first turn.
@@ -311,14 +335,14 @@ export async function runAgentTurns(
           commits: [...first.commits, ...resumed.commits],
         });
       },
-      { onInformational: context.recordSourceGitNotes }
+      { onInformational: context.recordSourceGitNotes },
     );
     finalEvidence = await captureTurnEvidence(
       runner,
       turn,
       built,
       context,
-      read
+      read,
     );
     // With a correction turn, the turn the Continuation resumed is the one the correction answered.
     if (continuation)
@@ -338,16 +362,17 @@ export async function runAgentTurns(
       });
     // Checked here so an unreadable result is a failure of the guarded region: it keeps the model's commit and
     // names the evidence file that holds the raw output (each turn's, after a continuation).
-    if (read.kind !== "valid") {
+    const standing = kept ?? read;
+    if (standing.kind !== "valid") {
       const evidence = rawOutputEvidence(
         continuation?.firstEvidence ?? correction?.priorEvidence,
-        finalEvidence
+        finalEvidence,
       );
       // A block that is present but unusable ends as the typed outcome; a missing one stays a plain failure.
-      if (read.kind === "invalid")
+      if (standing.kind === "invalid")
         throw await invalidResultError(runner, {
           phase,
-          read,
+          read: standing,
           finalEvidence,
           earlier: [
             ...(continuation?.resumed
@@ -369,11 +394,11 @@ export async function runAgentTurns(
           ],
           commits: result.commits,
           beforeHead,
-          message: readFailure(read, evidence).message,
+          message: readFailure(standing, evidence).message,
         });
-      throw readFailure(read, evidence);
+      throw readFailure(standing, evidence);
     }
-    output = read.output;
+    output = standing.output;
     accepted = true;
   } catch (error) {
     await recordAgentTurnFailure(runner, {
@@ -388,7 +413,7 @@ export async function runAgentTurns(
       read,
       continuation,
       correction,
-      output,
+      output: kept?.output ?? output,
       finalEvidence,
     });
     throw error;

@@ -1,17 +1,22 @@
 // Operator-facing summary of an ended run: what happened, where the evidence is, and how to clean up.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { savedActivityTarget } from "./activity.ts";
 import {
   quote,
   savedCommitCommands,
   unreadableReviewNote,
 } from "./ended-run-text.ts";
+import type { RecordedCheckAttempt } from "./phase-execution-types.ts";
+import { describeCheckTimeout } from "./check-timeout.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
+import { taskWorktreeRoot } from "./run-repository.ts";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { blockerOf } from "./reason-kind.ts";
 import type { AutomaticRetry } from "./transient-fault.ts";
 import type { EndDetails } from "./run-outcome.ts";
 import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
+import { composeRunRecord } from "./run-record.ts";
 
 interface HistoryEntry {
   phase?: string;
@@ -43,6 +48,7 @@ export interface EndedRecord {
   implementationReport?: { blocker?: string | null } | null;
   unreadableReview?: { error?: string; comment?: unknown };
   history?: HistoryEntry[];
+  checkAttempts?: RecordedCheckAttempt[];
   sandboxHooks?: { outcome?: string };
   sandcastleIgnore?: { outcome?: string };
   writerIdentity?: unknown;
@@ -56,6 +62,7 @@ export interface EndedRecord {
     attentionSync?: unknown;
   };
   sourceAssociation?: unknown;
+  activityTarget?: unknown;
   publication?: { commit?: string; pullRequest?: unknown };
   /** The run's independent repository, which holds its task branch and worktree; absent from a legacy record. */
   runRepository?: { repositoryPath?: string; taskWorkspace?: string };
@@ -96,7 +103,7 @@ export function describeEndedRun({
       : undefined;
   const last = ended ?? state.history?.at(-1);
   const evidence = (last?.evidence ?? []).map((item) =>
-    resolve(stateDirectory, item.path)
+    resolve(stateDirectory, item.path),
   );
   const sandboxHooks = state.sandboxHooks ?? { outcome: "not-run" };
   const sandcastleIgnore = state.sandcastleIgnore ?? { outcome: "not-run" };
@@ -105,7 +112,7 @@ export function describeEndedRun({
     ? sandcastleWorktree(
         target.runRepositoryPath,
         target.branch,
-        target.taskWorkspace
+        target.taskWorkspace,
       )
     : undefined;
   return {
@@ -118,9 +125,10 @@ export function describeEndedRun({
       (ended ? (state.reason ?? ended.invalidResult?.error) : null) ??
       null,
     note: unreadableReviewNote(state),
+    checkTimeout: describeCheckTimeout(state),
     // Each automatic retry of a transient fault inside the run (ADR 0009), empty for a run that had none.
     automaticRetries: (state.automaticRetries ?? []).map(
-      ({ phase, attempt, cause }) => ({ phase, attempt, cause })
+      ({ phase, attempt, cause }) => ({ phase, attempt, cause }),
     ),
     questions: state.questions ?? [],
     blocker: blockerOf(state) ?? null,
@@ -133,7 +141,7 @@ export function describeEndedRun({
         kind: continuation!.kind,
         reason: continuation!.reason,
         evidence: continuation!.evidence.map((path) =>
-          path ? resolve(stateDirectory, path) : null
+          path ? resolve(stateDirectory, path) : null,
         ),
       })),
     worktreePath: cleanup?.retained ? cleanup.path : null,
@@ -145,7 +153,7 @@ export function describeEndedRun({
     writerIdentity: state.writerIdentity ?? null,
     modelSelection: state.executionConfig?.modelSelection ?? null,
     modelObservations: (state.history ?? []).flatMap(
-      (entry) => entry.modelObservations ?? []
+      (entry) => entry.modelObservations ?? [],
     ),
     activity: describeActivity(state),
     // A run whose sandbox never opened recorded nothing; say so rather than leave a silent null.
@@ -161,6 +169,7 @@ export function describeEndedRun({
     currentHead: state.currentHead,
     reviewedHeads: state.reviewedHeads,
     stateFile: resolve(stateDirectory, `${state.taskId}.json`),
+    runRecord: composeRunRecord(state, runId === undefined ? {} : { runId }),
   };
 }
 
@@ -175,6 +184,7 @@ function describeActivity(state: EndedRecord) {
     policy,
     ...(skipReason ? { skipReason } : {}),
     source: state.sourceAssociation ?? null,
+    target: savedActivityTarget(state) ?? null,
     attempt,
     sync: sync ?? null,
     ...(attentionSync ? { attentionSync } : {}),
@@ -208,16 +218,11 @@ function sandcastleBranchTarget(state: EndedRecord, options: EndedRunOptions) {
 export function sandcastleWorktree(
   repositoryPath: string,
   branch: string,
-  taskWorkspace?: string
+  taskWorkspace?: string,
 ) {
   const path =
     taskWorkspace ??
-    join(
-      repositoryPath,
-      ".sandcastle",
-      "worktrees",
-      branch.replaceAll("/", "-")
-    );
+    join(taskWorktreeRoot(repositoryPath), branch.replaceAll("/", "-"));
   const retained = existsSync(path);
   // Independent steps joined by ";" (never "&&") so one step's failure cannot block the next.
   // Removal and branch deletion fail when the worktree or branch is already gone, so they tolerate it with "|| true".

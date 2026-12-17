@@ -21,18 +21,63 @@ test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets
   assert.equal(options.env.UV_CACHE_DIR, "/task/cache");
   assert.deepEqual(Object.keys(options.env).sort(), [
     "CODEX_HOME",
+    "DOTNET_CLI_HOME",
+    "DOTNET_CLI_TELEMETRY_OPTOUT",
+    "DOTNET_NOLOGO",
+    "DOTNET_SKIP_FIRST_TIME_EXPERIENCE",
+    "DOTNET_USE_POLLING_FILE_WATCHER",
+    "NUGET_HTTP_CACHE_PATH",
+    "NUGET_PACKAGES",
+    "NUGET_PLUGINS_CACHE_PATH",
     "UV_CACHE_DIR",
     "XDG_RUNTIME_DIR",
   ]);
   assert.ok(
     options.mounts.some(
-      (mount) => mount.hostPath === "/task/runtime" && !mount.readonly
-    )
+      (mount) => mount.hostPath === "/task/runtime" && !mount.readonly,
+    ),
   );
   assert.ok(
     !options.mounts.some((mount) => mount.hostPath === "/tmp"),
-    "the model sandbox has no host /tmp"
+    "the model sandbox has no host /tmp",
   );
+});
+
+test("fixture: dotnet and NuGet get task-owned paths inside the writable cache directory, with first-run noise off", () => {
+  const { env, mounts } = nativeSandboxOptions({
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+  });
+  assert.equal(env.DOTNET_CLI_HOME, "/task/cache/dotnet/cli-home");
+  assert.equal(env.NUGET_PACKAGES, "/task/cache/dotnet/nuget-packages");
+  assert.equal(
+    env.NUGET_HTTP_CACHE_PATH,
+    "/task/cache/dotnet/nuget-http-cache",
+  );
+  assert.equal(
+    env.NUGET_PLUGINS_CACHE_PATH,
+    "/task/cache/dotnet/nuget-plugins-cache",
+  );
+  for (const name of [
+    "DOTNET_SKIP_FIRST_TIME_EXPERIENCE",
+    "DOTNET_NOLOGO",
+    "DOTNET_CLI_TELEMETRY_OPTOUT",
+  ])
+    assert.equal(env[name], "1");
+  assert.ok(
+    mounts.some((mount) => mount.hostPath === "/task/cache" && !mount.readonly),
+  );
+});
+
+test("fixture: every scope makes .NET poll for file changes, since the sandbox denies the FSEvents lookup that hangs its watcher", () => {
+  for (const hostTemp of [false, true]) {
+    const { env } = nativeSandboxOptions({
+      cacheDirectory: "/task/cache",
+      runtimeDirectory: "/task/runtime",
+      hostTemp,
+    });
+    assert.equal(env.DOTNET_USE_POLLING_FILE_WATCHER, "true");
+  }
 });
 
 test("fixture: every scope gets the same XDG_RUNTIME_DIR inside the task runtime directory", () => {
@@ -42,7 +87,7 @@ test("fixture: every scope gets the same XDG_RUNTIME_DIR inside the task runtime
       cacheDirectory: "/task/cache",
       runtimeDirectory: "/task/runtime",
       hostTemp,
-    })
+    }),
   );
   assert.equal(scopes[0].env.XDG_RUNTIME_DIR, "/task/runtime/xdg-runtime");
   assert.equal(scopes[1].env.XDG_RUNTIME_DIR, scopes[0].env.XDG_RUNTIME_DIR);
@@ -85,7 +130,7 @@ test("fixture: commands in the model, checks, baseline and review sandboxes see 
         return sandbox;
       },
       [],
-      { diffBase: fixture.head }
+      { diffBase: fixture.head },
     );
     await runner.open();
     const seen = async (sandbox) =>
@@ -94,11 +139,11 @@ test("fixture: commands in the model, checks, baseline and review sandboxes see 
     const checks = await runner.taskSandboxes.withChecks(seen);
     const baseline = await runner.taskSandboxes.withBaselineChecks(
       fixture.head,
-      seen
+      seen,
     );
     const review = await runner.taskSandboxes.withReviewSandbox(
       (options) => options,
-      seen
+      seen,
     );
     assert.equal(opened.length, 4);
     assert.match(fixture.head, /^[a-f0-9]{40}$/);
@@ -109,7 +154,7 @@ test("fixture: commands in the model, checks, baseline and review sandboxes see 
         checks: fixture.head,
         baseline: fixture.head,
         review: fixture.head,
-      }
+      },
     );
     await runner.close();
   } finally {
@@ -142,7 +187,7 @@ test("fixture: preparing the check environment on a Node-only worktree runs no p
     assert.equal((await stat(tempRoot)).mode & 0o777, 0o700);
     assert.ok(
       commands.every((command) => !/python|venv/.test(command)),
-      commands.join("\n")
+      commands.join("\n"),
     );
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
@@ -189,7 +234,7 @@ test("fixture: model-phase sandbox options contain no host /tmp mount; only the 
     // The two sandboxes differ only by that mount.
     assert.deepEqual(
       checksOptions.mounts.filter((mount) => mount.hostPath !== "/tmp"),
-      modelOptions.mounts
+      modelOptions.mounts,
     );
     assert.deepEqual(checksOptions.env, modelOptions.env);
     // Automatic gc is off in both sandboxes (git env config), merged with the existing env.
@@ -219,7 +264,7 @@ test("fixture: the host xcrun cache file is mounted read-only so the /usr/bin/gi
         sandboxPath: "/var/folders/ab/T/xcrun_db",
         readonly: true,
       },
-    ]
+    ],
   );
   const without = nativeSandboxOptions({
     codexHome: "/task/codex-home",
@@ -227,7 +272,7 @@ test("fixture: the host xcrun cache file is mounted read-only so the /usr/bin/gi
     runtimeDirectory: "/task/runtime",
   });
   assert.ok(
-    !without.mounts.some((mount) => mount.hostPath.endsWith("xcrun_db"))
+    !without.mounts.some((mount) => mount.hostPath.endsWith("xcrun_db")),
   );
 });
 
@@ -246,7 +291,7 @@ test("fixture: uv workspace metadata above the managed worktree is mounted read-
         sandboxPath: "/app/pyproject.toml",
         readonly: true,
       },
-    ]
+    ],
   );
   assert.ok(!options.mounts.some((mount) => mount.hostPath === "/app"));
 });
@@ -283,7 +328,7 @@ test("fixture: both sandboxes mount the source HEAD, packed-refs and description
           hostPath: join(gitDir, name),
           sandboxPath: join(gitDir, name),
           readonly: true,
-        }))
+        })),
       );
     }
     await runner.close();

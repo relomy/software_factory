@@ -16,8 +16,6 @@ import test from "node:test";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-// The trusted manual product CI script and its workflow run a pinned older
-// product revision that still has an npm lockfile; they stay on npm.
 const pnpmProjects = [".", "coordinator", "coordinator/browser-tools"];
 // Listed here on purpose: a test must not derive its expectations from
 // scripts/project-install.ts, the code whose project set it checks.
@@ -37,8 +35,8 @@ test("no npm lockfile is tracked in a pnpm project", () => {
   const offenders = tracked.filter((path) =>
     pnpmProjects.some(
       (project) =>
-        path === (project === "." ? "" : `${project}/`) + "package-lock.json"
-    )
+        path === (project === "." ? "" : `${project}/`) + "package-lock.json",
+    ),
   );
   assert.deepEqual(offenders, []);
 });
@@ -70,7 +68,7 @@ for (const project of pinnedProjects) {
   test(`${project} preinstall guard accepts pnpm`, () => {
     const result = preinstall(
       prefix,
-      "pnpm/12.26.0 npm/? node/v24 darwin arm64"
+      "pnpm/12.26.0 npm/? node/v24 darwin arm64",
     );
     assert.equal(result.status, 0, result.stderr);
   });
@@ -124,7 +122,7 @@ function npmInScratch(prefix: string, args: string[], declareVendor: boolean) {
     mkdirSync(join(dir, "vendor/x"), { recursive: true });
     writeFileSync(
       join(dir, "vendor/x/package.json"),
-      '{"name":"x","version":"1.0.0"}\n'
+      '{"name":"x","version":"1.0.0"}\n',
     );
     const result = spawnSync("npm", args, {
       cwd: dir,

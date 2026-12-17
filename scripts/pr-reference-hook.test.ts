@@ -8,7 +8,7 @@ import { decide, runHook, type HookDependencies } from "./pr-reference-hook.ts";
 
 const cwd = "/work/repo";
 const script = fileURLToPath(
-  new URL("./pr-reference-hook.ts", import.meta.url)
+  new URL("./pr-reference-hook.ts", import.meta.url),
 );
 
 interface Fakes {
@@ -23,7 +23,7 @@ function fakes(
     pullRequestBody?: string;
     pullRequests?: number[];
     fail?: boolean;
-  } = {}
+  } = {},
 ): Fakes {
   const lookups: number[] = [];
   const fetched: Array<string | undefined> = [];
@@ -56,18 +56,18 @@ test("blocks create and edit on an unmarked issue and names it", async () => {
     "gh pr edit 7 -b 'Related: #212'",
   ];
   const decisions = await Promise.all(
-    commands.map((command) => decide(command, cwd, fakes().dependencies))
+    commands.map((command) => decide(command, cwd, fakes().dependencies)),
   );
   assert.deepEqual(
     decisions.map(({ blocked, warnings }) => [blocked.length, warnings]),
     [
       [1, []],
       [1, []],
-    ]
+    ],
   );
   assert.match(
     decisions[0]?.blocked[0] ?? "",
-    /^Blocked gh pr create: #212 must use a closing keyword/
+    /^Blocked gh pr create: #212 must use a closing keyword/,
   );
   assert.match(decisions[1]?.blocked[0] ?? "", /^Blocked gh pr edit: #212/);
 });
@@ -76,11 +76,11 @@ test("names every unmarked issue", async () => {
   const decision = await decide(
     "gh pr create --body 'a #4 b #5 Refs #6'",
     cwd,
-    fakes().dependencies
+    fakes().dependencies,
   );
   assert.deepEqual(
     decision.blocked.map((message) => /#\d+/.exec(message)?.[0]),
-    ["#4", "#5"]
+    ["#4", "#5"],
   );
 });
 
@@ -91,7 +91,7 @@ test("allows a clean body, a body with no reference, and an unmarked pull reques
       "gh pr create --body 'Fixes #1 and Refs #2, `#3`'",
       "gh pr create --body 'No references'",
       "gh pr edit 7 --body 'Follows #9'",
-    ].map((command) => decide(command, cwd, dependencies))
+    ].map((command) => decide(command, cwd, dependencies)),
   );
   assert.deepEqual(decisions, Array(3).fill({ blocked: [], warnings: [] }));
   assert.deepEqual(lookups, [9]);
@@ -116,7 +116,7 @@ test("allows a body it cannot read, with a warning", async () => {
   const decision = await decide(
     'gh pr create --body "$(cat draft.md)"',
     cwd,
-    fakes().dependencies
+    fakes().dependencies,
   );
   assert.deepEqual(decision.blocked, []);
   assert.match(decision.warnings.join(), /could not check gh pr create/);
@@ -127,7 +127,7 @@ test("allows a command with no body flag without any lookup", async () => {
   const decision = await decide(
     "gh pr create --fill && gh pr edit 3 --title 'Fixes #1'",
     cwd,
-    dependencies
+    dependencies,
   );
   assert.deepEqual(decision, { blocked: [], warnings: [] });
   assert.deepEqual([lookups, fetched], [[], []]);
@@ -142,12 +142,12 @@ test("re-checks the current body on merge and blocks on an unmarked issue", asyn
   assert.equal(decision.blocked.length, 1);
   assert.match(
     decision.blocked[0] ?? "",
-    /^Blocked gh pr merge: #212 must use.*Edit the pull request body, then merge again\.$/
+    /^Blocked gh pr merge: #212 must use.*Edit the pull request body, then merge again\.$/,
   );
   const clean = await decide(
     "gh pr merge",
     cwd,
-    fakes({ pullRequestBody: "Fixes #1" }).dependencies
+    fakes({ pullRequestBody: "Fixes #1" }).dependencies,
   );
   assert.deepEqual(clean, { blocked: [], warnings: [] });
 });
@@ -158,12 +158,12 @@ test("allows with a warning when the lookup or the body fetch fails", async () =
   assert.deepEqual(merge.blocked, []);
   assert.match(
     merge.warnings.join(),
-    /could not read the pull request body.*not logged in/
+    /could not read the pull request body.*not logged in/,
   );
   const create = await decide(
     "gh pr create --body 'see #212'",
     cwd,
-    dependencies
+    dependencies,
   );
   assert.deepEqual(create.blocked, []);
   assert.match(create.warnings.join(), /could not look up.*502/);
@@ -173,7 +173,7 @@ test("checks each command in a chain", async () => {
   const decision = await decide(
     "gh pr create --body 'x #1' && gh pr edit 2 --body 'y #2'",
     cwd,
-    fakes().dependencies
+    fakes().dependencies,
   );
   assert.equal(decision.blocked.length, 2);
 });
@@ -184,7 +184,7 @@ test("exits 2 to block and 0 to allow, writing to stderr", async () => {
     runHook(
       typeof input === "string" ? input : JSON.stringify(input),
       fakes().dependencies,
-      (message) => errors.push(message)
+      (message) => errors.push(message),
     );
   const bash = (command: string) => ({
     tool_name: "Bash",
@@ -203,7 +203,7 @@ test("exits 2 to block and 0 to allow, writing to stderr", async () => {
       tool_name: "Edit",
       tool_input: { command: "gh pr create --body 'see #1'" },
     }),
-    0
+    0,
   );
   assert.equal(await run({ tool_name: "Bash", tool_input: {} }), 0);
   assert.equal(await run("not json"), 0);
@@ -220,7 +220,7 @@ function runProcess(input: string): Promise<{ code: number; stderr: string }> {
         resolve({
           code: error ? ((error as { code?: number }).code ?? 1) : 0,
           stderr,
-        })
+        }),
     );
     child.stdin?.end(input);
   });
@@ -232,7 +232,7 @@ test("running the script as a process reads the hook JSON from stdin", async () 
   assert.deepEqual(await runProcess(hook("ls")), { code: 0, stderr: "" });
   assert.deepEqual(
     await runProcess(hook("gh pr create --body 'No references.'")),
-    { code: 0, stderr: "" }
+    { code: 0, stderr: "" },
   );
   assert.equal((await runProcess("{")).code, 0);
 });

@@ -25,7 +25,7 @@ test("unattended refuses a missing credential before initial issue access", asyn
         throw new Error("unexpected GitHub access");
       },
     }),
-    /--unattended requires --writer-app-key-file/
+    /--unattended requires --writer-app-key-file/,
   );
   assert.equal(calls, 0);
 });
@@ -46,7 +46,7 @@ test("duplicate sandbox path options refuse before any GitHub access", () =>
             throw new Error("unexpected GitHub access");
           },
         }),
-        /Duplicate/
+        /Duplicate/,
       );
       assert.equal(calls, 0);
     }
@@ -56,7 +56,7 @@ test("App key files under sandbox toolchain read roots refuse before GitHub acce
   fixture(async ({ fetch, app, args, root }) => {
     const file = await app.writeKey(root, "toolchain-writer.pem");
     const localArgs = args.map((arg) =>
-      arg === args[args.indexOf("--writer-app-key-file") + 1] ? file : arg
+      arg === args[args.indexOf("--writer-app-key-file") + 1] ? file : arg,
     );
     const previous = process.env.PATH;
     process.env.PATH = `${root}:${previous}`;
@@ -70,7 +70,7 @@ test("App key files under sandbox toolchain read roots refuse before GitHub acce
             throw new Error("unexpected GitHub access");
           },
         }),
-        /sandbox.*read/i
+        /sandbox.*read/i,
       );
       assert.equal(calls, 0);
     } finally {
@@ -104,14 +104,14 @@ test(
               throw new Error("unexpected access");
             },
           }),
-          /sandbox.*read/i
+          /sandbox.*read/i,
         );
         assert.equal(calls, 0);
       },
       tmpdir(),
-      "/opt/homebrew"
+      "/opt/homebrew",
     );
-  }
+  },
 );
 
 test("URL-specific ambient authorization refuses before initial GitHub access", () =>
@@ -120,7 +120,7 @@ test("URL-specific ambient authorization refuses before initial GitHub access", 
       repo,
       "config",
       "http.https://github.com/example/.extraHeader",
-      "Authorization: synthetic-ambient"
+      "Authorization: synthetic-ambient",
     );
     let calls = 0;
     await assert.rejects(
@@ -131,7 +131,7 @@ test("URL-specific ambient authorization refuses before initial GitHub access", 
           throw new Error("unexpected access");
         },
       }),
-      /URL-specific/
+      /URL-specific/,
     );
     assert.equal(calls, 0);
   }));
@@ -163,7 +163,7 @@ for (const key of [
           stateDirectory: state,
           fetch,
         }),
-        /rewrites, cookies or redirects/
+        /rewrites, cookies or redirects/,
       );
       assert.equal(calls, 0);
       const publisher = createGitPublisher({
@@ -173,7 +173,7 @@ for (const key of [
       });
       await assert.rejects(
         publisher.remoteBranchSha({ branch: "factory/test" }),
-        /rewrites, cookies or redirects/
+        /rewrites, cookies or redirects/,
       );
       await assert.rejects(session.gh(["pr", "view"]), /stopped/);
     }));
@@ -193,7 +193,7 @@ test("GIT_CONFIG cannot hide repository authentication from unattended preflight
           stateDirectory: state,
           fetch,
         }),
-        /inherited GIT_CONFIG/
+        /inherited GIT_CONFIG/,
       );
       assert.equal(calls, 0);
     } finally {
@@ -238,7 +238,7 @@ test("invalid App key files cause zero GitHub accesses for all execution command
               calls++;
               throw new Error("must not call");
             },
-          })
+          }),
         );
         assert.equal(calls, 0);
       }
@@ -262,7 +262,7 @@ test("an initial read rejection stops before any further GitHub access", () =>
           throw new Error("rejected synthetic-writer-canary");
         },
       }),
-      /GitHub access failed/
+      /GitHub access failed/,
     );
     assert.equal(calls, 1);
   }));

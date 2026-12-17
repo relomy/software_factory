@@ -38,10 +38,10 @@ interface RunnerContext {
 }
 
 export async function withFixture(
-  body: (fixture: CliFixture) => Promise<void>
+  body: (fixture: CliFixture) => Promise<void>,
 ) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-act-cli-"))
+    await mkdtemp(join(tmpdir(), "factory-act-cli-")),
   );
   const home = process.env.HOME;
   try {
@@ -61,7 +61,7 @@ export async function withFixture(
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     await body({
       root,
@@ -96,7 +96,7 @@ export function phaseRunnerFactory(seen: string[] = []) {
         };
       }
       if (phase === "checks") return { result: "passed" };
-      return { result: "approved", reviewedHead: context.currentHead };
+      return { result: "reviewed", reviewedHead: context.currentHead };
     },
   });
 }

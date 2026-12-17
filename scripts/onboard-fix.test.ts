@@ -10,6 +10,8 @@ import {
   repository,
   served,
   servedAccount,
+  drifted,
+  TABLE,
   TEMPLATE,
   writeDispatchToken,
 } from "./onboard-fixture.ts";
@@ -22,32 +24,44 @@ test("fix creates only the missing request labels, with an App installation toke
 
   const report = await onboard(repository, "fix", fixture);
 
-  const labels = report.pieces.find(({ piece }) => piece === "request-labels");
+  const labels = report.pieces.find(
+    (entry) => entry.piece === "request-labels",
+  );
   assert.equal(labels?.status, "fixed");
   assert.match(
     labels?.detail ?? "",
-    /created agent:explore, agent:in-progress, agent:needs-attention/u
+    /^created agent:explore, created agent:in-progress, created agent:needs-attention, created needs-triage/u,
   );
   const writes = fixture.gh.calls.filter(({ args }) => args[0] !== "api");
   const creates = writes.filter(({ args }) => args[0] === "label");
   assert.deepEqual(
     creates.map(({ args }) => args),
-    ["agent:explore", "agent:in-progress", "agent:needs-attention"].map(
-      (name) => ["label", "create", name, "--repo", repository]
-    ),
-    "create only: no label is renamed, edited or deleted"
+    TABLE.filter(
+      ({ name }) => !["agent:implement", "agent:review"].includes(name),
+    ).map(({ name, color, description }) => [
+      "label",
+      "create",
+      name,
+      "--repo",
+      repository,
+      "--color",
+      color,
+      "--description",
+      description,
+    ]),
+    'created with the table\'s colour and description; the existing label "bug" is untouched',
   );
   for (const { env } of creates)
     assert.ok(
       fixture.app.tokens.includes(env?.GH_TOKEN ?? ""),
-      "the label is created with an App installation token, through env"
+      "the label is created with an App installation token, through env",
     );
   const exchanges = fixture.app.requests.filter(
-    ({ method }) => method === "POST"
+    ({ method }) => method === "POST",
   );
   assert.ok(
     exchanges.some(({ body }) => body?.permissions?.issues === "write"),
-    "a token that may write labels was minted"
+    "a token that may write labels was minted",
   );
   assert.deepEqual(fixture.app.violations, []);
 });
@@ -70,7 +84,7 @@ test("fix sets the dispatch secret from the shared token file with the operator'
         input: token,
       },
     ],
-    "the operator's gh, no App token, the value only on stdin"
+    "the operator's gh, no App token, the value only on stdin",
   );
 });
 
@@ -84,7 +98,7 @@ test("fix explains how to create a missing dispatch token file and stops, with n
   assert.equal(
     secret?.detail,
     `${fixture.dispatchTokenFile} does not exist`,
-    "names the injected token file"
+    "names the injected token file",
   );
   assert.match(secret?.hint ?? "", /fine-grained/u);
   assert.match(secret?.hint ?? "", /Actions: read and write/u);
@@ -94,13 +108,13 @@ test("fix explains how to create a missing dispatch token file and stops, with n
       ?.replaceAll(fixture.dispatchTokenFile, "")
       .match(/relomy\/[\w-]+/gu),
     [dispatchTarget()],
-    "the hint names the repository the template dispatches, and no other"
+    "the hint names the repository the template dispatches, and no other",
   );
   assert.match(secret?.hint ?? "", /chmod 600/u);
   assert.equal(reportPasses(report), false);
   assert.ok(
     !fixture.gh.calls.some(({ args }) => args[0] === "secret"),
-    "no secret write"
+    "no secret write",
   );
 });
 
@@ -110,7 +124,7 @@ test("a second fix run makes no writes and reports every piece present", async (
   const first = await onboard(repository, "fix", fixture);
   assert.deepEqual(
     first.pieces.map(({ status }) => status),
-    ["present", "present", "fixed", "fixed", "present", "present"]
+    ["present", "present", "fixed", "fixed", "present", "present"],
   );
   forgetCalls(fixture);
 
@@ -125,7 +139,7 @@ test("a second fix run makes no writes and reports every piece present", async (
       { piece: "dispatch-secret", status: "present" },
       { piece: "forwarder-workflow", status: "present" },
       { piece: "actions-policy", status: "present" },
-    ]
+    ],
   );
   assert.equal(reportPasses(second), true);
   assertNoWrites(fixture);
@@ -154,7 +168,7 @@ test("the dispatch token never reaches the report, gh argv or the App, and no fi
 
   assert.equal(
     report.pieces.find(({ piece }) => piece === "dispatch-secret")?.status,
-    "fixed"
+    "fixed",
   );
   assert.ok(!JSON.stringify(report).includes(token), "not in the report");
   for (const { args, env } of fixture.gh.calls) {
@@ -174,7 +188,7 @@ test("the dispatch token never reaches the report, gh argv or the App, and no fi
       // oxlint-disable-next-line eslint/no-await-in-loop -- A handful of small files.
       await readFile(new URL(file, import.meta.url), "utf8"),
       /(?:github_pat|ghp)_[\w]{20,}/u,
-      `no token literal in ${file}`
+      `no token literal in ${file}`,
     );
 });
 
@@ -267,14 +281,14 @@ test("fix replacing a differing forwarder re-sets the present secret once, after
         env: undefined,
         input: token,
       },
-    ]
+    ],
   );
   const calls = fixture.gh.calls.map(({ args }) => args.join(" "));
   assert.ok(
     calls.findIndex((call) =>
-      call.includes("--method POST repos/relomy/served/pulls")
+      call.includes("--method POST repos/relomy/served/pulls"),
     ) < calls.findIndex((call) => call.startsWith("secret set")),
-    "the pull request first, the secret after"
+    "the pull request first, the secret after",
   );
   assert.equal(reportPasses(report), true);
 });
@@ -353,7 +367,7 @@ test("fix with a differing forwarder and a missing secret sets no secret when th
       "api --method POST repos/relomy/served/git/refs",
       "api --method PUT repos/relomy/served/contents/.github/workflows/factory-dispatch.yml",
     ],
-    "only the branch and the refused commit: no pull request, no secret"
+    "only the branch and the refused commit: no pull request, no secret",
   );
   assert.deepEqual(fixture.forwarder.pulls, []);
   assert.equal(reportPasses(report), false);
@@ -425,7 +439,7 @@ test("fix on one of two repositories sets the secret on that repository only", a
 
   assert.deepEqual(
     secretSets(fixture).map(({ args }) => args),
-    [["secret", "set", "FACTORY_DISPATCH_TOKEN", "--repo", "relomy/alpha"]]
+    [["secret", "set", "FACTORY_DISPATCH_TOKEN", "--repo", "relomy/alpha"]],
   );
   assert.deepEqual(fixture.forwarders["relomy/bravo"]?.pulls, []);
 });
@@ -463,3 +477,87 @@ for (const { name, options, hint } of [
     assertNoWrites(fixture);
   });
 }
+
+test("fix updates a drifted label, leaves a matching one and an outside one alone, and a second run writes nothing", async (t) => {
+  const fixture = await served(t, {
+    labels: [
+      ...drifted({
+        "needs-info": { color: "000000" },
+        "agent:review": { description: "" },
+      }).filter((label) => label.name !== "needs-decision"),
+      { name: "bug", color: "d73a4a", description: "Something is broken" },
+    ],
+  });
+  const writes = () =>
+    fixture.gh.calls.filter(({ args }) => args[0] === "label");
+
+  const first = await onboard(repository, "fix", fixture);
+
+  const labels = first.pieces.find((entry) => entry.piece === "request-labels");
+  assert.equal(labels?.status, "fixed");
+  assert.equal(
+    labels?.detail,
+    "updated agent:review, updated needs-info, created needs-decision",
+  );
+  assert.deepEqual(
+    writes().map(({ args }) => args.slice(0, 3)),
+    [
+      ["label", "edit", "agent:review"],
+      ["label", "edit", "needs-info"],
+      ["label", "create", "needs-decision"],
+    ],
+  );
+
+  forgetCalls(fixture);
+  const second = await onboard(repository, "fix", fixture);
+
+  assert.equal(
+    second.pieces.find((entry) => entry.piece === "request-labels")?.status,
+    "present",
+  );
+  assert.deepEqual(writes(), []);
+});
+
+test("a failed label update is blocked and names the label", async (t) => {
+  const fixture = await served(t, {
+    labels: drifted({ "needs-info": { color: "000000" } }),
+    fail: ["label edit needs-info"],
+  });
+
+  const report = await onboard(repository, "fix", fixture);
+
+  const labels = report.pieces.find(
+    (entry) => entry.piece === "request-labels",
+  );
+  assert.equal(labels?.status, "blocked");
+  assert.match(labels?.detail ?? "", /needs-info: .*HTTP 403/u);
+});
+
+test("fix updates a label whose description GitHub answers as null", async (t) => {
+  const fixture = await served(t, {
+    labels: drifted({ "needs-info": { description: null } }),
+  });
+
+  const report = await onboard(repository, "fix", fixture);
+
+  const labels = report.pieces.find(
+    (entry) => entry.piece === "request-labels",
+  );
+  assert.equal(labels?.status, "fixed");
+  assert.equal(labels?.detail, "updated needs-info");
+});
+
+test("a failed label create is blocked and names the label", async (t) => {
+  const fixture = await served(t, {
+    labels: TABLE.filter(({ name }) => name !== "needs-decision"),
+    fail: ["label create needs-decision"],
+  });
+
+  const report = await onboard(repository, "fix", fixture);
+
+  const labels = report.pieces.find(
+    (entry) => entry.piece === "request-labels",
+  );
+  assert.equal(labels?.status, "blocked");
+  assert.match(labels?.detail ?? "", /needs-decision: .*HTTP 403/u);
+});

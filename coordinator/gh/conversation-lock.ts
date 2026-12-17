@@ -28,8 +28,8 @@ export function conversationLock({
         ["api", `repos/${repo}/issues/${number}`],
         undefined,
         undefined,
-        CONVERSATION_LOCK_OPERATIONS.read
-      )) || "null"
+        CONVERSATION_LOCK_OPERATIONS.read,
+      )) || "null",
     ) as { locked?: boolean } | null;
     if (issue?.locked) return "already-locked";
     // No reason: GitHub's reasons name why a thread was closed, and this one is closed to outsiders for safety.
@@ -44,7 +44,7 @@ export function conversationLock({
       ],
       "{}",
       undefined,
-      CONVERSATION_LOCK_OPERATIONS.lock
+      CONVERSATION_LOCK_OPERATIONS.lock,
     );
     return "locked";
   }

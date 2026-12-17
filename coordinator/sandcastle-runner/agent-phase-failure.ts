@@ -58,7 +58,7 @@ interface FailureState {
 // runner routes them through its own `exec`.
 export async function recordAgentTurnFailure(
   runner: FailureRunner,
-  state: FailureState
+  state: FailureState,
 ) {
   let {
     error,
@@ -91,7 +91,7 @@ export async function recordAgentTurnFailure(
         correction.resumed ? turn : undefined,
         built,
         context,
-        read
+        read,
       );
       await context.recordCorrectionTurn?.({
         kind: correction.kind,
@@ -114,7 +114,7 @@ export async function recordAgentTurnFailure(
         continuation.resumed ? turn : undefined,
         built,
         context,
-        read
+        read,
       );
       await context.recordContinuation?.({
         kind: continuation.kind,
@@ -124,7 +124,7 @@ export async function recordAgentTurnFailure(
     } else if (!result) {
       await context.captureEvidence?.({
         promptEvidence: unavailablePromptEvidence(
-          "the attempt ended abruptly before native prompt evidence could be retained"
+          "the attempt ended abruptly before native prompt evidence could be retained",
         ),
       });
     }

@@ -45,7 +45,7 @@ const UNREAD = "import the move does not read";
 export function compareImports(
   base: ImportDeclaration[],
   head: ImportDeclaration[],
-  context: ImportContext
+  context: ImportContext,
 ): Finding[] {
   const findings: Finding[] = [];
   const add: Add = (finding) => findings.push(finding);
@@ -64,7 +64,7 @@ export function compareImports(
     targetOf(b, context.renames) === targetOf(h);
 
   findings.push(
-    ...compareImportOrder(base, head, context.renames, context.scopedOrigins)
+    ...compareImportOrder(base, head, context.renames, context.scopedOrigins),
   );
   for (const declaration of head) {
     const failures: string[] = [];
@@ -85,7 +85,7 @@ export function compareImports(
     if (declaration.sideEffect) {
       const sideEffects = base.filter((b) => b.sideEffect && !spent.has(b));
       const same = sideEffects.find(
-        (b) => targetOf(b) === targetOf(declaration)
+        (b) => targetOf(b) === targetOf(declaration),
       );
       const match = same ?? (context.lookup ? undefined : sideEffects[0]);
       if (match) {
@@ -95,14 +95,14 @@ export function compareImports(
     }
     for (const binding of declaration.bindings) {
       const candidates = (byLocal.get(binding.local) ?? []).filter(
-        (c) => !spent.has(c.binding)
+        (c) => !spent.has(c.binding),
       );
       const sameName = candidates.filter(
-        (c) => c.binding.imported === binding.imported
+        (c) => c.binding.imported === binding.imported,
       );
       const found =
         sameName.find(
-          (c) => targetOf(c.declaration) === targetOf(declaration)
+          (c) => targetOf(c.declaration) === targetOf(declaration),
         ) ??
         sameName[0] ??
         candidates[0];
@@ -117,7 +117,7 @@ export function compareImports(
         add(
           edit("import binding edit", true, declaration, found.declaration, {
             detail: `${binding.local}: ${found.binding.imported} -> ${binding.imported}`,
-          })
+          }),
         );
       } else reached(found.declaration);
     }
@@ -193,7 +193,7 @@ function reportEdits(
   before: ImportDeclaration | undefined,
   after: ImportDeclaration,
   failures: string[],
-  rewrites: string[]
+  rewrites: string[],
 ): void {
   if (!before) return;
   const to = unquote(after.specifier);
@@ -201,14 +201,14 @@ function reportEdits(
     add(
       edit("import specifier edit", true, after, before, {
         detail: `${unquote(failures[0] as string)} -> ${to}`,
-      })
+      }),
     );
   }
   if (rewrites.length > 0) {
     add(
       edit("import path edit", false, after, before, {
         detail: `${unquote(rewrites[0] as string)} -> ${to}`,
-      })
+      }),
     );
   }
 }
@@ -219,7 +219,7 @@ function reportRemoved(
   spent: Set<Binding | ImportDeclaration>,
   head: ImportDeclaration[],
   context: ImportContext,
-  add: Add
+  add: Add,
 ): void {
   const provided = new Set(head.flatMap((h) => h.bindings.map((b) => b.local)));
   for (const declaration of base) {
@@ -227,7 +227,7 @@ function reportRemoved(
     if (declaration.sideEffect) {
       if (spent.has(declaration)) continue;
       const kept = context.elsewhere.some(
-        (other) => targetOf(other) === targetOf(declaration)
+        (other) => targetOf(other) === targetOf(declaration),
       );
       add({
         label: kept ? "removed import" : "import removed",
@@ -239,11 +239,11 @@ function reportRemoved(
       continue;
     }
     const lost = declaration.bindings.filter(
-      (b) => !spent.has(b) && !provided.has(b.local)
+      (b) => !spent.has(b) && !provided.has(b.local),
     );
     const here = lost.filter((b) => context.movedIn?.(b, declaration));
     const used = lost.filter(
-      (b) => context.headWords.has(b.local) && !here.includes(b)
+      (b) => context.headWords.has(b.local) && !here.includes(b),
     );
     const names = (bindings: Binding[]) =>
       `${bindings.map((b) => b.local).join(", ")} from ${unquote(declaration.specifier)}`;
@@ -283,7 +283,7 @@ function edit(
   fails: boolean,
   after: ImportDeclaration,
   before: ImportDeclaration,
-  extra: { detail?: string }
+  extra: { detail?: string },
 ): Finding {
   return {
     label,

@@ -57,7 +57,7 @@ export interface ExploreProcessFixture {
   explore: (
     name: string,
     issue: number,
-    options?: { barriers?: string[]; stateDir?: string }
+    options?: { barriers?: string[]; stateDir?: string },
   ) => Started;
   publish: (name: string, runId: string, issue?: number) => Started;
   abandon: (name: string, taskId: string) => Promise<Started>;
@@ -84,10 +84,10 @@ const engineChild = new URL("./activity-process-child.ts", import.meta.url)
   .pathname;
 
 export async function withFixture(
-  body: (fixture: ExploreProcessFixture) => Promise<void>
+  body: (fixture: ExploreProcessFixture) => Promise<void>,
 ) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-expl-procs-"))
+    await mkdtemp(join(tmpdir(), "factory-expl-procs-")),
   );
   try {
     const source = createScratchRepo(join(root, "source"));
@@ -108,7 +108,7 @@ export async function withFixture(
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     await mkdir(canonical, { recursive: true });
     await symlink(home, join(root, "home-link"));
@@ -118,14 +118,14 @@ export async function withFixture(
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     const processes: ChildProcess[] = [];
     const spawnChild = (
       script: string,
       name: string,
       args: string[],
-      barriers: string[]
+      barriers: string[],
     ): Started => {
       const proc = spawn(process.execPath, [script, ...args], {
         env: {
@@ -142,7 +142,7 @@ export async function withFixture(
       proc.stdout.on("data", (chunk) => (stdout += chunk));
       proc.stderr.on("data", (chunk) => (stderr += chunk));
       const done = new Promise<Ended>((resolve) =>
-        proc.on("close", (code) => resolve({ code, stdout, stderr }))
+        proc.on("close", (code) => resolve({ code, stdout, stderr })),
       );
       processes.push(proc);
       return {
@@ -157,7 +157,7 @@ export async function withFixture(
     const explore: ExploreProcessFixture["explore"] = (
       name,
       issue,
-      { barriers = [], stateDir } = {}
+      { barriers = [], stateDir } = {},
     ) =>
       spawnChild(
         exploreChild,
@@ -169,12 +169,12 @@ export async function withFixture(
           ...["--codex-home", codexHome],
           ...(stateDir ? ["--state-dir", stateDir] : []),
         ],
-        barriers
+        barriers,
       );
     const publish: ExploreProcessFixture["publish"] = (
       name,
       runId,
-      issue = 9
+      issue = 9,
     ) =>
       spawnChild(
         exploreChild,
@@ -184,7 +184,7 @@ export async function withFixture(
           ...["--repo", source, "--issue", String(issue)],
           ...["--run-id", runId],
         ],
-        []
+        [],
       );
     // The operator's explicit local abandonment, naming the digest `status` would show and the Explore run id.
     const abandon: ExploreProcessFixture["abandon"] = async (name, taskId) => {
@@ -201,7 +201,7 @@ export async function withFixture(
           ...["--expected-digest", contentDigest(raw)],
           ...["--expected-run-id", taskId],
         ],
-        []
+        [],
       );
     };
     const engine: ExploreProcessFixture["engine"] = (name, issue) =>
@@ -214,7 +214,7 @@ export async function withFixture(
           ...["--runner", "sandcastle", "--model", "m"],
           ...["--codex-home", codexHome],
         ],
-        []
+        [],
       );
     try {
       await body({
@@ -229,7 +229,7 @@ export async function withFixture(
           list(
             JSON.parse(await readFile(join(shared, "labels.json"), "utf8")),
             "labels",
-            text
+            text,
           ),
         calls: async () =>
           (await readFile(join(shared, "calls.log"), "utf8").catch(() => ""))
@@ -237,12 +237,12 @@ export async function withFixture(
             .filter(Boolean),
         exploreRecord: async (directory = canonical) => {
           const names = (await readdir(directory)).filter((item) =>
-            /^explore-.*\.json$/u.test(item)
+            /^explore-.*\.json$/u.test(item),
           );
           const [name] = names;
           assert.ok(name, `no Explore record in ${directory}`);
           return parseExploreRecord(
-            await readFile(join(directory, name), "utf8")
+            await readFile(join(directory, name), "utf8"),
           );
         },
       });

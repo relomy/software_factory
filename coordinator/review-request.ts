@@ -38,7 +38,7 @@ export function parseReviewArguments(args: string[]) {
       throw new Error(
         option.startsWith("--")
           ? `${option} is not accepted by review; the saved run record supplies identity and the review path is otherwise unchanged. ${REVIEW_USAGE}`
-          : `Unexpected argument: ${option}. ${REVIEW_USAGE}`
+          : `Unexpected argument: ${option}. ${REVIEW_USAGE}`,
       );
     }
     const value = args[index + 1];
@@ -46,7 +46,7 @@ export function parseReviewArguments(args: string[]) {
       throw new Error(
         option === "--pr"
           ? "--pr requires a pull request number"
-          : `${option} requires a value`
+          : `${option} requires a value`,
       );
     index += 1;
     if (option === "--pr") {
@@ -121,13 +121,13 @@ export async function prepareReviewRequest({
       throw new ReviewRefusal("untrusted-author", error.message);
     if (
       /only an open pull request can be reviewed/u.test(
-        (error as Error).message
+        (error as Error).message,
       )
     )
       throw new ReviewRefusal("not-open", (error as Error).message);
     if (
       /only same-repository pull requests can be reviewed/u.test(
-        (error as Error).message
+        (error as Error).message,
       )
     )
       throw new ReviewRefusal("cross-repository", (error as Error).message);
@@ -152,7 +152,7 @@ export async function prepareReviewRequest({
     )
       throw new ReviewRefusal(
         "unverified-marker",
-        (error as SavedRecordError).message
+        (error as SavedRecordError).message,
       );
     throw error;
   }
@@ -163,67 +163,67 @@ export async function prepareReviewRequest({
     if (saved.sourceAssociation !== undefined)
       source = normalizeSourceIssue(
         saved.sourceAssociation,
-        "saved source issue"
+        "saved source issue",
       );
   } catch {
     throw new ReviewRefusal(
       "unverified-marker",
-      `${prefix} has an invalid saved source association`
+      `${prefix} has an invalid saved source association`,
     );
   }
   const publication = saved.publication;
   if (!publication || typeof publication !== "object")
     throw new ReviewRefusal(
       "unverified-marker",
-      `${prefix} has no saved publication`
+      `${prefix} has no saved publication`,
     );
   const savedPullRequest = publication.pullRequest;
   if (!Number.isSafeInteger(savedPullRequest?.number))
     throw new ReviewRefusal(
       "unverified-marker",
-      `${prefix} has no saved publication.pullRequest.number`
+      `${prefix} has no saved publication.pullRequest.number`,
     );
   if (typeof savedPullRequest.url !== "string" || !savedPullRequest.url)
     throw new ReviewRefusal(
       "unverified-marker",
-      `${prefix} has no saved publication.pullRequest.url`
+      `${prefix} has no saved publication.pullRequest.url`,
     );
   if (typeof publication.branch !== "string" || !publication.branch)
     throw new ReviewRefusal(
       "unverified-marker",
-      `${prefix} has no saved publication.branch`
+      `${prefix} has no saved publication.branch`,
     );
 
   if (savedPullRequest.number !== number)
     throw new ReviewRefusal(
       "unverified-marker",
-      `${prefix}: publication.pullRequest.number is ${savedPullRequest.number}, not #${number}`
+      `${prefix}: publication.pullRequest.number is ${savedPullRequest.number}, not #${number}`,
     );
   const url = SAVED_PULL_REQUEST_URL.exec(savedPullRequest.url);
   if (!url)
     throw new ReviewRefusal(
       "unverified-marker",
-      `${prefix}: publication.pullRequest.url ${savedPullRequest.url} is not a GitHub pull request URL`
+      `${prefix}: publication.pullRequest.url ${savedPullRequest.url} is not a GitHub pull request URL`,
     );
   if (Number(url[2]) !== savedPullRequest.number)
     throw new ReviewRefusal(
       "unverified-marker",
-      `${prefix}: publication.pullRequest.url names pull request #${url[2]} but publication.pullRequest.number is ${savedPullRequest.number}`
+      `${prefix}: publication.pullRequest.url names pull request #${url[2]} but publication.pullRequest.number is ${savedPullRequest.number}`,
     );
   if (!repository || url[1]!.toLowerCase() !== repository.toLowerCase())
     throw new ReviewRefusal(
       "unverified-marker",
-      `${prefix}: publication.pullRequest.url names repository ${url[1]}, not ${repository} (the --repo origin)`
+      `${prefix}: publication.pullRequest.url names repository ${url[1]}, not ${repository} (the --repo origin)`,
     );
   if (publication.branch !== publicationBranch(savedTaskId))
     throw new ReviewRefusal(
       "unverified-marker",
-      `${prefix}: publication.branch ${publication.branch} is not ${publicationBranch(savedTaskId)}`
+      `${prefix}: publication.branch ${publication.branch} is not ${publicationBranch(savedTaskId)}`,
     );
   if (pr.branch !== publication.branch)
     throw new ReviewRefusal(
       "unverified-marker",
-      `Pull request #${number} head branch ${pr.branch} is not the saved branch ${publication.branch}`
+      `Pull request #${number} head branch ${pr.branch} is not the saved branch ${publication.branch}`,
     );
 
   return {
@@ -234,10 +234,24 @@ export async function prepareReviewRequest({
   };
 }
 
-export class ReviewRefusal extends Error {
-  declare code: string;
+/** Every code a refused Review request carries; each is a row `refused/<code>` of docs/coordinator/run-ends.md. */
+export const REVIEW_REFUSAL_CODES = [
+  "untrusted-author",
+  "not-open",
+  "cross-repository",
+  "unverified-marker",
+] as const;
 
-  constructor(code: string, message: string) {
+export type ReviewRefusalCode = (typeof REVIEW_REFUSAL_CODES)[number];
+
+/** The CLI exit code of a refused Review request, before any run starts. */
+export const REVIEW_REFUSAL_EXIT_CODE = 4;
+
+export class ReviewRefusal extends Error {
+  declare code: ReviewRefusalCode;
+  readonly stopCode = "refusal";
+
+  constructor(code: ReviewRefusalCode, message: string) {
     super(message);
     this.name = "ReviewRefusal";
     this.code = code;
@@ -260,46 +274,46 @@ function markedTaskId(body: string | null | undefined, number: number) {
   if (candidates.length !== markers.length)
     throw new ReviewRefusal(
       "unverified-marker",
-      `Pull request #${number} carries a malformed factory run marker`
+      `Pull request #${number} carries a malformed factory run marker`,
     );
   const ids = [...new Set(markers.map((match) => match[1]))];
   if (ids.length > 1)
     throw new ReviewRefusal(
       "unverified-marker",
-      `Pull request #${number} carries more than one factory run marker; refusing to guess which run it belongs to`
+      `Pull request #${number} carries more than one factory run marker; refusing to guess which run it belongs to`,
     );
   if (!ids.length) return undefined;
   if (!ids[0] || !TASK_ID.test(ids[0]))
     throw new ReviewRefusal(
       "unverified-marker",
-      `Pull request #${number} carries an invalid task id in its factory run marker`
+      `Pull request #${number} carries an invalid task id in its factory run marker`,
     );
   return ids[0];
 }
 
 async function readSavedRecord(
   stateDirectory: string,
-  taskId: string
+  taskId: string,
 ): Promise<SavedRecord> {
   let saved: SavedRecord | undefined;
   try {
     saved = JSON.parse(
-      await readFile(join(stateDirectory, `${taskId}.json`), "utf8")
+      await readFile(join(stateDirectory, `${taskId}.json`), "utf8"),
     ) as SavedRecord | undefined;
   } catch (error) {
     if (isMissing(error))
       throw new Error(
         `There is no saved run record for task ${taskId} in ${stateDirectory}; only a run the factory published can be reviewed`,
-        { cause: error }
+        { cause: error },
       );
     throw new Error(
       `The saved run record for task ${taskId} cannot be read: ${errorMessageText(error)}`,
-      { cause: error }
+      { cause: error },
     );
   }
   if (saved?.taskId !== taskId)
     throw new Error(
-      `The saved run record file for task ${taskId} names task ${saved?.taskId ?? "none"}`
+      `The saved run record file for task ${taskId} names task ${saved?.taskId ?? "none"}`,
     );
   return saved;
 }

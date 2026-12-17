@@ -20,7 +20,7 @@ test("deadline abort rejection and unconfirmed close cannot publish a report or 
     run(_phase, { signal }: PhaseContext) {
       entered();
       return new Promise((_, no) =>
-        signal.addEventListener("abort", () => no(new Error("abort rejected")))
+        signal.addEventListener("abort", () => no(new Error("abort rejected"))),
       );
     },
     async close() {
@@ -35,7 +35,7 @@ test("deadline abort rejection and unconfirmed close cannot publish a report or 
   assert.equal((await f.saved()).terminationReason, "deadline");
   await assert.rejects(
     acquireLease(f.args.at(-1)!, "next"),
-    /single-active-task lease/
+    /single-active-task lease/,
   );
 });
 
@@ -86,11 +86,11 @@ test("deadline publishes the latest usable saved milestone without rescue invest
       investigations++;
       await writeFile(
         join(context.draftDirectory, "0001.json"),
-        JSON.stringify(report)
+        JSON.stringify(report),
       );
       await writeFile(
         join(context.draftDirectory, "9999.json"),
-        JSON.stringify(report)
+        JSON.stringify(report),
       );
       await writeFile(
         join(context.draftDirectory, "10000.json"),
@@ -98,19 +98,19 @@ test("deadline publishes the latest usable saved milestone without rescue invest
           ...report,
           findings:
             "Latest observation: parser.test.mjs rejects empty input; transport remains untested.",
-        })
+        }),
       );
       await writeFile(
         join(context.draftDirectory, "0003.json"),
-        '{"findings":"unfinished'
+        '{"findings":"unfinished',
       );
       await writeFile(
         join(context.draftDirectory, "10001.json"),
-        JSON.stringify({ result: "complete", findings: "not self-contained" })
+        JSON.stringify({ result: "complete", findings: "not self-contained" }),
       );
       await writeFile(
         join(context.draftDirectory, "10002.json"),
-        JSON.stringify({ ...report, findings: "x".repeat(60001) })
+        JSON.stringify({ ...report, findings: "x".repeat(60001) }),
       );
       entered();
       return new Promise(() => {});
@@ -145,7 +145,7 @@ test("deadline ignores unusable drafts and publishes an explicit absence of find
         JSON.stringify({
           result: "complete",
           findings: "unsupported assertion",
-        })
+        }),
       );
       entered();
       return new Promise(() => {});

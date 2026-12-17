@@ -29,7 +29,7 @@ async function endedSetupFailure(commit?: string) {
           });
         },
       },
-      stateDirectory
+      stateDirectory,
     );
     assert.equal(state.status, "checks-failed");
     return state.setupFailure;

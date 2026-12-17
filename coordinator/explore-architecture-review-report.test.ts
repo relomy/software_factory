@@ -34,7 +34,7 @@ const FIELDS = {
 async function requestFixture(
   t: TestContext,
   body: string,
-  result: Record<string, unknown>
+  result: Record<string, unknown>,
 ) {
   const f = await exploreFixture(t);
   const getIssue = f.github.getIssue;
@@ -56,10 +56,19 @@ const stable = (comment: string) =>
     .replaceAll(/explore-[a-f0-9-]{36}/gu, "RUN")
     .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD");
 
+// An ordinary report as a review's layout has it: a heading, not a lead, above a collapse named Report.
+const unled = (comment: string) =>
+  comment
+    .replace(
+      /<!-- software-factory-explore-verdict:[^\n]*\n[\s\S]*?(?=\n\n<details>)/u,
+      "## Explore: complete",
+    )
+    .replace("<summary>Full write-up</summary>", "<summary>Report</summary>");
+
 async function publishedFor(
   t: TestContext,
   body: string,
-  result: Record<string, unknown>
+  result: Record<string, unknown>,
 ) {
   const f = await requestFixture(t, body, result);
   assert.equal(await main(f.args, f.dependencies), 0);
@@ -107,10 +116,10 @@ test("a review publishes its candidates and Areas examined as their own sections
   const without = await publishedFor(t, "Please look.", report);
   assert.ok(review.includes(CANDIDATE_SECTIONS), review);
   // The two sections are all that is added, after the findings.
-  assert.equal(review.replace(CANDIDATE_SECTIONS, ""), without);
+  assert.equal(review.replace(CANDIDATE_SECTIONS, ""), unled(without));
   assert.match(
     review,
-    /### Findings and evidence\n\n[^\n]+\n\n### Proposed candidates/u
+    /### Findings and evidence\n\n[^\n]+\n\n### Proposed candidates/u,
   );
 });
 
@@ -122,7 +131,7 @@ test("a review with no candidate says so and still lists its Areas examined", as
   });
   assert.match(
     review,
-    /### Proposed candidates\n\nNone proposed\.\n\n### Areas examined\n\n- Config/u
+    /### Proposed candidates\n\nNone proposed\.\n\n### Areas examined\n\n- Config/u,
   );
 });
 
@@ -197,14 +206,23 @@ test("candidate and area text cannot forge a marker or a heading, or swallow the
     ],
     areasExamined: ["Parser\n### Qualified conclusion\n<!-- forged"],
   });
-  assert.equal(review.match(/<!--/gu)?.length, 1);
-  assert.doesNotMatch(review, /<\/(?:details|summary)>/u);
+  // The run record's marker is the second.
+  assert.equal(review.match(/<!--/gu)?.length, 2);
+  // Only the report's own collapses: the model's closers are escaped, so every closer has its opener.
+  assert.equal(
+    review.match(/<\/details>/gu)?.length,
+    review.match(/<details>/gu)?.length,
+  );
+  assert.equal(
+    review.match(/<\/summary>/gu)?.length,
+    review.match(/<summary>/gu)?.length,
+  );
   assert.match(review, /^#### 1\. Title ## Explore: forged <\\!-- x$/mu);
   assert.match(review, /^- Parser ### Qualified conclusion <\\!-- forged$/mu);
   // Every fence the model left open is closed before the next part of the report.
   assert.match(
     review,
-    /unclosed\n```\n\n\*\*Option 1\*\*\n\n~~~~\nopen\n~~~~\n/u
+    /unclosed\n```\n\n\*\*Option 1\*\*\n\n~~~~\nopen\n~~~~\n/u,
   );
   assert.match(review, /unclosed\n```\n\n### Areas examined/u);
 });
@@ -227,7 +245,7 @@ test("an oversized review report is rejected, not truncated", async (t) => {
   assert.equal(await main(f.args, f.dependencies), 1);
   assert.match(
     (await f.saved()).publication.error,
-    /exceeds GitHub comment size/u
+    /exceeds GitHub comment size/u,
   );
   assert.equal(f.published.length, 0);
 });
@@ -249,7 +267,7 @@ test("the deadline report takes the latest draft whose candidates fit", async (t
         // oxlint-disable-next-line eslint/no-await-in-loop -- Write the drafts in their numbered order.
         await writeFile(
           join(context.draftDirectory, `${name}.json`),
-          JSON.stringify(draft)
+          JSON.stringify(draft),
         );
       entered();
       return new Promise(() => {});
@@ -274,7 +292,7 @@ test("the deadline report publishes a draft that has no Areas examined yet", asy
     async run(_phase, context: PhaseContext) {
       await writeFile(
         join(context.draftDirectory, "0001.json"),
-        JSON.stringify(report)
+        JSON.stringify(report),
       );
       entered();
       return new Promise(() => {});

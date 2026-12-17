@@ -38,7 +38,7 @@ test("engine abort follows Bash witness, persists failed implementation, closes 
   assert.equal((await f.state()).status, "failed");
   assert.match(
     text(result.cleanupProof, "cleanupProof"),
-    /descendants.*unproven/u
+    /descendants.*unproven/u,
   );
   const harness = await readFile(join(f.root, "harness.json"), "utf8");
   assert.equal(fields(JSON.parse(harness), "harness.json").accepted, true);

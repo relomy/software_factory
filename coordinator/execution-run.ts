@@ -36,7 +36,7 @@ interface LinkEvent {
 
 export function ambiguousExecutionRun(
   state: ExecutionRecord,
-  taskId: string | undefined
+  taskId: string | undefined,
 ): boolean {
   if (executionRun(state, taskId).runId) return false;
   return (
@@ -45,7 +45,7 @@ export function ambiguousExecutionRun(
         state.diagnosticsRunIds.length > 0)) ||
     (Array.isArray(state.events) &&
       state.events.some(
-        (event: LinkEvent | undefined) => event?.type === "diagnostics-linked"
+        (event: LinkEvent | undefined) => event?.type === "diagnostics-linked",
       )) ||
     (state.kind === "explore" && state.runId !== undefined)
   );
@@ -61,13 +61,13 @@ export const recordKind = (record?: ExecutionRecord | null): string =>
  */
 export function executionRun(
   state: ExecutionRecord,
-  taskId: string | undefined
+  taskId: string | undefined,
 ): { runId: string | null; provenance: string } {
   const ids = Array.isArray(state.diagnosticsRunIds)
     ? state.diagnosticsRunIds
     : [];
   const links = (Array.isArray(state.events) ? state.events : []).filter(
-    (event: LinkEvent | undefined) => event?.type === "diagnostics-linked"
+    (event: LinkEvent | undefined) => event?.type === "diagnostics-linked",
   );
   const last = ids.at(-1);
   if (

@@ -24,19 +24,19 @@ test("implementation passes summary, choices and blocker through, and a question
   };
 
   let harness = await agentPhaseHarness(
-    reply({ result: "implemented", ...narrative })
+    reply({ result: "implemented", ...narrative }),
   );
   try {
     assert.deepEqual(
       await harness.runner.run("implementation", harness.context),
-      { result: "implemented", head: edited, ...narrative }
+      { result: "implemented", head: edited, ...narrative },
     );
   } finally {
     await harness.cleanup();
   }
 
   harness = await agentPhaseHarness(
-    reply({ result: "question", questions: ["which?"], ...narrative })
+    reply({ result: "question", questions: ["which?"], ...narrative }),
   );
   try {
     assert.deepEqual(
@@ -46,7 +46,7 @@ test("implementation passes summary, choices and blocker through, and a question
         questions: ["which?"],
         head: edited,
         ...narrative,
-      }
+      },
     );
   } finally {
     await harness.cleanup();
@@ -106,7 +106,7 @@ test("a failure after the model committed, other than the source git guard, keep
         assert.equal(error.modelWork.head, harness.committed);
         assert.equal(error.modelWork.summary, "Added the loader.");
         return true;
-      }
+      },
     );
   } finally {
     await harness.cleanup();
@@ -122,7 +122,7 @@ test("a phase whose model run throws after the head moved keeps the head", async
       harness.runner.run("implementation", harness.context),
       (error) =>
         error.message === "idle timeout" &&
-        error.modelWork.head === harness.committed
+        error.modelWork.head === harness.committed,
     );
   } finally {
     await harness.cleanup();
@@ -144,7 +144,7 @@ test("a parse failure with an unmoved head records no model work but keeps the r
         error.modelWork === undefined &&
         error.head === undefined &&
         error.blocks.length === 1 &&
-        error.blocks[0] === '{"result":"question"}</summary>'
+        error.blocks[0] === '{"result":"question"}</summary>',
     );
   } finally {
     await harness.cleanup();
@@ -166,11 +166,11 @@ test("a result with several blocks says how many, and names the raw-output evide
         assert.equal(error.blocks.length, 2);
         assert.match(
           error.message,
-          /contained 2 <factory-result> blocks, expected one/
+          /contained 2 <factory-result> blocks, expected one/,
         );
         assert.ok(error.message.includes(harness.evidencePath));
         return true;
-      }
+      },
     );
   } finally {
     await harness.cleanup();

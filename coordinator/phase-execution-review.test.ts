@@ -63,7 +63,8 @@ async function reviewPhase(state: ReturnType<typeof runState>) {
 const framing = [
   /unverified claims, not evidence/u,
   /check each factual claim in them against the diff, the tests and the check results/u,
-  /Flag any claim you cannot confirm, or that contradicts the code, under "Check before merging"/u,
+  /Flag any claim you cannot confirm, or that contradicts the code, as a finding/u,
+  /Summary sketch is a claim too: check that every call, file, state or step it shows matches the diff/u,
 ];
 
 test("the implement flow's review prompt shows the implementation's title and body, framed as unverified claims", async () => {
@@ -75,7 +76,7 @@ test("the implement flow's review prompt shows the implementation's title and bo
         commit: published,
         pullRequest: { number: 7, url: "u", draft: true },
       },
-    })
+    }),
   );
   assert.equal(prompt.arguments.currentPrTitle, "feat: implemented");
   const body = String(prompt.arguments.currentPrBody);
@@ -92,7 +93,7 @@ test("a read pull request body (--review-pr) reaches the review prompt unchanged
       prTitle: "x",
       prBody: "y",
       publication: { commit: published, pullRequest: read },
-    })
+    }),
   );
   assert.equal(given.pullRequest, read);
   assert.equal(prompt.arguments.currentPrTitle, "read title");
@@ -109,7 +110,7 @@ test("a publication with no commit still reviews, and the run records why the bo
   const { prompt } = await reviewPhase(state);
   assert.equal(prompt.arguments.currentPrBody, "");
   const event = state.events.find(
-    ({ type }) => type === "review-pull-request-text-unavailable"
+    ({ type }) => type === "review-pull-request-text-unavailable",
   );
   assert.deepEqual(event?.missing, ["publication.commit"]);
 });

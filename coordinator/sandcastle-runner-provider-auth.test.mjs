@@ -22,19 +22,19 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
     async (options) => {
       assert.equal(
         options.agent.env.CLAUDE_CODE_OAUTH_TOKEN,
-        "fake-subscription-canary"
+        "fake-subscription-canary",
       );
       assert.equal(
         options.agent.env.CLAUDE_CODE_TMPDIR,
-        options.agent.env.TMPDIR
+        options.agent.env.TMPDIR,
       );
       assert.equal(
         options.agent.env.CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB,
-        "0"
+        "0",
       );
       assert.equal(options.agent.name, "claude-code");
       return {
-        stdout: `<factory-result>${JSON.stringify({ result: "complete", summary: "done", ...Object.fromEntries(["question", "reproduction", "findings", "competingExplanations", "solutions", "nextAction", "limitations", "conclusion", "baseline", "missingEvidence"].map((key) => [key, "fixture"])), experiments: [] })}</factory-result>`,
+        stdout: `<factory-result>${JSON.stringify({ result: "complete", summary: "done", ...Object.fromEntries(["question", "reproduction", "findings", "competingExplanations", "solutions", "nextAction", "limitations", "conclusion", "baseline", "missingEvidence", "verdictReason"].map((key) => [key, "fixture"])), verdict: "easy-call", keyPoints: ["fixture"], experiments: [] })}</factory-result>`,
         commits: [],
       };
     },
@@ -44,7 +44,7 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
       claudeTokenFile: tokenFile,
       exploration: true,
       checks: [],
-    }
+    },
   );
   try {
     const result = await harness.runner.run("exploration", harness.context);
@@ -56,9 +56,9 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
     assert.equal(Object.hasOwn(options.env, "CODEX_HOME"), false);
     assert.equal(
       options.mounts.some(
-        (mount) => !mount.hostPath || mount.hostPath === "/tmp"
+        (mount) => !mount.hostPath || mount.hostPath === "/tmp",
       ),
-      false
+      false,
     );
   } finally {
     await harness.cleanup();
@@ -75,14 +75,14 @@ for (const phase of ["implementation", "review", "correction"])
     const harness = await agentPhaseHarness(
       async () => {
         throw new Error(
-          "invalid auth fake-error-canary reset at invented time"
+          "invalid auth fake-error-canary reset at invented time",
         );
       },
       {
         modelSelection: { provider: "claude", model: "sonnet" },
         codexHome: undefined,
         claudeTokenFile: tokenFile,
-      }
+      },
     );
     try {
       await assert.rejects(
@@ -91,7 +91,7 @@ for (const phase of ["implementation", "review", "correction"])
           assert.doesNotMatch(error.message, /fake-error-canary|reset at/);
           assert.match(error.message, /Claude invocation failed/);
           return true;
-        }
+        },
       );
     } finally {
       await harness.cleanup();
@@ -107,14 +107,14 @@ test("Claude refuses ambient and dotenv subscription/auth routes before opening 
       f,
       () => assert.fail("must refuse before sandbox creation"),
       [],
-      { modelSelection: { provider: "claude", model: "sonnet" } }
+      { modelSelection: { provider: "claude", model: "sonnet" } },
     );
   const previous = process.env.CLAUDE_CODE_OAUTH_TOKEN;
   try {
     process.env.CLAUDE_CODE_OAUTH_TOKEN = "fake-ambient-canary";
     await assert.rejects(
       runner().open(undefined, f.head),
-      /Remove ambient provider/
+      /Remove ambient provider/,
     );
     delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
     await mkdir(join(f.source, ".sandcastle"));
@@ -131,12 +131,12 @@ test("Claude refuses ambient and dotenv subscription/auth routes before opening 
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(
         join(f.source, ".sandcastle", ".env"),
-        `${key}=fake-canary\n`
+        `${key}=fake-canary\n`,
       );
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         runner().open(undefined, f.head),
-        /Remove provider credentials\/overrides/
+        /Remove provider credentials\/overrides/,
       );
     }
   } finally {
@@ -158,7 +158,7 @@ test("Claude refuses missing, shared, symlinked and repository token input befor
         {
           modelSelection: { provider: "claude", model: "sonnet" },
           claudeTokenFile,
-        }
+        },
       ).run("implementation", { currentHead: f.head });
     await assert.rejects(run(undefined), /--claude-token-file/);
     await assert.rejects(run(f.root), /owner-only/);
@@ -204,7 +204,7 @@ test("model invocation refuses a phase selection different from its requested id
         ...context,
         modelSelection: { provider: "codex", model: "replacement" },
       }),
-      /selection.*match/i
+      /selection.*match/i,
     );
     assert.equal(invoked, false);
   } finally {

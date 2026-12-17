@@ -128,7 +128,7 @@ const rows: Row[] = [
       outcome: { status: "needs-human", reasonKind },
       expected: NEEDS_HUMAN,
       retry: { retry: "eligible", basis: reasonKind },
-    })
+    }),
   ),
   {
     name: "needs-human correction-exhausted",
@@ -223,7 +223,7 @@ for (const { name, record, outcome, expected, retry } of rows) {
     assert.deepEqual(read, outcome);
     assert.deepEqual(
       { exit: exitCodeOf(read), ...outcomeFacts(read) },
-      expected
+      expected,
     );
     assert.deepEqual(retryEligibilityOf(read), retry);
   });
@@ -244,7 +244,7 @@ for (const [name, record] of [
     assert.equal(read.status, "unrecognized");
     assert.deepEqual(
       { exit: exitCodeOf(read), ...outcomeFacts(read) },
-      NOT_ENDED_OR_SUCCESS
+      NOT_ENDED_OR_SUCCESS,
     );
     assert.deepEqual(retryEligibilityOf(read), NOT_RETRYABLE);
   });

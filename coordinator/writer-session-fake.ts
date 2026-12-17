@@ -27,13 +27,13 @@ export interface FakeWriterSessionOptions<
 
 // A `none` session has its own type: no factory accepts it, which is what a dry run relies on.
 export function fakeWriterSession(
-  options: FakeWriterSessionOptions<"none">
+  options: FakeWriterSessionOptions<"none">,
 ): NoWriterSession;
 export function fakeWriterSession(
-  options: FakeWriterSessionOptions<ActiveMode>
+  options: FakeWriterSessionOptions<ActiveMode>,
 ): ActiveWriterSession;
 export function fakeWriterSession(
-  options: FakeWriterSessionOptions
+  options: FakeWriterSessionOptions,
 ): WriterSession;
 export function fakeWriterSession({
   mode,

@@ -8,7 +8,7 @@ import { git } from "./test-inventory-worktree.ts";
 
 export function detectRenames(
   root: string,
-  baseRef: string
+  baseRef: string,
 ): Map<string, string> {
   const commit = git(root, [
     "rev-parse",
@@ -20,7 +20,7 @@ export function detectRenames(
   try {
     const real = resolve(
       root,
-      git(root, ["rev-parse", "--git-path", "index"]).trim()
+      git(root, ["rev-parse", "--git-path", "index"]).trim(),
     );
     try {
       copyFileSync(real, index);
@@ -31,7 +31,7 @@ export function detectRenames(
     const listing = git(
       root,
       ["diff-index", "--cached", "-M", "--name-status", "-z", commit],
-      { GIT_INDEX_FILE: index }
+      { GIT_INDEX_FILE: index },
     );
     return parseRenames(listing);
   } finally {

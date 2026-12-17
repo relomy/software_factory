@@ -7,7 +7,7 @@ import {
   lstatSync,
   existsSync,
 } from "node:fs";
-import { join, resolve, relative, isAbsolute } from "node:path";
+import { join, resolve, relative, isAbsolute, sep } from "node:path";
 import { fields } from "../shape-parsers.ts";
 import type { RecordedRunRepository } from "../saved-run-validation.ts";
 
@@ -41,19 +41,19 @@ export function verifyRunRepository(
   metadata: RecordedRunRepository,
   git: RunRepositoryGit,
   fail: (reason: string) => never,
-  { full, retainedRef, restoreTaskRef }: VerificationOptions
+  { full, retainedRef, restoreTaskRef }: VerificationOptions,
 ) {
   if (metadata.version !== 1 || metadata.status !== "initialized")
     fail("unsupported or incomplete ownership metadata");
   const path = metadata.repositoryPath;
   if (realpathSync(path) !== path) fail("repository location changed");
   const common = realpathSync(
-    resolve(path, git(path, "rev-parse", "--git-common-dir"))
+    resolve(path, git(path, "rev-parse", "--git-common-dir")),
   );
   if (common !== join(path, ".git")) fail("common metadata is not run-owned");
   const owner = fields(
     JSON.parse(readFileSync(join(common, "factory-owner.json"), "utf8")),
-    "factory-owner.json"
+    "factory-owner.json",
   );
   for (const key of [
     "version",
@@ -99,7 +99,7 @@ export function verifyRunRepository(
       retainedRef !== `refs/factory/publication/${metadata.currentHead}`
     )
       fail(
-        "recorded task ref is absent and the exact retained publication ref is unavailable"
+        "recorded task ref is absent and the exact retained publication ref is unavailable",
       );
     if (
       git(path, "show-ref", "--verify", "--hash", retainedRef) !==
@@ -119,7 +119,7 @@ export function verifyRunRepository(
     if (
       !containsPath(path, workspace) ||
       realpathSync(
-        resolve(workspace, git(workspace, "rev-parse", "--git-common-dir"))
+        resolve(workspace, git(workspace, "rev-parse", "--git-common-dir")),
       ) !== common
     )
       fail("task workspace ownership differs");
@@ -133,7 +133,7 @@ export function verifyRunRepository(
       "--no-deref",
       metadata.taskRef,
       metadata.currentHead,
-      ""
+      "",
     );
   return metadata;
 }
@@ -166,5 +166,14 @@ function exitStatus(error: unknown) {
 
 export function containsPath(parent: string, child: string) {
   const path = relative(parent, child);
-  return path === "" || (!path.startsWith(`..`) && !isAbsolute(path));
+  return (
+    path === "" ||
+    (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path))
+  );
+}
+
+// Where Sandcastle creates a task's managed worktree (`createWorktree` joins `.sandcastle` and `worktrees` under the
+// repository, in its dist/chunk-6W6QEGUY.js). Creation's recorded path and the discard's containment share this.
+export function taskWorktreeRoot(repositoryPath: string) {
+  return join(repositoryPath, ".sandcastle", "worktrees");
 }

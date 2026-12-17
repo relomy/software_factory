@@ -24,11 +24,11 @@ test("each phase maps to its native template file and passes verbatim args", asy
     assert.doesNotMatch(
       built.template,
       /!`/u,
-      "templates must not contain shell blocks"
+      "templates must not contain shell blocks",
     );
     // Every placeholder has an argument and every argument is referenced.
     const keys = new Set(
-      [...built.template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((m) => m[1])
+      [...built.template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((m) => m[1]),
     );
     assert.deepEqual(new Set(Object.keys(built.arguments)), keys, phase);
   }
@@ -46,14 +46,14 @@ test("only the review phase compares against the review base; other phases keep 
     "correction",
     task,
     reviewContext,
-    []
+    [],
   );
   assert.equal(correction.arguments.baseCommit, "3".repeat(40));
   const withoutBase = await buildPhasePrompt(
     "review",
     task,
     { ...reviewContext, reviewBase: undefined },
-    []
+    [],
   );
   assert.equal(withoutBase.arguments.baseCommit, "3".repeat(40));
 });
@@ -67,7 +67,7 @@ test("review prompt receives the existing pull request text", async () => {
     "review",
     task,
     { ...context, pullRequest: existing },
-    []
+    [],
   );
   assert.equal(built.arguments.currentPrTitle, existing.title);
   assert.equal(built.arguments.currentPrBody, existing.body);
@@ -82,9 +82,9 @@ test("prompt arguments carry no digest or coordinator identity", async () => {
   ]);
   assert.deepEqual(
     Object.keys(built.arguments).filter((key) =>
-      /digest|coordinator/iu.test(key)
+      /digest|coordinator/iu.test(key),
     ),
-    []
+    [],
   );
   const correction = await buildPhasePrompt("correction", task, context, [
     "npm test",
@@ -103,7 +103,7 @@ test("implementation prompt follows the target repo's commit conventions without
     "implementation",
     task,
     context,
-    []
+    [],
   );
   assert.doesNotMatch(template, /RALPH:/u);
   assert.match(template, /commit conventions/iu);
@@ -118,11 +118,11 @@ test("implementation and review prompts include the pinned PR template", async (
       phase,
       task,
       context,
-      []
+      [],
     );
     assert.match(
       stringAt(args.prTemplate, "prTemplate"),
-      /## Summary[\s\S]*## Evidence[\s\S]*## Merge Danger/u
+      /## Summary[\s\S]*## Evidence[\s\S]*## Merge Danger/u,
     );
     assert.ok(template.includes("{{prTemplate}}"));
   }
@@ -130,11 +130,11 @@ test("implementation and review prompts include the pinned PR template", async (
     "implementation",
     task,
     context,
-    []
+    [],
   );
   assert.match(
     implementation.template,
-    /target repository's PR-title or commit-subject convention/iu
+    /target repository's PR-title or commit-subject convention/iu,
   );
 });
 
@@ -145,7 +145,7 @@ test("implementation and review prompts hand closure to the coordinator and keep
       phase,
       task,
       context,
-      []
+      [],
     );
     const prTemplate = stringAt(args.prTemplate, "prTemplate");
     assert.ok(prTemplate.includes(FACTORY_CLOSING_SENTENCE), phase);
@@ -157,7 +157,7 @@ test("implementation and review prompts hand closure to the coordinator and keep
 test("factoryPrTemplate refuses a template whose closing-keyword sentence changed", () => {
   assert.throws(
     () => factoryPrTemplate("## Summary\nUse `Fixes #N` to close.\n"),
-    /closing-keyword sentence/u
+    /closing-keyword sentence/u,
   );
 });
 
@@ -166,7 +166,7 @@ test("implementation prompt starts a behaviour change red", async () => {
     "implementation",
     task,
     context,
-    []
+    [],
   );
   assert.match(template, /behaviour change starts red/u);
   assert.doesNotMatch(template, /RGR/u);
@@ -197,10 +197,39 @@ test("implementation and correction prompts say setup already ran and a husky co
   }
 });
 
+test("the exploration prompt says the workspace was set up only when setup ran", async () => {
+  const exploration = { ...task, input: { ...task.input, issue: {} } };
+  const ran = await buildPhasePrompt(
+    "exploration",
+    exploration,
+    { ...context, setupRan: true },
+    [],
+  );
+  const notRan = await buildPhasePrompt(
+    "exploration",
+    exploration,
+    { ...context, setupRan: false },
+    [],
+  );
+  const absent = await buildPhasePrompt(
+    "exploration",
+    exploration,
+    context,
+    [],
+  );
+  assert.match(
+    String(ran.arguments.setupNotice),
+    /already ran this repository's setup[^.]*do not re-run dependency installs/u,
+  );
+  assert.equal(notRan.arguments.setupNotice, "");
+  assert.equal(absent.arguments.setupNotice, "");
+  assert.match(ran.template, /\{\{setupNotice\}\}/u);
+});
+
 test("unknown phases are rejected", async () => {
   await assert.rejects(
     buildPhasePrompt("nope", task, context, []),
-    /No prompt template/
+    /No prompt template/,
   );
 });
 
@@ -233,7 +262,7 @@ test("native session evidence is used when its user input holds the substituted 
     const path = join(dir, "rollout-x-abc.jsonl");
     await writeFile(
       path,
-      `${nativeLine("other")}\n${nativeLine("prefix the request suffix")}\n`
+      `${nativeLine("other")}\n${nativeLine("prefix the request suffix")}\n`,
     );
     const evidence = await capturePromptEvidence({
       built,
@@ -262,7 +291,7 @@ test("without a matching native record the template and verbatim arguments are r
   assert.deepEqual(missing.arguments, built.arguments);
   assert.match(
     stringAt(missing.nativeUnavailableReason, "nativeUnavailableReason"),
-    /session/
+    /session/,
   );
 
   await withSessions(async (dir) => {
@@ -276,7 +305,43 @@ test("without a matching native record the template and verbatim arguments are r
     assert.equal(mismatch.form, "template-and-arguments");
     assert.match(
       stringAt(mismatch.nativeUnavailableReason, "nativeUnavailableReason"),
-      /did not contain/
+      /did not contain/,
     );
   });
+});
+
+test("the review prompt carries the repository's coding standards when it has them", async () => {
+  const prompt = await buildPhasePrompt(
+    "review",
+    task,
+    { ...context, repositoryStandards: "# Rules\n- Flag a thing.\n" },
+    [],
+  );
+  assert.ok(prompt.template.includes("{{repositoryStandards}}"));
+  assert.match(
+    stringAt(prompt.arguments.repositoryStandards, "repositoryStandards"),
+    /- Flag a thing\./u,
+  );
+});
+
+test("the review prompt says so when the repository has no coding standards file, and invents no rules", async () => {
+  for (const repositoryStandards of [undefined, "", "  \n"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state cannot race.
+    const prompt = await buildPhasePrompt(
+      "review",
+      task,
+      { ...context, repositoryStandards },
+      [],
+    );
+    assert.equal(
+      prompt.arguments.repositoryStandards,
+      "This repository has no CODING_STANDARDS.md.",
+    );
+  }
+});
+
+test("the review prompt reports standards 'none' only against the supplied rules, and keeps clean reports short", async () => {
+  const prompt = await buildPhasePrompt("review", task, context, []);
+  assert.match(prompt.template, /name the rule/u);
+  assert.match(prompt.template, /does not apply/u);
 });

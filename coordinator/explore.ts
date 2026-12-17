@@ -10,6 +10,7 @@ import { defaultStateDirectory } from "./engine.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
 import { hostGitPassthroughStderr } from "./host-git.ts";
+import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
 
 import { createProcessDiagnostics } from "./process-diagnostics.ts";
 import { admitActivity } from "./activity.ts";
@@ -24,16 +25,22 @@ import { publishExploreRun } from "./explore/report-publication.ts";
 import { createExplorePersistence } from "./explore/persistence.ts";
 import {
   createProgress,
+  explorePhaseFacts,
   type ExploreRun,
   type ExploreRunState,
 } from "./explore/progress.ts";
 import { runExploreInvestigation } from "./explore/investigation.ts";
 import { handleExploreFailure } from "./explore/failure.ts";
 import { finalizeExplore } from "./explore/finalization.ts";
+import { withStopCode } from "./stop-code.ts";
+import { writeRunRecordOutput } from "./actions-summary.ts";
+import type { WriteRunRecord } from "./actions-summary.ts";
+import { composeRunRecord } from "./run-record.ts";
+import { buildRunSummary } from "./run-summary.ts";
 
 type ModelSelection = ParsedExploreOptions["modelSelection"];
 
-export { createExploreGithub };
+export { createExploreGithub, parseExploreOptions };
 
 interface ExploreDependencies {
   createPhaseRunner: ExecutionDeps["createPhaseRunner"];
@@ -41,6 +48,7 @@ interface ExploreDependencies {
   createExploreGithub: ExploreRun["createGithub"];
   saveRecord?: ExploreRun["saveRecord"];
   canonicalDirectory?: string;
+  writeRunRecord?: WriteRunRecord;
 }
 
 export async function runExploreCommand(
@@ -52,7 +60,8 @@ export async function runExploreCommand(
     // The persistence for the accepted record, label diagnostics and the final-end save: one atomic file replace.
     saveRecord = saveRecordAtomically,
     canonicalDirectory = defaultStateDirectory(),
-  }: ExploreDependencies
+    writeRunRecord = writeRunRecordOutput,
+  }: ExploreDependencies,
 ) {
   const { publishing, options, repo } = parseExploreOptions(args);
   if (publishing) return publishExploreRun(options, repo, createGithub);
@@ -60,12 +69,13 @@ export async function runExploreCommand(
   // issue's author.
   if (options.runner !== "sandcastle" || namesModel(options)) {
     options.modelSelection = resolveModelSelection(options) as
-      ModelSelection | undefined;
+      | ModelSelection
+      | undefined;
     if (options.modelSelection) {
       assertModelSelection(options.modelSelection);
       Object.assign(
         options,
-        selectedModelOptions(options, options.modelSelection)
+        selectedModelOptions(options, options.modelSelection),
       );
     }
   }
@@ -82,6 +92,8 @@ export async function runExploreCommand(
   const lease = await acquireLease(directory, id);
   let lifecycle;
   let state!: ExploreRunState;
+  const revision = resolveCoordinatorRevision();
+  const progress = createProgress();
   // The whole acquired region releases the lease, including fallible diagnostics, directory and state setup.
   try {
     const statePath = join(directory, `${id}.json`);
@@ -93,7 +105,10 @@ export async function runExploreCommand(
         source: { repo, issue: options.issue },
         ...(options.runner === "fixture" ? { skipReason: "fixture" } : {}),
         createTracker: async () =>
-          (activityGithub ??= await createGithub({ repo })),
+          (activityGithub ??= await createGithub({
+            repo,
+            activityIssue: options.issue,
+          })),
         canonicalDirectory,
         warn: (message) => console.error(message),
       },
@@ -108,7 +123,11 @@ export async function runExploreCommand(
       taskId: id,
       runId: id,
     });
-    lifecycle.record("run-started", { kind: "explore", startingCommit: head });
+    lifecycle.record("run-started", {
+      kind: "explore",
+      startingCommit: head,
+      ...revision,
+    });
     state = {
       taskId: id,
       runId: id,
@@ -136,7 +155,6 @@ export async function runExploreCommand(
       renderReport,
       renderDeadlineReport,
     } = createExplorePersistence({ state, options, directory, id, head });
-    const progress = createProgress();
     const controller = new AbortController();
     const signal = hostAccess
       ? AbortSignal.any([controller.signal, hostAccess.signal])
@@ -144,7 +162,12 @@ export async function runExploreCommand(
     let deadlineExpired = false;
     const deadline = setTimeout(() => {
       deadlineExpired = true;
-      controller.abort(new Error("Explore exceeded its overall deadline"));
+      controller.abort(
+        withStopCode(
+          new Error("Explore exceeded its overall deadline"),
+          "timeout",
+        ),
+      );
     }, options.deadlineMinutes * 60_000);
     const onInterrupt = () =>
       controller.abort(new Error("Explore interrupted"));
@@ -204,7 +227,7 @@ export async function runExploreCommand(
           renderDeadlineReport,
         },
         error,
-        deadlineExpired
+        deadlineExpired,
       );
     } finally {
       await finalizeExplore({
@@ -235,12 +258,32 @@ export async function runExploreCommand(
     terminationReason: state.terminationReason,
     publicationStatus: state.publication.status,
   });
+  await lifecycle.recordSummary(() => {
+    return buildRunSummary({
+      runId: id,
+      revision,
+      outcome: {
+        investigationOutcome: state.investigationOutcome,
+        terminationReason: state.terminationReason,
+        publicationStatus: state.publication.status,
+      },
+      phases: explorePhaseFacts(progress),
+      diagnosticsDirectory: join(directory, "diagnostics", id),
+    });
+  });
+  const runRecord = composeRunRecord(state);
+  await writeRunRecord(runRecord);
   console.log(
     JSON.stringify(
-      { ...state, statePath: join(directory, `${id}.json`), exitCode },
+      {
+        ...state,
+        statePath: join(directory, `${id}.json`),
+        exitCode,
+        runRecord,
+      },
       null,
-      2
-    )
+      2,
+    ),
   );
   return exitCode;
 }

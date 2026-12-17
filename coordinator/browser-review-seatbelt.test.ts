@@ -16,8 +16,8 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
-import type { BaseRunner } from "./browser-review-base.ts";
 import { sandcastleRunner } from "./browser-review-runner.ts";
+import type { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import {
   dashboardCheckout,
   dashboardSkipReason,
@@ -52,7 +52,7 @@ interface Evidence {
 
 async function dashboardRun(origin: string, setup: string[]) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-browser-acceptance-"))
+    await mkdtemp(join(tmpdir(), "factory-browser-acceptance-")),
   );
   const source = join(root, "dashboard");
   execFileSync("git", [
@@ -96,7 +96,7 @@ async function dashboardRun(origin: string, setup: string[]) {
       cacheDirectory: join(root, "cache"),
       runtimeDirectory,
     },
-    { locateTools: hostTools }
+    { locateTools: hostTools },
   );
   const evidence: Evidence[] = [];
   return {
@@ -109,6 +109,7 @@ async function dashboardRun(origin: string, setup: string[]) {
     review: (signal?: AbortSignal) =>
       runner.run("review", {
         currentHead: head,
+        startingCommit: head,
         signal,
         captureEvidence: async (item: Evidence) => {
           evidence.push(item);
@@ -136,7 +137,7 @@ test(
     // One install for the worktree all the run's sandboxes share.
     const run = await dashboardRun(
       "https://github.com/relomy/dk_dashboard.git",
-      ["test -d node_modules || npm ci"]
+      ["test -d node_modules || npm ci"],
     );
     const seen = new Set<string>();
     // The review in progress, so that a failed assertion ends it before the run's files are removed.
@@ -151,7 +152,7 @@ test(
         const review = run.review(deadline.signal);
         const outcome = review.then(
           (value) => ({ value }),
-          (error: unknown) => ({ error: error as Error })
+          (error: unknown) => ({ error: error as Error }),
         );
         void outcome.then(() => (settled = true));
         current = {
@@ -162,13 +163,13 @@ test(
         const report = await observation(
           run.runtimeDirectory,
           seen,
-          () => settled
+          () => settled,
         );
         if (!report) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- The review ended before the agent reported.
           const early = await outcome;
           assert.fail(
-            `${mode}: the review ended early: ${"error" in early ? early.error.message : JSON.stringify(run.evidence)}`
+            `${mode}: the review ended early: ${"error" in early ? early.error.message : JSON.stringify(run.evidence)}`,
           );
         }
 
@@ -179,7 +180,7 @@ test(
         assertMachBoundary(report.mach);
         assert.ok(
           report.temporaryDirectory.startsWith(run.runtimeDirectory),
-          "browser profiles and temp files go to task-owned storage"
+          "browser profiles and temp files go to task-owned storage",
         );
         const running = reviewProcesses(run.root, [
           report.agentPid,
@@ -198,13 +199,13 @@ test(
         if (mode === "hang")
           assert.match(
             "error" in ended ? ended.error.message : "completed",
-            /Run exceeded its deadline/u
+            /Run exceeded its deadline/u,
           );
         else
           assert.equal(
             "value" in ended ? ended.value.result : ended.error.message,
             "reviewed",
-            mode
+            mode,
           );
         // oxlint-disable-next-line eslint/no-await-in-loop -- Observe teardown before the next review starts.
         const left = await survivors(run.root, running);
@@ -217,32 +218,32 @@ test(
         assert.deepEqual(
           retained.map((record) => record.screenshots.map((s) => s.name)),
           [["health-to-home.png"]],
-          mode
+          mode,
         );
         const path = join(
           run.stateDirectory,
-          retained[0]!.screenshots[0]!.path
+          retained[0]!.screenshots[0]!.path,
         );
         // oxlint-disable-next-line eslint/no-await-in-loop -- Check each review's screenshot.
         const image = await readFile(path);
         // The PNG header's width and height are the viewport.
         assert.deepEqual(
           [image.readUInt32BE(16), image.readUInt32BE(20)],
-          [1024, 768]
+          [1024, 768],
         );
         assert.ok(image.length > 5000, "a rendered page, not a blank one");
         if (process.env.FACTORY_TEST_BROWSER_SCREENSHOT)
           // oxlint-disable-next-line eslint/no-await-in-loop -- Optional copy for a person to look at.
           await writeFile(process.env.FACTORY_TEST_BROWSER_SCREENSHOT, image);
         console.log(
-          `${mode}: watched ${running.length} processes, survivors 0, screenshot ${image.length} bytes`
+          `${mode}: watched ${running.length} processes, survivors 0, screenshot ${image.length} bytes`,
         );
       }
 
       // The run's model sandbox, which every other phase uses, still has no grant.
-      const { sandbox } = run.runner as BaseRunner;
+      const { sandbox } = run.runner as SandcastlePhaseRunner;
       const inModel = parseMachResults(
-        (await sandbox!.exec(machCommand([RENDEZVOUS]))).stdout
+        (await sandbox!.exec(machCommand([RENDEZVOUS]))).stdout,
       );
       assert.equal(inModel[RENDEZVOUS], 1100);
     } finally {
@@ -250,7 +251,7 @@ test(
       await current?.outcome;
       await run.dispose();
     }
-  }
+  },
 );
 
 test(
@@ -259,7 +260,7 @@ test(
   async () => {
     const run = await dashboardRun(
       "https://github.com/relomy/dk_results.git",
-      []
+      [],
     );
     try {
       await run.setMode("mach-only");
@@ -271,10 +272,10 @@ test(
         assert.equal(mach[probe], 1100, probe);
       assert.deepEqual(
         run.evidence.filter((i) => i.browserValidation),
-        []
+        [],
       );
     } finally {
       await run.dispose();
     }
-  }
+  },
 );

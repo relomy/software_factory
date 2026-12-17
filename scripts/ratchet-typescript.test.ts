@@ -16,6 +16,7 @@ import {
   createScratchRepo,
   git as gitIn,
 } from "./test-support/scratch-git-repo.ts";
+import { singleThreadedOxlint } from "./test-support/ratchet-rule-fixture.ts";
 
 const root = join(import.meta.dirname, "..");
 const allowance = "scripts/ratchet-allowance.json";
@@ -28,9 +29,12 @@ function fixture(t: TestContext) {
   const write = (path: string, content: string) =>
     writeFileSync(join(cwd, path), content);
   mkdirSync(join(cwd, "scripts"));
+  // The hook's boundaries check cruises `coordinator`, so the fixture needs it and the cruiser config.
+  mkdirSync(join(cwd, "coordinator"));
   for (const path of [
     ".oxlintrc.json",
     "lint-staged.config.mts",
+    "scripts/dependency-cruiser.config.ts",
     "tsconfig.scripts.json",
     "scripts/tsconfig.json",
     "package.json",
@@ -44,11 +48,19 @@ function fixture(t: TestContext) {
   write(allowance, "{}\n");
   git("add", allowance);
   git("commit", "-qm", "base");
-  const command = (file: string, ...args: string[]) =>
-    spawnSync(file, args, { cwd, encoding: "utf8" });
+  const command = (
+    file: string,
+    args: string[],
+    env: NodeJS.ProcessEnv = process.env,
+  ) => spawnSync(file, args, { cwd, encoding: "utf8", env });
+  // The CLI runs oxlint on one thread; the hook keeps the production command.
   const run = (...args: string[]) =>
-    command(process.execPath, "scripts/ratchet-cli.ts", ...args);
-  const hook = () => command("sh", join(root, ".husky/pre-commit"));
+    command(
+      process.execPath,
+      ["scripts/ratchet-cli.ts", ...args],
+      singleThreadedOxlint,
+    );
+  const hook = () => command("sh", [join(root, ".husky/pre-commit")]);
   return { cwd, git, run, hook, write };
 }
 
@@ -61,7 +73,7 @@ test("staged lint rejects a JavaScript addition even if it is absent from the wo
   assert.equal(result.status, 1, result.stderr);
   assert.match(
     result.stderr,
-    new RegExp(`new\\.cjs:1:1: ${rule}:.*TypeScript`)
+    new RegExp(`new\\.cjs:1:1: ${rule}:.*TypeScript`),
   );
 });
 
@@ -120,7 +132,7 @@ test("with an empty base Allowance, any typescript-only entry is allowance growt
   assert.equal(committed.status, 1, committed.stderr);
   assert.match(
     committed.stderr,
-    /old\.js:1:1: typescript-only: allowance grew/
+    /old\.js:1:1: typescript-only: allowance grew/,
   );
   const local = run();
   assert.equal(local.status, 1, local.stderr);

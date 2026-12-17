@@ -17,7 +17,7 @@ function seamImport(
   base: string,
   head: string,
   baseDir = "",
-  headDir = ""
+  headDir = "",
 ) {
   const f = fixture(t, {
     [`${baseDir}a.mjs`]: `${base}\nfunction f() {\n  return g();\n}\n`,
@@ -32,12 +32,12 @@ test("a seam import that points a name at a different module is a difference", (
   const { exitCode, output } = seamImport(
     t,
     'import { g } from "./g.mjs";\n',
-    'import { g } from "./other.mjs";\n'
+    'import { g } from "./other.mjs";\n',
   );
   assert.equal(exitCode, 1, output);
   assert.match(
     output,
-    /\[import specifier edit\] \.\/g\.mjs -> \.\/other\.mjs/
+    /\[import specifier edit\] \.\/g\.mjs -> \.\/other\.mjs/,
   );
 });
 
@@ -47,7 +47,7 @@ test("a seam import whose path differs but reaches the same target is tolerated 
     'import { g } from "./g.mjs";\n',
     'import { g } from "../g.mjs";\n',
     "lib/",
-    "lib/sub/"
+    "lib/sub/",
   );
   passes(output, exitCode);
   assert.match(output, /tolerated: .*1 import path edit/);
@@ -58,14 +58,14 @@ test("a changed binding kind or name is a difference, not a names edit", (t) => 
   const byDefault = seamImport(
     t,
     'import g from "./g.mjs";\n',
-    'import { g } from "./g.mjs";\n'
+    'import { g } from "./g.mjs";\n',
   );
   assert.equal(byDefault.exitCode, 1, byDefault.output);
   assert.match(byDefault.output, /\[import binding edit\]/);
   const aliased = seamImport(
     t,
     'import { g } from "./g.mjs";\n',
-    'import { h as g } from "./g.mjs";\n'
+    'import { h as g } from "./g.mjs";\n',
   );
   assert.equal(aliased.exitCode, 1, aliased.output);
   assert.match(aliased.output, /\[import binding edit\]/);
@@ -75,7 +75,7 @@ test("a brand new import in a seam is tolerated", (t) => {
   const { exitCode, output } = seamImport(
     t,
     'import { g } from "./g.mjs";\n',
-    'import { g } from "./g.mjs";\nimport { z } from "./z.mjs";\n'
+    'import { g } from "./g.mjs";\nimport { z } from "./z.mjs";\n',
   );
   passes(output, exitCode);
   assert.match(output, /1 added import/);
@@ -94,7 +94,7 @@ test("a .mjs to .ts specifier edit is tolerated only when that rename is a pair 
   assert.equal(alone.exitCode, 1, alone.output);
   assert.match(
     alone.output,
-    /\[import specifier edit\] \.\/g\.mjs -> \.\/g\.ts/
+    /\[import specifier edit\] \.\/g\.mjs -> \.\/g\.ts/,
   );
   const renamed = prove(f, [pair("a.mjs", "b.mjs"), pair("g.mjs", "g.ts")]);
   passes(renamed.output, renamed.exitCode);
@@ -184,7 +184,7 @@ test("a new binding on a kept import is tolerated and listed", (t) => {
   assert.match(output, /tolerated: 1 added import binding/);
   assert.match(
     output,
-    /\[added import binding\] setTimeout from \.\/git-env\.mjs/
+    /\[added import binding\] setTimeout from \.\/git-env\.mjs/,
   );
 });
 

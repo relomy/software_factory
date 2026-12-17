@@ -8,37 +8,25 @@ import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createGitPublisher } from "./publication.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
-import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-for (const [operation, termination, category, exit] of [
-  ["ls-remote", "process.exit(7)", "process-exit", 7],
-  ["push", "process.exit(7)", "process-exit", 7],
-  [
-    "push",
-    "process.kill(process.pid, 'SIGTERM')",
-    "command-failure",
-    "unknown",
-  ],
-] satisfies [string, string, string, number | string][])
-  test(`unattended git ${operation} ${category} retains safe failure metadata and stops later access`, () =>
-    fixture(async ({ fetch, args, root, repo, state }) => {
-      let calls = 0;
-      const session = await unattendedWriterAccess(args, {
-        stateDirectory: state,
-        fetch,
-        gh: async () => {
-          calls++;
-          return "fixture";
-        },
-      });
-      const commit = git(repo, "rev-parse", "HEAD");
-      const bin = join(root, "bin");
-      const marker = join(root, "transport-count");
-      const diagnosticsDirectory = join(state, "diagnostics", "push-test");
-      await mkdir(bin);
-      await writeFile(
-        join(bin, "git"),
-        `#!${process.execPath}
+test("unattended git ls-remote process-exit retains safe failure metadata and stops later access", () =>
+  fixture(async ({ fetch, args, root, repo, state }) => {
+    let calls = 0;
+    const session = await unattendedWriterAccess(args, {
+      stateDirectory: state,
+      fetch,
+      gh: async () => {
+        calls++;
+        return "fixture";
+      },
+    });
+    const bin = join(root, "bin");
+    const marker = join(root, "transport-count");
+    const diagnosticsDirectory = join(state, "diagnostics", "push-test");
+    await mkdir(bin);
+    await writeFile(
+      join(bin, "git"),
+      `#!${process.execPath}
 const {spawnSync} = require('node:child_process');
 const args = process.argv.slice(2);
 if (['push', 'ls-remote'].includes(args[0])) {
@@ -46,62 +34,47 @@ if (['push', 'ls-remote'].includes(args[0])) {
   console.error('Authorization: Bearer synthetic-writer-canary https://user:password@github.com/diagnostic-canary /Users/diagnostic-canary/operator');
   console.error('Authorization: Bearer synthetic-writer-canary\\nhttps://user:password@github.com/diagnostic-canary /Users/diagnostic-canary/operator');
   console.log(process.env.GIT_CONFIG_VALUE_2 + ' diagnostic-canary stdout');
-  ${termination};
+  process.exit(7);
 }
 process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 `,
-        { mode: 0o700 }
-      );
-      const previous = process.env.PATH;
-      process.env.PATH = `${bin}:${previous}`;
-      try {
-        const publisher = createGitPublisher({
-          secrets: () => [],
-          repositoryPath: repo,
-          access: session.gitAccess,
-          diagnosticsDirectory,
+      { mode: 0o700 },
+    );
+    const previous = process.env.PATH;
+    process.env.PATH = `${bin}:${previous}`;
+    try {
+      const publisher = createGitPublisher({
+        secrets: () => [],
+        repositoryPath: repo,
+        access: session.gitAccess,
+        diagnosticsDirectory,
+      });
+      const invoke = () =>
+        publisher.remoteBranchSha({
+          branch: "factory/diagnostic-canary-branch",
         });
-        const invoke = () =>
-          operation === "push"
-            ? publisher.publishBranch({
-                branch: "factory/diagnostic-canary-branch",
-                commit,
-                startingCommit: commit,
-              })
-            : publisher.remoteBranchSha({
-                branch: "factory/diagnostic-canary-branch",
-              });
-        await assert.rejects(invoke(), (error: Error) => {
-          assert.equal(
-            error.message,
-            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}${operation === "push" ? `; pre-push=absent; hook-exit=unknown; hook-signal=unknown; push-output=${join(diagnosticsDirectory, "push-output-tail.log")}` : ""}); no further GitHub calls permitted`
-          );
-          assert.equal(session.gitAccess.signal.reason, error);
-          assert.equal(error.cause, undefined);
-          assert.deepEqual<string[]>(Object.keys(error), []);
-          assert.doesNotMatch(
-            error.stack + JSON.stringify(error),
-            /synthetic|Authorization|Bearer|password|diagnostic-canary|Basic/
-          );
-          return true;
-        });
-        if (operation === "push") {
-          const output = await readFile(
-            join(diagnosticsDirectory, "push-output-tail.log"),
-            "utf8"
-          );
-          assert.match(output, /Authorization: \[REDACTED\]/u);
-          assert.match(output, /https:\/\/\[REDACTED\]@github\.com/u);
-          assert.doesNotMatch(output, /synthetic|password|Bearer/u);
-        }
-        await assert.rejects(session.gh(["pr", "view"]), /stopped/);
-        await assert.rejects(invoke(), /stopped/);
-        assert.equal(calls, 0);
-        assert.equal(await readFile(marker, "utf8"), "called\n");
-      } finally {
-        process.env.PATH = previous;
-      }
-    }));
+      await assert.rejects(invoke(), (error: Error) => {
+        assert.equal(
+          error.message,
+          "Unattended GitHub access failed (git ls-remote; category=process-exit; exit=7); no further GitHub calls permitted",
+        );
+        assert.equal(session.gitAccess.signal.reason, error);
+        assert.equal(error.cause, undefined);
+        assert.deepEqual<string[]>(Object.keys(error), []);
+        assert.doesNotMatch(
+          error.stack + JSON.stringify(error),
+          /synthetic|Authorization|Bearer|password|diagnostic-canary|Basic/,
+        );
+        return true;
+      });
+      await assert.rejects(session.gh(["pr", "view"]), /stopped/);
+      await assert.rejects(invoke(), /stopped/);
+      assert.equal(calls, 0);
+      assert.equal(await readFile(marker, "utf8"), "called\n");
+    } finally {
+      process.env.PATH = previous;
+    }
+  }));
 
 for (const status of [401, 302])
   test(`real HTTP ${status} never invokes an inherited helper or retries`, () =>
@@ -113,12 +86,12 @@ for (const status of [401, 302])
           status,
           status === 401
             ? { "WWW-Authenticate": 'Basic realm="fixture"' }
-            : { Location: `${local}redirected` }
+            : { Location: `${local}redirected` },
         );
         response.end();
       });
       await new Promise<void>((resolve) =>
-        server.listen(0, "127.0.0.1", resolve)
+        server.listen(0, "127.0.0.1", resolve),
       );
       const address = server.address();
       assert.ok(typeof address === "object" && address !== null);
@@ -128,7 +101,7 @@ for (const status of [401, 302])
       await writeFile(
         helper,
         `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(marker)}, 'called');\nprocess.stdout.write('username=ambient\\npassword=synthetic-ambient\\n');\n`,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       const bin = join(root, "bin");
       await mkdir(bin);
@@ -146,7 +119,7 @@ if (['push', 'ls-remote'].includes(args[0])) {
 }
 process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 `,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       const previous = {
         PATH: process.env.PATH,
@@ -167,19 +140,19 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         });
         await assert.rejects(
           publisher.remoteBranchSha({ branch: "factory/test" }),
-          /GitHub access failed/
+          /GitHub access failed/,
         );
         assert.deepEqual(requests, [
           "Basic " +
             Buffer.from("x-access-token:synthetic-writer-canary").toString(
-              "base64"
+              "base64",
             ),
         ]);
         await assert.rejects(readFile(marker), { code: "ENOENT" });
         await assert.rejects(session.gh(["pr", "view"]), /stopped/);
         await assert.rejects(
           publisher.remoteBranchSha({ branch: "factory/test" }),
-          /stopped/
+          /stopped/,
         );
         assert.equal(requests.length, 1);
       } finally {

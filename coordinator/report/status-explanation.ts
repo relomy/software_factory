@@ -8,6 +8,13 @@ import {
   unreadableReviewLines,
   type UnusableResultState,
 } from "./unusable-result.ts";
+import {
+  reviewOutcome,
+  unresolvedLines,
+  type ReviewCriterion,
+  type ReviewFinding,
+  type ReviewGate,
+} from "../review-findings.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
 import { isTransientCause, type AutomaticRetry } from "../transient-fault.ts";
@@ -37,6 +44,10 @@ interface StatusExplanationState extends UnusableResultState, RefusedRun {
   implementationReport?: { blocker?: string | null } | null;
   error?: unknown;
   questions?: string[];
+  reviewFindings?: ReviewFinding[] | null;
+  reviewCriteria?: ReviewCriterion[] | null;
+  reviewGate?: ReviewGate | null;
+  pullRequestReview?: { factoryOwned?: boolean } | null;
   failedStage?: string;
   automaticRetries?: AutomaticRetry[];
   startingCommit?: string;
@@ -63,7 +74,7 @@ export function appendStatusExplanation(
   lines: string[],
   state: StatusExplanationState,
   technical: boolean,
-  model: ModelReport
+  model: ModelReport,
 ) {
   const bypass = state.hookBypass?.detected
     ? hookBypassLines(state.hookBypass.evidence)
@@ -80,7 +91,7 @@ export function appendStatusExplanation(
     lines.push(
       ...bypass,
       ...(bypass.length > 0 && reason.length > 0 ? [""] : []),
-      ...reason
+      ...reason,
     );
   } else if (bypass.length > 0) {
     lines.push(...bypass);
@@ -94,7 +105,7 @@ export function appendStatusExplanation(
   } else if (technical) {
     // The error can carry model output, so it is untrusted: marker-neutralized, bounded after that, and fenced.
     const error = errorExcerpt(
-      neutralizeMarkers(String(state.error ?? "no error was recorded"))
+      neutralizeMarkers(String(state.error ?? "no error was recorded")),
     );
     const fence = fenceFor(error);
     lines.push(
@@ -102,7 +113,7 @@ export function appendStatusExplanation(
       "",
       fence,
       error,
-      fence
+      fence,
     );
   } else if (outcome.status === "checks-failed" && state.setupFailure) {
     lines.push(...setupFailureLines(state.setupFailure));
@@ -116,14 +127,14 @@ export function appendStatusExplanation(
     lines.push(
       state.failedStage === "final-checks"
         ? `The final checks, run after the independent review, did not pass. ${consequence}`
-        : "Implementation checks did not pass."
+        : "Implementation checks did not pass.",
     );
     lines.push(...mainAlreadyRedLines(state));
   } else if (outcome.status === "human-review" && outcome.unreadableReview) {
     lines.push(...unreadableReviewLines(state));
   } else if (outcome.status === "human-review" && state.publicationRecovered) {
     lines.push(
-      "Publication recovered at the retained commit. Request Review on the pull request to continue."
+      "Publication recovered at the retained commit. Request Review on the pull request to continue.",
     );
   } else if (outcome.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
@@ -158,7 +169,7 @@ function automaticRetryLines(state: StatusExplanationState, failed: boolean) {
 function needsHumanLines(
   kind: ReasonKind | FaultKind,
   state: StatusExplanationState,
-  model: ModelReport
+  model: ModelReport,
 ): string[] {
   switch (kind) {
     case "question":
@@ -171,6 +182,14 @@ function needsHumanLines(
       return state.hookBypass?.detected ? [] : [NEEDS_HUMAN];
     case "invalid-pr-text":
       return invalidPrTextLines(state);
+    case "invalid-pr-title":
+      return [
+        "The target repository's commit-msg hook rejected the pull request title the implementation wrote.",
+        `Detail: ${state.reason ?? "no detail was recorded"}`,
+        "No draft pull request was opened.",
+      ];
+    case "unresolved-findings":
+      return unresolvedFindingsLines(state);
     // Saved before an unusable result ended `failed`: the same wording as the fault it was.
     case "invalid-result":
       return faultLines(kind, state);
@@ -231,9 +250,36 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
     lines.push(
       "",
       "Questions:",
-      ...state.questions.map((question) => `- ${question}`)
+      ...state.questions.map((question) => `- ${question}`),
     );
   return lines;
+}
+
+// A review that left a required finding unresolved or a criterion unmet: the pull request stayed a draft. The counts
+// the run record keeps and each unresolved item follow, so a human can act without opening the pull request.
+function unresolvedFindingsLines(state: StatusExplanationState) {
+  const review = {
+    findings: state.reviewFindings ?? [],
+    criteria: state.reviewCriteria ?? [],
+  };
+  const gate = state.reviewGate;
+  const outcome = reviewOutcome(review);
+  // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
+  const owned = state.pullRequestReview?.factoryOwned !== false;
+  return [
+    owned
+      ? "The review left problems unresolved, so the pull request stayed a draft."
+      : "The review left problems unresolved, so the factory did not mark the pull request ready.",
+    ...(gate
+      ? [
+          "",
+          `Required findings unresolved: ${gate.requiredUnresolved}; optional findings declined: ${gate.optionalDeclined}; inferred criteria deferred: ${gate.inferredDeferred}; held: ${gate.held ? "yes" : "no"}.`,
+        ]
+      : []),
+    ...(outcome.held
+      ? ["", ...unresolvedLines(review).map(neutralizeMarkers)]
+      : []),
+  ];
 }
 
 function blockedLines(state: StatusExplanationState, model: ModelReport) {
@@ -251,7 +297,7 @@ function blockedLines(state: StatusExplanationState, model: ModelReport) {
 function mainAlreadyRedLines(state: StatusExplanationState) {
   const attribution = state.checkAttempts?.at(-1)?.attribution ?? [];
   const preExisting = attribution.filter(
-    (a) => a.attribution === "pre-existing"
+    (a) => a.attribution === "pre-existing",
   );
   if (preExisting.length === 0 || preExisting.length !== attribution.length)
     return [];

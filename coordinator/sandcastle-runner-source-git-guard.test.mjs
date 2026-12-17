@@ -34,7 +34,7 @@ test("the checks phase is guarded: a check that moves a source branch fails the 
       }),
       (error) =>
         error.sourceGitChanges.length === 1 &&
-        /^refs\/tags\/planted: created at /.test(error.sourceGitChanges[0])
+        /^refs\/tags\/planted: created at /.test(error.sourceGitChanges[0]),
     );
     assert.deepEqual(notes, [`refs/remotes/origin/main: created at ${head}`]);
   } finally {
@@ -71,8 +71,8 @@ test("a model phase cannot delete a retained coordinator baseline ref", async ()
       harness.runner.run("implementation", harness.context),
       (error) =>
         error.sourceGitChanges?.some((line) =>
-          line.startsWith(`${baselineRef}: deleted`)
-        )
+          line.startsWith(`${baselineRef}: deleted`),
+        ),
     );
   } finally {
     await harness.cleanup();
@@ -100,8 +100,8 @@ test("a model phase that changes the source repository's refs fails with the dif
       (error) =>
         error.sourceGitChanges.length === 1 &&
         /^refs\/tags\/planted: created at [0-9a-f]{40}$/.test(
-          error.sourceGitChanges[0]
-        )
+          error.sourceGitChanges[0],
+        ),
     );
     // Reported, not restored.
     execFileSync("git", [
@@ -139,7 +139,7 @@ test("a guard failure after the model committed keeps the model's summary and th
         error.sourceGitChanges.length === 1 &&
         error.modelWork.head === committed &&
         error.modelWork.summary === "Added the loader." &&
-        error.modelWork.choices[0] === "YAML"
+        error.modelWork.choices[0] === "YAML",
     );
   } finally {
     await harness.cleanup();
@@ -160,7 +160,7 @@ test("a guard failure with an unreadable model result and an unmoved head record
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
       (error) =>
-        error.sourceGitChanges.length === 1 && error.modelWork === undefined
+        error.sourceGitChanges.length === 1 && error.modelWork === undefined,
     );
   } finally {
     await harness.cleanup();

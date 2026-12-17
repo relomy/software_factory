@@ -76,6 +76,7 @@ function fixture(t) {
   for (const file of [
     "test-portability.mjs",
     "standards-rules.ts",
+    "dependency-cruiser.config.ts",
     "package.json",
     ...ratchetModulePaths(root).map((path) => path.replace("scripts/", "")),
     "tsconfig.json",
@@ -148,7 +149,7 @@ test("pre-commit rejects a staged violation obscured by an unstaged edit", (t) =
     "commit",
     "--allow-empty",
     "-qm",
-    "fixture"
+    "fixture",
   );
   const staged =
     'import { execFileSync } from "node:child_process";\nexecFileSync("stat", ["file"]);\n';

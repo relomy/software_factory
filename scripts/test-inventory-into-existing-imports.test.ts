@@ -35,7 +35,7 @@ function moveCheck(t: TestContext, after: string, before = "") {
       }),
     ],
     [],
-    { noAdvisory: true }
+    { noAdvisory: true },
   );
 }
 
@@ -49,7 +49,7 @@ test("a binding the moved code reads, added to an import the destination had, pa
   const { exitCode, output } = moveCheck(
     t,
     'import { extra, helper } from "./helper.ts";\n',
-    'import { extra } from "./helper.ts";\n'
+    'import { extra } from "./helper.ts";\n',
   );
   passes(output, exitCode);
 });
@@ -66,11 +66,11 @@ for (const [kind, added, specifier] of [
     const { exitCode, output } = moveCheck(t, HELPER + added);
     assert.equal(exitCode, 1, output);
     const [, destination = ""] = output.split(
-      "existing code of destination.ts"
+      "existing code of destination.ts",
     );
     assert.ok(
       destination.includes(`[import the move does not read] ${specifier}`),
-      output
+      output,
     );
     assert.ok(!output.includes(`[added import] ${specifier}`), output);
   });
@@ -80,12 +80,12 @@ test("a binding the moved code does not read, added to an import the destination
   const { exitCode, output } = moveCheck(
     t,
     `${HELPER}import { readFile, writeFile } from "node:fs/promises";\n`,
-    'import { readFile } from "node:fs/promises";\n'
+    'import { readFile } from "node:fs/promises";\n',
   );
   assert.equal(exitCode, 1, output);
   assert.match(
     output,
-    /\[import the move does not read\] writeFile from node:fs\/promises/
+    /\[import the move does not read\] writeFile from node:fs\/promises/,
   );
 });
 
@@ -93,7 +93,7 @@ test("an import the destination had, gaining a read and an unread binding, fails
   const { exitCode, output } = moveCheck(
     t,
     'import { extra, helper, unread } from "./helper.ts";\n',
-    'import { extra } from "./helper.ts";\n'
+    'import { extra } from "./helper.ts";\n',
   );
   assert.equal(exitCode, 1, output);
   const flagged = output
@@ -102,6 +102,6 @@ test("an import the destination had, gaining a read and an unread binding, fails
   assert.equal(flagged.length, 1, output);
   assert.match(
     flagged[0] ?? "",
-    /\[import the move does not read\] unread from \.\/helper\.ts/
+    /\[import the move does not read\] unread from \.\/helper\.ts/,
   );
 });

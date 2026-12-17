@@ -40,7 +40,7 @@ test("the edit script rebuilds the head and is as short as the longest common su
         ...deleted,
         ...ops.filter((op) => op.kind === "equal").map((op) => op.base),
       ].sort((x, y) => x - y),
-      base.map((_, i) => i)
+      base.map((_, i) => i),
     );
   }
 });

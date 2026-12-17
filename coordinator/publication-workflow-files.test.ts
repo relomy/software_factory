@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { directPushPublisher } from "./direct-push-fixture.ts";
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,7 +15,16 @@ import {
   task,
   type Call,
 } from "./publication-fixtures.ts";
+import { workflowPaths } from "./workflow-files-need-human.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
+
+async function workflowFiles(
+  publisher: ReturnType<typeof createGitPublisher>,
+  range: { startingCommit: string; commit: string },
+) {
+  const changed = await publisher.changedFiles(range);
+  return workflowPaths(changed.map((file) => file.path));
+}
 
 test("workflow path detection includes additions, modifications, deletions and renames in or out but ignores other paths", () =>
   environment(async ({ work }) => {
@@ -30,42 +40,42 @@ test("workflow path detection includes additions, modifications, deletions and r
     git(work, "commit", "-q", "-m", "add workflow");
     const added = git(work, "rev-parse", "HEAD");
     assert.deepEqual(
-      await publisher.workflowFilesChanged({ startingCommit, commit: added }),
-      [".github/workflows/ci.yml"]
+      await workflowFiles(publisher, { startingCommit, commit: added }),
+      [".github/workflows/ci.yml"],
     );
 
     await writeFile(
       join(work, ".github", "workflows", "ci.yml"),
-      "name: changed\n"
+      "name: changed\n",
     );
     git(work, "add", "-f", ".github/workflows/ci.yml");
     git(work, "commit", "-q", "-m", "modify workflow");
     const modified = git(work, "rev-parse", "HEAD");
     assert.deepEqual(
-      await publisher.workflowFilesChanged({
+      await workflowFiles(publisher, {
         startingCommit,
         commit: modified,
       }),
-      [".github/workflows/ci.yml"]
+      [".github/workflows/ci.yml"],
     );
 
     git(work, "rm", "-q", ".github/workflows/ci.yml");
     git(work, "commit", "-q", "-m", "delete workflow");
     const deleted = git(work, "rev-parse", "HEAD");
     assert.deepEqual(
-      await publisher.workflowFilesChanged({ startingCommit, commit: deleted }),
-      [".github/workflows/ci.yml"]
+      await workflowFiles(publisher, { startingCommit, commit: deleted }),
+      [".github/workflows/ci.yml"],
     );
 
     git(work, "checkout", "-q", "-b", "rename-task", added);
     git(work, "mv", ".github/workflows/ci.yml", "moved.yml");
     git(work, "commit", "-q", "-m", "move workflow outside directory");
     assert.deepEqual(
-      await publisher.workflowFilesChanged({
+      await workflowFiles(publisher, {
         startingCommit: added,
         commit: git(work, "rev-parse", "HEAD"),
       }),
-      [".github/workflows/ci.yml"]
+      [".github/workflows/ci.yml"],
     );
 
     git(work, "checkout", "-q", "-b", "rename-in-task", startingCommit);
@@ -77,11 +87,11 @@ test("workflow path detection includes additions, modifications, deletions and r
     git(work, "mv", "deploy.yml", ".github/workflows/deploy.yml");
     git(work, "commit", "-q", "-m", "move file into workflows");
     assert.deepEqual(
-      await publisher.workflowFilesChanged({
+      await workflowFiles(publisher, {
         startingCommit: outsideOnly,
         commit: git(work, "rev-parse", "HEAD"),
       }),
-      [".github/workflows/deploy.yml"]
+      [".github/workflows/deploy.yml"],
     );
 
     git(work, "checkout", "-q", "-b", "outside-task", startingCommit);
@@ -93,14 +103,14 @@ test("workflow path detection includes additions, modifications, deletions and r
     });
     await writeFile(
       join(work, "nested", ".github", "workflows", "ci.yml"),
-      "other\n"
+      "other\n",
     );
     git(work, "add", "-f", "nested/.github/workflows/ci.yml");
     git(work, "commit", "-q", "-m", "change nested path");
     const outside = git(work, "rev-parse", "HEAD");
     assert.deepEqual(
-      await publisher.workflowFilesChanged({ startingCommit, commit: outside }),
-      []
+      await workflowFiles(publisher, { startingCommit, commit: outside }),
+      [],
     );
   }));
 
@@ -114,14 +124,11 @@ test("a workflow-file change ends failed before remote reads, pushes or PR creat
     git(work, "commit", "-q", "-m", "add workflow");
     const head = git(work, "rev-parse", "HEAD");
     assert.deepEqual(
-      await createGitPublisher({
-        secrets: () => [],
-        repositoryPath: work,
-      }).workflowFilesChanged({
-        startingCommit,
-        commit: head,
-      }),
-      [".github/workflows/ci.yml"]
+      await workflowFiles(
+        directPushPublisher({ secrets: () => [], repositoryPath: work }),
+        { startingCommit, commit: head },
+      ),
+      [".github/workflows/ci.yml"],
     );
     const trackerCalls: Call[] = [];
     let remoteReads = 0;
@@ -134,20 +141,18 @@ test("a workflow-file change ends failed before remote reads, pushes or PR creat
     const publication = {
       git: {
         ...publisher,
-        async workflowFilesChanged(
-          args: Parameters<typeof publisher.workflowFilesChanged>[0]
-        ) {
+        async changedFiles(args: Parameters<typeof publisher.changedFiles>[0]) {
           workflowChecks.push(args);
-          return publisher.workflowFilesChanged(args);
+          return publisher.changedFiles(args);
         },
         async remoteBranchSha(
-          args: Parameters<typeof publisher.remoteBranchSha>[0]
+          args: Parameters<typeof publisher.remoteBranchSha>[0],
         ) {
           remoteReads += 1;
           return publisher.remoteBranchSha(args);
         },
         async publishBranch(
-          args: Parameters<typeof publisher.publishBranch>[0]
+          args: Parameters<typeof publisher.publishBranch>[0],
         ) {
           pushes += 1;
           return publisher.publishBranch(args);
@@ -161,10 +166,10 @@ test("a workflow-file change ends failed before remote reads, pushes or PR creat
         startFromMain: { repositoryPath: work },
         publication,
       }),
-      /workflow-files-need-human/u
+      /workflow-files-need-human/u,
     );
     const state = JSON.parse(
-      await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+      await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
     ) as {
       status: string;
       failedStage: string;
@@ -186,8 +191,8 @@ test("a workflow-file change ends failed before remote reads, pushes or PR creat
         remote,
         "for-each-ref",
         "--format=%(refname)",
-        "refs/heads/factory/issue-8"
+        "refs/heads/factory/issue-8",
       ),
-      ""
+      "",
     );
   }));

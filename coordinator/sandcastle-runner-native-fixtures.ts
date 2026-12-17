@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -31,7 +32,7 @@ export async function nativeFixture() {
     "commit",
     "--allow-empty",
     "-m",
-    "seed"
+    "seed",
   );
   const head = hostGit(source, "rev-parse", "main");
   await mkdir(codexHome, { mode: 0o700 });
@@ -45,7 +46,7 @@ export function nativeRunner(
   fixture: NativeFixture,
   createSandbox: () => Promise<WorktreeSandbox>,
   worktreeOptions: unknown[] = [],
-  extra: Partial<RunnerOptions> = {}
+  extra: Partial<RunnerOptions> = {},
 ) {
   return new SandcastlePhaseRunner({
     ...extra,
@@ -86,7 +87,7 @@ export function nativeRunner(
 // `setupResult`.
 export function setupSandbox(
   fixture: { head: string },
-  { setupResult = {} }: { setupResult?: Partial<CommandResult> } = {}
+  { setupResult = {} }: { setupResult?: Partial<CommandResult> } = {},
 ) {
   return fakeSandbox({
     head: fixture.head,
@@ -109,7 +110,7 @@ export function checksSetupSandbox(testFixture: { head: string }) {
               }
             : { exitCode: 0, stdout: "", stderr: "" },
       }),
-      { setupExit: 0, setupStdout: "" }
+      { setupExit: 0, setupStdout: "" },
     );
   return sandbox;
 }
@@ -117,7 +118,7 @@ export function checksSetupSandbox(testFixture: { head: string }) {
 export async function setupRunner(
   testFixture: NativeFixture,
   sandbox: FakeSandbox,
-  { commandTimeoutMs }: { commandTimeoutMs?: number } = {}
+  { commandTimeoutMs }: { commandTimeoutMs?: number } = {},
 ) {
   const runner = nativeRunner(testFixture, async () => sandbox, [], {
     setup: ["npm ci"],
@@ -134,9 +135,15 @@ export async function setupRunner(
 export async function realGitRunner({
   setup,
   beforeWorktree = async () => {},
+  logs = [],
+  failure,
 }: {
   setup: string[];
   beforeWorktree?: () => Promise<void>;
+  // What Sandcastle logs as it opens the worktree, such as "Could not fetch from origin".
+  logs?: string[];
+  // Makes the worktree request fail after its logs, as Sandcastle does when it cannot create the worktree.
+  failure?: Error;
 }) {
   const testFixture = await nativeFixture();
   const worktreePath = join(testFixture.root, "worktree");
@@ -158,13 +165,17 @@ export async function realGitRunner({
   };
   const createWorktreeImpl = async () => {
     await beforeWorktree();
-    hostGit(
-      testFixture.source,
-      "worktree",
-      "add",
-      worktreePath,
-      "factory/native-test"
-    );
+    for (const line of logs) console.log(line);
+    if (failure) throw failure;
+    // A reused worktree is already on disk: Sandcastle adds none, and neither does the fixture.
+    if (!existsSync(worktreePath))
+      hostGit(
+        testFixture.source,
+        "worktree",
+        "add",
+        worktreePath,
+        "factory/native-test",
+      );
     return {
       worktreePath,
       createSandbox: async () => sandbox,
@@ -190,12 +201,12 @@ export async function sourceWithGeneratedHooks(testFixture: {
     "#!/bin/sh\n",
     {
       mode: 0o755,
-    }
+    },
   );
   await writeFile(
     join(testFixture.source, ".git/info/exclude"),
     ".husky/_\n",
-    "utf8"
+    "utf8",
   );
   sourceGit("config", "core.hooksPath", ".husky/_");
 }

@@ -32,18 +32,18 @@ for (const phase of PHASES) {
     for (const value of [[], "x", null, 3, true])
       assert.match(
         resultShapeError(phase, value) as string,
-        new RegExp(`^${phase} phase must return a structured object`)
+        new RegExp(`^${phase} phase must return a structured object`),
       );
   });
 
   test(`${phase}: a result the phase does not allow has an error naming it`, () => {
     assert.equal(
       resultShapeError(phase, { result: "bogus" }),
-      `Unsupported ${phase} result: bogus`
+      `Unsupported ${phase} result: bogus`,
     );
     assert.equal(
       resultShapeError(phase, {}),
-      `Unsupported ${phase} result: undefined`
+      `Unsupported ${phase} result: undefined`,
     );
   });
 }
@@ -51,15 +51,15 @@ for (const phase of PHASES) {
 test("synthetic: the review prompt's wrong result approved is not a review result, and the allowed set can be widened", () => {
   assert.equal(
     resultShapeError("review", { result: "approved" }),
-    "Unsupported review result: approved"
+    "Unsupported review result: approved",
   );
   assert.equal(
     resultShapeError(
       "review",
       { result: "approved" },
-      { allowedResults: ["approved"] }
+      { allowedResults: ["approved"] },
     ),
-    undefined
+    undefined,
   );
 });
 
@@ -84,19 +84,19 @@ test("synthetic: summary and blocker must be strings and choices an array, when 
     const result = phase === "review" ? "reviewed" : "implemented";
     assert.match(
       resultShapeError(phase, { result, summary: 3 }) as string,
-      /summary/
+      /summary/,
     );
     assert.match(
       resultShapeError(phase, { result, blocker: {} }) as string,
-      /blocker/
+      /blocker/,
     );
     assert.match(
       resultShapeError(phase, { result, choices: "a" }) as string,
-      /choices/
+      /choices/,
     );
     assert.equal(
       resultShapeError(phase, { result, summary: "", choices: [] }),
-      undefined
+      undefined,
     );
   }
 });
@@ -113,14 +113,14 @@ test("synthetic: a question list rejects any non-string or empty item, wherever 
       assert.equal(
         resultShapeError(phase, { result: "question", questions }),
         `${phase} questions must contain only non-empty strings`,
-        JSON.stringify(questions)
+        JSON.stringify(questions),
       );
   assert.equal(
     resultShapeError("review", {
       result: "question",
       questions: ["One?", "Two?"],
     }),
-    undefined
+    undefined,
   );
 });
 
@@ -129,15 +129,15 @@ test("synthetic: a valid question result still has its summary, blocker and choi
   for (const phase of PHASES) {
     assert.match(
       resultShapeError(phase, { ...question, summary: 3 }) as string,
-      /summary must be a string/
+      /summary must be a string/,
     );
     assert.match(
       resultShapeError(phase, { ...question, blocker: 3 }) as string,
-      /blocker must be a string/
+      /blocker must be a string/,
     );
     assert.match(
       resultShapeError(phase, { ...question, choices: "a" }) as string,
-      /choices must be an array/
+      /choices must be an array/,
     );
   }
 });
@@ -145,15 +145,15 @@ test("synthetic: a valid question result still has its summary, blocker and choi
 test("synthetic: an unknown phase has an error naming it, unless the caller supplies the allowed results", () => {
   assert.equal(
     resultShapeError("bogus", { result: "implemented" }),
-    "Unknown task phase: bogus"
+    "Unknown task phase: bogus",
   );
   assert.equal(
     resultShapeError(
       "bogus",
       { result: "implemented" },
-      { allowedResults: ["implemented"] }
+      { allowedResults: ["implemented"] },
     ),
-    undefined
+    undefined,
   );
 });
 
@@ -163,6 +163,7 @@ const EXPLORATION_KEYS = [
   "findings",
   "competingExplanations",
   "solutions",
+  "verdictReason",
   "nextAction",
   "limitations",
   "conclusion",
@@ -189,6 +190,8 @@ function experiment(overrides = {}) {
 function exploration(overrides = {}) {
   return {
     result: "complete",
+    verdict: "easy-call",
+    keyPoints: ["key point"],
     ...Object.fromEntries(EXPLORATION_KEYS.map((key) => [key, `${key} text`])),
     experiments: [experiment()],
     ...overrides,
@@ -199,18 +202,18 @@ test("exploration: a complete or inconclusive block that fits the shape has no e
   for (const result of ["complete", "inconclusive"])
     assert.equal(
       resultShapeError("exploration", exploration({ result })),
-      undefined
+      undefined,
     );
   assert.equal(
     resultShapeError("exploration", exploration({ experiments: [] })),
-    undefined
+    undefined,
   );
   assert.equal(
     resultShapeError(
       "exploration",
-      exploration({ experiments: [experiment({ artifacts: [] })] })
+      exploration({ experiments: [experiment({ artifacts: [] })] }),
     ),
-    undefined
+    undefined,
   );
 });
 
@@ -220,7 +223,7 @@ test("exploration: each required text field must be a non-blank string", () => {
       assert.equal(
         resultShapeError("exploration", exploration({ [key]: bad })),
         `exploration requires non-empty ${key}`,
-        `${key}=${JSON.stringify(bad)}`
+        `${key}=${JSON.stringify(bad)}`,
       );
 });
 
@@ -229,7 +232,7 @@ test("exploration: experiments must be an array, which may be empty", () => {
     assert.equal(
       resultShapeError("exploration", exploration({ experiments: bad })),
       "exploration requires an experiments array (empty when no modified conditions were tested)",
-      JSON.stringify(bad)
+      JSON.stringify(bad),
     );
 });
 
@@ -243,12 +246,12 @@ test("exploration: each experiment field must be a non-blank string, in any expe
         assert.equal(
           resultShapeError("exploration", exploration({ experiments })),
           `exploration experiment requires non-empty ${key}`,
-          `${key}=${JSON.stringify(bad)}`
+          `${key}=${JSON.stringify(bad)}`,
         );
   for (const bad of [null, undefined, "text", 3])
     assert.equal(
       resultShapeError("exploration", exploration({ experiments: [bad] })),
-      "exploration experiment requires non-empty name"
+      "exploration experiment requires non-empty name",
     );
 });
 
@@ -271,19 +274,19 @@ test("exploration: an experiment's artifacts must be an array of non-blank strin
     assert.equal(
       resultShapeError(
         "exploration",
-        exploration({ experiments: [experiment({ artifacts })] })
+        exploration({ experiments: [experiment({ artifacts })] }),
       ),
       message,
-      JSON.stringify(artifacts)
+      JSON.stringify(artifacts),
     );
   assert.equal(
     resultShapeError(
       "exploration",
       exploration({
         experiments: [experiment({ artifacts: ["a.txt", "dir/b.txt"] })],
-      })
+      }),
     ),
-    undefined
+    undefined,
   );
 });
 
@@ -292,6 +295,6 @@ test("exploration: a question result needs questions like any other phase", () =
     resultShapeError("exploration", exploration({ result: "question" }), {
       allowedResults: ["question"],
     }),
-    'exploration question result has no "questions" array'
+    'exploration question result has no "questions" array',
   );
 });

@@ -14,7 +14,7 @@ function fakeGh(
   author: { login: string; association: string } = {
     login: "operator",
     association: "OWNER",
-  }
+  },
 ) {
   return async (args: string[]) => {
     if (args[0] === "pr" && args[1] === "view") return JSON.stringify(pr);
@@ -32,7 +32,7 @@ function fakeGh(
 
 const resolve = (
   pr: unknown,
-  author?: { login: string; association: string }
+  author?: { login: string; association: string },
 ) =>
   resolveFactoryPullRequest({
     tracker: createGhTracker({
@@ -71,13 +71,13 @@ test("only open same-repository pull requests can be reviewed, resolved at their
   });
   await assert.rejects(
     resolve({ ...factoryPr, isCrossRepository: true }),
-    /same-repository/u
+    /same-repository/u,
   );
   await assert.rejects(resolve({ ...factoryPr, state: "MERGED" }), /merged/i);
   await assert.rejects(resolve({ ...factoryPr, state: "CLOSED" }), /closed/i);
   assert.equal(
     (await resolve({ ...factoryPr, body: "human PR" })).body,
-    "human PR"
+    "human PR",
   );
   assert.equal(
     (
@@ -89,7 +89,7 @@ test("only open same-repository pull requests can be reviewed, resolved at their
         branch: "feature/y",
       })
     ).branch,
-    "feature/y"
+    "feature/y",
   );
 });
 
@@ -121,7 +121,7 @@ test("a pull request is reviewed only when its author is an owner, a collaborato
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially.
     await assert.rejects(
       resolve(pr, author),
-      new RegExp(`pull request #7 was written by ${author.login}`, "u")
+      new RegExp(`pull request #7 was written by ${author.login}`, "u"),
     );
 });
 
@@ -131,12 +131,12 @@ test("--review-pr requires a repo and a report target or --no-writers", () => {
     spawnSync(
       process.execPath,
       [cli, "run", "--task", "/nonexistent.json", ...args],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
   assert.match(run("--review-pr", "7").stderr, /--review-pr requires --repo/);
   assert.match(
     run("--review-pr", "7", "--repo", ".", "--no-writers").stderr,
-    /--review-pr cannot be combined with --no-writers/
+    /--review-pr cannot be combined with --no-writers/,
   );
   assert.match(
     run(
@@ -146,8 +146,8 @@ test("--review-pr requires a repo and a report target or --no-writers", () => {
       ".",
       "--implement-from-main",
       "--issue",
-      "1"
+      "1",
     ).stderr,
-    /cannot be combined/
+    /cannot be combined/,
   );
 });

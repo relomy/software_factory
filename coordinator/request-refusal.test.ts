@@ -34,14 +34,14 @@ test("the comment carries a marker, the closed code, its reason and the next act
   const body = renderRefusalComment(facts);
   assert.ok(
     body.startsWith(
-      `<!-- software-factory-request-refusal:github-owner-repo-issue-1:${runId}:no-new-input -->`
-    )
+      `<!-- software-factory-request-refusal:github-owner-repo-issue-1:${runId}:no-new-input -->`,
+    ),
   );
   assert.match(body, /Refusal: `no-new-input`/u);
   assert.match(body, /Reason: No new input to act on/u);
   assert.match(
     body,
-    /Next action: Post a comment on the issue, then request again\./u
+    /Next action: Post a comment on the issue, then request again\./u,
   );
 });
 
@@ -56,7 +56,7 @@ test("a code outside the closed set reads as not-retryable, and a bad run id as 
   });
   assert.match(
     body,
-    /^<!-- software-factory-request-refusal:github-owner-repo-issue-1:unrecorded:not-retryable -->/u
+    /^<!-- software-factory-request-refusal:github-owner-repo-issue-1:unrecorded:not-retryable -->/u,
   );
   assert.doesNotMatch(body, /injected|Reason:/u);
 });
@@ -78,7 +78,9 @@ test("a different saved run, code or task is a different request", async () => {
     { taskId: "github-owner-repo-issue-2" },
   ];
   const statuses = await Promise.all(
-    others.map((other) => reportRequestRefusal({ ...facts, ...other }, tracker))
+    others.map((other) =>
+      reportRequestRefusal({ ...facts, ...other }, tracker),
+    ),
   );
   assert.deepEqual(statuses, ["posted", "posted", "posted", "posted"]);
   assert.equal(comments.length, 5);
@@ -116,7 +118,7 @@ test("a writer that cannot open, list or post leaves the refusal unreported and 
     }),
   ];
   const statuses = await Promise.all(
-    failing.map((tracker) => reportRequestRefusal(facts, tracker))
+    failing.map((tracker) => reportRequestRefusal(facts, tracker)),
   );
   assert.deepEqual(statuses, ["failed", "failed", "failed", "failed"]);
   // One post attempt at most per refusal: no second write path.
@@ -125,7 +127,7 @@ test("a writer that cannot open, list or post leaves the refusal unreported and 
   assert.ok(
     logged.every(
       (message) =>
-        message === "Could not post the request refusal comment on the issue"
-    )
+        message === "Could not post the request refusal comment on the issue",
+    ),
   );
 });

@@ -28,14 +28,14 @@ test("abandoning a crashed execution leaves its label and every other record alo
     const saved = fields(crashed.saved, "the crashed record");
     await writeFile(
       join(canonical, "task-a.json"),
-      JSON.stringify({ ...saved, taskId: "task-a" })
+      JSON.stringify({ ...saved, taskId: "task-a" }),
     );
     const callsBefore = crashed.tracker.calls.length;
     const otherBefore = await readFile(join(canonical, "task-b.json"), "utf8");
     await abandonSaved(canonical, "task-a");
     assert.equal(
       await readFile(join(canonical, "task-b.json"), "utf8"),
-      otherBefore
+      otherBefore,
     );
     assert.equal(crashed.tracker.labels.includes(LABEL), true);
     assert.equal(crashed.tracker.calls.length, callsBefore);
@@ -60,12 +60,12 @@ test("an abandoned execution is never resumed: both resume paths refuse, and new
             warn: () => {},
           },
         }),
-        /abandoned by the operator/
+        /abandoned by the operator/,
       );
     }
     assert.equal(
       await readFile(join(canonical, "task-a.json"), "utf8"),
-      before
+      before,
     );
 
     // New managed work under a new identity is admitted: the abandoned record is resolved.
@@ -82,12 +82,12 @@ test("an abandoned execution is never resumed: both resume paths refuse, and new
           canonicalDirectory: canonical,
           warn: () => {},
         },
-      }
+      },
     );
     assert.equal(result.status, "human-review");
     assert.equal(tracker.labels.includes(LABEL), false);
     assert.equal(
       (await savedRecord(canonical, "task-a")).events.at(-1)?.type,
-      "operator-abandoned"
+      "operator-abandoned",
     );
   }));

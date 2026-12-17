@@ -93,9 +93,9 @@ test("a mix of pre-existing and unknown failures ends checks-failed, retryable o
       state.checkAttempts
         .at(-1)
         ?.attribution?.map(
-          ({ attribution }: { attribution?: string }) => attribution
+          ({ attribution }: { attribution?: string }) => attribution,
         ),
-      ["pre-existing", "unknown"]
+      ["pre-existing", "unknown"],
     );
     // The saved kind names the basis, which needs a new issue comment (the fixture's task has one); a record saved
     // before kinds has no derivable basis.
@@ -127,9 +127,9 @@ test("a mix of pre-existing and unknown failures after the correction budget is 
       state.checkAttempts
         .at(-1)
         ?.attribution?.map(
-          ({ attribution }: { attribution?: string }) => attribution
+          ({ attribution }: { attribution?: string }) => attribution,
         ),
-      ["pre-existing", "unknown"]
+      ["pre-existing", "unknown"],
     );
     assert.equal(state.reasonKind, "unknown-failures");
     // The saved kind names the basis, which needs a new issue comment (the fixture's task has one); a record saved
@@ -170,7 +170,7 @@ test("a setup failure in the model sandbox before any phase ends checks-failed r
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity },
     );
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "setup-on-starting-commit");
@@ -190,7 +190,7 @@ test("a setup failure in the model sandbox after the implementation completed en
               result: "implemented",
               head: implemented,
               prTitle: "feat: update behavior",
-              prSummary: "Change",
+              prSummary: "Change\n\n```text\nsave\n```",
               prEvidence: "Before and after",
               prMergeDanger: "Door and scope",
             };
@@ -198,7 +198,7 @@ test("a setup failure in the model sandbox after the implementation completed en
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity },
     );
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "unknown-failures");
@@ -223,7 +223,7 @@ test("a browser review setup failure on a later head ends checks-failed, retryab
               result: "implemented",
               head: implemented,
               prTitle: "feat: update behavior",
-              prSummary: "Change",
+              prSummary: "Change\n\n```text\nsave\n```",
               prEvidence: "Before and after",
               prMergeDanger: "Door and scope",
             };
@@ -232,7 +232,7 @@ test("a browser review setup failure on a later head ends checks-failed, retryab
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity },
     );
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "unknown-failures");
@@ -241,7 +241,7 @@ test("a browser review setup failure on a later head ends checks-failed, retryab
     assert.deepEqual(retryAnswer(state), publicationActivity);
     assert.deepEqual(
       retryAnswer(withoutReasonKind(state)),
-      publicationActivity
+      publicationActivity,
     );
   });
 });
@@ -258,7 +258,7 @@ test("an operator abort at an introduced check failure ends checks-failed, retry
               result: "implemented",
               head: implemented,
               prTitle: "feat: update behavior",
-              prSummary: "Change",
+              prSummary: "Change\n\n```text\nsave\n```",
               prEvidence: "Before and after",
               prMergeDanger: "Door and scope",
             };
@@ -267,7 +267,7 @@ test("an operator abort at an introduced check failure ends checks-failed, retry
         },
       },
       stateDirectory,
-      { coordinatorIdentity, signal: aborted.signal }
+      { coordinatorIdentity, signal: aborted.signal },
     );
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "unknown-failures");

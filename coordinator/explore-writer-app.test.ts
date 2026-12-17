@@ -39,12 +39,12 @@ function fakeExploreGh(
     body?: string;
     // The HTTP status a read of each endpoint fails with, as `gh api` fails.
     refuse?: Record<string, number>;
-  } = {}
+  } = {},
 ) {
   const calls: GhCall[] = [];
   const gh = async (
     args: string[],
-    options: { env?: Record<string, string>; input?: string } = {}
+    options: { env?: Record<string, string>; input?: string } = {},
   ) => {
     calls.push({ args, env: options.env, input: options.input });
     if (args[1] === "user") return login;
@@ -105,7 +105,7 @@ test("an attended Explore with no writer configuration posts as the operator's g
   const posted = calls.find((call) => call.args.includes("POST"))!;
   assert.match(
     postedBody(posted),
-    /Writer: \{"mode":"gh-fallback","login":"operator"\}/u
+    /Writer: \{"mode":"gh-fallback","login":"operator"\}/u,
   );
 });
 
@@ -116,7 +116,7 @@ type PhaseRunnerFactory = NonNullable<MainDependencies["createPhaseRunner"]>;
 async function appExplore(
   t: TestContext,
   options: FakeGithubAppOptions = { installedOn: ["owner/project"] },
-  gh = fakeExploreGh("owner/project", "not-the-writer")
+  gh = fakeExploreGh("owner/project", "not-the-writer"),
 ) {
   const f = await exploreFixture(t);
   const app = fakeGithubApp(options);
@@ -152,7 +152,7 @@ async function appExplore(
   const statePath = async () =>
     join(
       f.args[f.args.indexOf("--state-dir") + 1]!,
-      `${(await f.saved()).runId}.json`
+      `${(await f.saved()).runId}.json`,
     );
   // Every value that must stay on the host: the minted tokens, the App JWTs and the key.
   const secrets = () => [
@@ -188,12 +188,12 @@ test("an unattended Explore writes as the App's bot and records github-app witho
   const posted = f.gh.calls.find((call) => call.args.includes("POST"))!;
   assert.match(
     postedBody(posted),
-    /Writer: \{"mode":"github-app","login":"factory-fixture\[bot\]"\}/u
+    /Writer: \{"mode":"github-app","login":"factory-fixture\[bot\]"\}/u,
   );
   assert.deepEqual(
     (JSON.parse(f.output.join("\n")) as { writerIdentity: unknown })
       .writerIdentity,
-    identity
+    identity,
   );
   const state = await readFile(await f.statePath(), "utf8");
   for (const secret of [...f.secrets(), f.keyFile]) {
@@ -201,7 +201,7 @@ test("an unattended Explore writes as the App's bot and records github-app witho
     assert.ok(!f.output.join("\n").includes(secret));
     assert.ok(!JSON.stringify(f.sandbox).includes(secret));
     assert.ok(
-      f.gh.calls.every((call) => !call.args.join(" ").includes(secret))
+      f.gh.calls.every((call) => !call.args.join(" ").includes(secret)),
     );
   }
 });
@@ -212,7 +212,7 @@ test("an unattended architecture review files its candidate and closes the revie
     undefined,
     fakeExploreGh("owner/project", "not-the-writer", {
       body: "Filed by factory_ops job `weekly-review` · Explore prompt: `architecture-review`",
-    })
+    }),
   );
   f.dependencies.createPhaseRunner = async () => ({
     async run() {
@@ -237,12 +237,12 @@ test("an unattended architecture review files its candidate and closes the revie
   const posts = f.gh.calls.filter((call) => call.args.includes("POST"));
   assert.deepEqual(
     posts.map((call) => call.args[3]),
-    ["repos/owner/project/issues/9/comments", "repos/owner/project/issues"]
+    ["repos/owner/project/issues/9/comments", "repos/owner/project/issues"],
   );
   assert.equal(posts[1]!.env?.GH_TOKEN, f.app.tokens[0]);
   assert.deepEqual(
     (JSON.parse(posts[1]!.input!) as { labels: string[] }).labels,
-    ["needs-triage"]
+    ["needs-triage"],
   );
   const close = f.gh.calls.findIndex((call) => call.args.includes("PATCH"));
   assert.ok(close > f.gh.calls.indexOf(posts[1]!));
@@ -254,14 +254,14 @@ test("a saved Explore report is republished with the App identity by a process t
   const f = await appExplore(
     t,
     undefined,
-    fakeExploreGh("owner/project", "not-the-writer", { failPosts: 1 })
+    fakeExploreGh("owner/project", "not-the-writer", { failPosts: 1 }),
   );
   assert.equal(await main([...f.args, ...f.appArgs], f.dependencies), 1);
   const failed = await f.saved();
   assert.equal(failed.publication.status, "failed");
   assert.equal(
     await main([...publishArgs(f, failed), ...f.appArgs], f.dependencies),
-    0
+    0,
   );
   const republished = await f.saved();
   assert.equal(republished.publication.status, "published");
@@ -270,7 +270,7 @@ test("a saved Explore report is republished with the App identity by a process t
   const posts = f.gh.calls.filter((call) => call.args.includes("POST"));
   assert.deepEqual(
     posts.map((call) => call.env?.GH_TOKEN),
-    f.app.tokens
+    f.app.tokens,
   );
 });
 
@@ -288,13 +288,13 @@ test("a report saved under another writer identity is not republished by the App
   });
   assert.equal(
     await main([...publishArgs(f, saved), ...f.appArgs], f.dependencies),
-    1
+    1,
   );
   const refused = await f.saved();
   assert.equal(refused.publication.status, "failed");
   assert.match(
     refused.publication.error,
-    /writer identity changed \(saved gh-fallback operator, current github-app factory-fixture\[bot\]\)/u
+    /writer identity changed \(saved gh-fallback operator, current github-app factory-fixture\[bot\]\)/u,
   );
   assert.equal(gh.calls.filter((call) => call.args.includes("POST")).length, 1);
 });
@@ -303,7 +303,7 @@ test("an Explore on a repository without the App installed fails closed before a
   const f = await appExplore(t, { installedOn: ["owner/other"] });
   await assert.rejects(
     main([...f.args, ...f.appArgs], f.dependencies),
-    /the App is not installed on owner\/project; no other writer identity is tried/u
+    /the App is not installed on owner\/project; no other writer identity is tried/u,
   );
   assert.deepEqual(f.gh.calls, []);
   assert.deepEqual(f.sandbox, []);
@@ -324,12 +324,12 @@ for (const status of [403, 404, 410])
     assert.equal(saved.publication.status, "published");
     assert.deepEqual(
       linkedContext(saved.linkedContext).references.map(
-        (reference) => reference.status
+        (reference) => reference.status,
       ),
-      ["inaccessible", "read"]
+      ["inaccessible", "read"],
     );
     assert.ok(
-      gh.calls.some((call) => call.args[1] === "repos/owner/project/issues/11")
+      gh.calls.some((call) => call.args[1] === "repos/owner/project/issues/11"),
     );
     const posted = gh.calls.find((call) => call.args.includes("POST"))!;
     assert.match(postedBody(posted), /issues\/10: inaccessible/u);
@@ -346,7 +346,9 @@ for (const status of [401, 500])
     assert.notEqual(await main([...f.args, ...f.appArgs], f.dependencies), 0);
     assert.ok(!gh.calls.some((call) => call.args.includes("POST")));
     assert.ok(
-      !gh.calls.some((call) => call.args[1] === "repos/owner/project/issues/11")
+      !gh.calls.some(
+        (call) => call.args[1] === "repos/owner/project/issues/11",
+      ),
     );
     assert.notEqual((await f.saved()).publication?.status, "published");
   });

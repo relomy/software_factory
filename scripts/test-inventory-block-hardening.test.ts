@@ -48,7 +48,7 @@ function proveRename(
   t: test.TestContext,
   source: string,
   moved: string,
-  block = BLOCK
+  block = BLOCK,
 ) {
   const f = fixture(t, { "cli.mjs": base(source) });
   f.write({ "cli.mjs": HEAD, "extract.mjs": module(moved) });
@@ -78,7 +78,7 @@ for (const template of AFTER) {
       t,
       at("{ stateDirectory }"),
       at("{ dir }"),
-      { ...BLOCK, last: template.slice(0, template.indexOf("{")).trim() }
+      { ...BLOCK, last: template.slice(0, template.indexOf("{")).trim() },
     );
     assert.equal(exitCode, 1, output);
     assert.match(lastLine(output) ?? "", /^RESULT: FAIL/);
@@ -88,7 +88,7 @@ for (const template of AFTER) {
       t,
       at("{ stateDirectory }"),
       at("{ stateDirectory: dir }"),
-      { ...BLOCK, last: template.slice(0, template.indexOf("{")).trim() }
+      { ...BLOCK, last: template.slice(0, template.indexOf("{")).trim() },
     );
     passes(output, exitCode, 1);
   });
@@ -99,7 +99,7 @@ test("the ticket reproduction: cache ??= { stateDirectory } read as { dir } is a
     t,
     "cache ??= { stateDirectory };",
     "cache ??= { dir };",
-    { ...BLOCK, last: "cache ??=" }
+    { ...BLOCK, last: "cache ??=" },
   );
   assert.equal(exitCode, 1, output);
   assert.match(lastLine(output) ?? "", /^RESULT: FAIL/);
@@ -111,7 +111,7 @@ test("a block after a case label is read as an object: a false FAIL, never a fal
     t,
     source,
     "switch (kind) { case 1: { dir = 1; } }",
-    { ...BLOCK, last: "switch (kind)" }
+    { ...BLOCK, last: "switch (kind)" },
   );
   assert.equal(exitCode, 1, output);
   assert.match(lastLine(output) ?? "", /^RESULT: FAIL/);
@@ -125,7 +125,7 @@ const statementOf = (text: string) => {
 
 test("a bare-parameter arrow head has that parameter and no parameter list", () => {
   const head = statementOf(
-    "const extract = options => {\n  audit(a = b());\n  return options;\n};\n"
+    "const extract = options => {\n  audit(a = b());\n  return options;\n};\n",
   );
   assert.deepEqual([...parameters(head)], ["options"]);
   assert.deepEqual(unsafeDefaults(head), []);
@@ -133,7 +133,7 @@ test("a bare-parameter arrow head has that parameter and no parameter list", () 
 
 test("an async bare-parameter arrow head is read the same way", () => {
   const head = statementOf(
-    "const extract = async options => {\n  audit(a = b());\n};\n"
+    "const extract = async options => {\n  audit(a = b());\n};\n",
   );
   assert.deepEqual([...parameters(head)], ["options"]);
   assert.deepEqual(unsafeDefaults(head), []);
@@ -141,12 +141,12 @@ test("an async bare-parameter arrow head is read the same way", () => {
 
 test("a parenthesised list is still read, including an arrow inside a default", () => {
   const head = statementOf(
-    "function extract(options, load = x => audit(x)) {\n  return options;\n}\n"
+    "function extract(options, load = x => audit(x)) {\n  return options;\n}\n",
   );
   assert.deepEqual([...parameters(head)], ["options", "load"]);
   assert.equal(unsafeDefaults(head).length, 1);
   const arrow = statementOf(
-    "const extract = (options, load = audit()) => {\n  return options;\n};\n"
+    "const extract = (options, load = audit()) => {\n  return options;\n};\n",
   );
   assert.equal(unsafeDefaults(arrow).length, 1);
 });
@@ -167,7 +167,7 @@ for (const [where, source] of COMMENTED) {
       t,
       source,
       source.replace("stateDirectory", "dir"),
-      RENAME_BLOCK
+      RENAME_BLOCK,
     );
     assert.equal(exitCode, 1, output);
     assert.match(lastLine(output) ?? "", /^RESULT: FAIL/);
@@ -177,7 +177,7 @@ for (const [where, source] of COMMENTED) {
       t,
       source,
       source.replace("stateDirectory", "stateDirectory: dir"),
-      RENAME_BLOCK
+      RENAME_BLOCK,
     );
     passes(output, exitCode, 1);
   });
@@ -189,7 +189,7 @@ test("a comment elsewhere in the statement changes nothing", (t) => {
     t,
     source,
     source.replace("stateDirectory", "stateDirectory: dir"),
-    RENAME_BLOCK
+    RENAME_BLOCK,
   );
   passes(output, exitCode, 1);
 });
@@ -200,7 +200,7 @@ test("a comment between a block's head and its `{` leaves the block a block", (t
     t,
     source,
     source.replace("stateDirectory", "dir"),
-    { ...BLOCK, last: "if (ok)" }
+    { ...BLOCK, last: "if (ok)" },
   );
   passes(output, exitCode, 1);
 });

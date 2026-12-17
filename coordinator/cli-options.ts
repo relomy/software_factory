@@ -40,7 +40,7 @@ export function validateRouteFlagUsage(options: CliOptions) {
       options.recoverPublication)
   )
     throw new Error(
-      "--route-saved-state requires --issue and --repo with publication writers and cannot be combined with --recover-publication or --resume-checks"
+      "--route-saved-state requires --issue and --repo with publication writers and cannot be combined with --recover-publication or --resume-checks",
     );
 }
 
@@ -156,7 +156,7 @@ export type RunOptions = AdmissionOptions & ReviewOptions;
 // Throws unless the options are consistent; on return they are `RunOptions`.
 export function validateRunOptions(
   options: CliOptions,
-  { hasRequest }: { hasRequest: boolean }
+  { hasRequest }: { hasRequest: boolean },
 ): asserts options is RunOptions {
   if (!hasRequest) {
     if (options.task && options.issue !== undefined)
@@ -166,7 +166,7 @@ export function validateRunOptions(
   }
   if (options.issue !== undefined && options.sourceIssue !== undefined)
     throw new Error(
-      "--source-issue cannot be combined with --issue (direct execution supplies its own source issue)"
+      "--source-issue cannot be combined with --issue (direct execution supplies its own source issue)",
     );
   if (options.issue !== undefined) options.implementFromMain = true;
   if (
@@ -179,7 +179,7 @@ export function validateRunOptions(
       options.issue! < 1)
   )
     throw new Error(
-      "--recover-publication requires --issue and --repo with publication writers"
+      "--recover-publication requires --issue and --repo with publication writers",
     );
   if (
     !Number.isInteger(options.deadlineMinutes) ||
@@ -198,7 +198,7 @@ export function validateRunOptions(
     if (!options.repositoryPath) throw new Error("--review-pr requires --repo");
     if (options.noWriters)
       throw new Error(
-        "--review-pr cannot be combined with --no-writers (the review publishes to the pull request)"
+        "--review-pr cannot be combined with --no-writers (the review publishes to the pull request)",
       );
     if (
       options.implementFromMain ||
@@ -206,7 +206,7 @@ export function validateRunOptions(
       options.issue !== undefined
     ) {
       throw new Error(
-        "--review-pr cannot be combined with --implement-from-main, --issue, or resume options"
+        "--review-pr cannot be combined with --implement-from-main, --issue, or resume options",
       );
     }
   }
@@ -215,7 +215,7 @@ export function validateRunOptions(
     (!options.repositoryPath || options.resumeChecks)
   ) {
     throw new Error(
-      "--implement-from-main requires --repo and cannot be combined with resume options"
+      "--implement-from-main requires --repo and cannot be combined with resume options",
     );
   }
   if (
@@ -224,7 +224,7 @@ export function validateRunOptions(
     !Number.isInteger(options.issue)
   ) {
     throw new Error(
-      "--implement-from-main requires --issue <number> (the report target), or --no-writers to skip all GitHub writes"
+      "--implement-from-main requires --issue <number> (the report target), or --no-writers to skip all GitHub writes",
     );
   }
   if (
@@ -233,7 +233,7 @@ export function validateRunOptions(
     (options.issue !== undefined || options.noWriters)
   ) {
     throw new Error(
-      "--issue and --no-writers apply only to --implement-from-main"
+      "--issue and --no-writers apply only to --implement-from-main",
     );
   }
   if (options.branch && options.implementFromMain)

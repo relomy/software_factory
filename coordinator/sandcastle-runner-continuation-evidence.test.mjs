@@ -26,7 +26,7 @@ test("a source repository change made during the resumed turn fails the phase li
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) => error.sourceGitChanges?.length === 1
+      (error) => error.sourceGitChanges?.length === 1,
     );
   } finally {
     await harness.cleanup();
@@ -49,13 +49,13 @@ test("a guard rejection after the resumed turn still retains both turns' evidenc
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) => error.sourceGitChanges?.length === 1
+      (error) => error.sourceGitChanges?.length === 1,
     );
     assert.deepEqual(
       harness.evidence
         .filter((item) => item.returned)
         .map((item) => item.returned.stdout),
-      ["no block", IMPLEMENTED]
+      ["no block", IMPLEMENTED],
     );
     assert.equal(harness.continuations.at(-1).evidence.length, 2);
   } finally {
@@ -87,7 +87,7 @@ test("a guard rejection when the resumed turn returned nothing writes the unavai
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) => error.sourceGitChanges?.length === 1
+      (error) => error.sourceGitChanges?.length === 1,
     );
     const marker = harness.evidence.at(-1);
     assert.equal(marker.returned, undefined);
@@ -113,14 +113,14 @@ test("a resume that throws is reported as a failed resume, caused by the first t
         assert.match(error.message, /codex exited with code 1/);
         assert.match(
           error.message,
-          /first turn raw output: .*implementation-attempt-001-1\.json/
+          /first turn raw output: .*implementation-attempt-001-1\.json/,
         );
         assert.match(
           error.cause.message,
-          /^Agent output contained no <factory-result> block/
+          /^Agent output contained no <factory-result> block/,
         );
         return true;
-      }
+      },
     );
     const marker = harness.evidence.at(-1);
     assert.equal(marker.returned, undefined);
@@ -145,13 +145,13 @@ test("an abort during the resumed turn ends the phase as an abort does, with evi
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) => error === reason
+      (error) => error === reason,
     );
     assert.deepEqual(
       harness.evidence
         .filter((item) => item.returned)
         .map((item) => item.returned.stdout),
-      ["interim message"]
+      ["interim message"],
     );
     assert.equal(harness.evidence.at(-1).promptEvidence.form, "unavailable");
     assert.equal(harness.continuations.at(-1).evidence.length, 2);
@@ -190,7 +190,7 @@ test("the captured sessions tree is made owner-only after the phase", async () =
       assert.equal((await stat(directory)).mode & 0o777, 0o700, directory);
     assert.equal(
       (await stat(join(nested, "rollout.jsonl"))).mode & 0o777,
-      0o600
+      0o600,
     );
   } finally {
     await harness.cleanup();

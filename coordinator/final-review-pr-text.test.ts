@@ -41,13 +41,13 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
       task,
       runner,
       stateDirectory,
-      options(work, fakeTracker(events))
+      options(work, fakeTracker(events)),
     );
 
     assert.equal(state.status, "failed");
     assert.match(
       text(state.reason, "reason"),
-      /omitted prSummary, prEvidence and prMergeDanger/u
+      /omitted prSummary, prEvidence and prMergeDanger/u,
     );
     assert.doesNotMatch(text(state.reason, "reason"), /prTitle/u);
     assert.equal(state.reasonKind, "invalid-pr-text");
@@ -55,11 +55,11 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
     assert.equal(state.currentHead, reviewed);
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
-      implemented
+      implemented,
     );
     assert.deepEqual(
       events.map((event) => (Array.isArray(event) ? event[0] : event)),
-      ["create-draft"]
+      ["create-draft"],
     );
   }));
 
@@ -77,7 +77,7 @@ test("a reviewer commit with partial PR text ends failed without publishing", ()
         return {
           result: "reviewed",
           head: reviewed,
-          prSummary: "Updated",
+          prSummary: "Updated\n\n```text\nsave\n```",
           prEvidence: "Evidence only",
         };
       },
@@ -86,7 +86,7 @@ test("a reviewer commit with partial PR text ends failed without publishing", ()
       task,
       runner,
       stateDirectory,
-      options(work, fakeTracker(events))
+      options(work, fakeTracker(events)),
     );
     assert.equal(state.status, "failed");
     assert.match(text(state.reason, "reason"), /invalid PR body/u);
@@ -94,11 +94,11 @@ test("a reviewer commit with partial PR text ends failed without publishing", ()
     assert.equal(state.reasonPhase, "review");
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
-      implemented
+      implemented,
     );
     assert.deepEqual(
       events.map((event) => (Array.isArray(event) ? event[0] : event)),
-      ["create-draft"]
+      ["create-draft"],
     );
   }));
 
@@ -124,13 +124,13 @@ for (const [name, prTitle] of [
         task,
         runner,
         stateDirectory,
-        options(work, fakeTracker(events))
+        options(work, fakeTracker(events)),
       );
       assert.equal(state.status, "human-review");
       assert.equal(state.prTitle, prText.prTitle);
       const edit = editAt(
         events,
-        events.findIndex((event) => event[0] === "edit")
+        events.findIndex((event) => event[0] === "edit"),
       );
       assert.equal("title" in edit, false);
       assert.ok(edit.body.startsWith(reviewPrBody));
@@ -156,7 +156,7 @@ test("a reviewer question survives malformed optional PR text", () =>
       task,
       runner,
       stateDirectory,
-      options(work, fakeTracker([]))
+      options(work, fakeTracker([])),
     );
     assert.equal(state.status, "needs-human");
     assert.deepEqual(state.questions, ["Which behavior should win?"]);
@@ -180,11 +180,11 @@ test("missing PR edit capability is detected before pushing a reviewer commit", 
     };
     await assert.rejects(
       runTask(task, runner, stateDirectory, options(work, tracker)),
-      /cannot update the reviewed pull request/u
+      /cannot update the reviewed pull request/u,
     );
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
-      implemented
+      implemented,
     );
     assert.deepEqual(events, ["create-draft"]);
   }));
@@ -210,17 +210,17 @@ test("a failed PR edit records the pushed commit and never marks ready", () =>
     };
     await assert.rejects(
       runTask(task, runner, stateDirectory, options(work, tracker)),
-      /GitHub rejected PR metadata/u
+      /GitHub rejected PR metadata/u,
     );
     const saved = fields(
       JSON.parse(await readFile(join(stateDirectory, "issue-9.json"), "utf8")),
-      "the saved run"
+      "the saved run",
     );
     assert.equal(saved.status, "failed");
     assert.equal(fields(saved.publication, "publication").commit, reviewed);
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
-      reviewed
+      reviewed,
     );
     assert.deepEqual(events, ["create-draft", "edit-failed"]);
   }));

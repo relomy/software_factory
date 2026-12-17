@@ -97,7 +97,7 @@ test("a retry of a failed run posts its own comment, names the failed basis and 
   };
   assert.equal(
     (await reportRun({ report: { issue: 1, reporter }, state })).status,
-    "published"
+    "published",
   );
   assert.deepEqual(calls, ["create"]);
   assert.equal(comments[0]!.body, `${oldMarker}\noriginal`);

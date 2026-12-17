@@ -7,7 +7,7 @@ import test from "node:test";
 import {
   CHROMIUM_RENDEZVOUS_PREFIX,
   machServiceGrant,
-} from "./browser-grant.ts";
+} from "./browser-review-runner.ts";
 import {
   machResults,
   machSeatbeltSkipReason,
@@ -18,7 +18,7 @@ import {
 const OK = 0;
 const DENIED = 1100;
 
-const rendezvous = `check_in:org.chromium.Chromium.MachPortRendezvousServer.${process.pid}`;
+const rendezvous = `check_in:${CHROMIUM_RENDEZVOUS_PREFIX}${process.pid}`;
 const unrelated = [
   // Registration outside the prefix, including a sibling that only shares its start.
   `check_in:org.chromium.Chromium.Unrelated.${process.pid}`,
@@ -48,9 +48,9 @@ test(
         assert.equal(inside[rendezvous], OK);
         for (const probe of answering)
           assert.equal(inside[probe], DENIED, probe);
-      }
+      },
     );
-  }
+  },
 );
 
 test(
@@ -61,10 +61,10 @@ test(
       const inside = await sandbox.mach([rendezvous]);
       assert.equal(inside[rendezvous], DENIED);
     });
-  }
+  },
 );
 
-// Sandcastle itself accepts a wide name such as `com.apple.*`; the factory's check (browser-grant.test.ts) is what keeps
+// Sandcastle itself accepts a wide name such as `com.apple.*`; the factory's `machServiceGrant` check (`browser-review-grant.test.ts`) is what keeps
 // it out. Here the real 0.18.0 profile shows what a wide grant would open, so the check is not a formality.
 test(
   "Sandcastle alone would open a vendor namespace, which is why the factory checks the grant first",
@@ -79,7 +79,7 @@ test(
           "lookup:com.apple.system.opendirectoryd.api",
         ]);
         assert.equal(inside["lookup:com.apple.system.opendirectoryd.api"], OK);
-      }
+      },
     );
-  }
+  },
 );

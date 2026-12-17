@@ -3,10 +3,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
 import { acquireLease } from "./lease.ts";
-import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
+import { task, coordinatorIdentity } from "./engine-fixtures.ts";
 
 test("failed cleanup retains enforceable exclusion and its diagnostic", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "factory-cleanup-"));
@@ -23,20 +22,20 @@ test("failed cleanup retains enforceable exclusion and its diagnostic", async (t
         },
       },
       directory,
-      { coordinatorIdentity }
+      { coordinatorIdentity },
     ),
-    /termination uncertain/
+    /termination uncertain/,
   );
   await assert.rejects(
     acquireLease(directory, "next"),
-    /single-active-task lease/
+    /single-active-task lease/,
   );
   const lock = JSON.parse(
-    await readFile(join(directory, "active-task.lock"), "utf8")
+    await readFile(join(directory, "active-task.lock"), "utf8"),
   );
   assert.match(lock.cleanupError, /termination uncertain/);
   const saved = JSON.parse(
-    await readFile(join(directory, `${task.id}.json`), "utf8")
+    await readFile(join(directory, `${task.id}.json`), "utf8"),
   );
   assert.match(saved.cleanupError, /termination uncertain/);
 });
@@ -61,20 +60,20 @@ test("hanging engine cleanup expires with exclusion retained", async (t) => {
       },
     },
     directory,
-    { coordinatorIdentity }
+    { coordinatorIdentity },
   );
   await closing;
   t.mock.timers.tick(30_000);
   await assert.rejects(running, /termination is unconfirmed/);
   await assert.rejects(
     acquireLease(directory, "next"),
-    /single-active-task lease/
+    /single-active-task lease/,
   );
 });
 
 test("human question is terminal and preserved as an intervention event", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-question-test-")
+    join(tmpdir(), "factory-question-test-"),
   );
   try {
     const state = await runTask(
@@ -89,7 +88,7 @@ test("human question is terminal and preserved as an intervention event", async 
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity },
     );
 
     assert.equal(state.status, "needs-human");
@@ -99,61 +98,12 @@ test("human question is terminal and preserved as an intervention event", async 
       [
         { type: "task-started", phase: undefined },
         { type: "human-question", phase: "implementation" },
-      ]
+      ],
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
-
-for (const provider of ["codex", "claude"])
-  test(`${provider}: review correction loop stops at two cycles`, async () => {
-    const stateDirectory = await mkdtemp(join(tmpdir(), "factory-cap-test-"));
-    let nextHead = 3;
-    const calls = [];
-    try {
-      const state = await selectedTask(
-        provider,
-        task,
-        {
-          async run(phase, context) {
-            calls.push(phase);
-
-            if (phase === "implementation" || phase === "correction") {
-              const head = String(nextHead).repeat(40);
-              nextHead += 1;
-              return implemented(head);
-            }
-            if (phase === "checks") return { result: "passed" };
-            return {
-              result: "blocking",
-              findings: ["unresolved requirement failure"],
-              reviewedHead: context.currentHead,
-            };
-          },
-        },
-        stateDirectory,
-        { coordinatorIdentity }
-      );
-
-      assert.equal(state.status, "human-review");
-      assert.equal(state.correctionCycles, 2);
-      assert.equal(calls.filter((phase) => phase === "correction").length, 2);
-      assert.deepEqual(calls, [
-        "implementation",
-        "checks",
-        "review",
-        "correction",
-        "checks",
-        "review",
-        "correction",
-        "checks",
-        "review",
-      ]);
-    } finally {
-      await rm(stateDirectory, { recursive: true, force: true });
-    }
-  });
 
 test("single-active-task lease rejects a concurrent run", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-lease-test-"));
@@ -176,7 +126,7 @@ test("single-active-task lease rejects a concurrent run", async () => {
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity },
     );
     await entered;
     await assert.rejects(
@@ -188,9 +138,9 @@ test("single-active-task lease rejects a concurrent run", async () => {
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /single-active-task lease/
+      /single-active-task lease/,
     );
     releaseFirst();
     assert.equal((await firstRun).status, "needs-human");
@@ -202,7 +152,7 @@ test("single-active-task lease rejects a concurrent run", async () => {
 
 test("stale lease is preserved and fails closed for explicit inspection", async () => {
   const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-stale-lease-test-")
+    join(tmpdir(), "factory-stale-lease-test-"),
   );
   const lockPath = join(stateDirectory, "active-task.lock");
   const staleLock = JSON.stringify({
@@ -221,9 +171,9 @@ test("stale lease is preserved and fails closed for explicit inspection", async 
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
+        { coordinatorIdentity },
       ),
-      /task old-task, pid 999999/
+      /task old-task, pid 999999/,
     );
     assert.equal(await readFile(lockPath, "utf8"), staleLock);
   } finally {

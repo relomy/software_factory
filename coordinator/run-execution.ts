@@ -1,6 +1,7 @@
 // Run execution: supervises an admitted run (diagnostics, phase runner, signals, deadline), hands it to the engine, and reports its outcome. Hides how a failed run's saved state is recovered and how the outcome becomes an exit code.
 import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.ts";
+import { composeRunRecord } from "./run-record.ts";
 import { describeEndedRun } from "./cli-output.ts";
 import { exitCodeOf, readRunOutcome } from "./run-outcome-read.ts";
 import { runTask } from "./engine.ts";
@@ -13,8 +14,15 @@ import {
   type RunInputs,
   type RunRepositoryStart,
 } from "./execution-inputs.ts";
-import { checkCommitHooks } from "./hook-gate.ts";
+import { checkCommitHooks, checkCommitMessage } from "./hook-gate.ts";
+import type { TitleCheck } from "./invalid-pr-title.ts";
 import { hostGit } from "./host-git.ts";
+import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
+import {
+  buildRunSummary,
+  implementPhaseFacts,
+  outcomeOf,
+} from "./run-summary.ts";
 import { createLangfuseObserver } from "./observation.mjs";
 import {
   createProcessDiagnostics,
@@ -36,6 +44,7 @@ import {
 import { parseRecordedRunRepository } from "./saved-run-validation.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import { issueActivity } from "./source-association-request.ts";
+import { withStopCode } from "./stop-code.ts";
 // Two non-null assertions, links the types cannot express (a guard would be new behaviour):
 // `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`), and
 // `options.issue!` in a retry refusal (a retry is routed from `--issue`).
@@ -58,13 +67,28 @@ export async function executeAdmittedRun(
     hostAccess,
     summarizeInActions,
     setRequestSummary,
-  }: ExecutionDeps
+    writeRunRecord,
+  }: ExecutionDeps,
 ): Promise<number> {
+  const diagnosticsDirectory = resolve(stateDirectory, "diagnostics", task.id);
   const lifecycle = createProcessDiagnostics({
-    diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
+    diagnosticsDirectory,
     taskId: task.id,
   });
+  const revision = resolveCoordinatorRevision();
+  // The run's summary: the saved state's phases, or none when the run never reached a saved state.
+  const recordSummary = (saved?: unknown) =>
+    lifecycle.recordSummary(() =>
+      buildRunSummary({
+        runId: lifecycle.runId,
+        revision,
+        outcome: outcomeOf(saved),
+        phases: implementPhaseFacts(saved),
+        diagnosticsDirectory,
+      }),
+    );
   lifecycle.record("run-started", {
+    ...revision,
     runner: options.runner,
     modelSelection: options.modelSelection,
     model: options.runner === "sandcastle" ? options.model : null,
@@ -82,18 +106,19 @@ export async function executeAdmittedRun(
         checksOnly: resumePublication,
         retry: retryEnded,
         diffBase: inputs.diffBase,
-      }
+      },
     );
   } catch (error) {
     lifecycle.record("cli-error", {
       name: error instanceof Error ? error.name : "Error",
       message: errorMessageText(error),
     });
+    await recordSummary();
     throw error;
   }
   const removeUncaughtReporter = reportProcessLifecycle
     ? installProcessReporters((event, details) =>
-        lifecycle.record(event, details)
+        lifecycle.record(event, details),
       )
     : () => {};
   const controller = new AbortController();
@@ -110,8 +135,11 @@ export async function executeAdmittedRun(
   process.once("SIGINT", onInterrupt);
   process.once("SIGTERM", onTerminate);
   const deadline = setTimeout(
-    () => controller.abort(new Error("Run exceeded its deadline")),
-    options.deadlineMinutes * 60_000
+    () =>
+      controller.abort(
+        withStopCode(new Error("Run exceeded its deadline"), "timeout"),
+      ),
+    options.deadlineMinutes * 60_000,
   );
 
   let state;
@@ -185,7 +213,7 @@ export async function executeAdmittedRun(
               taskWorkspace,
               "status",
               "--porcelain",
-              "--untracked-files=all"
+              "--untracked-files=all",
             ) !== "",
         };
       },
@@ -193,7 +221,15 @@ export async function executeAdmittedRun(
       ...(writers
         ? {
             report: writers.report,
-            publication: writers.publication,
+            publication: writers.publication && {
+              ...writers.publication,
+              checkTitle: ((request) =>
+                checkCommitMessage({
+                  repositoryPath: resolveRepositoryPath(options),
+                  base: request.startingCommit,
+                  message: request.title,
+                })) satisfies TitleCheck,
+            },
             discussionReader: writers.discussionReader,
             writerIdentity: writers.identity,
           }
@@ -227,6 +263,7 @@ export async function executeAdmittedRun(
             checkCommands: commands.checks,
             setupCommands: commands.setup,
             factoryConfigCommit: commands.commit,
+            ...(commands.handoff ? { handoff: commands.handoff } : {}),
             deadlineMinutes: options.deadlineMinutes,
           },
       diagnosticsRunId: lifecycle.runId,
@@ -260,7 +297,7 @@ export async function executeAdmittedRun(
           runId: refusedRun,
           issue: options.issue!,
         },
-        async () => writers?.tracker
+        async () => writers?.tracker,
       );
       throw error;
     }
@@ -277,6 +314,7 @@ export async function executeAdmittedRun(
         name: error instanceof Error ? error.name : "Error",
         message: errorMessageText(error),
       });
+      await recordSummary();
       if (summarizeInActions)
         await writePublicationSummary({
           taskId: task.id,
@@ -304,8 +342,8 @@ export async function executeAdmittedRun(
         runId: lifecycle.runId,
       }),
       null,
-      2
-    )
+      2,
+    ),
   );
   if (state.report?.status === "not-published")
     console.log(`\n--- Run report (not published) ---\n\n${state.report.body}`);
@@ -317,7 +355,9 @@ export async function executeAdmittedRun(
       taskId: task.id,
       state,
       ...publicationSummary(state),
+      stopReason: hostAccess?.signal.reason,
     });
+  await writeRunRecord(composeRunRecord(state, { runId: lifecycle.runId }));
   const outcomeExit = exitCodeOf(readRunOutcome(state));
   const exitCode = runError
     ? outcomeExit || 1
@@ -327,5 +367,6 @@ export async function executeAdmittedRun(
     status: state.status,
     phase: state.currentPhase ?? null,
   });
+  await recordSummary(state);
   return exitCode;
 }

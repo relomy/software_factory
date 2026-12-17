@@ -101,11 +101,11 @@ test("a run repository that records another head than the saved run, or none, is
       ...state,
       runRepository: { ...state.runRepository, currentHead: otherCommit },
     }),
-    UNAVAILABLE
+    UNAVAILABLE,
   );
   assert.equal(
     retainedPublicationCommit({ ...state, runRepository: undefined }),
-    UNAVAILABLE
+    UNAVAILABLE,
   );
 });
 
@@ -118,7 +118,7 @@ test("a saved head that is neither the publication intent's commit nor the publi
       ...intentAt(otherCommit),
       publication: { commit: "c".repeat(40) },
     }),
-    UNAVAILABLE
+    UNAVAILABLE,
   );
 });
 
@@ -130,7 +130,7 @@ test("a saved head at the publication intent's commit is available while the tas
       ...state,
       publication: { commit: otherCommit },
     }),
-    "available"
+    "available",
   );
 });
 
@@ -141,7 +141,7 @@ test("a saved head at the published commit is available when it differs from the
       ...intentAt(otherCommit),
       publication: { commit: head },
     }),
-    "available"
+    "available",
   );
 });
 
@@ -161,7 +161,7 @@ test("with the task ref gone, a head that is only the published commit is offere
       ...intentAt(otherCommit, retainedRef),
       publication: { commit: head },
     }),
-    UNAVAILABLE_IN_REPOSITORY
+    UNAVAILABLE_IN_REPOSITORY,
   );
 });
 
@@ -186,7 +186,7 @@ test("only a human-review end is summarized as completed, with the pull request 
     assert.deepEqual(
       { stoppedAt, next },
       status === "human-review" ? COMPLETED : stoppedInChecks,
-      status
+      status,
     );
   }
   // An unreadable review result still ended human-review.
@@ -206,7 +206,7 @@ test("only a human-review end is summarized as completed, with the pull request 
   const summary = publicationSummary(invalidResult);
   assert.deepEqual(
     { stoppedAt: summary.stoppedAt, next: summary.next },
-    stoppedInChecks
+    stoppedInChecks,
   );
 });
 
@@ -225,7 +225,7 @@ test("a workflow-file refusal is summarized as stopped at branch publication, wi
   });
   assert.match(
     stoppedAt ?? "",
-    /^branch publication: .*\.github\/workflows\//u
+    /^branch publication: .*\.github\/workflows\//u,
   );
   assert.match(next, /retained commit .*steps in the issue report/u);
 });

@@ -44,7 +44,7 @@ test("Claude Explore persists requested identity without auth input and replays 
     "--model",
     "sonnet",
     "--claude-token-file",
-    "/private/operator-auth/token"
+    "/private/operator-auth/token",
   );
   const create = f.dependencies.createPhaseRunner;
   f.dependencies.createPhaseRunner = (options, ...rest) => {
@@ -79,9 +79,9 @@ test("Claude Explore persists requested identity without auth input and replays 
         "--run-id",
         state.runId,
       ],
-      f.dependencies
+      f.dependencies,
     ),
-    0
+    0,
   );
 });
 
@@ -113,7 +113,7 @@ test("production investigation prompt preserves data and requires bounded autono
       input: { head: "a".repeat(40), comments: [{ body: "Final comment" }] },
     },
     { currentHead: "a".repeat(40), draftDirectory: "/private/runtime/drafts" },
-    []
+    [],
   );
   assert.equal(built.arguments.request, "$(bad) {{discussion}}");
   assert.match(built.arguments.discussion!, /Final comment/);
@@ -122,10 +122,29 @@ test("production investigation prompt preserves data and requires bounded autono
   assert.equal(built.arguments.draftDirectory, "/private/runtime/drafts");
   assert.match(built.template, /meaningful.*milestones/);
   assert.match(built.template, /atomic rename/);
+  const verdictLine = built.template.match(/^- verdict: .*$/mu)?.[0] ?? "";
+  assert.doesNotMatch(built.template, /needs-a-human/u);
+  for (const pattern of [
+    /"easy-call": the right change is clear.*you would expect its pull request to need only a glance/u,
+    /A one-way door is never "easy-call"/u,
+    /"needs-decision": the owner must decide something: scope, a name, a policy, a trade-off, or whether the work is still wanted \(closing as not planned is a decision\)/u,
+    /"needs-info": facts only the reporter has/u,
+    /"blocked": it waits on something outside this repository\./u,
+    /"resolved": everything the issue asks for is already in the code.*Cite each requirement with its file and line.*count a requirement toward "resolved" only when you checked it fully/u,
+    /"stale": the premise no longer holds, or only part of it does; name the claim that failed and what remains/u,
+    /everything the issue asks for is already in the code, and anything remaining rules it out/u,
+    /clear enough to rewrite the issue around without the owner deciding anything, choose "stale".*choose "needs-decision" and say in keyPoints which part is already done, with its file:line/u,
+  ])
+    assert.match(verdictLine, pattern);
+  assert.match(built.template, /- keyPoints: an array of 1 to 5/u);
+  assert.match(built.template, /only for something the owner must decide/u);
+  assert.match(built.template, /cited with its file and line, not asked/u);
   assert.match(
     built.template,
-    /Implementable as written: yes \/ no \/ only with answers to: …/
+    /only partly checked is reported as unverified/u,
   );
+  assert.match(built.template, /Reading this repository is never one of them/u);
+  assert.doesNotMatch(built.template, /Implementable as written/u);
   assert.match(built.template, /concrete questions/);
   assert.doesNotMatch(built.template, /readiness/i);
 });
@@ -160,7 +179,7 @@ test("Explore rejects implementation and triage options before any external acti
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(
       main([...f.args, option, "x"], f.dependencies),
-      /Unknown Explore option/
+      /Unknown Explore option/,
     );
   }
   assert.equal(f.tasks.length, 0);
@@ -175,7 +194,7 @@ test("investigation receives entire issue metadata and retains private runner ev
         "exploration",
         task as Parameters<typeof buildPhasePrompt>[1],
         context,
-        []
+        [],
       );
       assert.match(built.arguments.issueDetails!, /"number":9/);
       const evidence = await context.captureEvidence({
@@ -183,7 +202,7 @@ test("investigation receives entire issue metadata and retains private runner ev
       });
       assert.match(
         await readFile(evidence.absolutePath, "utf8"),
-        /Observed baseline rejection/
+        /Observed baseline rejection/,
       );
       return report;
     },

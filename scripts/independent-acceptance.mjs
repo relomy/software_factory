@@ -34,7 +34,7 @@ let failed = false;
 try {
   git(root, "init", "--quiet", "--bare", "-b", "main", remote);
   const config = JSON.parse(
-    await readFile(join(sourcePath, ".factory.json"), "utf8")
+    await readFile(join(sourcePath, ".factory.json"), "utf8"),
   );
   const evidence = await runIndependentAcceptance({
     sourcePath,
@@ -52,7 +52,7 @@ try {
 } catch (error) {
   failed = true;
   console.error(
-    `Independent run acceptance FAILED: ${errorMessageText(error)}`
+    `Independent run acceptance FAILED: ${errorMessageText(error)}`,
   );
 } finally {
   if (keep) console.error(`Kept disposable remote and storage: ${root}`);

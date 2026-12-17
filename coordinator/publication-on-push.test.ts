@@ -3,7 +3,6 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { it as nodeTest } from "node:test";
 import { testWithSeatbelt as it } from "./test-capabilities.ts";
 import { createGitPublisher } from "./publication.ts";
 import { fixture, ref } from "./publication-validation-fixtures.ts";
@@ -11,9 +10,8 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const branch = "factory/issue-8";
 
-for (const independent of [false, true]) {
-  const test = independent ? it : nodeTest;
-  test(`the ${independent ? "run-repository" : "legacy"} publisher records transport before an uncertain push`, async (t) => {
+{
+  it(`the run-repository publisher records transport before an uncertain push`, async (t) => {
     const f = await fixture(t);
     const marker = join(f.root, "push-started");
     const bin = join(f.root, "git");
@@ -32,7 +30,7 @@ if (transport && result.status === 0) {
 }
 process.exit(result.status ?? 1);
 `,
-      { mode: 0o700 }
+      { mode: 0o700 },
     );
     const publisher = createGitPublisher({
       secrets: () => [],
@@ -42,8 +40,8 @@ process.exit(result.status ?? 1);
       diagnosticsDirectory: undefined,
       env: { PATH: `${f.root}:${process.env.PATH}` },
     });
-    const commit = independent ? f.commitInRun() : f.startingCommit;
-    const runRepository = independent ? f.runRepository : undefined;
+    const commit = f.commitInRun();
+    const runRepository = f.runRepository;
     await assert.rejects(
       publisher.publishBranch({
         branch,
@@ -52,11 +50,11 @@ process.exit(result.status ?? 1);
         runRepository,
         async onPush() {
           assert.fail(
-            "Transport must not start after ancestry validation fails"
+            "Transport must not start after ancestry validation fails",
           );
         },
       }),
-      /does not descend/u
+      /does not descend/u,
     );
     let calls = 0;
     await assert.rejects(
@@ -71,7 +69,7 @@ process.exit(result.status ?? 1);
           await writeFile(marker, "");
         },
       }),
-      /fixture disconnected after push|exit=128/u
+      /fixture disconnected after push|exit=128/u,
     );
     assert.equal(calls, 1);
     assert.equal(git(f.remote, "rev-parse", ref), commit);
@@ -92,18 +90,18 @@ it("run-repository preflight and hook rejections do not record transport", async
   };
   await assert.rejects(
     f.publisher.publishBranch({ ...args, expectedRemoteSha: f.startingCommit }),
-    /Publication destination changed/u
+    /Publication destination changed/u,
   );
   await writeFile(
     join(f.repo, ".git", "hooks", "pre-push"),
     "#!/bin/sh\nexit 13\n",
     {
       mode: 0o700,
-    }
+    },
   );
   await assert.rejects(
     f.publisher.publishBranch(args),
-    /pre-push hook exited/u
+    /pre-push hook exited/u,
   );
   assert.equal(git(f.remote, "for-each-ref", ref), "");
 });

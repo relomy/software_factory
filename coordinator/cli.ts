@@ -11,6 +11,7 @@ import {
 } from "./explore.ts";
 import { FixturePhaseRunner } from "./fixture-runner.ts";
 import { defaultStateDirectory } from "./engine.ts";
+import { openBlockersReader } from "./issue-blockers.ts";
 import { issueFetcher } from "./issue-fetcher.ts";
 import { trustPolicyOf } from "./trusted-text.ts";
 
@@ -22,7 +23,11 @@ import {
   createGhRunner,
   createImplementationWriters,
 } from "./gh.ts";
-import { REVIEW_USAGE, ReviewRefusal } from "./review-request.ts";
+import {
+  REVIEW_REFUSAL_EXIT_CODE,
+  REVIEW_USAGE,
+  ReviewRefusal,
+} from "./review-request.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import {
   parseOptions,
@@ -37,6 +42,12 @@ import {
 } from "./review-admission.ts";
 import { runWithOptions } from "./cli/run-path.ts";
 import { errorMessageText } from "./error-output.ts";
+import {
+  writeFallbackRunRecordOutput,
+  writeRunRecordOutput,
+} from "./actions-summary.ts";
+import { requestFactsOf } from "./cli-request-facts.ts";
+import { fallbackRunRecord } from "./run-record.ts";
 
 // The checkout refresh's session (`scripts/factory-checkout-refresh.ts`), the only caller: the App token's permissions
 // are Contents read only. It is not a coordinator command, so `main` and the forwarded receiver can never select it.
@@ -46,7 +57,7 @@ export function openRefreshSession(
   {
     gh,
     fetch = globalThis.fetch,
-  }: Required<Pick<MainDependencies, "gh">> & Pick<MainDependencies, "fetch">
+  }: Required<Pick<MainDependencies, "gh">> & Pick<MainDependencies, "fetch">,
 ) {
   return openWriterSession(["--unattended", ...args], {
     gh,
@@ -73,11 +84,13 @@ export async function main(
     createActivityTracker = createProductionActivityTracker,
     gh = noGh,
     fetchIssue: injectedFetchIssue,
+    fetchOpenBlockers: injectedFetchOpenBlockers,
     reportProcessLifecycle = false,
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
     fetch = globalThis.fetch,
-  }: MainDependencies = {}
+    writeRunRecord = writeRunRecordOutput,
+  }: MainDependencies = {},
 ) {
   let routedOptions: CliOptions | undefined;
   const session = await openWriterSession(args, {
@@ -103,13 +116,13 @@ export async function main(
         checks,
         setup,
         correlation,
-        session.secrets
+        session.secrets,
       ));
   // Every GitHub factory takes the run's writer session and nothing else writer-related. A `none` session writes
   // nothing, so no run that reaches a factory holds one.
   const withSession =
     <Options extends { session: ActiveWriterSession }, Result>(
-      factory: (options: Options) => Result
+      factory: (options: Options) => Result,
     ) =>
     (options: Omit<Options, "session">): Result => {
       switch (session.mode) {
@@ -122,7 +135,7 @@ export async function main(
         default: {
           const unhandled: never = session;
           throw new Error(
-            `Unhandled writer session: ${JSON.stringify(unhandled)}`
+            `Unhandled writer session: ${JSON.stringify(unhandled)}`,
           );
         }
       }
@@ -147,11 +160,18 @@ export async function main(
       default: {
         const unhandled: never = session;
         throw new Error(
-          `Unhandled writer session: ${JSON.stringify(unhandled)}`
+          `Unhandled writer session: ${JSON.stringify(unhandled)}`,
         );
       }
     }
   })();
+  // An injected reader wins. Tests that inject `fetchIssue` without a gh runner have no GitHub to read blockers
+  // from, so they get none; production never injects `fetchIssue` and reads blockers through the session's runner.
+  const fetchOpenBlockers =
+    injectedFetchOpenBlockers ??
+    (session.mode !== "github-app" && injectedFetchIssue
+      ? async () => []
+      : openBlockersReader(session.gh));
   const bound = {
     createWriters: withSession(createWriters),
     createActivityTracker: withSession(createActivityTracker),
@@ -165,6 +185,7 @@ export async function main(
       createPhaseRunner,
       createExploreGithub: bound.createExploreGithub,
       hostAccess,
+      writeRunRecord,
     });
   if (args[0] === "review") {
     let prepared;
@@ -177,7 +198,7 @@ export async function main(
       if (!(error instanceof ReviewRefusal)) throw error;
       console.error(error.message);
       await writeReviewRefusalSummary(error);
-      return 4;
+      return REVIEW_REFUSAL_EXIT_CODE;
     }
     return runWithOptions(prepared.options, prepared.request, {
       createWriters: bound.createWriters,
@@ -185,13 +206,15 @@ export async function main(
       createActivityTracker: bound.createActivityTracker,
       coordinatorIdentity,
       fetchIssue,
+      fetchOpenBlockers,
       reportProcessLifecycle,
       hostAccess,
+      writeRunRecord,
     });
   }
   if (args[0] !== "run") {
     throw new Error(
-      `Usage: node coordinator/cli.ts run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> [--provider codex|claude --model <model>] [--codex-home <auth directory>] [--claude-token-file <private file>] [options] | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
+      `Usage: node coordinator/cli.ts run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> [--provider codex|claude --model <model>] [--codex-home <auth directory>] [--claude-token-file <private file>] [options] | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`,
     );
   }
   return runWithOptions(
@@ -203,9 +226,11 @@ export async function main(
       createActivityTracker: bound.createActivityTracker,
       coordinatorIdentity,
       fetchIssue,
+      fetchOpenBlockers,
       reportProcessLifecycle,
       hostAccess,
-    }
+      writeRunRecord,
+    },
   );
 }
 
@@ -219,7 +244,7 @@ export async function makePhaseRunner(
   checks: unknown,
   setup: unknown[],
   correlation: PhaseCorrelation = {},
-  secrets?: () => readonly string[]
+  secrets?: () => readonly string[],
 ) {
   if (options.runner === "fixture") return new FixturePhaseRunner();
   if (options.runner !== "sandcastle")
@@ -258,16 +283,30 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  main(process.argv.slice(2), {
+  const args = process.argv.slice(2);
+  // Whether the engine wrote the run's record: when it did not, the run ended before it saved one.
+  let recordWritten = false;
+  main(args, {
     reportProcessLifecycle: true,
     gh: createGhRunner(),
-  }).then(
-    (exitCode) => {
-      if (exitCode !== undefined) process.exitCode = exitCode;
+    writeRunRecord: async (record) => {
+      recordWritten = (await writeRunRecordOutput(record)) || recordWritten;
     },
-    (error) => {
+  }).then(
+    async (exitCode) => {
+      if (exitCode !== undefined) process.exitCode = exitCode;
+      await writeFallbackRunRecordOutput(
+        () => fallbackRunRecord(requestFactsOf(args), exitCode ?? 0),
+        { recordWritten },
+      );
+    },
+    async (error) => {
       console.error(errorMessageText(error));
       process.exitCode = 1;
-    }
+      await writeFallbackRunRecordOutput(
+        () => fallbackRunRecord(requestFactsOf(args), 1, error),
+        { recordWritten },
+      );
+    },
   );
 }

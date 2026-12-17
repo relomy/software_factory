@@ -21,6 +21,17 @@ import {
 import { appendStatusExplanation } from "./report/status-explanation.ts";
 import { appendVerifiedFacts } from "./report/verified-facts.ts";
 import { errorMessageText } from "./error-output.ts";
+import { humanSummaryLines } from "./report/human-summary.ts";
+import { composeRunRecord } from "./run-record.ts";
+import {
+  collapsed,
+  modelCommandsSection,
+  modelSelectionSection,
+  renderRunComment,
+  tokensLine,
+} from "./run-comment.ts";
+import type { ModelCommandsRecord } from "./model-commands.ts";
+import type { RunCommentSection } from "./run-comment.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
 
@@ -42,6 +53,7 @@ type ReportEntry = NonNullable<StatusState["history"]>[number] &
     correctionTurn?: { kind: string; reason: string };
     result?: { prTextNormalizations?: string[] };
     modelObservations?: unknown[];
+    modelCommands?: ModelCommandsRecord[];
   };
 
 /** The fields of the ended run the report reads itself; its sections read the rest. */
@@ -87,7 +99,7 @@ function reportRunId(state: RunReportState) {
     ? state.diagnosticsRunIds
     : [];
   const firstLink = (Array.isArray(state.events) ? state.events : []).find(
-    (event) => event?.type === "diagnostics-linked"
+    (event) => event?.type === "diagnostics-linked",
   );
   const [runId] = ids;
   if (
@@ -113,7 +125,11 @@ export async function reportRun({
 }) {
   try {
     const runId = reportRunId(state);
-    const body = renderRunReport(state, reportMarker(state.taskId, runId));
+    const body = renderRunReport(
+      state,
+      reportMarker(state.taskId, runId),
+      process.env,
+    );
     // Without writers nothing is published: the report is kept in state and printed by the CLI.
     if (report.local)
       return { status: "not-published", body, at: new Date().toISOString() };
@@ -133,112 +149,171 @@ export async function reportRun({
   }
 }
 
-export function buildRunReport(state: RunReportState) {
-  return renderRunReport(state, reportMarker(state.taskId, reportRunId(state)));
+type ReportEnv = Record<string, string | undefined>;
+
+// The environment names the Actions run; the caller passes it, so a report is a function of its inputs.
+export function buildRunReport(state: RunReportState, env: ReportEnv = {}) {
+  return renderRunReport(
+    state,
+    reportMarker(state.taskId, reportRunId(state)),
+    env,
+  );
 }
 
-function renderRunReport(state: RunReportState, marker: string) {
+function renderRunReport(
+  state: RunReportState,
+  marker: string,
+  env: ReportEnv,
+) {
   const outcome = readRunOutcome(state);
   if (state.publicationNeedsAttention && outcome.status !== "human-review")
-    return [
-      marker,
-      "",
-      ...retryReportLines(state),
-      `## Factory run ${state.taskId}: ${state.status}`,
-      "",
-      "Implementation publication requires operator attention. See the Actions job summary for the outcome and next steps.",
-      "",
-    ].join("\n");
+    return composeReport(marker, state, env, {
+      sections: [
+        [
+          "What happened",
+          [
+            "Implementation publication requires operator attention. See the Actions job summary for the outcome and next steps.",
+          ],
+        ],
+      ],
+      attention: true,
+    });
   const technical = outcome.status === "failed";
   const model = state.implementationReport ?? {};
-  const lines = [
-    marker,
-    "",
-    ...retryReportLines(state),
-    `## Factory run ${state.taskId}: ${state.status}`,
-    "",
-    ...(state.executionConfig?.modelSelection
-      ? [
-          `Requested model: ${state.executionConfig.modelSelection.provider} / ${state.executionConfig.modelSelection.model}${state.executionConfig.modelSelectionSource ? ` (${state.executionConfig.modelSelectionSource})` : ""}`,
-          `Resolved model observations: ${JSON.stringify((state.history ?? []).some((entry) => entry.modelObservations?.length) ? state.history!.flatMap((entry) => entry.modelObservations ?? []) : "unknown")}`,
-          "",
-        ]
-      : []),
-  ];
+  const explanation: string[] = [];
+  appendStatusExplanation(explanation, state, technical, model);
 
-  appendStatusExplanation(lines, state, technical, model);
-
-  appendRunReportSummary(lines, model, state);
+  const summaries: string[] = [];
+  appendRunReportSummary(summaries, model, state);
   if (model.choices?.length)
-    lines.push(
+    summaries.push(
       "",
       "Choices made:",
-      ...model.choices.map((choice) => `- ${choice}`)
+      ...model.choices.map((choice) => `- ${choice}`),
     );
   if (model.diffSummary)
-    lines.push(
+    summaries.push(
       "",
       "Uncommitted edits left in the worktree:",
       "",
       "```",
       model.diffSummary,
-      "```"
+      "```",
     );
   if (state.sourceGitChanges?.length)
-    lines.push(
+    summaries.push(
       "",
       "Source repository git changes made during a model phase (not restored):",
       "",
-      ...state.sourceGitChanges.map((change) => `- ${change}`)
+      ...state.sourceGitChanges.map((change) => `- ${change}`),
     );
   if (state.sourceGitDiff) {
     const { path, lines: total } = state.sourceGitDiff;
     const hidden = total - (state.sourceGitChanges?.length ?? 0);
-    lines.push(
+    summaries.push(
       "",
-      `${hidden > 0 ? `... ${hidden} more lines. ` : ""}Full diff (${total} lines) is in the run evidence: ${path}`
+      `${hidden > 0 ? `... ${hidden} more lines. ` : ""}Full diff (${total} lines) is in the run evidence: ${path}`,
     );
   }
   if (state.sourceGitInformational?.length)
-    lines.push(
+    summaries.push(
       "",
       "Remote-tracking refs changed in the source repository (informational, e.g. a fetch):",
       "",
-      ...state.sourceGitInformational.map((change) => `- ${change}`)
+      ...state.sourceGitInformational.map((change) => `- ${change}`),
     );
   if (state.sandboxHooks?.outcome === "unavailable")
-    lines.push("", describeSandboxHooks(state.sandboxHooks));
+    summaries.push("", describeSandboxHooks(state.sandboxHooks));
   if (state.sandcastleIgnore?.outcome === "present-incomplete")
-    lines.push("", describeSandcastleIgnore(state.sandcastleIgnore));
+    summaries.push("", describeSandcastleIgnore(state.sandcastleIgnore));
   if (state.findings?.length)
-    lines.push(
+    summaries.push(
       "",
       "Findings:",
-      ...state.findings.map((finding) => `- ${finding}`)
+      ...state.findings.map((finding) => `- ${finding}`),
     );
 
-  appendVerifiedFacts(lines, state);
+  const facts: string[] = [];
+  appendVerifiedFacts(facts, state);
 
-  lines.push("", "### Phases recorded", "");
+  const phases: string[] = [];
   for (const entry of state.history ?? []) {
-    lines.push(
-      `- ${entry.phase}: ${entry.status}${entry.error ? ` (${entry.error})` : ""}`
+    phases.push(
+      `- ${entry.phase}: ${entry.status}${entry.error ? ` (${entry.error})` : ""}`,
     );
     if (entry.continuation)
-      lines.push(
-        `  - The model was resumed once after ${continuationCause(entry.continuation.kind)} (${entry.continuation.reason}).`
+      phases.push(
+        `  - The model was resumed once after ${continuationCause(entry.continuation.kind)} (${entry.continuation.reason}).`,
       );
     if (entry.correctionTurn)
-      lines.push(
-        `  - The model was resumed once more to correct ${correctionCause(entry.correctionTurn.kind)} (${entry.correctionTurn.reason}).`
+      phases.push(
+        `  - The model was resumed once more to correct ${correctionCause(entry.correctionTurn.kind)} (${entry.correctionTurn.reason}).`,
       );
     for (const normalization of entry.result?.prTextNormalizations ?? [])
-      lines.push(
-        `  - The coordinator normalized the pull request text: ${normalization}.`
+      phases.push(
+        `  - The coordinator normalized the pull request text: ${normalization}.`,
       );
   }
-  if (!state.history?.length) lines.push("- none");
-  return `${lines.join("\n")}\n`;
+  if (!state.history?.length) phases.push("- none");
+
+  return composeReport(marker, state, env, {
+    sections: [
+      ["What happened", [...explanation]],
+      ["Summaries", summaries],
+      ["Verified facts", facts],
+      ["Phases recorded", phases],
+    ],
+    closing: [
+      ...modelCommandsSection(
+        (state.history ?? []).flatMap((entry) => entry.modelCommands ?? []),
+      ),
+      ...modelSelectionSection({
+        selection: state.executionConfig?.modelSelection,
+        source: state.executionConfig?.modelSelectionSource,
+        observations: (state.history ?? []).flatMap(
+          (entry) => entry.modelObservations ?? [],
+        ),
+      }),
+    ],
+  });
+}
+
+// The fixed human summary as the lead, then each section collapsed; the run comment puts the run record last.
+function composeReport(
+  marker: string,
+  state: RunReportState,
+  env: ReportEnv,
+  {
+    sections,
+    attention = false,
+    closing = [],
+  }: {
+    sections: [string, string[]][];
+    attention?: boolean;
+    closing?: RunCommentSection[];
+  },
+) {
+  const record = composeRunRecord(state);
+  const parts: RunCommentSection[] = [
+    collapsed(
+      "Run",
+      [
+        ...retryReportLines(state),
+        `## Factory run ${state.taskId}: ${state.status}`,
+        tokensLine(record.cost),
+      ].join("\n"),
+    ),
+  ];
+  for (const [title, body] of sections)
+    if (body.some((line) => line.trim()))
+      parts.push(collapsed(title, body.join("\n")));
+  parts.push(...closing);
+  return `${renderRunComment({
+    marker,
+    lead: ["", ...humanSummaryLines(state, env, attention)].join("\n"),
+    sections: parts,
+    record,
+  })}\n`;
 }
 
 // What the model's first turn lacked: no block at all, or a block whose content could not be used.
@@ -248,9 +323,14 @@ function continuationCause(kind: string) {
     : "its turn had no <factory-result> block";
 }
 
-// What the correction turn was for: pull request text that broke a rule, or a result still invalid after the Continuation.
+// What the correction turn was for: pull request text that broke a rule, a result still invalid after the Continuation,
+// or a usable result the phase's caller sent back (`extra`).
+const CORRECTION_CAUSES: Partial<Record<string, string>> = {
+  "pr-text": "its pull request text",
+  "invalid-result": "its <factory-result> block, which was still unusable",
+  extra: "its result",
+};
+
 function correctionCause(kind: string) {
-  return kind === "pr-text"
-    ? "its pull request text"
-    : "its <factory-result> block, which was still unusable";
+  return CORRECTION_CAUSES[kind] ?? CORRECTION_CAUSES["invalid-result"];
 }

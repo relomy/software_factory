@@ -138,7 +138,7 @@ export function dropRedundantParentheses(tokens: Token[]): Token[] {
 export function groupFindings(
   base: Token[],
   head: Token[],
-  pairs: { base: number; head: number }[]
+  pairs: { base: number; head: number }[],
 ): Finding[] {
   const findings: Finding[] = [];
   for (const pair of pairs) {

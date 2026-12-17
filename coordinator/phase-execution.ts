@@ -22,8 +22,11 @@ import type {
   PhaseExecutionScope,
 } from "./phase-execution-types.ts";
 import { errorMessageText } from "./error-output.ts";
+import { reviewGateOf, type ReviewFindingSet } from "./review-findings.ts";
+import { upsertSession, type ModelCommandsRecord } from "./model-commands.ts";
 import { pullRequestBody } from "./publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
+import type { WorkspaceRecord } from "./run-task-types.ts";
 
 // `closes` is on the production publication but not on the narrower writer types `runTask` carries, which
 // review-publication.ts owns; the read stays an unknown narrowing until those types name it.
@@ -39,10 +42,11 @@ function closesOf(publication: unknown) {
 function reviewPullRequest(
   state: SavedRun,
   task: { id: string },
-  closes: string | undefined
+  closes: string | undefined,
 ) {
   const pullRequest = (state.publication?.pullRequest ?? undefined) as
-    { title?: string; body?: string } | undefined;
+    | { title?: string; body?: string }
+    | undefined;
   if (!pullRequest || pullRequest.body !== undefined) return pullRequest;
   const { prTitle, prBody, startingCommit } = state;
   const commit = state.publication?.commit;
@@ -87,15 +91,19 @@ export function makePhaseExecution({
   observationIdentity,
   phaseObservation,
 }: PhaseExecutionScope) {
-  const recordReviewNarrative = ({
-    summary,
-    details,
-  }: {
-    summary?: string;
-    details?: string;
-  }) => {
+  // `reviewed` is the structured part of a `reviewed` result, given for that result only: the findings are kept with the
+  // counts the gate is tuned on, zero when it has none.
+  const recordReviewNarrative = (
+    { summary, details }: { summary?: string; details?: string },
+    reviewed?: ReviewFindingSet,
+  ) => {
     state.reviewSummary = summary ?? null;
     state.reviewDetails = details ?? null;
+    if (reviewed) {
+      state.reviewFindings = [...(reviewed.findings ?? [])];
+      state.reviewCriteria = [...(reviewed.criteria ?? [])];
+      state.reviewGate = reviewGateOf(reviewed);
+    }
   };
 
   const recordSourceGitNotes = async (lines: string[]) => {
@@ -116,6 +124,13 @@ export function makePhaseExecution({
     await persist(statePath, state);
   };
 
+  // How the task worktree was opened, first open only: a later phase reopens the worktree the first one made.
+  const recordWorkspace = async (workspace: WorkspaceRecord) => {
+    if (state.workspace) return;
+    state.workspace = workspace;
+    await persist(statePath, state);
+  };
+
   // The independent run repository is the root of every phase. Its metadata is saved before any dependent
   // execution, and a failure keeps whatever storage exists: there is no fallback to the source checkout.
   const recordRunRepository = async (metadata: object) => {
@@ -125,7 +140,7 @@ export function makePhaseExecution({
   const recordTaskWorkspace = async (path: string) => {
     if (!state.runRepository)
       throw new Error(
-        `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`
+        `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`,
       );
     state.runRepository.taskWorkspace = path;
     await persist(statePath, state);
@@ -133,13 +148,13 @@ export function makePhaseExecution({
   // One overload per family, as `PhaseCall` states them; the implementation returns the union of them.
   function phase(
     name: "implementation" | "correction",
-    context?: PhaseContext
+    context?: PhaseContext,
   ): Promise<ChangeResult>;
   function phase(name: "review", context?: PhaseContext): Promise<ReviewResult>;
   function phase(name: "checks", context?: PhaseContext): Promise<ChecksResult>;
   async function phase(
     name: PhaseName,
-    context: PhaseContext = {}
+    context: PhaseContext = {},
   ): Promise<PhaseResult> {
     // Where the phase starts: the attempt it will be and the head it works from, read before it can change either.
     const attempt =
@@ -192,7 +207,7 @@ export function makePhaseExecution({
 
   async function runPhase(
     name: PhaseName,
-    context: PhaseContext
+    context: PhaseContext,
   ): Promise<PhaseResult> {
     const modelSelection =
       state.executionConfig?.modelSelection ?? options.modelSelection ?? null;
@@ -202,7 +217,12 @@ export function makePhaseExecution({
     if (name === "review") {
       delete state.reviewSummary;
       delete state.reviewDetails;
+      delete state.reviewFindings;
+      delete state.reviewCriteria;
+      delete state.reviewGate;
       delete state.reviewCommentPosted;
+      delete state.reviewScreenshots;
+      delete state.unmetVisualEvidenceNote;
     }
     const historyEntry: HistoryEntry = {
       phase: name,
@@ -257,17 +277,43 @@ export function makePhaseExecution({
         phaseAttempt: historyEntry.attempt,
         checkAttempt:
           name === "checks" ? state.checkAttempts.length + 1 : undefined,
-        captureEvidence: async (evidence: { resolvedModel?: unknown }) => {
+        captureEvidence: async (evidence: {
+          resolvedModel?: unknown;
+          modelCommands?: ModelCommandsRecord;
+          browserValidation?: {
+            status?: string;
+            screenshots?: { name: string; path: string }[];
+            unmetNote?: string;
+          };
+        }) => {
+          // The final review publishes the screenshots the host retained for this review attempt.
+          if (name === "review" && evidence.browserValidation?.screenshots)
+            state.reviewScreenshots =
+              evidence.browserValidation.screenshots.map(
+                ({ name: file, path }) => ({
+                  name: file,
+                  path: resolve(stateDirectory, path),
+                }),
+              );
+          // And opens its comment with the runner's note that required screenshots are missing.
+          if (name === "review" && evidence.browserValidation?.unmetNote)
+            state.unmetVisualEvidenceNote =
+              evidence.browserValidation.unmetNote;
           if (evidence.resolvedModel)
             (historyEntry.modelObservations ??= []).push(
-              evidence.resolvedModel
+              evidence.resolvedModel,
+            );
+          if (evidence.modelCommands)
+            historyEntry.modelCommands = upsertSession(
+              historyEntry.modelCommands ?? [],
+              evidence.modelCommands,
             );
           const evidenceRef = await writePhaseEvidence(
             stateDirectory,
             task.id,
             name,
             historyEntry.attempt,
-            evidence
+            evidence,
           );
           historyEntry.evidence ??= [];
           historyEntry.evidence.push(evidenceRef);
@@ -293,12 +339,14 @@ export function makePhaseExecution({
         recordSourceGitNotes,
         recordSandboxHooks,
         recordSandcastleIgnore,
+        recordWorkspace,
         ...(state.runRepository
           ? { runRepository: state.runRepository, recordTaskWorkspace }
           : {}),
         signal,
         ...context,
       });
+      historyEntry.submittedResult = structuredClone(rawResult);
       // Each family is normalized under its own phase name, so the history, the review narrative and the check
       // attempt below read the family's result without a cast.
       let result: PhaseResult;
@@ -326,7 +374,11 @@ export function makePhaseExecution({
       historyEntry.status = "completed";
       historyEntry.result = result;
       historyEntry.completedAt = new Date().toISOString();
-      if (review) recordReviewNarrative(review);
+      if (review)
+        recordReviewNarrative(
+          review,
+          review.result === "reviewed" ? review : undefined,
+        );
       if (checks) {
         state.checkAttempts.push({
           attempt: state.checkAttempts.length + 1,
@@ -368,7 +420,7 @@ export function makePhaseExecution({
         task.id,
         name,
         historyEntry.attempt,
-        { error }
+        { error },
       );
       historyEntry.evidence ??= [];
       historyEntry.evidence.push(evidenceRef);
@@ -390,7 +442,7 @@ export function makePhaseExecution({
               error: caughtError,
               blocks,
               ...(evidence ? { evidence: evidence.path } : {}),
-            })
+            }),
           ),
         };
       }

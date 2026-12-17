@@ -48,7 +48,7 @@ it("a commit that does not descend from the starting commit is rejected before a
       startingCommit: f.startingCommit,
       runRepository: f.runRepository,
     }),
-    /does not descend/u
+    /does not descend/u,
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
 });
@@ -62,7 +62,7 @@ it("a remote that resolves to the source or run repository is refused", async (t
       branch: "factory/issue-8",
       runRepository: f.runRepository,
     }),
-    /run's own repository/u
+    /run's own repository/u,
   );
   await assert.rejects(
     f.publisher.publishBranch({
@@ -71,7 +71,7 @@ it("a remote that resolves to the source or run repository is refused", async (t
       startingCommit: f.startingCommit,
       runRepository: f.runRepository,
     }),
-    /run's own repository/u
+    /run's own repository/u,
   );
   assert.throws(() => git(f.source, "rev-parse", ref));
 });
@@ -105,7 +105,7 @@ it("a pushurl that resolves to the source is refused even when the fetch url is 
       startingCommit: f.startingCommit,
       runRepository: f.runRepository,
     }),
-    /run's own repository/u
+    /run's own repository/u,
   );
   assert.throws(() => git(f.source, "rev-parse", ref));
   assert.throws(() => git(f.remote, "rev-parse", ref));
@@ -136,7 +136,7 @@ test("publishDraftPullRequest uses independent storage, rejects an absent branch
 
   await assert.rejects(
     publishDraftPullRequest({ publication, task, state, update: true }),
-    /no remote branch/u
+    /no remote branch/u,
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
 

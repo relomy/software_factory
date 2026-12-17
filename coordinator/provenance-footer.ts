@@ -23,12 +23,12 @@ export function readProvenanceFooter(body: string | null | undefined): {
   if (entry === undefined) return { model: undefined };
   if (others.length > 0)
     throw new Error(
-      "Duplicate Model: entry in the provenance footer; the footer is malformed"
+      "Duplicate Model: entry in the provenance footer; the footer is malformed",
     );
   const model = /^Model: `([^`]+)`$/u.exec(entry)?.[1];
   if (model === undefined)
     throw new Error(
-      "Malformed Model: entry in the provenance footer; expected Model: `provider/model`"
+      "Malformed Model: entry in the provenance footer; expected Model: `provider/model`",
     );
   return { model };
 }
@@ -39,7 +39,7 @@ export function readProvenanceFooter(body: string | null | undefined): {
  * `explore-prompt-selection.ts`'s question.
  */
 export function readExplorePromptEntry(
-  body: string | null | undefined
+  body: string | null | undefined,
 ): string | null | undefined {
   const [entry, ...others] = footerEntries(body, "Explore prompt:");
   if (entry === undefined) return undefined;
@@ -53,7 +53,7 @@ export function readExplorePromptEntry(
  */
 export function hasFiledByEntry(body: string | null | undefined): boolean {
   return footerEntries(body, "Filed by").some((entry) =>
-    /^Filed by factory_ops job `[^`]+`$/u.test(entry)
+    /^Filed by factory_ops job `[^`]+`$/u.test(entry),
   );
 }
 

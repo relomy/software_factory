@@ -46,7 +46,7 @@ const BLOCK = {
 function admit(
   t: test.TestContext,
   renames: { from: string; to: string }[],
-  module = MODULE
+  module = MODULE,
 ) {
   const f = fixture(t, { "cli.mjs": BASE });
   f.write({ "cli.mjs": HEAD, "admit.mjs": module });
@@ -64,7 +64,7 @@ test("an undotted rename changes bindings and references, not properties or keys
 test("a rename that would rewrite a property fails: the head reads options.pr", (t) => {
   const module = MODULE.replaceAll("options.pull", "options.pr").replace(
     "{ pull: pr,",
-    "{ pr: pr,"
+    "{ pr: pr,",
   );
   const result = admit(t, PULL, module);
   assert.equal(result.exitCode, 1, result.output);
@@ -112,11 +112,11 @@ export function run(options) {
 test("a rename cannot alias a name the block already uses", (t) => {
   assert.throws(
     () => admit(t, [{ from: "options.pull", to: "options.issue" }]),
-    /--rename options\.pull=options\.issue: options\.issue already occurs in the block/
+    /--rename options\.pull=options\.issue: options\.issue already occurs in the block/,
   );
   assert.throws(
     () => admit(t, [{ from: "pull", to: "options" }]),
-    /--rename pull=options: options already occurs in the block/
+    /--rename pull=options: options already occurs in the block/,
   );
 });
 
@@ -161,7 +161,7 @@ test("a dotted rename replaces a whole member-expression path and keeps the rest
   passes(output, exitCode, 1);
   assert.match(
     output,
-    /\[applied rename\] options\.values -> values \(2 occurrences\)/
+    /\[applied rename\] options\.values -> values \(2 occurrences\)/,
   );
 });
 
@@ -171,13 +171,13 @@ test("a dotted rename does not match the tail of a longer path", (t) => {
       paths(
         t,
         PATHS_BASE.replaceAll("options.values", "other.options.values"),
-        "options.values"
+        "options.values",
       ),
-    /--rename options\.values matches nothing in the block/
+    /--rename options\.values matches nothing in the block/,
   );
   assert.throws(
     () => paths(t, PATHS_BASE, "options.val"),
-    /--rename options\.val matches nothing in the block/
+    /--rename options\.val matches nothing in the block/,
   );
 });
 
@@ -206,7 +206,7 @@ test("two renames may not share a <to>, and a <to> may not be another rename's <
         { from: "pull", to: "z" },
         { from: "issue", to: "z" },
       ]),
-    /--rename pull=z and --rename issue=z share <to> z/
+    /--rename pull=z and --rename issue=z share <to> z/,
   );
   assert.throws(
     () =>
@@ -214,7 +214,7 @@ test("two renames may not share a <to>, and a <to> may not be another rename's <
         { from: "pull", to: "issue" },
         { from: "issue", to: "x" },
       ]),
-    /--rename pull=issue: issue is also the <from> of --rename issue=x/
+    /--rename pull=issue: issue is also the <from> of --rename issue=x/,
   );
 });
 
@@ -234,7 +234,7 @@ export async function run(options, hostAccess, stateDirectory) {
 }
 `;
 const shortModule = (
-  object: string
+  object: string,
 ) => `export function admit(ready, dir, hostAccess) {
   let seen;
   if (ready) {
@@ -247,7 +247,7 @@ const shortModule = (
 function shorthand(
   t: test.TestContext,
   renames: { from: string; to: string }[],
-  object = "{ stateDirectory: dir, hostAccess }"
+  object = "{ stateDirectory: dir, hostAccess }",
 ) {
   const f = fixture(t, { "cli.mjs": SHORT_BASE });
   f.write({ "cli.mjs": SHORT_HEAD, "admit.mjs": shortModule(object) });
@@ -262,7 +262,7 @@ function shorthand(
 test("a shorthand object key is a name: a <to> equal to it collides", (t) => {
   assert.throws(
     () => shorthand(t, [{ from: "hostAccess", to: "stateDirectory" }]),
-    /--rename hostAccess=stateDirectory: stateDirectory already occurs in the block/
+    /--rename hostAccess=stateDirectory: stateDirectory already occurs in the block/,
   );
 });
 
@@ -272,7 +272,7 @@ test("a shorthand object key is matchable and keeps its key", (t) => {
   passes(output, exitCode, 1);
   assert.match(
     output,
-    /\[applied rename\] stateDirectory -> dir \(1 occurrence\)/
+    /\[applied rename\] stateDirectory -> dir \(1 occurrence\)/,
   );
   const wrongKey = shorthand(t, renames, "{ dir, hostAccess }");
   assert.equal(wrongKey.exitCode, 1, wrongKey.output);

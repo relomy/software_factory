@@ -32,15 +32,14 @@ export const hookFixturePaths = [
   "scripts/tsconfig.json",
   ...lintPluginPaths,
   "scripts/package.json",
-  "prettier.config.mts",
+  "scripts/dependency-cruiser.config.ts",
   ".husky/commit-msg",
   ".husky/pre-commit",
-  "scripts/check-commit-subject.sh",
 ];
 
 export async function copyHookFixtureFiles(
   repositoryRoot: string,
-  source: string
+  source: string,
 ) {
   for (const path of [
     ...hookFixturePaths,
@@ -51,8 +50,11 @@ export async function copyHookFixtureFiles(
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
     await cp(join(repositoryRoot, path), join(source, path));
   }
+  // `pnpm run boundaries` cruises `coordinator` and fails when the directory is missing; git keeps it only with a file.
+  await mkdir(join(source, "coordinator"), { recursive: true });
+  await writeFile(join(source, "coordinator/.gitkeep"), "");
   await writeFile(
     join(source, "scripts/ratchet-allowance.json"),
-    '{"scripts/test-portability.mjs":{"typescript-only":1}}\n'
+    '{"scripts/test-portability.mjs":{"typescript-only":1}}\n',
   );
 }

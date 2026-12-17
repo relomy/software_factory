@@ -12,7 +12,7 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 const shared = process.env.ACTIVITY_SHARED!;
 const name = process.env.ACTIVITY_NAME!;
 const barriers = new Set(
-  (process.env.ACTIVITY_BARRIERS ?? "").split(",").filter(Boolean)
+  (process.env.ACTIVITY_BARRIERS ?? "").split(",").filter(Boolean),
 );
 const labelsPath = join(shared, "labels.json");
 const log = (operation: string) =>
@@ -41,7 +41,7 @@ const tracker = {
     log("remove");
     writeFileSync(
       labelsPath,
-      JSON.stringify(readLabels().filter((item) => item !== label))
+      JSON.stringify(readLabels().filter((item) => item !== label)),
     );
   },
 };
@@ -92,7 +92,7 @@ const deps: MainDependencies = {
         return process.env.ACTIVITY_CHECKS_FAIL
           ? { result: "failed", findings: ["red"] }
           : { result: "passed" };
-      return { result: "approved", reviewedHead: context.currentHead };
+      return { result: "reviewed", reviewedHead: context.currentHead };
     },
     async close() {
       await barrier("runner-close");
@@ -113,8 +113,8 @@ run.then(
         ? process.env.ACTIVITY_DEBUG
           ? error.stack
           : error.message
-        : String(error)
+        : String(error),
     );
     process.exitCode = 1;
-  }
+  },
 );

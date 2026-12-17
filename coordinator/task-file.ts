@@ -25,7 +25,7 @@ function optionalText(value: unknown, at: string) {
  */
 export function parseTaskFile(
   value: unknown,
-  { headOptional }: { headOptional: boolean }
+  { headOptional }: { headOptional: boolean },
 ): TaskFile {
   validateTask(value as TaskJson, { headOptional });
   try {

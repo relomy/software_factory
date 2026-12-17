@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
+  seatbeltSkipReason,
   psAvailable,
   psUnavailable,
   sandboxExecAvailable,
@@ -52,26 +58,73 @@ test("capability probes preserve success and surface unrelated failures", () => 
   });
   assert.equal(
     sandboxExecAvailable((command) => success(command)),
-    true
+    true,
   );
   assert.equal(
     psAvailable((command) => success(command)),
-    true
+    true,
   );
   assert.equal(
     sandboxExecAvailable(() => deniedSandbox),
-    false
+    false,
   );
   assert.equal(
     psAvailable(() => deniedPs),
-    false
+    false,
   );
   assert.throws(
     () => sandboxExecAvailable(() => ({ status: 1, stderr: "bad profile" })),
-    /capability probe failed/u
+    /capability probe failed/u,
   );
   assert.throws(
     () => psAvailable(() => ({ status: 1, stderr: "bad args" })),
-    /capability probe failed/u
+    /capability probe failed/u,
   );
+});
+
+test("seatbeltSkipReason names why the Seatbelt tests skip", () => {
+  assert.equal(
+    seatbeltSkipReason("linux", () => true),
+    "not macOS",
+  );
+  assert.equal(
+    seatbeltSkipReason("darwin", () => false),
+    "sandbox-exec unavailable",
+  );
+  assert.equal(
+    seatbeltSkipReason("darwin", () => true),
+    undefined,
+  );
+});
+
+test("a skipped Seatbelt test reports its reason in the skip list", () => {
+  const dir = mkdtempSync(join(tmpdir(), "skip-reason-"));
+  try {
+    const fixture = join(dir, "fixture.test.ts");
+    writeFileSync(
+      fixture,
+      `import { testWithSkipReason } from ${JSON.stringify(
+        new URL("./test-capabilities.ts", import.meta.url).href,
+      )};
+testWithSkipReason("not macOS")("needs seatbelt", () => {});
+`,
+    );
+    // A nested run under `node --test` would be a subtest, not a fresh run.
+    const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--test",
+        `--test-reporter=${fileURLToPath(new URL("../scripts/test-summary-reporter.ts", import.meta.url))}`,
+        fixture,
+      ],
+      {
+        encoding: "utf8",
+        env: { ...env, FACTORY_LIST_SKIPS: "1" },
+      },
+    );
+    assert.match(result.stdout, /needs seatbelt: not macOS\n/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -22,7 +22,7 @@ test("--no-writers with a reviewer commit re-checks the new head and creates no 
       repository,
       ".factory.json",
       factoryJson({ checks: ["npm test"] }),
-      "seed"
+      "seed",
     );
     const taskPath = await writeTask(root, {
       id: "reviewer-commit",
@@ -64,7 +64,7 @@ test("--no-writers with a reviewer commit re-checks the new head and creates no 
           throw new Error("writers must not be created");
         },
         createPhaseRunner: runners.createPhaseRunner,
-      }
+      },
     );
 
     assert.equal(code, 0);
@@ -73,17 +73,17 @@ test("--no-writers with a reviewer commit re-checks the new head and creates no 
       runners.phases
         .filter(({ context }) => !context.baseline)
         .map(({ phase, context }) =>
-          phase === "checks" ? `checks@${context.head}` : phase
+          phase === "checks" ? `checks@${context.head}` : phase,
         ),
       [
         "implementation",
         `checks@${implementedHead}`,
         "review",
         `checks@${reviewerHead}`,
-      ]
+      ],
     );
     const saved = JSON.parse(
-      await readFile(join(stateDir, "reviewer-commit.json"), "utf8")
+      await readFile(join(stateDir, "reviewer-commit.json"), "utf8"),
     );
     assert.equal(saved.status, "human-review");
     assert.equal(saved.currentHead, reviewerHead);
@@ -91,7 +91,7 @@ test("--no-writers with a reviewer commit re-checks the new head and creates no 
     assert.equal(saved.report.status, "not-published");
     assert.match(
       saved.report.body,
-      new RegExp(`Reviewer commit: ${reviewerHead}`)
+      new RegExp(`Reviewer commit: ${reviewerHead}`),
     );
   }));
 
@@ -101,13 +101,13 @@ test("an explicit task with --repo reads .factory.json at the task's head, not a
       repository,
       ".factory.json",
       factoryJson({ checks: ["at-task-head"] }),
-      "one"
+      "one",
     );
     await commitFile(
       repository,
       ".factory.json",
       factoryJson({ checks: ["at-main"] }),
-      "two"
+      "two",
     );
     const taskPath = await writeTask(root, {
       id: "explicit",
@@ -116,7 +116,7 @@ test("an explicit task with --repo reads .factory.json at the task's head, not a
     const runners = recordingRunners({
       implementation: () => ({ result: "implemented", head }),
       review: (context) => ({
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       }),
     });
@@ -130,11 +130,11 @@ test("an explicit task with --repo reads .factory.json at the task's head, not a
         "--state-dir",
         stateDir,
       ],
-      { createPhaseRunner: runners.createPhaseRunner }
+      { createPhaseRunner: runners.createPhaseRunner },
     );
     assert.deepEqual(runners.created, [{ checks: ["at-task-head"] }]);
     const saved = JSON.parse(
-      await readFile(join(stateDir, "explicit.json"), "utf8")
+      await readFile(join(stateDir, "explicit.json"), "utf8"),
     );
     assert.equal(saved.executionConfig.factoryConfigCommit, head);
   }));
@@ -159,16 +159,16 @@ test("an explicit task whose head is not in the repository fails with a clear me
           "--state-dir",
           stateDir,
         ],
-        { createPhaseRunner: runners.createPhaseRunner }
+        { createPhaseRunner: runners.createPhaseRunner },
       ),
       (error: Error) => {
         assert.match(
           error.message,
-          new RegExp(`Task head ${unknownHead} is not available`)
+          new RegExp(`Task head ${unknownHead} is not available`),
         );
         assert.doesNotMatch(error.message, /ls-tree/);
         return true;
-      }
+      },
     );
     assert.deepEqual(runners.created, []);
     assert.equal(await exists(stateDir), false);
@@ -180,7 +180,7 @@ test("the setup commands from .factory.json reach the phase runner", () =>
       repository,
       ".factory.json",
       factoryJson({ setup: ["npm ci", "npm run build"], checks: ["npm test"] }),
-      "seed"
+      "seed",
     );
     const taskPath = await writeTask(root, {
       id: "with-setup",
@@ -189,7 +189,7 @@ test("the setup commands from .factory.json reach the phase runner", () =>
     const runners = recordingRunners({
       implementation: () => ({ result: "implemented", head }),
       review: (context) => ({
-        result: "approved",
+        result: "reviewed",
         reviewedHead: context.currentHead,
       }),
     });
@@ -203,7 +203,7 @@ test("the setup commands from .factory.json reach the phase runner", () =>
         "--state-dir",
         stateDir,
       ],
-      { createPhaseRunner: runners.createPhaseRunner }
+      { createPhaseRunner: runners.createPhaseRunner },
     );
     assert.deepEqual(runners.setups, [["npm ci", "npm run build"]]);
   }));
@@ -214,7 +214,7 @@ test("a setup failure in the model sandbox exits 2 as checks-failed, with no mod
       repository,
       ".factory.json",
       factoryJson({ setup: ["npm ci"], checks: ["npm test"] }),
-      "seed"
+      "seed",
     );
     const taskPath = await writeTask(root, {
       id: "setup-red",
@@ -242,15 +242,15 @@ test("a setup failure in the model sandbox exits 2 as checks-failed, with no mod
         "--state-dir",
         stateDir,
       ],
-      { createPhaseRunner: runners.createPhaseRunner }
+      { createPhaseRunner: runners.createPhaseRunner },
     );
     assert.equal(code, 2);
     assert.deepEqual(
       runners.phases.map(({ phase }) => phase),
-      ["implementation"]
+      ["implementation"],
     );
     const saved = JSON.parse(
-      await readFile(join(stateDir, "setup-red.json"), "utf8")
+      await readFile(join(stateDir, "setup-red.json"), "utf8"),
     );
     assert.equal(saved.status, "checks-failed");
     assert.equal(saved.setupFailure.commit, head);
@@ -264,17 +264,17 @@ test("the fixture runner without --repo loads nothing", () =>
       outcomes: {
         implementation: [{ result: "implemented", head: "3".repeat(40) }],
         checks: [{ head: "3".repeat(40), result: "passed" }],
-        review: [{ result: "approved" }],
+        review: [{ result: "reviewed" }],
       },
     });
     const result = spawnSync(
       process.execPath,
       [cli, "run", "--task", taskPath, "--state-dir", stateDir],
-      { encoding: "utf8" }
+      { encoding: "utf8" },
     );
     assert.doesNotMatch(result.stderr, /factory\.json/);
     const saved = JSON.parse(
-      await readFile(join(stateDir, "fixture.json"), "utf8")
+      await readFile(join(stateDir, "fixture.json"), "utf8"),
     );
     assert.deepEqual(saved.executionConfig.checkCommands, []);
     assert.equal(saved.executionConfig.factoryConfigCommit, null);

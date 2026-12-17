@@ -31,7 +31,6 @@ export interface RunFlowScope {
   phase: PhaseCall;
   acceptOnce: () => unknown;
   attributedChecks: CheckCorrection["attributedChecks"];
-  correct: CheckCorrection["correct"];
   correctIfNeeded: CheckCorrection["correctIfNeeded"];
   rangeRejected: CheckCorrection["rangeRejected"];
   finalReview: ReturnType<typeof makeFinalReview>["finalReview"];

@@ -6,6 +6,8 @@ import type {
   WriterIdentity,
 } from "../writer-session.ts";
 import type { ExecutionDeps } from "../execution-inputs.ts";
+import type { ModelCommandsRecord } from "../model-commands.ts";
+import type { PhaseFacts } from "../run-summary.ts";
 import type { RestEntry } from "../trusted-text.ts";
 import type { createExplorePersistence } from "./persistence.ts";
 import type { ListedIssue, NewIssue } from "../gh.ts";
@@ -44,6 +46,7 @@ export interface ExplorePublication {
 
 export interface ExploreEvidence {
   resolvedModel?: unknown;
+  modelCommands?: ModelCommandsRecord;
 }
 
 export interface ExploreRunState {
@@ -82,6 +85,8 @@ export interface ExploreRunState {
   report?: string;
   publication: ExplorePublication;
   error?: string;
+  /** Why a thrown error ended the run (`stop-code.ts`). */
+  stopCode?: string;
   cleanupError?: string;
   repositoryError?: string;
   draftError?: string;
@@ -112,7 +117,7 @@ export interface ExploreGithub {
   }) => Promise<"locked" | "already-locked">;
   createComment: (
     issue: number,
-    body: string
+    body: string,
   ) => Promise<{ id?: unknown } | undefined>;
   createIssue: (issue: NewIssue) => Promise<{ number?: unknown } | undefined>;
   listIssuesCreatedBy: (login: string) => Promise<ListedIssue[]>;
@@ -123,7 +128,7 @@ export interface ExploreRunner {
   reportsReadiness?: boolean;
   run: (
     phase: string,
-    request: Record<string, unknown>
+    request: Record<string, unknown>,
   ) => Promise<ExploreOutput & { result: string }>;
 }
 
@@ -131,10 +136,23 @@ export interface ExploreProgress {
   runner: ExploreRunner | undefined;
   github: ExploreGithub | undefined;
   stage: string;
+  /** The exploration phase as the coordinator saw it: its boundaries and the sessions its turns left (run summary). */
+  exploration: {
+    startedAt?: string;
+    endedAt?: string;
+    /** The result exactly as the runner returned it, before the report checks change it. */
+    submittedResult?: unknown;
+    sessions: ModelCommandsRecord[];
+  };
 }
 
 export function createProgress(): ExploreProgress {
-  return { runner: undefined, github: undefined, stage: "context-loading" };
+  return {
+    runner: undefined,
+    github: undefined,
+    stage: "context-loading",
+    exploration: { sessions: [] },
+  };
 }
 
 export interface ExploreRun extends ExplorePersistence {
@@ -151,6 +169,7 @@ export interface ExploreRun extends ExplorePersistence {
   bounded: <T>(operation: () => T | Promise<T>) => Promise<T>;
   createGithub: (request: {
     repo: string;
+    activityIssue?: number;
     signal?: AbortSignal;
   }) => Promise<ExploreGithub>;
   createPhaseRunner: (
@@ -165,4 +184,22 @@ export interface ExploreRun extends ExplorePersistence {
   };
   deadline: ReturnType<typeof setTimeout>;
   onInterrupt: () => void;
+}
+
+/** The exploration phase as the run summary records it: one attempt from the start of execution, none before it. It is
+ * incomplete unless a result was submitted and the phase ended. */
+export function explorePhaseFacts({
+  exploration,
+}: ExploreProgress): PhaseFacts[] {
+  if (exploration.startedAt === undefined) return [];
+  return [
+    {
+      kind: "explore",
+      attempt: 1,
+      startedAt: exploration.startedAt,
+      endedAt: exploration.endedAt,
+      result: exploration.submittedResult,
+      modelCommands: exploration.sessions,
+    },
+  ];
 }

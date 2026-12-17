@@ -16,7 +16,7 @@ import {
 
 const text = {
   prTitle: "feat: add the loader",
-  prSummary: "Adds the loader.",
+  prSummary: "Adds the loader.\n\n```text\nsave\n```",
   prEvidence: "Before: red. After: green.",
   prMergeDanger: "**Door:** two-way",
 };
@@ -26,7 +26,7 @@ const implemented = (extra = {}) =>
       result: "implemented",
       summary: "Added the loader.",
       ...extra,
-    })
+    }),
   );
 const withoutSummary = () => {
   const { prSummary: _omitted, ...rest } = text;
@@ -43,7 +43,7 @@ interface Recorded {
 async function run(
   phase: string,
   harness: Harness,
-  requirePullRequestText = true
+  requirePullRequestText = true,
 ) {
   harness.context.requirePullRequestText = requirePullRequestText;
   return (await harness.runner.run(phase, harness.context as never)) as Record<
@@ -79,7 +79,7 @@ test("pull request text that breaks a rule is sent back once in the same session
     assert.equal(prompts(harness).length, 1);
     assert.match(
       prompts(harness)[0] ?? "",
-      /Result requires a non-empty prSummary/u
+      /Result requires a non-empty prSummary/u,
     );
     assert.doesNotMatch(prompts(harness)[0] ?? "", /ended without/u);
     assert.deepEqual(harness.continuations, []);
@@ -126,13 +126,13 @@ test("pull request text that still breaks a rule after the Continuation gets the
     assert.equal(prompts(harness)[0], CONTINUATION_PROMPT);
     assert.match(
       prompts(harness)[1] ?? "",
-      /Result requires a non-empty prSummary/u
+      /Result requires a non-empty prSummary/u,
     );
     assert.equal(lastContinuation(harness).kind, "missing");
     assert.equal(lastCorrection(harness).kind, "pr-text");
     assert.match(
       logPath(harness, 1),
-      /check-retention-test-implementation-1-correction\.raw\.log$/u
+      /check-retention-test-implementation-1-correction\.raw\.log$/u,
     );
   } finally {
     await harness.cleanup();
@@ -269,7 +269,7 @@ test("a reviewer that committed without PR text, or with a broken field, gets th
           prSummary: "Closes #5",
           prEvidence: "e",
           prMergeDanger: "m",
-        })
+        }),
       ),
     ],
   ]) {
@@ -284,17 +284,17 @@ test("a reviewer that committed without PR text, or with a broken field, gets th
           JSON.stringify({
             result: "reviewed",
             summary: "s",
-            prSummary: "Updated.",
+            prSummary: "Updated.\n\n```text\nsave\n```",
             prEvidence: "e",
             prMergeDanger: "m",
-          })
+          }),
         ),
       }),
     });
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
       const result = await run("review", harness);
-      assert.equal(result.prSummary, "Updated.", name);
+      assert.equal(result.prSummary, "Updated.\n\n```text\nsave\n```", name);
       assert.equal(resumePrompts(harness).length, 1, name);
       assert.equal(lastCorrection(harness).kind, "pr-text", name);
     } finally {

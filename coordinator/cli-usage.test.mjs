@@ -76,7 +76,7 @@ test("saved-state routing usage failures happen before reading state or writer f
         ...["--writer-app-client-id", "Iv23fixtureclient"],
         ...["--writer-app-slug", "factory-fixture"],
       ]),
-      /--route-saved-state requires/u
+      /--route-saved-state requires/u,
     );
   }
 });
@@ -100,14 +100,14 @@ test("retired readiness commands return the ordinary usage", async () => {
 test("abandon usage says --expected-run-id is required when status shows a run identity", () => {
   assert.match(
     ABANDON_USAGE,
-    /--expected-run-id <[^>]*required when status shows one[^>]*>/
+    /--expected-run-id <[^>]*required when status shows one[^>]*>/,
   );
 });
 
 test("the top-level usage carries each command's full usage, including --expected-run-id and --state-dir", async () => {
   const error = await main(["unknown-command"]).then(
     () => undefined,
-    (thrown) => thrown
+    (thrown) => thrown,
   );
   const message = String(error?.message);
   assert.ok(message.includes(commandUsage(ABANDON_USAGE)), message);

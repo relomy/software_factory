@@ -31,7 +31,7 @@ export class Runner {
 /** The parent after the move: wrappers for both methods and the imports. */
 export const classHead = (
   describeBody = "return describe(this, prefix, suffix);",
-  captureBody = "return await capture(this, turn, { built, extra }, ...rest);"
+  captureBody = "return await capture(this, turn, { built, extra }, ...rest);",
 ) => `import { log } from "./log.mjs";
 import { capture, describe } from "./methods.mjs";
 
@@ -77,7 +77,7 @@ export function moved(
   t: test.TestContext,
   head: Record<string, string>,
   symbols = ["Runner.describe", "Runner.capture"],
-  extra: Parameters<typeof prove>[3] = {}
+  extra: Parameters<typeof prove>[3] = {},
 ) {
   const f = fixture(t, FILES);
   f.write({ "cli.mjs": classHead(), "methods.mjs": METHODS, ...head });
@@ -85,6 +85,6 @@ export function moved(
     f,
     [pair("cli.mjs", "methods.mjs", { symbols, renames: RENAME })],
     [],
-    extra
+    extra,
   );
 }

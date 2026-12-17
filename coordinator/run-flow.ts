@@ -7,7 +7,6 @@ import { stoppedForHuman, type ChangeResult } from "./phase-result.ts";
 import { setupFinding } from "./sandbox-setup.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.ts";
 import { publishDraftPullRequest } from "./publication.ts";
-import { MAX_CORRECTION_CYCLES } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import type { RunFlowScope } from "./run-flow-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
@@ -15,7 +14,9 @@ import {
   WORKFLOW_FILES_NEED_HUMAN,
   WorkflowFilesNeedHuman,
 } from "./workflow-files-need-human.ts";
+import { InvalidPrTitle } from "./invalid-pr-title.ts";
 import { errorMessageText } from "./error-output.ts";
+import { stopCodeOf } from "./stop-code.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
 
@@ -33,7 +34,6 @@ export async function runFlow({
   phase,
   acceptOnce,
   attributedChecks,
-  correct,
   correctIfNeeded,
   rangeRejected,
   finalReview,
@@ -52,7 +52,7 @@ export async function runFlow({
     }
     if (resumePublication) {
       const recovery = state.events.findLast(
-        (event: { type?: string } | undefined) => event?.type === "resume"
+        (event: { type?: string } | undefined) => event?.type === "resume",
       );
       await acceptOnce();
       const checks = await phase("checks", { head: state.currentHead });
@@ -66,25 +66,25 @@ export async function runFlow({
           checksFailed(state, {
             failedStage: "publication-recovery-checks",
             findings: rejected?.findings ?? checks.findings ?? [],
-          })
+          }),
         );
       if (!recovery)
         throw new Error(
-          "The saved run records no publication resume; inspect the saved run"
+          "The saved run records no publication resume; inspect the saved run",
         );
       if (recovery.reportOnly) {
         state.currentPhase = "publication";
         const intent = publicationIntent(state)!;
         if (!state.publication)
           throw new Error(
-            "The saved run records no publication to report on; inspect the saved run"
+            "The saved run records no publication to report on; inspect the saved run",
           );
         if (
           intent.branch !== state.publication.branch ||
           intent.base !== (publication?.base ?? "main")
         )
           throw new Error(
-            "The publication branch or base differs from the saved destination; inspect the saved run"
+            "The publication branch or base differs from the saved destination; inspect the saved run",
           );
         await publishDraftPullRequest({
           publication: publication as Parameters<
@@ -119,7 +119,7 @@ export async function runFlow({
           statePath,
           state,
           "needs-human",
-          humanStop(implementation)
+          humanStop(implementation),
         );
       }
       // Both remaining kinds carry the commit `normalizeResult` validated.
@@ -165,45 +165,17 @@ export async function runFlow({
         review.reviewedHead !== state.currentHead
       )
         throw new Error("Review identity does not match the current head");
-      // A new review result fails typecheck at the `never` below until the flow handles it.
+      // Every review result is one of these three; a new one fails typecheck at the `never` below until handled.
       switch (review.result) {
         case "reviewed":
         case "question":
         case "blocked":
           // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           return await finalReview({ review, publish: false });
-        case "approved":
-        case "blocking": {
-          state.reviewedHeads.push({ head: state.currentHead });
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          await persist(statePath, state);
-
-          if (review.result === "approved") {
-            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-            return await finish(statePath, state, "human-review", {
-              findings: [],
-            });
-          }
-          if (state.correctionCycles >= MAX_CORRECTION_CYCLES) {
-            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-            return await finish(statePath, state, "human-review", {
-              findings: review.findings,
-            });
-          }
-
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          const ended = await correct(review.findings);
-          if (ended) return ended;
-          break;
-        }
         default: {
-          // The old flow pushed the reviewed head and saved it before throwing on an unsupported result; keep that order.
-          state.reviewedHeads.push({ head: state.currentHead });
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          await persist(statePath, state);
           const unhandled: never = review;
           throw new Error(
-            `Unsupported review result: ${(unhandled as { result: string }).result}`
+            `Unsupported review result: ${(unhandled as { result: string }).result}`,
           );
         }
       }
@@ -211,6 +183,13 @@ export async function runFlow({
     // oxlint-disable-next-line typescript/no-explicit-any -- the handler probes the thrown value with `?.` and no check narrows it, until #371
   } catch (caught: any) {
     let error = caught;
+    // The target's commit-msg hook rejected the title; nothing was opened, and a rerun can write another.
+    if (error instanceof InvalidPrTitle)
+      return await finish(statePath, state, "needs-human", {
+        reasonKind: "invalid-pr-title",
+        reasonPhase: "implementation",
+        reason: error.message,
+      });
     if (isInvalidResultEnd(error)) {
       try {
         return await endOnInvalidResult(error);
@@ -240,7 +219,7 @@ export async function runFlow({
               task.input.head,
           },
           findings: [finding],
-        })
+        }),
       );
     }
     state.error = errorMessageText(error);
@@ -254,7 +233,7 @@ export async function runFlow({
         task.id,
         "source-git-diff",
         failed?.attempt ?? 1,
-        { changes }
+        { changes },
       );
       failed?.evidence?.push(evidence);
       state.sourceGitChanges = changes.slice(0, SOURCE_GIT_PREVIEW_LINES);
@@ -271,7 +250,7 @@ export async function runFlow({
       state.publicationNeedsAttention = false;
     } else if (state.currentPhase === "publication" || resumePublication)
       state.publicationNeedsAttention = true;
-    await finish(statePath, state, "failed");
+    await finish(statePath, state, "failed", { stopCode: stopCodeOf(error) });
     throw error;
   }
 }

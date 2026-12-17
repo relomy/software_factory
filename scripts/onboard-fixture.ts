@@ -31,19 +31,67 @@ export {
 
 export const repository = "relomy/served";
 // Spelled out, not imported, so the test does not agree with the module by construction.
-const REQUEST_LABELS = [
-  "agent:implement",
-  "agent:explore",
-  "agent:review",
-  "agent:in-progress",
-  "agent:needs-attention",
+export interface FixtureLabel {
+  name: string;
+  color: string;
+  /** GitHub answers `null` for a label without a description. */
+  description: string | null;
+}
+export const TABLE: (FixtureLabel & { description: string })[] = [
+  {
+    name: "agent:implement",
+    color: "fb8c00",
+    description: "Request: the factory implements this issue",
+  },
+  {
+    name: "agent:explore",
+    color: "8250df",
+    description: "Request: the factory explores this issue",
+  },
+  {
+    name: "agent:review",
+    color: "1d76db",
+    description: "Request: the factory reviews this pull request",
+  },
+  {
+    name: "agent:in-progress",
+    color: "fbca04",
+    description: "The factory is working on this",
+  },
+  {
+    name: "agent:needs-attention",
+    color: "d93f0b",
+    description: "A factory run ended and needs the owner's attention",
+  },
+  {
+    name: "needs-triage",
+    color: "f9d0c4",
+    description: "Maintainer needs to evaluate this ticket",
+  },
+  {
+    name: "needs-info",
+    color: "d876e3",
+    description: "Waiting on the reporter for more information",
+  },
+  {
+    name: "ready-for-agent",
+    color: "0e8a16",
+    description: "Fully specified and ready for an agent run",
+  },
+  {
+    name: "needs-decision",
+    color: "5319e7",
+    description:
+      "The owner decides, closes as completed, or rewrites the issue",
+  },
 ];
 const VALID_CONFIG = JSON.stringify({ checks: ["npm test"] });
 
 export interface Served extends ForwarderOptions {
   app?: FakeGithubAppOptions;
   config?: string | undefined;
-  labels?: string[];
+  /** A name stands for the label as the table has it; an object for one that may differ. */
+  labels?: (string | FixtureLabel)[];
   secrets?: string[];
   /** gh calls (a substring of the joined arguments) that fail as GitHub refusing them. */
   fail?: string[];
@@ -66,7 +114,19 @@ export interface AccountRepository extends Omit<Served, "app"> {
 // and secrets the command creates are listed on the next read, so a second run sees the first run's writes.
 function repositoryHandlers(name: string, options: Served) {
   const config = "config" in options ? options.config : VALID_CONFIG;
-  const labels = new Set(options.labels ?? REQUEST_LABELS);
+  const labels = new Map<string, FixtureLabel>(
+    (options.labels ?? TABLE).map((label) => {
+      const full =
+        typeof label === "string"
+          ? (TABLE.find((known) => known.name === label) ?? {
+              name: label,
+              color: "ededed",
+              description: "",
+            })
+          : label;
+      return [full.name, full];
+    }),
+  );
   const secrets = new Set(options.secrets ?? ["FACTORY_DISPATCH_TOKEN"]);
   // A write GitHub refuses, or the write applied to the fixture's state.
   const refuse = (args: string[]) =>
@@ -74,9 +134,24 @@ function repositoryHandlers(name: string, options: Served) {
   const write = (args: string[]) => {
     if (refuse(args))
       return new Error(`gh ${args[0] ?? ""} failed (exit 1): HTTP 403`);
-    if (!["label create", "secret set"].includes(args.slice(0, 2).join(" ")))
+    const call = args.slice(0, 2).join(" ");
+    if (!["label create", "label edit", "secret set"].includes(call))
       return new Error(`unexpected gh call: ${args.join(" ")}`);
-    (args[0] === "label" ? labels : secrets).add(args[2] ?? "");
+    if (args[0] !== "label") secrets.add(args[2] ?? "");
+    else {
+      const flag = (option: string) => args[args.indexOf(option) + 1] ?? "";
+      const labelName = args[2] ?? "";
+      const known = labels.get(labelName);
+      if (call === "label edit" && !known)
+        return new Error(`gh label edit: no label ${labelName}`);
+      labels.set(labelName, {
+        name: labelName,
+        color: flag("--color") || (known?.color ?? ""),
+        description: args.includes("--description")
+          ? flag("--description")
+          : (known?.description ?? ""),
+      });
+    }
     return "";
   };
   const forwarder = forwarderState(name, options, refuse);
@@ -96,9 +171,7 @@ function repositoryHandlers(name: string, options: Served) {
       content: Buffer.from(config ?? "").toString("base64"),
     },
     [`repos/${name}/labels`]: (args: string[]) =>
-      refuse(args)
-        ? httpError(502, "Server Error")
-        : [[...labels].map((label) => ({ name: label }))],
+      refuse(args) ? httpError(502, "Server Error") : [[...labels.values()]],
     [`repos/${name}/actions/secrets`]: () => [
       {
         total_count: secrets.size,
@@ -127,24 +200,24 @@ function repositoryHandlers(name: string, options: Served) {
 export async function servedAccount(
   t: TestContext,
   repositories: Record<string, AccountRepository>,
-  appOptions?: FakeGithubAppOptions
+  appOptions?: FakeGithubAppOptions,
 ) {
   const names = Object.keys(repositories);
   const app = fakeGithubApp(
     appOptions ?? {
       installedOn: names.filter(
-        (name) => repositories[name]?.installed !== false
+        (name) => repositories[name]?.installed !== false,
       ),
-    }
+    },
   );
   const keyFile = await app.writeKey(await privateDirectory(t));
   const dispatchTokenFile = join(
     await privateDirectory(t),
     "config",
-    "dispatch-token"
+    "dispatch-token",
   );
   const each = names.map((name) =>
-    repositoryHandlers(name, repositories[name] ?? {})
+    repositoryHandlers(name, repositories[name] ?? {}),
   );
   const gh = fakeGh({
     // Before `api user`, which this call's arguments also contain.
@@ -162,11 +235,11 @@ export async function servedAccount(
     "api user": (args: string[]) =>
       args.length === 2 ? OPERATOR : new Error(`unexpected gh call`),
     ...(Object.fromEntries(
-      each.flatMap(({ handlers }) => Object.entries(handlers))
+      each.flatMap(({ handlers }) => Object.entries(handlers)),
     ) as NonNullable<Parameters<typeof fakeGh>[0]>),
   });
   const forwarders = Object.fromEntries(
-    names.map((name, index) => [name, each[index]?.forwarder])
+    names.map((name, index) => [name, each[index]?.forwarder]),
   );
   // The App fake fails every lookup or none; a repository's `lookupStatus` fails its own.
   const fetch: typeof app.fetch = async (input, init) => {
@@ -185,7 +258,7 @@ export async function served(t: TestContext, options: Served = {}) {
   const { forwarders, ...account } = await servedAccount(
     t,
     { [repository]: options },
-    options.app ?? { installedOn: [repository] }
+    options.app ?? { installedOn: [repository] },
   );
   return {
     ...account,
@@ -197,7 +270,7 @@ export async function served(t: TestContext, options: Served = {}) {
 export async function writeDispatchToken(
   file: string,
   mode = 0o600,
-  value = `github_pat_${randomBytes(30).toString("base64url")}`
+  value = `github_pat_${randomBytes(30).toString("base64url")}`,
 ) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, `${value}\n`, { mode });
@@ -221,16 +294,23 @@ export function assertNoWrites({
     assert.ok(
       ["api", "variable"].includes(args[0] ?? "") &&
         !args.some((arg) =>
-          ["--method", "-X", "-f", "-F", "--field", "--input"].includes(arg)
+          ["--method", "-X", "-f", "-F", "--field", "--input"].includes(arg),
         ) &&
         (args[0] !== "variable" || args[1] === "list"),
-      `gh write: ${args.join(" ")}`
+      `gh write: ${args.join(" ")}`,
     );
   }
   for (const { method, path } of app.requests)
     assert.ok(
       method === "GET" ||
         /^\/app\/installations\/\d+\/access_tokens$/u.test(path),
-      `App write: ${method} ${path}`
+      `App write: ${method} ${path}`,
     );
+}
+
+/** The table's labels with the given fields changed, by label name. */
+export function drifted(patches: Record<string, Partial<FixtureLabel>>) {
+  const labels: FixtureLabel[] = [];
+  for (const label of TABLE) labels.push({ ...label, ...patches[label.name] });
+  return labels;
 }

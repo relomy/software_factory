@@ -9,7 +9,7 @@ export async function selectedTask(
   task: RunTaskArguments[0],
   runner: RunTaskArguments[1],
   directory: RunTaskArguments[2],
-  options?: RunTaskArguments[3]
+  options?: RunTaskArguments[3],
 ) {
   const modelSelection = { provider, model: "explicit-alias" };
   return runTask(
@@ -30,6 +30,6 @@ export async function selectedTask(
         model: "explicit-alias",
         modelSelection,
       },
-    }
+    },
   );
 }

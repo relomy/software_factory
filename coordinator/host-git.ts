@@ -30,7 +30,7 @@ export function repositorySlug(repoPath: string) {
   const match = remote.match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/);
   if (!match)
     throw new Error(
-      `Could not infer GitHub owner/repository from origin: ${remote}`
+      `Could not infer GitHub owner/repository from origin: ${remote}`,
     );
   return match[1];
 }

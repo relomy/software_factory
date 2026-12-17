@@ -5,7 +5,7 @@ import test from "node:test";
 import { main } from "./cli.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
-import { mkdtemp, writeFile, rm, mkdir, readFile } from "node:fs/promises";
+import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createImplementationWriters } from "./gh.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
@@ -35,7 +35,7 @@ test("unattended records the App's bot identity and blocks report calls after a 
         },
         createPhaseRunner: async (options) => {
           assert.ok(
-            !JSON.stringify(options).includes("synthetic-writer-canary")
+            !JSON.stringify(options).includes("synthetic-writer-canary"),
           );
           // Neither the token nor the App key path reaches runner options.
           assert.ok(!JSON.stringify(options).includes(file));
@@ -50,18 +50,20 @@ test("unattended records the App's bot identity and blocks report calls after a 
       const saved: unknown = JSON.parse(
         await readFile(
           join(state, "github-example-fixture-issue-1.json"),
-          "utf8"
-        )
+          "utf8",
+        ),
       );
       assert.ok(
-        typeof saved === "object" && saved !== null && "writerIdentity" in saved
+        typeof saved === "object" &&
+          saved !== null &&
+          "writerIdentity" in saved,
       );
       assert.deepEqual(saved.writerIdentity, {
         mode: "github-app",
         login: app.login,
       });
       assert.deepEqual(app.violations, []);
-      assert.equal(calls.length, 3); // the issue and its comments read, then the report comment-list rejected; no login lookup, POST or cleanup GitHub calls
+      assert.equal(calls.length, 4); // the issue, its comments and its blockers read, then the report comment-list rejected; no login lookup, POST or cleanup GitHub calls
       assert.ok(!JSON.stringify(saved).includes("synthetic-writer-canary"));
       assert.ok(!output.join("").includes("synthetic-writer-canary"));
     } finally {
@@ -70,7 +72,10 @@ test("unattended records the App's bot identity and blocks report calls after a 
   }));
 
 for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
-  "discussion" | "labels" | "PR" | "report"
+  | "discussion"
+  | "labels"
+  | "PR"
+  | "report"
 )[])
   test(`a rejected ${operation} blocks every subsequent transport including push`, () =>
     fixture(async ({ args, fetch }) => {
@@ -103,7 +108,7 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
             const stoppedAt = calls;
             await assert.rejects(
               writers.tracker.createComment(1, "later report"),
-              /stopped/
+              /stopped/,
             );
             await assert.rejects(
               writers.tracker.removeIssueLabel({
@@ -111,28 +116,28 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
                 issue: 1,
                 label: "agent:in-progress",
               }),
-              /stopped/
+              /stopped/,
             );
             await assert.rejects(
               writers.publication.git.remoteBranchSha({
                 branch: "factory/test",
               }),
-              /stopped/
+              /stopped/,
             );
             await assert.rejects(
               writers.publication.git.publishBranch({
                 branch: "factory/test",
                 commit: "x",
                 startingCommit: "x",
-              })
+              }),
             );
             assert.equal(calls, stoppedAt);
             throw new Error("verified stop");
           },
         }),
-        /verified stop/
+        /verified stop/,
       );
-      assert.equal(calls, 3);
+      assert.equal(calls, 4);
     }));
 
 test("an unattended question records and reports only the App writer despite ambient credentials", () =>
@@ -158,7 +163,7 @@ test("an unattended question records and reports only the App writer despite amb
               typeof posted === "object" &&
                 posted !== null &&
                 "body" in posted &&
-                typeof posted.body === "string"
+                typeof posted.body === "string",
             );
             assert.match(posted.body, /github-app/);
             return JSON.stringify({ id: 1 });
@@ -175,11 +180,13 @@ test("an unattended question records and reports only the App writer despite amb
       const saved: unknown = JSON.parse(
         await readFile(
           join(state, "github-example-fixture-issue-1.json"),
-          "utf8"
-        )
+          "utf8",
+        ),
       );
       assert.ok(
-        typeof saved === "object" && saved !== null && "writerIdentity" in saved
+        typeof saved === "object" &&
+          saved !== null &&
+          "writerIdentity" in saved,
       );
       assert.deepEqual(saved.writerIdentity, {
         mode: "github-app",
@@ -201,12 +208,6 @@ test(
   },
   () =>
     fixture(async ({ root, repo, file }) => {
-      const privateProxies = await mkdtemp(join(root, ".factory-push-hooks-"));
-      const proxy = join(privateProxies, "pre-push");
-      await writeFile(proxy, "#!/bin/sh\nexit 0\n", {
-        mode: 0o700,
-        flag: "wx",
-      });
       const codexHome = join(root, "codex");
       await mkdir(codexHome, { mode: 0o700 });
       await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
@@ -222,22 +223,21 @@ test(
         cacheDirectory: join(root, "cache"),
         diagnosticsDirectory: join(root, "diagnostics"),
       });
-      const probe = `node -e 'const fs=require("node:fs"); if (["GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","FACTORY_WRITER_TOKEN"].some(k=>process.env[k])) process.exit(10); for(const path of [${JSON.stringify(file)},${JSON.stringify(proxy)}]) { try { fs.readFileSync(path); process.exit(11); } catch(e) { if(!["EACCES","EPERM"].includes(e.code)) process.exit(12); } } try { fs.writeFileSync(${JSON.stringify(proxy)}, "spoof"); process.exit(13); } catch(e) { if(!["EACCES","EPERM"].includes(e.code)) process.exit(14); }'`;
+      const probe = `node -e 'const fs=require("node:fs"); if (["GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","FACTORY_WRITER_TOKEN"].some(k=>process.env[k])) process.exit(10); for(const path of [${JSON.stringify(file)}]) { try { fs.readFileSync(path); process.exit(11); } catch(e) { if(!["EACCES","EPERM"].includes(e.code)) process.exit(12); } }'`;
       try {
         await runner.open(undefined, head);
         assert.ok(runner.sandbox && runner.taskSandboxes);
         assert.equal((await runner.sandbox.exec(probe)).exitCode, 0);
         await runner.taskSandboxes.withChecks(async (sandbox: Sandbox) =>
-          assert.equal((await sandbox.exec(probe)).exitCode, 0)
+          assert.equal((await sandbox.exec(probe)).exitCode, 0),
         );
         await runner.taskSandboxes.withBaselineChecks(
           head,
           async (sandbox: Sandbox) =>
-            assert.equal((await sandbox.exec(probe)).exitCode, 0)
+            assert.equal((await sandbox.exec(probe)).exitCode, 0),
         );
       } finally {
         await runner.close();
-        await rm(privateProxies, { recursive: true, force: true });
       }
-    })
+    }),
 );

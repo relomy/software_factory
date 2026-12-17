@@ -5,51 +5,63 @@ import { join } from "node:path";
 import test from "node:test";
 import { LABEL, exists, withFixture } from "./activity-process-fixture.ts";
 
-for (const point of [
-  "accepted",
-  "terminal-save",
-  "runner-close",
-  "final-sync",
-]) {
-  test(
-    `a second engine command through canonical aliases fails promptly while the first is paused at ${point}, then succeeds after release`,
-    { timeout: 120_000 },
-    () =>
-      withFixture(async ({ canonical, aliases, start, labels, calls }) => {
-        const first = start("a", 7, { barriers: [point] });
+// The pause points in the order one run reaches them. A single run is held at each in turn, with every second
+// command probed at every pause, and then released to the next.
+const points = ["accepted", "terminal-save", "runner-close", "final-sync"];
+
+test(
+  "a second engine command through canonical aliases fails promptly at every pause point of the first, then succeeds after release",
+  { timeout: 120_000 },
+  () =>
+    withFixture(async ({ canonical, aliases, start, labels, calls }) => {
+      const first = start("a", 7, { barriers: points });
+      for (const [step, point] of points.entries()) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await first.reached(point);
         // The lease is held through cleanup and the final synchronization.
-        assert.equal(await exists(join(canonical, "active-task.lock")), true);
-        assert.equal((await labels()).includes(LABEL), true);
+        assert.equal(
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+          await exists(join(canonical, "active-task.lock")),
+          true,
+          point,
+        );
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+        assert.equal((await labels()).includes(LABEL), true, point);
 
         for (const [index, alias] of [undefined, ...aliases].entries()) {
-          const second = start(`b${index}`, 8 + index, { stateDir: alias });
+          const second = start(`b${step}${index}`, 8 + index, {
+            stateDir: alias,
+          });
           // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           const result = await second.done;
-          assert.notEqual(result.code, 0);
+          assert.notEqual(result.code, 0, point);
           assert.match(result.stderr, /single-active-task lease/);
         }
-        assert.equal((await labels()).includes(LABEL), true);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+        assert.equal((await labels()).includes(LABEL), true, point);
         // The refused commands made no label call (their writers are built before the lease, as before).
         assert.equal(
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           (await calls()).some(
-            (line) => line.startsWith("b") && !line.endsWith("writers")
+            (line) => line.startsWith("b") && !line.endsWith("writers"),
           ),
-          false
+          false,
+          point,
         );
 
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await first.release(point);
-        const finished = await first.done;
-        assert.equal(finished.code, 0, finished.stderr);
-        assert.deepEqual(await labels(), ["bug"]);
-        assert.equal(await exists(join(canonical, "active-task.lock")), false);
+      }
+      const finished = await first.done;
+      assert.equal(finished.code, 0, finished.stderr);
+      assert.deepEqual(await labels(), ["bug"]);
+      assert.equal(await exists(join(canonical, "active-task.lock")), false);
 
-        const later = await start("c", 9).done;
-        assert.equal(later.code, 0, later.stderr);
-        assert.deepEqual(await labels(), ["bug"]);
-      })
-  );
-}
+      const later = await start("c", 9).done;
+      assert.equal(later.code, 0, later.stderr);
+      assert.deepEqual(await labels(), ["bug"]);
+    }),
+);
 
 test(
   "an unmanaged same-issue run executes concurrently and finishes after canonical label removal, with no label effects",
@@ -76,9 +88,9 @@ test(
       assert.match(result.stderr, /skipped \(alternate-state-directory/);
       assert.equal(
         (await calls()).some(
-          (line) => line.startsWith("u ") && !line.endsWith("writers")
+          (line) => line.startsWith("u ") && !line.endsWith("writers"),
         ),
-        false
+        false,
       );
-    })
+    }),
 );

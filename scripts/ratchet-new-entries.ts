@@ -49,7 +49,7 @@ export function configuredRules(config: string): Set<string> {
     parsed = JSON.parse(config.replace(/^\s*\/\/.*$/gm, ""));
   } catch {
     throw new Error(
-      `ratchet: cannot read ${configFile} to find introduced rules`
+      `ratchet: cannot read ${configFile} to find introduced rules`,
     );
   }
   const { rules, overrides } = (parsed ?? {}) as {
@@ -73,13 +73,13 @@ export function configuredRules(config: string): Set<string> {
 // introduces every rule.
 export function introducedRules(
   base: string | undefined,
-  head: string | undefined
+  head: string | undefined,
 ): Set<string> {
   const before = base === undefined ? new Set<string>() : configuredRules(base);
   return new Set(
     [...(head === undefined ? [] : configuredRules(head))].filter(
-      (rule) => !before.has(rule)
-    )
+      (rule) => !before.has(rule),
+    ),
   );
 }
 
@@ -88,10 +88,10 @@ export function introducedRules(
 // however the config spells it or however often it was switched off.
 export function seedableRules(
   introduced: ReadonlySet<string>,
-  baseAllowance: Allowance
+  baseAllowance: Allowance,
 ): Set<string> {
   const counted = new Set(
-    Object.values(baseAllowance).flatMap((rules) => Object.keys(rules))
+    Object.values(baseAllowance).flatMap((rules) => Object.keys(rules)),
   );
   return new Set([...introduced].filter((rule) => !counted.has(rule)));
 }
@@ -108,7 +108,7 @@ export function entryMayEnter(
   file: string,
   rule: string,
   amount: number,
-  { introduced, renames, live, measured }: NewEntries
+  { introduced, renames, live, measured }: NewEntries,
 ): boolean {
   const converted =
     typedRules.includes(rule) &&

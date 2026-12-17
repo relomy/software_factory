@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { delimiter, dirname, join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { psAvailable } from "../coordinator/test-capabilities.ts";
 
-import { hostLimits } from "./run-unit-tests.mjs";
+import { directGitEnv, hostLimits } from "./run-unit-tests.mjs";
 
 const runner = new URL("./run-unit-tests.mjs", import.meta.url);
 const hang = fixture("unit-test-hang.ts");
@@ -19,7 +26,7 @@ const skipWithoutPs = psAvailable() ? false : "sandbox denies /bin/ps";
 function fixture(name) {
   return relative(
     process.cwd(),
-    fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
+    fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)),
   );
 }
 
@@ -31,7 +38,7 @@ function writePassingFiles(root, count, { slowFirst = false } = {}) {
     const wait = slowFirst && index === 0 ? "await setTimeout(3000);" : "";
     writeFileSync(
       file,
-      `import { test } from "node:test";\nimport { setTimeout } from "node:timers/promises";\ntest("passes", async () => { ${wait} });\n`
+      `import { test } from "node:test";\nimport { setTimeout } from "node:timers/promises";\ntest("passes", async () => { ${wait} });\n`,
     );
     return file;
   });
@@ -42,10 +49,12 @@ function escapeRegExp(text) {
 }
 
 // A copy of the environment for a child process, without the outer runner's
-// test context. Optionally drops NODE_OPTIONS so the nested runner supplies its own.
+// test context or the skip listing CI asks it for, which a nested run would
+// print too. Optionally drops NODE_OPTIONS so the nested runner supplies its own.
 function childEnv(env = process.env, { dropNodeOptions = false } = {}) {
   const copy = { ...env };
   delete copy.NODE_TEST_CONTEXT;
+  delete copy.FACTORY_LIST_SKIPS;
   if (dropNodeOptions) delete copy.NODE_OPTIONS;
   return copy;
 }
@@ -58,13 +67,13 @@ function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
   });
 }
 
-// A passing run prints the totals line, then one slowest-files line, and nothing else.
+// A passing run prints the totals line, one slowest-files line, then the spawn total, and nothing else.
 function assertTotalsThenSlowest(stdout, expectedTotals = totals) {
   assert.ok(stdout.startsWith(expectedTotals), stdout);
   assert.match(
     stdout.slice(expectedTotals.length),
-    /^slowest files: \d+\.\ds [^\n]+\n$/,
-    stdout
+    /^slowest files: \d+\.\ds [^\n]+\nspawns: \d+ from \d+ files\n$/,
+    stdout,
   );
 }
 
@@ -72,7 +81,7 @@ function runFixture(
   testTimeoutMs,
   env = process.env,
   denyPs = false,
-  files = [hang, failure]
+  files = [hang, failure],
 ) {
   return spawnSync(
     process.execPath,
@@ -87,7 +96,7 @@ function runFixture(
        });`,
       ...files,
     ],
-    { env: childEnv(env), encoding: "utf8", timeout: 15000 }
+    { env: childEnv(env), encoding: "utf8", timeout: 15000 },
   );
 }
 
@@ -102,7 +111,7 @@ test(
     const slowFile = join(root, "slow.test.mjs");
     writeFileSync(
       slowFile,
-      `import { setTimeout } from "node:timers/promises";\nawait setTimeout(1000);\n`
+      `import { setTimeout } from "node:timers/promises";\nawait setTimeout(1000);\n`,
     );
     const slow = relative(process.cwd(), slowFile);
     const result = runFixture(1000, process.env, false, [slow, failure, hang]);
@@ -110,25 +119,25 @@ test(
     assert.equal(result.status, 1);
     assert.ok(
       result.stderr.includes(
-        `${failure} — fixture fails immediately\n  fixture assertion\n`
+        `${failure} — fixture fails immediately\n  fixture assertion\n`,
       ),
-      result.stderr
+      result.stderr,
     );
     assert.ok(
       result.stderr.includes(
-        `${hang} — fixture never resolves\n  test timed out after 1000ms\n`
+        `${hang} — fixture never resolves\n  test timed out after 1000ms\n`,
       ),
-      result.stderr
+      result.stderr,
     );
     assert.match(
       result.stderr,
       new RegExp(
-        `\\nFinished files, slowest first:\\n  \\d+\\.\\ds  ${escapeRegExp(slow)}\\n  \\d+\\.\\ds  ${escapeRegExp(failure)}\\nUnit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`
+        `\\nFinished files, slowest first:\\n  \\d+\\.\\ds  ${escapeRegExp(slow)}\\n  \\d+\\.\\ds  ${escapeRegExp(failure)}\\nUnit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`,
       ),
-      result.stderr
+      result.stderr,
     );
     assert.ok(!result.stdout.includes("slowest files"), result.stdout);
-  }
+  },
 );
 
 test("a passing run names the five slowest files, slowest first", (t) => {
@@ -140,8 +149,8 @@ test("a passing run names the five slowest files, slowest first", (t) => {
   const result = runRunner(files);
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  const [, line, ...rest] = result.stdout.split("\n");
-  assert.deepEqual(rest, [""]);
+  const [, line, spawns] = result.stdout.split("\n");
+  assert.match(spawns, /^spawns: /, result.stdout);
   const entries = line.replace("slowest files: ", "").split(" · ");
   assert.equal(entries.length, 5, line);
   // Only the 3 s gap is guaranteed; other files may land anywhere on a loaded host.
@@ -152,7 +161,7 @@ test("a passing run names the five slowest files, slowest first", (t) => {
   assert.deepEqual(
     durationsInSeconds,
     [...durationsInSeconds].sort((a, b) => b - a),
-    line
+    line,
   );
 });
 
@@ -162,14 +171,14 @@ test("a failing run still names the slowest files after the totals", (t) => {
   const failing = join(root, "failing.test.mjs");
   writeFileSync(
     failing,
-    `import { test } from "node:test";\ntest("fails", () => { throw new Error("fixture failure"); });\n`
+    `import { test } from "node:test";\ntest("fails", () => { throw new Error("fixture failure"); });\n`,
   );
   const result = runRunner([failing]);
   assert.ifError(result.error);
   assert.equal(result.status, 1, result.stdout);
   assertTotalsThenSlowest(
     result.stdout,
-    "tests 1 · pass 0 · fail 1 · skipped 0 · todo 0\n"
+    "tests 1 · pass 0 · fail 1 · skipped 0 · todo 0\n",
   );
 });
 
@@ -179,7 +188,7 @@ test("a passing run prints the totals line and one slowest-files line, with no d
   const passing = join(root, "passing.test.mjs");
   writeFileSync(
     passing,
-    `import { test } from "node:test";\ntest("passes", () => {});\n`
+    `import { test } from "node:test";\ntest("passes", () => {});\n`,
   );
   const result = runRunner([passing]);
   assert.ifError(result.error);
@@ -218,7 +227,7 @@ test("blocks external fetches and dispatches loopback fetches", async () => {
   assert.equal(child.status, 1, child.stderr);
   assert.ok(child.stderr.includes(denied.message), child.stderr);
 });
-`
+`,
   );
   // The nested runner must supply its own preload even under an outer runner.
   const result = runRunner([probe], { dropNodeOptions: true });
@@ -275,7 +284,7 @@ test("commits with the supplied identity and keeps fixtures out of /tmp", () => 
       assert.ok(path !== base && !path.startsWith(base + "/"), path + " is under " + base);
   }
 });
-`
+`,
   );
   const result = runRunner([probe]);
   assert.ifError(result.error);
@@ -289,7 +298,7 @@ test("the suite deadline kills the primary process group when ps fails", (t) => 
   const result = runFixture(
     30000,
     { ...process.env, UNIT_TEST_FIXTURE_PRIMARY_PID_FILE: pidFile },
-    true
+    true,
   );
   const pid = Number(readFileSync(pidFile, "utf8"));
   let alive = true;
@@ -313,15 +322,15 @@ test("the suite deadline kills the primary process group when ps fails", (t) => 
   assert.match(
     result.stderr,
     new RegExp(
-      `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n`
+      `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n`,
     ),
-    result.stderr
+    result.stderr,
   );
   assert.deepEqual(
     result.stderr
       .split("\n")
       .filter((line) => line.includes("tree walk skipped")),
-    ["Unit suite process tree walk skipped: spawnSync /bin/ps EPERM"]
+    ["Unit suite process tree walk skipped: spawnSync /bin/ps EPERM"],
   );
 });
 
@@ -344,17 +353,17 @@ test(
     assert.equal(result.status, 1);
     assert.ok(
       new RegExp(
-        `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`
+        `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`,
       ).test(result.stderr),
-      result.stderr
+      result.stderr,
     );
     if (isRunning(pid)) await setTimeout(250);
     assert.equal(
       isRunning(pid),
       false,
-      "detached fixture child survived the deadline"
+      "detached fixture child survived the deadline",
     );
-  }
+  },
 );
 
 function isRunning(pid) {
@@ -379,10 +388,153 @@ const names = ${JSON.stringify(DISALLOWED_PROVIDER_ENV)};
 test("provider variables are absent", () => {
   assert.deepEqual(names.filter((name) => name in process.env), []);
 });
-`
+`,
   );
   const env = { ...process.env };
   for (const name of DISALLOWED_PROVIDER_ENV) env[name] = "0";
   const result = runRunner([probe], { env });
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test("tests get a Node compile cache inside the per-run isolated root", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const probe = join(root, "compile-cache.test.mjs");
+  writeFileSync(
+    probe,
+    `import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+
+test("compile cache lives in the isolated root and reaches child nodes", () => {
+  const isolatedRoot = dirname(process.env.TMPDIR);
+  assert.equal(process.env.NODE_COMPILE_CACHE, join(isolatedRoot, "compile-cache"));
+  const child = spawnSync(
+    process.execPath,
+    ["-p", "process.env.NODE_COMPILE_CACHE"],
+    { encoding: "utf8" },
+  );
+  assert.equal(child.stdout.trim(), process.env.NODE_COMPILE_CACHE);
+});
+`,
+  );
+  const env = { ...process.env, NODE_COMPILE_CACHE: "/nonexistent/host-cache" };
+  const result = runRunner([probe], { env });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
+// A stand-in for the Command Line Tools tree: usr/bin/git plus the two
+// directories git locates relative to its own real binary.
+function fakeGitTree(t) {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const usr = join(realpathSync(root), "tools", "usr");
+  mkdirSync(join(usr, "bin"), { recursive: true });
+  mkdirSync(join(usr, "libexec", "git-core"), { recursive: true });
+  mkdirSync(join(usr, "share", "git-core", "templates"), { recursive: true });
+  writeFileSync(join(usr, "bin", "git"), "#!/bin/sh\n", { mode: 0o755 });
+  return { root, usr };
+}
+
+test("on darwin the runner puts the real git first on PATH with its exec and template dirs", (t) => {
+  const { root, usr } = fakeGitTree(t);
+  const env = directGitEnv(root, {
+    platform: "darwin",
+    path: "/usr/bin:/bin",
+    resolveGit: () => join(usr, "bin", "git"),
+  });
+  const [shimDir, ...rest] = env.PATH.split(delimiter);
+  assert.equal(rest.join(delimiter), "/usr/bin:/bin");
+  assert.equal(realpathSync(join(shimDir, "git")), join(usr, "bin", "git"));
+  assert.equal(env.GIT_EXEC_PATH, join(usr, "libexec", "git-core"));
+  assert.equal(
+    env.GIT_TEMPLATE_DIR,
+    join(usr, "share", "git-core", "templates"),
+  );
+  // Git finds these two beside the directory it is started from.
+  for (const dir of ["libexec", "share"]) {
+    assert.equal(
+      realpathSync(join(dirname(shimDir), dir, "git-core")),
+      join(usr, dir, "git-core"),
+    );
+  }
+});
+
+// A Seatbelt sandbox takes PATH from the runner but not GIT_EXEC_PATH, so a git
+// started there finds its own files from where it was started. Apple git that
+// cannot falls back to /Applications/Xcode.app, which the sandbox cannot read.
+test(
+  "the git the runner puts on PATH finds its own files without the runner's variables",
+  { skip: process.platform !== "darwin" && "needs the Command Line Tools git" },
+  (t) => {
+    const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const env = directGitEnv(root, { path: "/usr/bin:/bin" });
+    // The system gitconfig is found the same way, from the prefix git derives
+    // from where it was started. `--html-path` reports a path from that prefix
+    // without needing any file to exist, so it holds on a host with no Xcode
+    // too. Under /Applications is the failure this guards against.
+    const html = spawnSync("git", ["--html-path"], {
+      env: { PATH: env.PATH },
+      encoding: "utf8",
+    });
+    assert.equal(html.status, 0, html.stderr);
+    const prefix = join(root, "git-usr") + sep;
+    assert.ok(
+      html.stdout.trim().startsWith(prefix),
+      `git derived its prefix as ${html.stdout.trim()}, not inside ${prefix}`,
+    );
+    assert.ok(!html.stdout.includes("/Applications/"), html.stdout);
+    const result = spawnSync("git", ["--exec-path"], {
+      env: { PATH: env.PATH },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      realpathSync(result.stdout.trim()),
+      realpathSync(env.GIT_EXEC_PATH),
+    );
+  },
+);
+
+test("off darwin the runner leaves the environment alone and does not resolve git", () => {
+  const env = directGitEnv("/unused", {
+    platform: "linux",
+    path: "/usr/bin",
+    resolveGit: () => assert.fail("resolved git off darwin"),
+  });
+  assert.deepEqual(env, {});
+});
+
+test("on darwin a git whose exec or template dir is missing fails the run, with nothing half-set", (t) => {
+  const { root, usr } = fakeGitTree(t);
+  rmSync(join(usr, "libexec"), { recursive: true });
+  assert.throws(
+    () =>
+      directGitEnv(root, {
+        platform: "darwin",
+        path: "/usr/bin",
+        resolveGit: () => join(usr, "bin", "git"),
+      }),
+    /GIT_EXEC_PATH.*does not exist/,
+  );
+});
+
+test("on darwin a git that cannot be resolved fails the run", (t) => {
+  const { root } = fakeGitTree(t);
+  assert.throws(
+    () =>
+      directGitEnv(root, {
+        platform: "darwin",
+        path: "/usr/bin",
+        resolveGit: () => {
+          throw new Error(
+            "xcrun did not resolve Git inside Command Line Tools",
+          );
+        },
+      }),
+    /xcrun did not resolve/,
+  );
 });

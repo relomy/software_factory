@@ -28,7 +28,7 @@ test("a saved independent run is recovered by reopening its recorded repository 
             roots.push(context.runRepository.repositoryPath);
             assert.equal(context.currentHead, editedHead);
             if (phase === "checks") return { result: "passed" };
-            return { result: "approved", reviewedHead: context.currentHead };
+            return { result: "reviewed", reviewedHead: context.currentHead };
           },
         },
         stateDirectory,
@@ -43,7 +43,7 @@ test("a saved independent run is recovered by reopening its recorded repository 
             assert.equal(range.repositoryPath, "/run/repository");
             return { detected: false, evidence: [] };
           },
-        }
+        },
       );
 
       assert.equal(reopened.length, 1);
@@ -54,10 +54,10 @@ test("a saved independent run is recovered by reopening its recorded repository 
       assert.equal(state.runRepository.currentHead, editedHead);
       assert.ok(
         state.events.some(
-          (event) => event.type === "resume" && event.operation === "checks"
-        )
+          (event) => event.type === "resume" && event.operation === "checks",
+        ),
       );
-    }
+    },
   ));
 
 test("recovery that cannot reopen the recorded repository fails actionably and leaves the saved run untouched", () =>
@@ -72,13 +72,13 @@ test("recovery that cannot reopen the recorded repository fails actionably and l
             run: async () => assert.fail("no phase may run"),
           },
           stateDirectory,
-          { coordinatorIdentity, resumeChecks: true, ...extra }
+          { coordinatorIdentity, resumeChecks: true, ...extra },
         );
 
       // No reopen capability: the source checkout is never a fallback.
       await assert.rejects(
         resume({}),
-        /no run repository reopen capability.*\/run\/repository.*retained untouched/su
+        /no run repository reopen capability.*\/run\/repository.*retained untouched/su,
       );
       assert.equal(await readFile(path, "utf8"), before);
 
@@ -86,11 +86,11 @@ test("recovery that cannot reopen the recorded repository fails actionably and l
         resume({
           reopenRunRepository() {
             throw new Error(
-              "Run repository validation failed at /run/repository: recorded workspace head differs; storage retained"
+              "Run repository validation failed at /run/repository: recorded workspace head differs; storage retained",
             );
           },
         }),
-        /workspace head differs; storage retained/u
+        /workspace head differs; storage retained/u,
       );
       assert.equal(await readFile(path, "utf8"), before);
 
@@ -100,10 +100,10 @@ test("recovery that cannot reopen the recorded repository fails actionably and l
       await writeFile(path, JSON.stringify(inconsistent));
       await assert.rejects(
         resume({ reopenRunRepository: (saved) => saved }),
-        /records head .* but the run's head is/u
+        /records head .* but the run's head is/u,
       );
       assert.equal(await readFile(path, "utf8"), JSON.stringify(inconsistent));
-    }
+    },
   ));
 
 test("an interrupted initialization or a non-resumable independent run is refused with its storage named and retained", () =>
@@ -113,7 +113,7 @@ test("an interrupted initialization or a non-resumable independent run is refuse
       await assert.rejects(
         runTask(
           task,
-          { run: async () => ({ result: "approved" }) },
+          { run: async () => ({ result: "reviewed" }) },
           stateDirectory,
           {
             coordinatorIdentity,
@@ -122,9 +122,9 @@ test("an interrupted initialization or a non-resumable independent run is refuse
               await record({ ...metadata, status: "initializing" });
               throw new Error("killed");
             },
-          }
+          },
         ),
-        /killed/u
+        /killed/u,
       );
       const before = await readFile(path, "utf8");
       const resumeTask = { ...task, input: { head: startingCommit } };
@@ -139,10 +139,10 @@ test("an interrupted initialization or a non-resumable independent run is refuse
               coordinatorIdentity,
               ...extra,
               reopenRunRepository: (saved) => saved,
-            }
+            },
           ),
-          /run repository at \/run\/repository .*retained untouched/su
+          /run repository at \/run\/repository .*retained untouched/su,
         );
       assert.equal(await readFile(path, "utf8"), before);
-    }
+    },
   ));

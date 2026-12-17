@@ -23,7 +23,7 @@ export function operatorEvent(value: unknown) {
 
 /** A run repository as a resumed run reopens it: an object that names its current head. */
 export function hasCurrentHead(
-  value: unknown
+  value: unknown,
 ): value is { currentHead: string } {
   return (
     typeof value === "object" &&
@@ -38,7 +38,7 @@ export function statusTask(output: string) {
   const [task] = list(
     fields(JSON.parse(output), "status").tasks,
     "tasks",
-    fields
+    fields,
   );
   return fields(task, "the first task");
 }
@@ -50,7 +50,7 @@ export function abandonedStatusTask(output: string) {
     saved: fields(task.saved, "saved"),
     operatorAbandonment: fields(
       task.operatorAbandonment,
-      "operatorAbandonment"
+      "operatorAbandonment",
     ),
   });
 }

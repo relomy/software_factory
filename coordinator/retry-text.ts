@@ -40,6 +40,8 @@ const NAMES_REASON_KIND: Readonly<Record<ReasonKind, boolean>> = {
   blocked: true,
   "correction-exhausted": false,
   "invalid-pr-text": true,
+  "invalid-pr-title": true,
+  "unresolved-findings": false,
 };
 
 // The outcomes whose retry line names the retry basis rather than a saved reason kind: a `checks-failed` run names its
@@ -57,7 +59,7 @@ const NAMED_REASONS: Partial<
   // A `needs-human` record saved with `invalid-result`, before faults ended `failed`, is still named.
   "needs-human": new Set([
     ...Object.keys(NAMES_REASON_KIND).filter(
-      (kind) => NAMES_REASON_KIND[kind as ReasonKind]
+      (kind) => NAMES_REASON_KIND[kind as ReasonKind],
     ),
     "invalid-result",
   ]),
@@ -87,7 +89,7 @@ export function closedRetryFacts({
 export function savedRetryFacts(state: RetriedRecord) {
   const previous = state.retryOf;
   const retryEvent = (Array.isArray(state.events) ? state.events : []).find(
-    (event) => event?.type === "retry"
+    (event) => event?.type === "retry",
   );
   return {
     runId: previous.runId,
@@ -102,7 +104,7 @@ export function savedRetryFacts(state: RetriedRecord) {
 }
 
 export function retryReportLines(
-  state: RetriedRecord | { retryOf?: null } | null | undefined
+  state: RetriedRecord | { retryOf?: null } | null | undefined,
 ) {
   if (!state?.retryOf) return [];
   const facts = savedRetryFacts(state);

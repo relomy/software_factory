@@ -21,7 +21,8 @@ export type BaseOptions = {
 };
 
 type ComparisonRequest =
-  { mode: "--check" | "--staged" } | { mode: "--committed"; revision: string };
+  | { mode: "--check" | "--staged" }
+  | { mode: "--committed"; revision: string };
 
 export function readComparison(
   {
@@ -29,7 +30,7 @@ export function readComparison(
     root,
     baseRef = "origin/main",
   }: Pick<BaseOptions, "git" | "root" | "baseRef">,
-  request: ComparisonRequest
+  request: ComparisonRequest,
 ) {
   const { mode } = request;
   const committed = mode === "--committed";
@@ -63,7 +64,7 @@ export function readComparison(
     allowance: () =>
       readAllowance(
         join(root, allowanceFile),
-        prefix === undefined ? undefined : git("show", prefix + allowanceFile)
+        prefix === undefined ? undefined : git("show", prefix + allowanceFile),
       ),
     introduced: () =>
       introducedRules(baseFile(configFile), headFile(configFile)),
@@ -80,12 +81,12 @@ function readBaseAllowance(options: BaseOptions): Allowance {
 
 function allowanceAt(
   options: BaseOptions,
-  base: string | undefined
+  base: string | undefined,
 ): Allowance {
   const git = options.git;
   if (!base)
     return JSON.parse(
-      readFileSync(join(options.root, allowanceFile), "utf8")
+      readFileSync(join(options.root, allowanceFile), "utf8"),
     ) as Allowance;
   let serialized: string;
   try {
@@ -137,13 +138,13 @@ function changedSince(options: BaseOptions, base: string | undefined) {
     return new Set(names.filter(Boolean));
   } catch {
     throw new BaseAllowanceError(
-      "ratchet: cannot list the files changed since the merge-base; ensure history is available"
+      "ratchet: cannot list the files changed since the merge-base; ensure history is available",
     );
   }
 }
 
 export function readRenames(
-  options: BaseOptions
+  options: BaseOptions,
 ): { from: string; to: string }[] {
   let base: string | undefined;
   try {
@@ -162,7 +163,7 @@ function renamesSince(options: BaseOptions, base: string | undefined) {
       options,
       base,
       "--diff-filter=R",
-      "--name-status"
+      "--name-status",
     );
     const renames = [];
     for (let index = 0; index + 2 < fields.length; index += 3) {
@@ -184,7 +185,7 @@ function snapshotDiff(options: BaseOptions, base: string, ...flags: string[]) {
 
 function renameFailure(): BaseAllowanceError {
   return new BaseAllowanceError(
-    "ratchet: cannot detect renames from the merge-base; ensure the new file is staged and history is available"
+    "ratchet: cannot detect renames from the merge-base; ensure the new file is staged and history is available",
   );
 }
 
@@ -197,11 +198,11 @@ function resolveBase(options: BaseOptions): string | undefined {
         "rev-parse",
         "--verify",
         "--end-of-options",
-        `${options.comparison}^{commit}`
+        `${options.comparison}^{commit}`,
       ).trim();
     } catch {
       throw new BaseAllowanceError(
-        `ratchet: cannot resolve comparison revision ${options.comparison}; fetch the comparison history`
+        `ratchet: cannot resolve comparison revision ${options.comparison}; fetch the comparison history`,
       );
     }
     if (
@@ -209,7 +210,7 @@ function resolveBase(options: BaseOptions): string | undefined {
       comparison === git("rev-parse", "HEAD").trim()
     ) {
       throw new BaseAllowanceError(
-        "ratchet: the committed comparison revision must differ from HEAD"
+        "ratchet: the committed comparison revision must differ from HEAD",
       );
     }
     return mergeBaseWithHead(git, options.comparison, comparison);
@@ -228,7 +229,7 @@ function resolveBase(options: BaseOptions): string | undefined {
       "--verify",
       "--quiet",
       "--end-of-options",
-      baseRef + "^{commit}"
+      baseRef + "^{commit}",
     );
   } catch {
     if (!git("remote").trim()) return starting;
@@ -237,7 +238,7 @@ function resolveBase(options: BaseOptions): string | undefined {
     return git("merge-base", starting, baseRef).trim();
   } catch {
     throw new BaseAllowanceError(
-      `ratchet: cannot find a merge-base with ${baseRef}; fetch history (git fetch --unshallow origin) or set RATCHET_BASE_REF to a ref that exists`
+      `ratchet: cannot find a merge-base with ${baseRef}; fetch history (git fetch --unshallow origin) or set RATCHET_BASE_REF to a ref that exists`,
     );
   }
 }
@@ -250,13 +251,13 @@ function resolveBase(options: BaseOptions): string | undefined {
 function mergeBaseWithHead(
   git: GitRun,
   revision: string,
-  comparison: string
+  comparison: string,
 ): string {
   try {
     return git("merge-base", comparison, "HEAD").trim();
   } catch {
     throw new BaseAllowanceError(
-      `ratchet: cannot find a merge-base of ${revision} and HEAD; fetch the comparison history (git fetch --unshallow origin)`
+      `ratchet: cannot find a merge-base of ${revision} and HEAD; fetch the comparison history (git fetch --unshallow origin)`,
     );
   }
 }

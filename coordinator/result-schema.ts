@@ -14,11 +14,23 @@ import {
   OPTION_FIELDS,
   REVIEW_LIMITS,
 } from "./architecture-review-result.ts";
+import {
+  CRITERION_EVIDENCE,
+  FINDING_AXES,
+  FINDING_DISPOSITIONS,
+  FINDING_SEVERITIES,
+} from "./review-findings.ts";
 import { PULL_REQUEST_SECTION_FIELDS } from "./pull-request-text.ts";
 import {
+  CHECK_KINDS,
+  CHECK_TEXT_FIELDS,
   EXPERIMENT_FIELDS,
   EXPLORATION_FIELDS,
+  MAX_CHECKS,
+  MAX_CHECK_TEXT,
+  MAX_KEY_POINTS,
   MODEL_RESULTS,
+  VERDICTS,
   type ResultValue,
 } from "./result-shape.ts";
 
@@ -47,7 +59,7 @@ const questions: ResultSchema = {
 // field out by giving null for a nullable one.
 function branch(
   results: readonly string[],
-  fields: Record<string, ResultSchema>
+  fields: Record<string, ResultSchema>,
 ): ResultSchema {
   return {
     type: "object",
@@ -72,9 +84,34 @@ const bounded = (maxLength: number): ResultSchema => ({
   maxLength,
 });
 const boundedFields = <Name extends keyof typeof REVIEW_LIMITS>(
-  names: readonly Name[]
+  names: readonly Name[],
 ) =>
   Object.fromEntries(names.map((name) => [name, bounded(REVIEW_LIMITS[name])]));
+
+// The lead of an ordinary Explore, null in an architecture review (the shape check requires each, or null, by run).
+const leadMembers: Record<string, ResultSchema> = {
+  verdict: nullable({ type: "string", enum: [...VERDICTS] }),
+  verdictReason: nullable(nonBlank),
+  keyPoints: nullable({
+    type: "array",
+    minItems: 1,
+    maxItems: MAX_KEY_POINTS,
+    items: nonBlank,
+  }),
+  checksNotRun: nullable({
+    type: "array",
+    maxItems: MAX_CHECKS,
+    items: closed({
+      kind: { type: "string", enum: [...CHECK_KINDS] },
+      ...Object.fromEntries(
+        CHECK_TEXT_FIELDS.map((name) => [
+          name,
+          { ...nonBlank, maxLength: MAX_CHECK_TEXT },
+        ]),
+      ),
+    }),
+  }),
+};
 
 // An architecture review's members (`architecture-review-result.ts`), null in any other exploration. The schema is the
 // phase's, not the run's, so requiring `areasExamined` of a review is left to the shape check.
@@ -97,6 +134,36 @@ const reviewMembers: Record<string, ResultSchema> = {
     minItems: 1,
     maxItems: REVIEW_LIMITS.areas,
     items: bounded(REVIEW_LIMITS.area),
+  }),
+};
+
+const enumOf = (values: readonly string[]): ResultSchema => ({
+  type: "string",
+  enum: [...values],
+});
+
+// A review's findings and acceptance-criterion evidence (`review-findings.ts`). The cross-field rules (a required finding
+// is never declined, a reason where one is owed) are the shape check's.
+const reviewFindings: ResultSchema = {
+  type: "array",
+  items: closed({
+    axis: enumOf(FINDING_AXES),
+    title: nonBlank,
+    path: nonBlank,
+    line: nullable({ type: "integer" }),
+    body: nonBlank,
+    severity: enumOf(FINDING_SEVERITIES),
+    disposition: enumOf(FINDING_DISPOSITIONS),
+    reason: nullable(text),
+  }),
+};
+const reviewCriteria: ResultSchema = {
+  type: "array",
+  items: closed({
+    criterion: nonBlank,
+    evidence: enumOf(CRITERION_EVIDENCE),
+    location: text,
+    reason: nullable(text),
   }),
 };
 
@@ -126,6 +193,8 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
     branch(["reviewed"], {
       summary: text,
       details: text,
+      findings: reviewFindings,
+      criteria: reviewCriteria,
       ...fieldsOf(PULL_REQUEST_SECTION_FIELDS, nullable(text)),
     }),
     ...humanStops({ summary: nullable(text), details: nullable(text) }),
@@ -145,6 +214,7 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
           additionalProperties: false,
         },
       },
+      ...leadMembers,
       ...reviewMembers,
     }),
   ],
@@ -168,7 +238,7 @@ export function phaseResultSchema(phase: string): ResultSchema | undefined {
 /** The result an enforced turn's final object holds: its `report` member, without the members the provider filled
  * with null, or the reason it holds none. */
 export function unwrapReport(
-  value: unknown
+  value: unknown,
 ): { result: ResultValue } | { error: string } {
   const report =
     value && typeof value === "object"
@@ -180,7 +250,7 @@ export function unwrapReport(
     };
   return {
     result: Object.fromEntries(
-      Object.entries(report).filter(([, member]) => member !== null)
+      Object.entries(report).filter(([, member]) => member !== null),
     ),
   };
 }

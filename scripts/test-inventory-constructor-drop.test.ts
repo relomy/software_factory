@@ -15,11 +15,11 @@ const head = () =>
   classHead()
     .replace(
       'import { capture } from "./methods.mjs";',
-      'import { capture } from "./methods.mjs";\nimport { configureRunner } from "./configure.mjs";'
+      'import { capture } from "./methods.mjs";\nimport { configureRunner } from "./configure.mjs";',
     )
     .replace(
       "constructor(name) {\n    this.name = name;\n  }",
-      "constructor(name) {\n    configureRunner(this, name);\n  }"
+      "constructor(name) {\n    configureRunner(this, name);\n  }",
     );
 
 const CONFIGURE =
@@ -46,7 +46,7 @@ function both(t: test.TestContext, drops = ["Runner.describe"]) {
       }),
     ],
     [],
-    { stripTypes: true }
+    { stripTypes: true },
   );
 }
 
@@ -61,6 +61,6 @@ test("a constructor wrapper and a dropped wrapper pass in one run", (t) => {
 test("a constructor is not a droppable wrapper", (t) => {
   assert.throws(
     () => both(t, ["Runner.constructor"]),
-    /Runner\.constructor is not a plain method/
+    /Runner\.constructor is not a plain method/,
   );
 });

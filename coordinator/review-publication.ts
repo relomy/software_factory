@@ -11,7 +11,12 @@ import {
   publishDraftPullRequest,
   completeReview,
 } from "./publication.ts";
+import type { TitleCheck } from "./invalid-pr-title.ts";
+import { reviewOutcome } from "./review-findings.ts";
 import { publicationIntent } from "./recovery-classification.ts";
+
+// The end of a review the gate held: the findings and counts are already in the run record.
+const UNRESOLVED_FINDINGS = { reasonKind: "unresolved-findings" } as const;
 
 type CompleteArgs = Parameters<typeof completeReview>[0];
 
@@ -29,6 +34,7 @@ interface FinalReviewScope {
 interface PublicationWriters {
   base?: string;
   tracker?: unknown;
+  checkTitle?: TitleCheck;
   git: {
     retainCommit?: (request: {
       runRepository: unknown;
@@ -86,20 +92,16 @@ export function makeFinalReview({
     ) {
       throw new Error("Review identity does not match the published head");
     }
-    // The final review ends or publishes only for these three results; a verdict (`approved`, `blocking`) is not one.
     // A new review result fails typecheck here until it is placed in one of the two groups.
     switch (review.result) {
       case "reviewed":
       case "question":
       case "blocked":
         break;
-      case "approved":
-      case "blocking":
-        throw new Error(`Unsupported final review result: ${review.result}`);
       default: {
         const unhandled: never = review;
         throw new Error(
-          `Unsupported final review result: ${(unhandled as { result: string }).result}`
+          `Unsupported final review result: ${(unhandled as { result: string }).result}`,
         );
       }
     }
@@ -124,11 +126,7 @@ export function makeFinalReview({
       await persist(statePath, state);
       return await finish(statePath, state, "needs-human", {
         ...humanStop(review),
-        ...(!publish
-          ? {
-              findings: review.findings ?? [],
-            }
-          : {}),
+        ...(!publish ? { findings: [] } : {}),
       });
     }
     if (reviewerCommit && publish) {
@@ -158,14 +156,24 @@ export function makeFinalReview({
     });
     if (ended) return ended;
 
-    if (!publish) {
-      return await finish(statePath, state, "human-review", { findings: [] });
-    }
+    // The gate: a required finding left unresolved or a criterion left unmet keeps the pull request a draft.
+    const held = review.result === "reviewed" && reviewOutcome(review).held;
+    const end = () =>
+      held
+        ? finish(statePath, state, "needs-human", UNRESOLVED_FINDINGS)
+        : finish(statePath, state, "human-review", { findings: [] });
+    if (!publish) return await end();
     const completed = await completeReview({
       publication: publication as CompleteArgs["publication"],
       task,
       state: state as CompleteArgs["state"],
       onPush: () => clearUnpushedReviewCommit(statePath, state),
+      screenshots:
+        (state.reviewScreenshots as
+          | { name: string; path: string }[]
+          | undefined) ?? [],
+      unmetNote: state.unmetVisualEvidenceNote,
+      hold: held,
       onPost: async () => {
         state.reviewCommentPosted = true;
         await persist(statePath, state);
@@ -179,7 +187,7 @@ export function makeFinalReview({
       at: new Date().toISOString(),
     });
     await persist(statePath, state);
-    return await finish(statePath, state, "human-review", { findings: [] });
+    return await end();
   };
   return { finalReview };
 }
@@ -209,7 +217,7 @@ export function makePublish({
         (saved.base && saved.base !== intent.base)
       )
         throw new Error(
-          "The publication branch or base differs from the saved destination; inspect the saved run"
+          "The publication branch or base differs from the saved destination; inspect the saved run",
         );
     }
     state.events.push(intent);

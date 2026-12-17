@@ -43,7 +43,7 @@ test("legacy publication needs no model identity and explicit conflicting overri
   await writeFile(path, JSON.stringify(saved));
   await assert.rejects(
     main([...publishArgs(f, saved), "--model", "replacement"], f.dependencies),
-    /Conflicting --model/
+    /Conflicting --model/,
   );
   assert.deepEqual(await f.saved(), saved);
   assert.equal(f.tasks.length, 1);
@@ -101,7 +101,7 @@ test("retry fails closed on unreadable discussion, duplicate markers and removed
       assert.equal(await main(publishArgs(f, saved), f.dependencies), 1);
       assert.equal(
         (await f.saved()).publication.status,
-        mode === "unreadable" ? "failed" : "conflict"
+        mode === "unreadable" ? "failed" : "conflict",
       );
       assert.equal(f.published.length, 1);
       assert.equal(f.tasks.length, 1);
@@ -154,7 +154,7 @@ test("publication timeout retains exclusion even after a late accepted write", a
   accept();
   await assert.rejects(
     main(publishArgs(f, saved), f.dependencies),
-    /single-active-task lease/
+    /single-active-task lease/,
   );
   assert.match((await f.saved()).cleanupError, /termination is unconfirmed/);
   assert.equal(f.tasks.length, 1);

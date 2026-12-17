@@ -1,3 +1,4 @@
+import type { ModelCommandsRecord } from "./model-commands.ts";
 // The views `makePhaseExecution` takes of the run: its scope, a phase's history entry and its normalized result. Types
 // only, so the factory stays under the file limit.
 import type { CheckedPhaseRunner } from "./runner-result-validation.ts";
@@ -9,6 +10,12 @@ import type {
   ReviewResult,
 } from "./phase-result.ts";
 
+/** What every reader of a run's `checkAttempts` needs from one entry; the engine writes the entries. */
+export interface RecordedCheckAttempt {
+  result?: string;
+  diagnostic?: unknown;
+}
+
 /** What a phase may be given besides its name: the head to work on, and for a correction the findings to fix. */
 export interface PhaseContext {
   head?: string;
@@ -19,7 +26,7 @@ export interface PhaseContext {
 export interface PhaseCall {
   (
     name: "implementation" | "correction",
-    context?: PhaseContext
+    context?: PhaseContext,
   ): Promise<ChangeResult>;
   (name: "review", context?: PhaseContext): Promise<ReviewResult>;
   (name: "checks", context?: PhaseContext): Promise<ChecksResult>;
@@ -32,10 +39,14 @@ export interface HistoryEntry {
   attempt: number;
   at: string;
   modelObservations?: unknown[];
+  // The shell commands the model ran, per native session; the session path stays in the saved state.
+  modelCommands?: ModelCommandsRecord[];
   evidence?: unknown[];
   continuation?: { resumed?: boolean };
   correctionTurn?: unknown;
   result?: PhaseResult;
+  /** The result exactly as the runner returned it, before `normalizeResult` (the run summary keeps it). */
+  submittedResult?: unknown;
   completedAt?: string;
   error?: string;
   commits?: unknown;
@@ -51,7 +62,7 @@ export interface TaskWorkspaceState {
 
 /** Reads the task workspace of a saved run repository, from the repository itself. */
 export type TaskWorkspaceInspector = (
-  repository: NonNullable<SavedRun["runRepository"]>
+  repository: NonNullable<SavedRun["runRepository"]>,
 ) => TaskWorkspaceState | Promise<TaskWorkspaceState>;
 
 export interface PhaseExecutionScope {

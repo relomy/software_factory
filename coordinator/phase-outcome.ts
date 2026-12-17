@@ -11,6 +11,8 @@ interface ModelOutput {
   summary?: unknown;
   choices?: unknown;
   details?: unknown;
+  findings?: unknown;
+  criteria?: unknown;
   prTitle?: unknown;
   prSummary?: unknown;
   prEvidence?: unknown;
@@ -42,7 +44,11 @@ export async function finishPhase(
     output: ModelOutput;
     beforeHead: string;
   },
-  { readHead, readWorkingTreeStatus, summarizeUncommittedChanges }: PhaseReaders
+  {
+    readHead,
+    readWorkingTreeStatus,
+    summarizeUncommittedChanges,
+  }: PhaseReaders,
 ) {
   if (phase === "exploration") {
     if ((await readHead()) !== beforeHead || result.commits.length > 0)
@@ -56,7 +62,7 @@ export async function finishPhase(
     const afterStatus = await readWorkingTreeStatus();
     if (afterStatus)
       throw new Error(
-        "Review left uncommitted changes in the Sandcastle worktree"
+        "Review left uncommitted changes in the Sandcastle worktree",
       );
     const { questions, blocker } = output;
     const narrative = fieldsOf(output, REVIEW_NARRATIVE_FIELDS);
@@ -69,6 +75,7 @@ export async function finishPhase(
           head: afterHead,
           reviewedHead: beforeHead,
           ...narrative,
+          ...fieldsOf(output, ["findings", "criteria"]),
           ...fieldsOf(output, REVIEW_PULL_REQUEST_TEXT_FIELDS),
         };
   }
@@ -87,7 +94,7 @@ export async function finishPhase(
       throw new Error(
         stop.result === "question"
           ? `${phase} asked a question after moving the head without a recorded commit`
-          : `${phase} reported a blocker after moving the head without a recorded commit`
+          : `${phase} reported a blocker after moving the head without a recorded commit`,
       );
     }
     const diffSummary = afterStatus
@@ -105,12 +112,12 @@ export async function finishPhase(
     !result.commits.some((commit) => commit.sha === afterHead)
   ) {
     throw new Error(
-      `${phase} must create and commit its changes before reporting completion`
+      `${phase} must create and commit its changes before reporting completion`,
     );
   }
   if (afterStatus)
     throw new Error(
-      `${phase} left uncommitted changes in the Sandcastle worktree`
+      `${phase} left uncommitted changes in the Sandcastle worktree`,
     );
   return {
     result: "implemented",
@@ -128,7 +135,7 @@ export async function attachModelWork(
   phase: string,
   output: unknown,
   beforeHead: string,
-  { readHead }: Pick<PhaseReaders, "readHead">
+  { readHead }: Pick<PhaseReaders, "readHead">,
 ) {
   if (typeof error !== "object" || error === null) return;
   const modelWork = await salvageModelWork(
@@ -137,7 +144,7 @@ export async function attachModelWork(
     beforeHead,
     {
       readHead,
-    }
+    },
   );
   if (
     modelWork &&
@@ -157,12 +164,14 @@ async function salvageModelWork(
   phase: string,
   output: ModelOutput | undefined,
   beforeHead: string,
-  { readHead }: Pick<PhaseReaders, "readHead">
+  { readHead }: Pick<PhaseReaders, "readHead">,
 ) {
   const narrative = output
     ? fieldsOf(
         output,
-        phase === "review" ? [...NARRATIVE_FIELDS, "details"] : NARRATIVE_FIELDS
+        phase === "review"
+          ? [...NARRATIVE_FIELDS, "details"]
+          : NARRATIVE_FIELDS,
       )
     : {};
   let head: string | undefined;
@@ -181,6 +190,8 @@ async function salvageModelWork(
 const FORWARDED_FIELDS = {
   summary: (value: unknown) => typeof value === "string",
   details: (value: unknown) => typeof value === "string",
+  findings: Array.isArray,
+  criteria: Array.isArray,
   choices: Array.isArray,
   blocker: (value: unknown) => typeof value === "string",
   prTitle: (value: unknown) => value !== undefined,
@@ -205,6 +216,6 @@ function fieldsOf(output: ModelOutput, names: ForwardedField[]) {
   return Object.fromEntries(
     names
       .filter((name) => FORWARDED_FIELDS[name](output[name]))
-      .map((name) => [name, output[name]])
+      .map((name) => [name, output[name]]),
   );
 }

@@ -2,19 +2,31 @@ import {
   formatReviewDetails,
   formatReviewSummary,
 } from "./run-report-summary.ts";
+import { neutralizeMarkers } from "./markers.ts";
+import {
+  checkBeforeMergingLines,
+  reviewOutcome,
+  type ReviewCriterion,
+  type ReviewFinding,
+} from "./review-findings.ts";
+import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
 export function buildReviewCommentBody({
   marker,
   state,
   published,
   task,
+  unmetNote,
 }: {
   marker: string;
-  state: {
+  state: HandoffRun & {
     reviewSummary?: string | null;
     reviewDetails?: string | null;
+    reviewFindings?: ReviewFinding[] | null;
+    reviewCriteria?: ReviewCriterion[] | null;
     pullRequestReview?: {
       diffEmpty?: boolean;
+      factoryOwned?: boolean;
       targetBranch: string;
       mergeBase: string;
       head: string;
@@ -22,19 +34,53 @@ export function buildReviewCommentBody({
   };
   published: { commit: string };
   task: { id: string };
+  // The coordinator's own line, above everything the reviewer wrote.
+  unmetNote?: string;
 }) {
   const review = [];
   if (state.reviewSummary)
     review.push(formatReviewSummary(state.reviewSummary));
   if (state.reviewDetails)
     review.push(formatReviewDetails(state.reviewDetails));
+  // The coordinator writes "Check before merging" from the structured result, so the list is complete by construction.
+  if (state.reviewFindings || state.reviewCriteria) {
+    const result = {
+      findings: state.reviewFindings ?? [],
+      criteria: state.reviewCriteria ?? [],
+    };
+    const held = reviewOutcome(result).held;
+    // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
+    const owned = state.pullRequestReview?.factoryOwned !== false;
+    review.push(
+      [
+        "**Check before merging:**",
+        ...(held
+          ? [
+              owned
+                ? "The pull request stays a draft: the review left a required finding unresolved or a criterion unmet."
+                : "The review left a required finding unresolved or a criterion unmet. The factory does not own this pull request, so it left its draft state as it was.",
+            ]
+          : []),
+        ...checkBeforeMergingLines(result).map(neutralizeMarkers),
+      ].join("\n"),
+    );
+  }
   const narrative = review.length ? `\n${review.join("\n\n")}\n` : "";
   // A PR whose diff against its target was empty at the reviewed head has nothing to review. A reviewer commit makes the diff non-empty.
   const comparison = state.pullRequestReview;
   const nothingToReview =
     comparison?.diffEmpty === true && published.commit === comparison.head;
+  const top = unmetNote ? `${marker}\n\n${unmetNote}` : marker;
+  // An implement run's comment then has its handoff tier, on one line. `finish` saves the same function's result
+  // from the same facts. A review-only run has no tier.
+  const opening = comparison ? top : `${top}\n\n${handoffLine(state)}`;
   const body = nothingToReview
-    ? `${marker}\n\nNothing to review in this PR: its diff against \`${comparison.targetBranch}\` (merge-base ${comparison.mergeBase}, head ${comparison.head}) is empty, so no changes were reviewed. Final checks of run \`${task.id}\` passed on commit ${published.commit}.\n${narrative}`
-    : `${marker}\n\nFinal review of run \`${task.id}\` completed on commit ${published.commit}; final checks passed on that commit.\n${narrative}`;
+    ? `${top}\n\nNothing to review in this PR: its diff against \`${comparison.targetBranch}\` (merge-base ${comparison.mergeBase}, head ${comparison.head}) is empty, so no changes were reviewed. Final checks of run \`${task.id}\` passed on commit ${published.commit}.\n${narrative}`
+    : `${opening}\n\nFinal review of run \`${task.id}\` completed on commit ${published.commit}; final checks passed on that commit.\n${narrative}`;
   return body;
+}
+
+function handoffLine(run: HandoffRun) {
+  const { tier, reasons, head } = runHandoff(run);
+  return `**Handoff tier: ${tier}** for commit ${head}: ${reasons.join("; ")}`;
 }

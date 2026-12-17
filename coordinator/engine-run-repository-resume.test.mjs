@@ -22,7 +22,7 @@ test("a run left running after its implementation result is recovered at checks,
         async run(phase, context) {
           calls.push([phase, context.currentHead]);
           if (phase === "checks") return { result: "passed" };
-          return { result: "approved", reviewedHead: context.currentHead };
+          return { result: "reviewed", reviewedHead: context.currentHead };
         },
       },
       {
@@ -32,7 +32,7 @@ test("a run left running after its implementation result is recovered at checks,
           currentHead: newerHead,
         }),
         hookGate: async () => ({ detected: false, evidence: [] }),
-      }
+      },
     );
     assert.deepEqual(calls, [
       ["checks", newerHead],
@@ -40,18 +40,18 @@ test("a run left running after its implementation result is recovered at checks,
     ]);
     assert.equal(state.runRepository.currentHead, newerHead);
     const reconciled = state.events.find(
-      (event) => event.type === "head-reconciled"
+      (event) => event.type === "head-reconciled",
     );
     assert.deepEqual(
       [reconciled.from, reconciled.to],
-      [saved.currentHead, newerHead]
+      [saved.currentHead, newerHead],
     );
     assert.ok(
       state.events.some(
         (event) =>
           event.type === "interrupted-run-recovered" &&
-          event.priorStatus === "running"
-      )
+          event.priorStatus === "running",
+      ),
     );
   }));
 
@@ -69,13 +69,13 @@ test("a run that failed in a later phase resumes at checks at its saved head wit
         async run(phase, context) {
           calls.push(phase);
           if (phase === "checks") return { result: "passed" };
-          return { result: "approved", reviewedHead: context.currentHead };
+          return { result: "reviewed", reviewedHead: context.currentHead };
         },
       },
       {
         reopenRunRepository: (metadata) => metadata,
         hookGate: async () => ({ detected: false, evidence: [] }),
-      }
+      },
     );
     assert.deepEqual(calls, ["checks", "review"]);
     assert.equal(state.failedPhase, undefined);
@@ -159,7 +159,7 @@ test("interrupted runs that cannot be recovered without guessing are refused and
         () => {},
         () => {
           throw new Error(
-            "Run repository validation failed at /run/repository: task head X does not descend from the recorded head Y; storage retained"
+            "Run repository validation failed at /run/repository: task head X does not descend from the recorded head Y; storage retained",
           );
         },
       ],
@@ -174,9 +174,9 @@ test("interrupted runs that cannot be recovered without guessing are refused and
         resumeInterrupted(
           environment,
           { run: async () => assert.fail("no phase may run") },
-          { reopenRunRepository: reopen }
+          { reopenRunRepository: reopen },
         ),
-        new RegExp(message, "u")
+        new RegExp(message, "u"),
       );
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       assert.equal(await readFile(path, "utf8"), before);
@@ -197,17 +197,17 @@ test("a checks-failed independent run resumes without an implementation result a
       {
         async run(phase, context) {
           if (phase === "checks") return { result: "passed" };
-          return { result: "approved", reviewedHead: context.currentHead };
+          return { result: "reviewed", reviewedHead: context.currentHead };
         },
       },
       {
         reopenRunRepository: (metadata) => metadata,
         hookGate: async () => ({ detected: false, evidence: [] }),
-      }
+      },
     );
     assert.equal(
       state.events.some((event) => event.type === "interrupted-run-recovered"),
-      false
+      false,
     );
     assert.ok(state.events.some((event) => event.type === "resume"));
   }));
@@ -224,9 +224,9 @@ test("a legacy run left running is still not resumable", () =>
       resumeInterrupted(
         environment,
         { run: async () => assert.fail("no phase may run") },
-        { reopenRunRepository: (metadata) => metadata }
+        { reopenRunRepository: (metadata) => metadata },
       ),
-      /requires the matching task identity and a saved checks-failed state/u
+      /requires the matching task identity and a saved checks-failed state/u,
     );
     assert.equal(await readFile(path, "utf8"), before);
   }));

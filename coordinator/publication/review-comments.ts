@@ -7,6 +7,7 @@ import {
   reviewedPullRequestBody,
 } from "./pull-request.ts";
 import type { Publication, PublishState, PullRequest } from "./pull-request.ts";
+import { repairedBody } from "./pull-request-body.ts";
 import { buildReviewCommentBody } from "../review-comment-body.ts";
 import { errorMessageText } from "../error-output.ts";
 
@@ -35,6 +36,10 @@ interface ReviewTracker extends CommentTracker {
     pullRequest: PullRequest;
     body: string;
   }) => Promise<unknown>;
+  // Converts a ready pull request back to a draft (idempotent); needed only when the gate holds a ready one.
+  markDraft?: (request: {
+    pullRequest: PullRequest;
+  }) => Promise<PullRequest | null | undefined>;
 }
 
 interface ReviewCommentState<Recorded extends PullRequest = PullRequest> {
@@ -179,7 +184,7 @@ export async function postUnparsedReview<Recorded extends PullRequest>({
 // repository is not mistaken for one here).
 function reportLocation(
   state: ReviewCommentState,
-  reportTarget: ReportTarget | undefined
+  reportTarget: ReportTarget | undefined,
 ) {
   const { repo, issue } = reportTarget ?? {};
   if (issue === undefined) return "See the run report for details.";
@@ -197,12 +202,22 @@ export async function completeReview({
   state,
   onPost,
   onPush = undefined as (() => Promise<void>) | undefined,
+  screenshots = [],
+  unmetNote,
+  hold = false,
 }: {
   publication: Publication & { tracker: ReviewTracker };
   task: { id: string };
   state: ReviewState;
   onPost?: () => Promise<void> | void;
   onPush?: () => Promise<void>;
+  // The review's retained screenshots, published to the pull request when the publication can.
+  screenshots?: { name: string; path: string }[];
+  // Set when the review owed screenshots and has none (browser-review-runner/visual-evidence.ts).
+  unmetNote?: string;
+  // The review left a required finding unresolved or a criterion unmet: the pull request ends a draft. One that was
+  // already ready is converted back, unless the factory does not own it.
+  hold?: boolean;
 }) {
   const { tracker } = publication;
   const priorPublication = state.publication;
@@ -214,7 +229,13 @@ export async function completeReview({
     factoryOwned && Boolean(state.prEditRequired || headChanged);
   if (editRequired && !tracker.updatePullRequest)
     throw new Error(
-      "Publication tracker cannot update the reviewed pull request"
+      "Publication tracker cannot update the reviewed pull request",
+    );
+  const convertToDraft =
+    hold && factoryOwned && priorPublication?.pullRequest?.draft === false;
+  if (convertToDraft && !tracker.markDraft)
+    throw new Error(
+      "Publication tracker cannot convert the reviewed pull request back to a draft",
     );
   const published = (await publishDraftPullRequest({
     publication,
@@ -228,34 +249,73 @@ export async function completeReview({
   if (editRequired) {
     await tracker.updatePullRequest!({
       pullRequest: published.pullRequest,
-      body: reviewedPullRequestBody({
-        prBody: state.prBody as string,
-        pullRequest: published.pullRequest,
-        task,
-        closes: publication.closes,
-        startingCommit: state.startingCommit as string,
-        commit: published.commit,
-      }),
+      body: repairedBody(
+        reviewedPullRequestBody({
+          prBody: state.prBody as string,
+          pullRequest: published.pullRequest,
+          task,
+          closes: publication.closes,
+          startingCommit: state.startingCommit as string,
+          commit: published.commit,
+        }),
+        state,
+      ),
     });
   }
+  // Before the comment, so the comment's "stays a draft" is true when it is posted.
+  const heldPullRequest = convertToDraft
+    ? await tracker.markDraft!({ pullRequest: published.pullRequest })
+    : published.pullRequest;
   const marker = reviewMarker(task.id);
-  const body = buildReviewCommentBody({ marker, state, published, task });
+  const body =
+    buildReviewCommentBody({ marker, state, published, task, unmetNote }) +
+    (await screenshotSection(publication, published.pullRequest, screenshots));
   const comment = await tracker.postReviewComment({
     pullRequest: published.pullRequest,
     marker,
     body,
   });
   if (comment?.bodyPresent === true) await onPost?.();
-  const pullRequest = factoryOwned
-    ? await tracker.markReady({ pullRequest: published.pullRequest })
-    : published.pullRequest;
+  const pullRequest =
+    factoryOwned && !hold
+      ? await tracker.markReady({ pullRequest: published.pullRequest })
+      : (heldPullRequest ?? published.pullRequest);
   return {
     ...published,
     pullRequest,
     review: {
       commit: published.commit,
       commentId: comment?.id ?? null,
-      readyAt: new Date().toISOString(),
+      ...(hold ? {} : { readyAt: new Date().toISOString() }),
     },
   };
+}
+
+// The images of a review, embedded as links to the screenshot branch, or why there are none. Publishing is best-effort:
+// the review's outcome never depends on it, and the failure shows only as a fixed sentence (no git output).
+async function screenshotSection(
+  publication: { git?: object },
+  pullRequest: PullRequest,
+  screenshots: { name: string; path: string }[],
+) {
+  if (screenshots.length === 0) return "";
+  const { publishScreenshots } = publication.git as {
+    publishScreenshots?: (request: {
+      pullNumber: number | undefined;
+      files: { name: string; path: string }[];
+    }) => Promise<{ urls: string[] }>;
+  };
+  if (!publishScreenshots) return "";
+  try {
+    const { urls } = await publishScreenshots({
+      pullNumber: pullRequest.number,
+      files: screenshots,
+    });
+    const images = screenshots.map(
+      ({ name }, index) => `![${name}](${urls[index]})`,
+    );
+    return `\n### Browser validation screenshots\n\n${images.join("\n\n")}\n`;
+  } catch {
+    return "\nThe browser validation screenshots could not be published; they stay in the run's evidence on the factory host.\n";
+  }
 }

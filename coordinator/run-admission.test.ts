@@ -9,6 +9,7 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const dependencies = {
   fetchIssue: async () => ({ title: "Fixture", body: "Work", comments: [] }),
+  fetchOpenBlockers: async (): Promise<string[]> => [],
   setRequestSummary: () => {},
   summarizeInActions: false,
   reportRefusal: async () => {},
@@ -21,7 +22,7 @@ test("an implement admission is a run with its head: the starting commit", () =>
       "remote",
       "add",
       "origin",
-      "https://github.com/example/fixture"
+      "https://github.com/example/fixture",
     );
     const options = parseOptions([
       "--issue",
@@ -62,7 +63,7 @@ test("publication recovery admits the saved task without a head", () =>
       "remote",
       "add",
       "origin",
-      "https://github.com/example/fixture"
+      "https://github.com/example/fixture",
     );
     const options = parseOptions([
       "--issue",
@@ -89,7 +90,7 @@ test("publication recovery admits the saved task without a head", () =>
         sourceAssociation: {},
         currentHead: head,
         runRepository: { status: "initialized", currentHead: head },
-      })
+      }),
     );
     const admitted = await admitRun(options, undefined, dependencies);
     assert.equal(admitted.kind, "publication-recovery");
@@ -105,7 +106,7 @@ test("a routing refusal hands its closed facts to the refusal report before it t
       "remote",
       "add",
       "origin",
-      "https://github.com/example/fixture"
+      "https://github.com/example/fixture",
     );
     const options = parseOptions([
       "--issue",
@@ -126,7 +127,7 @@ test("a routing refusal hands its closed facts to the refusal report before it t
         status: "running",
         diagnosticsRunIds: [run],
         events: [{ type: "diagnostics-linked", runId: run }],
-      })
+      }),
     );
     const order: string[] = [];
     const reported: unknown[] = [];
@@ -139,7 +140,7 @@ test("a routing refusal hands its closed facts to the refusal report before it t
           reported.push(refusal);
         },
       }),
-      /already running/u
+      /already running/u,
     );
     // The refusal's summary facts are set first; the report is the last thing before the throw.
     assert.equal(order.at(-1), "report");
@@ -155,4 +156,76 @@ test("a routing refusal hands its closed facts to the refusal report before it t
         stateDirectory: stateDir,
       },
     ]);
+  }));
+
+const blockedOptions = (source: string, stateDir: string) => {
+  git(source, "remote", "add", "origin", "https://github.com/example/fixture");
+  const options = parseOptions([
+    "--issue",
+    "7",
+    "--repo",
+    source,
+    "--state-dir",
+    stateDir,
+  ]);
+  validateRunOptions(options, { hasRequest: false });
+  return options;
+};
+
+test("an issue with an open blocker is refused with a comment naming it and no run", () =>
+  withSource(async ({ source, stateDir }) => {
+    const options = blockedOptions(source, stateDir);
+    const reported: unknown[] = [];
+    await assert.rejects(
+      admitRun(options, undefined, {
+        ...dependencies,
+        fetchOpenBlockers: async () => ["#910", "other/repo#4"],
+        reportRefusal: async (refusal) => {
+          reported.push(refusal);
+        },
+      }),
+      /blocked by open issues: #910, other\/repo#4/u,
+    );
+    assert.deepEqual(reported, [
+      {
+        code: "open-blocker",
+        message: "The issue is blocked by open issues: #910, other/repo#4.",
+        taskId: "github-example-fixture-issue-7",
+        runId: null,
+        issue: 7,
+        stateDirectory: stateDir,
+      },
+    ]);
+  }));
+
+test("an issue whose blockers are all closed, or that has none, runs", () =>
+  withSource(async ({ source, stateDir }) => {
+    const options = blockedOptions(source, stateDir);
+    // The reader returns open blockers only, so closed ones arrive as an empty list.
+    const admitted = await admitRun(options, undefined, dependencies);
+    assert.equal(admitted.kind, "run");
+  }));
+
+test("an unreadable blocker list is refused, not skipped", () =>
+  withSource(async ({ source, stateDir }) => {
+    const options = blockedOptions(source, stateDir);
+    const reported: { code: string }[] = [];
+    await assert.rejects(
+      admitRun(options, undefined, {
+        ...dependencies,
+        fetchOpenBlockers: async () => {
+          throw new Error("HTTP 403: Resource not accessible by integration");
+        },
+        reportRefusal: async (refusal) => {
+          reported.push(refusal);
+        },
+      }),
+      /blockers could not be read.*HTTP 403: Resource not accessible by integration/su,
+    );
+    assert.deepEqual(
+      reported.map(({ code }) => code),
+      ["blockers-unreadable"],
+    );
+    // The issue comment stays closed text; the cause is for the factory host's failed run.
+    assert.doesNotMatch(JSON.stringify(reported), /HTTP 403/u);
   }));

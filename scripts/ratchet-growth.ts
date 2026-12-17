@@ -6,12 +6,12 @@ import type { Allowance, Failure, RatchetInput } from "./ratchet.ts";
 
 export function allowanceGrowth(
   input: RatchetInput,
-  live: Allowance
+  live: Allowance,
 ): Failure[] {
   const growth: Failure[] = [];
   const introduced = seedableRules(
     input.introduced ?? new Set(),
-    input.baseAllowance ?? {}
+    input.baseAllowance ?? {},
   );
   for (const [file, rules] of Object.entries(input.allowance)) {
     for (const [rule, amount] of Object.entries(rules)) {
@@ -30,7 +30,7 @@ export function allowanceGrowth(
           ({ from, to }) =>
             to === file &&
             (input.baseAllowance?.[from]?.[rule] ?? 0) >= amount &&
-            input.allowance[from] === undefined
+            input.allowance[from] === undefined,
         )
       ) {
         growth.push({

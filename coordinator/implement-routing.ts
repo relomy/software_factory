@@ -43,7 +43,7 @@ const REFUSAL_MESSAGES = {
 
 export function routeImplementRequest(
   saved?: RetryCandidate,
-  { task }: { task?: RetryTask } = {}
+  { task }: { task?: RetryTask } = {},
 ): RouteDecision {
   if (saved === undefined) return { route: "first" };
   if (publicationIntent(saved)) {

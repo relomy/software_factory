@@ -28,7 +28,7 @@ test("a new run initializes its repository once, before any phase, and every pha
               return { result: "implemented", head: editedHead };
             }
             if (phase === "checks") return { result: "passed" };
-            return { result: "approved", reviewedHead: context.currentHead };
+            return { result: "reviewed", reviewedHead: context.currentHead };
           },
         },
         stateDirectory,
@@ -41,7 +41,7 @@ test("a new run initializes its repository once, before any phase, and every pha
             await request.record({ ...metadata, status: "initializing" });
             assert.equal(
               (await read(stateDirectory)).runRepository.status,
-              "initializing"
+              "initializing",
             );
             await request.record(metadata);
             return metadata;
@@ -50,7 +50,7 @@ test("a new run initializes its repository once, before any phase, and every pha
             gateRanges.push(range);
             return { detected: false, evidence: [] };
           },
-        }
+        },
       );
 
       assert.deepEqual(events, [
@@ -63,7 +63,7 @@ test("a new run initializes its repository once, before any phase, and every pha
       assert.equal(state.runRepository.status, "initialized");
       assert.equal(
         state.runRepository.taskWorkspace,
-        "/run/repository/workspace"
+        "/run/repository/workspace",
       );
       // The recorded head follows the run's head so a saved run reopens at what the phases produced.
       assert.equal(state.runRepository.currentHead, editedHead);
@@ -76,9 +76,9 @@ test("a new run initializes its repository once, before any phase, and every pha
       ]);
       assert.deepEqual(
         (await read(stateDirectory)).runRepository,
-        state.runRepository
+        state.runRepository,
       );
-    }
+    },
   ));
 
 test("a failed initialization ends the run with its storage recorded and never starts a phase", () =>
@@ -90,7 +90,7 @@ test("a failed initialization ends the run with its storage recorded and never s
         {
           async run(phase) {
             phases.push(phase);
-            return { result: "approved" };
+            return { result: "reviewed" };
           },
         },
         stateDirectory,
@@ -101,9 +101,9 @@ test("a failed initialization ends the run with its storage recorded and never s
             await record({ ...metadata, status: "initializing" });
             throw new Error("Independent run hooks cannot be reproduced");
           },
-        }
+        },
       ),
-      /cannot be reproduced/u
+      /cannot be reproduced/u,
     );
 
     assert.deepEqual(phases, []);
@@ -134,9 +134,9 @@ test("a phase failure keeps the recorded run repository and its head", () =>
             await record(metadata);
             return metadata;
           },
-        }
+        },
       ),
-      /blew up/u
+      /blew up/u,
     );
     const saved = await read(stateDirectory);
     assert.equal(saved.status, "failed");

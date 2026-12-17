@@ -21,7 +21,7 @@ Put the pinned standalone pnpm on `PATH` ([the pnpm pin](coordinator/README.md#t
 | [GLOSSARY.md](GLOSSARY.md)                                                       | Naming things or reading run vocabulary                   |
 | [docs/adr/](docs/adr/)                                                           | Changing a recorded decision                              |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md)                                       | Implementing or reviewing                                 |
-| [docs/ci.md](docs/ci.md)                                                         | Touching workflows or the Mac runner                      |
+| [docs/ci.md](docs/ci.md)                                                         | Touching workflows or the hosted runners                  |
 | [docs/TESTING.md](docs/TESTING.md)                                               | Running or writing tests                                  |
 | [docs/local-checks.md](docs/local-checks.md)                                     | Changing a local check (lint, hooks, boundaries)          |
 | [docs/move-proof.md](docs/move-proof.md)                                         | Proving a split or move                                   |
@@ -33,8 +33,8 @@ Put the pinned standalone pnpm on `PATH` ([the pnpm pin](coordinator/README.md#t
 ## Layout
 
 - `coordinator/`: the CLI, engine, adapters and their tests; `prompts/` holds the runtime prompts.
-- `scripts/`: CI helpers and the commit-subject hook.
+- `scripts/`: CI helpers and the commit-msg hook test.
 - `docs/`: documentation indexed above.
-- `.github/workflows/`: CI and Mac runner workflows.
+- `.github/workflows/`: CI (hosted Linux and macOS), mutation and forwarder workflows.
 
 Credentials and runtime state stay outside Git. Durable conclusions belong in this repository.

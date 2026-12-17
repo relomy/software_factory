@@ -19,7 +19,7 @@ const metadata = (span) =>
     span.attributes.map(({ key, value }) => [
       key.replace("langfuse.observation.metadata.", ""),
       value.stringValue ?? value.intValue,
-    ])
+    ]),
   );
 const collect = () => {
   const bodies = [];
@@ -85,7 +85,7 @@ test("detail spans carry schema version 2 and nest under their attempt and turn"
   assert.equal(metadata(attempt).schema_version, "1");
   assert.deepEqual(
     [setup, check, turn, action].map((span) => metadata(span).schema_version),
-    ["2", "2", "2", "2"]
+    ["2", "2", "2", "2"],
   );
   assert.equal(metadata(setup).scope, "model");
   assert.equal(metadata(check).exit_code, "1");
@@ -195,7 +195,7 @@ test("a busy multi-attempt run keeps its root and every attempt and marks the tr
   assert.equal(kept.length, attempts);
   assert.deepEqual(
     kept.map((span) => metadata(span).attempt_number),
-    ["1", "2", "3"]
+    ["1", "2", "3"],
   );
   assert.ok(Number(metadata(roots[0]).spans_dropped) > 0);
   assert.ok(kept.every((span) => Number(metadata(span).spans_dropped) > 0));

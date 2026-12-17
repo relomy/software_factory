@@ -23,7 +23,7 @@ export type ImportDeclaration = {
 
 export function asImport(
   code: Token[],
-  file: string
+  file: string,
 ): ImportDeclaration | undefined {
   if (code[0]?.text !== "import") return undefined;
   const second = code[1];

@@ -28,19 +28,19 @@ test("archive preserves exact bytes, private mode and is idempotent", async (t) 
       taskId: "sample-task",
       text,
     }),
-    first
+    first,
   );
   assert.equal(
     await readFile(join(directory, first.archivePath), "utf8"),
-    text
+    text,
   );
   assert.equal(
     (await stat(join(directory, first.archivePath))).mode & 0o777,
-    0o600
+    0o600,
   );
   assert.equal(
     (await stat(join(directory, "archive", "sample-task"))).mode & 0o777,
-    0o700
+    0o700,
   );
   await assert.rejects(
     archiveEndedRecord({
@@ -48,11 +48,11 @@ test("archive preserves exact bytes, private mode and is idempotent", async (t) 
       taskId: "sample-task",
       text: text.replace("question", "other"),
     }),
-    /different content/
+    /different content/,
   );
   assert.equal(
     await readFile(join(directory, first.archivePath), "utf8"),
-    text
+    text,
   );
 });
 
@@ -130,12 +130,12 @@ test("a retry's retryOf names the saved status and the reason kind its basis imp
     assert.deepEqual(
       [retry.retryOf.status, retry.retryOf.reasonKind, retry.event.basis],
       [saved.status, reasonKind, basis],
-      basis
+      basis,
     );
     assert.equal(
       // oxlint-disable-next-line eslint/no-await-in-loop -- Each case writes and archives its own record.
       await readFile(join(stateDirectory, retry.retryOf.archivePath), "utf8"),
-      bytes
+      bytes,
     );
   }
 });
@@ -197,17 +197,17 @@ test("retry rejects IDs from the live history and from earlier archived runs", a
           diagnosticsRunId: runId.toUpperCase(),
           task: { input: { head: "b".repeat(40), comments: ["new"] } },
         }),
-        /distinct diagnostics run id/
+        /distinct diagnostics run id/,
       );
-    })
+    }),
   );
   assert.equal(await readFile(statePath, "utf8"), bytes);
   assert.equal(
     await readFile(join(stateDirectory, archivePath), "utf8"),
-    JSON.stringify(archived)
+    JSON.stringify(archived),
   );
   await assert.rejects(
     stat(join(stateDirectory, "archive", live.taskId, `${id}.json`)),
-    { code: "ENOENT" }
+    { code: "ENOENT" },
   );
 });

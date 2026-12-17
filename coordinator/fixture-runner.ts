@@ -22,7 +22,7 @@ export class FixturePhaseRunner {
       return required(outcomes.implementation, phase);
     if (phase === "checks") {
       const result = outcomes.checks?.find(
-        (item) => item.head === context.head
+        (item) => item.head === context.head,
       );
       if (!result)
         throw new Error(`Fixture has no checks outcome for ${context.head}`);
@@ -30,7 +30,7 @@ export class FixturePhaseRunner {
     }
     if (phase === "review") {
       const result = outcomes.reviews?.find(
-        (item) => item.reviewedHead === context.head
+        (item) => item.reviewedHead === context.head,
       );
       if (!result)
         throw new Error(`Fixture has no review outcome for ${context.head}`);
@@ -38,11 +38,11 @@ export class FixturePhaseRunner {
     }
     if (phase === "correction") {
       const result = outcomes.corrections?.find(
-        (item) => item.fromHead === context.head
+        (item) => item.fromHead === context.head,
       );
       if (!result)
         throw new Error(
-          `Fixture has no correction outcome for ${context.head}`
+          `Fixture has no correction outcome for ${context.head}`,
         );
       return result;
     }

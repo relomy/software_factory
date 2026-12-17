@@ -91,9 +91,10 @@ Excluded targets:
   shell scripts, documents and configuration retain their existing checks.
 
 These exclusions affect mutation targets only. All tracked files remain in the
-snapshot. Tests are the same top-level `*.test.mjs` and `*.test.ts` files in
-`coordinator/` and `scripts/` used by `test:unit`. First the gate runs a clean
-`npm run test:unit` baseline. A failed, empty or unrecognized test summary stops
+snapshot. Tests are the top-level `*.test.mjs` and `*.test.ts` files in
+`coordinator/` and `scripts/`: the runner finds all of them itself, including the
+mutation tool's own, which `test:unit` leaves out ([below](#where-the-tools-tests-run)).
+First the gate runs a clean `npm run test:unit` baseline. A failed, empty or unrecognized test summary stops
 mutation testing with a baseline diagnostic. Lint and formatting never evaluate
 mutants.
 
@@ -116,6 +117,17 @@ kill. Coverage cannot observe production code executed only in a separately spaw
 process: such mutations may be uncovered and fail the gate. Add direct unit coverage
 or investigate that limit; do not count subprocess execution as a kill without
 evidence.
+
+## Where the tool's tests run
+
+The tool's own tests travel with the tool: the files named in `MUTATION_TOOL_TESTS` (`scripts/unit-test-files.ts`, the nine `scripts/mutation*.test.*` files, 51 tests, about 6 s) are not part of `npm test`, `npm run test:unit` or every CI run. `npm run test:mutation-tool` runs them through `scripts/run-unit-tests.mjs`. The tool is used on demand and changes rarely, and the general suite should not pay for it on every run. This is a named exception, not a slow-test tier: `scripts/hang-bounds.test.ts` and every other test stay in the general suite, and `scripts/unit-test-files.test.ts` fails on a test file that is in neither list or both, or a `scripts/mutation*` test file missing from the tool's list.
+
+They run in two places:
+
+- First in `npm run mutation:staged|diff|paths`, which stop if they fail, before any snapshot, install or budget. The commands do this in `package.json`, not in `scripts/mutation.ts`: `main` in the script is also what the tool's own tests call, and its `evaluate` and `worker` subcommands run inside a snapshot, so a self-test there would recurse or run twice. `mutation.yml` runs those commands, so a dispatched run gets the same check, and its run budget does not include it.
+- In the `ci.yml` job, as one step, when the change touches `scripts/mutation*`, `scripts/test-support/mutation-*` (the fixtures), a root Stryker configuration file or an `@stryker-mutator/*` entry in `pnpm-lock.yaml` or `coordinator/pnpm-lock.yaml`. Stryker's own configuration is built in `scripts/mutation/run.ts`, so it is covered by the first pattern. `scripts/ci-mutation-tool-trigger.ts` decides: it compares the entries' lines (importer, package and snapshot, with their dependency lines) at the merge-base and at the head, so an unrelated lockfile change does not trigger the step. A base that cannot be compared runs the tests.
+
+The baseline above runs `test:unit`, which no longer includes the tool's tests, so they still cover the tool's own mutants through the runner, but their own pass or fail is proved by `test:mutation-tool`.
 
 ## Policy and reports
 
@@ -158,11 +170,10 @@ installed rather than symlinked from the source repository. Tracked symlinks, ba
 submodules are rejected explicitly rather than allowing snapshot paths to escape.
 This is storage isolation, not a security boundary for untrusted tests.
 
-The workflow is manual and separate from `ci.yml`, with the same hosted-Linux or
-self-hosted-Mac runner selection. On the self-hosted runner it ties up the single
-`software-factory-ci` runner for its whole duration, blocking normal CI there: dispatch
-it off-hours. Node 24 is used in CI. Seatbelt tests only run
-where macOS and Seatbelt are available; Linux skips remain visible in baseline
+The workflow is manual and separate from `ci.yml`, and runs on a GitHub-hosted
+`ubuntu-latest` runner (350-minute job limit). Node 24 is used in CI. Seatbelt tests only run
+where macOS and Seatbelt are available, which is the macOS job of `ci.yml` and a
+developer Mac, not this workflow; Linux skips remain visible in baseline
 logs. Windows is unsupported because process-group cleanup uses POSIX signals.
 
 The run budget defaults to thirty minutes (`--budget-minutes`, or the workflow's

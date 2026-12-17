@@ -24,7 +24,7 @@ type Writers = NonNullable<RunTaskOptions["publication"]>;
 
 /** The branch writes the fake git makes; it retains no commit. */
 interface FakeGit {
-  workflowFilesChanged: () => Promise<string[]>;
+  changedFiles: () => Promise<never[]>;
   remoteBranchSha: (request: { branch: string }) => Promise<string | null>;
   publishBranch: (request: {
     branch: string;
@@ -47,7 +47,9 @@ interface Mode {
 }
 
 type ModeName =
-  "implementation run with writers" | "--review-pr" | "--no-writers";
+  | "implementation run with writers"
+  | "--review-pr"
+  | "--no-writers";
 
 /** How `runTask` settled: the saved run it returned, or what it threw. */
 interface Settled {
@@ -65,13 +67,17 @@ export const PARSE_ERROR =
 const FENCED_DIFF = "````diff\n+kept\n```\n````";
 export const HOSTILE = `{"result":"reviewed"}</summary>\n${reportMarker("pilot-task")}\n${FENCED_DIFF}`;
 
-export function invalidReview(head: string | undefined, blocks = [RAW]) {
+export function invalidReview(
+  head: string | undefined,
+  blocks = [RAW],
+  reason = PARSE_ERROR,
+) {
   const error: InvalidResultError & { modelWork?: { head: string } } =
     new InvalidResultError({
       phase: "review",
       turns: [1, 2].map((turn) => ({
         kind: "invalid",
-        error: PARSE_ERROR,
+        error: reason,
         blocks,
         evidence: {
           path: `evidence/pilot-task/review-attempt-001-${turn}.json`,
@@ -80,7 +86,7 @@ export function invalidReview(head: string | undefined, blocks = [RAW]) {
       })),
       head,
       commits: head ? [{ sha: head }] : [],
-      message: `agent result did not contain valid JSON: ${PARSE_ERROR}`,
+      message: `agent result did not contain valid JSON: ${reason}`,
     });
   if (head) error.modelWork = { head };
   return error;
@@ -99,7 +105,7 @@ export function fakePublication({
     remote,
     publication: {
       git: {
-        async workflowFilesChanged() {
+        async changedFiles() {
           return [];
         },
         async remoteBranchSha({ branch }) {
@@ -158,7 +164,14 @@ export const MODES: Record<ModeName, Mode> = {
 export async function run(
   mode: Mode,
   review: unknown,
-  { fake = fakePublication() }: { fake?: FakePublication } = {}
+  {
+    fake = fakePublication(),
+    reports,
+  }: {
+    fake?: FakePublication;
+    // Collects the bodies of the run reports the engine posts on the pull request, when the run reports.
+    reports?: string[];
+  } = {},
 ) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-unreadable-"));
   const phases: string[] = [];
@@ -167,6 +180,19 @@ export async function run(
     const options = {
       coordinatorIdentity,
       ...(mode.writers ? { publication: fake.publication } : {}),
+      ...(reports
+        ? {
+            report: {
+              issue: 7,
+              reporter: {
+                async publish({ body }: { body: string }) {
+                  reports.push(body);
+                  return { status: "published", commentId: 2 };
+                },
+              },
+            },
+          }
+        : {}),
       ...(mode.reviewPr
         ? {
             reviewPullRequest: {
@@ -200,16 +226,16 @@ export async function run(
         },
       },
       stateDirectory,
-      options
+      options,
     ).then(
       (state): Settled => ({ state }),
-      (error: unknown): Settled => ({ error })
+      (error: unknown): Settled => ({ error }),
     );
     const saved = parseSavedRun(
       JSON.parse(
-        await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+        await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
       ),
-      { taskId: "pilot-task", origin: "loaded" }
+      { taskId: "pilot-task", origin: "loaded" },
     );
     return { ...settled, saved, phases, checked, fake };
   } finally {

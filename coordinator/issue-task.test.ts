@@ -13,7 +13,7 @@ test("issue task captures title, body and comments as inert prompt data", async 
         fetches += 1;
         return { title: "Title", body, comments };
       },
-    }
+    },
   );
   assert.equal(fetches, 1);
   assert.equal(task.id, "github-owner-repo-name-issue-7");
@@ -24,7 +24,7 @@ test("issue task captures title, body and comments as inert prompt data", async 
 test("dry IDs and deterministic shortened IDs stay valid and distinct", () => {
   assert.equal(
     issueTaskId("owner/repo", 8, { noWriters: true }),
-    "github-owner-repo-issue-8-dry"
+    "github-owner-repo-issue-8-dry",
   );
   const a = issueTaskId(`${"a".repeat(80)}/repo`, 8);
   const b = issueTaskId(`${"a".repeat(79)}b/repo`, 8);
@@ -40,8 +40,8 @@ test("issue fetch failures propagate", async () => {
         fetchIssue: async () => {
           throw new Error("fetch failed");
         },
-      }
+      },
     ),
-    /fetch failed/
+    /fetch failed/,
   );
 });

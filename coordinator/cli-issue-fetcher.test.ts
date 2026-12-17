@@ -7,10 +7,16 @@ import { quiet, withSource } from "./cli-independent-task-fixtures.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-// The issue read: the issue, then its comments, both through the REST API for each author's association.
+// The issue read (then its blockers): the issue, then its comments, both through the REST API for each author's association.
 const ISSUE_READ = [
   ["api", "repos/example/fixture/issues/7"],
   ["api", "repos/example/fixture/issues/7/comments", "--paginate", "--slurp"],
+  [
+    "api",
+    "repos/example/fixture/issues/7/dependencies/blocked_by",
+    "--paginate",
+    "--slurp",
+  ],
 ];
 
 type Call = { argv: string[]; token: string | undefined };
@@ -54,7 +60,7 @@ test("without writer access the issue is read through the given gh and an inject
       "remote",
       "add",
       "origin",
-      "https://github.com/example/fixture"
+      "https://github.com/example/fixture",
     );
     const plain = recordingGh();
     await assert.rejects(
@@ -64,11 +70,11 @@ test("without writer access the issue is read through the given gh and an inject
           throw new Error("stop after the issue read");
         },
       }),
-      /stop after the issue read/u
+      /stop after the issue read/u,
     );
     assert.deepEqual(
       plain.calls,
-      ISSUE_READ.map((argv) => ({ argv, token: undefined }))
+      ISSUE_READ.map((argv) => ({ argv, token: undefined })),
     );
 
     const injected = recordingGh();
@@ -81,7 +87,7 @@ test("without writer access the issue is read through the given gh and an inject
           throw new Error("injected fetch used");
         },
       }),
-      /injected fetch used/u
+      /injected fetch used/u,
     );
     assert.deepEqual(fetched, [["example/fixture", 7]]);
     assert.deepEqual(injected.calls, []);
@@ -94,7 +100,7 @@ test("under writer access the issue is read through the writer gh with the full 
       "remote",
       "add",
       "origin",
-      "https://github.com/example/fixture"
+      "https://github.com/example/fixture",
     );
     const writerRoot = await mkdtemp(join(homedir(), ".factory-fetcher-test-"));
     try {
@@ -113,7 +119,7 @@ test("under writer access the issue is read through the writer gh with the full 
           "--unattended",
           ...["--writer-app-key-file", file],
           ...["--writer-app-client-id", app.clientId],
-          ...["--writer-app-slug", app.slug]
+          ...["--writer-app-slug", app.slug],
         ),
         {
           fetch: app.fetch,
@@ -122,13 +128,13 @@ test("under writer access the issue is read through the writer gh with the full 
             injectedCalls++;
             throw new Error("injected fetch used");
           },
-        }
+        },
       );
       assert.notEqual(code, 0);
       assert.equal(injectedCalls, 0);
       assert.deepEqual(
         recorded.calls.slice(0, ISSUE_READ.length),
-        ISSUE_READ.map((argv) => ({ argv, token: "synthetic-writer-canary" }))
+        ISSUE_READ.map((argv) => ({ argv, token: "synthetic-writer-canary" })),
       );
     } finally {
       await rm(writerRoot, { recursive: true, force: true });

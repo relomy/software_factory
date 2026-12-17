@@ -4,10 +4,16 @@ import type { ReportTarget, RunReportState } from "./report.ts";
 import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import { checksFailedKind } from "./checks-failed-kind.ts";
+import {
+  runHandoff,
+  type HandoffRun,
+  type RunHandoff,
+} from "./handoff-tier.ts";
 import type { CheckFacts } from "./checks-failed-kind.ts";
 import type { ChecksFailedKind, FaultKind, ReasonKind } from "./reason-kind.ts";
 import type { HumanStopResult } from "./result-shape.ts";
 import type { SetupFailure } from "./sandbox-setup.ts";
+import type { StopCode } from "./stop-code.ts";
 
 /** The fields an end writes into run state; a `needs-human` end names its reason kind (`NeedsHumanDetails`), and so
  * does a `checks-failed` end (`ChecksFailedDetails`). A `failed` end names one only for a fault (`FailedDetails`). */
@@ -25,6 +31,8 @@ export interface EndDetails {
   publicationRecovered?: boolean;
   publicationNeedsAttention?: boolean;
   unreadableReview?: { error: string; comment: unknown };
+  /** Why a thrown error ended the run, assigned where it was thrown (`stop-code.ts`). */
+  stopCode?: StopCode;
 }
 
 /** The details of a `needs-human` end, which always names its reason kind. */
@@ -63,7 +71,7 @@ export function humanStop(stop: HumanStopResult): NeedsHumanDetails {
 export function checksFailed(
   state: CheckFacts,
   details: EndDetails,
-  { budgetSpent = false }: { budgetSpent?: boolean } = {}
+  { budgetSpent = false }: { budgetSpent?: boolean } = {},
 ): ChecksFailedDetails {
   return {
     ...details,
@@ -73,6 +81,9 @@ export function checksFailed(
 
 interface OutcomeState {
   status?: string;
+  // An existing pull request under review: the run is review-only.
+  pullRequestReview?: unknown;
+  handoff?: RunHandoff;
   currentPhase?: string;
   startedAt?: string;
   finishedAt?: string;
@@ -96,7 +107,7 @@ interface TerminalObservation {
 
 export function linkDiagnostics(
   state: DiagnosticsState,
-  runId: string | undefined
+  runId: string | undefined,
 ) {
   state.diagnosticsRunIds ??= [];
   state.diagnosticsRunIds.push(runId);
@@ -108,7 +119,7 @@ export function linkDiagnostics(
 }
 
 // Returns the state it was given, ended in place: the caller keeps its own type of the record.
-export async function finish<State extends OutcomeState>(
+export async function finish<State extends OutcomeState & HandoffRun>(
   statePath: string,
   state: State,
   ...[status, details = {}]: RunEnd
@@ -117,6 +128,10 @@ export async function finish<State extends OutcomeState>(
   state.currentPhase = "finished";
   state.finishedAt = new Date().toISOString();
   Object.assign(state, details);
+  // Only an implement run hands its own pull request over; an earlier tier never outlives its end.
+  delete state.handoff;
+  if (status === "human-review" && !state.pullRequestReview)
+    state.handoff = runHandoff(state);
   if (state.failedStage === "publication-recovery-checks")
     state.publicationNeedsAttention = true;
   await persist(statePath, state);

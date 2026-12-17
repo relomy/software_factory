@@ -13,12 +13,12 @@ interface SessionRecord {
 export async function observeResolvedModel(
   modelSelection: { provider: string },
   turn: { iterations?: Array<{ sessionId?: string }> },
-  promptEvidence: { form?: string; sessionPath?: string; sessionId?: string }
+  promptEvidence: { form?: string; sessionPath?: string; sessionId?: string },
 ) {
   const unknown = { status: "unknown", model: null, provenance: null };
   try {
     const sessions = new Set(
-      turn.iterations?.map((item) => item.sessionId).filter(Boolean)
+      turn.iterations?.map((item) => item.sessionId).filter(Boolean),
     );
     if (sessions.size !== 1 || promptEvidence.form !== "native-session")
       return unknown;
@@ -32,18 +32,18 @@ export async function observeResolvedModel(
       .filter((item) =>
         modelSelection.provider === "claude"
           ? item.type === "assistant"
-          : item.type === "turn_context"
+          : item.type === "turn_context",
       )
       .map((item) =>
         modelSelection.provider === "claude"
           ? item.message?.model
-          : item.payload?.model
+          : item.payload?.model,
       );
     if (
       !models.length ||
       models.some(
         (model) =>
-          typeof model !== "string" || !model.trim() || /[\r\n\0]/u.test(model)
+          typeof model !== "string" || !model.trim() || /[\r\n\0]/u.test(model),
       ) ||
       new Set(models).size !== 1
     )

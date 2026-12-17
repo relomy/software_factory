@@ -28,7 +28,7 @@ test("a setup failure in the model sandbox ends checks-failed on the starting co
           calls.push(phase);
           throw Object.assign(
             new Error(
-              "Setup command failed in the model sandbox (exit code 7): npm ci"
+              "Setup command failed in the model sandbox (exit code 7): npm ci",
             ),
             {
               setupFailure: {
@@ -37,12 +37,12 @@ test("a setup failure in the model sandbox ends checks-failed on the starting co
                 timedOut: false,
                 output: "npm ERR! missing lockfile",
               },
-            }
+            },
           );
         },
       },
       stateDirectory,
-      { coordinatorIdentity, report: { local: true } }
+      { coordinatorIdentity, report: { local: true } },
     );
     assertReport(state);
 
@@ -64,7 +64,7 @@ test("a setup failure in the model sandbox ends checks-failed on the starting co
     assert.match(state.report.body, /The model was not invoked/);
     assert.match(
       state.report.body,
-      /No changes were published\. Fix main, then re-run\./
+      /No changes were published\. Fix main, then re-run\./,
     );
   });
 });
@@ -88,7 +88,7 @@ test("a setup timeout that printed nothing says so in the report instead of show
           },
         },
         stateDirectory,
-        { coordinatorIdentity, report: { local: true } }
+        { coordinatorIdentity, report: { local: true } },
       );
     const silent = await timedOut("");
     assertReport(silent);

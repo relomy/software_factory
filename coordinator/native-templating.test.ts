@@ -80,7 +80,7 @@ test("promptArgs fill {{name}} placeholders once and are never expanded or execu
       head: "abc",
       request: hostile,
       other: "SHOULD-NOT-APPEAR",
-    }
+    },
   );
   try {
     assert.match(prompt, /^Head: abc\n<req>\n/u);
@@ -88,7 +88,7 @@ test("promptArgs fill {{name}} placeholders once and are never expanded or execu
     assert.match(prompt, /Template: EXPANDED/u);
     assert.ok(
       prompt.includes("{{other}}\n!`touch "),
-      "placeholder and shell syntax in args stay literal"
+      "placeholder and shell syntax in args stay literal",
     );
     assert.ok(prompt.includes("$(touch "));
     assert.ok(prompt.includes("${HOME} $&"));
@@ -97,7 +97,7 @@ test("promptArgs fill {{name}} placeholders once and are never expanded or execu
     assert.equal(
       existsSync(pwned),
       false,
-      "argument shell syntax must never be executed"
+      "argument shell syntax must never be executed",
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -130,7 +130,7 @@ test("native templating works with unattended global Git configuration", () => {
       },
       stdio: "pipe",
       encoding: "utf8",
-    }
+    },
   );
   assert.match(output, /^# pass 1$/mu);
 });

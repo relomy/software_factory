@@ -6,7 +6,6 @@ import { main } from "./cli.ts";
 import "./test-git-env.ts";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createGitPublisher } from "./publication.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
 import {
   createScratchRepo,
@@ -14,7 +13,7 @@ import {
 } from "../scripts/test-support/scratch-git-repo.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
-for (const transport of ["push", "fetch", "missing-commit fetch"])
+for (const transport of ["fetch", "missing-commit fetch"])
   test(`unattended ${transport} never opens a submodule transport despite recursive configuration`, () =>
     fixture(async ({ fetch, args, root, repo, state }) => {
       const subSource = createScratchRepo(join(root, "sub-source"));
@@ -28,7 +27,7 @@ for (const transport of ["push", "fetch", "missing-commit fetch"])
         "submodule",
         "add",
         subSource,
-        "sub"
+        "sub",
       );
       git(repo, "commit", "-qam", "add submodule");
       const remote = join(root, "parent.git");
@@ -42,7 +41,7 @@ for (const transport of ["push", "fetch", "missing-commit fetch"])
         "remote",
         "set-url",
         "origin",
-        "ssh://git@example.invalid/sub.git"
+        "ssh://git@example.invalid/sub.git",
       );
       git(repo, "commit", "-qam", "advance submodule");
       const head = git(repo, "rev-parse", "HEAD");
@@ -64,7 +63,7 @@ for (const transport of ["push", "fetch", "missing-commit fetch"])
             id: "recursion-test",
             request: "Fixture",
             input: { head: missingHead },
-          })
+          }),
         );
       }
       git(repo, "config", "push.recurseSubmodules", "only");
@@ -81,7 +80,7 @@ for (const transport of ["push", "fetch", "missing-commit fetch"])
       await writeFile(
         ssh,
         `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(marker)}, 'SSH invoked\\n');\nprocess.exit(42);\n`,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       const bin = join(root, "bin");
       await mkdir(bin);
@@ -98,7 +97,7 @@ if (['push', 'fetch'].includes(args[0])) {
 }
 process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 `,
-        { mode: 0o700 }
+        { mode: 0o700 },
       );
       const previous = {
         PATH: process.env.PATH,
@@ -110,17 +109,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
       process.env.GIT_SSH_VARIANT = "ssh";
       let failure;
       try {
-        if (transport === "push")
-          await createGitPublisher({
-            secrets: () => [],
-            repositoryPath: repo,
-            access: session.gitAccess,
-          }).publishBranch({
-            branch: "factory/test",
-            commit: head,
-            startingCommit: head,
-          });
-        else if (transport === "fetch")
+        if (transport === "fetch")
           assert.equal(
             resolveReviewComparison({
               repositoryPath: repo,
@@ -128,7 +117,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
               baseBranch: "main",
               access: session.gitAccess,
             }).targetTip,
-            head
+            head,
           );
         else {
           const taskArgs = [...args];
@@ -141,7 +130,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
                 throw new Error("fetch completed before runner");
               },
             }),
-            /fetch completed before runner/
+            /fetch completed before runner/,
           );
           assert.equal(git(repo, "rev-parse", "FETCH_HEAD"), missingHead);
         }

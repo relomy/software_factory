@@ -50,13 +50,13 @@ export async function cleanupAgentPhase(
     correction,
     read,
     accepted,
-  }: CleanupState
+  }: CleanupState,
 ) {
   if (agentTempDirectory && !runner.nativeExecutionStarted)
     await rm(agentTempDirectory, { recursive: true, force: true });
   boundary.sourceAfter = await captureRepositorySnapshot(
     runner.sourceRepositoryPath,
-    runner.gitToolPath
+    runner.gitToolPath,
   );
   try {
     boundary.taskWorktreeAfter = {
@@ -70,7 +70,7 @@ export async function cleanupAgentPhase(
   }
   await runner.diagnostics.write(
     preflightPath.split("/").at(-1)!,
-    `${JSON.stringify(boundary, null, 2)}\n`
+    `${JSON.stringify(boundary, null, 2)}\n`,
   );
   for (const [path, valid] of [
     [
@@ -98,9 +98,9 @@ export async function cleanupAgentPhase(
                 .toString("latin1")
                 .replace(
                   /^Run complete: reached 1 iteration\(s\) without completion signal\.\r?\n(?=(?:Context window: [^\n]*\n)*$(?![\s\S]))/m,
-                  ""
+                  "",
                 ),
-              "latin1"
+              "latin1",
             )
           : raw;
       // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
@@ -121,7 +121,7 @@ export async function cleanupAgentPhase(
   await makeTreePrivate(
     runner.modelSelection.provider === "claude"
       ? runner.claudeSessionStorage.hostProjectsDir
-      : runner.codexSessionStorage.hostSessionsDir
+      : runner.codexSessionStorage.hostSessionsDir,
   );
 }
 

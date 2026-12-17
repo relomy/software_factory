@@ -19,7 +19,7 @@ import {
 
 function typed(
   t: test.TestContext,
-  files: { cli?: string; sum?: string; renames?: typeof LOOP_RENAMES } = {}
+  files: { cli?: string; sum?: string; renames?: typeof LOOP_RENAMES } = {},
 ) {
   const f = fixture(t, { "cli.mjs": LOOP_BASE });
   f.write({
@@ -35,7 +35,7 @@ function typed(
       }),
     ],
     [],
-    { stripTypes: true }
+    { stripTypes: true },
   );
 }
 
@@ -51,13 +51,13 @@ test("a correct move with its declared rename is a clean PASS, listing the signa
   passes(output, exitCode, 1);
   assert.match(
     output,
-    /\[applied rename\] options\.values -> values \(1 occurrence\)/
+    /\[applied rename\] options\.values -> values \(1 occurrence\)/,
   );
   assert.match(output, /\+ sum\.ts:1: export function sumDoubled\(values/);
   assert.match(output, /\[added call site\]/);
   assert.match(
     output,
-    /\+ cli\.mjs:5: {3}const total = sumDoubled\(options\.values\);/
+    /\+ cli\.mjs:5: {3}const total = sumDoubled\(options\.values\);/,
   );
   assert.match(output, /\[added import\] \.\/sum\.ts/);
 });
@@ -67,14 +67,14 @@ test("without the rename the substituted statement fails and is named", (t) => {
   fails(result);
   assert.match(
     result.output,
-    /- cli\.mjs:4: {3}for \(const n of options\.values\)/
+    /- cli\.mjs:4: {3}for \(const n of options\.values\)/,
   );
 });
 
 test("a rename that matches nothing in the block is an error", (t) => {
   assert.throws(
     () => typed(t, { renames: [{ from: "options.nothing", to: "x" }] }),
-    /--rename options\.nothing matches nothing in the block/
+    /--rename options\.nothing matches nothing in the block/,
   );
 });
 
@@ -97,7 +97,7 @@ test("a changed statement in a typed head fails, narrowed to the tokens that dif
 test("a call site away from the block's position fails", (t) => {
   const moved = LOOP_HEAD.replace(
     "  const total = sumDoubled(options.values);\n  console.log(label, total);\n",
-    "  console.log(label, total);\n  const total = sumDoubled(options.values);\n"
+    "  console.log(label, total);\n  const total = sumDoubled(options.values);\n",
   );
   const result = typed(t, { cli: moved });
   fails(result);
@@ -116,7 +116,7 @@ test("an unrelated statement added to the source function fails", (t) => {
   const result = typed(t, {
     cli: LOOP_HEAD.replace(
       "  console.log(label, total);\n",
-      "  audit(label);\n  console.log(label, total);\n"
+      "  audit(label);\n  console.log(label, total);\n",
     ),
   });
   fails(result);
@@ -127,7 +127,7 @@ test("a second statement in the slot of the block fails", (t) => {
   const result = typed(t, {
     cli: LOOP_HEAD.replace(
       "  const total = sumDoubled(options.values);\n",
-      "  const total = sumDoubled(options.values);\n  audit(total);\n"
+      "  const total = sumDoubled(options.values);\n  audit(total);\n",
     ),
   });
   fails(result);
@@ -146,7 +146,7 @@ test("an unrelated statement added to the extracted function fails", (t) => {
   for (const sum of [
     SUM_TS.replace(
       "  let total = 0;\n",
-      "  audit(values);\n  let total = 0;\n"
+      "  audit(values);\n  let total = 0;\n",
     ),
     SUM_TS.replace("  return total;\n", "  audit(total);\n  return total;\n"),
     SUM_TS + "audit();\n",

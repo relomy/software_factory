@@ -7,6 +7,8 @@ import { dirname, resolve } from "node:path";
 import type { Gh } from "../cli-dependencies.ts";
 import { hostGit, repositorySlug } from "../host-git.ts";
 import {
+  isLabelCleanupAfterStop,
+  UNATTENDED_ACCESS_PREFIX,
   isMissingActivityLabel,
   isRefusedConversationLock,
   isRefusedReferenceRead,
@@ -14,8 +16,14 @@ import {
   type WriterFailureInput,
   missingActivityLabelError,
   safeWriterFailureReason,
+  forbiddenDetail,
   safeApiOperation,
 } from "../writer-failure.ts";
+import {
+  isIdempotentCall,
+  retryServerErrors,
+  type Wait,
+} from "./github-retry.ts";
 import { isSandboxReadable } from "./sandbox-read-roots.ts";
 import {
   mintInstallationToken,
@@ -51,12 +59,12 @@ function assertGitAuth(repositoryPath: string) {
       .split("\n")
       .some((key) =>
         /^(?:url\..+\.(?:insteadof|pushinsteadof)|http(?:\..+)?\.cookiefile|http\..+\.followredirects)$/iu.test(
-          key
-        )
+          key,
+        ),
       )
   )
     throw new Error(
-      "Unattended git refuses URL rewrites, cookies or redirects"
+      "Unattended git refuses URL rewrites, cookies or redirects",
     );
 }
 
@@ -67,7 +75,7 @@ const privateOwned = (info: { mode: number; uid: number }) =>
 async function readKeyFile(
   file: string,
   args: string[],
-  stateDirectory: string
+  stateDirectory: string,
 ) {
   const value = (flag: string) => args[args.indexOf(flag) + 1]!;
   const path = await realpath(file);
@@ -75,7 +83,7 @@ async function readKeyFile(
   const parent = await stat(dirname(path));
   if (!entry.isFile() || entry.isSymbolicLink() || !privateOwned(parent))
     throw new Error(
-      "Writer App key file and parent must be owner-only and operator-owned; no symlinks"
+      "Writer App key file and parent must be owner-only and operator-owned; no symlinks",
     );
   if (
     await isSandboxReadable(path, [
@@ -86,17 +94,17 @@ async function readKeyFile(
     ])
   )
     throw new Error(
-      "Writer App key must be outside repositories, temporary directories and sandbox/evidence storage or sandbox read roots"
+      "Writer App key must be outside repositories, temporary directories and sandbox/evidence storage or sandbox read roots",
     );
   const handle = await open(
     file,
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   );
   try {
     const info = await handle.stat();
     if (!info.isFile() || !privateOwned(info) || !(info.mode & 0o400))
       throw new Error(
-        "Writer App key file must be readable, owner-only and operator-owned"
+        "Writer App key file must be readable, owner-only and operator-owned",
       );
     return await handle.readFile("utf8");
   } finally {
@@ -111,9 +119,12 @@ export interface AppSessionInput {
   remaining: string[];
   app: GithubAppSettings | undefined;
   refresh: boolean | undefined;
+  forwardedRequest: boolean | undefined;
   gh: Gh;
   fetch: Fetch;
   stateDirectory: string;
+  /** The pause before a retry of a GitHub 5xx; a real timer when absent. */
+  wait?: Wait | undefined;
 }
 
 export async function openAppSession({
@@ -121,17 +132,19 @@ export async function openAppSession({
   remaining,
   app,
   refresh,
+  forwardedRequest,
   gh,
   fetch,
   stateDirectory,
+  wait,
 }: AppSessionInput): Promise<WriterSession> {
   if (!refresh && !["run", "review", "explore"].includes(args[0]!))
     throw new Error(
-      "Writer credential flags apply only to run, review and explore"
+      "Writer credential flags apply only to run, review and explore",
     );
   if (!app)
     throw new Error(
-      "--unattended requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug"
+      "--unattended requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug",
     );
   if (!args.includes("--repo"))
     throw new Error("The GitHub App writer requires --repo");
@@ -143,7 +156,7 @@ export async function openAppSession({
   ])
     if (args.filter((arg: string) => arg === flag).length > 1)
       throw new Error(
-        `Duplicate ${flag} is not allowed with writer credential flags`
+        `Duplicate ${flag} is not allowed with writer credential flags`,
       );
   const repo = resolve(args[args.indexOf("--repo") + 1]!);
   const key = parseAppKey(await readKeyFile(app.keyFile, args, stateDirectory));
@@ -151,7 +164,7 @@ export async function openAppSession({
   const url = hostGit(repo, "remote", "get-url", "origin");
   if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url.trim()))
     throw new Error(
-      "Unattended access requires an HTTPS github.com origin without embedded credentials"
+      "Unattended access requires an HTTPS github.com origin without embedded credentials",
     );
   // Minted once per process: a resumed or retried run is a new process and mints its own token.
   const minted = await mintInstallationToken({
@@ -167,7 +180,7 @@ export async function openAppSession({
   const assertActive = (repositoryPath?: string) => {
     if (stopped)
       throw new Error(
-        `Unattended GitHub access stopped after ${rejection?.category ?? "failure"}${rejection?.detail ? `: ${rejection.detail}` : ""}`
+        `${UNATTENDED_ACCESS_PREFIX} stopped after ${rejection?.category ?? "failure"}${rejection?.detail ? `: ${rejection.detail}` : ""}`,
       );
     if (repositoryPath) {
       try {
@@ -186,7 +199,7 @@ export async function openAppSession({
       Date.now() >= minted.expiresAt
         ? safeDetail.replace(
             /^(?:HTTP status 401|HTTP credential rejection)(?=; |$)/u,
-            "installation token expired"
+            "installation token expired",
           )
         : safeDetail;
     // A closed reason leads the detail (`hook failure`, `credential rejection`, `HTTP status <code>`). Later calls name
@@ -194,12 +207,12 @@ export async function openAppSession({
     const [lead, ...rest] = message.split("; ");
     const named =
       /^(?:hook failure|(?:HTTP )?credential rejection|installation token expired|HTTP status \d{3})$/u.test(
-        lead!
+        lead!,
       );
     const category = named ? lead! : "GitHub access failure";
     const remainder = named ? rest.join("; ") : message;
     const error = new Error(
-      `Unattended GitHub access failed${message ? ` (${message})` : ""}; no further GitHub calls permitted`
+      `${UNATTENDED_ACCESS_PREFIX} failed${message ? ` (${message})` : ""}; no further GitHub calls permitted`,
     );
     rejection = { category, detail: remainder };
     controller.abort(error);
@@ -230,6 +243,98 @@ export async function openAppSession({
       GIT_CONFIG_VALUE_3: "false",
     },
   };
+  const guardedGh =
+    (activityTarget?: { repo: string; issue: number }): Gh =>
+    async (
+      commandArgs,
+      { operation: label, activityLabel, ...options } = {},
+    ) => {
+      const operation = safeApiOperation(commandArgs, label);
+      // A stop that left the credential working still lets the run correct its activity labels (#972).
+      const cleanup =
+        stopped &&
+        activityTarget &&
+        options.env === undefined &&
+        isLabelCleanupAfterStop(
+          rejection?.category,
+          activityTarget,
+          commandArgs,
+          options.input,
+        );
+      if (!cleanup) assertActive();
+      try {
+        // A GitHub 5xx on an idempotent call is retried before this session decides whether to stop (#972).
+        return await retryServerErrors(
+          () =>
+            gh(commandArgs, {
+              ...options,
+              env: {
+                ...options.env,
+                // gh logs each API request and response to stderr (its token redacted). This boundary discards that
+                // text; the runner keeps only GitHub's request ID from it, for the failure reason.
+                GH_DEBUG: "api",
+                GH_TOKEN: token,
+                GITHUB_TOKEN: "",
+                GH_ENTERPRISE_TOKEN: "",
+                GITHUB_ENTERPRISE_TOKEN: "",
+              },
+            }),
+          {
+            idempotent: isIdempotentCall(
+              commandArgs,
+              operation,
+              forwardedRequest,
+            ),
+            signal: options.signal,
+            wait,
+          },
+        );
+      } catch (error) {
+        // Only allowlisted metadata crosses this boundary: no raw error, output,
+        // header, credential or path is retained, even as a cause. A 403 alone
+        // also keeps its request line and GitHub's own reason, scrubbed and
+        // capped (`forbiddenDetail`).
+        if (
+          !options.signal?.aborted &&
+          isMissingActivityLabel(
+            error as WriterFailureInput,
+            operation,
+            activityLabel,
+          )
+        )
+          throw missingActivityLabelError();
+        if (
+          !options.signal?.aborted &&
+          (isRefusedConversationLock(error as WriterFailureInput, operation) ||
+            isRefusedReferenceRead(error as WriterFailureInput, operation))
+        )
+          throw refusedConversationLockError(error as WriterFailureInput);
+        const reason = safeWriterFailureReason(
+          error as WriterFailureInput,
+          operation,
+        );
+        const forbidden = forbiddenDetail(
+          error as WriterFailureInput,
+          commandArgs,
+          secretsOf(token),
+        );
+        const detail = forbidden ? `${reason}; ${forbidden}` : reason;
+        // Report this cleanup failure without replacing the reason the session first stopped.
+        if (cleanup)
+          // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
+          throw new Error(
+            `Unattended GitHub label cleanup failed (${detail}); access stays stopped`,
+          );
+        const rejected = reject(detail);
+        // The Actions summary takes a 403's detail from this field of the access signal's reason, never from error text.
+        if (forbidden)
+          Object.assign(rejected, {
+            githubRefusal: `gh ${operation}; ${forbidden}`,
+            stopCode: "infra-auth",
+          });
+        throw rejected;
+      }
+    };
   return {
     args: remaining,
     mode: "github-app",
@@ -242,48 +347,14 @@ export async function openAppSession({
       botId: minted.botId,
     },
     secrets: () => secretsOf(token),
-    gh: async (
-      commandArgs,
-      { operation: label, activityLabel, ...options } = {}
-    ) => {
-      assertActive();
-      try {
-        return await gh(commandArgs, {
-          ...options,
-          env: {
-            ...options.env,
-            // gh logs each API request and response to stderr (its token redacted). This boundary discards that
-            // text; the runner keeps only GitHub's request ID from it, for the failure reason.
-            GH_DEBUG: "api",
-            GH_TOKEN: token,
-            GITHUB_TOKEN: "",
-            GH_ENTERPRISE_TOKEN: "",
-            GITHUB_ENTERPRISE_TOKEN: "",
-          },
-        });
-      } catch (error) {
-        // Only allowlisted metadata crosses this boundary: no raw error, output,
-        // endpoint, argument, credential or path is retained, even as a cause.
-        const operation = safeApiOperation(commandArgs, label);
-        if (
-          !options.signal?.aborted &&
-          isMissingActivityLabel(
-            error as WriterFailureInput,
-            operation,
-            activityLabel
-          )
-        )
-          throw missingActivityLabelError();
-        if (
-          !options.signal?.aborted &&
-          (isRefusedConversationLock(error as WriterFailureInput, operation) ||
-            isRefusedReferenceRead(error as WriterFailureInput, operation))
-        )
-          throw refusedConversationLockError(error as WriterFailureInput);
-        throw reject(
-          safeWriterFailureReason(error as WriterFailureInput, operation)
-        );
-      }
-    },
+    gh: guardedGh(),
+    activityGh: (target) =>
+      guardedGh(
+        target.repo.toLowerCase() === minted.repository.toLowerCase() &&
+          Number.isSafeInteger(target.issue) &&
+          target.issue > 0
+          ? { ...target }
+          : undefined,
+      ),
   };
 }

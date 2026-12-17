@@ -35,7 +35,7 @@ for (const [status, stops] of [
       });
       await assert.rejects(
         tracker.lockConversation({ number: 7 }),
-        new RegExp(`HTTP status ${status}`, "u")
+        new RegExp(`HTTP status ${status}`, "u"),
       );
       assert.equal(session.gitAccess.signal.aborted, stops);
       if (stops)
@@ -64,7 +64,7 @@ test("a conversation lock rejected for its credential (HTTP 401) still stops una
     });
     await assert.rejects(
       tracker.lockConversation({ number: 7 }),
-      /HTTP status 401/u
+      /HTTP status 401/u,
     );
     assert.equal(session.gitAccess.signal.aborted, true);
     await assert.rejects(session.gh(["api", "later call"]), /stopped/u);
@@ -93,7 +93,7 @@ for (const [status, stops] of [
         session.gh(["api", "repos/o/r/issues/500"], {
           operation: "explore reference read",
         }),
-        new RegExp(`HTTP status ${status}`, "u")
+        new RegExp(`HTTP status ${status}`, "u"),
       );
       assert.equal(session.gitAccess.signal.aborted, stops);
     }));
@@ -117,7 +117,7 @@ for (const operation of [
       });
       await assert.rejects(
         session.gh(["api", "repos/o/r/issues/7"], { operation }),
-        /HTTP status 403/u
+        /HTTP status 403/u,
       );
       assert.equal(session.gitAccess.signal.aborted, true);
     }));

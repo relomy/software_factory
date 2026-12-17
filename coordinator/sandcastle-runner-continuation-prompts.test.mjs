@@ -26,7 +26,7 @@ test("synthetic: a review block with result approved is invalid, resumed once, a
     assert.equal(harness.continuations[0].kind, "invalid");
     assert.equal(
       harness.continuations[0].reason,
-      "Unsupported review result: approved"
+      "Unsupported review result: approved",
     );
     assert.equal(harness.evidence[0].resultRead.kind, "invalid");
   } finally {
@@ -81,7 +81,7 @@ for (const phase of ["implementation", "review", "correction"]) {
         assert.equal(
           harness.continuations[0].reason,
           `${phase} phase must return a structured object`,
-          json
+          json,
         );
       } finally {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -120,7 +120,7 @@ for (const malformed of [
         result: "reviewed",
         summary: "original report",
         prTitle: "fix: retain title",
-        prSummary: "original summary",
+        prSummary: "original summary\n\n```text\nsave\n```",
         prEvidence: "original evidence",
         prMergeDanger: "original danger",
       };
@@ -143,7 +143,7 @@ for (const malformed of [
         assert.match(resume.prompt, /pr\* fields/);
         assert.doesNotMatch(resume.prompt, /prTitle/);
         const example = resume.prompt.slice(
-          resume.prompt.lastIndexOf('{"report":')
+          resume.prompt.lastIndexOf('{"report":'),
         );
         assert.equal(JSON.parse(example).report.result, "reviewed");
         assert.equal(harness.evidence[0].returned.stdout, malformed);
@@ -152,6 +152,6 @@ for (const malformed of [
       } finally {
         await harness.cleanup();
       }
-    }
+    },
   );
 }

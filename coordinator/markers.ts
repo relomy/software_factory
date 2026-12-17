@@ -2,7 +2,7 @@
 // the marker embedded in their body before anything is created.
 export function findByMarker<Item extends { body?: string | null } | null>(
   items: readonly Item[] | null | undefined,
-  marker: string
+  marker: string,
 ): Item | undefined {
   return (items ?? []).find((item) => item?.body?.includes(marker));
 }
@@ -20,7 +20,7 @@ export function neutralizeMarkers(text: string): string {
 export function fenceFor(text: string): string {
   const longest = Math.max(
     0,
-    ...(text.match(/`+/gu) ?? []).map((run) => run.length)
+    ...(text.match(/`+/gu) ?? []).map((run) => run.length),
   );
   return "`".repeat(Math.max(3, longest + 1));
 }

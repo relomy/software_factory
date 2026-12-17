@@ -19,6 +19,11 @@ import { fixPieces } from "./onboard/fix.ts";
 import { assessForwarder } from "./onboard/forwarder.ts";
 import { api } from "./onboard/gh-api.ts";
 import { appInstallation, FACTORY_REPOSITORY } from "./onboard/installation.ts";
+import {
+  describeChanges,
+  labelChanges,
+  type LabelChange,
+} from "./onboard/labels.ts";
 import { assessActionsPolicy } from "./onboard/policy.ts";
 import { refreshAll, type RefreshReport } from "./onboard/refresh.ts";
 
@@ -54,32 +59,25 @@ export interface Report {
 /** A gh runner: `env` adds to the operator's environment (an App token as `GH_TOKEN`), `input` is stdin. */
 export type Gh = (
   args: string[],
-  options?: { env?: Record<string, string>; input?: string }
+  options?: { env?: Record<string, string>; input?: string },
 ) => Promise<string>;
 export type Fetch = Parameters<typeof mintInstallationToken>[0]["fetch"];
 /** Mints an App installation token for the repository with these permissions. */
 export type Mint = (permissions: Record<string, string>) => Promise<string>;
 
 const TARGET_REPOS_DOC = `https://github.com/${FACTORY_REPOSITORY}/blob/main/docs/coordinator/target-repos.md`;
-export const REQUEST_LABELS = [
-  "agent:implement",
-  "agent:explore",
-  "agent:review",
-  "agent:in-progress",
-  "agent:needs-attention",
-];
 
 // The piece, and the default branch's commit it was read at, which the forwarder is read at too.
 async function factoryConfig(
   repository: string,
-  gh: Gh
+  gh: Gh,
 ): Promise<{ piece: Piece; sha: string }> {
   const hint = `Write a valid .factory.json on ${repository}'s default branch: ${TARGET_REPOS_DOC}`;
   let sha: string;
   try {
     ({ sha } = await api<{ sha: string }>(
       gh,
-      `repos/${repository}/commits/HEAD`
+      `repos/${repository}/commits/HEAD`,
     ));
   } catch (error) {
     // GitHub's answer for a repository with no commit, so no `.factory.json` either.
@@ -95,12 +93,12 @@ async function factoryConfig(
       tree: { path: string; type: string; sha: string }[];
     }>(gh, `repos/${repository}/git/trees/${commit}`);
     const entry = tree.find(
-      (candidate) => candidate.path === path && candidate.type === "blob"
+      (candidate) => candidate.path === path && candidate.type === "blob",
     );
     if (!entry) return undefined;
     const blob = await api<{ content: string }>(
       gh,
-      `repos/${repository}/git/blobs/${entry.sha}`
+      `repos/${repository}/git/blobs/${entry.sha}`,
     );
     return Buffer.from(blob.content, "base64").toString("utf8");
   };
@@ -129,41 +127,30 @@ async function factoryConfig(
   };
 }
 
-async function missingLabels(repository: string, gh: Gh) {
-  const pages = await api<{ name: string }[][]>(
-    gh,
-    `repos/${repository}/labels`,
-    "--paginate",
-    "--slurp"
-  );
-  const names = new Set(pages.flat().map(({ name }) => name));
-  return REQUEST_LABELS.filter((label) => !names.has(label));
-}
-
-function requestLabels(repository: string, missing: string[]): Piece {
-  if (!missing.length)
+function requestLabels(repository: string, changes: LabelChange[]): Piece {
+  if (!changes.length)
     return {
       piece: "request-labels",
       status: "present",
-      detail: "all five agent:* labels exist",
+      detail: "every factory label exists with its colour and description",
     };
   return {
     piece: "request-labels",
     status: "missing",
-    detail: `missing ${missing.join(", ")}`,
-    hint: `Run npm run onboard -- ${repository} to create them, or create each: gh label create <name> --repo ${repository}`,
+    detail: describeChanges(changes),
+    hint: `Run npm run onboard -- ${repository} to create or update them`,
   };
 }
 
 async function dispatchSecret(
   repository: string,
-  { gh, dispatchTokenFile }: { gh: Gh; dispatchTokenFile: string }
+  { gh, dispatchTokenFile }: { gh: Gh; dispatchTokenFile: string },
 ): Promise<Piece> {
   const pages = await api<{ secrets: { name: string }[] }[]>(
     gh,
     `repos/${repository}/actions/secrets`,
     "--paginate",
-    "--slurp"
+    "--slurp",
   );
   const present = pages
     .flatMap(({ secrets }) => secrets)
@@ -191,7 +178,7 @@ async function assess(
     gh,
     fetch,
     dispatchTokenFile,
-  }: { gh: Gh; fetch: Fetch; dispatchTokenFile: string }
+  }: { gh: Gh; fetch: Fetch; dispatchTokenFile: string },
 ) {
   const installation = await appInstallation(repository, { gh, fetch });
   const { mint, app } = installation;
@@ -204,7 +191,7 @@ async function assess(
     pieces.push(config.piece);
     if (config.piece.status !== "present") return stop;
     reading = "request-labels";
-    const labels = await missingLabels(repository, gh);
+    const labels = await labelChanges(repository, gh);
     pieces.push(requestLabels(repository, labels));
     reading = "dispatch-secret";
     pieces.push(await dispatchSecret(repository, { gh, dispatchTokenFile }));
@@ -212,7 +199,7 @@ async function assess(
     const forwarder = await assessForwarder(repository, config.sha, gh);
     pieces.push(
       forwarder.piece,
-      await assessActionsPolicy(repository, app, gh)
+      await assessActionsPolicy(repository, app, gh),
     );
     return { pieces, stopped: false as const, mint, labels, forwarder };
   } catch (error) {
@@ -239,7 +226,7 @@ export { dispatchTokenPath } from "./onboard/dispatch-token.ts";
 export async function onboard(
   repository: string,
   mode: OnboardMode,
-  deps: { gh: Gh; fetch: Fetch; dispatchTokenFile: string }
+  deps: { gh: Gh; fetch: Fetch; dispatchTokenFile: string },
 ): Promise<Report> {
   const assessed = await assess(repository, deps);
   const { pieces } = assessed;
@@ -251,7 +238,7 @@ export async function onboard(
       repository,
       mode,
       pieces: pieces.map((piece) =>
-        piece.status === "missing" ? { ...piece, status: "blocked" } : piece
+        piece.status === "missing" ? { ...piece, status: "blocked" } : piece,
       ),
       stopped: true,
     };
@@ -281,6 +268,6 @@ export async function onboard(
 export function reportPasses({ mode, pieces }: Report) {
   return pieces.every(
     ({ status }) =>
-      status !== "blocked" && (mode === "fix" || status !== "missing")
+      status !== "blocked" && (mode === "fix" || status !== "missing"),
   );
 }

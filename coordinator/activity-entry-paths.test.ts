@@ -72,7 +72,7 @@ test("a manual task without a source issue runs normally with a visible skip and
       const built: TransportRequest[] = [];
       const out = await runCli(
         fixture.args(),
-        dependencies({ tracker, built })
+        dependencies({ tracker, built }),
       );
       assert.equal(out.code, 0);
       assert.deepEqual(built, []);
@@ -82,7 +82,7 @@ test("a manual task without a source issue runs normally with a visible skip and
       assert.equal(saved.sourceAssociation, undefined);
       assert.equal(saved.activity?.skipReason, "missing-association");
     },
-    { sourceIssue: null }
+    { sourceIssue: null },
   ));
 
 test("a runner that reports readiness is accepted once, when it announces the first turn, not at the start of the run", () =>
@@ -103,11 +103,11 @@ test("a runner that reports readiness is accepted once, when it announces the fi
           return { result: "passed" };
         },
       },
-      { reportsReadiness: true }
+      { reportsReadiness: true },
     );
     const out = await runCli(
       fixture.args(),
-      dependencies({ tracker, phaseRunner })
+      dependencies({ tracker, phaseRunner }),
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     assert.deepEqual(seen[0], ["before", []]);
@@ -145,7 +145,7 @@ const ENGINE_PRE_WORK_FAILURES: [string, RegExp, PreWorkScript][] = [
               throw new Error("preflight rejected");
             },
           },
-          { reportsReadiness: true }
+          { reportsReadiness: true },
         ),
     },
   ],
@@ -158,7 +158,7 @@ for (const [name, message, script] of ENGINE_PRE_WORK_FAILURES) {
       const tracker = fakeTracker({ labels: ["bug"] });
       const out = await runCli(
         fixture.args(),
-        dependencies({ tracker, phaseRunner: script.phaseRunner?.() })
+        dependencies({ tracker, phaseRunner: script.phaseRunner?.() }),
       );
       assert.equal(out.code, 1, "the run fails");
       assert.deepEqual(tracker.calls, []);
@@ -238,7 +238,7 @@ for (const [name, build] of Object.entries(failures)) {
         }),
         resumed: await summary(
           ["--resume-checks"],
-          dependencies({ tracker: fakeTracker() })
+          dependencies({ tracker: fakeTracker() }),
         ),
       };
       await rm(fixture.canonical, { recursive: true });

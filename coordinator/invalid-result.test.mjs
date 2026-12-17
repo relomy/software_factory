@@ -73,13 +73,13 @@ async function run(script, { publication } = {}) {
         },
       },
       stateDirectory,
-      options
+      options,
     ).then(
       (state) => ({ state }),
-      (error) => ({ error })
+      (error) => ({ error }),
     );
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     return { ...settled, saved, phases, checked };
   } finally {
@@ -100,11 +100,11 @@ function untouchablePublication(events) {
   return {
     git: new Proxy(
       {},
-      { get: (_target, name) => forbidden(`git.${String(name)}`) }
+      { get: (_target, name) => forbidden(`git.${String(name)}`) },
     ),
     tracker: new Proxy(
       {},
-      { get: (_target, name) => forbidden(`tracker.${String(name)}`) }
+      { get: (_target, name) => forbidden(`tracker.${String(name)}`) },
     ),
   };
 }
@@ -114,7 +114,7 @@ for (const writers of [false, true]) {
     const events = [];
     const { state, saved, phases, checked } = await run(
       implementationInvalid(modelHead),
-      writers ? { publication: untouchablePublication(events) } : {}
+      writers ? { publication: untouchablePublication(events) } : {},
     );
     assert.equal(state.status, "failed");
     assert.equal(saved.status, "failed");
@@ -174,7 +174,7 @@ test("a correction result still invalid ends failed with the correction commit a
         result: "implemented",
         head: modelHead,
         prTitle: "feat: update behavior",
-        prSummary: "Change",
+        prSummary: "Change\n\n```text\nsave\n```",
         prEvidence: "Before and after",
         prMergeDanger: "Door and scope",
       };
@@ -242,7 +242,7 @@ test("the commits the phase made are recorded on its entry beside the head", asy
   const none = await run(implementationInvalid(undefined));
   assert.deepEqual(
     none.saved.history.find((item) => item.phase === "implementation").commits,
-    []
+    [],
   );
 });
 
@@ -267,7 +267,7 @@ test("a real run keeps both turns' evidence paths on the entry, and the ended-ru
   assert.notEqual(turnPaths[0], turnPaths[1]);
   assert.deepEqual(
     entry.evidence.map((item) => item.path).slice(0, 2),
-    turnPaths
+    turnPaths,
   );
   const summary = describeEndedRun({ state: saved, stateDirectory });
   for (const path of turnPaths)

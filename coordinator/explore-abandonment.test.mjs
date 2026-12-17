@@ -30,7 +30,7 @@ async function crashedExplore(fixture, tracker = stuck()) {
     tracker,
     run: async () => {
       const name = (await readdir(fixture.canonical)).find((item) =>
-        /^explore-.*\.json$/u.test(item)
+        /^explore-.*\.json$/u.test(item),
       );
       snapshot = { name, text: await readFile(join(fixture.canonical, name)) };
       throw new Error("simulated crash");
@@ -53,7 +53,7 @@ const mutate = async (fixture, taskId, change) => {
   const replaced = change(state);
   await writeFile(
     join(fixture.canonical, `${taskId}.json`),
-    typeof replaced === "string" ? replaced : JSON.stringify(replaced ?? state)
+    typeof replaced === "string" ? replaced : JSON.stringify(replaced ?? state),
   );
 };
 
@@ -64,7 +64,7 @@ test("a crashed Explore is abandoned locally with no label change and no rewrite
   withExploreFixture(async (fixture) => {
     const { taskId, tracker: remote } = await crashedExplore(
       fixture,
-      stuck(["bug", "later-added"])
+      stuck(["bug", "later-added"]),
     );
     assert.equal(remote.labels.includes(LABEL), true);
 
@@ -95,7 +95,7 @@ test("an abandoned Explore record no longer blocks managed admission, and the on
     };
     await writeFile(
       join(fixture.canonical, "explore-legacy.json"),
-      JSON.stringify(legacy)
+      JSON.stringify(legacy),
     );
     const refusedTracker = fakeTracker({ labels: ["bug"] });
     const refusedSeams = fixture.seams({ tracker: refusedTracker });
@@ -104,11 +104,11 @@ test("an abandoned Explore record no longer blocks managed admission, and the on
       refusedSeams.dependencies,
       {
         rejects: true,
-      }
+      },
     );
     assert.match(
       refused.thrown.message,
-      /Managed activity refused.*explore-legacy/u
+      /Managed activity refused.*explore-legacy/u,
     );
     assert.deepEqual(refusedTracker.calls, []);
     assert.equal(refusedSeams.phaseRunners.length, 0);
@@ -120,14 +120,14 @@ test("an abandoned Explore record no longer blocks managed admission, and the on
     const tracker = fakeTracker({ labels: ["bug"] });
     const out = await fixture.run(
       fixture.args(),
-      fixture.seams({ tracker }).dependencies
+      fixture.seams({ tracker }).dependencies,
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     assert.equal(operations(tracker).includes("add"), true);
     // The abandoned legacy record is preserved.
     assert.equal(
       abandonEvent(await read(fixture, "explore-legacy")).execution.kind,
-      "explore"
+      "explore",
     );
   }));
 
@@ -158,7 +158,7 @@ const evidenceRefusals = {
   },
   "an abandonment that predates the current attempt": (state) => {
     const index = state.events.findIndex(
-      (event) => event.type === "operator-abandoned"
+      (event) => event.type === "operator-abandoned",
     );
     const [event] = state.events.splice(index, 1);
     state.events.unshift(event);
@@ -195,15 +195,15 @@ test("abandoning one Explore record preserves the others", () =>
         currentPhase: "checks",
         history: [],
         events: [],
-      })
+      }),
     );
     const other = await readFile(
       join(fixture.canonical, "task-b.json"),
-      "utf8"
+      "utf8",
     );
     await abandonSaved(fixture.canonical, taskId);
     assert.equal(
       await readFile(join(fixture.canonical, "task-b.json"), "utf8"),
-      other
+      other,
     );
   }));

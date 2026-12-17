@@ -68,7 +68,7 @@ const CLOSERS = new Set(["}", ")", "]"]);
  */
 export function groupStatements(
   tokens: Token[],
-  text: string
+  text: string,
 ): { statements: Statement[]; trailing: Token[] } {
   const statements: Statement[] = [];
   let pending: Token[] = [];
@@ -80,7 +80,7 @@ export function groupStatements(
     const previous = statements.at(-1);
     if (!previous) return;
     const sameLine = pending.findIndex(
-      (comment) => comment.line !== previousEndLine(previous)
+      (comment) => comment.line !== previousEndLine(previous),
     );
     const count = sameLine < 0 ? pending.length : sameLine;
     previous.tokens.push(...pending.splice(0, count));
@@ -133,7 +133,7 @@ export function parseSource(file: string, source: string): ParsedSource {
       : undefined;
   const { statements, trailing } = groupStatements(
     shebang ? all.slice(1) : all,
-    text
+    text,
   );
 
   const imports: ImportDeclaration[] = [];
@@ -163,7 +163,7 @@ function previousEndLine(previous: Statement): number {
 function buildStatement(
   tokens: Token[],
   code: Token[],
-  text: string
+  text: string,
 ): Statement {
   const first = code[0];
   const second = code[1];
@@ -208,7 +208,7 @@ function declaredNames(code: Token[]): string[] {
   if (word === undefined) return [];
   if (
     ["function", "class", "interface", "enum", "namespace", "type"].includes(
-      word
+      word,
     )
   ) {
     const name = code[at + 1]?.text === "*" ? code[at + 2] : code[at + 1];
@@ -246,7 +246,7 @@ function testTitles(code: Token[], text: string): string[] {
 function titleAt(
   code: Token[],
   from: number,
-  text: string
+  text: string,
 ): string | undefined {
   const root = code[from];
   if (root?.kind !== "word" || !TEST_CALLEES.has(root.text)) return undefined;

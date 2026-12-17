@@ -28,7 +28,7 @@ for (const [operation, ...refs] of [
     const server = createServer((req, res) => {
       requests.push(
         req.headers.authorization ===
-          access.env.GIT_CONFIG_VALUE_2!.slice("Authorization: ".length)
+          access.env.GIT_CONFIG_VALUE_2!.slice("Authorization: ".length),
       );
       res.writeHead(401, { "WWW-Authenticate": 'Basic realm="fixture"' });
       res.end();
@@ -63,15 +63,15 @@ for (const [operation, ...refs] of [
         assert.match(stderr, /unable to read askpass response/u);
         assert.match(
           stderr,
-          /could not read Username.*terminal prompts disabled/u
+          /could not read Username.*terminal prompts disabled/u,
         );
         const reason = gitFailureReason(error);
         assert.equal(reason, "HTTP credential rejection", stderr);
         assert.match(
           access.reject(reason).message,
-          /installation token expired/u
+          /installation token expired/u,
         );
         return true;
-      }
+      },
     );
   });

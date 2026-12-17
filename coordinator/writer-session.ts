@@ -15,6 +15,7 @@ import {
   openAppSession,
   secretsOf,
 } from "./writer-session/app-session.ts";
+import type { Wait } from "./writer-session/github-retry.ts";
 import { isSandboxReadable } from "./writer-session/sandbox-read-roots.ts";
 import {
   parseSavedWriterIdentity,
@@ -72,13 +73,15 @@ export interface WriterSessionOptions {
   forwardedRequest?: boolean | undefined;
   refresh?: boolean | undefined;
   env?: Record<string, string | undefined> | undefined;
+  /** The App session's pause before it retries a GitHub 5xx; a real timer when absent. */
+  wait?: Wait | undefined;
 }
 
 // The attended session: no `gh` call at open. The login resolves on the first `identity()` and is kept once known.
 function openAttendedSession(
   remaining: string[],
   gh: Gh,
-  token: string | undefined
+  token: string | undefined,
 ): WriterSession {
   if (remaining.includes("--no-writers"))
     return {
@@ -129,7 +132,8 @@ export async function openWriterSession(
     forwardedRequest,
     refresh,
     env = process.env,
-  }: WriterSessionOptions
+    wait,
+  }: WriterSessionOptions,
 ): Promise<WriterSession> {
   let unattended = false;
   const flags: GithubAppFlags = {};
@@ -146,7 +150,7 @@ export async function openWriterSession(
   preflight?.(remaining);
   if (unattended && remaining.includes("--no-writers"))
     throw new Error(
-      "--unattended cannot be combined with --no-writers: an unattended run always writes as the GitHub App"
+      "--unattended cannot be combined with --no-writers: an unattended run always writes as the GitHub App",
     );
   const app = githubAppSettings(flags, args[0], unattended, {
     forwardedRequest,
@@ -158,15 +162,17 @@ export async function openWriterSession(
     return openAttendedSession(
       remaining,
       gh,
-      attendedToken(env[WRITER_TOKEN_ENV])
+      attendedToken(env[WRITER_TOKEN_ENV]),
     );
   return openAppSession({
     args,
     remaining,
     app,
     refresh,
+    forwardedRequest,
     gh,
     fetch: fetch!,
     stateDirectory,
+    wait,
   });
 }

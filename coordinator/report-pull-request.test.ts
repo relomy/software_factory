@@ -26,7 +26,7 @@ interface PullRequest {
 // The engine types the publication's `git` as a weak type with only `retainCommit`, which this fake does not have.
 type FakePublication = NonNullable<RunTaskOptions["publication"]> & {
   git: {
-    workflowFilesChanged(): Promise<string[]>;
+    changedFiles(): Promise<never[]>;
     remoteBranchSha(args: Branch): Promise<string | null>;
     publishBranch(args: Branch & { commit: string }): Promise<unknown>;
   };
@@ -36,7 +36,7 @@ function publicationFor(events: unknown[][] = []): FakePublication {
   const remote = new Map<string, string>();
   return {
     git: {
-      async workflowFilesChanged() {
+      async changedFiles() {
         return [];
       },
       async remoteBranchSha({ branch }: Branch) {
@@ -110,7 +110,7 @@ test("after a reviewer commit the report names the re-checked commit", () =>
         review: () => ({ result: "reviewed", head: FIXED, ...prText }),
       }),
       dir,
-      { ...reportOptions(client), publication: publicationFor() }
+      { ...reportOptions(client), publication: publicationFor() },
     );
     const body = client.comments[0]!.body;
     assert.match(body, new RegExp(`- Checks passed for commit ${FIXED}`));
@@ -135,7 +135,7 @@ test("final checks that keep failing say so and that the pull request stayed dra
         }),
       }),
       dir,
-      { ...reportOptions(client), publication: publicationFor() }
+      { ...reportOptions(client), publication: publicationFor() },
     );
     assert.equal(state.status, "checks-failed");
     const body = client.comments[0]!.body;
@@ -174,6 +174,6 @@ test("a final-checks failure without a recorded pull request state does not clai
 test("a final-checks failure on a draft pull request says it stayed draft", () => {
   assert.match(
     buildRunReport(finalChecksFailed(true)),
-    /The pull request stayed draft\./
+    /The pull request stayed draft\./,
   );
 });

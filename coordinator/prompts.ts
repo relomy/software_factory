@@ -27,6 +27,9 @@ interface PromptContext {
   findings?: unknown[];
   pullRequest?: { title?: string; body?: string };
   browserValidation?: string;
+  repositoryStandards?: string;
+  noBrowserNotice?: string;
+  setupRan?: boolean;
 }
 
 type PromptArguments = Record<string, string | null | undefined>;
@@ -46,7 +49,7 @@ type SessionFinder = (sessionId: string) => Promise<unknown>;
 
 const PROMPT_DIRECTORY = join(
   dirname(fileURLToPath(import.meta.url)),
-  "prompts"
+  "prompts",
 );
 // The one place that defines what the Close step means for the factory. Change it here if the operator
 // decides otherwise (maps Sandcastle's {{CLOSE_TASK_COMMAND}}).
@@ -64,10 +67,13 @@ export const FACTORY_CLOSING_SENTENCE =
 export function factoryPrTemplate(template: string): string {
   if (!template.includes(HUMAN_CLOSING_SENTENCE))
     throw new Error(
-      "pr-template.md no longer carries the closing-keyword sentence factoryPrTemplate replaces"
+      "pr-template.md no longer carries the closing-keyword sentence factoryPrTemplate replaces",
     );
   return template.replace(HUMAN_CLOSING_SENTENCE, FACTORY_CLOSING_SENTENCE);
 }
+
+const SETUP_RAN_NOTICE =
+  "The host already ran this repository's setup in the workspace, so do not re-run dependency installs.";
 
 const PHASES = new Set([
   "implementation",
@@ -83,7 +89,7 @@ export async function buildPhasePrompt(
   phase: string,
   task: PromptTask,
   context: PromptContext,
-  checks?: string[] | null
+  checks?: string[] | null,
 ) {
   if (!PHASES.has(phase))
     throw new Error(`No prompt template for phase ${phase}`);
@@ -106,7 +112,7 @@ export async function buildPhasePrompt(
       [...(task.input.comments ?? []), ...(context.discussion ?? [])]
         .map(
           (answer) =>
-            `- ${typeof answer === "string" ? answer : JSON.stringify(answer)}`
+            `- ${typeof answer === "string" ? answer : JSON.stringify(answer)}`,
         )
         .join("\n") || "No further discussion recorded.",
     checks: (checks ?? []).map((check) => `- ${check}`).join("\n"),
@@ -116,13 +122,20 @@ export async function buildPhasePrompt(
       .join("\n"),
     prTemplate: ["implementation", "review"].includes(phase)
       ? factoryPrTemplate(
-          await readFile(join(PROMPT_DIRECTORY, "pr-template.md"), "utf8")
+          await readFile(join(PROMPT_DIRECTORY, "pr-template.md"), "utf8"),
         )
       : undefined,
+    repositoryStandards:
+      context.repositoryStandards?.trim() ||
+      "This repository has no CODING_STANDARDS.md.",
     currentPrTitle: context.pullRequest?.title ?? "",
     currentPrBody: context.pullRequest?.body ?? "",
     // Empty unless the runner opted this review into browser validation (browser-review-runner.ts).
     browserValidation: context.browserValidation ?? "",
+    // Empty unless the repository is on the browser allowlist (browser-review-runner.ts).
+    noBrowserNotice: context.noBrowserNotice ?? "",
+    // Empty unless the target's setup ran in this run's sandbox (explore/investigation.ts).
+    setupNotice: context.setupRan ? SETUP_RAN_NOTICE : "",
   };
   const promptName =
     phase === "exploration"
@@ -132,7 +145,7 @@ export async function buildPhasePrompt(
   const promptFile = join(PROMPT_DIRECTORY, `${promptName}.md`);
   const template = await readFile(promptFile, "utf8");
   const referenced = new Set(
-    [...template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((match) => match[1]!)
+    [...template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((match) => match[1]!),
   );
   const args: PromptArguments = {};
   for (const key of referenced) {
@@ -209,7 +222,7 @@ export async function capturePromptEvidence({
     text = await readFile(found.path, "utf8");
   } catch (error) {
     return fallback(
-      `native session record was unreadable: ${errorMessageText(error)}`
+      `native session record was unreadable: ${errorMessageText(error)}`,
     );
   }
   const request = built.arguments.request;
@@ -218,7 +231,7 @@ export async function capturePromptEvidence({
     !nativeUserInputs(text).some((input) => input.includes(request))
   ) {
     return fallback(
-      "native session record did not contain the task request as user input"
+      "native session record did not contain the task request as user input",
     );
   }
   return {

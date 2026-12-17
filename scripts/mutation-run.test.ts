@@ -28,7 +28,7 @@ test(
       ["-e", "console.log('hello'); console.error('warn')"],
       dir,
       commandDeadline,
-      log
+      log,
     );
     const text = readFileSync(log, "utf8");
     assert.ok(text.includes("hello") && text.includes("warn"));
@@ -37,12 +37,12 @@ test(
       ["-e", "process.stdout.write('a'.repeat(1_200_000) + 'END')"],
       dir,
       commandDeadline,
-      log
+      log,
     );
     const big = readFileSync(log, "utf8");
     assert.equal(big.length, 1_000_000);
     assert.ok(big.endsWith("END"));
-  }
+  },
 );
 
 test(
@@ -57,10 +57,10 @@ test(
         ["-e", "process.exit(3)"],
         dir,
         commandDeadline,
-        log
+        log,
       ),
       (error: Error) =>
-        /failed \(3\); see /.test(error.message) && error.message.includes(log)
+        /failed \(3\); see /.test(error.message) && error.message.includes(log),
     );
     await assert.rejects(
       command(
@@ -68,15 +68,15 @@ test(
         ["-e", "process.kill(process.pid, 'SIGKILL')"],
         dir,
         commandDeadline,
-        log
+        log,
       ),
-      /failed \(SIGKILL\)/
+      /failed \(SIGKILL\)/,
     );
     await assert.rejects(
       command("definitely-not-a-program-xyz", [], dir, commandDeadline, log),
-      /ENOENT/
+      /ENOENT/,
     );
-  }
+  },
 );
 
 test(
@@ -88,7 +88,7 @@ test(
     const sleeper = ["-e", "setTimeout(() => {}, 3000)"];
     await assert.rejects(
       command(process.execPath, sleeper, dir, 200, log),
-      /exceeded runtime budget/
+      /exceeded runtime budget/,
     );
     const before = {
       term: process.listenerCount("SIGTERM"),
@@ -100,7 +100,7 @@ test(
       await new Promise((done) => setTimeout(done, 100));
       assert.equal(
         process.listenerCount(name),
-        name === "SIGTERM" ? before.term + 1 : before.int + 1
+        name === "SIGTERM" ? before.term + 1 : before.int + 1,
       );
       const handlers = process.listeners(name);
       handlers.at(-1)!(name);
@@ -109,18 +109,18 @@ test(
     }
     assert.equal(process.listenerCount("SIGTERM"), before.term);
     assert.equal(process.listenerCount("SIGINT"), before.int);
-  }
+  },
 );
 
 test("remaining budget counts down and throws once spent", () => {
   assert.equal(remainingMilliseconds(60_000, 1_000, 11_000), 50_000);
   assert.throws(
     () => remainingMilliseconds(60_000, 0, 60_000),
-    /1-minute runtime budget/
+    /1-minute runtime budget/,
   );
   assert.throws(
     () => remainingMilliseconds(120_000, 0, 130_000),
-    /2-minute runtime budget/
+    /2-minute runtime budget/,
   );
   assert.ok(remainingMilliseconds(60_000, Date.now()) > 50_000);
 });
@@ -128,7 +128,7 @@ test("remaining budget counts down and throws once spent", () => {
 test("worker count is half the cores, between one and four", () => {
   assert.deepEqual(
     [1, 2, 3, 4, 8, 9, 12, 64].map(workerCount),
-    [1, 1, 1, 2, 4, 4, 4, 4]
+    [1, 1, 1, 2, 4, 4, 4, 4],
   );
 });
 
@@ -178,6 +178,6 @@ test("the runtime budget defaults to thirty minutes and rejects unusable values"
     assert.throws(
       () => budgetMilliseconds(value),
       /--budget-minutes/,
-      String(value)
+      String(value),
     );
 });

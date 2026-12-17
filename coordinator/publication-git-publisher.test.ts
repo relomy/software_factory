@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { directPushPublisher } from "./direct-push-fixture.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { completeReview, createGitPublisher } from "./publication.ts";
@@ -10,47 +11,6 @@ import {
   reviewable,
 } from "./publication-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
-
-test("initial publication force-replaces a stale remote branch; later updates use an expected-SHA lease", () =>
-  environment(async ({ remote, work }) => {
-    const publisher = createGitPublisher({
-      secrets: () => [],
-      repositoryPath: work,
-    });
-    const main = git(work, "rev-parse", "main");
-    git(work, "checkout", "-q", "-b", "stale");
-    const stale = await commitChange(work, "stale\n");
-    git(work, "push", "-q", "origin", "stale:refs/heads/factory/x");
-    git(work, "checkout", "-q", "main");
-    git(work, "checkout", "-q", "-b", "fresh", main);
-    const fresh = await commitChange(work, "fresh\n");
-
-    await publisher.publishBranch({
-      branch: "factory/x",
-      commit: fresh,
-      startingCommit: main,
-    });
-    assert.equal(git(remote, "rev-parse", "refs/heads/factory/x"), fresh);
-    assert.notEqual(fresh, stale);
-
-    const next = await commitChange(work, "next\n");
-    await assert.rejects(
-      publisher.publishBranch({
-        branch: "factory/x",
-        commit: next,
-        startingCommit: main,
-        expectedRemoteSha: stale,
-      })
-    );
-    assert.equal(git(remote, "rev-parse", "refs/heads/factory/x"), fresh);
-    await publisher.publishBranch({
-      branch: "factory/x",
-      commit: next,
-      startingCommit: main,
-      expectedRemoteSha: fresh,
-    });
-    assert.equal(git(remote, "rev-parse", "refs/heads/factory/x"), next);
-  }));
 
 test("retention survives removing the task branch, and recovery cannot race an independent branch creation", () =>
   environment(async ({ remote, work }) => {
@@ -75,11 +35,13 @@ test("retention survives removing the task branch, and recovery cannot race an i
         commit,
         startingCommit,
         requireAbsent: true,
-      })
+        runRepository,
+      }),
+      /destination changed.*expected absence/u,
     );
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-8"),
-      startingCommit
+      startingCommit,
     );
   }));
 
@@ -92,7 +54,7 @@ test("review completion without in-memory publication derives its lease from the
       "push",
       "-q",
       "origin",
-      `${published}:refs/heads/factory/issue-8`
+      `${published}:refs/heads/factory/issue-8`,
     );
     const reviewed = await commitChange(work, "three\n");
     const events: string[] = [];
@@ -107,7 +69,7 @@ test("review completion without in-memory publication derives its lease from the
       },
     };
     const publication = {
-      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
       tracker,
     };
     const result = await completeReview({
@@ -116,7 +78,7 @@ test("review completion without in-memory publication derives its lease from the
     });
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-8"),
-      reviewed
+      reviewed,
     );
     assert.equal(result.commit, reviewed);
 
@@ -129,7 +91,7 @@ test("review completion without in-memory publication derives its lease from the
       "-q",
       "--force",
       "origin",
-      `${rival}:refs/heads/factory/issue-8`
+      `${rival}:refs/heads/factory/issue-8`,
     );
     git(work, "checkout", "-q", "-");
     const racing = {
@@ -137,7 +99,7 @@ test("review completion without in-memory publication derives its lease from the
       git: {
         ...publication.git,
         async remoteBranchSha(
-          args: Parameters<typeof publication.git.remoteBranchSha>[0]
+          args: Parameters<typeof publication.git.remoteBranchSha>[0],
         ) {
           const sha = await publication.git.remoteBranchSha(args);
           git(
@@ -146,7 +108,7 @@ test("review completion without in-memory publication derives its lease from the
             "-q",
             "--force",
             "origin",
-            `${reviewed}:refs/heads/factory/issue-8`
+            `${reviewed}:refs/heads/factory/issue-8`,
           );
           return sha;
         },
@@ -158,11 +120,11 @@ test("review completion without in-memory publication derives its lease from the
         ...reviewable(await commitChange(work, "four\n"), {
           startingCommit: main,
         }),
-      })
+      }),
     );
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-8"),
-      reviewed
+      reviewed,
     );
     assert.deepEqual(events, ["comment"]);
   }));
@@ -172,7 +134,7 @@ test("review completion with no remote branch to lease against fails instead of 
     const main = git(work, "rev-parse", "main");
     const head = await commitChange(work, "two\n");
     const publication = {
-      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker([]),
     };
     await assert.rejects(
@@ -180,7 +142,7 @@ test("review completion with no remote branch to lease against fails instead of 
         publication,
         ...reviewable(head, { startingCommit: main }),
       }),
-      /no remote branch/i
+      /no remote branch/i,
     );
     assert.equal(git(remote, "branch", "--list", "factory/*"), "");
   }));

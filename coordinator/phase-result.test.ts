@@ -9,19 +9,39 @@ import { normalizeResult as normalizeResultByName } from "./phase-result.ts";
 const normalizeResult = normalizeResultByName as (
   phase: string,
   value: { result: string },
-  options?: { requirePullRequest?: boolean }
+  options?: { requirePullRequest?: boolean },
 ) => unknown;
 
 const head = "a".repeat(40);
 const reviewed = "b".repeat(40);
 const prText = {
-  prSummary: "Does a thing.",
+  prSummary: "Does a thing.\n\n```text\nsave\n```",
   prEvidence: "Tests.",
   prMergeDanger: "None.",
 };
 // What the coordinator renders from `prText`.
 const prBody =
-  "## Summary\n\nDoes a thing.\n\n## Evidence\n\nTests.\n\n## Merge Danger\n\nNone.\n";
+  "## Summary\n\nDoes a thing.\n\n```text\nsave\n```\n\n## Evidence\n\nTests.\n\n## Merge Danger\n\nNone.\n";
+
+// A valid finding and criterion, and a variant of each (a `null` member is what a provider gives for a missing one).
+const finding = (change: Record<string, unknown> = {}) => ({
+  axis: "spec",
+  title: "Dedup is missing",
+  path: "src/a.ts",
+  line: 12,
+  body: "Two identical requests create two comments.",
+  severity: "required",
+  disposition: "fixed",
+  reason: null,
+  ...change,
+});
+const criterion = (change: Record<string, unknown> = {}) => ({
+  criterion: "Posts one comment",
+  evidence: "tested",
+  location: "a.test.ts",
+  reason: null,
+  ...change,
+});
 
 interface Accepted {
   name: string;
@@ -39,24 +59,31 @@ interface Rejected {
 function tables(
   phase: string,
   accepted: Accepted[],
-  rejected: Rejected[]
+  rejected: Rejected[],
 ): void {
   for (const { name, value, expected, options } of accepted)
     test(`${phase}: accepts ${name}`, () => {
+      // A `reviewed` result always carries its findings and criteria, empty when the reviewer left none.
+      const kept =
+        phase === "review" &&
+        "result" in expected &&
+        expected.result === "reviewed"
+          ? { findings: [], criteria: [], ...expected }
+          : expected;
       assert.deepEqual(
         normalizeResult(
           phase,
           value as { result: string },
-          options as { requirePullRequest?: boolean }
+          options as { requirePullRequest?: boolean },
         ),
-        expected
+        kept,
       );
     });
   for (const { name, value, message, options } of rejected)
     test(`${phase}: rejects ${name}`, () => {
       assert.throws(
         () => normalizeResult(phase, value as { result: string }, options),
-        { message }
+        { message },
       );
     });
 }
@@ -192,7 +219,7 @@ for (const phase of ["implementation", "correction"])
                 head,
                 prTitle: "feat: thing",
                 ...prText,
-                prSummary: "Does a thing.\nCloses #5",
+                prSummary: "Does a thing.\nCloses #5\n\n```text\nsave\n```",
               },
               expected: {
                 result: "implemented",
@@ -309,7 +336,7 @@ for (const phase of ["implementation", "correction"])
         value: { result: "implemented", head, summary: 3 },
         message: `${phase} summary must be a string`,
       },
-    ]
+    ],
   );
 
 tables(
@@ -328,7 +355,15 @@ tables(
         head,
         summary: "**No code changed**",
         details: "Correctness\n- fine",
-        findings: ["ignored on a reviewed result"],
+        findings: [
+          finding({
+            disposition: "declined",
+            severity: "optional",
+            reason: "r",
+            line: null,
+          }),
+        ],
+        criteria: [criterion()],
         blocker: "ignored on a reviewed result",
       },
       expected: {
@@ -337,6 +372,25 @@ tables(
         reviewedHead: reviewed,
         summary: "**No code changed**",
         details: "Correctness\n- fine",
+        findings: [
+          {
+            axis: "spec",
+            title: "Dedup is missing",
+            path: "src/a.ts",
+            line: null,
+            body: "Two identical requests create two comments.",
+            severity: "optional",
+            disposition: "declined",
+            reason: "r",
+          },
+        ],
+        criteria: [
+          {
+            criterion: "Posts one comment",
+            evidence: "tested",
+            location: "a.test.ts",
+          },
+        ],
       },
     },
     {
@@ -351,7 +405,10 @@ tables(
     },
     {
       name: "reviewed with only some of the PR text fields as a PR text error",
-      value: { result: "reviewed", prSummary: "Does a thing." },
+      value: {
+        result: "reviewed",
+        prSummary: "Does a thing.\n\n```text\nsave\n```",
+      },
       expected: {
         result: "reviewed",
         prTextError: "Result requires a non-empty prEvidence",
@@ -423,13 +480,12 @@ tables(
       expected: { result: "question", questions: ["Which?"] },
     },
     {
-      name: "a question with a reviewed head, keeping the head, findings and review text",
+      name: "a question with a reviewed head, keeping the head and review text",
       value: {
         result: "question",
         questions: ["Which?"],
         reviewedHead: reviewed,
         head,
-        findings: ["f"],
         summary: "s",
         details: "d",
       },
@@ -438,7 +494,6 @@ tables(
         reviewedHead: reviewed,
         details: "d",
         summary: "s",
-        findings: ["f"],
         questions: ["Which?"],
         head,
       },
@@ -456,56 +511,17 @@ tables(
         questions: ["Which?"],
       },
     },
-    {
-      name: "approved with its reviewed head and no findings",
-      value: { result: "approved", reviewedHead: reviewed },
-      expected: { result: "approved", reviewedHead: reviewed },
-    },
-    {
-      name: "approved with an empty findings array, review text and no head",
-      value: {
-        result: "approved",
-        reviewedHead: reviewed,
-        findings: [],
-        head,
-        summary: "s",
-        details: "d",
-        ...prText,
-      },
-      expected: {
-        result: "approved",
-        reviewedHead: reviewed,
-        details: "d",
-        summary: "s",
-        findings: [],
-      },
-    },
-    {
-      name: "blocking with findings",
-      value: {
-        result: "blocking",
-        reviewedHead: reviewed,
-        findings: ["Double charge."],
-      },
-      expected: {
-        result: "blocking",
-        reviewedHead: reviewed,
-        findings: ["Double charge."],
-      },
-    },
   ],
   [
     {
-      name: "approved without a reviewed head",
-      value: { result: "approved" },
-      message:
-        "reviewed head must be a full 40- or 64-character lowercase Git object id",
+      name: "the retired approved verdict",
+      value: { result: "approved", reviewedHead: reviewed },
+      message: "Unsupported review result: approved",
     },
     {
-      name: "blocking without a reviewed head",
-      value: { result: "blocking", findings: ["f"] },
-      message:
-        "reviewed head must be a full 40- or 64-character lowercase Git object id",
+      name: "the retired blocking verdict",
+      value: { result: "blocking", reviewedHead: reviewed, findings: ["f"] },
+      message: "Unsupported review result: blocking",
     },
     {
       name: "a question with a malformed reviewed head",
@@ -520,19 +536,81 @@ tables(
         "reviewed head must be a full 40- or 64-character lowercase Git object id",
     },
     {
-      name: "blocking without findings",
-      value: { result: "blocking", reviewedHead: reviewed },
-      message: "Blocking review must include at least one finding",
+      name: "a finding with an unknown severity",
+      value: { result: "reviewed", findings: [finding({ severity: "major" })] },
+      message: /^review findings\[0\] severity must be one of/,
     },
     {
-      name: "blocking with an empty findings array",
-      value: { result: "blocking", reviewedHead: reviewed, findings: [] },
-      message: "Blocking review must include at least one finding",
+      name: "a required finding marked declined",
+      value: {
+        result: "reviewed",
+        findings: [finding({ disposition: "declined", reason: "skip" })],
+      },
+      message: /^review findings\[0\] is required, so it cannot be declined/,
     },
     {
-      name: "findings with an empty string",
-      value: { result: "approved", reviewedHead: reviewed, findings: [""] },
-      message: "review findings must be an array of non-empty strings",
+      name: "a finding with an unknown disposition",
+      value: {
+        result: "reviewed",
+        findings: [finding({ disposition: "ignored" })],
+      },
+      message: /^review findings\[0\] disposition must be one of/,
+    },
+    {
+      name: "an unresolved finding without a reason",
+      value: {
+        result: "reviewed",
+        findings: [finding({ disposition: "unresolved", reason: null })],
+      },
+      message: "review findings[0] is unresolved and needs a non-empty reason",
+    },
+    {
+      name: "a declined optional finding without a reason",
+      value: {
+        result: "reviewed",
+        findings: [
+          finding({
+            severity: "optional",
+            disposition: "declined",
+            reason: " ",
+          }),
+        ],
+      },
+      message: "review findings[0] is declined and needs a non-empty reason",
+    },
+    {
+      name: "a finding that is not an object",
+      value: { result: "reviewed", findings: ["f"] },
+      message: "review findings[0] must be an object",
+    },
+    {
+      name: "findings that are not an array",
+      value: { result: "reviewed", findings: "f" },
+      message: "review findings must be an array",
+    },
+    {
+      name: "an inferred criterion without a reason",
+      value: {
+        result: "reviewed",
+        criteria: [criterion({ evidence: "inferred", reason: null })],
+      },
+      message: "review criteria[0] is inferred and needs a non-empty reason",
+    },
+    {
+      name: "a missing criterion without a reason",
+      value: {
+        result: "reviewed",
+        criteria: [criterion({ evidence: "missing" })],
+      },
+      message: "review criteria[0] is missing and needs a non-empty reason",
+    },
+    {
+      name: "a criterion with an unknown evidence level",
+      value: {
+        result: "reviewed",
+        criteria: [criterion({ evidence: "seen" })],
+      },
+      message: /^review criteria\[0\] evidence must be one of/,
     },
     {
       name: "a question without questions",
@@ -575,7 +653,7 @@ tables(
       message:
         "review head must be a full 40- or 64-character lowercase Git object id",
     },
-  ]
+  ],
 );
 
 tables(
@@ -642,7 +720,7 @@ tables(
       value: { result: "failed", diagnostics: [3] },
       message: "check diagnostics must be an array of non-empty strings",
     },
-  ]
+  ],
 );
 
 test("normalizeResult rejects a phase that is not a run phase", () => {
@@ -652,6 +730,6 @@ test("normalizeResult rejects a phase that is not a run phase", () => {
   assert.throws(
     () => normalizeResult("exploration", { result: "complete" }),
     (error: Error) =>
-      /^exploration requires non-empty question$/.test(error.message)
+      /^exploration requires non-empty question$/.test(error.message),
   );
 });

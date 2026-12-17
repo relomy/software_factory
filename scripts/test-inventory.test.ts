@@ -11,6 +11,7 @@ import {
 } from "./test-inventory-fixture.ts";
 import { SUITE_GLOBS, runTestInventory } from "./test-inventory-run.ts";
 import { git, withBaseWorktree } from "./test-inventory-worktree.ts";
+import { UNIT_TEST_GLOBS } from "./unit-test-files.ts";
 
 function compare(f: Fixture, patterns: string[], pureMove = false) {
   return runTestInventory({ cwd: f.root, baseRef: "HEAD", patterns, pureMove });
@@ -46,7 +47,7 @@ test("one file at base may become several at head", (t) => {
   f.write({ "x.test.mjs": testFile("one"), "y.test.mjs": testFile("two") });
   assert.equal(
     compare(f, ["all.test.mjs", "x.test.mjs", "y.test.mjs"]).exitCode,
-    0
+    0,
   );
 });
 
@@ -54,7 +55,7 @@ test("a pattern matching no file at base or head, or a scope with no tests, is a
   const f = fixture(t, { "a.test.mjs": testFile("one") });
   assert.throws(
     () => compare(f, ["a.test.mjs", "typo.test.mjs"]),
-    /typo\.test\.mjs matches no file at base or head/
+    /typo\.test\.mjs matches no file at base or head/,
   );
   f.write({ "notes.md": "text\n" });
   assert.throws(() => compare(f, ["notes.md"]), /no tests in scope/);
@@ -83,7 +84,7 @@ test("dup", () => {});
   assert.equal(exitCode, 1);
   assert.match(
     output.trimEnd().split("\n").at(-1)!,
-    /^RESULT: FAIL \(exit 1\): 5 tests missing at head, 3 added at head$/
+    /^RESULT: FAIL \(exit 1\): 5 tests missing at head, 3 added at head$/,
   );
   assert.match(output, /1× \[pass\] dropped/);
   assert.match(output, /1× \[pass\] renamed\n/);
@@ -105,7 +106,7 @@ test("an outcome change counts as one missing and one added test", (t) => {
   assert.equal(exitCode, 1);
   assert.match(
     output.trimEnd().split("\n").at(-1)!,
-    /^RESULT: FAIL \(exit 1\): 1 test missing at head, 1 added at head$/
+    /^RESULT: FAIL \(exit 1\): 1 test missing at head, 1 added at head$/,
   );
 });
 
@@ -126,14 +127,14 @@ test("pure move passes with new exports and imports, fails on one edited line", 
   f.write({
     "b.test.mjs": readFileSync(join(f.root, "b.test.mjs"), "utf8").replace(
       "ok(1)",
-      "ok(2)"
+      "ok(2)",
     ),
   });
   const fail = compare(f, files, true);
   assert.equal(fail.exitCode, 1);
   assert.match(
     fail.output.trimEnd().split("\n").at(-1)!,
-    /^RESULT: FAIL \(exit 1\): move proof: 1 difference$/
+    /^RESULT: FAIL \(exit 1\): move proof: 1 difference$/,
   );
   assert.match(fail.output, / {4}- a\.test\.mjs:\d+: {3}assert\.ok\(1\);/);
   assert.match(fail.output, / {4}\+ b\.test\.mjs:\d+: {3}assert\.ok\(2\);/);
@@ -183,7 +184,7 @@ test("leaves the caller's checkout, the worktree list and the temp directory as 
     assert.throws(() =>
       withBaseWorktree(f.root, "HEAD", () => {
         throw new Error("boom");
-      })
+      }),
     );
   });
   assert.equal(git(f.root, ["config", "core.bare"]).trim(), "false");
@@ -197,10 +198,10 @@ test("the leak check fails when the tool leaves its own scratch directory behind
         withBaseWorktree(f.root, "HEAD", () => {
           // The same name and parent withBaseWorktree gives its scratch directory.
           mkdtempSync(join(tmpdir(), "test-inventory-"));
-        })
+        }),
       ),
     (error: Error) =>
-      error.name === "AssertionError" && /test-inventory-/.test(error.message)
+      error.name === "AssertionError" && /test-inventory-/.test(error.message),
   );
 });
 
@@ -209,7 +210,7 @@ test("the leak check fails when the tool leaves its own scratch directory behind
 function assertLeavesNothingBehind(
   t: TestContext,
   f: Fixture,
-  action: () => void
+  action: () => void,
 ): void {
   const privateTmp = mkdtempSync(join(tmpdir(), "test-inventory-test-"));
   const previousTmpdir = process.env.TMPDIR;
@@ -231,18 +232,12 @@ function assertLeavesNothingBehind(
 
 function scratchDirs(directory: string): string[] {
   return readdirSync(directory).filter(
-    (name) => name.startsWith("test-inventory-") && !name.includes("fixture")
+    (name) => name.startsWith("test-inventory-") && !name.includes("fixture"),
   );
 }
 
-test("SUITE_GLOBS match the globs of npm run test:unit", () => {
-  const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
-    scripts: Record<string, string>;
-  };
-  const globs = scripts["test:unit:inner"]!.split(" ").filter((word) =>
-    /\.test\./.test(word)
-  );
-  assert.deepEqual(SUITE_GLOBS, globs);
+test("SUITE_GLOBS are the unit-test globs: the general suite and the mutation tool's tests together", () => {
+  assert.deepEqual(SUITE_GLOBS, UNIT_TEST_GLOBS);
 });
 
 test("the command line reports usage and run errors, and help has no result", (t) => {
@@ -256,7 +251,7 @@ test("the command line reports usage and run errors, and help has no result", (t
   assert.match(bad.stderr, /usage: node scripts\/test-inventory\.ts/);
   assert.match(
     bad.stderr.trimEnd().split("\n").at(-1)!,
-    /^RESULT: ERROR \(exit 2\):/
+    /^RESULT: ERROR \(exit 2\):/,
   );
   const runError = spawnSync(
     process.execPath,
@@ -264,17 +259,17 @@ test("the command line reports usage and run errors, and help has no result", (t
     {
       cwd: f.root,
       encoding: "utf8",
-    }
+    },
   );
   assert.equal(runError.status, 2);
   assert.match(
     runError.stderr.trimEnd().split("\n").at(-1)!,
-    /^RESULT: ERROR \(exit 2\): .*matches no file/
+    /^RESULT: ERROR \(exit 2\): .*matches no file/,
   );
   const invalidBase = spawnSync(
     process.execPath,
     [cli, "--base", "no-such-ref", "a.test.mjs"],
-    { cwd: f.root, encoding: "utf8" }
+    { cwd: f.root, encoding: "utf8" },
   );
   assert.equal(invalidBase.status, 2);
   const lastErrorLine = invalidBase.stderr.trimEnd().split("\n").at(-1)!;

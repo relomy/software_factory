@@ -1,6 +1,9 @@
 // The ended-run report's "Verified facts" section: the writer identity, the commits and branches, the sandbox hook
 // and ignore outcomes, the publication, the last check attempt with its attribution and the last completed review,
 // each read from the run record, never from the model's text. Private to `coordinator/report.ts`.
+import type { RunHandoff } from "../handoff-tier.ts";
+import { describeCheckTimeout } from "../check-timeout.ts";
+import type { RecordedCheckAttempt } from "../phase-execution-types.ts";
 import { describeSandboxHooks } from "../sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "../sandcastle-ignore.ts";
 import {
@@ -38,7 +41,7 @@ interface AttributedFailure {
 }
 
 /** One coordinator check run, as the engine recorded it. */
-interface CheckAttempt {
+interface CheckAttempt extends RecordedCheckAttempt {
   attempt: number;
   head: string;
   result: string;
@@ -54,6 +57,12 @@ interface VerifiedFactsState {
   executionConfig?: { runner?: string; branch?: string } | null;
   sandboxHooks?: { outcome: string } | null;
   sandcastleIgnore?: { outcome: string } | null;
+  workspace?: {
+    kind?: string;
+    foundHead?: string | null;
+    expectedHead?: string | null;
+    fetchWarning?: string;
+  } | null;
   hookBypass?: { hookChanges?: { commit: string; paths: string[] }[] } | null;
   publication?: {
     branch?: string | null;
@@ -62,11 +71,12 @@ interface VerifiedFactsState {
   checkAttempts?: CheckAttempt[];
   reviewedHeads?: { head: string; resultHead?: string }[];
   history?: VerifiedFactsEntry[];
+  handoff?: RunHandoff;
 }
 
 export function appendVerifiedFacts(
   lines: string[],
-  state: VerifiedFactsState
+  state: VerifiedFactsState,
 ) {
   lines.push("", "### Verified facts", "");
   if (state.writerIdentity)
@@ -85,7 +95,7 @@ export function appendVerifiedFacts(
       : null;
   if (taskBranch)
     lines.push(
-      `- Task branch: ${taskBranch}${commits.head ? ` at ${commits.head}` : ""}`
+      `- Task branch: ${taskBranch}${commits.head ? ` at ${commits.head}` : ""}`,
     );
   if (state.sandboxHooks && state.sandboxHooks.outcome !== "unavailable")
     lines.push(`- ${describeSandboxHooks(state.sandboxHooks)}`);
@@ -94,18 +104,26 @@ export function appendVerifiedFacts(
     state.sandcastleIgnore.outcome !== "present-incomplete"
   )
     lines.push(`- ${describeSandcastleIgnore(state.sandcastleIgnore)}`);
+  if (state.workspace) lines.push(`- ${describeWorkspace(state.workspace)}`);
   for (const { commit, paths } of state.hookBypass?.hookChanges ?? [])
     lines.push(`- Hook files changed in ${commit}: ${paths.join(", ")}`);
   const { branch, pullRequest } = state.publication ?? {};
   if (branch) lines.push(`- Branch: ${branch}`);
   if (pullRequest)
     lines.push(`- Pull request: ${pullRequest.url ?? pullRequest.number}`);
+  if (state.handoff)
+    lines.push(
+      `- Handoff tier: ${state.handoff.tier}, for commit ${state.handoff.head}`,
+      ...state.handoff.reasons.map((reason) => `  - ${reason}`),
+    );
   const check = state.checkAttempts?.at(-1);
   if (check)
     lines.push(
-      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head} (${checkAttemptNote(state, check)})`
+      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head} (${checkAttemptNote(state, check)})`,
     );
   else lines.push("- Checks were not run.");
+  const timeout = describeCheckTimeout(state);
+  if (timeout) lines.push(`- ${timeout.message}`);
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
   for (const attempt of state.checkAttempts ?? [])
     for (const {
@@ -117,14 +135,14 @@ export function appendVerifiedFacts(
       lines.push(
         attribution === "unknown"
           ? `- Failing check ${checkResult}: unknown at commit ${attempt.head}${unknownReasonText(reason, evidence)}`
-          : `- Failing check ${checkResult}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`
+          : `- Failing check ${checkResult}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`,
       );
   const review = [...(state.history ?? [])]
     .reverse()
     .find((entry) => entry.phase === "review" && entry.status === "completed");
   if (review)
     lines.push(
-      `- Review ${review.result!.result} commit ${review.result!.reviewedHead}`
+      `- Review ${review.result!.result} commit ${review.result!.reviewedHead}`,
     );
 }
 
@@ -143,7 +161,7 @@ function checkAttemptNote(state: VerifiedFactsState, check: CheckAttempt) {
       (review) =>
         review.head === previous.head &&
         review.resultHead === check.head &&
-        review.head !== review.resultHead
+        review.head !== review.resultHead,
     );
     const reason = reviewCommit
       ? "re-checked after review commit"
@@ -182,7 +200,7 @@ function taskCommits(state: VerifiedFactsState) {
     if (phase === "review" && recorded.head === (recorded.reviewedHead ?? head))
       continue;
     lines.push(
-      `- ${label} commit: ${recorded.head}${PHASE_END_NOTES[status] ?? ""}`
+      `- ${label} commit: ${recorded.head}${PHASE_END_NOTES[status] ?? ""}`,
     );
     head = recorded.head;
     last = recorded.head;
@@ -195,7 +213,7 @@ function taskCommits(state: VerifiedFactsState) {
 // check result on it says anything.
 function unknownReasonText(
   reason: string | undefined,
-  evidence: UnknownEvidence | undefined
+  evidence: UnknownEvidence | undefined,
 ) {
   const short = String(evidence?.commit ?? "").slice(0, 7);
   switch (reason) {
@@ -237,7 +255,7 @@ function describeKnownWriterIdentity(identity: WriterIdentity) {
     default: {
       const unhandled: never = identity;
       throw new Error(
-        `Unhandled writer identity: ${JSON.stringify(unhandled)}`
+        `Unhandled writer identity: ${JSON.stringify(unhandled)}`,
       );
     }
   }
@@ -245,4 +263,14 @@ function describeKnownWriterIdentity(identity: WriterIdentity) {
 
 function ghLogin(login: string | null) {
   return login ? `gh login: ${login}` : "gh login not resolved";
+}
+
+// Whether the run opened a worktree an earlier attempt left on the task branch, and what it found there (#1063).
+function describeWorkspace(
+  workspace: NonNullable<VerifiedFactsState["workspace"]>,
+) {
+  const warned = workspace.fetchWarning === "seen";
+  if (workspace.kind !== "reused")
+    return `Task worktree: fresh${warned ? "; Sandcastle reported a failed fetch" : ""}`;
+  return `Task worktree: reused, found at ${workspace.foundHead ?? "unknown"}, expected ${workspace.expectedHead ?? "unknown"}; ${warned ? "Sandcastle reported a failed fetch" : "no failed-fetch warning from Sandcastle"}`;
 }

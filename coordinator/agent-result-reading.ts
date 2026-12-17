@@ -76,7 +76,7 @@ function findEnforcedObject(stdout: string) {
 export function readAgentResult(
   stdout: string,
   phase: string,
-  shape: { architectureReview?: boolean } = {}
+  shape: { architectureReview?: boolean } = {},
 ) {
   const enforced = findEnforcedObject(stdout);
   if (enforced) {
@@ -139,7 +139,7 @@ export function invalidResultPrompt(read: { error: string; cause?: unknown }) {
   if (read.cause) {
     feedback =
       read.error.match(
-        /^Unexpected non-whitespace character after JSON at position [0-9]+/
+        /^Unexpected non-whitespace character after JSON at position [0-9]+/,
       )?.[0] ?? "The block content is not valid JSON";
   } else if (feedback.startsWith("Unsupported ")) {
     feedback =
@@ -148,5 +148,5 @@ export function invalidResultPrompt(read: { error: string; cause?: unknown }) {
   return String.raw`Your result could not be used: ${feedback}. Give exactly one corrected result as your final output, in its "report" member, with no other change to the task.
 Do not repeat the review or other task work, make new changes, or replace your report with the example. Preserve the report content, findings, verdict, questions, choices and any required pr* fields. For a review, use summary for the outcome and concerns, and details for the full findings and evidence.
 Complete valid review output (illustrative content only):
-{"report":{"result":"reviewed","summary":"**Code changed:** 1 fix\n- The warning now clears when polling stops.","details":"Spec\n- The warning clears when polling stops: tested by “stopping polling clears the warning”, which failed without the fix. Fixed at src/polling.ts:57 by resetting the warning.\n\nCorrectness\n- None. Checked repeated stops and timer cleanup.\n\nStandards\n- None. Checked naming and the repository’s test rules.\n\nSimplification\n- None. Checked whether warning resets could share a single path.\n\nChecks: npm test passed.","prSummary":"Clear the warning on stop.","prEvidence":"The regression test failed before the fix and passed afterward.","prMergeDanger":"The change is limited to polling shutdown."}}`;
+{"report":{"result":"reviewed","summary":"**Code changed:** 1 fix\n- The warning now clears when polling stops.","details":"Spec\n- The warning clears when polling stops: tested by “stopping polling clears the warning”, which failed without the fix. Fixed at src/polling.ts:57 by resetting the warning.\n\nCorrectness\n- None. Checked repeated stops and timer cleanup.\n\nStandards\n- None. Checked naming and the repository’s test rules.\n\nSimplification\n- None. Checked whether warning resets could share a single path.\n\nChecks: npm test passed.","prSummary":"Clear the warning on stop.\n\n${"```"}text\non(stop)\n  clear warning\n${"```"}","prEvidence":"The regression test failed before the fix and passed afterward.","prMergeDanger":"The change is limited to polling shutdown."}}`;
 }

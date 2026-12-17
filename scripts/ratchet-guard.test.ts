@@ -29,16 +29,16 @@ test("rename guard accepts only a paired move with a removed source entry", () =
       ...valid,
       allowance: { ...valid.allowance, "old.mjs": { [rule]: 1 } },
     }).ok,
-    false
+    false,
   );
   assert.equal(
     runRatchet({ ...valid, baseAllowance: { "old.mjs": { [rule]: 0 } } }).ok,
-    false
+    false,
   );
   assert.equal(
     runRatchet({ ...valid, renames: [{ from: "elsewhere", to: "new.mjs" }] })
       .ok,
-    false
+    false,
   );
 });
 
@@ -54,14 +54,14 @@ test("rename guard matches each rule and rejects unrelated or insufficient sourc
   assert.equal(result.ok, false);
   assert.deepEqual(
     result.failures.map(({ rule: failedRule }) => failedRule),
-    ["other"]
+    ["other"],
   );
   assert.equal(
     runRatchet({
       ...input,
       baseAllowance: { "old.mjs": { [rule]: 0, other: 0 } },
     }).ok,
-    false
+    false,
   );
 });
 

@@ -31,14 +31,14 @@ test("publication detects an existing report and does not duplicate it", () =>
       task,
       runner(),
       dir,
-      reportOptions(client)
+      reportOptions(client),
     );
     assert.equal(client.comments.length, 1);
     assert.equal(state.report!.status, "updated");
     assert.equal(state.report!.commentId, 99);
     assert.match(
       client.comments[0]!.body,
-      /Factory run report-task: human-review/
+      /Factory run report-task: human-review/,
     );
   }));
 
@@ -58,7 +58,7 @@ test("a current marked report is left alone and unrelated comments are untouched
   assert.equal(result.status, "already-current");
   assert.equal(
     client.calls.some(([kind]) => kind === "update"),
-    false
+    false,
   );
   assert.deepEqual(client.comments, [unrelated, current]);
 });
@@ -75,7 +75,7 @@ test("checks-only recovery updates its marked report and retains earlier executi
         }),
       }),
       dir,
-      reportOptions(client)
+      reportOptions(client),
     );
     assert.equal(failed.status, "checks-failed");
     const commentId = client.comments[0]!.id;
@@ -83,20 +83,20 @@ test("checks-only recovery updates its marked report and retains earlier executi
       task,
       runner({ checks: () => ({ result: "passed" }) }),
       dir,
-      { ...reportOptions(client), resumeChecks: true }
+      { ...reportOptions(client), resumeChecks: true },
     );
     assert.equal(completed.status, "human-review");
     assert.equal(client.comments.length, 1);
     assert.equal(client.comments[0]!.id, commentId);
     assert.match(
       client.comments[0]!.body,
-      /Factory run report-task: human-review/
+      /Factory run report-task: human-review/,
     );
     assert.equal(client.calls.filter(([kind]) => kind === "create").length, 1);
     assert.equal(client.calls.filter(([kind]) => kind === "update").length, 1);
     assert.deepEqual(
       completed.checkAttempts!.map(({ result }) => result),
-      ["failed", "passed"]
+      ["failed", "passed"],
     );
     assert.equal(completed.reportHistory![0]!.status, "published");
   }));
@@ -113,7 +113,7 @@ test("a failed recovery report update preserves the old comment and records fail
         }),
       }),
       dir,
-      reportOptions(client)
+      reportOptions(client),
     );
     const oldBody = client.comments[0]!.body;
     client.updateComment = async () => {
@@ -123,7 +123,7 @@ test("a failed recovery report update preserves the old comment and records fail
       task,
       runner({ checks: () => ({ result: "passed" }) }),
       dir,
-      { ...reportOptions(client), resumeChecks: true }
+      { ...reportOptions(client), resumeChecks: true },
     );
     assert.equal(completed.status, "human-review");
     assert.equal(completed.report!.status, "failed");
@@ -133,7 +133,7 @@ test("a failed recovery report update preserves the old comment and records fail
     assert.equal(completed.reportHistory![0]!.status, "published");
     assert.deepEqual(
       completed.checkAttempts!.map(({ result }) => result),
-      ["failed", "passed"]
+      ["failed", "passed"],
     );
     assert.notEqual(failed.status, completed.status);
   }));
@@ -148,7 +148,7 @@ test("a report failure is recorded and does not change the run outcome", () =>
       task,
       runner(),
       dir,
-      reportOptions(client)
+      reportOptions(client),
     );
     assert.equal(state.status, "human-review");
     assert.equal(state.report!.status, "failed");
@@ -164,14 +164,14 @@ test("the writer fails closed on a session that cannot write and never uses ambi
         session: fakeWriterSession({ mode: "none" }),
         client,
       }),
-    /writer session that can write/i
+    /writer session that can write/i,
   );
   assert.throws(
     () =>
       createIssueReporter({
         session: fakeWriterSession({ mode: "explicit-credential" }),
       } as ReporterOptions),
-    /client/i
+    /client/i,
   );
   assert.equal(client.calls.length, 0);
 });

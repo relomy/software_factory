@@ -33,40 +33,49 @@ const output = {
       "findings",
       "competingExplanations",
       "solutions",
+      "verdictReason",
       "nextAction",
       "limitations",
       "conclusion",
       "baseline",
       "missingEvidence",
-    ].map((key) => [key, "fixture observation"])
+    ].map((key) => [key, "fixture observation"]),
   ),
+  verdict: "needs-decision",
+  keyPoints: ["fixture observation"],
 };
 
-for (const phase of ["exploration", "implementation", "review", "correction"])
-  for (const firstTurn of ["missing", "invalid"])
-    test(
-      `native Claude ${phase} fixture repairs ${firstTurn} result in the same captured session and keeps auth out of deterministic sandboxes`,
-      {
-        skip: process.platform !== "darwin" || !sandboxExecAvailable(),
-        timeout: 60000,
-      },
-      async () => {
-        const temporaryRoot = await realpath(
-          await mkdtemp(join(tmpdir(), "factory-claude-native-"))
-        );
-        // Exercise native capture/resume above the project-directory hash boundary.
-        const root = join(temporaryRoot, "long-project-path-".repeat(10));
-        await mkdir(root, { mode: 0o700 });
-        assert.ok(root.length > 200);
-        let runner;
-        try {
-          const source = join(root, "source");
-          createScratchRepo(source);
-          await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
-          // Simulate the native CLI protocol/session format, including import on resume.
-          await writeFile(
-            join(source, "fixture.cjs"),
-            `
+// One cell per phase. A missing first result is phase-agnostic prompt text (one cell); an invalid one is checked
+// against each phase's allowed results, so every other phase runs its invalid cell.
+for (const [phase, firstTurn] of [
+  ["exploration", "missing"],
+  ["implementation", "invalid"],
+  ["review", "invalid"],
+  ["correction", "invalid"],
+]) {
+  test(
+    `native Claude ${phase} fixture repairs ${firstTurn} result in the same captured session and keeps auth out of deterministic sandboxes`,
+    {
+      skip: process.platform !== "darwin" || !sandboxExecAvailable(),
+      timeout: 60000,
+    },
+    async () => {
+      const temporaryRoot = await realpath(
+        await mkdtemp(join(tmpdir(), "factory-claude-native-")),
+      );
+      // Exercise native capture/resume above the project-directory hash boundary.
+      const root = join(temporaryRoot, "long-project-path-".repeat(10));
+      await mkdir(root, { mode: 0o700 });
+      assert.ok(root.length > 200);
+      let runner;
+      try {
+        const source = join(root, "source");
+        createScratchRepo(source);
+        await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
+        // Simulate the native CLI protocol/session format, including import on resume.
+        await writeFile(
+          join(source, "fixture.cjs"),
+          `
 ${encodeClaudeProjectPath.toString()}
 const fs = require('node:fs'); const path = require('node:path');
 let prompt=''; process.stdin.setEncoding('utf8'); process.stdin.on('data', x=>prompt+=x);
@@ -85,137 +94,135 @@ process.stdin.on('end',()=>{
  console.log(JSON.stringify({type:'system',subtype:'init',session_id:'native-fixture-session'}));
  console.log(JSON.stringify({type:'result',is_error:false,result:resumed ? ${JSON.stringify(JSON.stringify({ report: phase === "exploration" ? output : { result: "question", questions: ["Fixture product question"], blocker: null, ...(phase === "review" ? { summary: null, details: null } : {}) } }))} : ${JSON.stringify(firstTurn === "missing" ? "Missing result deliberately" : '{"report":{"result":"wrong"}}')}}));
 });
-`
-          );
-          git(source, "add", ".");
-          git(source, "commit", "--quiet", "-m", "fixture");
-          const head = git(source, "rev-parse", "HEAD");
-          const tokenFile = join(root, "token");
-          await writeFile(tokenFile, "fake-native-canary", { mode: 0o600 });
-          const absent = `node -e 'if(process.env.CLAUDE_CODE_OAUTH_TOKEN || process.env.CODEX_HOME) process.exit(13)'`;
-          runner = new SandcastlePhaseRunner({
-            task: {
-              id: "claude-native",
-              request: "Investigate native fixture",
-              input: { head },
-            },
-            repositoryPath: source,
-            branch: "factory/claude-native",
-            model: "sonnet",
-            modelSelection: { provider: "claude", model: "sonnet" },
-            claudeTokenFile: tokenFile,
-            checks: [absent],
-            exploration: phase === "exploration",
-            setup: [absent],
-            runtimeDirectory: join(root, "runtime"),
-            cacheDirectory: join(root, "cache"),
-            diagnosticsDirectory: join(root, "diagnostics"),
-          });
-          await runner.open(undefined, head);
-          assert.equal((await runner.sandbox.exec(absent)).exitCode, 0);
-          assert.notEqual((await runner.sandbox.exec("ls /tmp")).exitCode, 0);
-          await runner.taskSandboxes.withChecks(async (sandbox) =>
-            assert.equal((await sandbox.exec(absent)).exitCode, 0)
-          );
-          await runner.taskSandboxes.withBaselineChecks(head, async (sandbox) =>
-            assert.equal((await sandbox.exec(absent)).exitCode, 0)
-          );
-          const nativeRun = runner.sandbox.run.bind(runner.sandbox);
-          runner.sandbox.run = (options) => {
-            const agent = options.agent;
-            return nativeRun({
-              ...options,
-              agent: {
-                ...agent,
-                buildPrintCommand(args) {
-                  const built = agent.buildPrintCommand(args);
-                  assert.match(
-                    built.command,
-                    /--permission-mode bypassPermissions/
-                  );
-                  return {
-                    ...built,
-                    command: built.command.replace(
-                      /^claude /,
-                      `${JSON.stringify(process.execPath)} fixture.cjs `
-                    ),
-                  };
-                },
-              },
-            });
-          };
-          const evidence = [];
-          const result = await runner
-            .run(phase, {
-              currentHead: head,
-              signal: AbortSignal.timeout(30000),
-              captureEvidence: async (item) => {
-                evidence.push(item);
+`,
+        );
+        git(source, "add", ".");
+        git(source, "commit", "--quiet", "-m", "fixture");
+        const head = git(source, "rev-parse", "HEAD");
+        const tokenFile = join(root, "token");
+        await writeFile(tokenFile, "fake-native-canary", { mode: 0o600 });
+        const absent = `node -e 'if(process.env.CLAUDE_CODE_OAUTH_TOKEN || process.env.CODEX_HOME) process.exit(13)'`;
+        runner = new SandcastlePhaseRunner({
+          task: {
+            id: "claude-native",
+            request: "Investigate native fixture",
+            input: { head },
+          },
+          repositoryPath: source,
+          branch: "factory/claude-native",
+          model: "sonnet",
+          modelSelection: { provider: "claude", model: "sonnet" },
+          claudeTokenFile: tokenFile,
+          checks: [absent],
+          exploration: phase === "exploration",
+          setup: [absent],
+          runtimeDirectory: join(root, "runtime"),
+          cacheDirectory: join(root, "cache"),
+          diagnosticsDirectory: join(root, "diagnostics"),
+        });
+        await runner.open(undefined, head);
+        assert.equal((await runner.sandbox.exec(absent)).exitCode, 0);
+        assert.notEqual((await runner.sandbox.exec("ls /tmp")).exitCode, 0);
+        await runner.taskSandboxes.withChecks(async (sandbox) =>
+          assert.equal((await sandbox.exec(absent)).exitCode, 0),
+        );
+        await runner.taskSandboxes.withBaselineChecks(head, async (sandbox) =>
+          assert.equal((await sandbox.exec(absent)).exitCode, 0),
+        );
+        const nativeRun = runner.sandbox.run.bind(runner.sandbox);
+        runner.sandbox.run = (options) => {
+          const agent = options.agent;
+          return nativeRun({
+            ...options,
+            agent: {
+              ...agent,
+              buildPrintCommand(args) {
+                const built = agent.buildPrintCommand(args);
+                assert.match(
+                  built.command,
+                  /--permission-mode bypassPermissions/,
+                );
                 return {
-                  path: `turn-${evidence.length}`,
-                  absolutePath: join(root, `turn-${evidence.length}`),
+                  ...built,
+                  command: built.command.replace(
+                    /^claude /,
+                    `${JSON.stringify(process.execPath)} fixture.cjs `,
+                  ),
                 };
               },
-            })
-            .catch(async (error) => {
-              throw new Error(
-                await readFile(
-                  join(
-                    root,
-                    "diagnostics",
-                    `claude-native-${phase}-1-native-error.txt`
-                  ),
-                  "utf8"
-                ).catch(() => error.message)
-              );
-            });
-          assert.equal(
-            result.result,
-            phase === "exploration" ? "complete" : "question"
-          );
-          assert.equal(evidence.length, 2);
-          for (const item of evidence) {
-            assert.equal(item.promptEvidence.form, "native-session");
-            assert.equal(
-              item.promptEvidence.sessionId,
-              "native-fixture-session"
+            },
+          });
+        };
+        const evidence = [];
+        const result = await runner
+          .run(phase, {
+            currentHead: head,
+            signal: AbortSignal.timeout(30000),
+            captureEvidence: async (item) => {
+              evidence.push(item);
+              return {
+                path: `turn-${evidence.length}`,
+                absolutePath: join(root, `turn-${evidence.length}`),
+              };
+            },
+          })
+          .catch(async (error) => {
+            throw new Error(
+              await readFile(
+                join(
+                  root,
+                  "diagnostics",
+                  `claude-native-${phase}-1-native-error.txt`,
+                ),
+                "utf8",
+              ).catch(() => error.message),
             );
-            assert.ok(
-              item.promptEvidence.sessionPath.startsWith(
-                join(root, "diagnostics", "claude-sessions")
-              )
-            );
-            assert.equal(item.resolvedModel.model, "fixture-resolved");
-            assert.deepEqual(item.modelSelection, {
-              provider: "claude",
-              model: "sonnet",
-            });
-            assert.equal(
-              // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-              (await stat(item.promptEvidence.sessionPath)).mode & 0o777,
-              0o600
-            );
-          }
-          const text = await readFile(
-            evidence[1].promptEvidence.sessionPath,
-            "utf8"
-          );
-          assert.match(text, /Investigate native fixture/);
-          assert.match(
-            text,
-            firstTurn === "missing"
-              ? /You ended without/
-              : /Give exactly one corrected result/
-          );
-          assert.doesNotMatch(text, /fake-native-canary/);
-          await runner.close();
+          });
+        assert.equal(
+          result.result,
+          phase === "exploration" ? "complete" : "question",
+        );
+        assert.equal(evidence.length, 2);
+        for (const item of evidence) {
+          assert.equal(item.promptEvidence.form, "native-session");
+          assert.equal(item.promptEvidence.sessionId, "native-fixture-session");
           assert.ok(
-            (await readdir(join(root, "diagnostics", "claude-sessions"))).length
+            item.promptEvidence.sessionPath.startsWith(
+              join(root, "diagnostics", "claude-sessions"),
+            ),
           );
-        } finally {
-          if (runner) await runner.close().catch(() => {});
-          // Fixture has no descendants and both native command invocations have exited.
-          await rm(temporaryRoot, { recursive: true, force: true });
+          assert.equal(item.resolvedModel.model, "fixture-resolved");
+          assert.deepEqual(item.modelSelection, {
+            provider: "claude",
+            model: "sonnet",
+          });
+          assert.equal(
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+            (await stat(item.promptEvidence.sessionPath)).mode & 0o777,
+            0o600,
+          );
         }
+        const text = await readFile(
+          evidence[1].promptEvidence.sessionPath,
+          "utf8",
+        );
+        assert.match(text, /Investigate native fixture/);
+        assert.match(
+          text,
+          firstTurn === "missing"
+            ? /You ended without/
+            : /Give exactly one corrected result/,
+        );
+        assert.doesNotMatch(text, /fake-native-canary/);
+        await runner.close();
+        assert.ok(
+          (await readdir(join(root, "diagnostics", "claude-sessions"))).length,
+        );
+      } finally {
+        if (runner) await runner.close().catch(() => {});
+        // Fixture has no descendants and both native command invocations have exited.
+        await rm(temporaryRoot, { recursive: true, force: true });
       }
-    );
+    },
+  );
+}

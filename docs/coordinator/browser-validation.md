@@ -2,11 +2,13 @@
 
 A review of an allowlisted repository can drive headless Chromium against the head under review. This covers a standalone pull request review (`review --pr`, or `run --review-pr`) and the review inside an implementation run (`run --issue` or `run --task`), whose head is the one that passed checks, after any correction. Each review attempt gets its own review sandbox and screenshot directory and is told to start a fresh fixture server. Explore and a publication recovery, which only runs checks, have no review and never opt in. The decision and its limits are in [ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md).
 
+The implementation phase has no browser. For an allowlisted repository its prompt says so (`coordinator/prompts/implementation-no-browser.md`) and, where the repository's rules ask for screenshots, has the pull request text say `Screenshots: pending review (implementation has no browser)`.
+
 ## Opt-in
 
-The allowlist is coordinator code, `coordinator/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. Today it holds `relomy/dk_dashboard`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.
+The allowlist is coordinator code, `coordinator/browser-review-runner/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. Today it holds `relomy/dk_dashboard`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.
 
-If the installed Sandcastle lacks the native `machServices` option, an opted-in run stops before its first phase, an implementation run before implementation, with an error that says to run `npm run setup` ([ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md)).
+If the installed Sandcastle lacks the native `machServices` option, an opted-in run stops before its first phase, an implementation run before implementation, with an error that says to run `npm run setup` ([ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md)). It stops there too when the browser tooling is not [provisioned](#provisioning).
 
 ## Provisioning
 
@@ -16,7 +18,7 @@ Once per factory host and pinned version, from a coordinator checkout set up wit
 node coordinator/browser-tools.ts
 ```
 
-It installs the Playwright pinned in `coordinator/browser-tools/package.json` and its lockfile, with the matching headless Chromium, into `~/.local/share/software-factory/browser-tools/playwright-<version>`. The directory appears only when both downloads succeeded, and a second run does nothing. It is outside every state directory, and reviews mount it read-only. A review never downloads anything: on an unprovisioned host it runs without a browser and says so.
+It installs the Playwright pinned in `coordinator/browser-tools/package.json` and its lockfile, with the matching headless Chromium, into `~/.local/share/software-factory/browser-tools/playwright-<version>`. The directory appears only when both downloads succeeded, and a second run does nothing. It is outside every state directory, and reviews mount it read-only. A review never downloads anything. The tooling is per account, so provision it as the one that runs the factory, which need not be the operator's. When it is missing, an opted-in run stops before its first phase, with an error that names the home directory it checked and this command. A run of a repository off the allowlist does not look for it.
 
 To change the version, edit the manifest, regenerate its lockfile (`pnpm install --lockfile-only` in `coordinator/browser-tools/`; it writes `pnpm-lock.yaml`) and provision again.
 
@@ -29,17 +31,44 @@ For an opted-in review the runner (`coordinator/browser-review-runner.ts`) opens
 
 It has no host `/tmp`. The model, checks and baseline sandboxes of the same run are unchanged, so implementation and correction get no grant, also a correction that follows the review. The runner's own git reads stay on the model sandbox, and the source git guard covers the review sandbox from before it opens until after it closes.
 
-Browser profiles and temporary files go to the agent's task-owned `TMPDIR`. The review prompt (`coordinator/prompts/review-browser.md`) gives the reviewer the Playwright path, the fixture server command and a private screenshot directory, leaves it to the reviewer whether the change needs the browser, and asks it to cite the screenshot file, fixture, flow and viewport. The reviewer starts the server and the browser itself and is told to stop both.
+Browser profiles and temporary files go to the agent's task-owned `TMPDIR`. The review prompt (`coordinator/prompts/review-browser.md`) gives the reviewer the Playwright path, the fixture server command and a private screenshot directory, says when screenshots are required (below), and asks it to cite the screenshot file, fixture, flow and viewport. The reviewer starts the server and the browser itself and is told to stop both.
+
+## When screenshots are required
+
+Each allowlist entry names the repository's UI paths (`uiPaths`). An entry ending in `/` matches every path under that directory, an entry ending in `*` matches every path that starts with the text before the `*` (a filename prefix), and any other entry matches that one file. A `*` anywhere else matches literally (there is no glob library), so a test over the allowlist rejects it. For `relomy/dk_dashboard` they are `src/components/`, `src/routes/`, `src/App.css`, `src/tailwind.css`, `src/lib/live*` (the live view models) and `src/lib/playerCardView.ts`. The list is coordinator code, so a head cannot edit its own requirement.
+
+The runner lists the changed paths with `git diff --name-only --no-renames` from the review's diff base (the merge-base with the target branch for a pull request review, otherwise the starting commit), so a deleted file, and a file moved into or out of a UI directory, count. If that listing fails, the review fails, naming the command. When a path matches, the review prompt says up front that screenshots are required and names the matched paths ([visual-evidence.ts](../../coordinator/browser-review-runner/visual-evidence.ts)). The reviewer captures each changed route at the widths in the testing docs the repository's AGENTS.md points to, or 390 and 1440 pixels wide when they name none, unless the issue asks otherwise. When no path matches, the reviewer decides from the change whether to use the browser, and any screenshots it saves are retained and published all the same.
+
+A match cannot be waived:
+
+- A `reviewed` result that has no screenshot retention would keep (see [Evidence](#evidence)) is sent back once, in the same session, as the phase's [Correction turn](run-lifecycle.md#continuation-after-a-missing-result). The message names the matched paths, the capture default and the screenshot directory, and asks for the whole result again. A `blocked` or `question` result is not sent back: `blocked` stays the answer for a browser or app that does not run.
+- A pull request text or invalid-result problem takes that one turn first, and the screenshots are then not asked for.
+- A reply to that turn that cannot be used (no readable result, or unusable pull request text) is discarded, and the first result stands.
+- If a `reviewed` review still has no screenshots, the run ends `human-review`, not `failed` or `blocked`, and the review comment opens with the coordinator's unmet visual evidence note, above the handoff tier and the review summary. The note names the matched paths, says no screenshots were retained and whether a Correction turn was spent on them, and if so whether its reply was unusable. A `blocked` or `question` result gets no note. The review summary and details are posted as the reviewer wrote them. To run the review again, apply `agent:review` again.
+- A review whose browser could not start gets the same note, with no Correction turn.
+- The note exists only where the review comment does: a run that publishes nothing and an [unreadable review result](run-lifecycle.md#unreadable-review-comment) have neither.
 
 ## When the browser is unavailable
 
-Before the model starts, the host launches Chromium in the review sandbox, renders a page and takes a screenshot, under its own 60 second deadline. If the tooling is not provisioned, the launch fails or the deadline passes, the review runs in the model sandbox without the grant. Its prompt carries the primary error (the Playwright error and the browser log line that explains it, not the launch command), asks it to record what it could not verify, and to return `blocked` for a material criterion that stays unverified, with the criterion and the missing evidence as the `blocker`. The coordinator also prints the error on stderr, records it in the phase evidence and keeps the full probe output in `<state-dir>/diagnostics/<task-id>/<task-id>-review-<attempt>-browser-startup.log`.
+Before the model starts, the host launches Chromium in the review sandbox, renders a page and takes a screenshot, under its own 60 second deadline. If the launch fails or the deadline passes, the review runs in the model sandbox without the grant. Missing tooling does not take this path: it has already [stopped the run](#provisioning). Its prompt carries the primary error (the Playwright error and the browser log line that explains it, not the launch command), asks it to record what it could not verify, and to return `blocked` for a material criterion that stays unverified, with the criterion and the missing evidence as the `blocker`. The coordinator also prints the error on stderr, records it in the phase evidence and keeps the full probe output in `<state-dir>/diagnostics/<task-id>/<task-id>-review-<attempt>-browser-startup.log`.
 
 A setup command that fails in the review sandbox ends the run as any setup failure does, naming the commit that sandbox set up.
 
 ## Evidence
 
-After the review sandbox closes, also when the review failed, the host copies screenshots into `<state-dir>/evidence/<task-id>/screenshots/review-attempt-<number>-<uuid>/` (directory `0700`, files `0600`). The reviewer, and any code of the head it runs, can write anything into the source directory, so the host keeps only regular files with one hard link, a plain `.png` name, a PNG signature and at most 5 MB, at most 12 of them, follows no link, and refuses a directory that is no longer the one it created. What it cannot read or copy is recorded as rejected and never changes the review's outcome. The phase evidence records `browserValidation` with the status, the retained files (name, path under the state directory, bytes) and the rejected names with a reason. The review report cites the same file names. Nothing is published to GitHub.
+After the review sandbox closes, also when the review failed, the host copies screenshots into `<state-dir>/evidence/<task-id>/screenshots/review-attempt-<number>-<uuid>/` (directory `0700`, files `0600`). The reviewer, and any code of the head it runs, can write anything into the source directory, so the host keeps only regular files with one hard link, a plain `.png` name, a PNG signature and at most 5 MB, at most 12 of them, follows no link, and refuses a directory that is no longer the one it created. What it cannot read or copy is recorded as rejected and never changes the review's outcome. The phase evidence records `browserValidation` with the status, the retained files (name, path under the state directory, bytes), the rejected names with a reason and, when screenshots were owed and none was retained, the unmet visual evidence note (`unmetNote`). The review report cites the same file names.
+
+## Publication to the pull request
+
+The final review publishes the retained screenshots of its latest review attempt without a manual step. Settled limits:
+
+- **Opt-in:** the browser allowlist is the opt-in. Only a repository whose target names a fixture-only server has screenshots, so publication needs no switch of its own. A review without retained screenshots publishes nothing.
+- **Public repositories:** the images are as visible as the repository. The allowlist admits mock fixtures only, and the host publishes no other screenshot. There is no operator approval step.
+- **Where:** one long-lived orphan branch, `pr-screenshots`, with one `pr-<number>/` folder per pull request, written by the host (`coordinator/publication/screenshot-publisher.ts`) from a temporary repository. A rejected push is retried on the new tip, at most four attempts, and is never forced. The host then reads the pushed tree back and compares each file's blob. The review comment embeds `![name](https://github.com/<owner>/<repo>/blob/pr-screenshots/pr-<n>/<name>.png?raw=true)`.
+- **After the sandbox closes:** the host publishes and posts; the sandbox never gets a GitHub credential.
+- **Failure:** the review comment says the screenshots could not be published and the review completes. The files stay in the run's evidence.
+- **Private repositories:** the images render on github.com; the GitHub mobile app shows a link instead.
+- **Cleanup:** none. The branch is not pruned; old `pr-<n>/` folders can be removed by hand.
 
 ## Deadlines and cleanup
 
@@ -49,11 +78,10 @@ The run's deadline also closes the review sandbox from the host, without waiting
 
 The unit tests use fake sandboxes and run everywhere, everywhere. `coordinator/browser-inline-review.test.ts` and `coordinator/browser-entry-startup.test.ts` make whole runs through the CLI. Fake sandboxes are not evidence of what Seatbelt allows. These use real Sandcastle and Seatbelt with no model and no credential, and skip with a reason where they cannot run:
 
-| Test                                           | Covers                                                                                                                                                                                       | Needs                                                |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `coordinator/seatbelt-mach-rules.test.ts`      | the rule grants the rendezvous prefix; unrelated Mach names stay denied                                                                                                                      | macOS, `python3`                                     |
-| `coordinator/browser-startup-seatbelt.test.ts` | Chromium starts with the grant; without the rule the primary error surfaces                                                                                                                  | also provisioned tooling and Command Line Tools Git  |
-| `coordinator/browser-review-seatbelt.test.ts`  | through the runner: Dashboard fixtures, navigation, screenshot, the Mach boundary, no surviving process after a normal exit, a script that closes nothing, and the deadline; a non-opted run | also `FACTORY_TEST_DASHBOARD_CHECKOUT` and a network |
+| Test                                          | Covers                                                                                                                                                                                       | Needs                                                |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `coordinator/seatbelt-mach-rules.test.ts`     | the rule grants the rendezvous prefix; unrelated Mach names stay denied                                                                                                                      | macOS, `python3`                                     |
+| `coordinator/browser-review-seatbelt.test.ts` | through the runner: Dashboard fixtures, navigation, screenshot, the Mach boundary, no surviving process after a normal exit, a script that closes nothing, and the deadline; a non-opted run | also `FACTORY_TEST_DASHBOARD_CHECKOUT` and a network |
 
 ```sh
 FACTORY_TEST_DASHBOARD_CHECKOUT=/path/to/dk_dashboard \

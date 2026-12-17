@@ -51,6 +51,15 @@ const stable = (comment: string) =>
     .replaceAll(/explore-[a-f0-9-]{36}/gu, "RUN")
     .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD");
 
+// An ordinary report as a review's layout has it: a heading, not a lead, above a collapse named Report.
+const unled = (comment: string) =>
+  comment
+    .replace(
+      /<!-- software-factory-explore-verdict:[^\n]*\n[\s\S]*?(?=\n\n<details>)/u,
+      "## Explore: complete",
+    )
+    .replace("<summary>Full write-up</summary>", "<summary>Report</summary>");
+
 async function publishedFor(t: TestContext, body: string) {
   const f = await requestFixture(t, body);
   assert.equal(await main(f.args, f.dependencies), 0);
@@ -65,7 +74,7 @@ test("a review footer runs the architecture-review prompt and publishes the ordi
   assert.equal(ordinary.prompt, "exploration.md");
   assert.equal(
     review.comment.replace("\n\n### Areas examined\n\n- Parser", ""),
-    ordinary.comment
+    unled(ordinary.comment),
   );
 });
 
@@ -89,7 +98,7 @@ for (const [name, entry, note] of [
   test(`${name} falls back to ordinary Explore and the report says so`, async (t) => {
     const fallback = await publishedFor(
       t,
-      `Review.\n\nFiled by factory_ops job \`weekly-review\` · ${entry}`
+      `Review.\n\nFiled by factory_ops job \`weekly-review\` · ${entry}`,
     );
     const ordinary = await publishedFor(t, "Please look into the parser.");
     assert.equal(fallback.prompt, "exploration.md");
@@ -97,7 +106,7 @@ for (const [name, entry, note] of [
     assert.ok(fallback.comment.includes(`\n\n> **Note:** ${note}\n\n`));
     assert.equal(
       fallback.comment.replace(`> **Note:** ${note}\n\n`, ""),
-      ordinary.comment
+      ordinary.comment,
     );
   });
 
@@ -125,7 +134,7 @@ test("a deadline report with no usable draft still says the footer's prompt was 
 test("the context envelope applies unchanged to a review request", async (t) => {
   const f = await requestFixture(
     t,
-    `${"x".repeat(64 * 1024)}\n\n${REVIEW_FOOTER}`
+    `${"x".repeat(64 * 1024)}\n\n${REVIEW_FOOTER}`,
   );
   assert.equal(await main(f.args, f.dependencies), 1);
   assert.match(String((await f.saved()).error), /65536-byte context envelope/u);
@@ -142,7 +151,7 @@ test("the report-size limit applies unchanged to a review request", async (t) =>
   assert.equal(await main(f.args, f.dependencies), 1);
   assert.match(
     (await f.saved()).publication.error,
-    /exceeds GitHub comment size/u
+    /exceeds GitHub comment size/u,
   );
   assert.equal(f.published.length, 0);
 });
@@ -158,7 +167,7 @@ test("the deadline applies unchanged to a review request: its latest draft is pu
     async run(_phase, context: PhaseContext) {
       await writeFile(
         join(context.draftDirectory, "0001.json"),
-        JSON.stringify(reviewReport)
+        JSON.stringify(reviewReport),
       );
       entered();
       return new Promise(() => {});
@@ -183,8 +192,8 @@ const SHARED_RULES = [
 test("the review prompt keeps ordinary Explore's input blocks and rules", async () => {
   const [ordinary, review] = await Promise.all(
     ["exploration", "architecture-review"].map((name) =>
-      readFile(join(PROMPTS, `${name}.md`), "utf8")
-    )
+      readFile(join(PROMPTS, `${name}.md`), "utf8"),
+    ),
   );
   for (const start of SHARED_RULES) {
     const line = ordinary!.split("\n").find((text) => text.includes(start));
@@ -199,21 +208,21 @@ test("the review prompt keeps ordinary Explore's input blocks and rules", async 
 test("only the ordinary prompt forbids new tickets outright: a review's candidates are filed by the host", async () => {
   const [ordinary, review] = await Promise.all(
     ["exploration", "architecture-review"].map((name) =>
-      readFile(join(PROMPTS, `${name}.md`), "utf8")
-    )
+      readFile(join(PROMPTS, `${name}.md`), "utf8"),
+    ),
   );
   assert.match(ordinary!, /create pull requests, new tickets, handoffs/u);
   assert.doesNotMatch(review!, /new tickets/u);
   assert.match(
     review!,
-    /Do not create tickets yourself[^\n]*the host coordinator publishes your report and then files each entry of `candidates` as its own issue/u
+    /Do not create tickets yourself[^\n]*the host coordinator publishes your report and then files each entry of `candidates` as its own issue/u,
   );
 });
 
 test("the review prompt carries its vocabulary, bar and memory instructions itself", async () => {
   const prompt = await readFile(
     join(PROMPTS, "architecture-review.md"),
-    "utf8"
+    "utf8",
   );
   for (const term of [
     "Module",

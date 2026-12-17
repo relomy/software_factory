@@ -21,7 +21,7 @@ test("an unattended Explore mints a repository-scoped installation token and wri
       "GET /repos/example/fixture/installation",
       "POST /app/installations/4242/access_tokens",
       "GET /users/factory-fixture[bot]",
-    ]
+    ],
   );
   // Read once at mint, for a later `commitIdentity`: never parsed back out of the login.
   assert.deepEqual(session.app, {
@@ -41,7 +41,7 @@ test("an unattended Explore mints a repository-scoped installation token and wri
   assert.equal(session.secrets()[0], token);
   assert.equal(
     session.gitAccess!.env.GIT_CONFIG_VALUE_2,
-    `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`
+    `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
   );
   await session.gh!(["api", "repos/example/fixture/issues/1"]);
   assert.equal(f.calls[0]!.env!.GH_TOKEN, token);
@@ -93,7 +93,7 @@ test("a missing, unreadable, empty, invalid or misplaced App key is refused befo
         assert.match(error.message, refusal);
         assert.ok(!error.message.includes("PRIVATE KEY"));
         return true;
-      }
+      },
     );
     // oxlint-disable-next-line eslint/no-await-in-loop -- Restore the key file serially between cases.
     await chmod(f.keyFile, 0o600);
@@ -106,11 +106,11 @@ test("the checkout refresh is no coordinator command: a command line naming it m
   const f = await appFixture(t);
   await assert.rejects(
     f.access(f.request("refresh")),
-    /applies only to run, explore and review/u
+    /applies only to run, explore and review/u,
   );
   await assert.rejects(
     main(f.request("refresh"), { gh: f.gh, fetch: f.app.fetch }),
-    /applies only to run, explore and review/u
+    /applies only to run, explore and review/u,
   );
   assert.deepEqual(f.app.requests, []);
   assert.deepEqual(f.calls, []);
@@ -125,7 +125,7 @@ for (const command of ["run", "explore", "review"])
         ?.permissions,
       command === "explore"
         ? { contents: "read", issues: "write" }
-        : { contents: "write", pull_requests: "write", issues: "write" }
+        : { contents: "write", pull_requests: "write", issues: "write" },
     );
   });
 

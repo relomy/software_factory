@@ -56,7 +56,7 @@ function method(parsed: ParsedSource, pair: PairSpec, symbol: string) {
 function checkPair(
   pair: PairSpec,
   pairs: PairSpec[],
-  parsed: ParsedSource
+  parsed: ParsedSource,
 ): Checked[] {
   const dropMethods = pair.dropMethods ?? [];
   // `--drop-method` also lists its method among the symbols.
@@ -101,7 +101,7 @@ function checkPair(
               : "method, full body",
           lines: linesOf(found.tokens),
         };
-      })
+      }),
     );
   }
   for (const title of pair.tests) {
@@ -115,7 +115,7 @@ function checkPair(
         })
           .map((s) => linesOf(s.code))
           .reduce((sum, n) => sum + n, 0),
-      }))
+      })),
     );
   }
   for (const spec of pair.blocks) {
@@ -123,7 +123,7 @@ function checkPair(
       attempt(`--block "${blockLabel(spec).slice("block ".length)}"`, () => {
         if (symbols.length + pair.tests.length > 0) {
           throw new Error(
-            "a --block cannot share a --pair with --symbol or --test"
+            "a --block cannot share a --pair with --symbol or --test",
           );
         }
         // Another pair of the base may not move this block's function whole.
@@ -136,7 +136,7 @@ function checkPair(
         ]);
         const [block] = selectBlocks(parsed, { ...pair, blocks: [spec] });
         return { shape: "block", lines: linesOf(block?.tokens ?? []) };
-      })
+      }),
     );
   }
   for (const qualified of pair.dropWrappers ?? []) {
@@ -163,7 +163,7 @@ function checkPair(
           lines: linesOf(found.tokens),
           ...(problems.length > 0 ? { problem: problems.join("; ") } : {}),
         };
-      })
+      }),
     );
   }
   for (const qualified of dropMethods) {
@@ -189,7 +189,7 @@ function checkPair(
           lines: linesOf(found.tokens),
           ...(problems.length > 0 ? { problem: problems.join("; ") } : {}),
         };
-      })
+      }),
     );
   }
   return checked;
@@ -199,7 +199,7 @@ export function preflight(
   pairs: PairSpec[],
   baseRef: string,
   readBase: (path: string) => string | undefined,
-  stripTypes: boolean
+  stripTypes: boolean,
 ): { exitCode: number; output: string } {
   const lines: string[] = [`preflight: ${baseRef} only; no head file is read`];
   let total = 0;
@@ -236,7 +236,7 @@ export function preflight(
       if (item.problem !== undefined) bad(`${item.name}: ${item.problem}`);
       else {
         lines.push(
-          `  ok      ${item.name}: ${item.shape}, ${item.lines} lines`
+          `  ok      ${item.name}: ${item.shape}, ${item.lines} lines`,
         );
       }
     }
@@ -244,7 +244,7 @@ export function preflight(
     let blocks: Block[] | undefined;
     try {
       blocks = pair.blocks.flatMap((spec) =>
-        selectBlocks(parsed, { ...pair, blocks: [spec] })
+        selectBlocks(parsed, { ...pair, blocks: [spec] }),
       );
     } catch {
       return;
@@ -256,12 +256,12 @@ export function preflight(
     }
   });
   lines.push(
-    `selected: ${total} lines in ${count} selections, ${invalid} invalid`
+    `selected: ${total} lines in ${count} selections, ${invalid} invalid`,
   );
   lines.push(
     invalid === 0
       ? `RESULT: PASS (preflight: ${count} selections, ${total} lines)`
-      : `RESULT: FAIL (exit 1): ${invalid} invalid`
+      : `RESULT: FAIL (exit 1): ${invalid} invalid`,
   );
   return { exitCode: invalid === 0 ? 0 : 1, output: `${lines.join("\n")}\n` };
 }
@@ -287,6 +287,6 @@ export function runPreflight(options: {
     pairs,
     options.baseRef,
     sources.readBase,
-    options.stripTypes
+    options.stripTypes,
   );
 }

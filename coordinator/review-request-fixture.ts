@@ -37,7 +37,7 @@ export async function commitFile(
   repository: string,
   name: string,
   contents: string,
-  message: string
+  message: string,
 ) {
   await writeFile(join(repository, name), contents);
   git(repository, "add", ".");
@@ -48,7 +48,7 @@ export async function commitFile(
 // Every file under a directory with its content digest (empty directories included), keyed by relative path.
 export async function snapshot(
   directory: string,
-  prefix = ""
+  prefix = "",
 ): Promise<Record<string, string>> {
   const entries: Record<string, string> = {};
   for (const name of (await readdir(directory)).sort()) {
@@ -130,10 +130,10 @@ export async function withReviewRequest(
     pr = {},
     extraRecords = {},
   }: ReviewRequestOptions = {},
-  body: (fixture: ReviewRequestFixture) => Promise<void>
+  body: (fixture: ReviewRequestFixture) => Promise<void>,
 ) {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-review-request-"))
+    await mkdtemp(join(tmpdir(), "factory-review-request-")),
   );
   const home = process.env.HOME;
   try {
@@ -149,7 +149,7 @@ export async function withReviewRequest(
       repository,
       ".factory.json",
       JSON.stringify({ checks: ["base"] }),
-      "base"
+      "base",
     );
     git(repository, "push", "-q", "origin", "main");
     git(repository, "checkout", "-q", "-b", `factory/${SAVED_ID}`);
@@ -166,13 +166,13 @@ export async function withReviewRequest(
       ".local",
       "share",
       "software-factory",
-      "coordinator"
+      "coordinator",
     );
     await mkdir(canonical, { recursive: true });
     if (record)
       await writeFile(
         join(canonical, `${SAVED_ID}.json`),
-        JSON.stringify(record(prHead))
+        JSON.stringify(record(prHead)),
       );
     for (const [name, contents] of Object.entries(extraRecords))
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -290,5 +290,5 @@ export async function runCli(args: string[], deps: ReviewRequestDeps) {
 
 export const reviewRecords = async (canonical: string) =>
   (await readdir(canonical)).filter((name) =>
-    /^review-7-.+\.json$/u.test(name)
+    /^review-7-.+\.json$/u.test(name),
   );

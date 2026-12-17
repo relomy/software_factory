@@ -73,7 +73,7 @@ async function checksRun(extra) {
       fixture,
       async () => setupSandbox(fixture),
       [],
-      { setup: ["npm ci"], ...extra }
+      { setup: ["npm ci"], ...extra },
     );
     const result = await runner.run("checks", {
       currentHead: fixture.head,
@@ -118,7 +118,7 @@ async function reviewRun(extra, { rollout }) {
         rolloutPath,
         rolloutRecords()
           .map((record) => JSON.stringify(record))
-          .join("\n")
+          .join("\n"),
       );
     return {
       stdout: REVIEWED,
@@ -164,7 +164,7 @@ test("a Claude model turn observes no detail spans", async (t) => {
       codexHome: undefined,
       claudeTokenFile: tokenFile,
     },
-    { rollout: true }
+    { rollout: true },
   );
   assert.deepEqual(facts, []);
 });

@@ -5,12 +5,14 @@ import { issueNeedsAttention } from "./activity.ts";
 import type { RunOptions } from "./cli-options.ts";
 import { defaultStateDirectory, loadTask, resolveMainTip } from "./engine.ts";
 import { readSavedState } from "./execution-inputs.ts";
+import { errorExcerpt, errorMessageText } from "./error-output.ts";
 import { executionRun } from "./execution-run.ts";
 import { repositorySlug } from "./host-git.ts";
 import {
   needsCurrentTask,
   routeImplementRequest,
 } from "./implement-routing.ts";
+import type { FetchOpenBlockers } from "./issue-blockers.ts";
 import { issueTaskId, taskFromIssue } from "./issue-task.ts";
 import { publicationBranch } from "./publication.ts";
 import { retainedPublicationCommit } from "./publication-summary.ts";
@@ -52,6 +54,31 @@ export type Admission = Omit<RunAdmission, "task"> &
     | { kind: "review"; task: AdmittedTask }
   );
 
+// A refusal's closed facts when the issue has an open native blocker or its blockers cannot be read (fail closed).
+async function blockerRefusalOf(
+  fetchOpenBlockers: FetchOpenBlockers,
+  repo: string,
+  issue: number,
+): Promise<{ code: string; message: string; cause?: string } | undefined> {
+  let open: string[];
+  try {
+    open = await fetchOpenBlockers(repo, issue);
+  } catch (error) {
+    return {
+      code: "blockers-unreadable",
+      message:
+        "The issue's blockers could not be read, so the request is refused.",
+      // For the failed run only: the issue comment is closed text and never carries an error string.
+      cause: errorExcerpt(errorMessageText(error)),
+    };
+  }
+  if (open.length === 0) return undefined;
+  return {
+    code: "open-blocker",
+    message: `The issue is blocked by open ${open.length === 1 ? "issue" : "issues"}: ${open.join(", ")}.`,
+  };
+}
+
 // Mutates `options` (`branch`); returning an immutable result instead is design debt.
 // Five non-null assertions, each a link the types cannot express across separate values (a
 // runtime guard would be new behaviour): `resolvedRepository!` twice (`--recover-publication` and `--route-saved-state`
@@ -64,18 +91,20 @@ export async function admitRun(
   request: { task: AdmittedTask } | undefined,
   {
     fetchIssue,
+    fetchOpenBlockers,
     setRequestSummary,
     summarizeInActions,
     reportRefusal,
   }: {
     fetchIssue: (repo: string, issue: number) => Promise<unknown>;
+    fetchOpenBlockers: FetchOpenBlockers;
     setRequestSummary: (facts: unknown) => void;
     summarizeInActions: boolean;
     // Leaves the refusal's issue comment (see `reportRequestRefusal`); it never throws.
     reportRefusal: (
-      refusal: RequestRefusalFacts & { stateDirectory: string }
+      refusal: RequestRefusalFacts & { stateDirectory: string },
     ) => Promise<unknown>;
-  }
+  },
 ): Promise<Admission> {
   // Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
   const routingInputUnavailable = {
@@ -109,7 +138,7 @@ export async function admitRun(
         issue: options.issue,
         noWriters: options.noWriters,
       },
-      { fetchIssue }
+      { fetchIssue },
     );
   if (options.routeSavedState) {
     requestRoute = routeImplementRequest(savedRecord);
@@ -147,7 +176,7 @@ export async function admitRun(
           route:
             requestRoute?.route ??
             (options.recoverPublication ? "recover-publication" : "first"),
-        }
+        },
   );
   const savedPublication =
     options.recoverPublication || requestRoute?.route === "recover-publication"
@@ -177,7 +206,7 @@ export async function admitRun(
       savedPublication.executionConfig?.runner !== "sandcastle")
   )
     throw new Error(
-      "Publication recovery requires the Sandcastle runner and the saved check commands"
+      "Publication recovery requires the Sandcastle runner and the saved check commands",
     );
   const suppliedTask = request
     ? request.task
@@ -199,6 +228,41 @@ export async function admitRun(
                 options.implementFromMain ||
                 options.reviewPullRequest !== undefined,
             })));
+  // Every implement run reads its issue's blockers, a retry included (a retry is a new run, ADR 0010). Publication
+  // recovery only publishes work that already passed admission, and a review has no issue to implement.
+  // `resolvedRepository` is set exactly when `--issue` is, so the second check only narrows it.
+  if (
+    options.issue !== undefined &&
+    resolvedRepository !== undefined &&
+    !request &&
+    !savedPublication &&
+    options.reviewPullRequest === undefined
+  ) {
+    const blockerRefusal = await blockerRefusalOf(
+      fetchOpenBlockers,
+      resolvedRepository,
+      options.issue,
+    );
+    if (blockerRefusal) {
+      const taskId = issueTaskId(
+        resolvedRepository.replaceAll("/", "-"),
+        options.issue,
+      );
+      const { cause, ...facts } = blockerRefusal;
+      setRequestSummary({ route: "refuse", code: facts.code });
+      if (!options.noWriters)
+        await reportRefusal({
+          ...facts,
+          taskId,
+          runId: savedRecord ? executionRun(savedRecord, taskId).runId : null,
+          issue: options.issue,
+          stateDirectory,
+        });
+      throw new Error(
+        cause ? `${facts.message} Cause: ${cause}` : facts.message,
+      );
+    }
+  }
   // The one explicit source issue: direct --issue, or --source-issue and/or the task file's input.sourceIssue (which
   // must agree). A task name, text, PR number or report destination never supplies it.
   const sourceIssue = resolveSourceIssue({

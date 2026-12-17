@@ -1,5 +1,5 @@
 import { closeExecution } from "./execution-cleanup.ts";
-import { runSetupCommand } from "./sandbox-setup.ts";
+import { runSetupCommand, tagHostPreparationFailure } from "./sandbox-setup.ts";
 
 // One task worktree, with Sandcastle sandboxes on it: `model` for every model phase and git/status read, a checks
 // sandbox per checks attempt (`withChecks`) for deterministic check commands, and a review sandbox for a review that
@@ -40,7 +40,7 @@ export async function openTaskSandboxes({
     !(Number.isFinite(setupTimeoutMs) && setupTimeoutMs > 0)
   )
     throw new Error(
-      "Setup commands require a positive setupTimeoutMs time limit"
+      "Setup commands require a positive setupTimeoutMs time limit",
     );
   const worktree = await createWorktree({
     cwd,
@@ -74,17 +74,22 @@ export async function openTaskSandboxes({
     on,
     observeSetup,
     revision = "HEAD",
-    grant = (options) => options
+    grant = (options) => options,
   ) => {
     const options = grant(optionsFor(scope));
-    const input = setupCommands.length
-      ? await prepareSetup?.({
+    let input;
+    if (setupCommands.length)
+      try {
+        input = await prepareSetup?.({
           cwd: on.worktreePath ?? cwd,
           revision,
           signal,
           sandboxRoots: options.mounts?.map((mount) => mount.hostPath),
-        })
-      : undefined;
+        });
+      } catch (error) {
+        // Tagged so a caller that can go on without setup knows the host failed, not the sandbox or the model.
+        throw signal?.aborted ? error : tagHostPreparationFailure(error);
+      }
     if (input)
       options.mounts = [
         ...(options.mounts ?? []),
@@ -192,7 +197,7 @@ export async function openTaskSandboxes({
       commit,
       use,
       aroundChecks = (work) => work(),
-      observeSetup
+      observeSetup,
     ) {
       const baselineBranch = `${branch}-baseline`;
       const baseline = await createWorktree({
@@ -239,8 +244,8 @@ export async function openTaskSandboxes({
       const scoped = [activeChecks, activeReview].filter(Boolean);
       await Promise.all(
         [...scoped, model].map((sandbox) =>
-          attempt(() => closeSandbox(sandbox))
-        )
+          attempt(() => closeSandbox(sandbox)),
+        ),
       );
       if (cleanupFailure) throw cleanupFailure;
       activeChecks = undefined;
@@ -248,7 +253,7 @@ export async function openTaskSandboxes({
       if (!preserveWorktree) await attempt(() => worktree.close());
       if (discard && !preserveWorktree && failures.length === 0)
         await attempt(async () =>
-          discardWorktree?.({ worktreePath: worktree.worktreePath, branch })
+          discardWorktree?.({ worktreePath: worktree.worktreePath, branch }),
         );
       if (failures.length > 0) throw failures[0];
     },

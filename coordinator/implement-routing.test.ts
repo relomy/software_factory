@@ -24,7 +24,7 @@ const ENDS: Record<string, Record<string, string>> = {
 };
 function record(
   basis: string,
-  extra: Record<string, unknown> = {}
+  extra: Record<string, unknown> = {},
 ): RetryCandidate {
   return {
     taskId: "sample-task",
@@ -78,18 +78,18 @@ test("routes first, publication recovery before retry rules, and every retry bas
   ])
     assert.deepEqual(
       routeImplementRequest(candidate, { task: task(["old"], head) }),
-      { route: "recover-publication" }
+      { route: "recover-publication" },
     );
   for (const basis of ["question", "pre-existing", "setup"])
     assert.equal(
       routeImplementRequest(record(basis), { task: task() }).route,
-      "retry"
+      "retry",
     );
   assert.equal(
     routeImplementRequest(record("pre-existing"), {
       task: task(["old"], "b".repeat(40)),
     }).route,
-    "retry"
+    "retry",
   );
 });
 
@@ -222,7 +222,7 @@ test("a record that needs no new input routes to retry without a new comment", (
     assert.deepEqual(
       routeImplementRequest(saved, { task: task(["old"]) }),
       { route: "retry", basis },
-      label
+      label,
     );
 });
 
@@ -248,7 +248,7 @@ test("a record whose end needs new issue input refuses without a new comment, an
       assert.deepEqual(
         routeImplementRequest(saved, { task: task(["old", "new"]) }),
         { route: "retry", basis },
-        basis
+        basis,
       );
     }
   }
@@ -268,7 +268,7 @@ test("the cap of 3 runs refuses every new basis, and publication recovery still 
       routeImplementRequest(record(basis, { runNumber: 2 }), { task: task() })
         .route,
       "retry",
-      basis
+      basis,
     );
   }
   const recovery = record("failed", {
@@ -278,6 +278,6 @@ test("the cap of 3 runs refuses every new basis, and publication recovery still 
   });
   assert.equal(
     routeImplementRequest(recovery, { task: task() }).route,
-    "recover-publication"
+    "recover-publication",
   );
 });

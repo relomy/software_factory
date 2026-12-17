@@ -22,17 +22,17 @@ function hookGateRun({ gate }) {
           if (phase === "correction")
             return implemented(
               String(3 + calls.filter((n) => n === "correction").length).repeat(
-                40
-              )
+                40,
+              ),
             );
           return {
-            result: "approved",
+            result: "reviewed",
             reviewedHead: context.currentHead,
           };
         },
       },
       stateDirectory,
-      { coordinatorIdentity, hookGate: gate, report: { local: true } }
+      { coordinatorIdentity, hookGate: gate, report: { local: true } },
     );
     return { state, calls };
   };
@@ -105,7 +105,7 @@ test("a hook bypass that correction cannot fix ends the run needs-human and is r
     assert.match(state.report.body, /hook bypass/i);
     assert.match(state.report.body, /commit-msg rejects this commit/);
     const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.deepEqual(saved.hookBypass, { detected: true, evidence });
   } finally {
@@ -117,7 +117,7 @@ for (const provider of ["codex", "claude"])
   for (const hookFailed of [false, true])
     test(`${provider}: unknown checks stop before hook-gate correction (${hookFailed})`, async (t) => {
       const directory = await mkdtemp(
-        join(tmpdir(), "factory-unknown-selection-")
+        join(tmpdir(), "factory-unknown-selection-"),
       );
       t.after(() => rm(directory, { recursive: true, force: true }));
       let corrections = 0;
@@ -144,13 +144,13 @@ for (const provider of ["codex", "claude"])
             detected: hookFailed,
             evidence: hookFailed ? ["hook rejection"] : [],
           }),
-        }
+        },
       );
       assert.equal(corrections, 0);
       assert.equal(state.status, "checks-failed");
       assert.equal(state.hookBypass, undefined);
       assert.equal(
         state.checkAttempts.at(-1).attribution[0].attribution,
-        "unknown"
+        "unknown",
       );
     });

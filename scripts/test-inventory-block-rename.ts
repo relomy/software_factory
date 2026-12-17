@@ -78,7 +78,7 @@ function matches(
   tokens: Token[],
   inside: Inside,
   at: number,
-  from: string[]
+  from: string[],
 ): Match {
   if (!from.every((key, j) => tokens[at + j]?.key === key)) return undefined;
   const [before, after] = [
@@ -94,21 +94,21 @@ function matches(
 
 export function compileRules(
   substitutions: Substitution[],
-  blocks: { statements: { tokens: Token[] }[] }[]
+  blocks: { statements: { tokens: Token[] }[] }[],
 ): Rules {
   substitutions.forEach((a, i) =>
     substitutions.forEach((b, j) => {
       if (i < j && a.to === b.to) {
         throw new Error(
-          `--rename ${a.from}=${a.to} and --rename ${b.from}=${b.to} share <to> ${a.to}`
+          `--rename ${a.from}=${a.to} and --rename ${b.from}=${b.to} share <to> ${a.to}`,
         );
       }
       if (i !== j && a.to === b.from) {
         throw new Error(
-          `--rename ${a.from}=${a.to}: ${a.to} is also the <from> of --rename ${b.from}=${b.to}`
+          `--rename ${a.from}=${a.to}: ${a.to} is also the <from> of --rename ${b.from}=${b.to}`,
         );
       }
-    })
+    }),
   );
   const rules = substitutions.map(({ from, to }) => {
     const target = words(to);
@@ -117,12 +117,12 @@ export function compileRules(
       .some(({ tokens }) => {
         const inside = openers(tokens);
         return tokens.some((_, i) =>
-          matches(tokens, inside, i, keysOf(target))
+          matches(tokens, inside, i, keysOf(target)),
         );
       });
     if (taken) {
       throw new Error(
-        `--rename ${from}=${to}: ${to} already occurs in the block`
+        `--rename ${from}=${to}: ${to} already occurs in the block`,
       );
     }
     return { from: keysOf(words(from)), to: target };
@@ -133,7 +133,7 @@ export function compileRules(
 /** A statement's tokens after the substitutions, standing at the lines they replace. */
 export function substitute(
   statement: { tokens: Token[] },
-  rules: Rules
+  rules: Rules,
 ): Token[] {
   const { tokens } = statement;
   const inside = openers(tokens);

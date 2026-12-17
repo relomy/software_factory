@@ -14,10 +14,10 @@ import { openWriterSession } from "../coordinator/writer-session.ts";
 import { writerFixture } from "../coordinator/writer-session-fixtures.ts";
 import { prepareForwardedRequest } from "./forwarded-request.ts";
 
-// Answers the receiver's calls for issue or pull request 5 and fails `FAKE_FAIL_AT` with HTTP 403.
+// Answers the receiver's calls for issue or pull request 5 and fails `FAKE_FAIL_AT` with the chosen HTTP status.
 const fakeGh = `
 const [command, path = "", ...rest] = process.argv.slice(2);
-const { FAKE_REPOSITORY: repository, FAKE_LABEL: label, FAKE_FAIL_AT: failAt, FAKE_REQUEST_ID: requestId } = process.env;
+const { FAKE_REPOSITORY: repository, FAKE_LABEL: label, FAKE_FAIL_AT: failAt, FAKE_REQUEST_ID: requestId, FAKE_STATUS: status } = process.env;
 const issue = \`repos/\${repository}/issues/5\`;
 const ref = { repo: { full_name: repository } };
 const labeled = { id: 41, event: "labeled", created_at: "2026-12-04T00:00:00Z", actor: { login: "relomy" }, label: { name: label } };
@@ -37,8 +37,9 @@ if (operation !== failAt) {
   process.exit(0);
 }
 if (process.env.GH_DEBUG === "api")
-  process.stderr.write(\`> GET /\${path} HTTP/1.1\\n> Authorization: token \${process.env.GH_TOKEN}\\n\\n< HTTP/1.1 403 Forbidden\\n\${requestId ? \`< X-Github-Request-Id: \${requestId}\\n\` : ""}\\n{"message":"Resource not accessible by integration"}\\n\\n\`);
-process.stderr.write("gh: Resource not accessible by integration (HTTP 403)\\n");
+  process.stderr.write(\`> GET /\${path} HTTP/1.1\\n> Authorization: token \${process.env.GH_TOKEN}\\n\\n< HTTP/1.1 \${status}\\n\${requestId ? \`< X-Github-Request-Id: \${requestId}\\n\` : ""}\\n{"message":"Resource not accessible by integration"}\\n\\n\`);
+process.stdout.write('{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest"}');
+process.stderr.write(\`gh: Request failed (HTTP \${status})\\n\`);
 process.exit(1);
 `;
 
@@ -49,12 +50,14 @@ async function failingRequest(
     operation,
     failAt,
     requestId,
+    status = 403,
   }: {
     repository: string;
     operation: string;
     failAt: string;
     requestId?: string;
-  }
+    status?: number;
+  },
 ) {
   const f = await writerFixture(t);
   const script = join(f.root, "gh");
@@ -67,11 +70,13 @@ async function failingRequest(
       FAKE_LABEL: `agent:${operation}`,
       FAKE_FAIL_AT: failAt,
       FAKE_REQUEST_ID: requestId ?? "",
+      FAKE_STATUS: String(status),
     },
   });
   const app = fakeGithubApp({ installedOn: [repository] });
   const keyFile = await app.writeKey(f.privateDirectory);
   // A first request: the receiver creates the checkout under this home.
+  const waits: number[] = [];
   const run = () =>
     prepareForwardedRequest(
       {
@@ -91,14 +96,29 @@ async function failingRequest(
           fetch: app.fetch,
           gh,
           stateDirectory: defaultStateDirectory(),
+          wait: async (ms) => {
+            waits.push(ms);
+          },
         }),
-      async () => {}
+      async () => {},
     );
   return {
     run,
+    waits,
     secrets: () => [app.keyPem, ...app.tokens, ...app.jwts],
   };
 }
+
+test("a forwarded request DELETE that returns 503 is never replayed", async (t) => {
+  const { run, waits } = await failingRequest(t, {
+    repository: "relomy/dk_results",
+    operation: "implement",
+    failAt: "delete label",
+    status: 503,
+  });
+  await assert.rejects(run, /HTTP status 503; gh delete label/u);
+  assert.deepEqual(waits, []);
+});
 
 const receiverCalls = ["read issue", "read label events", "delete label"];
 const paths: {
@@ -137,9 +157,13 @@ for (const { name: path, repository, operation, failures } of paths)
         requestId,
       });
       await assert.rejects(run, (error: Error) => {
-        assert.equal(
+        const method = failAt === "delete label" ? "DELETE" : "GET";
+        assert.match(
           error.message,
-          `Unattended GitHub access failed (HTTP status 403; gh ${failAt}; request-id=${requestId}); no further GitHub calls permitted`
+          new RegExp(
+            `^Unattended GitHub access failed \\(HTTP status 403; gh ${failAt}; request-id=${requestId}; ${method} repos/${repository}/[^;]+; message: Resource not accessible by integration; documentation: https://docs\\.github\\.com/rest\\); no further GitHub calls permitted$`,
+            "u",
+          ),
         );
         for (const secret of secrets())
           assert.ok(!`${error.stack}${JSON.stringify(error)}`.includes(secret));
@@ -147,7 +171,7 @@ for (const { name: path, repository, operation, failures } of paths)
       });
     });
 
-test("a failed receiver call without a GitHub request ID names its operation and status only", async (t) => {
+test("a failed receiver call without a GitHub request ID names its operation, status and GitHub's reason", async (t) => {
   const { run } = await failingRequest(t, {
     repository: "relomy/dk_results",
     operation: "review",
@@ -155,6 +179,6 @@ test("a failed receiver call without a GitHub request ID names its operation and
   });
   await assert.rejects(
     run,
-    /^Error: Unattended GitHub access failed \(HTTP status 403; gh read pull request\); no further GitHub calls permitted$/u
+    /^Error: Unattended GitHub access failed \(HTTP status 403; gh read pull request; GET repos\/relomy\/dk_results\/pulls\/5; message: Resource not accessible by integration; documentation: https:\/\/docs\.github\.com\/rest\); no further GitHub calls permitted$/u,
   );
 });

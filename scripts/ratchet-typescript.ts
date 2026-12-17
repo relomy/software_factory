@@ -26,7 +26,7 @@ export function trackedJavaScript(git: GitRun, revision?: string): string[] {
             !placeholders.has(path)
             ? [path]
             : [];
-        })
+        }),
     ),
   ].sort();
 }
@@ -49,8 +49,8 @@ function intentToAdd(git: GitRun): Set<string> {
     [...paths].filter(
       (path) =>
         (visible.get(path) === "A" && !staged.has(path)) ||
-        (staged.get(path) === "D" && visible.get(path) !== "D")
-    )
+        (staged.get(path) === "D" && visible.get(path) !== "D"),
+    ),
   );
 }
 
@@ -70,8 +70,8 @@ export function typescriptAllowance(allowance: Allowance): Allowance {
     Object.entries(allowance).flatMap(([file, rules]) =>
       rules[typescriptRule] !== undefined
         ? [[file, { [typescriptRule]: rules[typescriptRule] }]]
-        : []
-    )
+        : [],
+    ),
   );
 }
 
@@ -80,14 +80,14 @@ export function lintAllowance(allowance: Allowance): Allowance {
     Object.entries(allowance).flatMap(([file, rules]) => {
       const { [typescriptRule]: _typescript, ...lint } = rules;
       return Object.keys(lint).length > 0 ? [[file, lint]] : [];
-    })
+    }),
   );
 }
 
 export function checkTypeScript(
   paths: readonly string[],
   allowance: Allowance,
-  baseAllowance: Allowance
+  baseAllowance: Allowance,
 ): Failure[] {
   const { failures } = runRatchet({
     mode: "check",
@@ -114,7 +114,7 @@ export function checkTypeScript(
 
 export function intersectTypeScriptAllowances(
   base: Allowance,
-  head: Allowance
+  head: Allowance,
 ): Allowance {
   return Object.fromEntries(
     Object.entries(typescriptAllowance(base)).flatMap(([path, rules]) => {
@@ -127,18 +127,18 @@ export function intersectTypeScriptAllowances(
               { [typescriptRule]: Math.min(count, rules[typescriptRule]!) },
             ],
           ];
-    })
+    }),
   );
 }
 
 export function mergeAllowances(
   lint: Allowance,
-  typescript: Allowance
+  typescript: Allowance,
 ): Allowance {
   return Object.fromEntries(
     [...new Set([...Object.keys(lint), ...Object.keys(typescript)])]
       .sort()
-      .map((file) => [file, { ...lint[file], ...typescript[file] }])
+      .map((file) => [file, { ...lint[file], ...typescript[file] }]),
   );
 }
 
@@ -147,7 +147,7 @@ export function mergeAllowances(
 export function transferredTypeScript(
   allowance: Allowance,
   from: string,
-  to: string
+  to: string,
 ): Allowance {
   const { [from]: _source, ...rest } = typescriptAllowance(allowance);
   return isJavaScriptPath(to) ? typescriptAllowance(allowance) : rest;

@@ -1,22 +1,32 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
+  cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { availableParallelism, tmpdir, userInfo } from "node:os";
-import { join, relative, sep } from "node:path";
+import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
+import { resolveCommandLineToolsGit } from "../coordinator/host-git-tool.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
+import { owningTestFileName } from "./run-unit-tests/owning-test-file.ts";
+import { reportSpawns } from "./spawn-report.ts";
 
 const reporter = fileURLToPath(
-  new URL("./test-summary-reporter.ts", import.meta.url)
+  new URL("./test-summary-reporter.ts", import.meta.url),
 );
 const fetchGuard = new URL("./run-unit-tests/fetch-guard.ts", import.meta.url);
+const spawnCounter = new URL(
+  "./run-unit-tests/spawn-count-preload.ts",
+  import.meta.url,
+);
 
 // The incident baseline took 71 s (slowest passing test 12.9 s).
 // File barriers can legitimately wait 60 s, so leave room for setup and cleanup.
@@ -36,6 +46,67 @@ export function hostLimits(cpus = availableParallelism()) {
     : { suiteTimeoutMs: 300_000, testConcurrency: Math.max(cpus - 1, 1) };
 }
 
+// On macOS /usr/bin/git is an xcode-select shim that costs about 3.4 ms of CPU
+// per spawn against 1.7 ms for the real binary, and git is 92% of the suite's
+// spawns. Run the real one directly: a symlink first on PATH. Git finds its
+// helpers, templates and system config relative to the path it was started by,
+// not the link's target, so the link sits in bin/ beside links to the tree's
+// libexec/ and share/. Without them Apple git falls back to
+// /Applications/Xcode.app, which the Seatbelt sandbox cannot read on a host
+// with Xcode (the sandbox takes PATH from here but not the two variables below).
+// Production's sandboxed paths resolve the same binary through
+// resolveCommandLineToolsGit. Off darwin this changes nothing. On darwin a git
+// that cannot be resolved or lacks either directory throws before any test
+// starts, so a run never has a half-set environment or silently keeps the shim.
+export function directGitEnv(
+  root,
+  {
+    platform = process.platform,
+    path = process.env.PATH,
+    resolveGit = resolveCommandLineToolsGit,
+  } = {},
+) {
+  if (platform !== "darwin") return {};
+  const gitPath = resolveGit();
+  const usr = dirname(dirname(realpathSync(gitPath)));
+  const gitExecPath = join(usr, "libexec", "git-core");
+  const gitTemplateDir = join(usr, "share", "git-core", "templates");
+  for (const [name, dir] of [
+    ["GIT_EXEC_PATH", gitExecPath],
+    ["GIT_TEMPLATE_DIR", gitTemplateDir],
+  ]) {
+    if (!existsSync(dir)) {
+      throw new Error(
+        `Cannot run unit tests with git ${gitPath} directly: ${name} ${dir} does not exist`,
+      );
+    }
+  }
+  const linkedUsr = join(root, "git-usr");
+  const binDir = join(linkedUsr, "bin");
+  mkdirSync(binDir, { recursive: true });
+  symlinkSync(gitPath, join(binDir, "git"));
+  for (const name of ["libexec", "share"]) {
+    symlinkSync(join(usr, name), join(linkedUsr, name));
+  }
+  return {
+    PATH: [binDir, path].filter(Boolean).join(delimiter),
+    GIT_EXEC_PATH: gitExecPath,
+    GIT_TEMPLATE_DIR: gitTemplateDir,
+  };
+}
+
+// The git the tests run, resolved once per run: the Command Line Tools git on
+// darwin (see directGitEnv), plain `git` elsewhere. A failure is kept, not
+// thrown: directGitEnv throws it when a test needs the git.
+function resolveTestGit() {
+  if (process.platform !== "darwin") return { git: "git" };
+  try {
+    return { git: resolveCommandLineToolsGit() };
+  } catch (error) {
+    return { error };
+  }
+}
+
 export async function runUnitTests(
   files,
   {
@@ -43,15 +114,26 @@ export async function runUnitTests(
     suiteTimeoutMs = hostLimits().suiteTimeoutMs,
     testConcurrency = hostLimits().testConcurrency,
     listProcesses = listProcessTable,
-  } = {}
+    // Count the processes each test file starts and print the total
+    // (docs/TESTING.md#spawn-counts). It only reports.
+    countSpawns = true,
+    // Where the per-file counts are written for a CI step to upload.
+    spawnCountsPath = process.env.FACTORY_SPAWN_COUNTS_FILE ??
+      join(process.cwd(), "spawn-counts.json"),
+    // Keeps a copy of the raw records, which the isolated root otherwise takes with it.
+    spawnLogDir = undefined,
+  } = {},
 ) {
+  const testGit = resolveTestGit();
   const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
   const temporary = join(root, "tmp");
   const home = join(root, "home");
+  const spawnCounts = join(root, "spawn-counts");
   let deadline;
   try {
     mkdirSync(temporary);
     mkdirSync(home);
+    mkdirSync(spawnCounts);
     // Tests commit with whatever identity git finds. A developer Mac derives one
     // from the account, but a hosted Linux runner has none ("Author identity
     // unknown"). Supply a global one. Several tests point HOME at their own
@@ -60,10 +142,13 @@ export async function runUnitTests(
     const gitConfig = join(root, "gitconfig");
     writeFileSync(
       gitConfig,
-      "[user]\n\tname = Factory Unit Tests\n\temail = unit-tests@example.invalid\n"
+      "[user]\n\tname = Factory Unit Tests\n\temail = unit-tests@example.invalid\n",
     );
     const childEnv = { ...process.env };
     for (const name of DISALLOWED_PROVIDER_ENV) delete childEnv[name];
+    // A runner started by a test file counts on its own, not under that file.
+    delete childEnv.FACTORY_SPAWN_COUNT_DIR;
+    delete childEnv.FACTORY_SPAWN_COUNT_FILE;
     const runner = spawn(
       process.execPath,
       [
@@ -79,19 +164,31 @@ export async function runUnitTests(
           ...childEnv,
           GIT_CONFIG_GLOBAL: gitConfig,
           HOME: home,
+          // Compiled TypeScript is cached per run, inside the isolated root, so
+          // it is removed with the root and never shared with the host.
+          NODE_COMPILE_CACHE: join(root, "compile-cache"),
           NODE_OPTIONS: [
             process.env.NODE_OPTIONS,
             `--import=${fetchGuard.href}`,
+            countSpawns && `--import=${spawnCounter.href}`,
           ]
             .filter(Boolean)
             .join(" "),
+          ...(countSpawns && { FACTORY_SPAWN_COUNT_DIR: spawnCounts }),
           TEMP: temporary,
           TMP: temporary,
           TMPDIR: temporary,
+          ...directGitEnv(root, {
+            path: childEnv.PATH,
+            resolveGit: () => {
+              if (testGit.error !== undefined) throw testGit.error;
+              return testGit.git;
+            },
+          }),
         },
         detached: true,
         stdio: ["inherit", "inherit", "inherit", "ipc"],
-      }
+      },
     );
     const startedAt = new Map();
     const fileDurations = [];
@@ -122,18 +219,18 @@ export async function runUnitTests(
       const now = performance.now();
       const running = [...startedAt]
         .map(
-          ([file, start]) => `${displayPath(file)} (${seconds(now - start)})`
+          ([file, start]) => `${displayPath(file)} (${seconds(now - start)})`,
         )
         .sort();
       const durations = slowestFirst(fileDurations).map(
-        ({ file, ms }) => `  ${seconds(ms)}  ${displayPath(file)}`
+        ({ file, ms }) => `  ${seconds(ms)}  ${displayPath(file)}`,
       );
       const header =
         durations.length > 0
           ? `Finished files, slowest first:\n${durations.join("\n")}\n`
           : "";
       console.error(
-        `\n${header}Unit suite exceeded ${suiteTimeoutMs} ms. Still running: ${running.join(", ") || "(no test files reported)"}`
+        `\n${header}Unit suite exceeded ${suiteTimeoutMs} ms. Still running: ${running.join(", ") || "(no test files reported)"}`,
       );
       stop();
     }, suiteTimeoutMs);
@@ -147,6 +244,39 @@ export async function runUnitTests(
           .slice(0, SLOWEST_SHOWN)
           .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
         console.log(`slowest files: ${slowest.join(" · ")}`);
+      }
+      // Counting and reporting never decide the result: a failure here is one
+      // warning line, and the suite's status stands.
+      if (countSpawns && !stopped) {
+        try {
+          console.log(
+            reportSpawns({
+              dir: spawnCounts,
+              // The name the preload gives the file, from the same function.
+              // A file that cannot be resolved is left out, with a warning naming it.
+              files: files.flatMap((file) => {
+                try {
+                  return [owningTestFileName(resolve(file))];
+                } catch (error) {
+                  console.error(
+                    `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
+                  );
+                  return [];
+                }
+              }),
+              countsPath: spawnCountsPath,
+            }).trimEnd(),
+          );
+        } catch (error) {
+          console.error(`spawn report skipped: ${error.message}`);
+        }
+      }
+      if (spawnLogDir !== undefined) {
+        try {
+          cpSync(spawnCounts, spawnLogDir, { recursive: true });
+        } catch (error) {
+          console.error(`spawn records not copied: ${error.message}`);
+        }
       }
       return stopped ? 1 : (status ?? 1);
     } finally {
@@ -192,7 +322,7 @@ function isolatedRootParent() {
     }
   });
   return rejected.some(
-    (path) => temporaryRoot === path || temporaryRoot.startsWith(path + sep)
+    (path) => temporaryRoot === path || temporaryRoot.startsWith(path + sep),
   )
     ? userInfo().homedir
     : tmpdir();
@@ -215,7 +345,7 @@ function killTestTree(pid, listProcesses) {
       output = listProcesses();
     } catch (error) {
       console.error(
-        `Unit suite process tree walk skipped: ${error.message.trim().split("\n")[0]}`
+        `Unit suite process tree walk skipped: ${error.message.trim().split("\n")[0]}`,
       );
       return;
     }
@@ -248,6 +378,30 @@ function killGroup(group) {
   }
 }
 
+const KNOWN_FLAGS = new Set(["--no-spawn-count"]);
+
+// Only the flags above are accepted: any other `--*` argument would otherwise be
+// dropped silently, where it used to reach node --test as a missing file.
+export function parseArguments(argv) {
+  const unknown = argv.find(
+    (argument) => argument.startsWith("--") && !KNOWN_FLAGS.has(argument),
+  );
+  if (unknown !== undefined) throw new Error(`Unknown option ${unknown}`);
+  return {
+    files: argv.filter((argument) => !argument.startsWith("--")),
+    flags: new Set(argv.filter((argument) => argument.startsWith("--"))),
+  };
+}
+
 if (import.meta.main) {
-  process.exitCode = await runUnitTests(process.argv.slice(2));
+  let parsed;
+  try {
+    parsed = parseArguments(process.argv.slice(2));
+  } catch (error) {
+    console.error(`${error.message} (known: ${[...KNOWN_FLAGS].join(", ")})`);
+    process.exit(2);
+  }
+  process.exitCode = await runUnitTests(parsed.files, {
+    countSpawns: !parsed.flags.has("--no-spawn-count"),
+  });
 }

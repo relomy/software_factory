@@ -18,7 +18,7 @@ test("the npm test child gets no provider credentials or overrides from the pare
     fakeNpm,
     `import { writeFileSync } from "node:fs";
 writeFileSync(process.env.ENV_DUMP, JSON.stringify(Object.keys(process.env)));
-`
+`,
   );
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -36,6 +36,6 @@ writeFileSync(process.env.ENV_DUMP, JSON.stringify(Object.keys(process.env)));
   const names = JSON.parse(readFileSync(dump, "utf8")) as string[];
   assert.deepEqual(
     DISALLOWED_PROVIDER_ENV.filter((name) => names.includes(name)),
-    []
+    [],
   );
 });

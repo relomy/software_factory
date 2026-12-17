@@ -17,23 +17,36 @@ function summary(state: Parameters<typeof appendRunReportSummary>[2]) {
 test("a failed end on an invalid result says its result report was unusable", () => {
   assert.equal(
     summary({ status: "failed", reasonKind: "invalid-result" }),
-    unusable
+    unusable,
   );
 });
 
 test("a needs-human end saved with an invalid result before faults ended failed says the same", () => {
   assert.equal(
     summary({ status: "needs-human", reasonKind: "invalid-result" }),
-    unusable
+    unusable,
   );
 });
 
 test("a needs-human end on another reason kind, or one without a kind, says no summary was provided", () => {
   assert.equal(
     summary({ status: "needs-human", reasonKind: "question" }),
-    none
+    none,
   );
   assert.equal(summary({ status: "needs-human" }), none);
+});
+
+test("the summary lists each pull request body repair as a warning, and no warning without one", () => {
+  const lines: string[] = [];
+  appendRunReportSummary(lines, {}, { status: "human-review" });
+  assert.doesNotMatch(lines.join("\n"), /Warnings:/u);
+  const warning = `Repaired the pull request body's issue reference: "Refs #986, #972" became "Refs #986. Refs #972".`;
+  appendRunReportSummary(
+    lines,
+    {},
+    { status: "human-review", prBodyRepairs: [warning] },
+  );
+  assert.deepEqual(lines.slice(-3), ["", "Warnings:", `- ${warning}`]);
 });
 
 test("the summary needs the end's status to read an invalid result", () => {

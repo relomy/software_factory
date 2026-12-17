@@ -32,11 +32,14 @@ export function schemaAccepts(schema: Schema, value: unknown): boolean {
       throw new Error(`Unsupported schema keyword: ${keyword}`);
   if (schema.anyOf !== undefined)
     return (schema.anyOf as Schema[]).some((branch) =>
-      schemaAccepts(branch, value)
+      schemaAccepts(branch, value),
     );
   if (schema.type !== undefined) {
     const types = ([] as unknown[]).concat(schema.type);
-    if (!types.includes(typeOf(value))) return false;
+    const kind = typeOf(value);
+    const integer = kind === "number" && Number.isInteger(value);
+    if (!types.includes(kind) && !(integer && types.includes("integer")))
+      return false;
   }
   if (schema.enum && !(schema.enum as unknown[]).includes(value)) return false;
   if (typeof value === "string") {

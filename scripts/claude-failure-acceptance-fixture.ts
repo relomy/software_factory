@@ -46,7 +46,7 @@ export async function fixture(
     omitWitness = false,
     lateWitness = false,
     readToken = false,
-  }: FixtureSwitches = {}
+  }: FixtureSwitches = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "failure-acceptance-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -63,13 +63,13 @@ export async function fixture(
   let executionSignal: AbortSignal | undefined;
   const createRunner = (
     options: ScenarioRunnerOptions,
-    emit: (event: StreamEvent) => void
+    emit: (event: StreamEvent) => void,
   ) => ({
     async run(phase: string, { signal }: SignalledContext) {
       if (readToken)
         assert.equal(
           await readFile(options.claudeTokenFile, "utf8"),
-          "fixture-credential"
+          "fixture-credential",
         );
       executionSignal = signal;
       assert.equal(options.modelSelection.provider, "claude");
@@ -82,7 +82,7 @@ export async function fixture(
       const aborted = new Promise((_, reject) =>
         signal.addEventListener("abort", () => reject(signal.reason), {
           once: true,
-        })
+        }),
       );
       // An unrelated tool or echoed text must not start cancellation.
       emit({ type: "text", message: options.task.request });
@@ -118,7 +118,7 @@ export async function fixture(
       if (readToken)
         assert.equal(
           await readFile(options.claudeTokenFile, "utf8"),
-          "fixture-credential"
+          "fixture-credential",
         );
       closeCalls++;
       closing();
@@ -137,7 +137,7 @@ export async function fixture(
     // The saved run or Explore record, a JSON object whose fields the tests read.
     async state(): Promise<Fields> {
       const name = (await readdir(join(root, "state"))).find((candidateName) =>
-        candidateName.endsWith(".json")
+        candidateName.endsWith(".json"),
       );
       assert.ok(name, "the run saved its state");
       const saved = await readFile(join(root, "state", name), "utf8");

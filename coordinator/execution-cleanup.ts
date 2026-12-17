@@ -17,7 +17,7 @@ const outcomes = new WeakMap<ClosableExecution, Promise<void>>();
 
 export function closeExecution(
   runner: (ClosableExecution & object) | null | undefined,
-  options?: CloseOptions
+  options?: CloseOptions,
 ): Promise<void> {
   if (!runner) return Promise.resolve();
   if (!outcomes.has(runner)) {
@@ -33,17 +33,17 @@ export function closeExecution(
                 () =>
                   reject(
                     new Error(
-                      `Execution cleanup exceeded ${CLEANUP_TIMEOUT_MS}ms; termination is unconfirmed`
-                    )
+                      `Execution cleanup exceeded ${CLEANUP_TIMEOUT_MS}ms; termination is unconfirmed`,
+                    ),
                   ),
-                CLEANUP_TIMEOUT_MS
+                CLEANUP_TIMEOUT_MS,
               );
             }),
           ]);
         } finally {
           clearTimeout(timer);
         }
-      })()
+      })(),
     );
   }
   return outcomes.get(runner)!;
@@ -51,7 +51,7 @@ export function closeExecution(
 
 export function retainExecutionLease(
   lock: { cleanupError?: string },
-  error: unknown
+  error: unknown,
 ): void {
   lock.cleanupError = `${errorMessageText(error)}. Lease retained: verify the previous execution and all its children stopped before manually removing active-task.lock; keep work and evidence.`;
 }

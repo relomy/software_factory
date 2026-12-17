@@ -9,12 +9,10 @@ import {
   withNormalizedToken,
   runFailureScenario,
   DEADLINE_MS,
+  type SandboxRunOptions,
+  type StreamEvent,
 } from "./claude-failure-acceptance.ts";
 import { fixture } from "./claude-failure-acceptance-fixture.ts";
-import type {
-  SandboxRunOptions,
-  StreamEvent,
-} from "./claude-failure-acceptance/native-probes.ts";
 
 // The run options of the forwarding test, which always sets a log file and a stream callback.
 interface LoggedRunOptions extends SandboxRunOptions {
@@ -39,7 +37,7 @@ test("normalized credential remains private and readable through awaited cleanup
       assert.equal(await readFile(token, "utf8"), "fixture-credential");
       throw new Error("fixture cleanup ended");
     }),
-    /fixture cleanup ended/u
+    /fixture cleanup ended/u,
   );
   assert.ok(copy, "the action received its credential copy");
   await assert.rejects(readFile(copy), { code: "ENOENT" });
@@ -68,7 +66,7 @@ test("native worktree observation forwards actual sandbox run, logging, close an
   };
   const create = observeWorktrees(
     async () => ({ createSandbox: async () => sandbox }),
-    (streamEvent) => observed.push(streamEvent)
+    (streamEvent) => observed.push(streamEvent),
   );
   const actual = await (await create()).createSandbox();
   assert.equal(
@@ -81,7 +79,7 @@ test("native worktree observation forwards actual sandbox run, logging, close an
         onAgentStreamEvent: (streamEvent) => original.push(streamEvent),
       },
     }),
-    returned
+    returned,
   );
   await actual.close?.();
   assert.equal(closed, true);
@@ -108,7 +106,7 @@ test("Explore probe comes from trusted harness preamble while preserving the pro
           assert.notEqual(options.promptFile, promptFile);
           assert.equal(
             await readFile(options.promptFile, "utf8"),
-            `${preamble}\n\n${original}`
+            `${preamble}\n\n${original}`,
           );
           assert.equal(options.promptArgs, promptArgs);
           assert.equal(options.signal, signal);
@@ -118,7 +116,7 @@ test("Explore probe comes from trusted harness preamble while preserving the pro
       }),
     }),
     () => {},
-    { directory: f.root, preamble }
+    { directory: f.root, preamble },
   );
   await (
     await (await create()).createSandbox()
@@ -176,9 +174,9 @@ test("verification rejects timer-only, wrong phase, unconfirmed close and unsupp
       Object.assign(new Error("private path omitted"), {
         code: "ENOENT",
         syscall: "realpath",
-      })
+      }),
     ),
-    "required-private-file-missing"
+    "required-private-file-missing",
   );
   assert.equal(DEADLINE_MS, 300_000);
 });

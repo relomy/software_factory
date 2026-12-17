@@ -16,7 +16,7 @@ const withCode = (code: string, cause?: unknown) =>
 test("the closed list names the causes the operator decided", () => {
   assert.deepEqual(
     [...TRANSIENT_CAUSES],
-    ["provider-rate-limit", "provider-outage", "network", "runner"]
+    ["provider-rate-limit", "provider-outage", "network", "runner"],
   );
 });
 
@@ -35,9 +35,9 @@ test("a network error code is a network fault", () => {
 test("a code on the error's cause is matched too", () => {
   assert.equal(
     transientCauseOf(
-      new Error("fetch failed", { cause: withCode("ECONNRESET") })
+      new Error("fetch failed", { cause: withCode("ECONNRESET") }),
     ),
-    "network"
+    "network",
   );
 });
 
@@ -45,14 +45,14 @@ test("an origin that classified a cause throws a typed error that names it", () 
   for (const cause of TRANSIENT_CAUSES)
     assert.equal(
       transientCauseOf(new TransientFaultError(cause, "classified")),
-      cause
+      cause,
     );
 });
 
 test("a message that reads like a transient fault, an unknown code and a non-error are deterministic", () => {
   assert.equal(
     transientCauseOf(new Error("429 rate limit exceeded")),
-    undefined
+    undefined,
   );
   assert.equal(transientCauseOf(new Error("service unavailable")), undefined);
   assert.equal(transientCauseOf(withCode("ENOENT")), undefined);

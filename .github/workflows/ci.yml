@@ -2,18 +2,15 @@ name: CI
 
 on:
   pull_request:
+    # `edited` reruns the job when the title or body is fixed. A draft pull
+    # request is skipped (the `if:` on the job): a factory run opens a draft
+    # while it still runs its own review and checks on the same Mac, and a
+    # second full suite there doubles the load. `ready_for_review` starts CI
+    # when the draft is marked ready.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      runner:
-        description: >-
-          Runner for this run only: "hosted" (ubuntu-latest) or "self-hosted"
-          (the Mac). Empty follows the repository variable CI_RUNNER_MODE.
-          Use "hosted" to check hosted CI before deleting that variable.
-        required: false
-        default: ""
-        type: string
 
 permissions:
   contents: read
@@ -23,15 +20,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Runner selection: repository variable CI_RUNNER_MODE. Unset or any value but
-  # "self-hosted" runs on ubuntu-latest (hosted). "self-hosted" runs on the Mac
-  # runner (label software-factory-ci). Switch with:
-  #   gh variable set CI_RUNNER_MODE --body self-hosted
-  # A manual dispatch can override the variable for that run alone with the
-  # `runner` input (empty on every other event, so the variable decides).
+  # Every job runs on a GitHub-hosted runner, and
+  # scripts/workflow-runner.test.ts fails any other label (docs/ci.md).
   test:
     name: Format, lint and coordinator tests
-    runs-on: ${{ fromJSON((inputs.runner || vars.CI_RUNNER_MODE) == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
+    # Skipped while the pull request is a draft; push and dispatch always run.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     # Read-only. The issue-reference step reads the pull request body
     # (pull-requests) and looks up each referenced issue (issues).
@@ -77,6 +72,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/pr-issue-references.mjs
       - name: Install dependencies
+        id: install
         # Frozen with scripts off in both projects. Prettier and, on macOS,
         # the Seatbelt tests' husky install need the root; type-aware lint
         # resolves imports from the coordinator package.
@@ -95,5 +91,51 @@ jobs:
         run: npm run boundaries
       - name: Check documentation paths
         run: npm run docs:paths
+      - name: Record host load before the tests
+        # Diagnostic only (docs/ci.md): never fails the job.
+        continue-on-error: true
+        run: |
+          date -u +%FT%TZ || true
+          uptime || true
       - name: Run deterministic tests
         run: npm run test:unit
+      - name: Upload the per-file spawn counts
+        # `npm test` writes spawn-counts.json in the working directory
+        # (docs/TESTING.md, Spawn counts). Uploaded after a failed test step too;
+        # an external job reads it to name the files whose spawn count grew.
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spawn-counts
+          path: spawn-counts.json
+          if-no-files-found: warn
+      - name: Record host load after the tests
+        # Diagnostic only (docs/ci.md): runs after a failed or cancelled test
+        # step too, and never fails the job.
+        if: always()
+        continue-on-error: true
+        run: |
+          date -u +%FT%TZ || true
+          uptime || true
+      - name: Run the mutation tool's tests when the mutation tool changed
+        # Not in the general suite (docs/ci.md, docs/mutation-testing.md): only
+        # when the change touches scripts/mutation*, the Stryker configuration
+        # or Stryker's lockfile entries. A base that cannot be compared runs
+        # them. The same base as the lint step.
+        env:
+          MUTATION_TOOL_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: |
+          run_tests="$(node scripts/ci-mutation-tool-trigger.ts "$MUTATION_TOOL_BASE")"
+          if [ "$run_tests" = true ]; then
+            npm run test:mutation-tool
+          fi
+      - name: Check the title against the commit-subject format
+        # Last, so a bad title does not hide the lint and test results;
+        # !cancelled() runs it even when an earlier check failed. The bin comes
+        # from the installed ts-standard, hence the install condition. The title
+        # is untrusted text: pass it through the environment, never expand it
+        # inside `run`.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.install.outcome == 'success' }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: npx --no-install ts-standard-commit-subject "$PR_TITLE"

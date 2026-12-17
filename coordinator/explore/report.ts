@@ -12,6 +12,15 @@ import type {
   ArchitectureReviewFields,
 } from "../architecture-review-result.ts";
 import { neutralizeMarkers } from "../markers.ts";
+import type { CheckKind, Verdict } from "../result-shape.ts";
+import { composeRunRecord } from "../run-record.ts";
+import {
+  collapsed,
+  fenced,
+  modelSelectionSection,
+  renderRunComment,
+} from "../run-comment.ts";
+import type { RunCommentSection } from "../run-comment.ts";
 
 const EXPLORE_SECTIONS = {
   question: "Question and scope",
@@ -34,8 +43,19 @@ interface ExploreExperiment {
   artifacts: string[];
 }
 
+interface ExploreCheck {
+  kind: CheckKind;
+  command: string;
+  settles: string;
+  question: string;
+}
+
 interface ExploreOutput extends ArchitectureReviewFields {
   [section: string]: unknown;
+  verdict?: Verdict;
+  verdictReason?: string;
+  keyPoints?: string[];
+  checksNotRun?: ExploreCheck[];
   baseline: string;
   experiments: ExploreExperiment[];
   missingEvidence: string;
@@ -50,7 +70,7 @@ const unfooted = (text: string) =>
 const inert = (text: string) =>
   unfooted(neutralizeMarkers(text)).replaceAll(
     /<(?=\/?(?:details|summary)\b)/giu,
-    "&lt;"
+    "&lt;",
   );
 // A title or list entry stays on its own line, so it cannot start a heading.
 const singleLine = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
@@ -69,6 +89,35 @@ function block(text: string) {
     } else if (fence.startsWith(open) && !rest.trim()) open = undefined;
   }
   return inert(open ? `${text}\n${open}` : text);
+}
+
+// What a reader sees first: the verdict, its reason and the key points. An architecture review has none. A report cut
+// short by the deadline shows no verdict, whatever its draft held.
+function lead(output: ExploreOutput, partial: boolean) {
+  if (!output.verdict) return "";
+  const verdict = partial ? "none (partial)" : output.verdict;
+  return [
+    `**Verdict: ${verdict}**${output.verdictReason ? ` — ${oneLine(output.verdictReason)}` : ""}`,
+    ...(output.keyPoints ?? []).map((point) => `- ${oneLine(point)}`),
+  ].join("\n\n");
+}
+
+// The checks Explore could not run, collapsed, for the operator or a triage job to run. Empty when there are none.
+function checksSection(
+  checks: ExploreCheck[] | undefined,
+): RunCommentSection[] {
+  if (!checks?.length) return [];
+  return [
+    collapsed(
+      "Checks for the operator",
+      checks
+        .map(
+          (check, at) =>
+            `#### ${at + 1}. ${oneLine(check.kind)}\n\n${fenced("text", check.command)}\n\nSettles: ${oneLine(check.settles)}\n\nAnswers: ${oneLine(check.question)}`,
+        )
+        .join("\n\n"),
+    ),
+  ];
 }
 
 // A candidate's brief without its title: what the report shows under its heading, and the body of its filed issue.
@@ -93,7 +142,7 @@ function reviewSections({
 }: ArchitectureReviewFields) {
   const briefs = candidates?.map(
     (candidate, index) =>
-      `#### ${index + 1}. ${oneLine(candidate.title)}\n\n${candidateBrief(candidate)}`
+      `#### ${index + 1}. ${oneLine(candidate.title)}\n\n${candidateBrief(candidate)}`,
   );
   return (
     (briefs
@@ -138,7 +187,7 @@ export function createExploreReports({
   const retainExperiments = (output: ExploreOutput) => {
     output.unavailableArtifacts = [
       ...new Set(
-        output.experiments.flatMap((experiment) => experiment.artifacts)
+        output.experiments.flatMap((experiment) => experiment.artifacts),
       ),
     ].filter((name) => {
       const parts = name.split("/");
@@ -167,7 +216,7 @@ export function createExploreReports({
       directory,
       "evidence",
       id,
-      "experiments.json"
+      "experiments.json",
     );
     writePrivate(
       state.experimentalEvidence,
@@ -180,40 +229,86 @@ export function createExploreReports({
           unavailableArtifacts: output.unavailableArtifacts,
         },
         null,
-        2
-      )
+        2,
+      ),
     );
     return output;
   };
   // Present only when the request footer's prompt could not be used.
-  const promptNote = () =>
-    state.explorePromptNote ? `> **Note:** ${state.explorePromptNote}\n\n` : "";
-  const renderReport = (output: ExploreOutput, heading: string) =>
-    `<!-- software-factory-explore:${id} -->\n## Explore: ${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
-    (options.modelSelection
-      ? `Requested model: ${options.modelSelection.provider} / ${options.modelSelection.model}${options.modelSelectionSource ? ` (${options.modelSelectionSource})` : ""}\nResolved model observations: ${JSON.stringify(state.modelObservations?.length ? state.modelObservations : "unknown")}\n\n`
-      : "") +
-    promptNote() +
-    Object.entries(EXPLORE_SECTIONS)
-      .map(
-        ([key, title]) =>
-          `### ${title}\n\n${output[key]}${key === "findings" ? reviewSections(output) : ""}${key === "conclusion" ? `\n\nEvidence qualification: ${output.missingEvidence}${output.unavailableArtifacts?.length ? `\n\nMissing or unavailable material artifacts: ${output.unavailableArtifacts.join(", ")}. Conclusions relying on these artifacts remain unverified; inline observations alone are retained.` : ""}` : ""}`
-      )
-      .join("\n\n") +
-    `\n\n### Baseline and experimental observations\n\n${output.baseline}\n\nTemporary changes are disposable investigation work, not a delivered fix.\n\n` +
-    (output.experiments.length
-      ? output.experiments
-          .map(
-            (experiment) =>
-              `#### ${experiment.name}\n\nCondition: ${experiment.condition}\n\nCommands:\n\n\`\`\`text\n${experiment.commands}\n\`\`\`\n\nChanges and relevant snippets (including reverted changes):\n\n\`\`\`diff\n${experiment.changes}\n\`\`\`\n\nExpected: ${experiment.expected}\n\nObserved: ${experiment.observed}\n\nSupplementary private artifacts: ${experiment.artifacts.join(", ") || "None"}`
-          )
-          .join("\n\n")
-      : "No material modified conditions were tested.") +
-    exploreContextReport(state.linkedContext as ExploreContext);
-  const renderDeadlineReport = (draft: ExploreOutput | undefined) =>
-    draft
-      ? renderReport(draft, "PARTIAL — deadline-terminated")
-      : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n${promptNote()}No usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.` +
-        exploreContextReport(state.linkedContext as ExploreContext);
+  // The run record, composed from the saved record as it stands when the report is rendered.
+  const record = () => composeRunRecord({ ...state, kind: "explore" });
+  // The run header, collapsed below the lead.
+  const runDetails = (heading: string) =>
+    collapsed(
+      "Run",
+      `${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}${state.explorePromptNote ? `\n\n> **Note:** ${state.explorePromptNote}` : ""}`,
+    );
+  // The requested model and what each phase observed.
+  const modelDetails = () =>
+    modelSelectionSection({
+      selection: options.modelSelection,
+      source: options.modelSelectionSource,
+      observations: state.modelObservations ?? [],
+    });
+  const renderReport = (
+    output: ExploreOutput,
+    heading: string,
+    partial = false,
+  ) => {
+    const summary = lead(output, partial);
+    // The host's own record of the verdict, on a normal end only; model text cannot forge it (`neutralizeMarkers`).
+    const marker =
+      output.verdict && !partial
+        ? `<!-- software-factory-explore-verdict:${output.verdict} -->\n`
+        : "";
+    const body =
+      Object.entries(EXPLORE_SECTIONS)
+        .map(
+          ([key, title]) =>
+            `### ${title}\n\n${block(String(output[key]))}${key === "findings" ? reviewSections(output) : ""}${key === "conclusion" ? `\n\nEvidence qualification: ${block(String(output.missingEvidence))}${output.unavailableArtifacts?.length ? `\n\nMissing or unavailable material artifacts: ${output.unavailableArtifacts.map(oneLine).join(", ")}. Conclusions relying on these artifacts remain unverified; inline observations alone are retained.` : ""}` : ""}`,
+        )
+        .join("\n\n") +
+      `\n\n### Baseline and experimental observations\n\n${block(output.baseline)}\n\nTemporary changes are disposable investigation work, not a delivered fix.\n\n` +
+      (output.experiments.length
+        ? output.experiments
+            .map(
+              (experiment) =>
+                `#### ${oneLine(experiment.name)}\n\nCondition: ${block(experiment.condition)}\n\nCommands:\n\n${fenced("text", experiment.commands)}\n\nChanges and relevant snippets (including reverted changes):\n\n${fenced("diff", experiment.changes)}\n\nExpected: ${block(experiment.expected)}\n\nObserved: ${block(experiment.observed)}\n\nSupplementary private artifacts: ${experiment.artifacts.map(oneLine).join(", ") || "None"}`,
+            )
+            .join("\n\n")
+        : "No material modified conditions were tested.") +
+      exploreContextReport(state.linkedContext as ExploreContext);
+    return renderRunComment({
+      marker: `<!-- software-factory-explore:${id} -->`,
+      lead: summary ? `${marker}${summary}` : `## Explore: ${heading}`,
+      sections: [
+        runDetails(heading),
+        ...modelDetails(),
+        collapsed(summary ? "Full write-up" : "Report", body),
+        ...checksSection(output.checksNotRun),
+      ],
+      record: record(),
+    });
+  };
+  const renderDeadlineReport = (draft: ExploreOutput | undefined) => {
+    if (draft)
+      return renderReport(draft, "PARTIAL — deadline-terminated", true);
+    return renderRunComment({
+      marker: `<!-- software-factory-explore:${id} -->`,
+      lead: "## Explore: failure — deadline-terminated",
+      sections: [
+        runDetails("failure — deadline-terminated"),
+        ...modelDetails(),
+        {
+          text: "No usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.",
+        },
+        collapsed(
+          "Linked context",
+          exploreContextReport(state.linkedContext as ExploreContext),
+        ),
+      ],
+      record: record(),
+    });
+  };
   return { retainExperiments, renderReport, renderDeadlineReport };
 }

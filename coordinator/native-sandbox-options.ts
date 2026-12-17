@@ -47,7 +47,7 @@ export async function existingFiles(directory: string, names: string[]) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
       await stat(path).then(
         (entry) => entry.isFile(),
-        () => false
+        () => false,
       )
     )
       found.push(path);
@@ -60,6 +60,24 @@ export async function existingFiles(directory: string, names: string[]) {
 // keeps /tmp denied and adds no mount.
 export function xdgRuntimeDirectory(runtimeDirectory: string) {
   return join(runtimeDirectory, "xdg-runtime");
+}
+
+// dotnet and NuGet default to writable paths under the home directory, which every sandbox denies. These task-owned
+// paths sit inside the already-writable cache directory (the task uv cache's lifetime), so no mount is added.
+export function dotnetEnvironment(cacheDirectory: string) {
+  const root = join(cacheDirectory, "dotnet");
+  return {
+    DOTNET_CLI_HOME: join(root, "cli-home"),
+    NUGET_PACKAGES: join(root, "nuget-packages"),
+    NUGET_HTTP_CACHE_PATH: join(root, "nuget-http-cache"),
+    NUGET_PLUGINS_CACHE_PATH: join(root, "nuget-plugins-cache"),
+    DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1",
+    DOTNET_NOLOGO: "1",
+    DOTNET_CLI_TELEMETRY_OPTOUT: "1",
+    // .NET's FileSystemWatcher uses FSEvents on macOS; Seatbelt denies that mach-lookup without a denial log, and the
+    // watcher spins (a WebApplicationFactory host never boots). Polling avoids FSEvents without widening the profile.
+    DOTNET_USE_POLLING_FILE_WATCHER: "true",
+  };
 }
 
 export function nativeSandboxOptions({
@@ -86,6 +104,7 @@ export function nativeSandboxOptions({
       ...diffBaseEnv(diffBase),
       ...(codexHome ? { CODEX_HOME: codexHome } : {}),
       UV_CACHE_DIR: cacheDirectory,
+      ...dotnetEnvironment(cacheDirectory),
       XDG_RUNTIME_DIR: xdgRuntimeDirectory(runtimeDirectory),
     },
     mounts: [
@@ -128,7 +147,7 @@ export function nativeSandboxOptions({
           .some((source) => containsPath(path, source!))
       )
         throw new Error(
-          `Sandbox write grant includes original source: ${path}`
+          `Sandbox write grant includes original source: ${path}`,
         );
     }
   }

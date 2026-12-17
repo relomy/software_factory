@@ -3,8 +3,12 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { inspect } from "node:util";
-import { createGhTracker } from "./gh.ts";
-import type { GhRunOptions } from "./gh/command-runner.ts";
+import { createGhRunner, createGhTracker } from "./gh.ts";
+
+// The options a gh runner takes, as `createGhRunner`'s runner declares them.
+type GhRunOptions = NonNullable<
+  Parameters<ReturnType<typeof createGhRunner>>[1]
+>;
 
 /** A recorded call: its arguments and the options the tracker passed. */
 interface FakeGhCall extends GhRunOptions {
@@ -73,7 +77,7 @@ test("an observation that is not a complete label list is an error, never an emp
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(
       tracker.readIssueLabels({ repo: "o/r", issue: 7 }),
-      /label/
+      /label/,
     );
   }
 });
@@ -104,7 +108,7 @@ test("adding names one label that must already exist, appends it, and never repl
   assert.equal(gh.calls[1]!.signal, controller.signal);
   assert.equal(
     gh.calls.some((call) => call.args.includes("PUT")),
-    false
+    false,
   );
 });
 
@@ -112,13 +116,13 @@ test("a missing repository label is reported and never created", async () => {
   const gh = fakeGh({
     [`repos/o/r/labels/${encoded}`]: Object.assign(
       new Error("gh api failed (exit 1): HTTP 404"),
-      { status: 404, exitCode: 1 }
+      { status: 404, exitCode: 1 },
     ),
   });
   const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   await assert.rejects(
     tracker.addIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
-    /could not be found or accessed.*not created.*If missing.*gh label create/s
+    /could not be found or accessed.*not created.*If missing.*gh label create/s,
   );
   assert.equal(gh.calls.length, 1);
 });
@@ -141,7 +145,7 @@ test("a label lookup failure drops raw transport fields and nested causes", asyn
       assert.equal(error.cause, undefined);
       assert.equal(inspect(error, { depth: null }).includes(canary), false);
       return true;
-    }
+    },
   );
   assert.equal(gh.calls.length, 1);
 });
@@ -151,7 +155,7 @@ for (const status of [403, 500])
     const gh = fakeGh({
       [`repos/o/r/labels/${encoded}`]: Object.assign(
         new Error(`gh api failed (exit 1): HTTP ${status}`),
-        { status, exitCode: 1 }
+        { status, exitCode: 1 },
       ),
     });
     const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
@@ -162,7 +166,7 @@ for (const status of [403, 500])
         assert.match(error.message, new RegExp(`HTTP ${status}`));
         assert.doesNotMatch(error.message, /gh label create/);
         return true;
-      }
+      },
     );
     assert.equal(gh.calls.length, 1);
   });
@@ -171,7 +175,7 @@ test("a remove 404 says the label may be absent from the issue", async () => {
   const gh = fakeGh({
     [`issues/7/labels/${encoded}`]: Object.assign(
       new Error("gh api failed (exit 1): HTTP 404"),
-      { status: 404, exitCode: 1 }
+      { status: 404, exitCode: 1 },
     ),
   });
   const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
@@ -180,11 +184,11 @@ test("a remove 404 says the label may be absent from the issue", async () => {
     (error: Error) => {
       assert.match(
         error.message,
-        /could not be removed.*may not be on the issue or may not exist/
+        /could not be removed.*may not be on the issue or may not exist/,
       );
       assert.doesNotMatch(error.message, /gh label create/);
       return true;
-    }
+    },
   );
 });
 
@@ -206,7 +210,7 @@ test("a request for another repository is refused before any GitHub call", async
   const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   await assert.rejects(
     tracker.readIssueLabels({ repo: "o/other", issue: 7 }),
-    /not o\/other/
+    /not o\/other/,
   );
   assert.deepEqual(gh.calls, []);
 });
@@ -222,7 +226,7 @@ test("a label failure never carries the credential in its message", async () => 
   });
   await assert.rejects(
     tracker.readIssueLabels({ repo: "o/r", issue: 7 }),
-    (error: Error) => !error.message.includes("secret-token-123")
+    (error: Error) => !error.message.includes("secret-token-123"),
   );
 });
 
@@ -235,14 +239,14 @@ test("a tracker bound to a mixed-case repository slug serves the lower-cased ass
   });
   assert.deepEqual(
     await tracker.readIssueLabels({ repo: "relomy/repo", issue: 7 }),
-    ["bug"]
+    ["bug"],
   );
   assert.equal(
     gh.calls[0]!.args[1],
-    "repos/Relomy/Repo/issues/7/labels?per_page=100"
+    "repos/Relomy/Repo/issues/7/labels?per_page=100",
   );
   await assert.rejects(
     tracker.readIssueLabels({ repo: "relomy/other", issue: 7 }),
-    /writes to Relomy\/Repo, not relomy\/other/
+    /writes to Relomy\/Repo, not relomy\/other/,
   );
 });

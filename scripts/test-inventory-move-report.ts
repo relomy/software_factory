@@ -22,7 +22,7 @@ export function describePair(
   baseParsed: ParsedSource[],
   headParsed: ParsedSource[],
   /** `--summary`: omit the source lines of tolerated findings; their counts stay. */
-  omitToleratedLines = false
+  omitToleratedLines = false,
 ): string {
   const lines = [title];
   const order = [
@@ -43,7 +43,7 @@ export function describePair(
   const summary = order
     .map(
       (name) =>
-        [name, tolerated.filter((f) => f.label === name).length] as const
+        [name, tolerated.filter((f) => f.label === name).length] as const,
     )
     .filter(([, n]) => n > 0)
     .map(([name, n]) => `${n} ${name}${n > 1 ? "s" : ""}`);
@@ -61,14 +61,14 @@ export function describePair(
       lines.push(
         lineOf(finding),
         ...sideLines("-", finding.removed, baseLines),
-        ...sideLines("+", finding.added, headLines)
+        ...sideLines("+", finding.added, headLines),
       );
     }
   };
   if (!omitToleratedLines) list(tolerated);
   if (advisory.length > 0) {
     lines.push(
-      `  advisory, not a gate (${advisory.length}): justify each runtime difference in the PR body`
+      `  advisory, not a gate (${advisory.length}): justify each runtime difference in the PR body`,
     );
     list(advisory.slice(0, MAX_LISTED));
     if (advisory.length > MAX_LISTED) {
@@ -90,7 +90,7 @@ function linesByFile(parsed: ParsedSource[]): Map<string, string[]> {
 function sideLines(
   sign: "-" | "+",
   tokens: Finding["added"],
-  text: Map<string, string[]>
+  text: Map<string, string[]>,
 ): string[] {
   const seen = new Set<string>();
   const lines: string[] = [];
@@ -130,7 +130,7 @@ export function summarize(input: {
   }
   if (problems.length > 0) {
     reasons.push(
-      `move proof: ${problems.length} base ${problems.length === 1 ? "test" : "tests"} not in exactly one head file`
+      `move proof: ${problems.length} base ${problems.length === 1 ? "test" : "tests"} not in exactly one head file`,
     );
   }
   const counts = [

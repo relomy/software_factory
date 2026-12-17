@@ -39,13 +39,13 @@ test("a failed run preserves its exit status while shutdown delivery stalls with
     main();
   `,
     ],
-    { encoding: "utf8", timeout: 10000 }
+    { encoding: "utf8", timeout: 10000 },
   );
   assert.equal(child.error, undefined);
   assert.equal(child.status, 1);
   assert.match(child.stdout, /result-settled/);
   const saved: unknown = JSON.parse(
-    await readFile(join(directory, "failed-exit.json"), "utf8")
+    await readFile(join(directory, "failed-exit.json"), "utf8"),
   );
   assert.ok(isSavedRun(saved));
   assert.equal(saved.status, "failed");
@@ -66,7 +66,7 @@ test("CLI malformed opt-in preserves the disabled exit code and saved outcome", 
           questions: ["synthetic question"],
         },
       },
-    })
+    }),
   );
   let disabledDiagnostic: string | undefined;
   for (const enabled of ["0", "1"]) {
@@ -91,13 +91,13 @@ test("CLI malformed opt-in preserves the disabled exit code and saved outcome", 
         },
         encoding: "utf8",
         timeout: 5000,
-      }
+      },
     );
     assert.equal(child.error, undefined);
     assert.equal(child.status, 3, child.stderr);
     const saved: unknown = JSON.parse(
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-      await readFile(join(stateDirectory, "cli-observation.json"), "utf8")
+      await readFile(join(stateDirectory, "cli-observation.json"), "utf8"),
     );
     assert.ok(isSavedRun(saved));
     assert.equal(saved.status, "needs-human");
@@ -107,7 +107,7 @@ test("CLI malformed opt-in preserves the disabled exit code and saved outcome", 
     else
       assert.equal(
         child.stderr,
-        "Observations disabled: configuration\n" + disabledDiagnostic
+        "Observations disabled: configuration\n" + disabledDiagnostic,
       );
   }
 });
@@ -128,7 +128,7 @@ test("model and checks sandbox environments never inherit host Langfuse configur
       });
       assert.ok(!JSON.stringify(options).includes("PRIVATE"));
       assert.ok(
-        !Object.keys(options.env).some((key) => key.startsWith("LANGFUSE_"))
+        !Object.keys(options.env).some((key) => key.startsWith("LANGFUSE_")),
       );
     }
   } finally {
@@ -167,7 +167,7 @@ test("disabled and malformed host configurations are no-ops with at most one fix
       diagnostics,
       env.LANGFUSE_ENABLED === "1"
         ? ["Observations disabled: configuration"]
-        : []
+        : [],
     );
   }
 });
@@ -185,7 +185,7 @@ test("an unfinished best effort flush does not keep a child process alive", () =
       env: gitChildEnv(),
       timeout: 2500,
       encoding: "utf8",
-    }
+    },
   );
   assert.equal(result.error, undefined);
   assert.equal(result.status, 0);
@@ -216,12 +216,12 @@ test("host opt-in uses the v4 HTTP envelope and credentials stay out of reposito
   assert.ok(calls[0]);
   assert.equal(
     calls[0][0],
-    "https://cloud.langfuse.com/api/public/otel/v1/traces"
+    "https://cloud.langfuse.com/api/public/otel/v1/traces",
   );
   assert.equal(calls[0][1]["x-langfuse-ingestion-version"], "4");
   assert.equal(
     calls[0][1].authorization,
-    "Basic " + Buffer.from("pk-synthetic:sk-synthetic").toString("base64")
+    "Basic " + Buffer.from("pk-synthetic:sk-synthetic").toString("base64"),
   );
   assert.ok(!JSON.stringify(calls[0][2]).includes("synthetic"));
   assert.deepEqual(gitChildEnv(env), { PATH: "/bin" });

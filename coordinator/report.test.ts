@@ -24,7 +24,7 @@ test("an ended run reports once with model summary and driver-verified facts", (
       task,
       runner(),
       dir,
-      reportOptions(client)
+      reportOptions(client),
     );
     assert.equal(state.status, "human-review");
     assert.equal(client.comments.length, 1);
@@ -33,10 +33,10 @@ test("an ended run reports once with model summary and driver-verified facts", (
     assert.match(body, /Added the loader\./);
     assert.match(body, /Chose YAML over JSON\./);
     assert.match(body, new RegExp(`checks passed.*${NEXT}`, "i"));
-    assert.match(body, new RegExp(`review approved.*${NEXT}`, "i"));
+    assert.match(body, new RegExp(`review reviewed.*${NEXT}`, "i"));
     assert.equal(state.report!.status, "published");
     const saved = JSON.parse(
-      await readFile(join(dir, "report-task.json"), "utf8")
+      await readFile(join(dir, "report-task.json"), "utf8"),
     ) as Required<ReportRun>;
     assert.equal(saved.report.status, "published");
   }));
@@ -44,31 +44,23 @@ test("an ended run reports once with model summary and driver-verified facts", (
 test("internal correction retries do not produce extra reports", () =>
   withState(async (dir) => {
     const client = fakeClient();
-    let reviews = 0;
     const state: ReportRun = await runTask(
       task,
       runner({
-        review: (c) =>
-          ++reviews === 1
-            ? {
-                result: "blocking",
-                findings: ["fix it"],
-                reviewedHead: c.currentHead,
-              }
-            : {
-                result: "approved",
-                reviewedHead: c.currentHead,
-              },
+        checks: (c) =>
+          !c.baseline && c.head === NEXT
+            ? { result: "failed", findings: ["introduced failure"] }
+            : { result: "passed" },
         correction: () => ({ result: "implemented", head: FIXED }),
       }),
       dir,
-      reportOptions(client)
+      reportOptions(client),
     );
     assert.equal(state.correctionCycles, 1);
     assert.equal(client.comments.length, 1);
     assert.match(
       client.comments[0]!.body,
-      new RegExp(`review approved.*${FIXED}`, "i")
+      new RegExp(`review reviewed.*${FIXED}`, "i"),
     );
   }));
 
@@ -88,7 +80,7 @@ test("blocked after edits reports the blocker and choices as a product question"
         }),
       }),
       dir,
-      reportOptions(client)
+      reportOptions(client),
     );
     assert.equal(state.status, "needs-human");
     const body = client.comments[0]!.body;
@@ -114,7 +106,7 @@ test("a question after uncommitted edits ends needs-human with the question, blo
         }),
       }),
       dir,
-      reportOptions(client)
+      reportOptions(client),
     );
     assert.equal(state.status, "needs-human");
     assert.equal(state.error, undefined);
@@ -122,7 +114,7 @@ test("a question after uncommitted edits ends needs-human with the question, blo
     assert.equal(state.implementationReport!.blocker, "Cannot validate.");
     assert.equal(
       state.implementationReport!.diffSummary,
-      " lib/a.py | 4 ++--\n?? lib/new.py"
+      " lib/a.py | 4 ++--\n?? lib/new.py",
     );
     assert.deepEqual(state.checkAttempts, []);
     assert.equal(client.comments.length, 1);
@@ -154,13 +146,13 @@ test("model prose cannot change the reported check status", () =>
         }),
       }),
       dir,
-      reportOptions(client)
+      reportOptions(client),
     );
     assert.equal(state.status, "checks-failed");
     const body = client.comments[0]!.body;
     assert.match(
       body,
-      new RegExp(`- Checks failed for commit ${"5".repeat(40)}`)
+      new RegExp(`- Checks failed for commit ${"5".repeat(40)}`),
     );
     assert.match(body, /- Failing check check-01: introduced at commit/);
     assert.doesNotMatch(body, /- Checks passed/);
@@ -179,9 +171,9 @@ test("a crash before any summary reports that checks were not run without invent
           },
         }),
         dir,
-        reportOptions(client)
+        reportOptions(client),
       ),
-      /sandbox died/
+      /sandbox died/,
     );
     const body = client.comments[0]!.body;
     assert.match(body, /technical failure/i);
@@ -207,7 +199,7 @@ test("without writers the report is stored in the state and nothing is published
         coordinatorIdentity,
         report: { local: true },
         writerIdentity: { mode: "none" },
-      }
+      },
     );
     assert.equal(state.status, "needs-human");
     assert.equal(state.report!.status, "not-published");
@@ -215,7 +207,7 @@ test("without writers the report is stored in the state and nothing is published
     assert.match(state.report!.body, /Writer identity: none/);
     assert.equal(state.writerIdentity!.mode, "none");
     const saved = JSON.parse(
-      await readFile(join(dir, "report-task.json"), "utf8")
+      await readFile(join(dir, "report-task.json"), "utf8"),
     ) as Required<ReportRun>;
     assert.equal(saved.writerIdentity.mode, "none");
     assert.match(saved.report.body, /Which\?/);
@@ -233,9 +225,9 @@ test("a crash gets a deterministic technical-failure report from recorded phase 
           },
         }),
         dir,
-        reportOptions(client)
+        reportOptions(client),
       ),
-      /runner exploded/
+      /runner exploded/,
     );
     assert.equal(client.comments.length, 1);
     const body = client.comments[0]!.body;
@@ -254,7 +246,7 @@ test("a run that returns no summary falls back without inventing one", () =>
       task,
       runner({ implementation: () => ({ result: "implemented", head: NEXT }) }),
       dir,
-      reportOptions(client)
+      reportOptions(client),
     );
     const body = client.comments[0]!.body;
     assert.match(body, /no summary was provided/i);
