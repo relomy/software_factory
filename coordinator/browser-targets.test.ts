@@ -28,7 +28,7 @@ test("a checkout whose origin is relomy/factory_ops gets its fixture-only dashbo
       target?.fixture,
       "Dashboard fixture server (npm run dashboard:fixture)",
     );
-    assert.match(target?.serverCommand ?? "", /127\.0\.0\.1/u);
+    assert.equal(target?.serverCommand, "node tools/dashboard-fixture.ts");
   } finally {
     await rm(path, { recursive: true, force: true });
   }
@@ -69,6 +69,9 @@ test("a factory_ops change under the dashboard's paths requires screenshots, and
         "scripts/transcript.ts",
         "dashboard/index.html",
         "dashboard/src/app.tsx",
+        "tools/dashboard-fixture.ts",
+        "tools/dashboard-shots.ts",
+        "tools/fixtures/dashboard/runs/a.json",
       ),
       [
         "scripts/dashboard.ts",
@@ -77,10 +80,19 @@ test("a factory_ops change under the dashboard's paths requires screenshots, and
         "scripts/transcript.ts",
         "dashboard/index.html",
         "dashboard/src/app.tsx",
+        "tools/dashboard-fixture.ts",
+        "tools/dashboard-shots.ts",
+        "tools/fixtures/dashboard/runs/a.json",
       ],
     );
     assert.deepEqual(
-      matched("scripts/other.ts", "src/index.ts", "README.md", "dashboards.md"),
+      matched(
+        "scripts/other.ts",
+        "src/index.ts",
+        "README.md",
+        "dashboards.md",
+        "tools/other.ts",
+      ),
       [],
     );
   } finally {

@@ -37,13 +37,16 @@ const TARGETS = new Map<string, BrowserTarget>([
     {
       repository: "relomy/factory_ops",
       fixture: "Dashboard fixture server (npm run dashboard:fixture)",
-      serverCommand: "npm run dashboard:fixture -- --host 127.0.0.1",
-      // The dashboard's sources before and after its planned move.
+      // The server binds 127.0.0.1 itself, takes only `--port` (default: a free port) and prints its URL.
+      serverCommand: "node tools/dashboard-fixture.ts",
+      // The dashboard's sources and its fixture server and data, before and after the dashboard's planned move.
       uiPaths: [
         "scripts/dashboard*",
         "scripts/run-drilldown*",
         "scripts/transcript.ts",
         "dashboard/",
+        "tools/dashboard-*",
+        "tools/fixtures/dashboard/",
       ],
     },
   ],
