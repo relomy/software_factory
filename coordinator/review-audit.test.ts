@@ -108,6 +108,44 @@ test("a claimed command equal to a whole segment of a recorded compound line is 
   assert.equal(unrecorded("run-unit-tests.mjs a.test.ts b.test.ts"), 1);
 });
 
+test("only the last segment's own exit code speaks for a red claim: a nonzero exit of `A && true && false` says nothing of A", () => {
+  const flags = (claim: string, recorded: string) =>
+    auditFlags(
+      audit({
+        commandsRun: [],
+        red: [{ testFile: "a.test.ts", command: claim, output: "f" }],
+      }),
+      {
+        diffTestFiles: ["a.test.ts"],
+        commands: [{ command: recorded, exitCode: 1 }],
+      },
+    ).map((f) => f.kind);
+  assert.deepEqual(
+    flags("node --test a.test.ts", "node --test a.test.ts && true && false"),
+    ["noRedEvidence"],
+  );
+  assert.deepEqual(flags("false", "node --test a.test.ts && true && false"), [
+    "noRedEvidence",
+  ]);
+});
+
+test("separators inside quotes do not split a recorded line, and a claim with unbalanced quotes is unrecorded", () => {
+  const unrecorded = (claim: string, recorded: string) =>
+    auditFlags(
+      audit({
+        commandsRun: [{ command: claim, result: "passed", output: "ok" }],
+        red: [],
+      }),
+      { diffTestFiles: [], commands: [{ command: recorded, exitCode: 0 }] },
+    ).filter((f) => f.kind === "unrecordedCommand").length;
+  assert.equal(unrecorded('b"', 'node -e "a; b"'), 1);
+  assert.equal(unrecorded("y'", "bash -c 'x | y'"), 1);
+  assert.equal(unrecorded("y", "bash -c 'x | y'"), 1);
+  assert.equal(unrecorded('node -e "a', 'node -e "a; b"'), 1);
+  assert.equal(unrecorded('node -e "a; b"', 'node -e "a; b"'), 0);
+  assert.equal(unrecorded("bash -c 'x | y'", "cd z && bash -c 'x | y'"), 0);
+});
+
 test("a red row claimed from a segment counts the line's exit code only when a pipe or semicolon does not mask it", () => {
   const redFlags = (recorded: string, exitCode: number) =>
     auditFlags(
@@ -134,7 +172,12 @@ test("a red row claimed from a segment counts the line's exit code only when a p
     "noRedEvidence",
   ]);
   assert.deepEqual(redFlags("ls | node --test a.test.ts 2>&1", 1), []);
-  assert.deepEqual(redFlags("node --test a.test.ts && echo ok", 1), []);
+  assert.deepEqual(redFlags("node --test a.test.ts && echo ok", 1), [
+    "noRedEvidence",
+  ]);
+  assert.deepEqual(redFlags("node --test a.test.ts && npm run lint", 1), [
+    "noRedEvidence",
+  ]);
   assert.deepEqual(redFlags("node --test a.test.ts", 1), []);
 });
 

@@ -268,24 +268,58 @@ interface Segment {
   next: string;
 }
 
-// A recorded line split into its commands on `;`, `&&`, `||` and `|` (quotes are not parsed), each without its trailing
-// redirections (`2>&1`, `>/dev/null`).
+// Whether a text closes every quote it opens (single or double; a backslash is not parsed).
+const quotesBalanced = (text: string) => {
+  let open: string | undefined;
+  for (const character of text)
+    if (open === undefined && (character === "'" || character === '"'))
+      open = character;
+    else if (character === open) open = undefined;
+  return open === undefined;
+};
+
+// A recorded line split into its commands on `;`, `&&`, `||` and `|` outside quotes (no fuller shell parsing), each
+// without its trailing redirections (`2>&1`, `>/dev/null`).
 const segmentsOf = (command: string): Segment[] => {
-  const parts = normalized(command).split(/(\|\||&&|;|\|)/u);
+  const line = normalized(command);
   const segments: Segment[] = [];
-  for (let index = 0; index < parts.length; index += 2)
+  let open: string | undefined;
+  let start = 0;
+  const push = (end: number, next: string) =>
     segments.push({
-      text: withoutRedirections(squash(parts[index] ?? "")),
-      next: parts[index + 1] ?? "",
+      text: withoutRedirections(squash(line.slice(start, end))),
+      next,
     });
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line[index]!;
+    if (open !== undefined) {
+      if (character === open) open = undefined;
+      continue;
+    }
+    if (character === "'" || character === '"') {
+      open = character;
+      continue;
+    }
+    const pair = line.slice(index, index + 2);
+    const separator =
+      pair === "&&" || pair === "||"
+        ? pair
+        : character === ";" || character === "|"
+          ? character
+          : undefined;
+    if (separator === undefined) continue;
+    push(index, separator);
+    index += separator.length - 1;
+    start = index + 1;
+  }
+  push(line.length, "");
   return segments.filter(({ text }) => text.length > 0);
 };
 
-// A recorded line's exit code is its last command's, so a segment piped onward (`| tail`) or followed by `;` or `||`
-// can fail without the line failing, and the line failing says nothing of it. Only the last segment, or one followed by
-// `&&` (a failure stops the line), is read from the line's exit code.
-const exitSpeaksFor = (segment: Segment) =>
-  segment.next === "" || segment.next === "&&";
+// A recorded line's exit code is its last command's, so any other segment can fail without the line failing, and a
+// line failing says nothing of which segment failed (`A && true && false` fails without A having). Only the last
+// segment's own exit is the line's.
+const exitSpeaksFor = (segment: Segment) => segment.next === "";
 
 interface RecordedMatch {
   entry: ModelCommand;
@@ -301,6 +335,7 @@ const recordedAs = (
   command: string,
   commands: readonly ModelCommand[],
 ): RecordedMatch[] => {
+  if (!quotesBalanced(command)) return [];
   const wanted = withoutRedirections(normalized(command));
   const equal = commands.flatMap((entry) => {
     const segments = segmentsOf(entry.command);
