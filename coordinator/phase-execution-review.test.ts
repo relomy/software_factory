@@ -63,7 +63,7 @@ async function reviewPhase(state: ReturnType<typeof runState>) {
 const framing = [
   /unverified claims, not evidence/u,
   /check each factual claim in them against the diff, the tests and the check results/u,
-  /Flag any claim you cannot confirm, or that contradicts the code, as a finding/u,
+  /Flag any claim you cannot confirm, or that contradicts the code \(names, files, test counts, behaviour\), as a finding/u,
   /Summary sketch is a claim too: check that every call, file, state or step it shows matches the diff/u,
 ];
 
@@ -84,6 +84,28 @@ test("the implement flow's review prompt shows the implementation's title and bo
   assert.match(body, /Closes #9\nStarting commit: a+\nHead: b+/u);
   for (const claim of framing) assert.match(prompt.template, claim);
   assert.doesNotMatch(prompt.template, /For `--review-pr`, the prompt shows/u);
+});
+
+test("the review prompt checks repository-wide criteria, body claims and stale names in docs against the whole repository", async () => {
+  const { prompt } = await reviewPhase(
+    runState({
+      prTitle: "t",
+      prBody: "b",
+      publication: {
+        commit: published,
+        pullRequest: { number: 7, url: "u", draft: true },
+      },
+    }),
+  );
+  for (const instruction of [
+    /criteria that make a claim about the whole repository \(uniqueness, "only", "every", "no other"\)/u,
+    /search the whole repository at the head under review, not just the diff, and cite the search and its result as the evidence/u,
+    /Flag any claim you cannot confirm, or that contradicts the code \(names, files, test counts, behaviour\), as a finding, and fix a wrong claim in the body or the code/u,
+    /cite the whole-repository search and its result in that criterion's `evidence` entry under `details` Spec/u,
+    /Record each pull request body claim you checked, and its result, under `details` Spec/u,
+    /docs and comments the diff touches, and any that name a symbol the diff renames or removes, for stale names\. A whole-repository search for the old name counts as evidence/u,
+  ])
+    assert.match(prompt.template, instruction);
 });
 
 test("a read pull request body (--review-pr) reaches the review prompt unchanged, with the same framing", async () => {

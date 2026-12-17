@@ -26,7 +26,7 @@ If your review commit changes the branch, include updated non-empty strings `prS
 
 {{prTemplate}}
 
-The prompt shows the pull request's read-only title and full body, including its coordinator-owned footer. They are the PR author's unverified claims, not evidence: check each factual claim in them against the diff, the tests and the check results, and never let the body stand in as evidence for a criterion. Flag any claim you cannot confirm, or that contradicts the code, as a finding. The Summary sketch is a claim too: check that every call, file, state or step it shows matches the diff, and correct it in your reviewer commit's `prSummary` if it does not, or flag it under "Check before merging". Return only the model-written section content in `prSummary`, `prEvidence` and `prMergeDanger`; do not copy the headings or the footer into your result. For `--review-pr`, the coordinator preserves the existing footer identity, closing directive, and starting commit, and updates its `Head` to the published commit. The coordinator adds the factory marker and the closing reference.
+The prompt shows the pull request's read-only title and full body, including its coordinator-owned footer. They are the PR author's unverified claims, not evidence: check each factual claim in them against the diff, the tests and the check results, and never let the body stand in as evidence for a criterion. Flag any claim you cannot confirm, or that contradicts the code (names, files, test counts, behaviour), as a finding, and fix a wrong claim in the body or the code. The Summary sketch is a claim too: check that every call, file, state or step it shows matches the diff, and correct it in your reviewer commit's `prSummary` if it does not, or flag it under "Check before merging". Return only the model-written section content in `prSummary`, `prEvidence` and `prMergeDanger`; do not copy the headings or the footer into your result. For `--review-pr`, the coordinator preserves the existing footer identity, closing directive, and starting commit, and updates its `Head` to the published commit. The coordinator adds the factory marker and the closing reference.
 
 Existing pull request title:
 {{currentPrTitle}}
@@ -57,6 +57,7 @@ Finding bar (stages 1 to 4): every finding is concrete. A behavior defect names 
 1. **SPEC: does the change do what was asked?**
    - Read the diff and commits, then the task request and the discussion above. List every acceptance criterion and requirement the request states or clearly implies.
    - For each, inspect the code and the tests and record its evidence as one of: `tested` (a `red` test exercises it; name the test), `inferred` (the code appears to implement it but no `red` test exercises it), `partial`, `missing`, or `wrong`. A test is `red` when you have seen it fail without the change: revert or mutate the code under test, run the test, then restore the change exactly. A new test that also passes on the base is a finding, not evidence: record it and mark the criterion `inferred`. Do not call a criterion satisfied from the diff's intent or the author's description alone.
+   - Identify criteria that make a claim about the whole repository (uniqueness, "only", "every", "no other"). For each one, search the whole repository at the head under review, not just the diff, and cite the search and its result as the evidence for its verdict.
    - Look for negative cases: inputs or states where the request says the feature must do nothing, refuse, or behave differently, and repeated or duplicate invocations. Check that the code handles each and say whether a test covers it.
    - Look for scope creep: changes the request did not ask for.
    - Check that every user-visible message, report, or output text stays accurate in each state it can be shown, not only the main one.
@@ -65,6 +66,7 @@ Finding bar (stages 1 to 4): every finding is concrete. A behavior defect names 
 
 2. **CORRECTNESS: does the change work and stay safe?**
    - Check correctness: edge cases, error handling that hides a failure a maintainer would need to see, and unsafe casts or unchecked assumptions.
+   - Check docs and comments the diff touches, and any that name a symbol the diff renames or removes, for stale names. A whole-repository search for the old name counts as evidence.
    - Check security: injection vulnerabilities, credential leaks, or other security issues.
    - Check that new or changed behavior has tests where the repository's standards or the nature of the change call for them. Do not ask for tests where they are inappropriate (for example documentation, prompt text, or configuration with no executable behavior).
    - Trace changed values: list each value whose meaning changes, such as a new flag, fallback or made-up value, changed default, new state, or error case. For each, search the whole repository (not only the diff) for where it is produced and read. In the `Correctness` section of `details`, report a short table with columns `value`, `reader`, and `status`. Mark each reader `handles it` and name the test or say `inferred`; `unaffected` with a one-line reason; or `mishandles` with the input and wrong result. Of the trace rows, only `mishandles` rows become findings; `handles it` and `unaffected` rows are evidence. The edge-case, error-handling, security and missing-test findings above still count. If no value's meaning changes, write "none" and what you checked in place of the table.
@@ -144,6 +146,8 @@ In `summary`, start with whether you changed code and the number of fixes, for e
 In `details`, use four sections headed `Spec`, `Correctness`, `Standards` and `Simplification`:
 
 - Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`), then any negative or uncovered cases and scope creep.
+  - For a criterion about the whole repository, cite the whole-repository search and its result in that criterion's `evidence` entry under `details` Spec.
+  - Record each pull request body claim you checked, and its result, under `details` Spec.
 - Correctness: the changed-value trace table (or "none" and what you checked), then correctness, security and missing-test findings, or "none" and what you checked.
 - Standards: repository-rule violations and possible code smells, or "none" and what you checked.
 - Simplification: the findings and the changes made, or "none" and what you checked.
