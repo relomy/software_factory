@@ -296,3 +296,72 @@ async function rmStateRecord(state: string) {
   const { rm } = await import("node:fs/promises");
   await rm(join(state, "activity-task.json"), { force: true });
 }
+
+// issueActivity as the CLI builds it for an issue run (no review, no writers): the label transport is made for the
+// target the engine resolved, and the requests the transport factory receives are recorded.
+const issueRun = (
+  state: string,
+  tracker: unknown,
+  sourceIssue: typeof SOURCE | undefined,
+  requests: { target: unknown }[],
+) => {
+  const request = issueActivity({
+    options: { runner: "sandcastle" } as CliOptions,
+    writers: undefined,
+    sourceIssue,
+    createActivityTracker: (made) => {
+      requests.push(made);
+      return tracker;
+    },
+  });
+  const warnings: string[] = [];
+  return {
+    warnings,
+    activity: {
+      ...request,
+      canonicalDirectory: state,
+      warn: (message: string) => warnings.push(message),
+    },
+  };
+};
+
+test("a resume that names no source builds the label transport for the saved source's issue target", () =>
+  withDirectories(async ({ state }) => {
+    await run("checks-failed", state, {
+      activity: activityFor(state, fakeTracker()).activity,
+    });
+    const tracker = fakeTracker();
+    const requests: { target: unknown }[] = [];
+    const { activity, warnings } = issueRun(
+      state,
+      tracker,
+      undefined,
+      requests,
+    );
+    const { result } = await run("human-review", state, {
+      activity,
+      resumeChecks: true,
+    });
+    assert.equal(result.status, "human-review");
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(requests, [
+      { target: { repo: "o/r", number: 7, kind: "issue" } },
+    ]);
+    assert.deepEqual([...new Set(tracker.calls.map((c) => c.issue))], [7]);
+  }));
+
+test("a run with no source and no saved one has no target, so it skips and never asks for a label transport", () =>
+  withDirectories(async ({ state }) => {
+    const tracker = fakeTracker();
+    const requests: { target: unknown }[] = [];
+    const { activity, warnings } = issueRun(
+      state,
+      tracker,
+      undefined,
+      requests,
+    );
+    await run("human-review", state, { activity });
+    assert.deepEqual(requests, []);
+    assert.deepEqual(tracker.calls, []);
+    assert.match(warnings.join("\n"), /skipped \(missing-association/);
+  }));
