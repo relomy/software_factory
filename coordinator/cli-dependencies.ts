@@ -44,6 +44,8 @@ export interface MainDependencies {
   coordinatorIdentity?: unknown;
   /** The GitHub App API transport. The host entry defaults to global `fetch`. */
   fetch?: typeof fetch;
+  /** The environment `review --replay` reads `FACTORY_APP_SLUG` from; defaults to the process environment. */
+  env?: Record<string, string | undefined>;
   /** Where an ended run's record goes as the job output; the host entry wraps the default to learn whether it wrote. */
   writeRunRecord?: WriteRunRecord;
 }

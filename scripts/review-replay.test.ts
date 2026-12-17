@@ -17,6 +17,7 @@ import {
   parseReplayArguments,
   parseReport,
   replayReport,
+  replayReviewArguments,
   reviewCommandArguments,
   scoreDefects,
   type ReplayEntry,
@@ -444,6 +445,53 @@ test("the review command forwards --claude-token-file and --codex-home verbatim 
     "/home dir",
   ]);
   assert.deepEqual(both.slice(0, none.length), none);
+});
+
+test("each replayed review gets the replay's runner, provider, model and credential flags", () => {
+  const options = parseReplayArguments([
+    ...needed,
+    "--runner",
+    "other",
+    "--claude-token-file",
+    "/t",
+    "--codex-home",
+    "/h",
+  ]);
+  const args = replayReviewArguments({
+    number: 9,
+    checkout: "/c",
+    stateDirectory: "/s",
+    options,
+  });
+  assert.deepEqual(args, [
+    "coordinator/cli.ts",
+    "review",
+    "--pr",
+    "9",
+    "--repo",
+    "/c",
+    "--replay",
+    "--runner",
+    "other",
+    "--state-dir",
+    "/s",
+    "--provider",
+    "claude",
+    "--model",
+    "m",
+    "--claude-token-file",
+    "/t",
+    "--codex-home",
+    "/h",
+  ]);
+  const bare = replayReviewArguments({
+    number: 9,
+    checkout: "/c",
+    stateDirectory: "/s",
+    options: parseReplayArguments(needed),
+  });
+  assert.equal(bare.includes("--claude-token-file"), false);
+  assert.equal(bare.includes("--codex-home"), false);
 });
 
 test("replay arguments take optional --claude-token-file and --codex-home", () => {

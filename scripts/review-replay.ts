@@ -376,6 +376,27 @@ export function reviewCommandArguments(facts: {
   ];
 }
 
+/** The `review` arguments of one replayed pull request: the replay's own options plus the per-run checkout and state
+ * directory. */
+export function replayReviewArguments(facts: {
+  number: number;
+  checkout: string;
+  stateDirectory: string;
+  options: ReplayArguments;
+}): string[] {
+  const { number, checkout, stateDirectory, options } = facts;
+  return reviewCommandArguments({
+    number,
+    checkout,
+    runner: options.runner,
+    stateDirectory,
+    provider: options.provider,
+    model: options.model,
+    claudeTokenFile: options.claudeTokenFile,
+    codexHome: options.codexHome,
+  });
+}
+
 /** The ended-run summary a coordinator command prints to stdout: `JSON.stringify(summary, null, 2)` in
  * coordinator/run-execution.ts, so it opens on a line that is only `{` and closes on one that is only `}`. Log lines
  * before it and the unpublished report after it may hold braces, so the last such span that parses as an object

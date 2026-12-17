@@ -16,7 +16,7 @@ import {
   parseReplayArguments,
   replayReport,
   parseReport,
-  reviewCommandArguments,
+  replayReviewArguments,
   unreplayedEntry,
   USAGE,
   type ManifestEntry,
@@ -77,15 +77,11 @@ async function replayOne(
   try {
     const started = Date.now();
     const { stdout } = await spawnReview(
-      reviewCommandArguments({
+      replayReviewArguments({
         number: entry.number,
         checkout,
-        runner: options.runner,
         stateDirectory,
-        provider: options.provider,
-        model: options.model,
-        claudeTokenFile: options.claudeTokenFile,
-        codexHome: options.codexHome,
+        options,
       }),
     );
     const seconds = Math.round((Date.now() - started) / 100) / 10;
