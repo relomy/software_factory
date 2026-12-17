@@ -72,7 +72,7 @@ function spawnReview(args: string[]) {
 }
 
 /** Runs `use` with a state directory for one pull request's review. Without `keepState` it is a temporary directory,
- * removed afterwards. With it, the directory is `<keepState>/<owner>~<repo>-<n>` (`~` is not allowed in a GitHub owner or repository name, so two
+ * removed afterwards. With it, the directory is `<keepState>/<owner>__<repo>-<n>` (a GitHub owner name cannot contain `_`, so the first `__` is unambiguous and two
  * repositories never share a name) and stays; one that already exists is
  * refused, so a kept run is never mixed with an older one. */
 export async function withStateDirectory<T>(
@@ -107,7 +107,7 @@ export function keptStateDirectory(
   keepState: string,
   { repository, number }: { repository: string; number: number },
 ) {
-  return join(resolve(keepState), `${repository.replace("/", "~")}-${number}`);
+  return join(resolve(keepState), `${repository.replace("/", "__")}-${number}`);
 }
 
 async function replayOne(
