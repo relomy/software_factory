@@ -1,206 +1,289 @@
-// The automatic post-PR review, for the factory_ops receiver workflow, which runs it from this checkout
-// (docs/ci.md, "Forwarded requests"): a Review run after each Implement run that publishes a pull request.
-//
-//   node scripts/auto-review.ts plan <run-record-file>      prints `owner/repo#PR`, or nothing when there is none to review
-//   node scripts/auto-review.ts start <owner/repo#PR>       appends `started` just before the Review run
-//   node scripts/auto-review.ts record <owner/repo#PR> <outcome> [<review-record-file>]
-//   node scripts/auto-review.ts repoName <owner/repo>       exits 0 when the name is well formed
-//
-// A run record file holds the record's JSON or the job output line `run-record=<json>`. The ledger is append-only
-// JSONL on the factory host: `$FACTORY_AUTO_REVIEW_LEDGER`, else
-// `~/.local/share/software-factory/auto-review-ledger.jsonl`. One `started` row per review, then one outcome row.
-import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
+import {
+  RUN_RECORD_SCHEMA,
+  runRecordOutputJson,
+  type RunRecord,
+  type RunRecordReviewGate,
+} from "../coordinator/run-record.ts";
 import { isRepositoryName } from "./repository-name.ts";
 
-type Row = Record<string, unknown>;
-type Environment = Record<string, string | undefined>;
+// The receiver's automatic review (docs/factory-receiver.md). `plan` reads the
+// Implement run's record and says whether the receiver starts a Review run;
+// `start` writes the ledger's `started` row right before the Review run's
+// coordinator call; `record` writes the finished row. The ledger is one
+// JSON-lines file, append-only, one line per event.
 
-export function ledgerPath(env: Environment) {
-  return (
-    env.FACTORY_AUTO_REVIEW_LEDGER ||
-    join(homedir(), ".local/share/software-factory/auto-review-ledger.jsonl")
-  );
+type JsonRecord = Record<string, unknown>;
+
+export interface PullRequestRef {
+  repo: string;
+  number: number;
 }
 
-function readRows(path: string): Row[] {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-  return text
-    .split("\n")
-    .filter((line) => line.trim())
-    .map((line) => JSON.parse(line) as Row);
-}
-
-function append(path: string, row: Row) {
-  mkdirSync(dirname(path), { recursive: true });
-  appendFileSync(path, `${JSON.stringify(row)}\n`);
-}
-
-const PULL_REQUEST = /^([^#\s]+)#([1-9][0-9]{0,8})$/u;
-
-function parseTarget(target: string) {
-  const match = PULL_REQUEST.exec(target);
-  if (!match || !isRepositoryName(match[1] as string))
-    throw new Error(`Not an owner/repo#PR: ${target}`);
-  return target;
-}
-
-/** The record's object: raw JSON or the `run-record=` job output line. An empty text is `null`. */
-export function parseRunRecord(text: string): Row | null {
-  const trimmed = text.trim();
-  if (!trimmed) return null;
-  const json = trimmed.startsWith("run-record=")
-    ? trimmed.slice("run-record=".length)
-    : trimmed;
-  let value: unknown;
-  try {
-    value = JSON.parse(json);
-  } catch {
-    throw new Error("The run record is not valid JSON");
-  }
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    throw new Error("The run record is not an object");
-  return value as Row;
-}
-
-/** The `owner/repo#PR` to review, or null (with a warning for an empty record) when nothing is planned. */
-export function planReview(
-  recordText: string,
-  ledger: Row[],
-): { target: string | null; warning?: string } {
-  const record = parseRunRecord(recordText);
-  if (!record) return { target: null, warning: "The run record is empty" };
-  if (record.schema !== 2) throw new Error("The run record is not schema 2");
-  const repository = (record.target as Row | undefined)?.repository;
-  const pullRequest = record.pullRequest;
-  if (pullRequest === null) return { target: null };
-  if (
-    typeof repository !== "string" ||
-    !isRepositoryName(repository) ||
-    typeof pullRequest !== "number" ||
-    !Number.isSafeInteger(pullRequest) ||
-    pullRequest < 1
-  )
-    throw new Error("The run record is malformed");
-  const planned = `${repository}#${pullRequest}`;
-  return ledger.some((row) => row.target === planned)
-    ? { target: null }
-    : { target: planned };
-}
-
-const count = (value: unknown) =>
+const asRecord = (value: unknown): JsonRecord =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as JsonRecord)
+    : {};
+const asCount = (value: unknown) =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
     ? value
     : null;
 
-export function runAutoReview(
-  args: string[],
-  {
-    env,
-    now = () => Date.now(),
-    readFile = (path) => readFileSync(path, "utf8"),
-    write,
-    writeError,
-  }: {
-    env: Environment;
-    now?: () => number;
-    readFile?: (path: string) => string;
-    write: (text: string) => void;
-    writeError: (text: string) => void;
-  },
-) {
-  const [command, first, second, third] = args;
-  const ledger = ledgerPath(env);
-  try {
-    if (command === "repoName") {
-      if (!first || !isRepositoryName(first)) {
-        writeError(`Not an owner/repo: ${first ?? ""}\n`);
-        return 1;
-      }
-      return 0;
-    }
-    if (command === "plan" && first) {
-      const { target, warning } = planReview(readFile(first), readRows(ledger));
-      if (warning) writeError(`warning: ${warning}\n`);
-      if (target) write(`${target}\n`);
-      return 0;
-    }
-    if (command === "start" && first) {
-      append(ledger, {
-        target: parseTarget(first),
-        event: "started",
-        at: new Date(now()).toISOString(),
-      });
-      return 0;
-    }
-    if (command === "record" && first && second) {
-      const target = parseTarget(first);
-      const started = readRows(ledger).findLast(
-        (row) => row.target === target && row.event === "started",
-      );
-      if (!started || typeof started.at !== "string") {
-        writeError(`warning: no started row for ${target}; nothing recorded\n`);
-        return 0;
-      }
-      let record: Row | null = null;
-      if (third) {
-        try {
-          record = parseRunRecord(readFile(third));
-        } catch {
-          writeError("warning: the review record is unreadable\n");
-        }
-      }
-      const gate =
-        record?.review && typeof record.review === "object"
-          ? (record.review as Row)
-          : null;
-      const findings = count(record?.findings);
-      const fixed = count(record?.fixed);
-      if (findings === null || fixed === null)
-        writeError(
-          "warning: the review record has no findings or fixed count\n",
-        );
-      append(ledger, {
-        target,
-        event: "outcome",
-        at: new Date(now()).toISOString(),
-        outcome: second,
-        durationSeconds: Math.max(
-          0,
-          Math.round((now() - Date.parse(started.at)) / 1000),
-        ),
-        requiredUnresolved: count(gate?.requiredUnresolved),
-        optionalDeclined: count(gate?.optionalDeclined),
-        findings,
-        fixed,
-      });
-      return 0;
-    }
-  } catch (error) {
-    writeError(`${error instanceof Error ? error.message : "failed"}\n`);
-    return 1;
-  }
-  writeError(
-    "Usage: node scripts/auto-review.ts plan <record-file> | start <owner/repo#PR> | record <owner/repo#PR> <outcome> [<record-file>] | repoName <owner/repo>\n",
+const defaultLedger = () =>
+  join(
+    homedir(),
+    ".local",
+    "share",
+    "software-factory",
+    "auto-review",
+    "reviews.jsonl",
   );
-  return 2;
+
+/** The request's repository, which must be owner/repo. */
+export function repoName(repo: unknown) {
+  if (typeof repo !== "string" || !isRepositoryName(repo))
+    throw new Error(
+      `The repository must be owner/repo, not "${String(repo)}".`,
+    );
+  return repo;
 }
 
-if (
-  process.argv[1] &&
-  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+/** The request's repository and pull request number, refusing anything else. */
+export function pullRequestRef(repo: unknown, number: unknown): PullRequestRef {
+  const name = repoName(repo);
+  const parsed =
+    typeof number === "string" && /^[0-9]+$/.test(number)
+      ? Number(number)
+      : number;
+  const valid = asCount(parsed);
+  if (valid === null || valid < 1)
+    throw new Error(
+      `The pull request number must be a positive integer, not "${String(number)}".`,
+    );
+  return { repo: name, number: valid };
+}
+
+/**
+ * The pull request an Implement run published, from its run record as
+ * software_factory's `composeRunRecord` writes it (coordinator/run-record.ts,
+ * `schema` 2): `operation: "implement"` and `pullRequest`, a number or null
+ * when the run published none. The record does not say whether the pull
+ * request is new, so the ledger is what keeps a later run that pushes to the
+ * same pull request from starting a second review. An empty record (the
+ * writer can fail) warns and plans nothing; a record of any other shape
+ * throws: a quiet skip would hide a schema change.
+ */
+export function publishedPullRequest(
+  recordText: string,
+  warn: (message: string) => void = console.warn,
 ) {
-  process.exitCode = runAutoReview(process.argv.slice(2), {
-    env: process.env,
-    write: (text) => process.stdout.write(text),
-    writeError: (text) => process.stderr.write(text),
+  if (recordText.trim() === "") {
+    warn(
+      "The Implement run wrote no run record, so no automatic review is planned.",
+    );
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(runRecordOutputJson(recordText));
+  } catch {
+    throw new Error(
+      "The Implement run's record is not JSON, so the automatic review cannot be planned.",
+    );
+  }
+  // The shape check below is what makes the cast safe; the other fields are not read.
+  const record = asRecord(parsed) as Partial<RunRecord>;
+  const number = record.pullRequest;
+  const expected =
+    record.schema === RUN_RECORD_SCHEMA &&
+    record.operation === "implement" &&
+    (number === null || (asCount(number) !== null && (number as number) >= 1));
+  if (!expected)
+    throw new Error(
+      "The Implement run's record does not have the expected shape (schema 2, operation implement, pullRequest a number or null).",
+    );
+  return number === null ? undefined : (number as number);
+}
+
+export function readLedger(path: string): JsonRecord[] {
+  let text = "";
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const rows: JsonRecord[] = [];
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") continue;
+    try {
+      rows.push(asRecord(JSON.parse(line)));
+    } catch {
+      // A torn line must not stop later reviews.
+    }
+  }
+  return rows;
+}
+
+function append(path: string, row: JsonRecord) {
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, `${JSON.stringify(row)}\n`);
+}
+
+const rowsFor = (ledger: string, { repo, number }: PullRequestRef) =>
+  readLedger(ledger).filter((row) => row.repo === repo && row.pr === number);
+
+/**
+ * The pull request to review, or undefined. A pull request with any ledger row,
+ * finished or not, is never planned again: a failed review is not retried.
+ */
+export function plan(input: {
+  repo: string;
+  record: string;
+  ledger: string;
+  warn?: (message: string) => void;
+}) {
+  const number = publishedPullRequest(input.record, input.warn);
+  if (number === undefined) return undefined;
+  const ref = pullRequestRef(input.repo, number);
+  return rowsFor(input.ledger, ref).length > 0 ? undefined : ref;
+}
+
+/** Writes the `started` row; call it immediately before the review's coordinator call. */
+export function start(input: {
+  ref: PullRequestRef;
+  ledger: string;
+  now: Date;
+}) {
+  append(input.ledger, {
+    repo: input.ref.repo,
+    pr: input.ref.number,
+    event: "started",
+    startedAt: input.now.toISOString(),
   });
+}
+
+/** The review gate's counts from the Review run's record, each null when the record holds no gate or no count. */
+function gateOf(recordText: string) {
+  let review: RunRecord["review"] | undefined;
+  try {
+    review = (
+      asRecord(
+        JSON.parse(runRecordOutputJson(recordText)),
+      ) as Partial<RunRecord>
+    ).review;
+  } catch {
+    review = undefined;
+  }
+  // `unknown` and `not-reviewed` are strings; only a saved gate is an object.
+  const gate: Partial<RunRecordReviewGate> =
+    typeof review === "object" && review !== null ? review : {};
+  return {
+    requiredUnresolved: asCount(gate.requiredUnresolved),
+    optionalDeclined: asCount(gate.optionalDeclined),
+    inferredDeferred: asCount(gate.inferredDeferred),
+    held: typeof gate.held === "boolean" ? gate.held : null,
+    findings: asCount(gate.findings),
+    fixed: asCount(gate.fixed),
+  };
+}
+
+export interface FinishInput {
+  ref: PullRequestRef;
+  ledger: string;
+  now: Date;
+  outcome: string;
+  record: string;
+  warn?: (message: string) => void;
+}
+
+export function finish(input: FinishInput) {
+  const started = rowsFor(input.ledger, input.ref)
+    .reverse()
+    .find((row) => row.event === "started");
+  if (typeof started?.startedAt !== "string")
+    throw new Error(
+      `The ledger has no started row for ${input.ref.repo}#${input.ref.number}.`,
+    );
+  const gate = gateOf(input.record);
+  if (Object.values(gate).includes(null))
+    (input.warn ?? console.warn)(
+      `The review's run record has no review gate counts; recording them as null (outcome ${input.outcome}).`,
+    );
+  const row = {
+    repo: input.ref.repo,
+    pr: input.ref.number,
+    event: "finished",
+    startedAt: started.startedAt,
+    endedAt: input.now.toISOString(),
+    durationMs: Math.max(
+      0,
+      input.now.getTime() - Date.parse(started.startedAt),
+    ),
+    outcome: input.outcome,
+    ...gate,
+  };
+  append(input.ledger, row);
+  return row;
+}
+
+type Command = (env: NodeJS.ProcessEnv, ledger: string, now: Date) => void;
+
+const commands: Record<string, Command> = {
+  plan(env, ledger) {
+    const ref = plan({
+      repo: repoName(env.TARGET_REPO),
+      record: env.IMPLEMENT_RECORD ?? "",
+      ledger,
+      warn: (message) => console.log(`::warning::${message}`),
+    });
+    if (env.GITHUB_OUTPUT)
+      appendFileSync(env.GITHUB_OUTPUT, `pr=${ref?.number ?? ""}\n`);
+    console.log(
+      ref === undefined
+        ? "No automatic review: no new pull request."
+        : `Planned the automatic review of ${ref.repo}#${ref.number}.`,
+    );
+  },
+  start(env, ledger, now) {
+    start({
+      ref: pullRequestRef(env.TARGET_REPO, env.REVIEW_PR),
+      ledger,
+      now,
+    });
+  },
+  record(env, ledger, now) {
+    const ref = pullRequestRef(env.TARGET_REPO, env.REVIEW_PR);
+    // A failed start leaves no row; its own error stays the visible one.
+    if (!rowsFor(ledger, ref).some((row) => row.event === "started")) {
+      console.log(
+        `::warning::The ledger has no started row for ${ref.repo}#${ref.number}; nothing recorded.`,
+      );
+      return;
+    }
+    const row = finish({
+      ref,
+      ledger,
+      now,
+      outcome: env.REVIEW_OUTCOME || "unknown",
+      record: env.REVIEW_RECORD ?? "",
+      warn: (message) => console.log(`::warning::${message}`),
+    });
+    console.log(JSON.stringify(row));
+  },
+};
+
+export function main(argv: string[], env: NodeJS.ProcessEnv) {
+  const command = Object.hasOwn(commands, argv[0] ?? "")
+    ? commands[argv[0]!]
+    : undefined;
+  if (!command)
+    throw new Error(`usage: auto-review.ts ${Object.keys(commands).join("|")}`);
+  command(env, env.AUTO_REVIEW_LEDGER || defaultLedger(), new Date());
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main(process.argv.slice(2), process.env);
 }

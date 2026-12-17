@@ -1,102 +1,81 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { buildCoordinatorCommand } from "./coordinator-command.ts";
+import test from "node:test";
+import { coordinatorArgs } from "./coordinator-command.ts";
 
 const env = {
-  FACTORY_REPOSITORY: "example/app",
-  FACTORY_NUMBER: "12",
-  FACTORY_CHECKOUT: "/home/f/checkouts/example/app",
-  FACTORY_APP_KEY_FILE: "/keys/app.pem",
-  FACTORY_APP_CLIENT_ID: "Iv1.abc",
-  FACTORY_APP_SLUG: "factory-app",
-  FACTORY_DEADLINE_MINUTES: "45",
+  OPERATION: "review",
+  NUMBER: "5",
+  FORWARDED_CHECKOUT: "/served-repo",
+  HOME: "/home/factory",
+  CLAUDE_TOKEN_FILE: "/private dir/token",
+  APP_KEY_FILE: "/private key.pem",
+  APP_CLIENT_ID: "Iv23fixtureclient",
+  APP_SLUG: "fixture-app",
 };
-const cli = fileURLToPath(new URL("../coordinator/cli.ts", import.meta.url));
-const wrapper = fileURLToPath(
-  new URL("./with-langfuse-env.mjs", import.meta.url),
-);
-const writer = [
-  ...["--writer-app-key-file", "/keys/app.pem"],
-  ...["--writer-app-client-id", "Iv1.abc"],
-  ...["--writer-app-slug", "factory-app"],
-];
 
-test("implement runs the issue and routes saved state", () => {
-  assert.deepEqual(buildCoordinatorCommand("implement", env, "node"), {
-    command: "node",
-    args: [
-      ...[cli, "run", "--repo", env.FACTORY_CHECKOUT, "--issue", "12"],
-      ...["--runner", "sandcastle", ...writer],
-      ...["--deadline-minutes", "45", "--route-saved-state"],
-    ],
-  });
-});
-
-test("explore runs the investigation without routing saved state", () => {
-  assert.deepEqual(buildCoordinatorCommand("explore", env, "node").args, [
-    ...[cli, "explore", "--repo", env.FACTORY_CHECKOUT, "--issue", "12"],
-    ...["--runner", "sandcastle", ...writer, "--deadline-minutes", "45"],
-  ]);
-});
-
-test("review names the pull request", () => {
-  assert.deepEqual(buildCoordinatorCommand("review", env, "node").args, [
-    ...[cli, "review", "--pr", "12", "--repo", env.FACTORY_CHECKOUT],
-    ...["--runner", "sandcastle", ...writer, "--deadline-minutes", "45"],
-  ]);
-});
-
-test("the Claude token file is passed when set", () => {
-  const { args } = buildCoordinatorCommand(
-    "implement",
-    { ...env, FACTORY_CLAUDE_TOKEN_FILE: "/keys/claude" },
-    "node",
-  );
-  assert.deepEqual(args.slice(args.indexOf("--claude-token-file"), -3), [
+function expected(command: string, target: string, extra: string[] = []) {
+  return [
+    "coordinator/cli.ts",
+    command,
+    target,
+    "5",
+    "--repo",
+    "/served-repo",
+    "--runner",
+    "sandcastle",
+    "--deadline-minutes",
+    "30",
+    "--codex-home",
+    "/home/factory/.local/share/software-factory/codex-home",
     "--claude-token-file",
-    "/keys/claude",
-  ]);
+    "/private dir/token",
+    "--unattended",
+    "--writer-app-key-file",
+    "/private key.pem",
+    "--writer-app-client-id",
+    "Iv23fixtureclient",
+    "--writer-app-slug",
+    "fixture-app",
+    ...extra,
+  ];
+}
+
+test("the command names no model and passes both credentials, whatever the operation", () => {
+  for (const [operation, command, target, extra] of [
+    ["implement", "run", "--issue", ["--route-saved-state"]],
+    ["explore", "explore", "--issue", []],
+    ["review", "review", "--pr", []],
+  ] as const)
+    assert.deepEqual(
+      coordinatorArgs({ ...env, OPERATION: operation }),
+      expected(command, target, [...extra]),
+    );
 });
 
-test("a Langfuse env file wraps the coordinator command", () => {
-  const plain = buildCoordinatorCommand("review", env, "node");
-  const wrapped = buildCoordinatorCommand(
-    "review",
-    { ...env, FACTORY_LANGFUSE_ENV_FILE: "/lf/env" },
-    "node",
+test("a set Langfuse env file wraps the coordinator with the loader", () => {
+  assert.deepEqual(
+    coordinatorArgs({ ...env, LANGFUSE_ENV_FILE: "/synthetic/env" }),
+    [
+      "scripts/with-langfuse-env.mjs",
+      "/synthetic/env",
+      "--",
+      "node",
+      ...expected("review", "--pr"),
+    ],
   );
-  assert.deepEqual(wrapped, {
-    command: "node",
-    args: [wrapper, "/lf/env", "--", "node", ...plain.args],
-  });
+  assert.equal(
+    coordinatorArgs({ ...env, LANGFUSE_ENV_FILE: "" })[0],
+    "coordinator/cli.ts",
+  );
 });
 
-test("an unsupported operation or a bad environment is refused", () => {
+test("an unknown operation or a missing input throws", () => {
   assert.throws(
-    () => buildCoordinatorCommand("abandon", env),
-    /Unsupported operation/u,
+    () => coordinatorArgs({ ...env, OPERATION: "triage" }),
+    /Unknown operation/,
   );
   assert.throws(
-    () => buildCoordinatorCommand("review", { ...env, FACTORY_NUMBER: "1;x" }),
-    /FACTORY_NUMBER/u,
-  );
-  assert.throws(
-    () =>
-      buildCoordinatorCommand("review", { ...env, FACTORY_REPOSITORY: "bad" }),
-    /FACTORY_REPOSITORY/u,
-  );
-  assert.throws(
-    () =>
-      buildCoordinatorCommand("review", { ...env, FACTORY_CHECKOUT: "rel" }),
-    /absolute/u,
-  );
-  assert.throws(
-    () =>
-      buildCoordinatorCommand("review", {
-        ...env,
-        FACTORY_APP_KEY_FILE: undefined,
-      }),
-    /FACTORY_APP_KEY_FILE is required/u,
+    () => coordinatorArgs({ ...env, FORWARDED_CHECKOUT: "" }),
+    /FORWARDED_CHECKOUT/,
   );
 });

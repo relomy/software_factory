@@ -1,175 +1,254 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, test } from "node:test";
-import { runAutoReview } from "./auto-review.ts";
+import test from "node:test";
+import {
+  finish,
+  main,
+  plan,
+  pullRequestRef,
+  readLedger,
+  repoName,
+  start,
+} from "./auto-review.ts";
 
-let directory = "";
-let ledger = "";
-beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), "auto-review-"));
-  ledger = join(directory, "nested", "ledger.jsonl");
-});
-afterEach(() => rmSync(directory, { recursive: true, force: true }));
+const repo = "owner/served-repo";
+const t0 = new Date("2026-01-01T00:00:00Z");
 
-function run(args: string[], now = Date.parse("2026-12-17T10:00:00Z")) {
-  let out = "";
-  let err = "";
-  const code = runAutoReview(args, {
-    env: { FACTORY_AUTO_REVIEW_LEDGER: ledger },
-    now: () => now,
-    write: (text) => (out += text),
-    writeError: (text) => (err += text),
-  });
-  return { code, out, err };
-}
-const file = (name: string, text: string) => {
-  const path = join(directory, name);
-  writeFileSync(path, text);
-  return path;
+// Run records as software_factory's `composeRunRecord` writes them: copied from
+// the expected value of "a run that publishes a pull request records every
+// field" in coordinator/run-record.test.ts at software_factory commit 56bf2b3
+// (schema 2, coordinator/run-record.ts). `pullRequest` is the published pull
+// request's number or null; the record has no "created" flag.
+const implementRecord = {
+  schema: 2,
+  operation: "implement",
+  target: { repository: "relomy/software-factory", number: 859 },
+  runId: "11111111-2222-4333-8444-555555555555",
+  taskId: "github-relomy-software-factory-issue-859",
+  runNumber: 1,
+  status: "human-review",
+  explore: null,
+  stopCategory: "completed",
+  review: "not-reviewed",
+  pullRequest: 1060,
+  phases: [{ name: "implementation", attempt: 1, seconds: 150 }],
+  startingRevision: "a".repeat(40),
+  modelRequested: { provider: "claude", model: "claude-sonnet-5-5" },
+  modelResolved: "claude-sonnet-5-5",
+  cost: {
+    run: "not-reported",
+    phases: [{ name: "implementation", attempt: 1, tokens: "not-reported" }],
+  },
+  automaticRetries: [],
+  workspace: null,
 };
-const record = (pullRequest: unknown) =>
-  JSON.stringify({
-    schema: 2,
-    target: { repository: "example/app", number: 5 },
-    pullRequest,
-  });
-const rows = () =>
-  readFileSync(ledger, "utf8")
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line) as Record<string, unknown>);
-
-test("plan prints the pull request of a published Implement run", () => {
-  const result = run(["plan", file("r.json", record(9))]);
-  assert.deepEqual(result, { code: 0, out: "example/app#9\n", err: "" });
-});
-
-test("plan reads the job output line form", () => {
-  assert.equal(
-    run(["plan", file("r.txt", `run-record=${record(9)}\n`)]).out,
-    "example/app#9\n",
-  );
-});
-
-test("plan plans nothing for a null pull request", () => {
-  assert.deepEqual(run(["plan", file("r.json", record(null))]), {
-    code: 0,
-    out: "",
-    err: "",
-  });
-});
-
-test("plan warns and plans nothing for an empty record", () => {
-  const result = run(["plan", file("r.json", "  \n")]);
-  assert.equal(result.code, 0);
-  assert.equal(result.out, "");
-  assert.match(result.err, /warning: The run record is empty/u);
-});
-
-test("plan fails on malformed records", () => {
-  for (const text of [
-    "{nope",
-    "[]",
-    JSON.stringify({ schema: 1, pullRequest: 1 }),
-    record("9"),
-    record(0),
-    JSON.stringify({ schema: 2, target: {}, pullRequest: 3 }),
-  ]) {
-    const result = run(["plan", file("r.json", text)]);
-    assert.equal(result.code, 1, text);
-    assert.equal(result.out, "");
-  }
-});
-
-test("a pull request is never planned twice", () => {
-  const path = file("r.json", record(9));
-  assert.equal(run(["plan", path]).out, "example/app#9\n");
-  run(["start", "example/app#9"]);
-  assert.equal(run(["plan", path]).out, "");
-  run(["record", "example/app#9", "failed"]);
-  assert.equal(run(["plan", path]).out, "");
-});
-
-test("start appends a started row", () => {
-  assert.equal(run(["start", "example/app#9"]).code, 0);
-  assert.deepEqual(rows(), [
-    {
-      target: "example/app#9",
-      event: "started",
-      at: "2026-12-17T10:00:00.000Z",
-    },
-  ]);
-  assert.equal(run(["start", "nonsense"]).code, 1);
-});
-
-test("record appends the outcome, duration and gate counts", () => {
-  run(["start", "example/app#9"]);
-  const review = file(
-    "review.json",
-    JSON.stringify({
-      review: { requiredUnresolved: 2, optionalDeclined: 1 },
-      findings: 4,
-      fixed: 3,
-    }),
-  );
-  const result = run(
-    ["record", "example/app#9", "success", review],
-    Date.parse("2026-12-17T10:02:30Z"),
-  );
-  assert.deepEqual(result, { code: 0, out: "", err: "" });
-  assert.deepEqual(rows()[1], {
-    target: "example/app#9",
-    event: "outcome",
-    at: "2026-12-17T10:02:30.000Z",
-    outcome: "success",
-    durationSeconds: 150,
-    requiredUnresolved: 2,
-    optionalDeclined: 1,
+// The same test's `review` gate (a Review run's record carries the gate's counts).
+const reviewRecord = {
+  ...implementRecord,
+  operation: "review",
+  review: {
     findings: 4,
-    fixed: 3,
+    fixed: 2,
+    requiredUnresolved: 1,
+    optionalDeclined: 2,
+    inferredDeferred: 3,
+    downgradedTested: 0,
+    unnamedBarriers: 0,
+    allInferred: false,
+    testFileCheck: "unlisted",
+    held: true,
+  },
+};
+const opened = JSON.stringify(implementRecord);
+const ref = { repo, number: 1060 };
+
+function ledgerPath(t: test.TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "auto-review-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return join(dir, "nested", "reviews.jsonl");
+}
+
+test("a factory pull request is planned and written only when the review starts", (t) => {
+  const ledger = ledgerPath(t);
+  assert.deepEqual(plan({ repo, record: opened, ledger }), ref);
+  assert.deepEqual(readLedger(ledger), []);
+  start({ ref, ledger, now: t0 });
+  assert.deepEqual(readLedger(ledger), [
+    { repo, pr: 1060, event: "started", startedAt: t0.toISOString() },
+  ]);
+});
+
+test("a pull request already in the ledger, finished or not, is never planned again", (t) => {
+  const ledger = ledgerPath(t);
+  start({ ref, ledger, now: t0 });
+  assert.equal(plan({ repo, record: opened, ledger }), undefined);
+  finish({ ref, ledger, now: t0, outcome: "failure", record: "", warn() {} });
+  assert.equal(plan({ repo, record: opened, ledger }), undefined);
+});
+
+test("an Implement run that published no pull request plans no review", (t) => {
+  const ledger = ledgerPath(t);
+  const none = JSON.stringify({ ...implementRecord, pullRequest: null });
+  assert.equal(plan({ repo, record: none, ledger }), undefined);
+});
+
+test("another repository's pull request with the same number is planned", (t) => {
+  const ledger = ledgerPath(t);
+  start({ ref, ledger, now: t0 });
+  assert.deepEqual(plan({ repo: "owner/other", record: opened, ledger }), {
+    repo: "owner/other",
+    number: 1060,
   });
 });
 
-test("record writes null counts with a warning for a failed or cancelled review", () => {
-  run(["start", "example/app#9"]);
-  for (const outcome of ["failure", "cancelled"]) {
-    const result = run(["record", "example/app#9", outcome]);
-    assert.equal(result.code, 0);
-    assert.match(result.err, /no findings or fixed count/u);
+test("a record that is not a schema 2 Implement record fails loudly", (t) => {
+  const ledger = ledgerPath(t);
+  for (const record of [
+    "not json",
+    "{}",
+    JSON.stringify({ ...implementRecord, schema: 1 }),
+    JSON.stringify({ ...implementRecord, operation: "review" }),
+    JSON.stringify({ ...implementRecord, pullRequest: { number: 7 } }),
+    JSON.stringify({ ...implementRecord, pullRequest: 0 }),
+    JSON.stringify({ ...implementRecord, pullRequest: undefined }),
+  ])
+    assert.throws(() => plan({ repo, record, ledger }), /record/, record);
+});
+
+test("an empty Implement record warns and plans nothing", (t) => {
+  const ledger = ledgerPath(t);
+  const warnings: string[] = [];
+  for (const record of ["", "  \n"])
+    assert.equal(
+      plan({ repo, record, ledger, warn: (m) => warnings.push(m) }),
+      undefined,
+    );
+  assert.equal(warnings.length, 2);
+});
+
+test("a record step after a failed start warns and writes nothing", (t) => {
+  const ledger = ledgerPath(t);
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (line: string) => lines.push(line);
+  try {
+    main(["record"], {
+      AUTO_REVIEW_LEDGER: ledger,
+      TARGET_REPO: repo,
+      REVIEW_PR: "5",
+      REVIEW_OUTCOME: "failure",
+    });
+  } finally {
+    console.log = log;
   }
-  const [, failed = {}, cancelled = {}] = rows();
-  assert.equal(failed.outcome, "failure");
-  assert.equal(cancelled.outcome, "cancelled");
-  assert.equal(failed.findings, null);
-  assert.equal(failed.fixed, null);
-  assert.equal(failed.requiredUnresolved, null);
+  assert.match(lines.join("\n"), /::warning::.*no started row/);
+  assert.deepEqual(readLedger(ledger), []);
 });
 
-test("record warns on an unreadable review record and still records", () => {
-  run(["start", "example/app#9"]);
-  const result = run(["record", "example/app#9", "success", file("b", "{x")]);
-  assert.match(result.err, /unreadable/u);
-  assert.equal(rows()[1]?.findings, null);
+test("repoName accepts owner/repo only", () => {
+  assert.equal(repoName(repo), repo);
+  assert.throws(() => repoName(""), /owner\/repo/);
 });
 
-test("record without a started row warns and writes nothing", () => {
-  run(["start", "example/app#1"]);
-  const result = run(["record", "example/app#9", "success"]);
-  assert.equal(result.code, 0);
-  assert.match(result.err, /no started row for example\/app#9/u);
-  assert.equal(rows().length, 1);
+test("a finished review records duration, outcome and the review gate's counts", (t) => {
+  const ledger = ledgerPath(t);
+  start({ ref, ledger, now: t0 });
+  const row = finish({
+    ref,
+    ledger,
+    now: new Date(t0.getTime() + 90_000),
+    outcome: "success",
+    record: JSON.stringify(reviewRecord),
+  });
+  assert.deepEqual(row, {
+    repo,
+    pr: 1060,
+    event: "finished",
+    startedAt: t0.toISOString(),
+    endedAt: "2026-01-01T00:01:30.000Z",
+    durationMs: 90_000,
+    outcome: "success",
+    requiredUnresolved: 1,
+    optionalDeclined: 2,
+    inferredDeferred: 3,
+    held: true,
+    findings: 4,
+    fixed: 2,
+  });
+  assert.equal(readFileSync(ledger, "utf8").trim().split("\n").length, 2);
 });
 
-test("repoName checks a repository name", () => {
-  assert.equal(run(["repoName", "example/app"]).code, 0);
-  assert.equal(run(["repoName", "example/../app"]).code, 1);
-  assert.equal(run(["repoName"]).code, 1);
+test("a gate saved before findings and fixed were kept records them as null, with a warning", (t) => {
+  const ledger = ledgerPath(t);
+  start({ ref, ledger, now: t0 });
+  const warnings: string[] = [];
+  const { findings: _findings, fixed: _fixed, ...old } = reviewRecord.review;
+  const row = finish({
+    ref,
+    ledger,
+    now: t0,
+    outcome: "success",
+    record: `run-record=${JSON.stringify({ ...reviewRecord, review: old })}`,
+    warn: (message) => warnings.push(message),
+  });
+  assert.equal(row.requiredUnresolved, 1);
+  assert.equal(row.findings, null);
+  assert.equal(row.fixed, null);
+  assert.equal(warnings.length, 1);
 });
 
-test("an unknown command is a usage error", () => {
-  const result = run(["nope"]);
-  assert.equal(result.code, 2);
-  assert.match(result.err, /Usage/u);
+test("a run-record= output line is read like its JSON", (t) => {
+  const ledger = ledgerPath(t);
+  assert.deepEqual(plan({ repo, record: `run-record=${opened}`, ledger }), ref);
+});
+
+test("a failed or cancelled review is recorded with its outcome and null counts, with a warning", (t) => {
+  for (const outcome of ["failure", "cancelled"]) {
+    const ledger = ledgerPath(t);
+    start({ ref, ledger, now: t0 });
+    const warnings: string[] = [];
+    const row = finish({
+      ref,
+      ledger,
+      now: t0,
+      outcome,
+      record: JSON.stringify({ ...reviewRecord, review: "not-reviewed" }),
+      warn: (message) => warnings.push(message),
+    });
+    assert.equal(row.outcome, outcome);
+    assert.equal(row.requiredUnresolved, null);
+    assert.equal(row.held, null);
+    assert.equal(row.durationMs, 0);
+    assert.equal(warnings.length, 1);
+  }
+});
+
+test("finishing a review that never started throws", (t) => {
+  const ledger = ledgerPath(t);
+  assert.throws(
+    () => finish({ ref, ledger, now: t0, outcome: "success", record: "" }),
+    /no started row/,
+  );
+});
+
+test("the entry point refuses an empty repository or a non-integer pull request", () => {
+  for (const [name, number] of [
+    ["", "5"],
+    ["owner", "5"],
+    [repo, ""],
+    [repo, "abc"],
+    [repo, "1.5"],
+    [repo, "0"],
+    [repo, "-3"],
+  ] as const)
+    assert.throws(() => pullRequestRef(name, number), /must be/);
+  assert.deepEqual(pullRequestRef(repo, "12"), { repo, number: 12 });
+  assert.throws(
+    () => main(["start"], { TARGET_REPO: "", REVIEW_PR: "5" }),
+    /owner\/repo/,
+  );
+  assert.throws(() => main(["unknown"], {}), /usage/);
+  assert.throws(() => main(["toString"], {}), /usage/);
 });

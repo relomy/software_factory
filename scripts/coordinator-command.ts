@@ -1,110 +1,79 @@
-// The coordinator command of a forwarded operation, for the factory_ops receiver workflow, which runs it from this
-// checkout (docs/ci.md, "Forwarded requests"): `node scripts/coordinator-command.ts <implement|explore|review>` builds
-// the command from the environment the workflow passes and spawns it without a shell. Nothing here reads a file or
-// prints a value; the Langfuse env file is only named, and `scripts/with-langfuse-env.mjs` reads it.
-//
-// Environment: FACTORY_REPOSITORY (`owner/repo`), FACTORY_NUMBER, FACTORY_CHECKOUT (absolute source checkout),
-// FACTORY_APP_KEY_FILE, FACTORY_APP_CLIENT_ID, FACTORY_APP_SLUG, FACTORY_DEADLINE_MINUTES; optional
-// FACTORY_CLAUDE_TOKEN_FILE and FACTORY_LANGFUSE_ENV_FILE.
 import { spawn } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { isAbsolute } from "node:path";
-import { fileURLToPath } from "node:url";
-import { isRepositoryName } from "./repository-name.ts";
+import { pathToFileURL } from "node:url";
 
-export type CoordinatorOperation = "implement" | "explore" | "review";
-type Environment = Record<string, string | undefined>;
+// Assembles and runs the coordinator command for the receiver's steps ("Run the
+// coordinator" and "Run the automatic review" in .github/workflows/factory.yml),
+// so the argument assembly lives in one place and the workflow shell stays a
+// thin entry point. Inputs arrive only through the environment.
 
-export interface CoordinatorCommand {
-  command: string;
-  args: string[];
-}
+const operations = {
+  implement: {
+    command: "run",
+    target: "--issue",
+    extra: ["--route-saved-state"],
+  },
+  explore: { command: "explore", target: "--issue", extra: [] },
+  review: { command: "review", target: "--pr", extra: [] },
+} as const;
 
-const OPERATIONS = ["implement", "explore", "review"];
-const COORDINATOR = fileURLToPath(
-  new URL("../coordinator/cli.ts", import.meta.url),
-);
-const LANGFUSE_WRAPPER = fileURLToPath(
-  new URL("./with-langfuse-env.mjs", import.meta.url),
-);
-
-function required(env: Environment, name: string) {
+const required = (env: NodeJS.ProcessEnv, name: string) => {
   const value = env[name];
-  if (!value || /[\r\n\0]/u.test(value)) throw new Error(`${name} is required`);
+  if (!value) throw new Error(`${name} is required.`);
   return value;
-}
+};
 
-function positiveInteger(env: Environment, name: string) {
-  const value = required(env, name);
-  if (!/^[1-9][0-9]{0,8}$/u.test(value))
-    throw new Error(`${name} must be a positive integer`);
-  return value;
-}
-
-/** The command and arguments that run `operation` through the coordinator, from the workflow's environment. */
-export function buildCoordinatorCommand(
-  operation: string,
-  env: Environment,
-  node = process.execPath,
-): CoordinatorCommand {
-  if (!OPERATIONS.includes(operation))
-    throw new Error(`Unsupported operation: ${operation}`);
-  if (!isRepositoryName(required(env, "FACTORY_REPOSITORY")))
-    throw new Error("FACTORY_REPOSITORY must be owner/repo");
-  const number = positiveInteger(env, "FACTORY_NUMBER");
-  const deadline = positiveInteger(env, "FACTORY_DEADLINE_MINUTES");
-  const checkout = required(env, "FACTORY_CHECKOUT");
-  if (!isAbsolute(checkout))
-    throw new Error("FACTORY_CHECKOUT must be an absolute path");
-  const target =
-    operation === "review"
-      ? ["review", "--pr", number, "--repo", checkout]
-      : operation === "explore"
-        ? ["explore", "--repo", checkout, "--issue", number]
-        : ["run", "--repo", checkout, "--issue", number];
-  const coordinatorArgs = [
-    COORDINATOR,
-    ...target,
+/** The arguments to `node` that run the coordinator, wrapped by the Langfuse loader when its env file is set. */
+export function coordinatorArgs(env: NodeJS.ProcessEnv) {
+  const operation = required(env, "OPERATION");
+  if (!Object.hasOwn(operations, operation))
+    throw new Error(`Unknown operation "${operation}".`);
+  const { command, target, extra } =
+    operations[operation as keyof typeof operations];
+  const cli = [
+    "coordinator/cli.ts",
+    command,
+    target,
+    required(env, "NUMBER"),
+    "--repo",
+    required(env, "FORWARDED_CHECKOUT"),
     "--runner",
     "sandcastle",
-    ...["--writer-app-key-file", required(env, "FACTORY_APP_KEY_FILE")],
-    ...["--writer-app-client-id", required(env, "FACTORY_APP_CLIENT_ID")],
-    ...["--writer-app-slug", required(env, "FACTORY_APP_SLUG")],
-    ...(env.FACTORY_CLAUDE_TOKEN_FILE
-      ? ["--claude-token-file", env.FACTORY_CLAUDE_TOKEN_FILE]
-      : []),
     "--deadline-minutes",
-    deadline,
-    ...(operation === "implement" ? ["--route-saved-state"] : []),
+    "30",
+    "--codex-home",
+    `${required(env, "HOME")}/.local/share/software-factory/codex-home`,
+    "--claude-token-file",
+    required(env, "CLAUDE_TOKEN_FILE"),
+    // Every request writes as the App. The runner holds no gh login or writer token.
+    "--unattended",
+    "--writer-app-key-file",
+    required(env, "APP_KEY_FILE"),
+    "--writer-app-client-id",
+    required(env, "APP_CLIENT_ID"),
+    "--writer-app-slug",
+    required(env, "APP_SLUG"),
+    ...extra,
   ];
-  const langfuse = env.FACTORY_LANGFUSE_ENV_FILE;
-  return langfuse
-    ? {
-        command: node,
-        args: [LANGFUSE_WRAPPER, langfuse, "--", node, ...coordinatorArgs],
-      }
-    : { command: node, args: coordinatorArgs };
+  // Optional telemetry: the loader parses the private env file as data and
+  // gives only this command the Langfuse keys.
+  return env.LANGFUSE_ENV_FILE
+    ? [
+        "scripts/with-langfuse-env.mjs",
+        env.LANGFUSE_ENV_FILE,
+        "--",
+        "node",
+        ...cli,
+      ]
+    : cli;
 }
 
-if (
-  process.argv[1] &&
-  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
-  try {
-    const { command, args } = buildCoordinatorCommand(
-      process.argv[2] ?? "",
-      process.env,
-    );
-    spawn(command, args, { stdio: "inherit", shell: false }).on(
-      "exit",
-      (code, signal) => {
-        process.exitCode = code ?? (signal ? 1 : 0);
-      },
-    );
-  } catch (error) {
-    process.stderr.write(
-      `${error instanceof Error ? error.message : "invalid request"}\n`,
-    );
-    process.exitCode = 2;
-  }
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const child = spawn(process.execPath, coordinatorArgs(process.env), {
+    stdio: "inherit",
+  });
+  for (const signal of ["SIGINT", "SIGTERM"] as const)
+    process.on(signal, () => child.kill(signal));
+  child.on("exit", (code, signal) => {
+    process.exitCode = code ?? (signal ? 128 : 1);
+  });
 }
