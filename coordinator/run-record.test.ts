@@ -17,7 +17,7 @@ import {
   runRecordOutputLine,
 } from "./run-record.ts";
 import type { RunRequest } from "./run-record.ts";
-import { reviewGateOf } from "./review-findings.ts";
+import { reviewGateOf } from "./review-gate.ts";
 import type { SavedReviewGate } from "./review-gate.ts";
 import { STOP_CATEGORIES } from "./run-outcome-read.ts";
 import { stopCodeOf, withStopCode } from "./stop-code.ts";

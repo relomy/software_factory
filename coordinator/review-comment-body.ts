@@ -3,13 +3,13 @@ import {
   formatReviewSummary,
 } from "./run-report-summary.ts";
 import { neutralizeMarkers } from "./markers.ts";
+import type { ReviewCriterion, ReviewFinding } from "./review-findings.ts";
 import {
   checkBeforeMergingLines,
   reviewOutcome,
-  type ReviewCriterion,
-  type ReviewFinding,
-} from "./review-findings.ts";
-import { savedReviewGate, type SavedReviewGate } from "./review-gate.ts";
+  savedReviewGate,
+  type SavedReviewGate,
+} from "./review-gate.ts";
 import {
   NO_SOURCE_ISSUE_NOTICE,
   reviewHadNoSource,

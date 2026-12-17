@@ -8,16 +8,13 @@ import {
   unreadableReviewLines,
   type UnusableResultState,
 } from "./unusable-result.ts";
-import {
-  reviewOutcome,
-  unresolvedLines,
-  type ReviewCriterion,
-  type ReviewFinding,
-} from "../review-findings.ts";
+import type { ReviewCriterion, ReviewFinding } from "../review-findings.ts";
 import {
   reviewGateSentence,
+  reviewOutcome,
   savedReviewGate,
   type SavedReviewGate,
+  unresolvedLines,
 } from "../review-gate.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";

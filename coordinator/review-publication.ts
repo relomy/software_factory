@@ -12,7 +12,7 @@ import {
   completeReview,
 } from "./publication.ts";
 import type { TitleCheck } from "./invalid-pr-title.ts";
-import { reviewOutcome } from "./review-findings.ts";
+import { reviewOutcome } from "./review-gate.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 
 // The end of a review the gate held: the findings and counts are already in the run record.

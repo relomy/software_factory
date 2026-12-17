@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { finishPhase } from "./phase-outcome.ts";
 import { normalizeResult } from "./phase-result.ts";
-import { assessReview, type ReviewFindingSet } from "./review-findings.ts";
+import { assessReview } from "./review-evidence.ts";
+import type { ReviewFindingSet } from "./review-findings.ts";
 
 const beforeHead = "a".repeat(40);
 const movedHead = "b".repeat(40);

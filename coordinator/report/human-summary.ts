@@ -3,9 +3,12 @@
 // wrote can reach the lines above the first collapse. Private to `coordinator/report.ts`.
 import { type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
-import { reviewOutcome } from "../review-findings.ts";
 import type { ReviewCriterion, ReviewFinding } from "../review-findings.ts";
-import { savedReviewGate, type SavedReviewGate } from "../review-gate.ts";
+import {
+  reviewOutcome,
+  savedReviewGate,
+  type SavedReviewGate,
+} from "../review-gate.ts";
 import {
   NO_SOURCE_ISSUE_SUMMARY,
   reviewHadNoSource,

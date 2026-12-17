@@ -5,10 +5,10 @@ import test from "node:test";
 import { buildRunReport } from "./report.ts";
 import {
   GATE_FIELD_NAMES,
+  reviewGateOf,
   reviewGateSentence,
   savedReviewGate,
 } from "./review-gate.ts";
-import { reviewGateOf } from "./review-findings.ts";
 
 const OLD_GATE = {
   requiredUnresolved: 1,

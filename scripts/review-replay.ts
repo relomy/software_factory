@@ -1,11 +1,11 @@
 // The pure parts of the review replay harness (docs/coordinator/review-replay.md): the manifest, the saved report,
 // keyword scoring of known defects and the comparison of two reports. The model run is in review-replay-cli.ts.
 import { RESULT_ENVELOPE_KEY } from "../coordinator/result-schema.ts";
-import {
-  checkBeforeMergingLines,
-  type ReviewCriterion,
-  type ReviewFinding,
+import type {
+  ReviewCriterion,
+  ReviewFinding,
 } from "../coordinator/review-findings.ts";
+import { checkBeforeMergingLines } from "../coordinator/review-gate.ts";
 
 export interface KnownDefect {
   id: string;
