@@ -353,7 +353,7 @@ test("the review prompt probes uncertain risks and names the audit lists", async
   );
   assert.match(
     template,
-    /reports no defect lists, in `audit\.risks`, each risk it considered and the probe that ruled it out/u,
+    /reports no defect lists, in `audit\.risks`, each risk it considered \(at most 10\) and the probe that ruled it out/u,
   );
   for (const field of [
     "commandsRun",
@@ -387,5 +387,13 @@ test("the review prompt probes uncertain risks and names the audit lists", async
   assert.match(
     template,
     /inspects the host[^.]*one read-only run[^.]*real layout[^.]*`audit\.couldNotRun` row/u,
+  );
+  assert.match(
+    template,
+    /`audit\.commandsRun`, `audit\.red`, `audit\.claims` and `audit\.risks` hold at most 10 rows each/u,
+  );
+  assert.match(
+    template,
+    /`audit\.claims`[^\n]*`verdict` \(`verified`, `refuted` or `unverifiable`\)/u,
   );
 });
