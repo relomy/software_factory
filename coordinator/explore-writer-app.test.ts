@@ -103,10 +103,7 @@ test("an attended Explore with no writer configuration posts as the operator's g
   assert.ok(calls.some((call) => call.args[1] === "user"));
   assert.ok(calls.every((call) => call.env?.GH_TOKEN === undefined));
   const posted = calls.find((call) => call.args.includes("POST"))!;
-  assert.match(
-    postedBody(posted),
-    /Writer: \{"mode":"gh-fallback","login":"operator"\}/u,
-  );
+  assert.match(postedBody(posted), /Writer: operator \(gh-fallback\)/u);
 });
 
 type PhaseRunnerFactory = NonNullable<MainDependencies["createPhaseRunner"]>;
@@ -188,7 +185,7 @@ test("an unattended Explore writes as the App's bot and records github-app witho
   const posted = f.gh.calls.find((call) => call.args.includes("POST"))!;
   assert.match(
     postedBody(posted),
-    /Writer: \{"mode":"github-app","login":"factory-fixture\[bot\]"\}/u,
+    /Writer: factory-fixture\[bot\] \(github-app\)/u,
   );
   assert.deepEqual(
     (JSON.parse(f.output.join("\n")) as { writerIdentity: unknown })

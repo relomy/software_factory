@@ -270,3 +270,17 @@ test("a saved result carrying the retired needs-a-human value still renders as w
   assert.equal(code, 0);
   assert.ok(comment.includes("**Verdict: needs-a-human** — Old."), comment);
 });
+
+test("a saved result carrying the retired needs-a-human value keeps its own summary entry, not the generic fallback", async (t) => {
+  const { comment } = await published(t, {
+    ...report,
+    verdict: "needs-a-human",
+    verdictReason: "Old.",
+    keyPoints: ["Point"],
+  });
+  assert.ok(
+    comment.includes("**Outcome:** ⚠️ Needs you: the issue needs a decision"),
+    comment,
+  );
+  assert.ok(!comment.includes("the run ended"), comment);
+});

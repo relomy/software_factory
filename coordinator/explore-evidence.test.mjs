@@ -188,7 +188,10 @@ test("deadline retains the usable experiment draft and artifacts through disposa
   const state = await f.saved();
   assert.match(state.latestDraft, /0001.json/);
   assert.equal(state.publication.status, "failed");
-  assert.match(state.report, /PARTIAL.*deadline-terminated/);
+  assert.match(
+    state.report,
+    /\*\*Outcome:\*\* ⏱ Timed out[^]*Verdict: none \(partial\)/,
+  );
   assert.match(state.report, /experimental removal/);
   assert.deepEqual(
     JSON.parse(await readFile(state.experimentalEvidence, "utf8")).experiments,

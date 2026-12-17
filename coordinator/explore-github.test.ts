@@ -97,7 +97,10 @@ test("a transient writer lookup failure still publishes an attributed report", a
     mode: "gh-fallback",
     login: "actual-writer",
   });
-  assert.match(f.published[0] as string, /Writer: .*"login":"actual-writer"/);
+  assert.match(
+    f.published[0] as string,
+    /Writer: actual-writer \(gh-fallback\)/,
+  );
   assert.equal(state.report, f.published[0]);
   assert.equal(state.publication.status, "published");
 });

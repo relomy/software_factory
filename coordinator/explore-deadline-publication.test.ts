@@ -62,7 +62,10 @@ test("deadline publication failures retain the report and deadline reason withou
       assert.equal(state.terminationReason, "deadline");
       assert.equal(state.investigationOutcome, null);
       assert.equal(state.publication.status, "failed");
-      assert.match(state.report, /PARTIAL.*deadline-terminated/);
+      assert.match(
+        state.report,
+        /\*\*Outcome:\*\* ⏱ Timed out[^]*Verdict: none \(partial\)/,
+      );
       assert.equal(runs, 1);
       assert.deepEqual(observedPublication, { closed: true, aborted: false });
     });
