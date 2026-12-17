@@ -86,6 +86,26 @@ test("the implement flow's review prompt shows the implementation's title and bo
   assert.doesNotMatch(prompt.template, /For `--review-pr`, the prompt shows/u);
 });
 
+test("the review prompt checks repository-wide criteria, body claims and stale names in docs against the whole repository", async () => {
+  const { prompt } = await reviewPhase(
+    runState({
+      prTitle: "t",
+      prBody: "b",
+      publication: {
+        commit: published,
+        pullRequest: { number: 7, url: "u", draft: true },
+      },
+    }),
+  );
+  for (const instruction of [
+    /criteria that make a claim about the whole repository \(uniqueness, "only", "every", "no other"\)/u,
+    /search the whole repository at the head under review, not just the diff, and cite the search and its result as the evidence/u,
+    /That includes names, files, test counts and behaviour\. A wrong claim is a finding, fixed in the body or the code/u,
+    /docs and comments the diff touches, and any that name a symbol the diff renames or removes, for stale names\. A whole-repository search for the old name counts as evidence/u,
+  ])
+    assert.match(prompt.template, instruction);
+});
+
 test("a read pull request body (--review-pr) reaches the review prompt unchanged, with the same framing", async () => {
   const read = { number: 7, title: "read title", body: "read body" };
   const { given, prompt } = await reviewPhase(
