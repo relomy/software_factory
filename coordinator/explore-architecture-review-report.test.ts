@@ -61,7 +61,11 @@ const unled = (comment: string) =>
   comment
     .replace(
       /<!-- software-factory-explore-verdict:[^\n]*\n[\s\S]*?(?=\n\n<details>)/u,
-      "## Explore: complete",
+      "**Outcome:** ✅ Architecture review done\n**Your action:** Read the candidates below, then file the ones worth pursuing.\n**Links:** Actions run: none",
+    )
+    .replace(
+      /<summary>Run<\/summary>\n\nOutcome: [^\n]*/u,
+      "<summary>Run</summary>\n\nOutcome: ✅ Architecture review done",
     )
     .replace("<summary>Full write-up</summary>", "<summary>Report</summary>");
 
@@ -277,7 +281,7 @@ test("the deadline report takes the latest draft whose candidates fit", async (t
   await started;
   t.mock.timers.tick(30 * 60_000);
   assert.equal(await running, 1);
-  assert.match(f.published[0]!, /PARTIAL — deadline-terminated/u);
+  assert.match(f.published[0]!, /Outcome:\*\* ⏱ Timed out/u);
   assert.ok(f.published[0]!.includes(CANDIDATE_SECTIONS));
 });
 
@@ -302,7 +306,7 @@ test("the deadline report publishes a draft that has no Areas examined yet", asy
   await started;
   t.mock.timers.tick(30 * 60_000);
   assert.equal(await running, 1);
-  assert.match(f.published[0]!, /PARTIAL — deadline-terminated/u);
+  assert.match(f.published[0]!, /Outcome:\*\* ⏱ Timed out/u);
   assert.doesNotMatch(f.published[0]!, /No usable partial report/u);
   assert.doesNotMatch(f.published[0]!, /### Areas examined/u);
 });

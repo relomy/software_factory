@@ -56,7 +56,11 @@ const unled = (comment: string) =>
   comment
     .replace(
       /<!-- software-factory-explore-verdict:[^\n]*\n[\s\S]*?(?=\n\n<details>)/u,
-      "## Explore: complete",
+      "**Outcome:** ✅ Architecture review done\n**Your action:** Read the candidates below, then file the ones worth pursuing.\n**Links:** Actions run: none",
+    )
+    .replace(
+      /<summary>Run<\/summary>\n\nOutcome: [^\n]*/u,
+      "<summary>Run</summary>\n\nOutcome: ✅ Architecture review done",
     )
     .replace("<summary>Full write-up</summary>", "<summary>Report</summary>");
 
@@ -127,7 +131,7 @@ test("a deadline report with no usable draft still says the footer's prompt was 
   await started;
   t.mock.timers.tick(30 * 60_000);
   assert.equal(await running, 1);
-  assert.match(f.published[0]!, /failure — deadline-terminated/u);
+  assert.match(f.published[0]!, /Outcome:\*\* ⏱ Timed out/u);
   assert.match(f.published[0]!, /> \*\*Note:\*\* .*names `nope`/u);
 });
 
@@ -177,7 +181,7 @@ test("the deadline applies unchanged to a review request: its latest draft is pu
   await started;
   t.mock.timers.tick(30 * 60_000);
   assert.equal(await running, 1);
-  assert.match(f.published[0]!, /PARTIAL — deadline-terminated/u);
+  assert.match(f.published[0]!, /Outcome:\*\* ⏱ Timed out/u);
 });
 
 // The rules both prompts state word for word: linked context, evidence and drafts.

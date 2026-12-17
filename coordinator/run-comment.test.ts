@@ -9,7 +9,12 @@ import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
 import { report as exploreOutput } from "./fixtures/explore.mjs";
-import { buildRunReport } from "./report.ts";
+import {
+  buildRunReport,
+  exploreSummaryLines,
+  humanSummaryLines,
+} from "./report.ts";
+import { VERDICTS } from "./result-shape.ts";
 import {
   modelSelectionSection,
   parseRunComment,
@@ -231,6 +236,80 @@ test("the architecture-review Explore report is byte-identical to the one before
   assert.equal(actual, await golden("explore-architecture-review.txt", actual));
 });
 
+// One golden per verdict: each opens with the shared summary and shows no raw JSON above the run record.
+for (const verdict of VERDICTS)
+  test(`the Explore ${verdict} comment opens with the shared summary and matches its golden`, async (t) => {
+    const raw = await exploreComment(t, {
+      result: {
+        ...exploreOutput,
+        verdict,
+        verdictReason: "The reason.",
+        keyPoints: ["First point"],
+      },
+    });
+    const actual = withPlaceholders(raw);
+    assert.equal(
+      actual,
+      await golden(`explore-verdict-${verdict}.txt`, actual),
+    );
+    const lines = actual.split("\n");
+    assert.deepEqual(
+      lines.slice(2, 5).map((line) => line.replace(/:\*\*.*/u, ":**")),
+      ["**Outcome:**", "**Your action:**", "**Links:**"],
+    );
+    const { record } = parseRunComment(raw);
+    const beforeRecord = actual.slice(0, actual.indexOf("<summary>Run record"));
+    assert.doesNotMatch(beforeRecord, /[{][ ]*"|\[\{|"mode":/u);
+    assert.equal(record?.explore?.terminationReason, "normal");
+  });
+
+test("an Explore comment's summary lines come from the shared function, not a copy", async () => {
+  const source = await readFile(
+    new URL("./explore/report.ts", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(source, /\*\*(Outcome|Your action|Links)/u);
+  assert.match(source, /exploreSummaryLines/u);
+  const shared = exploreSummaryLines({ verdict: "needs-decision" }, {});
+  const implemented = humanSummaryLines(ended() as never, {});
+  for (const at of [0, 1, 2])
+    assert.equal(shared[at]!.split(":**")[0], implemented[at]!.split(":**")[0]);
+});
+
+test("the markers of a new Explore comment read as they did", async (t) => {
+  const comment = await exploreComment(t, {
+    result: {
+      ...exploreOutput,
+      verdict: "needs-info",
+      verdictReason: "R",
+      keyPoints: ["K"],
+    },
+  });
+  assert.match(
+    comment,
+    /^<!-- software-factory-explore:explore-[0-9a-f-]{36} -->\n<!-- software-factory-explore-verdict:needs-info -->\n\*\*Outcome:\*\*/u,
+  );
+});
+
+for (const verdict of VERDICTS)
+  test(`the Run section of the ${verdict} comment shows the outcome the summary shows`, async (t) => {
+    const comment = await exploreComment(t, {
+      result: {
+        ...exploreOutput,
+        verdict,
+        verdictReason: "R",
+        keyPoints: ["K"],
+      },
+    });
+    const outcome = /^\*\*Outcome:\*\* (.*)$/mu.exec(comment)?.[1];
+    assert.ok(outcome, comment);
+    assert.ok(
+      comment.includes(`<summary>Run</summary>\n\nOutcome: ${outcome}\n`),
+      comment,
+    );
+    assert.doesNotMatch(comment, /inconclusive|PARTIAL|\bcomplete\b\n\nRun:/u);
+  });
+
 test("an older body with the record bare at the very end, no closing details, still parses", () => {
   const record = composeRunRecord(ended());
   const old = `${markerOf(record)}\n### Run record\n\n\`\`\`json\n${JSON.stringify(record, null, 2)}\n\`\`\`\n`;
@@ -276,7 +355,7 @@ test("no host path appears outside a collapsed section, and a session's keeps it
     observations: [observation],
   });
   assert.ok(section && "body" in section);
-  assert.match(section.body, /"sessionId":"s1"/u);
+  assert.match(section.body, /session s1/u);
   assert.doesNotMatch(section.body, /sessionPath|\/Users\//u);
 });
 

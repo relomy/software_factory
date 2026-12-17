@@ -200,16 +200,97 @@ export function humanSummaryLines(
       )
     : outcomeAndAction(state);
   const pullRequest = state.publication?.pullRequest;
-  const links = [
-    pullRequest
-      ? `PR: ${pullRequest.url ?? `#${pullRequest.number}`}`
-      : "PR: none",
-    `Actions run: ${actionsRunUrl(env) ?? "none"}`,
-  ];
+  return summaryLines(
+    outcome,
+    action,
+    [
+      pullRequest
+        ? `PR: ${pullRequest.url ?? `#${pullRequest.number}`}`
+        : "PR: none",
+      `Actions run: ${actionsRunUrl(env) ?? "none"}`,
+    ],
+    `${checksText(state)} · ${reviewText(state)}${reviewHadNoSource(state) ? ` · ${NO_SOURCE_ISSUE_SUMMARY}` : ""}`,
+  );
+}
+
+/** The summary lines every run comment opens with. Explore passes no checks line: it runs none. */
+function summaryLines(
+  outcome: string,
+  action: string,
+  links: string[],
+  checksAndReview?: string,
+) {
   return [
     `**Outcome:** ${outcome}`,
     `**Your action:** ${action}`,
     `**Links:** ${links.join(" · ")}`,
-    `**Checks and review:** ${checksText(state)} · ${reviewText(state)}${reviewHadNoSource(state) ? ` · ${NO_SOURCE_ISSUE_SUMMARY}` : ""}`,
+    ...(checksAndReview ? [`**Checks and review:** ${checksAndReview}`] : []),
   ];
+}
+
+const EXPLORE_VERDICT_SUMMARY: Record<
+  string,
+  { outcome: string; action: string }
+> = {
+  "easy-call": {
+    outcome: "✅ Easy call: the answer is below",
+    action:
+      "Read the answer below, then label the issue for implementation if you agree.",
+  },
+  "needs-decision": needsYou(
+    "the issue needs a decision",
+    "Answer the questions below, then label the issue for implementation.",
+  ),
+  "needs-info": needsYou(
+    "the issue needs more information",
+    "Answer the questions below, then re-run Explore.",
+  ),
+  blocked: needsYou(
+    "the issue is blocked",
+    "Read what blocks it below, resolve it, then re-run Explore.",
+  ),
+  resolved: {
+    outcome: "✅ Already resolved",
+    action: "Nothing: the answer is below. Close the issue if you agree.",
+  },
+  stale: {
+    outcome: "✅ Stale: no longer applies",
+    action: "Nothing: the answer is below. Close the issue if you agree.",
+  },
+  "needs-a-human": needsYou(
+    "the issue needs a decision",
+    "Answer the questions below, then label the issue for implementation.",
+  ),
+};
+
+/** What an ended Explore run's comment says: its outcome as plain words, and what the owner does next. A partial
+ * report or a run with no report ended at the deadline; an architecture review has no verdict. */
+export function exploreOutcomeAndAction(
+  end: "deadline" | "architecture-review" | { verdict: string },
+) {
+  if (end === "deadline")
+    return {
+      outcome: "⏱ Timed out",
+      action: "Read what was found below, then re-run Explore or narrow it.",
+    };
+  if (end === "architecture-review")
+    return {
+      outcome: "✅ Architecture review done",
+      action: "Read the candidates below, then file the ones worth pursuing.",
+    };
+  return (
+    EXPLORE_VERDICT_SUMMARY[end.verdict] ??
+    needsYou("the run ended", "Read the answer below.")
+  );
+}
+
+/** An Explore comment's summary lines: the same shape and wording as `humanSummaryLines`, from the same builder. */
+export function exploreSummaryLines(
+  end: Parameters<typeof exploreOutcomeAndAction>[0],
+  env: Record<string, string | undefined>,
+) {
+  const { outcome, action } = exploreOutcomeAndAction(end);
+  return summaryLines(outcome, action, [
+    `Actions run: ${actionsRunUrl(env) ?? "none"}`,
+  ]);
 }

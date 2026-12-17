@@ -69,7 +69,7 @@ The session transcript is kept locally for this run. Commands run by subagents a
 <summary>Model selection</summary>
 
 Requested model: claude / opus
-Resolved model observations: [{"status":"known","model":"claude-opus","provenance":{"source":"claude-native-assistant","sessionId":"s1"}}]
+Resolved model observations: claude-opus (claude-native-assistant, session s1)
 
 </details>
 

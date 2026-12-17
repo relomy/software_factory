@@ -65,7 +65,7 @@ test("deadline aborts investigation and publishes a failure notice with a nonzer
   assert.equal(signal!.aborted, true);
   assert.equal(closed, true);
   assert.equal(f.published.length, 1);
-  assert.match(f.published[0]!, /deadline-terminated/);
+  assert.match(f.published[0]!, /\*\*Outcome:\*\* ⏱ Timed out/);
   assert.match(f.published[0]!, /No usable partial report/);
   const state = await f.saved();
   assert.equal(state.terminationReason, "deadline");
@@ -121,7 +121,10 @@ test("deadline publishes the latest usable saved milestone without rescue invest
   t.mock.timers.tick(30 * 60_000);
   assert.equal(await running, 1);
   assert.equal(investigations, 1);
-  assert.match(f.published[0]!, /PARTIAL.*deadline-terminated/);
+  assert.match(
+    f.published[0]!,
+    /\*\*Outcome:\*\* ⏱ Timed out[^]*Verdict: none \(partial\)/,
+  );
   assert.match(f.published[0]!, /Latest observation/);
   assert.match(f.published[0]!, /transport remains untested/);
   const state = await f.saved();

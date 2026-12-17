@@ -55,7 +55,7 @@ Did it. See /Users/factory/.claude/projects/x/session.jsonl
 <summary>Model selection</summary>
 
 Requested model: claude / opus
-Resolved model observations: [{"status":"known","model":"claude-opus","provenance":{"source":"claude-native-assistant","sessionId":"s1"}}]
+Resolved model observations: claude-opus (claude-native-assistant, session s1)
 
 </details>
 

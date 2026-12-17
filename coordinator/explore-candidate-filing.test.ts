@@ -180,6 +180,6 @@ test("a deadline review publishes its partial draft and files nothing from it", 
   await started;
   t.mock.timers.tick(30 * 60_000);
   assert.equal(await running, 1);
-  assert.match(f.published[0]!, /PARTIAL — deadline-terminated/u);
+  assert.match(f.published[0]!, /\*\*Outcome:\*\* ⏱ Timed out/u);
   assert.deepEqual(f.writes, ["comment"]);
 });

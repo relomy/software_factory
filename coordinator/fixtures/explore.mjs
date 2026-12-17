@@ -39,6 +39,13 @@ export const report = {
 const operator = { user: { login: "operator" }, author_association: "OWNER" };
 
 export async function exploreFixture(t) {
+  // A comment's Actions link reads the run's environment; a CI run's would otherwise show in every comment.
+  for (const name of [
+    "GITHUB_SERVER_URL",
+    "GITHUB_REPOSITORY",
+    "GITHUB_RUN_ID",
+  ])
+    delete process.env[name];
   const repositoryPath = await mkdtemp(join(tmpdir(), "explore-repo-"));
   t.after(() => rm(repositoryPath, { recursive: true, force: true }));
   createScratchRepo(repositoryPath);

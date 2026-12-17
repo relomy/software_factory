@@ -32,7 +32,7 @@ test("the comment leads with the verdict, its reason and the key points, then co
   });
   assert.equal(code, 0);
   const lead =
-    "<!-- software-factory-explore-verdict:needs-decision -->\n**Verdict: needs-decision** — It needs a decision.\n\n- First\n\n- Second\n\n<details>";
+    "<!-- software-factory-explore-verdict:needs-decision -->\n**Outcome:** ⚠️ Needs you: the issue needs a decision\n**Your action:** Answer the questions below, then label the issue for implementation.\n**Links:** Actions run: none\n\n**Verdict: needs-decision** — It needs a decision.\n\n- First\n\n- Second\n\n<details>";
   assert.ok(comment.includes(lead), comment);
   const [, afterLead] = comment.split("- Second\n\n");
   assert.ok(afterLead!.startsWith("<details>"), comment);
@@ -63,6 +63,9 @@ test("nothing but the marker and the verdict lead appears above the first detail
     [
       "<marker>",
       "<marker>",
+      "**Outcome:** ⚠️ Needs you: the issue needs a decision",
+      "**Your action:** Answer the questions below, then label the issue for implementation.",
+      "**Links:** Actions run: none",
       "**Verdict: needs-decision** — It needs a decision.",
       "- First",
       "- Second",
@@ -266,4 +269,18 @@ test("a saved result carrying the retired needs-a-human value still renders as w
   });
   assert.equal(code, 0);
   assert.ok(comment.includes("**Verdict: needs-a-human** — Old."), comment);
+});
+
+test("a saved result carrying the retired needs-a-human value keeps its own summary entry, not the generic fallback", async (t) => {
+  const { comment } = await published(t, {
+    ...report,
+    verdict: "needs-a-human",
+    verdictReason: "Old.",
+    keyPoints: ["Point"],
+  });
+  assert.ok(
+    comment.includes("**Outcome:** ⚠️ Needs you: the issue needs a decision"),
+    comment,
+  );
+  assert.ok(!comment.includes("the run ended"), comment);
 });

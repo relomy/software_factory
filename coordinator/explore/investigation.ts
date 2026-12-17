@@ -339,7 +339,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   state.investigationOutcome = output.result;
   state.terminationReason = "normal";
   state.history.push({ phase: "exploration", result: output });
-  state.report = renderReport(output, output.result);
+  state.report = renderReport(output);
   save();
   await closeExecution(progress.runner, { discard: !state.runRepository });
   progress.stage = "publication";
