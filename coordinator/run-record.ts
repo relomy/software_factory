@@ -16,7 +16,7 @@ import {
 } from "./run-outcome-read.ts";
 import { sumUsage, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
-import { testFileCheckOf, type ReviewGate } from "./review-findings.ts";
+import { savedReviewGate, type NormalisedReviewGate } from "./review-gate.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
  * usage per phase and for the run, where 1 had the string `not-reported` (#1084). */
@@ -33,10 +33,7 @@ export type RunRecordReview = "unknown" | "not-reviewed" | RunRecordReviewGate;
 
 /** The gate as a record holds it. `findings` and `fixed` are `null` (unknown, not zero) in a record saved before they
  * were kept; a review that submitted no findings has `0` for both. */
-export type RunRecordReviewGate = Omit<ReviewGate, "findings" | "fixed"> & {
-  findings: number | null;
-  fixed: number | null;
-};
+export type RunRecordReviewGate = NormalisedReviewGate;
 
 /** The status a record names: one a saved record holds, or `ended` for an Explore run that ended normally. */
 export type RunRecordStatus = SavedStatus | "ended";
@@ -126,7 +123,6 @@ const count = (value: unknown) =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
     ? value
     : null;
-const countOr0 = (value: unknown) => count(value) ?? 0;
 
 // A saved usage as a typed one, or null when any field is not a count.
 function savedUsage(saved: SavedObject): TokenUsage | null {
@@ -174,20 +170,7 @@ function secondsBetween(from: unknown, to: unknown) {
 
 function reviewOf(state: SavedObject, unreadable: boolean): RunRecordReview {
   if (unreadable) return "unknown";
-  const gate = asObject(state.reviewGate);
-  if (typeof gate.held !== "boolean") return "not-reviewed";
-  return {
-    findings: count(gate.findings),
-    fixed: count(gate.fixed),
-    requiredUnresolved: countOr0(gate.requiredUnresolved),
-    optionalDeclined: countOr0(gate.optionalDeclined),
-    inferredDeferred: countOr0(gate.inferredDeferred),
-    downgradedTested: countOr0(gate.downgradedTested),
-    unnamedBarriers: countOr0(gate.unnamedBarriers),
-    allInferred: gate.allInferred === true,
-    testFileCheck: testFileCheckOf(gate.testFileCheck) ?? "unlisted",
-    held: gate.held,
-  };
+  return savedReviewGate(state.reviewGate) ?? "not-reviewed";
 }
 
 // The last model a phase's observations name; a model the run never observed is `unknown`.

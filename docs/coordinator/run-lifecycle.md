@@ -115,7 +115,22 @@ The reviewer returns `findings` and `criteria` as structured data in its `review
 - The coordinator writes "Check before merging" in the review comment from that data: unresolved findings, declined findings with reasons, then deferred `inferred` criteria with reasons, or a plain "nothing to check" line.
 - Review flags are warnings in that comment and never hold the pull request. A `tested` criterion stays `tested` only when the review session's command record holds its `redRun` command failing and, later, the same command passing; the record is the model's own commands (`coordinator/model-commands.ts`), and the match is a heuristic check against that record, and it cannot verify that the change was reverted, because an Edit-tool revert is invisible to the command record. Otherwise, or when that record is unavailable, the criterion becomes `inferred` and the comment says `Downgraded from tested to inferred: <criterion> (<location>): <why>`. The comment also carries `Flagged:` lines: no fixes with every criterion `inferred`, no test files recorded as read over a diff that has some, and an `inferred` criterion whose reason names no barrier. When the coordinator cannot list the diff's test files, a `Not checked: could not list the diff's test files` line replaces that check.
 - Any `required` finding left `unresolved`, or any criterion at `partial`, `missing` or `wrong`, holds the pull request. The reviewer's commits are still pushed, the pull request body updated and the comment posted, but the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). That adds `agent:needs-attention`. It applies to a standalone review and to the review phase of an implement run.
-- The run record keeps `reviewGate`: `findings` (the findings the review submitted) and `fixed` (those it marked fixed), both `0` for a review with no findings and read as unknown (`null` in the run record, not zero) from a record saved before they existed; `requiredUnresolved`, `optionalDeclined`, `inferredDeferred`, `downgradedTested`, `unnamedBarriers`, `allInferred`, `testFileCheck` (`read`, `unread` or `unlisted`; a record saved before it reads as `unlisted`, not checked) and `held`, with the findings and criteria themselves.
+- The run record keeps `reviewGate`, with the findings and criteria themselves; the fields and their old-record defaults live in `coordinator/review-gate.ts`, one row each in the table below.
+
+Each field of `reviewGate`, one row each:
+
+| Field                | Meaning                                                                                                                                       |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `findings`           | The findings the review submitted; `0` for a review with no findings, `null` (unknown, not zero) in a record saved before it was kept.        |
+| `fixed`              | How many of them the review marked fixed; `0` for a review with no findings, `null` (unknown, not zero) in a record saved before it was kept. |
+| `requiredUnresolved` | Required findings left unresolved.                                                                                                            |
+| `optionalDeclined`   | Optional findings the review declined.                                                                                                        |
+| `inferredDeferred`   | `inferred` criteria deferred.                                                                                                                 |
+| `downgradedTested`   | `tested` criteria downgraded for want of a proven red run.                                                                                    |
+| `unnamedBarriers`    | `inferred` criteria whose reason names no barrier.                                                                                            |
+| `allInferred`        | No fixes and every criterion `inferred`: surfaced, not held.                                                                                  |
+| `testFileCheck`      | `read`, `unread` or `unlisted`; a record saved before it reads as `unlisted`, not checked.                                                    |
+| `held`               | Whether the pull request is held as a draft.                                                                                                  |
 
 ## Hook gate
 
