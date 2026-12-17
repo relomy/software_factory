@@ -237,7 +237,7 @@ const MISSING_TEST =
   /\b(?:no|without|lacks?|missing|not)\b[^.]*\b(?:tests?|tested|coverage|covered)\b|\buntested\b/iu;
 const BARRIER_WORD =
   /\b(?:only|through|via|behind|requires?|needs?|depends?|cannot|can't|unreachable|reachable|harness|credentials?|network|external|live|sandbox|environment|inaccessible)\b/iu;
-const namesNoBarrier = (reason: string | undefined) =>
+const reasonNamesNoBarrier = (reason: string | undefined) =>
   reason !== undefined &&
   MISSING_TEST.test(reason) &&
   !BARRIER_WORD.test(reason);
@@ -261,17 +261,17 @@ const LEADING_CD = /^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*/u;
 // A trailing redirect (`2>&1`, `> out.log`) leaves the exit code as it was; a pipe does not (the last command's wins).
 const TRAILING_REDIRECT = /(?:\s+\d*>&\d+|\s*\d?>>?\s*[^\s;&|<>]+)+\s*$/u;
 // A command that chains, pipes or backgrounds another is not a run of the test command it contains.
-const COMPOUND = /[;&|\n]/u;
+const SHELL_CHAINING = /[;&|\n]/u;
 
 // The command as the test it runs: a leading `cd <dir> &&` and surrounding whitespace stripped, or undefined when what
 // is left chains another command (`false && npm test`, `a; npm test`, `npm test | tail`).
-function runOf(command: string): string | undefined {
+function bareTestCommand(command: string): string | undefined {
   const bare = command
     .trim()
     .replace(LEADING_CD, "")
     .replace(TRAILING_REDIRECT, "")
     .trim();
-  return COMPOUND.test(bare) ? undefined : bare;
+  return SHELL_CHAINING.test(bare) ? undefined : bare;
 }
 
 // Why a `tested` criterion is not proven red, or undefined when it is. A heuristic: the record holds the named command
@@ -287,9 +287,9 @@ function redRunGap(
   if (run.exitCode === 0)
     return "the recorded red run did not exit with a failing status";
   if (!commands) return "command record unavailable";
-  const wanted = runOf(run.command) ?? run.command.trim();
+  const wanted = bareTestCommand(run.command) ?? run.command.trim();
   const ran = commands.flatMap((entry, index) =>
-    runOf(entry.command) === wanted ? [{ entry, index }] : [],
+    bareTestCommand(entry.command) === wanted ? [{ entry, index }] : [],
   );
   const red = ran.find(({ entry }) => commandFailed(entry));
   const restored = red
@@ -361,7 +361,7 @@ export function reviewOutcome({
   );
   const downgradedCriteria = deferredCriteria.filter((item) => item.downgraded);
   const unnamedBarriers = deferredCriteria.filter(
-    (item) => !item.downgraded && namesNoBarrier(item.reason),
+    (item) => !item.downgraded && reasonNamesNoBarrier(item.reason),
   );
   // Every criterion counts as material. A review that fixed something did work the criteria do not show.
   const allInferred =
