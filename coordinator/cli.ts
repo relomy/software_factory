@@ -14,6 +14,8 @@ import { defaultStateDirectory } from "./engine.ts";
 import { openBlockersReader } from "./issue-blockers.ts";
 import { issueFetcher } from "./issue-fetcher.ts";
 import { trustPolicyOf } from "./trusted-text.ts";
+import { pullRequestReader } from "./review-replay-reader.ts";
+import { repositorySlug } from "./host-git.ts";
 
 import { runStatusCommand } from "./status.mjs";
 import { observeStatusProcess } from "./status-process.ts";
@@ -21,6 +23,7 @@ import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
 import {
   createActivityTracker as createProductionActivityTracker,
   createGhRunner,
+  createGhTracker,
   createImplementationWriters,
 } from "./gh.ts";
 import {
@@ -82,6 +85,7 @@ export async function main(
     createPhaseRunner: injectedPhaseRunner,
     createExploreGithub = productionExploreGithub,
     createActivityTracker = createProductionActivityTracker,
+    createPullRequestReader: injectedPullRequestReader,
     gh = noGh,
     fetchIssue: injectedFetchIssue,
     fetchOpenBlockers: injectedFetchOpenBlockers,
@@ -197,6 +201,20 @@ export async function main(
     try {
       prepared = await prepareReview(args.slice(1), {
         createWriters: bound.createWriters,
+        // A replay reads the pull request through the session's runner and holds no writer: the reader exposes the
+        // tracker's one read method, so no write can be reached.
+        createPullRequestReader:
+          injectedPullRequestReader ??
+          (async ({ repositoryPath }) =>
+            pullRequestReader(
+              createGhTracker({
+                repo: repositorySlug(repositoryPath),
+                gh: session.gh,
+                secrets: session.secrets,
+                trust: await trust(),
+              }),
+            )),
+        trust,
         fetchIssue: fetchSourceIssue,
       });
     } catch (error) {

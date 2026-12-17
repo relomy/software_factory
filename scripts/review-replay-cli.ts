@@ -16,7 +16,6 @@ import {
   parseReplayArguments,
   parseReport,
   reviewCommandArguments,
-  skipReasonForState,
   unreplayedEntry,
   USAGE,
   type ManifestEntry,
@@ -52,26 +51,10 @@ async function resolvePromptRevision(requested: string | null) {
   return head;
 }
 
-// Why a pull request is not replayed, or null: no checkout, unreadable, or merged or closed (the review command
-// refuses those). Read-only: `gh pr view`.
-async function notReplayed(entry: ManifestEntry, checkout: string | undefined) {
-  if (!checkout) return "not accessible: no --checkout for this repository";
-  try {
-    const { stdout } = await run("gh", [
-      "pr",
-      "view",
-      String(entry.number),
-      "--repo",
-      entry.repository,
-      "--json",
-      "state",
-      "--jq",
-      ".state",
-    ]);
-    return skipReasonForState(stdout.trim());
-  } catch {
-    return "not accessible";
-  }
+// Why a pull request is not replayed, or null: no checkout for its repository. A merged or closed pull request is
+// replayed too: `review --replay` reads its head from GitHub.
+function notReplayed(checkout: string | undefined) {
+  return checkout ? null : "not accessible: no --checkout for this repository";
 }
 
 function spawnReview(args: string[]) {
@@ -135,14 +118,14 @@ async function replayOne(
   }
 }
 
-// One manifest entry: skipped when not accessible, merged or closed, otherwise replayed.
+// One manifest entry: skipped when it has no checkout, otherwise replayed.
 async function replayEntry(
   entry: ManifestEntry,
   options: ReplayArguments,
 ): Promise<ReplayEntry> {
   const checkout = options.checkouts.get(entry.repository);
   const name = `${entry.repository}#${entry.number}`;
-  const reason = await notReplayed(entry, checkout);
+  const reason = notReplayed(checkout);
   if (reason || !checkout) {
     console.log(`skipped: ${reason ?? "not accessible"}: ${name}`);
     return unreplayedEntry({

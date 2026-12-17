@@ -171,6 +171,9 @@ export async function executeAdmittedRun(
         ? { repositoryPath: resolveRepositoryPath(options) }
         : undefined,
       reviewPullRequest: inputs.reviewPullRequest,
+      ...(options.replay
+        ? { replay: true, replayHead: options.replayHead }
+        : {}),
       // The model's commits live in the run's repository: the engine's range names the independent one, otherwise
       // the source repository (a legacy run's Sandcastle worktrees share its object store).
       hookGate:
@@ -249,7 +252,7 @@ export async function executeAdmittedRun(
           }
         : {}),
       // --no-writers: nothing is published; the report is kept in state and printed, identity recorded as none.
-      ...(options.implementFromMain && options.noWriters
+      ...((options.implementFromMain && options.noWriters) || options.replay
         ? { report: { local: true }, writerIdentity: { mode: "none" } }
         : {}),
       executionConfig: resumePublication

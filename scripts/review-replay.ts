@@ -339,15 +339,8 @@ export function entryFromSummaryText(
   return entryFromRun({ ...rest, summary });
 }
 
-/** Why a pull request in this GitHub state is not replayed, or null when it is open: the review command refuses a
- * merged or closed pull request. */
-export function skipReasonForState(state: string): string | null {
-  if (state === "MERGED") return "merged";
-  if (state === "CLOSED") return "closed";
-  return null;
-}
-
-/** The coordinator command line that reviews a pull request (`review --pr`; docs/coordinator/run-lifecycle.md). */
+/** The coordinator command line that replays a review of a pull request (`review --pr --replay`: it reads GitHub and
+ * writes nothing there; docs/coordinator/run-lifecycle.md). */
 export function reviewCommandArguments(facts: {
   number: number;
   checkout: string;
@@ -364,6 +357,7 @@ export function reviewCommandArguments(facts: {
     String(number),
     "--repo",
     checkout,
+    "--replay",
     "--runner",
     runner,
     "--state-dir",
@@ -403,7 +397,7 @@ export function endedRunSummary(
 
 export const USAGE = `usage:
   node scripts/review-replay-cli.ts replay --out <report.json> --provider <p> --model <m>
-      [--checkout <owner/name>=<path> --yes-post-to-github]... [--prompt-revision <git ref>] [--manifest <file>] [--runner <r>]
+      [--checkout <owner/name>=<path>]... [--prompt-revision <git ref>] [--manifest <file>] [--runner <r>]
   node scripts/review-replay-cli.ts compare <baseline.json> <candidate.json>`;
 
 export interface ReplayArguments {
@@ -430,13 +424,8 @@ const VALUE_FLAGS = new Set([
 export function parseReplayArguments(args: string[]): ReplayArguments {
   const values = new Map<string, string>();
   const checkouts = new Map<string, string>();
-  let consent = false;
   for (let index = 0; index < args.length; index += 1) {
     const flag = String(args[index]);
-    if (flag === "--yes-post-to-github") {
-      consent = true;
-      continue;
-    }
     if (!VALUE_FLAGS.has(flag))
       throw new Error(`Unknown option: ${flag}\n${USAGE}`);
     const value = args[index + 1];
@@ -468,10 +457,6 @@ export function parseReplayArguments(args: string[]): ReplayArguments {
     manifest: values.get("--manifest") ?? null,
     runner: values.get("--runner") ?? "sandcastle",
   };
-  if (checkouts.size && !consent)
-    throw new Error(
-      `--checkout runs the real review on each manifest pull request: it posts a review comment and labels on the pull request and can push a commit to its branch. Add --yes-post-to-github to allow that.\n${USAGE}`,
-    );
   return parsed;
 }
 

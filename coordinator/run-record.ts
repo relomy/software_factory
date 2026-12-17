@@ -99,6 +99,10 @@ export interface RunRecord {
   /** Whether the run created its task worktree (`fresh`) or opened one an earlier attempt left (`reused`); null when
    * the run recorded neither (#1063). */
   workspace: "fresh" | "reused" | null;
+  /** Present, and `true`, only on a review replay (`review --replay`); a normal run has no such field. */
+  replay?: true;
+  /** The `--head` a replay was given; absent when it reviewed the pull request's recorded head. */
+  replayHead?: string;
 }
 
 type SavedObject = Record<string, unknown>;
@@ -313,6 +317,14 @@ export function composeRunRecord(
       cause: closedOrNull(SLUG, retry.cause) ?? "unknown",
     })),
     workspace: memberOrNull(WORKSPACES, asObject(state.workspace).kind),
+    ...(state.replay === true
+      ? {
+          replay: true as const,
+          ...(closedOrNull(REVISION, state.replayHead)
+            ? { replayHead: closedOrNull(REVISION, state.replayHead)! }
+            : {}),
+        }
+      : {}),
   };
 }
 

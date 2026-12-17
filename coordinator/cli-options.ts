@@ -25,6 +25,9 @@ export interface CliOptions {
   routeSavedState?: boolean;
   reviewPullRequest?: number;
   noWriters?: boolean;
+  /** A review replay: set by `review --replay`, never parsed from `run` arguments. */
+  replay?: boolean;
+  replayHead?: string;
   implementFromMain?: boolean;
   intervention?: string;
 }

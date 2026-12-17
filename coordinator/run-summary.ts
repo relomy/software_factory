@@ -53,6 +53,10 @@ export interface RunSummary {
   operation: SummaryOperation;
   outcome: unknown;
   phases: PhaseSummary[];
+  /** `true` only on a review replay; a normal run's summary has no such field. */
+  replay?: true;
+  /** The `--head` a replay was given. */
+  replayHead?: string;
 }
 
 /** What a phase attempt is, as the coordinator knows it before it reads any session. */
@@ -334,6 +338,8 @@ export async function buildRunSummary({
   outcome,
   phases,
   diagnosticsDirectory,
+  replay,
+  replayHead,
 }: {
   runId: string;
   revision: { coordinatorCommit: string; coordinatorDirty: boolean | null };
@@ -342,6 +348,8 @@ export async function buildRunSummary({
   outcome: unknown;
   phases: PhaseFacts[];
   diagnosticsDirectory: string;
+  replay?: true;
+  replayHead?: string;
 }): Promise<RunSummary> {
   return {
     schemaVersion: RUN_SUMMARY_SCHEMA_VERSION,
@@ -354,6 +362,7 @@ export async function buildRunSummary({
     phases: await Promise.all(
       phases.map((facts) => phaseSummary(facts, diagnosticsDirectory)),
     ),
+    ...(replay ? { replay, ...(replayHead ? { replayHead } : {}) } : {}),
   };
 }
 
@@ -367,10 +376,20 @@ export const outcomeOf = (state: unknown) =>
  * origin, which is the same repository whenever the lower-cased names agree.
  */
 export function implementSummaryFacts(
-  options: { reviewPullRequest?: number; repositoryPath?: string },
+  options: {
+    reviewPullRequest?: number;
+    repositoryPath?: string;
+    replay?: boolean;
+    replayHead?: string;
+  },
   sourceIssue: { repo: string; issue: number } | undefined,
   checkoutSlug: (repositoryPath: string) => string | undefined,
-): { operation: SummaryOperation; target: SummaryTarget | null } {
+): {
+  operation: SummaryOperation;
+  target: SummaryTarget | null;
+  replay?: true;
+  replayHead?: string;
+} {
   const review = options.reviewPullRequest !== undefined;
   const slug = options.repositoryPath
     ? checkoutSlug(options.repositoryPath)
@@ -387,5 +406,11 @@ export function implementSummaryFacts(
       canonical !== undefined && number !== undefined
         ? { repo: canonical, number }
         : null,
+    ...(options.replay
+      ? {
+          replay: true as const,
+          ...(options.replayHead ? { replayHead: options.replayHead } : {}),
+        }
+      : {}),
   };
 }

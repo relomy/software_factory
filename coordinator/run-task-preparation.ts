@@ -10,6 +10,9 @@ export interface RunModeOptions {
   resumePublication?: boolean;
   publication?: unknown;
   reviewPullRequest?: { comparison?: unknown };
+  /** A review replay publishes nothing, so it has no publication writers. */
+  replay?: boolean;
+  replayHead?: string;
 }
 
 export function assertRunModes(options: RunModeOptions) {
@@ -20,6 +23,7 @@ export function assertRunModes(options: RunModeOptions) {
     resumePublication = false,
     publication,
     reviewPullRequest,
+    replay = false,
   } = options;
   if (
     retryEnded &&
@@ -45,8 +49,10 @@ export function assertRunModes(options: RunModeOptions) {
       "A PR-head run cannot be combined with direct implementation or resume modes",
     );
   }
-  if (reviewPullRequest && !publication)
+  if (reviewPullRequest && !publication && !replay)
     throw new Error("A PR-head run requires publication writers");
+  if (replay && (!reviewPullRequest || publication))
+    throw new Error("A replay is a PR-head run with no publication writers");
   if (reviewPullRequest && !reviewPullRequest.comparison)
     throw new Error(
       "A PR-head run requires a review comparison (the merge-base with the pull request's target branch)",

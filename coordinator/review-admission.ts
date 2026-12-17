@@ -26,7 +26,11 @@ import {
   reviewTask,
 } from "./review-request.ts";
 import type { ConversationLocker } from "./request-lock.ts";
-import { trustPolicyOf, UntrustedAuthorError } from "./trusted-text.ts";
+import {
+  trustPolicyOf,
+  UntrustedAuthorError,
+  type TrustPolicy,
+} from "./trusted-text.ts";
 
 type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
 
@@ -34,6 +38,11 @@ type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
 const reviewTracker = (writers: Writers) =>
   writers.tracker as ConversationLocker &
     Parameters<typeof prepareReviewRequest>[0]["tracker"];
+
+// What a replay reads of the pull request: no tracker write method (`review-replay-reader.ts`).
+export type CreatePullRequestReader = (options: {
+  repositoryPath: string;
+}) => Promise<Parameters<typeof prepareReviewRequest>[0]["tracker"]>;
 
 export type CreateWriters = (options: {
   repositoryPath: string;
@@ -53,37 +62,53 @@ export async function prepareReview(
   args: string[],
   {
     createWriters,
+    createPullRequestReader,
+    trust,
     fetchIssue,
   }: {
     createWriters: CreateWriters;
+    createPullRequestReader: CreatePullRequestReader;
+    /** Who is trusted besides owners and collaborators, for a replay, which has no writer identity. */
+    trust: () => Promise<TrustPolicy>;
     fetchIssue: (repo: string, issue: number) => Promise<unknown>;
   },
 ) {
-  const { pullRequest, runArguments } = parseReviewArguments(args);
+  const { pullRequest, runArguments, replay, head } =
+    parseReviewArguments(args);
   const options = parseOptions([
     ...runArguments,
     "--review-pr",
     String(pullRequest),
   ]);
+  if (replay) {
+    options.replay = true;
+    if (head !== undefined) options.replayHead = head;
+  }
   if (!options.repositoryPath) throw new Error("review requires --repo");
   const repositoryPath = resolve(options.repositoryPath);
   const stateDirectory = options.stateDir
     ? resolve(options.stateDir)
     : defaultStateDirectory();
   const taskId = newReviewTaskId(pullRequest);
-  const writers = await createWriters({
-    repositoryPath,
-    issue: pullRequest,
-    diagnosticsDirectory: resolve(stateDirectory, "diagnostics", taskId),
-    closesIssue: undefined,
-  });
+  // A replay holds no writers: it reads the pull request through a reader with no write method.
+  const writers = replay
+    ? undefined
+    : await createWriters({
+        repositoryPath,
+        issue: pullRequest,
+        diagnosticsDirectory: resolve(stateDirectory, "diagnostics", taskId),
+        closesIssue: undefined,
+      });
   const provenance = await prepareReviewRequest({
     pullRequest,
     taskId,
-    tracker: reviewTracker(writers),
+    tracker: writers
+      ? reviewTracker(writers)
+      : await createPullRequestReader({ repositoryPath }),
     repository: repositorySlugOrUndefined(repositoryPath),
     stateDirectory,
-    trust: trustPolicyOf(writers.identity),
+    trust: writers ? trustPolicyOf(writers.identity) : await trust(),
+    replay,
   });
   options.branch = provenance.branch;
   let task = reviewTask({ taskId, pullRequest });
@@ -257,13 +282,22 @@ export async function resolveReviewPullRequest({
         stateDirectory,
         trust: trustPolicyOf(writers!.identity),
       }));
-    reviewPullRequest = provenance.pullRequest;
+    // A replay's head is the one it was asked for, else the pull request's head as GitHub reports it (a merged pull
+    // request's at merge).
+    reviewPullRequest = {
+      ...provenance.pullRequest,
+      ...(options.replayHead ? { head: options.replayHead } : {}),
+    };
     reviewPullRequest.factoryOwned = provenance.factoryOwned;
     ensureCommitAvailable(
       resolve(options.repositoryPath),
       reviewPullRequest.head,
       "Pull request head",
       hostAccess,
+      // GitHub keeps a pull request's head here after its branch is deleted, a merge included.
+      options.replay
+        ? `refs/pull/${options.reviewPullRequest}/head`
+        : undefined,
     );
     task = { ...task, input: { ...task.input, head: reviewPullRequest.head } };
     // The target branch is fetched once: its tip supplies the commands (never the PR head; the checks still
