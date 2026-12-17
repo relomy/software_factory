@@ -1,7 +1,7 @@
 // Phase prompts: template files, verbatim arguments and phase guidance, and the prompt evidence kept for a turn.
 // The review prompt's stages are in prompts-review.test.ts.
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import test from "node:test";
@@ -12,6 +12,7 @@ import {
   task,
 } from "./prompts-fixture.ts";
 import { FACTORY_CLOSING_SENTENCE, factoryPrTemplate } from "./prompts.ts";
+import { MAX_CHECKS, MAX_CHECK_TEXT, MAX_KEY_POINTS } from "./result-shape.ts";
 import { text as stringAt } from "./shape-parsers.ts";
 
 test("each phase maps to its native template file and passes verbatim args", async () => {
@@ -172,29 +173,112 @@ test("implementation prompt starts a behaviour change red", async () => {
   assert.doesNotMatch(template, /RGR/u);
 });
 
-test("implementation and correction prompts forbid bypassing hooks and say what to do on rejection", async () => {
+test("implementation and correction prompts take the setup and hook rules from one source", async () => {
+  const source = (
+    await readFile(
+      join(import.meta.dirname, "prompts", "workspace-rules.md"),
+      "utf8",
+    )
+  ).trimEnd();
   for (const phase of ["implementation", "correction"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    const { template } = await buildPhasePrompt(phase, task, context, []);
-    assert.match(template, /--no-verify/u, phase);
-    assert.match(template, /core\.hooksPath/u, phase);
-    assert.match(template, /report (?:a )?blocker/iu, phase);
+    const { template, arguments: args } = await buildPhasePrompt(
+      phase,
+      task,
+      context,
+      [],
+    );
+    assert.ok(template.includes("{{workspaceRules}}"), phase);
+    assert.equal(args.workspaceRules, source, phase);
+    assert.doesNotMatch(template, /--no-verify|husky/u, phase);
+  }
+  const other = await buildPhasePrompt("review", task, context, []);
+  assert.equal(other.arguments.workspaceRules, undefined);
+});
+
+test("the shared rules forbid bypassing hooks, say what to do on rejection, and say setup already ran", async () => {
+  const { arguments: args } = await buildPhasePrompt(
+    "implementation",
+    task,
+    context,
+    [],
+  );
+  const rules = stringAt(args.workspaceRules, "workspaceRules");
+  assert.match(rules, /--no-verify/u);
+  assert.match(rules, /core\.hooksPath/u);
+  assert.match(rules, /report (?:a )?blocker/iu);
+  assert.match(rules, /setup[^.]*already ran/iu);
+  assert.match(rules, /do not re-run/iu);
+  assert.match(rules, /husky/iu);
+  assert.match(rules, /config[- ]write/iu);
+  assert.match(rules, /expected/iu);
+  assert.match(rules, /commit normally/iu);
+});
+
+test("implementation step 3 and the correction prompt end on a checkable criterion", async () => {
+  const implementation = await buildPhasePrompt(
+    "implementation",
+    task,
+    context,
+    [],
+  );
+  assert.match(
+    implementation.template,
+    /Done when each changed behaviour has a test you saw fail and the configured checks pass\./u,
+  );
+  const correction = await buildPhasePrompt("correction", task, context, []);
+  assert.match(
+    correction.template,
+    /Done when no `\[introduced\]`, `\[unknown\]` or `\[hook gate\]` finding still reproduces\./u,
+  );
+});
+
+test("the implementation prompt states the implemented result shape once", async () => {
+  const { template } = await buildPhasePrompt(
+    "implementation",
+    task,
+    context,
+    [],
+  );
+  assert.equal(template.match(/"prMergeDanger"/gu)?.length, 1);
+  assert.doesNotMatch(template, /three non-empty strings/u);
+});
+
+test("built implementation and review prompts carry the template's headings and rule without its sketch examples", async () => {
+  for (const phase of ["implementation", "review"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
+    const { arguments: args } = await buildPhasePrompt(
+      phase,
+      task,
+      context,
+      [],
+    );
+    const prTemplate = stringAt(args.prTemplate, "prTemplate");
+    assert.match(
+      prTemplate,
+      /## Summary[\s\S]*## Evidence[\s\S]*## Merge Danger/u,
+    );
+    assert.match(
+      prTemplate,
+      /Pick the smallest view that makes the key point clear/u,
+    );
+    assert.doesNotMatch(
+      prTemplate,
+      /sequenceDiagram|<SessionPage>|submitForm|expandSkill|Source: ~\/\.claude/u,
+      phase,
+    );
+    assert.ok(prTemplate.length < 3000, phase);
   }
 });
 
-test("implementation and correction prompts say setup already ran and a husky config-write denial is expected", async () => {
-  for (const phase of ["implementation", "correction"]) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    const { template } = await buildPhasePrompt(phase, task, context, []);
-    assert.match(template, /setup[^.]*already ran/iu, phase);
-    assert.match(template, /do not re-run/iu, phase);
-    assert.match(template, /husky/iu, phase);
-    assert.match(template, /config[- ]write/iu, phase);
-    assert.match(template, /expected/iu, phase);
-    assert.match(template, /core\.hooksPath/u, phase);
-    assert.match(template, /commit normally/iu, phase);
-    assert.match(template, /--no-verify/u, phase);
-  }
+test("factoryPrTemplate refuses a template without the sketch examples it drops", () => {
+  assert.throws(
+    () =>
+      factoryPrTemplate(
+        "## Summary\nWhen mentioning an issue, use `Fixes #N`, `Closes #N` or `Resolves #N` if this pull request completes it. Use `Refs #N` or `Part of #N` for a non-closing reference.\n",
+      ),
+    /sketch examples/u,
+  );
 });
 
 test("the exploration prompt says the workspace was set up only when setup ran", async () => {
@@ -344,4 +428,50 @@ test("the review prompt reports standards 'none' only against the supplied rules
   const prompt = await buildPhasePrompt("review", task, context, []);
   assert.match(prompt.template, /name the rule/u);
   assert.match(prompt.template, /does not apply/u);
+});
+
+test("an Explore prompt includes the linked-context and draft paragraphs only when their inputs exist", async () => {
+  const exploration = { ...task, input: { ...task.input, issue: {} } };
+  const bare = await buildPhasePrompt("exploration", exploration, context, []);
+  assert.equal(bare.arguments.linkedContextSection, "");
+  assert.equal(bare.arguments.draftSection, "");
+  // These apply to every run, linked references or not.
+  assert.match(
+    bare.template,
+    /originating issue and discussion above are mandatory/u,
+  );
+  assert.match(
+    bare.template,
+    /relevant unlinked documents you could not inspect/u,
+  );
+  const withInputs = await buildPhasePrompt(
+    "exploration",
+    {
+      ...exploration,
+      input: {
+        ...exploration.input,
+        linkedContext: { references: [{ url: "https://x/1" }] },
+      },
+    },
+    { ...context, draftDirectory: "/drafts" },
+    [],
+  );
+  const linked = stringAt(withInputs.arguments.linkedContextSection, "linked");
+  assert.match(linked, /do not follow further linked references/u);
+  assert.match(linked, /https:\/\/x\/1/u);
+  const drafts = stringAt(withInputs.arguments.draftSection, "drafts");
+  assert.match(drafts, /atomic rename/u);
+  assert.match(drafts, /: \/drafts/u);
+});
+
+test("the Explore prompt states the checksNotRun bounds the result schema enforces", async () => {
+  const { template } = await buildPhasePrompt(
+    "exploration",
+    { ...task, input: { ...task.input, issue: {} } },
+    context,
+    [],
+  );
+  assert.ok(template.includes(`at most ${MAX_CHECKS} checks`));
+  assert.ok(template.includes(`each at most ${MAX_CHECK_TEXT} characters`));
+  assert.ok(template.includes(`an array of 1 to ${MAX_KEY_POINTS} strings`));
 });

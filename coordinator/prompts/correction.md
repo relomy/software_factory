@@ -36,12 +36,13 @@ Address only the blocking findings above on the current task branch.
 {{checks}}
 3. **Commit** — make a single git commit describing the correction, in the target repository's commit conventions (its hooks, contributing docs, and recent history).
 
+Done when no `[introduced]`, `[unknown]` or `[hook gate]` finding still reproduces.
+
 ## Rules
 
 - Save redirected check output and temporary logs under the existing `$TMPDIR`, outside the repository. A growing in-tree log changes the repository contents while checks run.
-- Never bypass git hooks: no `--no-verify`, no `core.hooksPath` override, and no disabling hooks by any other means. If a hook rejects the commit, fix the commit; if it cannot be fixed, report a blocker.
-- The repository's setup commands already ran successfully in this workspace before this call. Do not re-run them, even if the repository's instructions say to run setup. A husky or Git config-write denial ("could not write config file ... Operation not permitted") in setup output is expected in this sandbox: Git config is read-only by design and the coordinator installed the hooks. Verify hooks with `git config --get core.hooksPath` and by listing that hooks directory, then commit normally. This does not relax the no-bypass rule above.
-- Do not push, merge, close the issue, or comment on it.
+{{workspaceRules}}
+- Leave publication to the coordinator: commit, then report in the result. Do not push, merge, close the issue, or comment on it.
 - If you are blocked and cannot fix the findings (a failing test or hook you cannot fix, missing context, external dependency), commit any edits you made, then report the blocker. If a material clarification is needed, commit any edits you made, then ask instead. When both apply, ask the question and give the blocker as context. A question or blocker may follow edits.
 
 # Done

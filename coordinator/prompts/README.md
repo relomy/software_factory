@@ -171,7 +171,7 @@ after the investigation and never changes labels. Full originating issue metadat
 comments are prompt arguments; none is interpolated into a shell command.
 The `linkedContext` argument adds bounded first-hop GitHub issue/document reads plus explicit
 inaccessible and omitted reference records (#137). Linked context has its own count/byte budget
-and cannot replace the complete originating discussion. The prompt forbids further external
+and cannot replace the complete originating discussion. When linked references exist, the prompt forbids further external
 traversal, asks for relevant supplied references to be considered, and requires disclosure of
 references actually read, material omissions and affected conclusions. The host appends its
 reference ledger even to deadline reports; model statements and factual relevance remain the
@@ -204,3 +204,10 @@ pre-existing ones alone. Only an `introduced` failure or a hook-gate failure tri
 finding reaches the prompt, so the legend covers `[unknown]` ones that ride along (see
 [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#correction)). The labels are part of the `findings` argument, so no new template argument was added. The
 model's own claims never decide a label.
+
+## Prompt trim (#1185)
+
+- `{{prTemplate}}` carries `pr-template.md`'s three headings, the "pick the smallest view" rule and a one-line list of views, not its sketch examples or source comment (`factoryPrTemplate`).
+- `implementation.md` and `correction.md` take their setup and hook rules from `workspace-rules.md` through `{{workspaceRules}}`, so the two cannot differ.
+- `exploration.md` takes its linked-context and draft paragraphs from `exploration-linked-context.md` and `exploration-drafts.md`, only when the run has linked references or a draft directory.
+- Step 3 of `implementation.md` and `correction.md` end on a checkable criterion; Explore stops when every competing explanation has a cited observation or a named reason it could not be tested.

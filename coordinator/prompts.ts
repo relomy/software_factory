@@ -68,13 +68,33 @@ const HUMAN_CLOSING_SENTENCE =
 export const FACTORY_CLOSING_SENTENCE =
   "The coordinator adds this pull request's closing reference to its footer. When mentioning another issue, use `Refs #N` or `Part of #N`.";
 
+// The sketch examples cost about a fifth of a review prompt and most runs need only the rule, so the prompt carries
+// the template's headings and the "smallest view" rule with this list of views in their place.
+const SKETCH_VIEWS =
+  "Views to choose from: pseudocode for logic, a call tree for runtime control flow, a component tree for UI structure, a shallow file tree for file responsibility or a broad refactor, Mermaid for component interaction or data flow, a `diff` when the point is what changes and the surrounding shape already exists, or the whole block when most of it is new.";
+
 export function factoryPrTemplate(template: string): string {
   if (!template.includes(HUMAN_CLOSING_SENTENCE))
     throw new Error(
       "pr-template.md no longer carries the closing-keyword sentence factoryPrTemplate replaces",
     );
-  return template.replace(HUMAN_CLOSING_SENTENCE, FACTORY_CLOSING_SENTENCE);
+  const examples = template.indexOf("\n- Show logic or an algorithm");
+  const guidance = template.indexOf("#### Guidance");
+  if (examples === -1 || guidance < examples)
+    throw new Error(
+      "pr-template.md no longer has the sketch examples factoryPrTemplate drops",
+    );
+  return (
+    template.slice(0, examples) +
+    `\n\n${SKETCH_VIEWS}\n\n` +
+    template.slice(guidance)
+  )
+    .replace(/^<!--[\s\S]*?-->\n\n/u, "")
+    .replace(HUMAN_CLOSING_SENTENCE, FACTORY_CLOSING_SENTENCE);
 }
+
+// The setup and hook rules `implementation.md` and `correction.md` share, from one file so the two cannot differ.
+export const WORKSPACE_RULES_FILE = "workspace-rules.md";
 
 const SETUP_RAN_NOTICE =
   "The host already ran this repository's setup in the workspace, so do not re-run dependency installs.";
@@ -85,6 +105,13 @@ const PHASES = new Set([
   "review",
   "exploration",
 ]);
+
+function hasLinkedReferences(linkedContext: unknown): boolean {
+  const references = (
+    linkedContext as { references?: unknown } | null | undefined
+  )?.references;
+  return Array.isArray(references) && references.length > 0;
+}
 
 const quoted = (names: readonly string[]) =>
   names.map((name) => `\`${name}\``).join(", ");
@@ -163,6 +190,34 @@ export async function buildPhasePrompt(
     noBrowserNotice: context.noBrowserNotice ?? "",
     // Empty unless the target's setup ran in this run's sandbox (explore/investigation.ts).
     setupNotice: context.setupRan ? SETUP_RAN_NOTICE : "",
+    workspaceRules: ["implementation", "correction"].includes(phase)
+      ? (
+          await readFile(join(PROMPT_DIRECTORY, WORKSPACE_RULES_FILE), "utf8")
+        ).trimEnd()
+      : undefined,
+    // Present only when the run has the input the paragraph is about (linked references, a draft directory).
+    linkedContextSection: hasLinkedReferences(task.input.linkedContext)
+      ? (
+          await readFile(
+            join(PROMPT_DIRECTORY, "exploration-linked-context.md"),
+            "utf8",
+          )
+        )
+          .trimEnd()
+          .replace("{{linkedContext}}", () =>
+            JSON.stringify(task.input.linkedContext),
+          )
+      : "",
+    draftSection: context.draftDirectory
+      ? (
+          await readFile(
+            join(PROMPT_DIRECTORY, "exploration-drafts.md"),
+            "utf8",
+          )
+        )
+          .trimEnd()
+          .replace("{{draftDirectory}}", () => context.draftDirectory!)
+      : "",
   };
   const promptName =
     phase === "exploration"
