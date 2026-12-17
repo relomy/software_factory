@@ -32,6 +32,21 @@ const TARGETS = new Map<string, BrowserTarget>([
       ],
     },
   ],
+  [
+    "relomy/factory_ops",
+    {
+      repository: "relomy/factory_ops",
+      fixture: "Dashboard fixture server (npm run dashboard:fixture)",
+      serverCommand: "npm run dashboard:fixture -- --host 127.0.0.1",
+      // The dashboard's sources before and after its planned move.
+      uiPaths: [
+        "scripts/dashboard*",
+        "scripts/run-drilldown*",
+        "scripts/transcript.ts",
+        "dashboard/",
+      ],
+    },
+  ],
 ]);
 
 // A standalone pull request review and the review within an implementation run opt in the same way.
