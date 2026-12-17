@@ -31,10 +31,18 @@ async function render(body: string) {
   return prompt;
 }
 
-// The example is the one line that starts with a JSON object whose first member is `result`.
+// The example is the first line of JSON after the line that introduces it ("Example of ..."), whatever its first
+// member is called. A finder keyed to a member name would miss a wrongly wrapped example instead of failing it
+// against the schema.
 function example(prompt: string): unknown {
-  const line = prompt.split("\n").find((l) => l.startsWith('{"result"'));
-  assert.ok(line, "the prompt carries an example report object");
+  const lines = prompt.split("\n");
+  const intro = lines.findIndex((line) => line.startsWith("Example of "));
+  assert.notEqual(intro, -1, "the prompt introduces an example");
+  const line = lines.slice(intro + 1).find((l) => l.startsWith("{"));
+  assert.ok(
+    line,
+    "the prompt carries an example object after its introduction",
+  );
   return JSON.parse(line);
 }
 
@@ -48,7 +56,14 @@ for (const variant of VARIANTS) {
 
   test(`the ${variant.name} prompt's example passes the schema as the report`, async () => {
     const report = example(await render(variant.body));
-    assert.equal(schemaAccepts(schema, { report }), true);
+    const missing = branchSchema.required.filter(
+      (member) => !Object.hasOwn(report as object, member),
+    );
+    assert.equal(
+      schemaAccepts(schema, { report }),
+      true,
+      `the example fails the schema; members it lacks: ${missing.join(", ") || "none"}`,
+    );
     assert.equal(
       schemaAccepts(schema, { report: { report } }),
       false,
