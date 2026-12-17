@@ -75,7 +75,7 @@ test("the run-lifecycle doc's Review gate section has a table row for every gate
   const rows = section.split("\n");
   for (const name of GATE_FIELD_NAMES)
     assert.ok(
-      rows.some((row) => row.startsWith(`| \`${name}\` |`)),
+      rows.some((row) => new RegExp(`^\\|\\s*\`${name}\`\\s*\\|`).test(row)),
       `doc has no table row for \`${name}\``,
     );
 });
