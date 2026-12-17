@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { childEnv } from "./child-env.ts";
+import { childEnv } from "./test-support/child-env.ts";
 
 const MARKER = "FACTORY_UNIT_RUN_ROOT";
 
