@@ -203,3 +203,21 @@ test("the to-check count includes a diff whose test files could not be listed", 
   } as never);
   assert.match(body, /Review: 0 fixes, 1 to check before merging$/mu);
 });
+
+test("a review of a pull request with no source issue says no acceptance criteria were checked in its summary line", () => {
+  const line = (change: Record<string, unknown>) =>
+    buildRunReport({
+      ...base,
+      status: "human-review",
+      pullRequestReview: { number: 7 },
+      ...change,
+    } as never).split("\n")[5]!;
+  assert.match(
+    line({}),
+    /No source issue was found; no acceptance criteria were checked$/u,
+  );
+  assert.doesNotMatch(
+    line({ sourceAssociation: { repo: "o/r", issue: 12 } }),
+    /No source issue/u,
+  );
+});

@@ -95,6 +95,24 @@ function scanReferences(text: string) {
   return references;
 }
 
+// The first reference a closing keyword takes in the same repository as `repository`, or undefined: `Fixes #N`,
+// `Fixes owner/name#N` or `Fixes https://github.com/owner/name/issues/N`, the forms GitHub closes on. A reference to
+// another repository is skipped, and so is a pull request URL or a reference in code or a comment.
+// Own pattern, not `scanReferences`: that finds only a bare `#N` and cannot tell a closing keyword or name a repository.
+export function firstClosingReference(body: string, repository: string) {
+  const name = String.raw`[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+`;
+  const pattern = new RegExp(
+    String.raw`(?<![A-Za-z0-9])(?:${CLOSING_KEYWORD})[*_]*:?[*_]*[ \t]+(?:https://github\.com/(${name})/issues/|(${name})?#)(\d+)\b`,
+    "gi",
+  );
+  for (const match of maskCode(body).matchAll(pattern)) {
+    const named = match[1] ?? match[2];
+    if (named === undefined || named.toLowerCase() === repository.toLowerCase())
+      return Number(match[3]);
+  }
+  return undefined;
+}
+
 export function parseIssueReferences(body: string) {
   return scanReferences(maskCode(body)).map(({ number, marked }) => ({
     number,

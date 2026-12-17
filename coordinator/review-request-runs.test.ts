@@ -24,6 +24,7 @@ import type { WithSession } from "./cli-dependencies.ts";
 import { initializeRunRepository } from "./run-repository.ts";
 import { testWithSeatbelt } from "./test-capabilities.ts";
 import { UntrustedAuthorError } from "./trusted-text.ts";
+import { gitStandIn } from "../scripts/test-support/git-stand-in.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 // withReviewRequest points HOME at its fixture while a test runs; the real home is read once, at import.
@@ -204,25 +205,6 @@ test("an accepted review request does not lock the pull request's conversation",
     assert.deepEqual(locked, []);
   }));
 
-test("an unmarked PR review says no source issue is available", () =>
-  withReviewRequest({ pr: { body: "ordinary PR" } }, async ({ deps, args }) => {
-    let request: string | undefined;
-    const withoutIssue = {
-      ...deps,
-      createPhaseRunner: async () => ({
-        async run(_phase: string, options: { task: { request?: string } }) {
-          request = options.task.request;
-          return { result: "failed", findings: ["red"] };
-        },
-      }),
-    };
-    await runCli(args(), withoutIssue);
-    assert.equal(
-      request,
-      "No source issue is available for this pull request.",
-    );
-  }));
-
 test("a review request is refused by admission while another unresolved record exists", () =>
   withReviewRequest(
     {
@@ -264,19 +246,6 @@ test("repeated review requests mint new review task ids and modify no existing r
     for (const key of Object.keys(before))
       assert.equal(after[key], before[key], `${key} is unchanged`);
   }));
-
-// The fixture's origin is a local bare repository. This `git` stand-in sends the GitHub URL (and a fetch of `origin`)
-// there.
-const gitStandIn = (remote: string) => `#!${process.execPath}
-const { spawnSync } = require('node:child_process');
-const args = process.argv.slice(2);
-if (args[0] === 'fetch' && args.includes('origin'))
-  args[args.indexOf('origin')] = ${JSON.stringify(remote)};
-if (['push', 'ls-remote'].includes(args[0]) && args.includes('https://github.com/o/r.git'))
-  args[args.indexOf('https://github.com/o/r.git')] = ${JSON.stringify(remote)};
-const result = spawnSync('/usr/bin/git', args, { stdio: 'inherit' });
-process.exit(result.status ?? 1);
-`;
 
 testWithSeatbelt(
   "review --pr gives its writers the review task's diagnostics directory, so a hook-rejected publication keeps its output tail",
