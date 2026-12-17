@@ -36,6 +36,8 @@ function endedRun(extra: Record<string, unknown> = {}) {
     },
     publication: { pullRequest: { number: 1060, url: "https://x" } },
     reviewGate: {
+      findings: 4,
+      fixed: 2,
       requiredUnresolved: 1,
       optionalDeclined: 2,
       inferredDeferred: 3,
@@ -71,6 +73,8 @@ test("a run that publishes a pull request records every field", () => {
     explore: null,
     stopCategory: "completed",
     review: {
+      findings: 4,
+      fixed: 2,
       requiredUnresolved: 1,
       optionalDeclined: 2,
       inferredDeferred: 3,
@@ -120,6 +124,17 @@ test("the report body, the CLI summary and the job output carry the same record"
   });
   assert.deepEqual(lines, [`${runRecordOutputLine(record)}\n`]);
   assert.deepEqual(JSON.parse(lines[0]!.slice("run-record=".length)), record);
+});
+
+test("a record saved before the counts existed reads them as unknown, not zero", () => {
+  const old: Record<string, unknown> = { ...endedRun().reviewGate };
+  delete old.findings;
+  delete old.fixed;
+  const record = composeRunRecord(endedRun({ reviewGate: old }));
+  assert.ok(typeof record.review === "object");
+  assert.equal(record.review.findings, null);
+  assert.equal(record.review.fixed, null);
+  assert.equal(record.review.requiredUnresolved, 1);
 });
 
 test("a run with no pull request, a retried run and a deadline run", () => {

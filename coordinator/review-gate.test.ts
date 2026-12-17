@@ -110,6 +110,8 @@ test("a reviewed result without findings or criteria still records zero counts a
     const { state } = await run(review);
     assert.equal(state.status, "human-review");
     assert.deepEqual(state.reviewGate, {
+      findings: 0,
+      fixed: 0,
       requiredUnresolved: 0,
       optionalDeclined: 0,
       inferredDeferred: 0,
@@ -120,6 +122,19 @@ test("a reviewed result without findings or criteria still records zero counts a
       held: false,
     });
   }
+});
+
+test("the gate counts the findings the review submitted and the ones it fixed", async () => {
+  const optional = { ...finding, severity: "optional" };
+  const fixed = { ...finding, disposition: "fixed" };
+  const { state } = await run({
+    summary: "Mixed",
+    findings: [fixed, { ...fixed, title: "Other" }, optional, finding],
+    criteria: [],
+  });
+  const gate = state.reviewGate as { findings: number; fixed: number };
+  assert.equal(gate.findings, 4);
+  assert.equal(gate.fixed, 2);
 });
 
 test("an unresolved required finding keeps the pull request draft and ends needs-human", async () => {
@@ -135,6 +150,8 @@ test("an unresolved required finding keeps the pull request draft and ends needs
   assert.match(comment, /Dedup is missing/);
   assert.match(comment, /src\/a\.ts:12/);
   assert.deepEqual(state.reviewGate, {
+    findings: 1,
+    fixed: 0,
     requiredUnresolved: 1,
     optionalDeclined: 0,
     inferredDeferred: 0,
