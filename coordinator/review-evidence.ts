@@ -3,6 +3,7 @@
 
 import { commandFailed, type ModelCommand } from "./model-commands.ts";
 import type { ReviewCriterion, ReviewFindingSet } from "./review-findings.ts";
+import { auditFlags } from "./review-audit.ts";
 import type { TestFileCheck } from "./review-gate.ts";
 
 /** Whether a path is a test file: a `.test.` or `.spec.` file, a `_test` or `test_` file, or one under a test directory. */
@@ -18,6 +19,8 @@ export const isTestPath = (path: string) =>
 export interface ReviewEvidence {
   commands?: readonly ModelCommand[];
   diffTestFiles?: readonly string[];
+  /** The pull request body, which the audit's claims table is expected to cover when it has text. */
+  pullRequestBody?: string;
 }
 
 const LEADING_CD = /^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*/u;
@@ -66,10 +69,10 @@ function redRunGap(
 /** The review as the coordinator holds it: a `tested` criterion without a proven red run becomes `inferred`, with
  * the reason it was downgraded (the self-report alone never proves one, so an unavailable command record downgrades
  * every `tested` criterion), a review that recorded no test files over a diff that has some is marked, and so is a
- * diff whose test files could not be listed. */
+ * diff whose test files could not be listed. The audit's flags are raised here too (flag-only). */
 export function assessReview(
   review: ReviewFindingSet,
-  { commands, diffTestFiles }: ReviewEvidence = {},
+  { commands, diffTestFiles, pullRequestBody }: ReviewEvidence = {},
 ): ReviewFindingSet & { criteria: ReviewCriterion[] } {
   const assess = (item: ReviewCriterion): ReviewCriterion => {
     const gap =
@@ -87,6 +90,11 @@ export function assessReview(
     ...review,
     criteria: (review.criteria ?? []).map(assess),
     testFileCheck: testFileCheckOfDiff(diffTestFiles, review.testFilesRead),
+    auditFlags: auditFlags(review.audit, {
+      commands,
+      diffTestFiles,
+      pullRequestBody,
+    }),
   };
 }
 

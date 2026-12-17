@@ -1,6 +1,7 @@
 // The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
 // question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
 // to `coordinator/report.ts`.
+import type { AuditFlag } from "../review-audit.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
 import {
@@ -47,6 +48,7 @@ interface StatusExplanationState extends UnusableResultState, RefusedRun {
   questions?: string[];
   reviewFindings?: ReviewFinding[] | null;
   reviewCriteria?: ReviewCriterion[] | null;
+  reviewAuditFlags?: AuditFlag[] | null;
   reviewGate?: SavedReviewGate | null;
   pullRequestReview?: { factoryOwned?: boolean } | null;
   failedStage?: string;
@@ -263,6 +265,7 @@ function unresolvedFindingsLines(state: StatusExplanationState) {
   const review = {
     findings: state.reviewFindings ?? [],
     criteria: state.reviewCriteria ?? [],
+    auditFlags: state.reviewAuditFlags ?? [],
     testFileCheck: gate?.testFileCheck,
   };
   const outcome = reviewOutcome(review);

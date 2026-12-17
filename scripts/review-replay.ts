@@ -141,6 +141,10 @@ export interface ReplayEntry {
     findings: ReviewFinding[];
     criteria: ReviewCriterion[];
     gate: unknown;
+    /** The audit the review submitted (`coordinator/review-audit.ts`); absent when it returned none. */
+    audit?: unknown;
+    /** The same-session correction turns the review needed (not a resumed continuation); null where the run record did not keep them. */
+    repairs: number | null;
   };
   toCheck: string[];
   /** Model commands the run made and the wall seconds it took; null where a baseline never recorded them. */
@@ -291,7 +295,13 @@ export function entryFromRun(facts: RunFacts): ReplayEntry {
         countOrNull(gate.fixed) ??
         findings.filter(({ disposition }) => disposition === "fixed").length,
     },
-    review: { findings, criteria, gate: runRecordReview },
+    review: {
+      findings,
+      criteria,
+      gate: runRecordReview,
+      ...(isRecord(review.audit) ? { audit: review.audit } : {}),
+      repairs: countOrNull(gate.repairs),
+    },
     toCheck,
     commands,
     seconds,
@@ -400,13 +410,14 @@ export function replayReviewArguments(facts: {
 
 /** The ended-run summary a coordinator command prints to stdout: `JSON.stringify(summary, null, 2)` in
  * coordinator/run-execution.ts, so it opens on a line that is only `{` and closes on one that is only `}`. Log lines
- * before it and the unpublished report after it may hold braces, so the last such span that parses as an object
- * with a `taskId` and a `runId` is the summary (coordinator/README.md "Ended-run output"). */
+ * before it and the unpublished report after it may hold braces, so the first such span that parses as an object
+ * with a `taskId` and a `runId` is the summary (the report after it ends in a fenced run record that has both too;
+ * coordinator/README.md "Ended-run output"). */
 export function endedRunSummary(
   stdout: string,
 ): Record<string, unknown> | undefined {
   const lines = stdout.split("\n");
-  for (let start = lines.length - 1; start >= 0; start -= 1) {
+  for (let start = 0; start < lines.length; start += 1) {
     if (lines[start] !== "{") continue;
     for (let end = start + 1; end < lines.length; end += 1) {
       if (lines[end] !== "}") continue;

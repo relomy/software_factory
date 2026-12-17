@@ -2,6 +2,7 @@
 // It is distinct from the result block the model writes, which `result-shape.ts` checks and the runner returns. The
 // engine normalizes what the runner returned (`normalizeResult`) into the unions below, so the flow reads tagged
 // kinds. The baseline checks on the starting commit are not a phase result: they stay the runner's own result.
+import type { ReviewAudit } from "./review-audit.ts";
 import {
   humanStopOf,
   resultShapeError,
@@ -77,6 +78,8 @@ export type ReviewResult = ReviewNarrative &
         findings?: ReviewFinding[];
         criteria?: ReviewCriterion[];
         testFilesRead?: string[];
+        /** The structured audit the reviewer returned, checked by `review-audit.ts`. */
+        audit?: ReviewAudit;
       })
     | (ReviewerHead & {
         result: "blocked";

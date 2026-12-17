@@ -1,6 +1,7 @@
 // The ended-run report's fixed human summary: four lines, always in this order (Outcome, Your action, Links, Checks and
 // review), above every collapsed section. Read from the saved run, never from the model's text, so nothing a model
 // wrote can reach the lines above the first collapse. Private to `coordinator/report.ts`.
+import type { AuditFlag } from "../review-audit.ts";
 import { type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
 import type { ReviewCriterion, ReviewFinding } from "../review-findings.ts";
@@ -25,6 +26,7 @@ export interface HumanSummaryState {
   setupFailure?: unknown;
   reviewFindings?: ReviewFinding[] | null;
   reviewCriteria?: ReviewCriterion[] | null;
+  reviewAuditFlags?: AuditFlag[] | null;
   reviewGate?: SavedReviewGate | null;
   pullRequestReview?: unknown;
   sourceAssociation?: unknown;
@@ -160,6 +162,7 @@ function reviewText(state: HumanSummaryState) {
   const review = {
     findings: state.reviewFindings ?? [],
     criteria: state.reviewCriteria ?? [],
+    auditFlags: state.reviewAuditFlags ?? [],
   };
   const fixes = review.findings.filter(
     (finding) => finding.disposition === "fixed",
@@ -175,6 +178,7 @@ function reviewText(state: HumanSummaryState) {
     outcome.unmetCriteria.length +
     outcome.declinedFindings.length +
     outcome.deferredCriteria.length +
+    outcome.auditFlags.length +
     (outcome.allInferred ? 1 : 0) +
     (outcome.testFileCheck === "unread" || outcome.testFileCheck === "unlisted"
       ? 1
