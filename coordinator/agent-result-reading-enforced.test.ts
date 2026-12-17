@@ -102,3 +102,23 @@ test("the raw object is kept as the read's block, for the phase evidence", () =>
   const read = readAgentResult(`prose${enforced(REPORT)}`, "implementation");
   assert.deepEqual(read.blocks, [enforced(REPORT)]);
 });
+
+test("a <factory-result> block drops its null members the same way, so a question with null summary and blocker is valid", () => {
+  const question = {
+    result: "question",
+    questions: ["Which one?"],
+    blocker: null,
+    summary: null,
+    details: null,
+  };
+  const fromBlock = readAgentResult(block(question), "review");
+  assert.equal(fromBlock.kind, "valid");
+  assert.deepEqual(fromBlock.output, {
+    result: "question",
+    questions: ["Which one?"],
+  });
+  assert.deepEqual(
+    fromBlock.output,
+    readAgentResult(enforced(question), "review").output,
+  );
+});

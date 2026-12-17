@@ -191,7 +191,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(preamble, /need no wrong runtime result/u, mode);
     assert.match(
       preamble,
-      /unsure whether something is a real problem, it is not a finding: mention it in `details`[^.]*do not change code/u,
+      /unsure whether something is a real problem, run something that settles it[\s\S]*?List a doubt in `details` only when[^.]*do not change code/u,
       mode,
     );
     for (const name of [
@@ -231,7 +231,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     );
     assert.match(
       template,
-      /A problem you are unsure is real is not a correctness finding: mention it in `details`/u,
+      /A problem you are unsure is real is settled by running something that would settle it/u,
       mode,
     );
     assert.match(body.CORRECTNESS, /Trace changed values/u, mode);
@@ -313,7 +313,7 @@ test("review prompt closes a material inferred criterion instead of noting it, i
     assert.match(template, /A bare "no test covers this" does not qualify/u);
     assert.match(
       template,
-      /unsure whether something is a real problem[^.]*mention it in `details`/u,
+      /unsure whether something is a real problem, run something that settles it[\s\S]*?in `details`/u,
     );
   }
 });

@@ -127,7 +127,7 @@ test("every phase prompt's result example is accepted through the real runner an
           result: filled,
           commit:
             filled.result === "implemented" ||
-            (phase === "review" && filled.prSummary !== undefined),
+            (phase === "review" && typeof filled.prSummary === "string"),
         }),
         // A variant's example is run against an issue that selects it, so its own result rules apply.
         variantIssue ? { issueBody: variantIssue.body } : {},
@@ -150,7 +150,7 @@ test("every phase prompt's result example is accepted through the real runner an
         assert.equal(state.reviewSummary, filled.summary, label);
         assert.equal(state.reviewDetails, filled.details, label);
       }
-      if (phase === "review" && filled.prSummary !== undefined) {
+      if (phase === "review" && typeof filled.prSummary === "string") {
         // A review edits the body only; the implementation title stays.
         assert.equal(
           state.prBody,

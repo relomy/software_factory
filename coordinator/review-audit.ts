@@ -4,6 +4,7 @@
 // flags never hold the pull request; the gate counts them (`review-gate.ts`).
 
 import type { ModelCommand } from "./model-commands.ts";
+import { unsettledBodyLines } from "./review-audit-body.ts";
 
 export const AUDIT_COMMAND_RESULTS = ["passed", "failed", "error"] as const;
 export const CLAIM_VERDICTS = ["verified", "refuted", "unverifiable"] as const;
@@ -34,7 +35,8 @@ export interface AuditClaim {
 
 export interface AuditRisk {
   risk: string;
-  /** A recorded command or a `file:line` read path; empty when the row gives none (flagged). */
+  /** A command in the review's command record. A `file:line` read is not a probe; a risk with no recorded probe is a
+   * `couldNotRun` row naming the barrier. Empty or unrecorded is flagged. */
   probe: string;
   outcome: string;
 }
@@ -391,18 +393,21 @@ const namesFile = (
 /** What the audit lacks for the pull request's added test files: the audit itself, then each file with neither a `red`
  * row nor a `couldNotRun` row. A `red` row covers a file when it is for that file and its command names it; a
  * `couldNotRun` row covers the files its command or error names, and, when the command record is given, only when its
- * command is a recorded run that failed (a plan or a command never tried clears nothing). This is what the model is asked to repair. Empty when
- * the audit has what is needed. */
+ * command is a recorded run that failed (a plan or a command never tried clears nothing). A test file in `moved` (a
+ * rename with unchanged assertions, see `movedTestFiles`) needs neither row. This is what the model is asked to
+ * repair. Empty when the audit has what is needed. */
 export function auditGaps(
   audit: ReviewAudit | undefined,
   diffTestFiles: readonly string[] | undefined,
   commands?: readonly ModelCommand[],
+  moved: readonly string[] = [],
 ): string[] {
   if (!audit) return ["the `audit` member is missing"];
   const files = diffTestFiles ?? [];
   return files
     .filter(
       (file) =>
+        !moved.includes(file) &&
         !audit.red.some(
           (row) =>
             covers(row.testFile, file) && namesFile(row.command, file, files),
@@ -430,11 +435,17 @@ export function auditOfOutput(output: unknown): ReviewAudit | undefined {
 export function auditRepairPrompt(
   output: unknown,
   diffTestFiles: readonly string[] | undefined,
+  moved: readonly string[] = [],
 ): string | undefined {
   if (!isRecord(output) || output.result !== "reviewed") return undefined;
   if (output.audit !== undefined && output.audit !== null && auditError(output))
     return undefined;
-  const gaps = auditGaps(auditOfOutput(output), diffTestFiles);
+  const gaps = auditGaps(
+    auditOfOutput(output),
+    diffTestFiles,
+    undefined,
+    moved,
+  );
   if (gaps.length === 0) return undefined;
   return `Your review result is missing audit evidence: ${gaps.join("; ")}. Give exactly one corrected result as your final output, in its \`report\` member, that keeps the same result and adds what is missing: the \`audit\` object (commandsRun, red, claims, risks, defects, couldNotRun) with, for each added test file, a \`red\` row (the recorded command that showed the test fail without the change) or a \`couldNotRun\` row with the exact error. Run the command if you have not. Do not repeat the task.`;
 }
@@ -445,6 +456,8 @@ export interface AuditEvidence {
   commands?: readonly ModelCommand[];
   /** The pull request's added test files; absent when the diff could not be listed. */
   diffTestFiles?: readonly string[];
+  /** The added test files that are moves (renames with unchanged assertions): they need no `red` or `couldNotRun` row. */
+  movedTestFiles?: readonly string[];
   /** The pull request body; claims are expected when it has text. */
   pullRequestBody?: string;
 }
@@ -460,7 +473,12 @@ const oneLine = (text: string) => squash(text);
  * request. */
 export function auditFlags(
   audit: ReviewAudit | undefined,
-  { commands, diffTestFiles, pullRequestBody }: AuditEvidence = {},
+  {
+    commands,
+    diffTestFiles,
+    movedTestFiles,
+    pullRequestBody,
+  }: AuditEvidence = {},
 ): AuditFlag[] {
   if (!audit)
     return [flag("missing", "Flagged: the review returned no audit.")];
@@ -496,7 +514,11 @@ export function auditFlags(
           ),
         );
     }
-  if (audit.risks.length === 0)
+  // Doubts recorded as couldNotRun rows with barriers stand in for risks that could not be probed.
+  if (
+    audit.risks.length === 0 &&
+    !audit.couldNotRun.some((row) => row.error.trim())
+  )
     flags.push(
       flag("emptyTable", "Flagged: the audit's risks table is empty."),
     );
@@ -528,7 +550,14 @@ export function auditFlags(
       flags.push(
         flag(
           "rowWithoutEvidence",
-          `Flagged: audit risk without a probe (a recorded command or a file:line): ${oneLine(row.risk)}.`,
+          `Flagged: audit risk without a probe (a recorded command): ${oneLine(row.risk)}.`,
+        ),
+      );
+    else if (commands && recordedAs(row.probe, commands).length === 0)
+      flags.push(
+        flag(
+          "rowWithoutEvidence",
+          `Flagged: audit risk whose probe is not a recorded command (a file:line read is not a probe; a risk with no recorded probe is a couldNotRun row naming its barrier): ${oneLine(row.risk)}: \`${oneLine(row.probe)}\`.`,
         ),
       );
     if (!hasFileLine(`${row.risk} ${row.probe}`))
@@ -539,6 +568,24 @@ export function auditFlags(
         ),
       );
   }
+  for (const line of unsettledBodyLines(pullRequestBody, [
+    ...audit.risks
+      .filter(
+        (row) =>
+          row.probe.trim() &&
+          (!commands || recordedAs(row.probe, commands).length > 0),
+      )
+      .map((row) => `${row.risk} ${row.outcome}`),
+    ...audit.couldNotRun
+      .filter((row) => row.error.trim())
+      .map((row) => `${row.command} ${row.error}`),
+  ]))
+    flags.push(
+      flag(
+        "rowWithoutEvidence",
+        `Flagged: the pull request body marks this line as not verified, and the audit has neither a risk with a recorded probe nor a couldNotRun row with a barrier for it: ${oneLine(line)}.`,
+      ),
+    );
   for (const row of audit.defects)
     if (row.status === "unresolved")
       flags.push(
@@ -554,7 +601,7 @@ export function auditFlags(
         `Flagged: the review could not run \`${oneLine(row.command)}\`${commands && !failedRun(row.command, commands) ? " (the command record shows no failed run of it, so it clears no test file)" : ""}: ${oneLine(row.error)}`,
       ),
     );
-  for (const gap of auditGaps(audit, diffTestFiles, commands))
+  for (const gap of auditGaps(audit, diffTestFiles, commands, movedTestFiles))
     flags.push(flag("noRedEvidence", `Flagged: ${gap}.`));
   return flags;
 }

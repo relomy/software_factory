@@ -20,12 +20,18 @@ const audit = (over: Partial<ReviewAudit> = {}): ReviewAudit => ({
   red: [{ testFile: "a.test.ts", command: RED_COMMAND, output: "1 failed" }],
   claims: [{ claim: "adds a", verdict: "verified", evidence: "a.ts:3" }],
   risks: [
-    { risk: "null input at a.ts:3", probe: "a.ts:3", outcome: "guarded" },
+    { risk: "null input at a.ts:3", probe: "npm test", outcome: "guarded" },
   ],
   defects: [],
   couldNotRun: [],
   ...over,
 });
+// A risk whose probe is the red command itself, for tests whose command record holds only that command.
+const PROBED_RISK = {
+  risk: "null input at a.ts:3",
+  probe: RED_COMMAND,
+  outcome: "guarded",
+};
 const COMMANDS = [
   { command: "cd x && npm test", exitCode: 0 },
   { command: `cd x && ${RED_COMMAND}`, exitCode: 1 },
@@ -113,6 +119,7 @@ test("only the last segment's own exit code speaks for a red claim: a nonzero ex
     auditFlags(
       audit({
         commandsRun: [],
+        risks: [PROBED_RISK],
         red: [{ testFile: "a.test.ts", command: claim, output: "f" }],
       }),
       {
@@ -151,6 +158,7 @@ test("a red row claimed from a segment counts the line's exit code only when a p
     auditFlags(
       audit({
         commandsRun: [],
+        risks: [PROBED_RISK],
         red: [
           {
             testFile: "a.test.ts",
@@ -234,6 +242,7 @@ test("a red row naming a recorded command that passed is flagged; one that faile
   const row = (command: string) =>
     audit({
       commandsRun: [],
+      risks: [PROBED_RISK],
       red: [{ testFile: "a.test.ts", command, output: "1 failed" }],
     });
   const commands = [
@@ -482,4 +491,118 @@ test("assessReview raises the flags; the gate counts each and the comment lists 
   );
   assert.equal(missing.auditMissing, 1);
   assert.equal(missing.held, false);
+});
+
+test("a risk is settled by a recorded command; a file:line read or an unrecorded command is flagged", () => {
+  const withProbe = (probe: string) =>
+    kinds(
+      audit({
+        risks: [{ risk: "null input at a.ts:3", probe, outcome: "guarded" }],
+      }),
+    );
+  assert.deepEqual(withProbe("npm test"), []);
+  assert.deepEqual(withProbe("a.ts:3"), ["rowWithoutEvidence"]);
+  assert.deepEqual(withProbe("Read the PR body and a.ts:3"), [
+    "rowWithoutEvidence",
+  ]);
+  assert.deepEqual(withProbe("node scripts/never-ran.mjs"), [
+    "rowWithoutEvidence",
+  ]);
+  const flag = auditFlags(
+    audit({
+      risks: [{ risk: "null input at a.ts:3", probe: "a.ts:3", outcome: "x" }],
+    }),
+    evidence,
+  ).find((item) => item.kind === "rowWithoutEvidence")!;
+  assert.match(flag.line, /not a recorded command.*couldNotRun/);
+});
+
+test("a pull request body line marked unverified needs a recorded probe or a couldNotRun row with a barrier", () => {
+  const body =
+    "- Edit diff field: assumed to hold the raw patch\n- Lint passes";
+  const flagsOf = (over: Partial<ReviewAudit>) =>
+    auditFlags(audit(over), { ...evidence, pullRequestBody: body }).map(
+      (f) => f.kind,
+    );
+  assert.deepEqual(flagsOf({}), ["rowWithoutEvidence"]);
+  assert.deepEqual(
+    flagsOf({
+      risks: [
+        {
+          risk: "edit diff field holds the raw patch (a.ts:3)",
+          probe: "npm test",
+          outcome: "held",
+        },
+      ],
+    }),
+    [],
+  );
+  assert.deepEqual(
+    flagsOf({
+      couldNotRun: [
+        {
+          command: "curl the edit diff field",
+          error: "no network: cannot read what the diff field holds",
+        },
+      ],
+    }),
+    ["couldNotRun"],
+  );
+  assert.deepEqual(
+    flagsOf({
+      couldNotRun: [{ command: "curl the edit diff field", error: "  " }],
+    }).includes("rowWithoutEvidence"),
+    true,
+  );
+});
+
+test("auditGaps asks no row for a moved test file, and the repair prompt does not either", () => {
+  const files = ["a.test.ts", "b.test.ts", "c.test.ts"];
+  const moved = ["a.test.ts", "b.test.ts"];
+  const none = audit({ red: [], couldNotRun: [] });
+  assert.equal(auditGaps(none, files, undefined, moved).length, 1);
+  assert.match(auditGaps(none, files, undefined, moved)[0]!, /c\.test\.ts/);
+  assert.deepEqual(auditGaps(none, moved, undefined, moved), []);
+  const flags = auditFlags(none, {
+    ...evidence,
+    diffTestFiles: files,
+    movedTestFiles: moved,
+  }).filter((item) => item.kind === "noRedEvidence");
+  assert.equal(flags.length, 1);
+  assert.equal(
+    auditRepairPrompt({ result: "reviewed", audit: none }, moved, moved),
+    undefined,
+  );
+});
+
+test("a body line with no word of four letters is settled by a couldNotRun row with a barrier", () => {
+  const body = "Unverified: the UI.";
+  const flagsOf = (over: Partial<ReviewAudit>) =>
+    auditFlags(audit(over), { ...evidence, pullRequestBody: body }).map(
+      (f) => f.kind,
+    );
+  assert.deepEqual(flagsOf({}), ["rowWithoutEvidence"]);
+  assert.deepEqual(
+    flagsOf({
+      couldNotRun: [
+        { command: "open the UI", error: "no browser in the sandbox" },
+      ],
+    }),
+    ["couldNotRun"],
+  );
+});
+
+test("an empty risks table is not flagged when the doubts are couldNotRun rows with barriers", () => {
+  const flagsOf = (over: Partial<ReviewAudit>) =>
+    auditFlags(audit({ risks: [], ...over }), {
+      ...evidence,
+      pullRequestBody: "body",
+    }).map((f) => f.kind);
+  assert.deepEqual(flagsOf({}), ["emptyTable"]);
+  assert.deepEqual(
+    flagsOf({
+      couldNotRun: [{ command: "curl the api", error: "no network" }],
+    }),
+    ["couldNotRun"],
+  );
 });
