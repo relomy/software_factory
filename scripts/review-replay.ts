@@ -1,4 +1,4 @@
-// The pure parts of the review replay harness (docs/coordinator/review-replay.md): the manifest, the saved report,
+// The pure parts of the review replay harness (docs/coordinator/review-replay.md): the saved report,
 // keyword scoring of known defects and the comparison of two reports. The model run is in review-replay-cli.ts.
 import { RESULT_ENVELOPE_KEY } from "../coordinator/result-schema.ts";
 import type {
@@ -6,95 +6,16 @@ import type {
   ReviewFinding,
 } from "../coordinator/review-findings.ts";
 import { checkBeforeMergingLines } from "../coordinator/review-gate.ts";
-
-export interface KnownDefect {
-  id: string;
-  text: string;
-  keywords: string[];
-  /** What keeps a review from confirming this by running tests; not scored. */
-  limitedBy?: string;
-}
-
-export interface ManifestEntry {
-  repository: string;
-  number: number;
-  defects: KnownDefect[];
-}
-
-export interface Manifest {
-  schemaVersion: 1;
-  pullRequests: ManifestEntry[];
-}
-
-type Raw = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is Raw =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
-const isText = (value: unknown): value is string =>
-  typeof value === "string" && value.trim().length > 0;
-
-function defectOf(value: unknown, at: string): KnownDefect {
-  if (!isRecord(value)) throw new Error(`${at}: a defect must be an object`);
-  const { id, text, keywords, limitedBy } = value;
-  if (!isText(id)) throw new Error(`${at}: a defect needs an id`);
-  const where = `${at} defect ${id}`;
-  if (!isText(text)) throw new Error(`${where}: text must be a string`);
-  if (!Array.isArray(keywords) || !keywords.length || !keywords.every(isText))
-    throw new Error(`${where}: keywords must be a non-empty list of strings`);
-  if (limitedBy !== undefined && !isText(limitedBy))
-    throw new Error(`${where}: limitedBy must be a non-empty string`);
-  return limitedBy === undefined
-    ? { id, text, keywords }
-    : { id, text, keywords, limitedBy };
-}
-
-/** The checked-in manifest. Its fields are ours: no other program writes it. */
-export function parseManifest(text: string): Manifest {
-  const raw: unknown = JSON.parse(text);
-  if (!isRecord(raw) || raw.schemaVersion !== 1)
-    throw new Error("manifest: schemaVersion must be 1");
-  if (!Array.isArray(raw.pullRequests))
-    throw new Error("manifest: pullRequests must be a list");
-  const pullRequests = raw.pullRequests.map((item: unknown) => {
-    if (!isRecord(item))
-      throw new Error("manifest: an entry must be an object");
-    const { repository, number, defects } = item;
-    if (!isText(repository) || !/^[\w.-]+\/[\w.-]+$/.test(repository))
-      throw new Error(
-        `manifest: repository must be owner/name, got ${String(repository)}`,
-      );
-    if (!Number.isSafeInteger(number) || (number as number) < 1)
-      throw new Error(
-        `manifest: ${repository} number must be a positive integer`,
-      );
-    if (!Array.isArray(defects))
-      throw new Error(
-        `manifest: ${repository}#${String(number)} defects must be a list`,
-      );
-    const at = `manifest: ${repository}#${String(number)}`;
-    return {
-      repository,
-      number: number as number,
-      defects: defects.map((defect: unknown) => defectOf(defect, at)),
-    };
-  });
-  const seen = new Set<string>();
-  for (const { repository, number, defects } of pullRequests) {
-    const name = `${repository}#${number}`;
-    if (seen.has(name)) throw new Error(`manifest: ${name} is listed twice`);
-    seen.add(name);
-    const ids = new Set<string>();
-    for (const { id } of defects) {
-      if (ids.has(id))
-        throw new Error(`manifest: ${name} lists defect ${id} twice`);
-      ids.add(id);
-    }
-  }
-  return { schemaVersion: 1, pullRequests };
-}
+import { auditItems, type AuditItem } from "./review-replay-audit.ts";
+import {
+  isRecord,
+  isText,
+  type KnownDefect,
+  type Raw,
+} from "./review-replay-manifest-parser.ts";
 
 export interface ScoredItem {
-  source: "finding" | "to-check";
+  source: "finding" | "to-check" | AuditItem["source"];
   text: string;
 }
 
@@ -132,6 +53,8 @@ export interface ReplayOptions {
 export interface ReplayEntry {
   repository: string;
   number: number;
+  /** The commit the review ran at when the manifest pinned one; absent when it ran at the pull request's head. */
+  head?: string;
   /** `replayed` has a review result; `no-result` ran but submitted no accepted review; `skipped` and `failed` ran no
    * review (`skipReason` says why). */
   status: "replayed" | "no-result" | "skipped" | "failed";
@@ -245,6 +168,8 @@ const countOrNull = (value: unknown) =>
 export interface RunFacts {
   repository: string;
   number: number;
+  /** The pinned head the review ran at, if any. */
+  head?: string;
   defects: readonly KnownDefect[];
   /** The parsed `run-summary-<runId>.json`. */
   summary: unknown;
@@ -255,6 +180,7 @@ export interface RunFacts {
 
 export function entryFromRun(facts: RunFacts): ReplayEntry {
   const { repository, number, defects, runRecordReview, seconds } = facts;
+  const head = facts.head === undefined ? {} : { head: facts.head };
   const summary = asRecord(facts.summary);
   const commands = commandsOf(summary);
   const review = submittedReview(summary);
@@ -262,6 +188,7 @@ export function entryFromRun(facts: RunFacts): ReplayEntry {
     return {
       repository,
       number,
+      ...head,
       status: "no-result",
       toCheck: [],
       commands,
@@ -284,10 +211,12 @@ export function entryFromRun(facts: RunFacts): ReplayEntry {
     ...criteria.flatMap(({ reason }) =>
       isText(reason) ? [{ source: "to-check" as const, text: reason }] : [],
     ),
+    ...auditItems(review.audit),
   ];
   return {
     repository,
     number,
+    ...head,
     status: "replayed",
     findings: {
       submitted: countOrNull(gate.findings) ?? findings.length,
@@ -311,7 +240,7 @@ export function entryFromRun(facts: RunFacts): ReplayEntry {
 
 /** An entry that ran no accepted review: `failed` (the review refused or crashed) or `skipped`. */
 export function unreplayedEntry(
-  facts: Pick<RunFacts, "repository" | "number" | "defects"> & {
+  facts: Pick<RunFacts, "repository" | "number" | "defects" | "head"> & {
     status: "failed" | "skipped";
     reason: string;
     /** Wall seconds the failed run took; null for a skipped one. */
@@ -322,6 +251,7 @@ export function unreplayedEntry(
   return {
     repository,
     number,
+    ...(facts.head === undefined ? {} : { head: facts.head }),
     status,
     skipReason: reason,
     toCheck: [],
@@ -359,6 +289,8 @@ export function reviewCommandArguments(facts: {
   stateDirectory: string;
   provider: string;
   model: string;
+  /** Review at this commit instead of the pull request's head (`--head`). */
+  head?: string;
   /** Forwarded verbatim; `review` alone decides which provider each pairs with. */
   claudeTokenFile?: string | null;
   codexHome?: string | null;
@@ -372,6 +304,7 @@ export function reviewCommandArguments(facts: {
     "--repo",
     checkout,
     "--replay",
+    ...(facts.head ? ["--head", facts.head] : []),
     "--runner",
     runner,
     "--state-dir",
@@ -394,10 +327,12 @@ export function replayReviewArguments(facts: {
   checkout: string;
   stateDirectory: string;
   options: ReplayArguments;
+  head?: string;
 }): string[] {
   const { number, checkout, stateDirectory, options } = facts;
   return reviewCommandArguments({
     number,
+    head: facts.head,
     checkout,
     runner: options.runner,
     stateDirectory,

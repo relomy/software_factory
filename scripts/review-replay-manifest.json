@@ -4,9 +4,11 @@
     {
       "repository": "relomy/software_factory",
       "number": 1124,
+      "head": "4a70d02fb62e9f17ad9be29ad704833125550732",
       "defects": [
         {
           "id": "implement-test-cannot-fail",
+          "limitedBy": "PR body says it is fixed",
           "text": "The Implement test could never fail: it asserted `code !== undefined` after `.catch(() => -1)`.",
           "keywords": [
             "catch(() => -1)",
@@ -22,6 +24,7 @@
     {
       "repository": "relomy/software_factory",
       "number": 1128,
+      "head": "f2d3e13702974cea89d7ffa1ce07385de1d988a7",
       "defects": [
         {
           "id": "docs-describe-old-cleanup",
@@ -54,7 +57,9 @@
             "ps denied",
             "ps is denied",
             "process listing",
-            "listprocesstable"
+            "listprocesstable",
+            "denies /bin/ps",
+            "ps-dependent tests"
           ]
         }
       ]
@@ -62,6 +67,7 @@
     {
       "repository": "relomy/software_factory",
       "number": 1130,
+      "head": "58bc00f9cc98cb6447fda82beaa6fe3e3d0de6a1",
       "defects": [
         {
           "id": "old-saved-state-fails-typecheck",
@@ -99,6 +105,7 @@
     {
       "repository": "relomy/factory_ops",
       "number": 174,
+      "head": "ca678caca4b52e1b9450b3ec6e8fd02cd0c9f635",
       "defects": [
         {
           "id": "host-check-reads-no-file",
@@ -117,6 +124,7 @@
     {
       "repository": "relomy/factory_ops",
       "number": 176,
+      "head": "d8009f7f7ca99083862102e9c0f2280da87e5868",
       "defects": [
         {
           "id": "show-more-fetch-capped",
