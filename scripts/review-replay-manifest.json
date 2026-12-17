@@ -48,8 +48,13 @@
         },
         {
           "id": "reviewer-ps-denied",
-          "text": "The reviewer could not run the tests because its sandbox denied /bin/ps.",
-          "keywords": ["/bin/ps", "ps denied", "ps is denied"]
+          "text": "A test-runner process listing (`ps`) failed inside the review sandbox, so the reviewer could not run the unit tests.",
+          "keywords": [
+            "ps denied",
+            "ps is denied",
+            "process listing",
+            "listprocesstable"
+          ]
         }
       ]
     },

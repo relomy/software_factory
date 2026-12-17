@@ -2,18 +2,24 @@
 // manifest entry and saves a report; `compare` prints the difference between two saved reports. The model run is
 // not unit-tested: the pure parts are in review-replay.ts.
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
   compareReports,
-  entryFromRun,
+  entryFromSummaryText,
   formatComparison,
   parseManifest,
+  parseReplayArguments,
   parseReport,
+  reviewCommandArguments,
+  skipReasonForState,
+  unreplayedEntry,
+  USAGE,
   type ManifestEntry,
+  type ReplayArguments,
   type ReplayEntry,
   type ReplayOptions,
   type ReplayReport,
@@ -23,52 +29,6 @@ const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
 const coordinatorRoot = resolve(here, "..");
 const defaultManifest = join(here, "review-replay-manifest.json");
-
-const USAGE = `usage:
-  node scripts/review-replay-cli.ts replay --out <report.json> [--checkout <owner/name>=<path>]...
-      [--provider <p>] [--model <m>] [--prompt-revision <git ref>] [--manifest <file>] [--runner <r>]
-  node scripts/review-replay-cli.ts compare <baseline.json> <candidate.json>`;
-
-interface ReplayArguments {
-  out: string;
-  checkouts: Map<string, string>;
-  provider: string | null;
-  model: string | null;
-  promptRevision: string | null;
-  manifest: string;
-  runner: string;
-}
-
-function parseReplayArguments(args: string[]): ReplayArguments {
-  const parsed: ReplayArguments = {
-    out: "",
-    checkouts: new Map(),
-    provider: null,
-    model: null,
-    promptRevision: null,
-    manifest: defaultManifest,
-    runner: "sandcastle",
-  };
-  for (let index = 0; index < args.length; index += 2) {
-    const [flag, value] = [args[index], args[index + 1]];
-    if (!value || value.startsWith("--"))
-      throw new Error(`${String(flag)} requires a value\n${USAGE}`);
-    if (flag === "--out") parsed.out = value;
-    else if (flag === "--provider") parsed.provider = value;
-    else if (flag === "--model") parsed.model = value;
-    else if (flag === "--prompt-revision") parsed.promptRevision = value;
-    else if (flag === "--manifest") parsed.manifest = value;
-    else if (flag === "--runner") parsed.runner = value;
-    else if (flag === "--checkout") {
-      const [repository, path] = value.split("=");
-      if (!repository || !path)
-        throw new Error(`--checkout wants <owner/name>=<path>\n${USAGE}`);
-      parsed.checkouts.set(repository, path);
-    } else throw new Error(`Unknown option: ${String(flag)}\n${USAGE}`);
-  }
-  if (!parsed.out) throw new Error(`--out is required\n${USAGE}`);
-  return parsed;
-}
 
 async function git(cwd: string, ...args: string[]) {
   return (await run("git", ["-C", cwd, ...args])).stdout.trim();
@@ -91,26 +51,26 @@ async function resolvePromptRevision(requested: string | null) {
   return head;
 }
 
-// A pull request the harness cannot read is skipped, never an error.
-async function inaccessible(
-  entry: ManifestEntry,
-  checkout: string | undefined,
-) {
+// Why a pull request is not replayed, or null: no checkout, unreadable, or merged or closed (the review command
+// refuses those). Read-only: `gh pr view`.
+async function notReplayed(entry: ManifestEntry, checkout: string | undefined) {
   if (!checkout) return "not accessible: no --checkout for this repository";
   try {
-    await run("gh", [
+    const { stdout } = await run("gh", [
       "pr",
       "view",
       String(entry.number),
       "--repo",
       entry.repository,
       "--json",
-      "number",
+      "state",
+      "--jq",
+      ".state",
     ]);
+    return skipReasonForState(stdout.trim());
   } catch {
     return "not accessible";
   }
-  return null;
 }
 
 function spawnReview(args: string[]) {
@@ -141,100 +101,80 @@ async function replayOne(
   checkout: string,
   options: ReplayArguments,
 ): Promise<ReplayEntry> {
-  const base = {
-    repository: entry.repository,
-    number: entry.number,
-    toCheck: [],
-    commands: null,
-    seconds: null,
-  };
   const stateDirectory = await mkdtemp(join(tmpdir(), "review-replay-"));
-  const args = [
-    "coordinator/cli.ts",
-    "--review-pr",
-    String(entry.number),
-    "--repo",
-    checkout,
-    "--runner",
-    options.runner,
-    "--state-dir",
-    stateDirectory,
-    ...(options.provider ? ["--provider", options.provider] : []),
-    ...(options.model ? ["--model", options.model] : []),
-  ];
-  const started = Date.now();
-  const { stdout } = await spawnReview(args);
-  const seconds = Math.round((Date.now() - started) / 100) / 10;
-  const printed = summaryOf(stdout);
-  const { taskId, runId, runRecord } = (printed ?? {}) as Record<
-    string,
-    string | undefined
-  >;
-  if (!taskId || !runId)
-    return {
-      ...base,
-      status: "failed",
-      skipReason: `review refused or crashed: ${stdout.trim().slice(0, 200) || "no output"}`,
-      seconds,
-      defects: entry.defects.map(({ id }) => ({
-        id,
-        result: "not-matched",
-        matchedText: null,
-      })),
-    };
-  const summary: unknown = JSON.parse(
-    await readFile(
+  try {
+    const started = Date.now();
+    const { stdout } = await spawnReview(
+      reviewCommandArguments({
+        number: entry.number,
+        checkout,
+        runner: options.runner,
+        stateDirectory,
+        provider: options.provider,
+        model: options.model,
+      }),
+    );
+    const seconds = Math.round((Date.now() - started) / 100) / 10;
+    const printed = summaryOf(stdout);
+    const { taskId, runId, runRecord } = (printed ?? {}) as Record<
+      string,
+      string | undefined
+    >;
+    if (!taskId || !runId)
+      return unreplayedEntry({
+        ...entry,
+        seconds,
+        status: "failed",
+        reason: `review refused or crashed: ${stdout.trim().slice(0, 200) || "no output"}`,
+      });
+    const summaryText = await readFile(
       join(stateDirectory, "diagnostics", taskId, `run-summary-${runId}.json`),
       "utf8",
-    ),
-  );
-  const record = (printed?.runRecord ?? runRecord) as
-    | { review?: unknown }
-    | undefined;
-  return entryFromRun({
-    repository: entry.repository,
-    number: entry.number,
-    defects: entry.defects,
-    summary,
-    runRecordReview: record?.review ?? "unknown",
-    seconds,
-  });
+    ).catch(() => null);
+    const record = (printed?.runRecord ?? runRecord) as
+      | { review?: unknown }
+      | undefined;
+    return entryFromSummaryText({
+      ...entry,
+      summaryText,
+      runRecordReview: record?.review ?? "unknown",
+      seconds,
+    });
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
 }
 
-// One manifest entry: skipped when not accessible, otherwise replayed.
+// One manifest entry: skipped when not accessible, merged or closed, otherwise replayed.
 async function replayEntry(
   entry: ManifestEntry,
   options: ReplayArguments,
 ): Promise<ReplayEntry> {
   const checkout = options.checkouts.get(entry.repository);
   const name = `${entry.repository}#${entry.number}`;
-  const reason = await inaccessible(entry, checkout);
+  const reason = await notReplayed(entry, checkout);
   if (reason || !checkout) {
-    console.log(
-      `skipped: not accessible: ${name}${reason ? ` (${reason})` : ""}`,
-    );
-    return {
-      repository: entry.repository,
-      number: entry.number,
-      status: "skipped",
-      skipReason: reason ?? "not accessible",
-      toCheck: [],
-      commands: null,
+    console.log(`skipped: ${reason ?? "not accessible"}: ${name}`);
+    return unreplayedEntry({
+      ...entry,
       seconds: null,
-      defects: [],
-    };
+      status: "skipped",
+      reason: reason ?? "not accessible",
+    });
   }
   console.log(`replaying ${name}`);
   const done = await replayOne(entry, checkout, options);
   console.log(
-    `  ${done.status}: ${done.findings?.submitted ?? 0} findings, ${done.commands ?? "?"} commands, ${done.seconds ?? "?"} s`,
+    `  ${done.status}: ${done.findings?.submitted ?? 0} findings, ${done.commands ?? "?"} commands, ${done.seconds ?? "?"} s${done.skipReason ? ` (${done.skipReason})` : ""}`,
   );
   return done;
 }
 
 async function replay(args: string[]) {
   const options = parseReplayArguments(args);
-  const manifest = parseManifest(await readFile(options.manifest, "utf8"));
+  const manifest = parseManifest(
+    await readFile(options.manifest ?? defaultManifest, "utf8"),
+  );
   const promptRevision = await resolvePromptRevision(options.promptRevision);
   // One review at a time: each takes the state directory's lease and a model session.
   const entries = await manifest.pullRequests.reduce<Promise<ReplayEntry[]>>(

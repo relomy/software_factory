@@ -1,5 +1,6 @@
 // The pure parts of the review replay harness (docs/coordinator/review-replay.md): the manifest, the saved report,
 // keyword scoring of known defects and the comparison of two reports. The model run is in review-replay-cli.ts.
+import { RESULT_ENVELOPE_KEY } from "../coordinator/result-schema.ts";
 import {
   checkBeforeMergingLines,
   type ReviewCriterion,
@@ -71,6 +72,18 @@ export function parseManifest(text: string): Manifest {
       defects: defects.map((defect: unknown) => defectOf(defect, at)),
     };
   });
+  const seen = new Set<string>();
+  for (const { repository, number, defects } of pullRequests) {
+    const name = `${repository}#${number}`;
+    if (seen.has(name)) throw new Error(`manifest: ${name} is listed twice`);
+    seen.add(name);
+    const ids = new Set<string>();
+    for (const { id } of defects) {
+      if (ids.has(id))
+        throw new Error(`manifest: ${name} lists defect ${id} twice`);
+      ids.add(id);
+    }
+  }
   return { schemaVersion: 1, pullRequests };
 }
 
@@ -85,7 +98,8 @@ export interface DefectScore {
   matchedText: string | null;
 }
 
-/** A defect is matched when any keyword occurs, ignoring case, in a finding or a to-check item. No model decides. */
+/** A defect is matched when any keyword occurs, ignoring case, in text the review produced (a finding or a reason the
+ * reviewer wrote). No model decides. */
 export function scoreDefects(
   defects: readonly KnownDefect[],
   items: readonly ScoredItem[],
@@ -137,6 +151,33 @@ export interface ReplayReport {
   entries: ReplayEntry[];
 }
 
+const STATUSES = ["replayed", "no-result", "skipped", "failed"];
+
+function checkEntry(value: unknown, index: number): void {
+  const at = `report: entry ${index}`;
+  if (!isRecord(value)) throw new Error(`${at} must be an object`);
+  const { repository, number, status, toCheck, defects } = value;
+  if (!isText(repository))
+    throw new Error(`${at}: repository must be a string`);
+  const name = `${at} (${repository})`;
+  if (!Number.isSafeInteger(number))
+    throw new Error(`${name}: number must be an integer`);
+  if (typeof status !== "string" || !STATUSES.includes(status))
+    throw new Error(`${name}: status must be one of ${STATUSES.join(", ")}`);
+  if (!Array.isArray(toCheck) || !toCheck.every(isText))
+    throw new Error(`${name}: toCheck must be a list of strings`);
+  if (
+    !Array.isArray(defects) ||
+    !defects.every(
+      (defect: unknown) =>
+        isRecord(defect) &&
+        isText(defect.id) &&
+        (defect.result === "matched" || defect.result === "not-matched"),
+    )
+  )
+    throw new Error(`${name}: defects must be a list of scored defects`);
+}
+
 export function parseReport(text: string): ReplayReport {
   const saved = JSON.parse(text) as ReplayReport;
   if (
@@ -145,13 +186,16 @@ export function parseReport(text: string): ReplayReport {
     !Array.isArray(saved.entries)
   )
     throw new Error("not a review-replay-report (schemaVersion 1)");
+  saved.entries.forEach(checkEntry);
   return saved;
 }
 
 const asRecord = (value: unknown): Raw => (isRecord(value) ? value : {});
 
 // The review result the model submitted: the last accepted submission of a review phase in the run summary
-// (coordinator/README.md "Ended-run output"; coordinator/run-summary.ts), unwrapped from a `report` member.
+// (coordinator/README.md "Ended-run output"; coordinator/run-summary.ts), unwrapped from the result envelope member
+// the writer gives an enforced turn's final object (`RESULT_ENVELOPE_KEY`, coordinator/result-schema.ts); a submission
+// without the envelope is read as the result itself.
 function submittedReview(summary: Raw): Raw | undefined {
   const phases = Array.isArray(summary.phases) ? summary.phases : [];
   const submissions = phases
@@ -166,7 +210,7 @@ function submittedReview(summary: Raw): Raw | undefined {
     .map(asRecord)
     .filter(({ status }) => status === "accepted" || status === null);
   const last = submissions.at(-1)?.submitted;
-  const body = asRecord(asRecord(last).report ?? last);
+  const body = asRecord(asRecord(last)[RESULT_ENVELOPE_KEY] ?? last);
   return body.result === "reviewed" ? body : undefined;
 }
 
@@ -218,12 +262,16 @@ export function entryFromRun(facts: RunFacts): ReplayEntry {
     (line) => line.startsWith("- "),
   );
   const gate = asRecord(runRecordReview);
+  // Only text the review produced is scored: a criterion's name and text come from the issue, so a criterion that
+  // echoes a defect's wording must not count as the review finding it.
   const items: ScoredItem[] = [
-    ...findings.map(({ title, path, body }) => ({
+    ...findings.map(({ title, path, body, reason }) => ({
       source: "finding" as const,
-      text: `${title} (${path}): ${body}`,
+      text: `${title} (${path}): ${body}${reason ? ` ${reason}` : ""}`,
     })),
-    ...toCheck.map((text) => ({ source: "to-check" as const, text })),
+    ...criteria.flatMap(({ reason }) =>
+      isText(reason) ? [{ source: "to-check" as const, text: reason }] : [],
+    ),
   ];
   return {
     repository,
@@ -241,6 +289,164 @@ export function entryFromRun(facts: RunFacts): ReplayEntry {
     seconds,
     defects: scoreDefects(defects, items),
   };
+}
+
+/** An entry that ran no accepted review: `failed` (the review refused or crashed) or `skipped`. */
+export function unreplayedEntry(
+  facts: Pick<RunFacts, "repository" | "number" | "defects"> & {
+    status: "failed" | "skipped";
+    reason: string;
+    /** Wall seconds the failed run took; null for a skipped one. */
+    seconds: number | null;
+  },
+): ReplayEntry {
+  const { repository, number, defects, seconds, status, reason } = facts;
+  return {
+    repository,
+    number,
+    status,
+    skipReason: reason,
+    toCheck: [],
+    commands: null,
+    seconds,
+    defects:
+      status === "failed"
+        ? defects.map(({ id }) => ({
+            id,
+            result: "not-matched" as const,
+            matchedText: null,
+          }))
+        : [],
+  };
+}
+
+/** `entryFromRun` for the run summary's text: a missing (`null`) or unparsable summary is that entry `failed`, with
+ * the reason, so the rest of the replay and its report go on. */
+export function entryFromSummaryText(
+  facts: Omit<RunFacts, "summary"> & { summaryText: string | null },
+): ReplayEntry {
+  const { summaryText, ...rest } = facts;
+  const failed = (reason: string) =>
+    unreplayedEntry({ ...rest, status: "failed", reason });
+  if (summaryText === null) return failed("the run wrote no run summary");
+  let summary: unknown;
+  try {
+    summary = JSON.parse(summaryText);
+  } catch {
+    return failed("the run summary is not valid JSON");
+  }
+  if (!isRecord(summary)) return failed("the run summary is not an object");
+  return entryFromRun({ ...rest, summary });
+}
+
+/** Why a pull request in this GitHub state is not replayed, or null when it is open: the review command refuses a
+ * merged or closed pull request. */
+export function skipReasonForState(state: string): string | null {
+  if (state === "MERGED") return "merged";
+  if (state === "CLOSED") return "closed";
+  return null;
+}
+
+/** The coordinator command line that reviews a pull request (`review --pr`; docs/coordinator/run-lifecycle.md). */
+export function reviewCommandArguments(facts: {
+  number: number;
+  checkout: string;
+  runner: string;
+  stateDirectory: string;
+  provider: string;
+  model: string;
+}): string[] {
+  const { number, checkout, runner, stateDirectory, provider, model } = facts;
+  return [
+    "coordinator/cli.ts",
+    "review",
+    "--pr",
+    String(number),
+    "--repo",
+    checkout,
+    "--runner",
+    runner,
+    "--state-dir",
+    stateDirectory,
+    "--provider",
+    provider,
+    "--model",
+    model,
+  ];
+}
+
+export const USAGE = `usage:
+  node scripts/review-replay-cli.ts replay --out <report.json> --provider <p> --model <m>
+      [--checkout <owner/name>=<path> --yes-post-to-github]... [--prompt-revision <git ref>] [--manifest <file>] [--runner <r>]
+  node scripts/review-replay-cli.ts compare <baseline.json> <candidate.json>`;
+
+export interface ReplayArguments {
+  out: string;
+  checkouts: Map<string, string>;
+  provider: string;
+  model: string;
+  promptRevision: string | null;
+  /** A manifest file, or null for the checked-in one. */
+  manifest: string | null;
+  runner: string;
+}
+
+const VALUE_FLAGS = new Set([
+  "--out",
+  "--provider",
+  "--model",
+  "--prompt-revision",
+  "--manifest",
+  "--runner",
+  "--checkout",
+]);
+
+export function parseReplayArguments(args: string[]): ReplayArguments {
+  const values = new Map<string, string>();
+  const checkouts = new Map<string, string>();
+  let consent = false;
+  for (let index = 0; index < args.length; index += 1) {
+    const flag = String(args[index]);
+    if (flag === "--yes-post-to-github") {
+      consent = true;
+      continue;
+    }
+    if (!VALUE_FLAGS.has(flag))
+      throw new Error(`Unknown option: ${flag}\n${USAGE}`);
+    const value = args[index + 1];
+    if (!value || value.startsWith("--"))
+      throw new Error(`${flag} requires a value\n${USAGE}`);
+    index += 1;
+    if (flag === "--checkout") {
+      const split = value.indexOf("=");
+      const [repository, path] = [
+        value.slice(0, split),
+        value.slice(split + 1),
+      ];
+      if (split < 1 || !path)
+        throw new Error(`--checkout wants <owner/name>=<path>\n${USAGE}`);
+      checkouts.set(repository, path);
+    } else values.set(flag, value);
+  }
+  const need = (flag: string) => {
+    const value = values.get(flag);
+    if (!value) throw new Error(`${flag} is required\n${USAGE}`);
+    return value;
+  };
+  const parsed: ReplayArguments = {
+    out: need("--out"),
+    provider: need("--provider"),
+    model: need("--model"),
+    checkouts,
+    promptRevision: values.get("--prompt-revision") ?? null,
+    manifest: values.get("--manifest") ?? null,
+    runner: values.get("--runner") ?? "sandcastle",
+  };
+  if (checkouts.size && !consent)
+    throw new Error(
+      `--checkout runs the real review on each manifest pull request: it posts a review comment and labels on the pull request and can push a commit to its branch. Add --yes-post-to-github to allow that.\n${USAGE}`,
+    );
+  return parsed;
 }
 
 export interface ComparisonRow {

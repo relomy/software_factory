@@ -12,21 +12,24 @@ A replay re-runs the Review stage on a fixed set of pull requests and records wh
 
 ```sh
 node scripts/review-replay-cli.ts replay --out candidate.json \
-  --checkout relomy/software_factory=/path/to/checkout \
+  --checkout relomy/software_factory=/path/to/checkout --yes-post-to-github \
   --provider claude --model <model> --prompt-revision <git ref>
 ```
 
-For each manifest entry the harness runs `node coordinator/cli.ts --review-pr <n> --repo <checkout> --runner sandcastle` with a throwaway `--state-dir`, reads the run summary the run wrote (`diagnostics/<task>/run-summary-<runId>.json`) and the run record the CLI printed, and saves the report.
+**A replay with a `--checkout` posts to GitHub.** The review it runs is the real one: it posts a review comment and labels on each reviewed pull request and can push a commit to its branch. The harness refuses a `--checkout` unless `--yes-post-to-github` is also given. `--provider` and `--model` are required (the coordinator needs an explicit model with the sandcastle runner).
 
-- An entry with no `--checkout` for its repository, or whose pull request `gh pr view` cannot read, prints `skipped: not accessible: <repo>#<n>` and is recorded as skipped. It is never an error: the software_factory entries alone run and score to completion. The factory_ops entries (174, 176) are optional inputs.
+For each manifest entry the harness runs `node coordinator/cli.ts review --pr <n> --repo <checkout> --runner sandcastle --provider <p> --model <m>` with a throwaway `--state-dir`, reads the run summary the run wrote (`diagnostics/<task>/run-summary-<runId>.json`) and the run record the CLI printed, saves the report, and removes the state directory. (`--review-pr` alone is not a command: the coordinator CLI prints its usage; `run --review-pr` needs a `--task` file.)
+
+- An entry with no `--checkout` for its repository, or whose pull request `gh pr view` cannot read, prints `skipped: not accessible: <repo>#<n>` and is recorded as skipped. A pull request that `gh pr view --json state` reports `MERGED` or `CLOSED` is recorded as `skipped: merged` or `skipped: closed`, because the review command refuses those. None of these is an error: the software_factory entries alone run and score to completion. The factory_ops entries (174, 176) are optional inputs.
+- A run that leaves no readable run summary is recorded as `failed` with the reason, and the replay goes on; the report is always written.
 - `--prompt-revision` names the coordinator revision whose prompts are under test. The review uses the prompts of the checkout the harness runs from, so the ref must resolve to that checkout's HEAD; the harness refuses otherwise. The report records the commit.
-- The review is the real command. It posts its review comment and labels on the pull request and pushes any fix it makes, and it refuses a pull request that is closed, merged or from a fork. Point `--checkout` at a repository where each manifest pull request is open and safe to review again.
+- The review is the real command, so point `--checkout` only at a repository where each manifest pull request is open and safe to review again. It refuses a pull request from a fork.
 
 ## The report
 
-One file per harness run, one entry per manifest pull request: the options used (`provider`, `model`, `promptRevision`); `findings` submitted and fixed; `review` (the findings, criteria and gate); `toCheck` (the "Check before merging" lines); `commands` (model commands, all phases); `seconds` (wall time); and for each known defect `matched` or `not-matched` with the matching text. Matching is by the manifest's keywords, case-insensitive, over each finding's title, path and body and over the to-check lines. No model scores. A keyword that is too loose inflates `matched`: read the matching text before trusting it.
+One file per harness run, one entry per manifest pull request: the options used (`provider`, `model`, `promptRevision`); `findings` submitted and fixed; `review` (the findings, criteria and gate); `toCheck` (the "Check before merging" lines); `commands` (model commands, all phases); `seconds` (wall time); and for each known defect `matched` or `not-matched` with the matching text. Matching is by the manifest's keywords, case-insensitive, over text the review produced: each finding's title, path, body and reason, and the reasons the reviewer wrote on criteria. A criterion's name and location come from the issue and are not scored. No model scores. A keyword that is too loose inflates `matched`: read the matching text before trusting it.
 
-An entry's `status` is `replayed`, `no-result` (the run ended with no accepted review), `skipped` or `failed` (the review refused or crashed; `skipReason` says why).
+An entry's `status` is `replayed`, `no-result` (the run ended with no accepted review), `skipped` or `failed` (the review refused or crashed, or left no readable run summary; `skipReason` says why).
 
 ## Compare two reports
 

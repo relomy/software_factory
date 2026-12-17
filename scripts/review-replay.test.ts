@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import type {
+  ReviewCriterion,
+  ReviewFinding,
+} from "../coordinator/review-findings.ts";
+import { RESULT_ENVELOPE_KEY } from "../coordinator/result-schema.ts";
+import type { RunSummary } from "../coordinator/run-summary.ts";
 import {
   compareReports,
   entryFromRun,
+  entryFromSummaryText,
   formatComparison,
   parseManifest,
+  parseReplayArguments,
   parseReport,
+  reviewCommandArguments,
   scoreDefects,
+  skipReasonForState,
   type ReplayEntry,
   type ReplayReport,
 } from "./review-replay.ts";
@@ -111,68 +121,90 @@ test("a defect mentioned only by a to-check item is matched; otherwise not-match
   });
 });
 
-// The shape `run-summary-<runId>.json` has (coordinator/README.md, "Ended-run output"; coordinator/run-summary.ts).
-const runSummary = {
+// `run-summary-<runId>.json` as the writer types it (coordinator/run-summary.ts). A Claude submission is the enforced
+// turn's final object, with the result in its envelope member (coordinator/result-schema.ts).
+const keywordFinding: ReviewFinding = {
+  axis: "spec",
+  title: "Test cannot fail",
+  path: "a.ts",
+  line: 3,
+  body: "it uses catch(() => -1)",
+  severity: "required",
+  disposition: "fixed",
+};
+const nitFinding: ReviewFinding = {
+  axis: "standards",
+  title: "Nit",
+  path: "b.ts",
+  line: null,
+  body: "naming",
+  severity: "optional",
+  disposition: "declined",
+  reason: "style only",
+};
+const docsCriterion: ReviewCriterion = {
+  criterion: "Docs exist",
+  evidence: "inferred",
+  location: "docs/x.md",
+  reason: "no docs build here",
+};
+const reviewSummary = (
+  attempts: RunSummary["phases"][number]["submissions"],
+): RunSummary => ({
   schemaVersion: 1,
   runId: "r1",
+  coordinatorCommit: "abc",
+  coordinatorDirty: false,
+  target: { repo: "relomy/software_factory", number: 1124 },
+  operation: "review",
+  outcome: null,
   phases: [
     {
       kind: "review",
       attempt: 1,
+      startedAt: null,
+      endedAt: null,
+      incomplete: false,
+      sessions: ["s"],
+      sessionStatus: "ok",
+      toolCalls: null,
+      toolCallsUnavailable: null,
       modelCommands: [
         { commands: [{ command: "git diff" }, { command: "npm test" }] },
         { commands: [{ command: "cat x" }] },
       ],
-      submissions: {
-        available: true,
-        attempts: [
-          {
-            session: "s",
-            submitted: { result: "reviewed" },
-            status: "rejected",
-          },
-          {
-            session: "s",
-            status: "accepted",
-            submitted: {
-              result: "reviewed",
-              summary: "ok",
-              findings: [
-                {
-                  axis: "spec",
-                  title: "Test cannot fail",
-                  path: "a.ts",
-                  line: 3,
-                  body: "it uses catch(() => -1)",
-                  severity: "major",
-                  disposition: "fixed",
-                },
-                {
-                  axis: "standards",
-                  title: "Nit",
-                  path: "b.ts",
-                  line: null,
-                  body: "naming",
-                  severity: "minor",
-                  disposition: "declined",
-                  reason: "style only",
-                },
-              ],
-              criteria: [
-                {
-                  criterion: "Docs exist",
-                  evidence: "inferred",
-                  location: "docs/x.md",
-                  reason: "no docs build here",
-                },
-              ],
-            },
-          },
-        ],
-      },
+      usage: null,
+      submissions: attempts,
     },
   ],
-};
+});
+const acceptedReview = (over: Record<string, unknown> = {}) => ({
+  [RESULT_ENVELOPE_KEY]: {
+    result: "reviewed",
+    summary: "ok",
+    findings: [keywordFinding, nitFinding],
+    criteria: [docsCriterion],
+    ...over,
+  },
+});
+// The rejected attempt holds a finding that matches the defect, so only an accepted attempt may score.
+const runSummary = reviewSummary({
+  available: true,
+  attempts: [
+    {
+      session: "s",
+      status: "rejected",
+      submitted: {
+        [RESULT_ENVELOPE_KEY]: {
+          result: "reviewed",
+          findings: [{ ...keywordFinding, title: "never fail rejected" }],
+          criteria: [],
+        },
+      },
+    },
+    { session: "s", status: "accepted", submitted: acceptedReview() },
+  ],
+});
 const runRecordReview = { findings: 2, fixed: 1, held: false };
 
 test("an entry records findings, fixed, to-check items, commands, seconds and defect scores", () => {
@@ -198,7 +230,209 @@ test("an entry records findings, fixed, to-check items, commands, seconds and de
     ),
   );
   assert.ok(entry.toCheck.some((line) => line.includes("Declined")));
+  assert.ok(entry.toCheck.every((line) => line.startsWith("- ")));
   assert.equal(entry.defects[0]?.result, "matched");
+});
+
+test("only an accepted submission is scored, never a rejected attempt", () => {
+  const onlyRejected = reviewSummary({
+    available: true,
+    attempts: [
+      {
+        session: "s",
+        status: "rejected",
+        submitted: acceptedReview(),
+      },
+    ],
+  });
+  const entry = entryFromRun({
+    repository: "a/b",
+    number: 1,
+    defects: [defect],
+    summary: onlyRejected,
+    runRecordReview,
+    seconds: 1,
+  });
+  assert.equal(entry.status, "no-result");
+  assert.equal(entry.defects[0]?.result, "not-matched");
+});
+
+test("a submission without the result envelope is read as the result itself", () => {
+  const bare = acceptedReview()[RESULT_ENVELOPE_KEY];
+  const entry = entryFromRun({
+    repository: "a/b",
+    number: 1,
+    defects: [defect],
+    summary: reviewSummary({
+      available: true,
+      attempts: [{ session: "s", status: null, submitted: bare }],
+    }),
+    runRecordReview,
+    seconds: 1,
+  });
+  assert.equal(entry.status, "replayed");
+});
+
+test("a criterion whose text echoes a defect keyword does not count as the review finding it", () => {
+  const echoing: ReviewCriterion = {
+    ...docsCriterion,
+    criterion: "The test must not use catch(() => -1)",
+    location: "catch(() => -1)",
+  };
+  const entry = entryFromRun({
+    repository: "a/b",
+    number: 1,
+    defects: [defect],
+    summary: reviewSummary({
+      available: true,
+      attempts: [
+        {
+          session: "s",
+          status: "accepted",
+          submitted: acceptedReview({
+            findings: [nitFinding],
+            criteria: [echoing],
+          }),
+        },
+      ],
+    }),
+    runRecordReview,
+    seconds: 1,
+  });
+  assert.equal(entry.status, "replayed");
+  assert.equal(entry.defects[0]?.result, "not-matched");
+});
+
+test("a reason the reviewer wrote on a criterion can match a defect", () => {
+  const entry = entryFromRun({
+    repository: "a/b",
+    number: 1,
+    defects: [defect],
+    summary: reviewSummary({
+      available: true,
+      attempts: [
+        {
+          session: "s",
+          status: "accepted",
+          submitted: acceptedReview({
+            findings: [],
+            criteria: [
+              { ...docsCriterion, reason: "still uses catch(() => -1)" },
+            ],
+          }),
+        },
+      ],
+    }),
+    runRecordReview,
+    seconds: 1,
+  });
+  assert.equal(entry.defects[0]?.result, "matched");
+});
+
+test("a missing or unparsable run summary fails that entry with the reason", () => {
+  const facts = {
+    repository: "a/b",
+    number: 1,
+    defects: [defect],
+    runRecordReview,
+    seconds: 4,
+  };
+  for (const [summaryText, reason] of [
+    [null, /no run summary/],
+    ["{oops", /not valid JSON/],
+    ["null", /not an object/],
+  ] as const) {
+    const entry = entryFromSummaryText({ ...facts, summaryText });
+    assert.equal(entry.status, "failed");
+    assert.match(entry.skipReason ?? "", reason);
+    assert.equal(entry.seconds, 4);
+    assert.deepEqual(entry.defects, [
+      { id: "vacuous-test", result: "not-matched", matchedText: null },
+    ]);
+  }
+  const ok = entryFromSummaryText({
+    ...facts,
+    summaryText: JSON.stringify(runSummary),
+  });
+  assert.equal(ok.status, "replayed");
+});
+
+test("a merged or closed pull request is skipped; an open one is replayed", () => {
+  assert.equal(skipReasonForState("MERGED"), "merged");
+  assert.equal(skipReasonForState("CLOSED"), "closed");
+  assert.equal(skipReasonForState("OPEN"), null);
+});
+
+test("the review command is `review --pr <n> --repo <checkout>`, which the coordinator CLI accepts", () => {
+  assert.deepEqual(
+    reviewCommandArguments({
+      number: 7,
+      checkout: "/c",
+      runner: "sandcastle",
+      stateDirectory: "/s",
+      provider: "claude",
+      model: "m",
+    }),
+    [
+      "coordinator/cli.ts",
+      "review",
+      "--pr",
+      "7",
+      "--repo",
+      "/c",
+      "--runner",
+      "sandcastle",
+      "--state-dir",
+      "/s",
+      "--provider",
+      "claude",
+      "--model",
+      "m",
+    ],
+  );
+});
+
+const needed = ["--out", "o.json", "--provider", "claude", "--model", "m"];
+
+test("replay arguments require --out, --provider and --model", () => {
+  assert.equal(parseReplayArguments(needed).model, "m");
+  for (const flag of ["--out", "--provider", "--model"]) {
+    const at = needed.indexOf(flag);
+    const without = needed.filter(
+      (_, index) => index !== at && index !== at + 1,
+    );
+    assert.throws(
+      () => parseReplayArguments(without),
+      new RegExp(`${flag} is required`),
+    );
+  }
+});
+
+test("a checkout needs --yes-post-to-github, and its path may contain =", () => {
+  const withCheckout = [...needed, "--checkout", "a/b=/p/x=y"];
+  assert.throws(
+    () => parseReplayArguments(withCheckout),
+    /posts a review comment and labels.*--yes-post-to-github/,
+  );
+  const parsed = parseReplayArguments([
+    ...withCheckout,
+    "--yes-post-to-github",
+  ]);
+  assert.equal(parsed.checkouts.get("a/b"), "/p/x=y");
+  assert.throws(
+    () =>
+      parseReplayArguments([
+        ...needed,
+        "--checkout",
+        "nopath",
+        "--yes-post-to-github",
+      ]),
+    /--checkout wants/,
+  );
+  assert.throws(
+    () => parseReplayArguments([...needed, "--bogus", "1"]),
+    /Unknown option/,
+  );
 });
 
 test("a run whose review phase has no accepted submission is recorded as such", () => {
@@ -240,6 +474,83 @@ test("a report round-trips through parseReport and a wrong kind is refused", () 
     () => parseReport(JSON.stringify({ kind: "x" })),
     /review-replay-report/,
   );
+});
+
+test("a malformed report entry is refused with a clear error", () => {
+  const withEntry = (entry: unknown) =>
+    JSON.stringify({ ...report([]), entries: [entry] });
+  assert.throws(
+    () => parseReport(withEntry(null)),
+    /entry 0 must be an object/,
+  );
+  assert.throws(
+    () => parseReport(withEntry({ ...entryWith({}), status: "weird" })),
+    /entry 0 \(relomy\/software_factory\): status/,
+  );
+  assert.throws(
+    () => parseReport(withEntry({ ...entryWith({}), defects: [null] })),
+    /defects must be a list of scored defects/,
+  );
+  assert.throws(
+    () => parseReport(withEntry({ ...entryWith({}), toCheck: "x" })),
+    /toCheck/,
+  );
+  assert.throws(
+    () => parseReport(withEntry({ ...entryWith({}), number: "1" })),
+    /number/,
+  );
+});
+
+test("a manifest refuses a pull request or a defect listed twice", () => {
+  const pr = (number: number, ids: string[] = []) => ({
+    repository: "a/b",
+    number,
+    defects: ids.map((id) => ({ id, text: "t", keywords: ["k"] })),
+  });
+  const text = (...pullRequests: unknown[]) =>
+    JSON.stringify({ schemaVersion: 1, pullRequests });
+  assert.throws(
+    () => parseManifest(text(pr(1), pr(1))),
+    /a\/b#1 is listed twice/,
+  );
+  assert.throws(
+    () => parseManifest(text(pr(1, ["x", "x"]))),
+    /a\/b#1 lists defect x twice/,
+  );
+  assert.doesNotThrow(() => parseManifest(text(pr(1, ["x"]), pr(2, ["x"]))));
+});
+
+test("the ps defect is not matched by the informational leftover-sweep line", () => {
+  const manifest = parseManifest(
+    readFileSync(
+      new URL("review-replay-manifest.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const ps = manifest.pullRequests
+    .flatMap(({ defects }) => defects)
+    .find(({ id }) => id === "reviewer-ps-denied");
+  assert.ok(ps);
+  const [informational] = scoreDefects(
+    [ps],
+    [
+      {
+        source: "finding",
+        text: "Unit suite leftover sweep skipped: spawnSync /bin/ps EPERM",
+      },
+    ],
+  );
+  assert.equal(informational?.result, "not-matched");
+  const [found] = scoreDefects(
+    [ps],
+    [
+      {
+        source: "finding",
+        text: "The process listing the test runner makes failed in the sandbox",
+      },
+    ],
+  );
+  assert.equal(found?.result, "matched");
 });
 
 test("a comparison names defects newly found, defects lost, and the change in commands, time and findings", () => {
