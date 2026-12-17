@@ -8,7 +8,6 @@ import {
   parseSourceIssueFlag,
   sameSourceIssue,
   taskSourceIssue,
-  effectiveTarget,
   pullRequestTarget,
   type ActivityTarget,
 } from "./activity.ts";
@@ -75,7 +74,6 @@ export function issueActivity({
     : options.runner === "fixture"
       ? "fixture"
       : undefined;
-  const effective = effectiveTarget({ review, supplied: reviewed, source });
   let built: Promise<unknown> | undefined;
   return {
     ...(source ? { source } : {}),
@@ -86,11 +84,9 @@ export function issueActivity({
       : {}),
     ...(skipReason ? { skipReason } : {}),
     // One transport serves the add and the removal; a failed construction is never cached.
-    // The engine passes the target it resolved (a saved one included); a caller that passes none gets this run's own.
-    createTracker: async (request?: { target?: ActivityTarget }) => {
-      built ??= Promise.resolve(
-        buildTracker(request?.target ?? effective),
-      ).catch((error) => {
+    // The engine passes the target it resolved (a saved one included).
+    createTracker: async (request: { target: ActivityTarget }) => {
+      built ??= Promise.resolve(buildTracker(request.target)).catch((error) => {
         built = undefined;
         throw error;
       });
@@ -99,9 +95,9 @@ export function issueActivity({
     canonicalDirectory: defaultStateDirectory(),
     warn: (message: string) => console.error(message),
   };
-  function buildTracker(target: ActivityTarget | undefined) {
+  function buildTracker(target: ActivityTarget) {
     // The writers' tracker is bound to the checkout's repository; any other source repository needs its own.
-    if (writers?.tracker && target && options.repositoryPath) {
+    if (writers?.tracker && options.repositoryPath) {
       let checkout;
       try {
         checkout = repositorySlug(resolve(options.repositoryPath));
@@ -113,7 +109,7 @@ export function issueActivity({
           ? writers.activityTracker(target)
           : writers.tracker;
     }
-    return createActivityTracker({ target: target! });
+    return createActivityTracker({ target });
   }
 }
 

@@ -61,23 +61,29 @@ export const isReviewTarget = (target: ActivityTarget | undefined) =>
   target?.kind === "pull-request";
 
 /**
- * The item a run's labels go to: the target supplied, else the one saved, else the source issue. A Review labels only
- * the pull request supplied for it: its source issue is never the fallback.
+ * The one place the target fallback lives. `requested` is the item the caller asked for: the target supplied, else
+ * (for a run that is not a Review) the supplied source issue. `target` is the item the labels go to: the target
+ * supplied, else the one saved with the run, else the source issue (the supplied one, else the saved one). A Review
+ * labels only the pull request supplied for it: its source issue is never the fallback.
  */
-export function effectiveTarget({
+export function resolveActivityTarget({
   review,
   supplied,
   saved,
   source,
+  savedSource,
 }: {
   review?: boolean;
   supplied?: ActivityTarget;
   saved?: ActivityTarget;
   source?: SourceIssue | null;
-}): ActivityTarget | undefined {
-  if (supplied) return supplied;
-  if (review) return undefined;
-  return saved ?? (source ? issueTarget(source) : undefined);
+  savedSource?: SourceIssue | null;
+}): { requested?: ActivityTarget; target?: ActivityTarget } {
+  const ofIssue = (issue: SourceIssue | null | undefined) =>
+    issue ? issueTarget(issue) : undefined;
+  const requested = supplied ?? (review ? undefined : ofIssue(source));
+  if (supplied || review) return { requested, target: supplied };
+  return { requested, target: saved ?? ofIssue(source ?? savedSource) };
 }
 
 export const describeActivityTarget = (target: ActivityTarget) =>
