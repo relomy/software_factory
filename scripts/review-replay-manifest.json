@@ -111,6 +111,61 @@
       ]
     },
     {
+      "repository": "relomy/software_factory",
+      "number": 1171,
+      "head": "88aac6d67055a695ba051a413bed01f1e48761ad",
+      "defects": [
+        {
+          "id": "body-history-author-login-mismatch",
+          "text": "The body history compared the pull request author from REST (`relomy-factory[bot]`) with the editor logins from GraphQL (`relomy-factory`), so as-of-head never applied to a factory-authored pull request; the tests used matching fake names.",
+          "keywords": [
+            "[bot]",
+            "bot suffix",
+            "author login",
+            "editor login",
+            "login mismatch",
+            "never matches",
+            "never match",
+            "never applies",
+            "never apply",
+            "never equal",
+            "fake names",
+            "matching names",
+            "graphql login",
+            "rest login"
+          ]
+        }
+      ]
+    },
+    {
+      "repository": "relomy/software_factory",
+      "number": 1179,
+      "head": "9fd739dceb8bbd70814771ddcd46e0cda5bdd1da",
+      "defects": [
+        {
+          "id": "explore-report-text-breaks-existing-tests",
+          "text": "The Explore report's new `Writer:` text and deadline wording broke 11 existing tests that assert the old text (for example explore-writer-app.test.ts and explore-deadline-publication.test.ts); the body claimed no reader of the old text exists.",
+          "keywords": [
+            "existing tests",
+            "old text",
+            "old wording",
+            "assert the old",
+            "asserts the old",
+            "still assert",
+            "tests fail",
+            "failing tests",
+            "break existing",
+            "breaks existing",
+            "explore-writer-app",
+            "explore-deadline-publication",
+            "no reader",
+            "stale assertion",
+            "11 tests"
+          ]
+        }
+      ]
+    },
+    {
       "repository": "relomy/factory_ops",
       "number": 174,
       "head": "ca678caca4b52e1b9450b3ec6e8fd02cd0c9f635",

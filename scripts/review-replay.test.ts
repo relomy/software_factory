@@ -83,7 +83,7 @@ test("the checked-in manifest parses and names the software_factory pull request
   const numbers = manifest.pullRequests
     .filter(({ repository }) => repository === "relomy/software_factory")
     .map(({ number }) => number);
-  assert.deepEqual(numbers, [1124, 1125, 1128, 1130, 1153]);
+  assert.deepEqual(numbers, [1124, 1125, 1128, 1130, 1153, 1171, 1179]);
   const stray = manifest.pullRequests
     .filter(({ repository }) => repository === "relomy/factory_ops")
     .map(({ number }) => number);
