@@ -9,6 +9,7 @@ import {
   retainModelFailure,
 } from "../model-failure-output.ts";
 import { buildPhasePrompt } from "../prompts.ts";
+import { createAgentStreamLog } from "./agent-stream-log.ts";
 import { shellQuote } from "./check-execution.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 
@@ -117,10 +118,17 @@ export async function prepareAgentPhase(
   const failureCapture = createModelFailureCapture();
   const modelLogging = (path: string) => {
     failureCapture.beginTurn();
+    const streamLog = createAgentStreamLog(path);
     return {
       type: "file",
       path,
-      onAgentStreamEvent: failureCapture.onAgentStreamEvent,
+      onAgentStreamEvent: (
+        event: { type?: string; line?: unknown } | null | undefined,
+      ) => {
+        if (event?.type === "raw" && typeof event.line === "string")
+          streamLog.append(event.line);
+        failureCapture.onAgentStreamEvent(event);
+      },
     };
   };
   // Only a failed agent invocation (not a guard, resume bookkeeping or result failure) keeps model output.

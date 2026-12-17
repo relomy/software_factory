@@ -1,6 +1,7 @@
 // What an agent phase does once the model's turns are over, whether the phase was accepted or failed: remove the
 // agent's temporary directory, record the post-run snapshots, present the raw logs and make what the run left private.
 // Private to `coordinator/sandcastle-runner.ts`.
+import { streamLogPath } from "./agent-stream-log.ts";
 import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { captureRepositorySnapshot } from "../host-git-tool.ts";
 import { makeTreePrivate } from "../private-files.ts";
@@ -85,6 +86,8 @@ export async function cleanupAgentPhase(
     const rawPath = path.replace(/\.log$/, ".raw.log");
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
     await chmodIfPresent(rawPath);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
+    await chmodIfPresent(streamLogPath(rawPath));
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
       const raw = await readFile(rawPath);
