@@ -104,6 +104,23 @@ test("a candidate carries no verdict, and nothing else it is not asked for", () 
   );
 });
 
+test("a null verdict is rejected for an ordinary Explore and accepted for a review", () => {
+  // The schema lets a review send `verdict: null`; the shape check must still demand a real verdict of an ordinary run.
+  const lead = { verdict: null, verdictReason: null, keyPoints: null };
+  assert.match(
+    String(resultShapeError("exploration", { ...report, verdict: null })),
+    /verdict must be one of/u,
+  );
+  assert.equal(
+    resultShapeError(
+      "exploration",
+      { ...REVIEW, ...lead, checksNotRun: null },
+      { architectureReview: true },
+    ),
+    undefined,
+  );
+});
+
 test("an ordinary exploration ignores the review fields, whatever they hold", () => {
   assert.equal(
     resultShapeError("exploration", {
