@@ -69,11 +69,13 @@ export function issueActivity({
   const reviewed = review
     ? reviewTarget(options.repositoryPath, options.reviewPullRequest!)
     : undefined;
-  const skipReason = options.noWriters
-    ? "no-writers"
-    : options.runner === "fixture"
-      ? "fixture"
-      : undefined;
+  const skipReason = options.replay
+    ? "replay"
+    : options.noWriters
+      ? "no-writers"
+      : options.runner === "fixture"
+        ? "fixture"
+        : undefined;
   let built: Promise<unknown> | undefined;
   return {
     ...(source ? { source } : {}),

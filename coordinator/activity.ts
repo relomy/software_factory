@@ -119,6 +119,7 @@ const SKIP_EXPLANATIONS: Record<string, string> = {
   "scope-unverifiable":
     "the state directory's scope could not be verified, so it is treated as unmanaged",
   "no-writers": "--no-writers makes no GitHub writes",
+  replay: "a review replay makes no GitHub writes",
   fixture: "the fixture runner makes no GitHub writes",
   "missing-association":
     "no explicit source issue or pull request is associated with this run",

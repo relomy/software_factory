@@ -18,7 +18,6 @@ import {
   parseReport,
   reviewCommandArguments,
   scoreDefects,
-  skipReasonForState,
   type ReplayEntry,
   type ReplayReport,
 } from "./review-replay.ts";
@@ -374,13 +373,7 @@ test("the ended-run summary is found after log lines that contain braces and bef
   assert.equal(endedRunSummary("Error: refused {x}"), undefined);
 });
 
-test("a merged or closed pull request is skipped; an open one is replayed", () => {
-  assert.equal(skipReasonForState("MERGED"), "merged");
-  assert.equal(skipReasonForState("CLOSED"), "closed");
-  assert.equal(skipReasonForState("OPEN"), null);
-});
-
-test("the review command is `review --pr <n> --repo <checkout>`, which the coordinator CLI accepts", () => {
+test("the review command is `review --pr <n> --repo <checkout> --replay`, which reads GitHub and writes nothing there", () => {
   assert.deepEqual(
     reviewCommandArguments({
       number: 7,
@@ -397,6 +390,7 @@ test("the review command is `review --pr <n> --repo <checkout>`, which the coord
       "7",
       "--repo",
       "/c",
+      "--replay",
       "--runner",
       "sandcastle",
       "--state-dir",
@@ -425,26 +419,16 @@ test("replay arguments require --out, --provider and --model", () => {
   }
 });
 
-test("a checkout needs --yes-post-to-github, and its path may contain =", () => {
-  const withCheckout = [...needed, "--checkout", "a/b=/p/x=y"];
-  assert.throws(
-    () => parseReplayArguments(withCheckout),
-    /posts a review comment and labels.*--yes-post-to-github/,
-  );
-  const parsed = parseReplayArguments([
-    ...withCheckout,
-    "--yes-post-to-github",
-  ]);
+test("a checkout path may contain =, and a checkout needs no consent flag", () => {
+  const parsed = parseReplayArguments([...needed, "--checkout", "a/b=/p/x=y"]);
   assert.equal(parsed.checkouts.get("a/b"), "/p/x=y");
   assert.throws(
-    () =>
-      parseReplayArguments([
-        ...needed,
-        "--checkout",
-        "nopath",
-        "--yes-post-to-github",
-      ]),
+    () => parseReplayArguments([...needed, "--checkout", "nopath"]),
     /--checkout wants/,
+  );
+  assert.throws(
+    () => parseReplayArguments([...needed, "--yes-post-to-github"]),
+    /Unknown option/,
   );
   assert.throws(
     () => parseReplayArguments([...needed, "--bogus", "1"]),

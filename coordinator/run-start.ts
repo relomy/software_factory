@@ -29,6 +29,8 @@ export interface SeedOptions {
   diagnosticsRunId?: string;
   writerIdentity?: WriterIdentity;
   reviewPullRequest?: ReviewedPullRequest;
+  replay?: boolean;
+  replayHead?: string;
 }
 
 interface SeedTask {
@@ -110,6 +112,10 @@ export async function seedRun(
         body: reviewPullRequest.body,
       },
     };
+    if (options.replay) {
+      state.replay = true;
+      if (options.replayHead) state.replayHead = options.replayHead;
+    }
     state.events.push({
       type: "pull-request-review-started",
       number: reviewPullRequest.number,

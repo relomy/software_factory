@@ -5,7 +5,10 @@ import type { createGhRunner } from "./gh.ts";
 import type { ActivityTarget, normalizeCreatedTracker } from "./activity.ts";
 import type { ExecutionDeps } from "./execution-inputs.ts";
 import type { FetchOpenBlockers } from "./issue-blockers.ts";
-import type { CreateWriters } from "./review-admission.ts";
+import type {
+  CreatePullRequestReader,
+  CreateWriters,
+} from "./review-admission.ts";
 import type { observeStatusProcess } from "./status-process.ts";
 import type { ActiveWriterSession } from "./writer-session.ts";
 
@@ -30,6 +33,8 @@ export interface MainDependencies {
   createActivityTracker?: (
     request: WithSession<{ target: ActivityTarget }>,
   ) => MadeTracker | Promise<MadeTracker>;
+  /** A test hook: the read-only pull request source of `review --replay`. */
+  createPullRequestReader?: CreatePullRequestReader;
   gh?: Gh;
   fetchIssue?: FetchIssue;
   /** A test hook like `fetchIssue`: production reads the blockers through the session's runner. */

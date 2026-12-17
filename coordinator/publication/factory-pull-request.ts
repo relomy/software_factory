@@ -29,8 +29,11 @@ export async function resolveFactoryPullRequest({
   tracker,
   number,
   trust,
+  allowClosed = false,
 }: {
   trust: TrustPolicy;
+  /** A replay reviews a closed or merged pull request too. */
+  allowClosed?: boolean;
   tracker: {
     getPullRequest: (request: {
       number: number;
@@ -39,7 +42,7 @@ export async function resolveFactoryPullRequest({
   number: number;
 }) {
   const pr = await tracker.getPullRequest({ number });
-  if (pr.state !== "open")
+  if (pr.state !== "open" && !allowClosed)
     throw new Error(
       `Pull request #${number} is ${pr.state}; only an open pull request can be reviewed`,
     );

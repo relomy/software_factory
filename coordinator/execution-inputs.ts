@@ -200,10 +200,21 @@ export function ensureCommitAvailable(
   commit: string,
   label = "Commit",
   access?: HostAccess,
+  // Where origin keeps the commit when no branch does: tried after the commit's own sha.
+  fallbackRef?: string,
 ) {
-  try {
-    hostGit(repositoryPath, "cat-file", "-e", `${commit}^{commit}`);
-  } catch {
+  const present = () => {
+    try {
+      hostGit(repositoryPath, "cat-file", "-e", `${commit}^{commit}`);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (present()) return;
+  let failure: unknown;
+  for (const source of [commit, fallbackRef]) {
+    if (source === undefined) continue;
     try {
       access?.assertActive(repositoryPath);
       execFileSync(
@@ -212,7 +223,7 @@ export function ensureCommitAvailable(
           "fetch",
           ...(access ? ["--no-recurse-submodules"] : []),
           "origin",
-          commit,
+          source,
         ],
         {
           cwd: repositoryPath,
@@ -220,14 +231,16 @@ export function ensureCommitAvailable(
           stdio: ["ignore", "ignore", "pipe"],
         },
       );
-      return;
+      if (present()) return;
     } catch (error) {
-      if (access) throw access.reject(gitFailureReason(error));
+      failure = error;
     }
-    throw new Error(
-      `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin`,
-    );
   }
+  if (access && failure !== undefined)
+    throw access.reject(gitFailureReason(failure));
+  throw new Error(
+    `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin${fallbackRef ? ` or ${fallbackRef}` : ""}`,
+  );
 }
 
 // The check and setup commands and the handoff rules come from .factory.json at the run's starting commit, validated

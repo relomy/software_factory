@@ -16,6 +16,7 @@ import {
 } from "./run-outcome-read.ts";
 import { sumUsage, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
+import { replayFacts } from "./replay-facts.ts";
 import { savedReviewGate, type NormalisedReviewGate } from "./review-gate.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
@@ -99,6 +100,10 @@ export interface RunRecord {
   /** Whether the run created its task worktree (`fresh`) or opened one an earlier attempt left (`reused`); null when
    * the run recorded neither (#1063). */
   workspace: "fresh" | "reused" | null;
+  /** Present, and `true`, only on a review replay (`review --replay`); a normal run has no such field. */
+  replay?: true;
+  /** The `--head` a replay was given; absent when it reviewed the pull request's recorded head. */
+  replayHead?: string;
 }
 
 type SavedObject = Record<string, unknown>;
@@ -313,6 +318,7 @@ export function composeRunRecord(
       cause: closedOrNull(SLUG, retry.cause) ?? "unknown",
     })),
     workspace: memberOrNull(WORKSPACES, asObject(state.workspace).kind),
+    ...replayFacts(state.replay, closedOrNull(REVISION, state.replayHead)),
   };
 }
 

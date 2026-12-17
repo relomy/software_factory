@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { isAbsolute, relative } from "node:path";
 import type { ModelCommandsRecord } from "./model-commands.ts";
 import { sumUsage, type TokenUsage } from "./model-usage.ts";
+import { replayFacts } from "./replay-facts.ts";
 import { readRunOutcome } from "./run-outcome-read.ts";
 
 export type SessionStatus = "ok" | "partial" | "unavailable";
@@ -53,6 +54,10 @@ export interface RunSummary {
   operation: SummaryOperation;
   outcome: unknown;
   phases: PhaseSummary[];
+  /** `true` only on a review replay; a normal run's summary has no such field. */
+  replay?: true;
+  /** The `--head` a replay was given. */
+  replayHead?: string;
 }
 
 /** What a phase attempt is, as the coordinator knows it before it reads any session. */
@@ -334,6 +339,8 @@ export async function buildRunSummary({
   outcome,
   phases,
   diagnosticsDirectory,
+  replay,
+  replayHead,
 }: {
   runId: string;
   revision: { coordinatorCommit: string; coordinatorDirty: boolean | null };
@@ -342,6 +349,8 @@ export async function buildRunSummary({
   outcome: unknown;
   phases: PhaseFacts[];
   diagnosticsDirectory: string;
+  replay?: true;
+  replayHead?: string;
 }): Promise<RunSummary> {
   return {
     schemaVersion: RUN_SUMMARY_SCHEMA_VERSION,
@@ -354,6 +363,7 @@ export async function buildRunSummary({
     phases: await Promise.all(
       phases.map((facts) => phaseSummary(facts, diagnosticsDirectory)),
     ),
+    ...replayFacts(replay, replayHead),
   };
 }
 
@@ -367,10 +377,20 @@ export const outcomeOf = (state: unknown) =>
  * origin, which is the same repository whenever the lower-cased names agree.
  */
 export function implementSummaryFacts(
-  options: { reviewPullRequest?: number; repositoryPath?: string },
+  options: {
+    reviewPullRequest?: number;
+    repositoryPath?: string;
+    replay?: boolean;
+    replayHead?: string;
+  },
   sourceIssue: { repo: string; issue: number } | undefined,
   checkoutSlug: (repositoryPath: string) => string | undefined,
-): { operation: SummaryOperation; target: SummaryTarget | null } {
+): {
+  operation: SummaryOperation;
+  target: SummaryTarget | null;
+  replay?: true;
+  replayHead?: string;
+} {
   const review = options.reviewPullRequest !== undefined;
   const slug = options.repositoryPath
     ? checkoutSlug(options.repositoryPath)
@@ -387,5 +407,6 @@ export function implementSummaryFacts(
       canonical !== undefined && number !== undefined
         ? { repo: canonical, number }
         : null,
+    ...replayFacts(options.replay, options.replayHead),
   };
 }

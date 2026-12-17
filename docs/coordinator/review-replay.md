@@ -12,18 +12,18 @@ A replay re-runs the Review stage on a fixed set of pull requests and records wh
 
 ```sh
 node scripts/review-replay-cli.ts replay --out candidate.json \
-  --checkout relomy/software_factory=/path/to/checkout --yes-post-to-github \
+  --checkout relomy/software_factory=/path/to/checkout \
   --provider claude --model <model> --prompt-revision <git ref>
 ```
 
-**A replay with a `--checkout` posts to GitHub.** The review it runs is the real one: it posts a review comment and labels on each reviewed pull request and can push a commit to its branch. The harness refuses a `--checkout` unless `--yes-post-to-github` is also given. `--provider` and `--model` are required (the coordinator needs an explicit model with the sandcastle runner).
+A replay reads GitHub and writes nothing there: it runs `review --replay`, which posts no review comment, adds no label, pushes nothing and posts no ended-run report ([coordinator/README.md](../../coordinator/README.md#review-a-factory-pull-request)). A reviewer's fix commit stays in the run's workspace. `--provider` and `--model` are required (the coordinator needs an explicit model with the sandcastle runner).
 
-For each manifest entry the harness runs `node coordinator/cli.ts review --pr <n> --repo <checkout> --runner sandcastle --provider <p> --model <m>` with a throwaway `--state-dir`, reads the run summary the run wrote (`diagnostics/<task>/run-summary-<runId>.json`) and the run record the CLI printed, saves the report, and removes the state directory. (`--review-pr` alone is not a command: the coordinator CLI prints its usage; `run --review-pr` needs a `--task` file.)
+For each manifest entry the harness runs `node coordinator/cli.ts review --pr <n> --repo <checkout> --replay --runner sandcastle --provider <p> --model <m>` with a throwaway `--state-dir`, reads the run summary the run wrote (`diagnostics/<task>/run-summary-<runId>.json`) and the run record the CLI printed, saves the report, and removes the state directory. The run record and summary carry `replay: true`.
 
-- An entry with no `--checkout` for its repository, or whose pull request `gh pr view` cannot read, prints `skipped: not accessible: <repo>#<n>` and is recorded as skipped. A pull request that `gh pr view --json state` reports `MERGED` or `CLOSED` is recorded as `skipped: merged` or `skipped: closed`, because the review command refuses those. None of these is an error: the software_factory entries alone run and score to completion. The factory_ops entries (174, 176) are optional inputs.
+- An entry with no `--checkout` for its repository prints `skipped: not accessible: <repo>#<n>` and is recorded as skipped. A merged or closed pull request is replayed from its recorded head. A pull request the review cannot read is recorded as `failed`. None of these stops the replay: the software_factory entries alone run and score to completion. The factory_ops entries (174, 176) are optional inputs.
 - A run that leaves no readable run summary is recorded as `failed` with the reason, and the replay goes on; the report is always written.
 - `--prompt-revision` names the coordinator revision whose prompts are under test. The review uses the prompts of the checkout the harness runs from, so the ref must resolve to that checkout's HEAD; the harness refuses otherwise. The report records the commit.
-- The review is the real command, so point `--checkout` only at a repository where each manifest pull request is open and safe to review again. It refuses a pull request from a fork.
+- The review is the real one with no GitHub writes. It refuses a pull request from a fork or an untrusted author.
 
 ## The report
 

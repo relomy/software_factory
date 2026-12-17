@@ -13,7 +13,10 @@ import { FixturePhaseRunner } from "./fixture-runner.ts";
 import { defaultStateDirectory } from "./engine.ts";
 import { openBlockersReader } from "./issue-blockers.ts";
 import { issueFetcher } from "./issue-fetcher.ts";
-import { trustPolicyOf } from "./trusted-text.ts";
+import { trustPolicyOf, type TrustPolicy } from "./trusted-text.ts";
+import type { CreatePullRequestReader } from "./review-admission.ts";
+import { pullRequestReader } from "./review-replay-reader.ts";
+import { repositorySlug } from "./host-git.ts";
 
 import { runStatusCommand } from "./status.mjs";
 import { observeStatusProcess } from "./status-process.ts";
@@ -21,6 +24,7 @@ import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
 import {
   createActivityTracker as createProductionActivityTracker,
   createGhRunner,
+  createGhTracker,
   createImplementationWriters,
 } from "./gh.ts";
 import {
@@ -67,6 +71,23 @@ export function openRefreshSession(
   });
 }
 
+// What `review --replay` reads the pull request through: the session's own runner, and a reader that exposes the
+// tracker's one read method, so no write can be reached.
+export const replayPullRequestReader =
+  (
+    session: Pick<ActiveWriterSession, "gh" | "secrets">,
+    trust: () => Promise<TrustPolicy>,
+  ): CreatePullRequestReader =>
+  async ({ repositoryPath }) =>
+    pullRequestReader(
+      createGhTracker({
+        repo: repositorySlug(repositoryPath),
+        gh: session.gh,
+        secrets: session.secrets,
+        trust: await trust(),
+      }),
+    );
+
 // The runner of a `main` that was given none: the host entry passes the production runner, and a command that never
 // reaches GitHub never calls this one.
 const noGh: Gh = () =>
@@ -82,6 +103,7 @@ export async function main(
     createPhaseRunner: injectedPhaseRunner,
     createExploreGithub = productionExploreGithub,
     createActivityTracker = createProductionActivityTracker,
+    createPullRequestReader: injectedPullRequestReader,
     gh = noGh,
     fetchIssue: injectedFetchIssue,
     fetchOpenBlockers: injectedFetchOpenBlockers,
@@ -197,6 +219,11 @@ export async function main(
     try {
       prepared = await prepareReview(args.slice(1), {
         createWriters: bound.createWriters,
+        // A replay reads the pull request through the session's runner and holds no writer: the reader exposes the
+        // tracker's one read method, so no write can be reached.
+        createPullRequestReader:
+          injectedPullRequestReader ?? replayPullRequestReader(session, trust),
+        trust,
         fetchIssue: fetchSourceIssue,
       });
     } catch (error) {
