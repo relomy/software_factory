@@ -3,11 +3,16 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { quiet, runners, withSource } from "./cli-independent-task-fixtures.ts";
 import { exploreFixture } from "./explore-fixtures.ts";
+import {
+  runCli,
+  savedRecord,
+  withReviewRequest,
+} from "./review-request-fixture.ts";
 import {
   buildRunSummary,
   implementSummaryFacts,
@@ -26,6 +31,8 @@ const only = async (directory: string) => {
   >;
 };
 
+const pullUrl = "https://github.com/Example/Fixture/pull/7";
+
 const fetchIssue = async () => ({
   title: "Fixture",
   body: "Work",
@@ -42,11 +49,10 @@ test("an Implement run's summary names its repository in canonical case, its iss
       "origin",
       "https://github.com/Example/Fixture",
     );
-    const code = await quiet(
+    await quiet(
       ["run", "--repo", source, "--issue", "7", "--state-dir", stateDir],
       { ...runners(), fetchIssue } as never,
-    ).catch(() => -1);
-    assert.notEqual(code, undefined);
+    );
     const [task] = await readdir(join(stateDir, "diagnostics"));
     const summary = await only(join(stateDir, "diagnostics", task!));
     assert.equal(summary.schemaVersion, RUN_SUMMARY_SCHEMA_VERSION);
@@ -55,30 +61,67 @@ test("an Implement run's summary names its repository in canonical case, its iss
     assert.equal(summary.operation, "implement");
   }));
 
-test("a Review's summary names the reviewed pull request and the operation", () => {
-  assert.deepEqual(
-    implementSummaryFacts(
-      { reviewPullRequest: 12, repositoryPath: "/checkout" },
-      undefined,
-      () => "Example/Fixture",
-    ),
-    { operation: "review", target: { repo: "Example/Fixture", number: 12 } },
-  );
-});
+test("a Review's summary names the reviewed pull request in canonical case and the operation", () =>
+  withReviewRequest(
+    {
+      record: (head) =>
+        savedRecord(head, {
+          sourceAssociation: { repo: "Example/Fixture", issue: 12 },
+          publication: {
+            branch: "factory/impl-1",
+            commit: head,
+            startingCommit: head,
+            pullRequest: { number: 7, url: pullUrl, draft: true },
+          },
+        }),
+      pr: { url: pullUrl },
+    },
+    async ({ root, repository, deps, canonical, args }) => {
+      // The origin path names the repository in mixed case, as a real origin URL can.
+      await mkdir(join(root, "github.com", "Example"), { recursive: true });
+      const moved = join(root, "github.com", "Example", "Fixture.git");
+      await rename(join(root, "github.com", "o", "r.git"), moved);
+      git(repository, "remote", "set-url", "origin", moved);
+      const out = await runCli(args(), deps);
+      assert.equal(out.thrown, undefined);
+      const [task] = await readdir(join(canonical, "diagnostics"));
+      const summary = await only(join(canonical, "diagnostics", task!));
+      assert.equal(summary.schemaVersion, 1);
+      assert.deepEqual(summary.target, { repo: "Example/Fixture", number: 7 });
+      assert.equal(summary.operation, "review");
+    },
+  ));
 
-test("a source issue in another repository keeps the case it was recorded in", () => {
-  assert.deepEqual(
-    implementSummaryFacts(
-      { repositoryPath: "/checkout" },
-      { repo: "other/thing", issue: 3 },
-      () => "Example/Fixture",
-    ).target,
-    { repo: "other/thing", number: 3 },
-  );
-});
+// Limitation: the source association is lower-cased where it is parsed, and the canonical case is only known to GitHub,
+// so a source issue in another repository is named in lower case. The README says so.
+test("a source issue in another repository is named in the lower case the run records", () =>
+  withSource(async ({ source, stateDir, args }) => {
+    git(
+      source,
+      "remote",
+      "add",
+      "origin",
+      "https://github.com/Example/Fixture",
+    );
+    await quiet(args("--source-issue", "Other/Thing#3"), {
+      ...runners(),
+      fetchIssue,
+    } as never);
+    const [task] = await readdir(join(stateDir, "diagnostics"));
+    const summary = await only(join(stateDir, "diagnostics", task!));
+    assert.deepEqual(summary.target, { repo: "other/thing", number: 3 });
+  }));
 
 test("an Explore run's summary names its repository, its issue and the operation", async (t) => {
   const f = await exploreFixture(t);
+  // The origin names the repository in mixed case; the summary keeps it.
+  git(
+    f.args[f.args.indexOf("--repo") + 1]!,
+    "remote",
+    "set-url",
+    "origin",
+    "https://github.com/Owner/Project.git",
+  );
   const directory = join(f.args[2]!, "state");
   const { main } = await import("./cli.ts");
   await main(f.args, f.dependencies);
@@ -86,7 +129,7 @@ test("an Explore run's summary names its repository, its issue and the operation
   const summary = await only(join(directory, "diagnostics", runId));
   assert.equal(summary.schemaVersion, 1);
   assert.deepEqual(summary.target, {
-    repo: "owner/project",
+    repo: "Owner/Project",
     number: Number(f.args[f.args.indexOf("--issue") + 1]),
   });
   assert.equal(summary.operation, "explore");
