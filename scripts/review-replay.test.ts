@@ -406,6 +406,32 @@ test("the ended-run summary is found after log lines that contain braces and bef
   assert.equal(endedRunSummary("Error: refused {x}"), undefined);
 });
 
+test("the ended-run summary is read ahead of a fenced run record in the unpublished report, so its run record and gate are read", () => {
+  const ended = JSON.stringify(
+    {
+      taskId: "t",
+      runId: "r",
+      runRecord: { review: { repairs: 1, auditMissing: 0, held: false } },
+    },
+    null,
+    2,
+  );
+  const record = JSON.stringify(
+    { taskId: "t", runId: "r", status: "not-published" },
+    null,
+    2,
+  );
+  const stdout = `${ended}\n\n--- Run report (not published) ---\n\n## Run record\n\n\`\`\`json\n${record}\n\`\`\`\n`;
+  const printed = endedRunSummary(stdout) as {
+    runRecord?: { review?: { repairs?: number; auditMissing?: number } };
+  };
+  assert.deepEqual(printed.runRecord?.review, {
+    repairs: 1,
+    auditMissing: 0,
+    held: false,
+  });
+});
+
 test("the review command is `review --pr <n> --repo <checkout> --replay`, which reads GitHub and writes nothing there", () => {
   assert.deepEqual(
     reviewCommandArguments({

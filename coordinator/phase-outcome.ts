@@ -14,6 +14,7 @@ interface ModelOutput {
   findings?: unknown;
   criteria?: unknown;
   testFilesRead?: unknown;
+  audit?: unknown;
   prTitle?: unknown;
   prSummary?: unknown;
   prEvidence?: unknown;
@@ -76,7 +77,12 @@ export async function finishPhase(
           head: afterHead,
           reviewedHead: beforeHead,
           ...narrative,
-          ...fieldsOf(output, ["findings", "criteria", "testFilesRead"]),
+          ...fieldsOf(output, [
+            "findings",
+            "criteria",
+            "testFilesRead",
+            "audit",
+          ]),
           ...fieldsOf(output, REVIEW_PULL_REQUEST_TEXT_FIELDS),
         };
   }
@@ -195,6 +201,9 @@ const FORWARDED_FIELDS = {
   criteria: Array.isArray,
   testFilesRead: (value: unknown) =>
     Array.isArray(value) && value.every((file) => typeof file === "string"),
+  // Its shape is the coordinator's `auditError` check, made before this; here an audit is present when an object.
+  audit: (value: unknown) =>
+    typeof value === "object" && value !== null && !Array.isArray(value),
   choices: Array.isArray,
   blocker: (value: unknown) => typeof value === "string",
   prTitle: (value: unknown) => value !== undefined,

@@ -30,6 +30,7 @@ const reviewed = (extra: Record<string, unknown>) =>
   block(JSON.stringify({ result: "reviewed", summary: "s", ...extra }));
 
 let repairs: number | null | undefined;
+let recorded: { reviewGate?: { auditMissing?: number }; reviewAudit?: unknown };
 
 // Runs the review phase through `makePhaseExecution`, its runner being the real one over fake turns.
 async function reviewThroughPhase(
@@ -70,6 +71,7 @@ async function reviewThroughPhase(
       phaseObservation: () => undefined,
     });
     await phase("review").catch(() => {});
+    recorded = state as typeof recorded;
     repairs = (state as { reviewGate?: { repairs?: number | null } }).reviewGate
       ?.repairs;
     return resumePrompts(harness).map((call) => call.prompt ?? "");
@@ -146,4 +148,16 @@ test("a resumed continuation for a missing result is not a repair", async () => 
     undefined,
   );
   assert.equal(repairs, 0);
+});
+
+test("the audit in a review result reaches the gate and the run record", async () => {
+  await reviewThroughPhase(
+    {
+      first: () => ({ stdout: reviewed({ audit: AUDIT }) }),
+      resumed: () => ({ stdout: reviewed({ audit: AUDIT }) }),
+    },
+    undefined,
+  );
+  assert.equal(recorded.reviewGate?.auditMissing, 0);
+  assert.deepEqual(recorded.reviewAudit, AUDIT);
 });
