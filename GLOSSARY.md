@@ -197,7 +197,7 @@ Pushing an approved head to its remote and creating, updating and readying the d
 The coordinator-owned text in a pull request body or comment that ties it to one run, so retries find and reuse it instead of duplicating it.
 
 **Review replay**:
-A review run (`review --replay`) that re-runs the whole review on a pull request's head, open, closed or merged, and writes nothing to GitHub. It keeps its record, summary, lease and any reviewer fix in a throwaway state directory, and is marked `replay: true` in its **Run record**. It exists to measure a change to the review against fixed pull requests. It is not the Explore publication replay (`explore publish`), which publishes a retained Explore report to GitHub.
+A review run (`review --replay`) that re-runs the whole review on a pull request's head, open, closed or merged, and writes nothing to GitHub. It keeps its record, summary, lease and any reviewer fix in a throwaway state directory, and is marked `replay: true` in its **Run record**. It exists to measure a change to the review against fixed pull requests. It is not an `explore publish` replay, which publishes a retained Explore report to GitHub.
 _Avoid_: dry run, replay (unqualified).
 
 **Run evidence**:

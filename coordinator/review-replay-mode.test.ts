@@ -140,6 +140,42 @@ test("the production wiring hands a replay a reader over the session's gh that e
   });
 });
 
+test("main reads a replay's pull request through the reader over the session's gh, and no write call appears", () =>
+  withReviewRequest({}, async (fixture) => {
+    const { deps } = await replayDeps(fixture);
+    const calls: string[][] = [];
+    const gh = async (args: string[]) => {
+      calls.push(args);
+      if (args[0] === "pr")
+        return JSON.stringify({
+          number: 7,
+          url: "https://github.com/o/r/pull/7",
+          isDraft: true,
+          state: "OPEN",
+          headRefName: `factory/${SAVED_ID}`,
+          headRefOid: fixture.prHead,
+          baseRefName: "main",
+          isCrossRepository: false,
+          title: "t",
+          body: `Summary\n\n<!-- software-factory-run:${SAVED_ID} -->\nCloses #999\n`,
+        });
+      return JSON.stringify({ user: { login: "operator", type: "User" } });
+    };
+    const { createPullRequestReader: _injected, ...production } = deps;
+    const out = await runCli(
+      fixture.args("--state-dir", await stateDirectory(), "--replay"),
+      { ...production, gh } as ReviewRequestDeps,
+    );
+    const seen = calls.map((call) => call.slice(0, 2).join(" "));
+    assert.ok(seen.includes("pr view"), `gh was reached: ${out.err.join()}`);
+    for (const call of calls)
+      assert.ok(
+        (call[0] === "pr" && call[1] === "view") ||
+          (call[0] === "api" && !call.includes("-X")),
+        `a read: ${call.join(" ")}`,
+      );
+  }));
+
 interface Counters {
   writes: string[];
   writers: number;
