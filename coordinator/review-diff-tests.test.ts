@@ -1,6 +1,11 @@
 // The test files of a review's diff, listed through an injected git so no repository is needed.
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { hostGit } from "./host-git.ts";
+import { auditGaps } from "./review-audit.ts";
 import {
   diffTestFiles,
   movedTestFiles,
@@ -52,7 +57,10 @@ test("a test file renamed with no change is a move", () => {
       R("100", "src/x.ts", "src/y.ts") +
       "A\0t/new.test.ts\0M\0t/m.test.ts\0",
   );
-  assert.deepEqual(movedTestFiles(git, "/repo", "b", "h"), ["t/sub/a.test.ts"]);
+  assert.deepEqual(movedTestFiles(git, "/repo", "b", "h"), [
+    "t/a.test.ts",
+    "t/sub/a.test.ts",
+  ]);
 });
 
 test("a renamed test file is a move while its changed lines hold no assertion, and not once one does", () => {
@@ -63,7 +71,10 @@ test("a renamed test file is a move while its changed lines hold no assertion, a
       "n/b.test.ts": "-  assert.equal(a, 1)\n+  assert.equal(a, 2)\n",
     },
   );
-  assert.deepEqual(movedTestFiles(git, "/repo", "b", "h"), ["n/a.test.ts"]);
+  assert.deepEqual(movedTestFiles(git, "/repo", "b", "h"), [
+    "a.test.ts",
+    "n/a.test.ts",
+  ]);
 });
 
 test("a git that fails leaves no file a move", () => {
@@ -71,4 +82,46 @@ test("a git that fails leaves no file a move", () => {
     throw new Error("bad revision");
   };
   assert.deepEqual(movedTestFiles(git, "/repo", "b", "h"), []);
+});
+
+// The same listing over a real repository, with the real git runner: the two lists feed one audit.
+test("a pure rename of a test file asks the audit for no row at either path", () => {
+  const dir = mkdtempSync(join(tmpdir(), "moved-test-"));
+  try {
+    const run = (...args: string[]) => hostGit(dir, ...args);
+    run("init", "-q", "-b", "main");
+    run("config", "user.email", "t@example.com");
+    run("config", "user.name", "t");
+    run("config", "commit.gpgsign", "false");
+    writeFileSync(
+      join(dir, "foo.test.ts"),
+      "assert.equal(1, 1);\nassert.equal(2, 2);\n",
+    );
+    run("add", ".");
+    run("commit", "-q", "-m", "base");
+    run("checkout", "-q", "-b", "topic");
+    run("mv", "foo.test.ts", "bar.test.ts");
+    run("commit", "-q", "-am", "rename");
+    const files = diffTestFiles(hostGit, dir, "main", "topic");
+    const moved = movedTestFiles(hostGit, dir, "main", "topic");
+    assert.deepEqual(files?.slice().sort(), ["bar.test.ts", "foo.test.ts"]);
+    assert.deepEqual(
+      auditGaps(
+        {
+          commandsRun: [],
+          red: [],
+          claims: [],
+          risks: [],
+          defects: [],
+          couldNotRun: [],
+        },
+        files,
+        undefined,
+        moved,
+      ),
+      [],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

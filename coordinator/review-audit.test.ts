@@ -574,3 +574,35 @@ test("auditGaps asks no row for a moved test file, and the repair prompt does no
     undefined,
   );
 });
+
+test("a body line with no word of four letters is settled by a couldNotRun row with a barrier", () => {
+  const body = "Unverified: the UI.";
+  const flagsOf = (over: Partial<ReviewAudit>) =>
+    auditFlags(audit(over), { ...evidence, pullRequestBody: body }).map(
+      (f) => f.kind,
+    );
+  assert.deepEqual(flagsOf({}), ["rowWithoutEvidence"]);
+  assert.deepEqual(
+    flagsOf({
+      couldNotRun: [
+        { command: "open the UI", error: "no browser in the sandbox" },
+      ],
+    }),
+    ["couldNotRun"],
+  );
+});
+
+test("an empty risks table is not flagged when the doubts are couldNotRun rows with barriers", () => {
+  const flagsOf = (over: Partial<ReviewAudit>) =>
+    auditFlags(audit({ risks: [], ...over }), {
+      ...evidence,
+      pullRequestBody: "body",
+    }).map((f) => f.kind);
+  assert.deepEqual(flagsOf({}), ["emptyTable"]);
+  assert.deepEqual(
+    flagsOf({
+      couldNotRun: [{ command: "curl the api", error: "no network" }],
+    }),
+    ["couldNotRun"],
+  );
+});

@@ -42,7 +42,8 @@ const changedLines = (patch: string) =>
 
 /** The test files `git diff -M` detects as renamed with their assertions unchanged (a move): a rename with nothing
  * changed, or whose changed lines hold no assertion. A renamed file with a changed assertion is not one, and neither
- * is any file when git fails. The audit asks no `red` or `couldNotRun` row for a move. */
+ * is any file when git fails. The audit asks no `red` or `couldNotRun` row for a move, at
+ * either path: both the old and the new path are listed, as the diff lists both. */
 export function movedTestFiles(
   git: GitRunner,
   repositoryPath: string,
@@ -85,7 +86,7 @@ export function movedTestFiles(
           ),
         ).some((line) => ASSERTION.test(line))
       )
-        moved.push(to);
+        moved.push(from, to);
     }
     return moved;
   } catch {

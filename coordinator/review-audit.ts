@@ -514,7 +514,11 @@ export function auditFlags(
           ),
         );
     }
-  if (audit.risks.length === 0)
+  // Doubts recorded as couldNotRun rows with barriers stand in for risks that could not be probed.
+  if (
+    audit.risks.length === 0 &&
+    !audit.couldNotRun.some((row) => row.error.trim())
+  )
     flags.push(
       flag("emptyTable", "Flagged: the audit's risks table is empty."),
     );

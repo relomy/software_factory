@@ -7,6 +7,7 @@ import { phaseResultSchema } from "./result-schema.ts";
 import { buildPhasePrompt, context, task } from "./prompts-fixture.ts";
 
 type Schema = {
+  type?: string | string[];
   properties?: Record<string, Schema>;
   anyOf?: Schema[];
   required?: string[];
@@ -67,21 +68,53 @@ test("the prompt's stated result rules hold in the schema", async () => {
   assert.ok(finding.properties!.path!.pattern);
   assert.match(template, /finding's `path` is non-blank/u);
   const reviewed = branchOf("reviewed");
-  for (const member of [
-    "summary",
-    "details",
-    "findings",
-    "criteria",
-    "audit",
-  ]) {
-    assert.ok(reviewed.required!.includes(member), member);
-    assert.match(template, new RegExp(`\`${member}\``, "u"));
+  assert.ok(!reviewed.properties!.questions && !reviewed.properties!.blocker);
+  assert.ok(
+    branchOf("question").properties!.blocker,
+    "question allows blocker",
+  );
+  assert.doesNotMatch(template, /belong to the other two results only/u);
+});
+
+test("the prompt names every required member of each result and every non-blank audit row member", async () => {
+  const template = await review();
+  const report = template.slice(template.indexOf("# REPORT"));
+  for (const result of ["reviewed", "question", "blocked"]) {
+    const branch = branchOf(result);
+    for (const member of branch.required!)
+      assert.ok(
+        report.includes(`"${member}":`),
+        `${result}: the report shapes give ${member}`,
+      );
   }
-  for (const member of ["questions", "blocker"])
-    assert.ok(
-      !reviewed.properties![member],
-      `${member} is not a reviewed member`,
+  const audit = branchOf("reviewed").properties!.audit!;
+  for (const [list, schema] of Object.entries(audit.properties!)) {
+    const row = schema.items!;
+    assert.deepEqual(
+      row.required!.slice().sort(),
+      Object.keys(row.properties!).sort(),
     );
+    const blank = Object.entries(row.properties!)
+      .filter(([, member]) => member.pattern)
+      .map(([name]) => name);
+    const bullet = template
+      .split("\n")
+      .find((line) => line.startsWith(`- \`${list}\`:`));
+    assert.ok(bullet, `a bullet for ${list}`);
+    for (const name of Object.keys(row.properties!))
+      assert.ok(bullet.includes(`\`${name}\``), `${list} bullet names ${name}`);
+    const stated = /Non-blank: ((?:`\w+`(?:, )?)+)\./u.exec(bullet);
+    assert.deepEqual(
+      stated ? [...stated[1]!.matchAll(/`(\w+)`/gu)].map((m) => m[1]) : [],
+      blank,
+      `${list} bullet states exactly its non-blank members`,
+    );
+  }
+  // Each nullable member of a result is stated as null where the prompt shapes it.
+  for (const result of ["reviewed", "question", "blocked"])
+    for (const [name, member] of Object.entries(branchOf(result).properties!))
+      if (Array.isArray(member.type) && member.type.includes("null"))
+        assert.match(report, new RegExp(`"${name}":(?:null|\\[|")`, "u"), name);
 });
 
 test("an unsure item is settled by running something, and a risk's probe is a recorded command", async () => {
