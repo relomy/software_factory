@@ -56,6 +56,7 @@ export {
   sandcastleSupportsGrant,
 } from "./browser-review-runner/browser-grant.ts";
 export { probeBrowserStartup } from "./browser-review-runner/browser-startup.ts";
+export { browserValidationTarget, visualEvidenceRequirement };
 
 const STARTUP_TIMEOUT_MS = 60_000;
 
