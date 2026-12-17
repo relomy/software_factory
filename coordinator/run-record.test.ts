@@ -77,7 +77,7 @@ test("a run that publishes a pull request records every field", () => {
       downgradedTested: 0,
       unnamedBarriers: 0,
       allInferred: false,
-      testFilesUnread: false,
+      testFileCheck: "unlisted",
       held: true,
     },
     pullRequest: 1060,

@@ -222,8 +222,8 @@ test("no recorded test files over a diff with test files is flagged", () => {
     { criteria: [], testFilesRead: [] },
     { diffTestFiles: ["a.test.ts"] },
   );
-  assert.equal(read.testFilesUnread, true);
-  assert.equal(reviewGateOf(read).testFilesUnread, true);
+  assert.equal(read.testFileCheck, "unread");
+  assert.equal(reviewGateOf(read).testFileCheck, "unread");
   assert.match(
     checkBeforeMergingLines(read).join("\n"),
     /recorded no test files/,
@@ -232,23 +232,23 @@ test("no recorded test files over a diff with test files is flagged", () => {
     assessReview(
       { testFilesRead: ["a.test.ts"] },
       { diffTestFiles: ["a.test.ts"] },
-    ).testFilesUnread,
-    false,
+    ).testFileCheck,
+    "read",
   );
-  assert.equal(assessReview({}, { diffTestFiles: [] }).testFilesUnread, false);
-  assert.equal(assessReview({}, {}).testFilesUnread, false);
+  assert.equal(assessReview({}, { diffTestFiles: [] }).testFileCheck, "read");
+  assert.equal(assessReview({}, {}).testFileCheck, "unlisted");
 });
 
 test("a diff whose test files cannot be listed shows a note instead of a silent pass", () => {
   const unlisted = assessReview({ criteria: [] }, { diffTestFiles: undefined });
-  assert.equal(unlisted.testFilesUnread, false);
-  assert.equal(reviewGateOf(unlisted).testFilesUnlisted, true);
+  assert.equal(unlisted.testFileCheck, "unlisted");
+  assert.equal(reviewGateOf(unlisted).testFileCheck, "unlisted");
   assert.match(
     checkBeforeMergingLines(unlisted).join("\n"),
     /Not checked: could not list the diff's test files/,
   );
   const listed = assessReview({}, { diffTestFiles: [] });
-  assert.equal(reviewGateOf(listed).testFilesUnlisted, false);
+  assert.equal(reviewGateOf(listed).testFileCheck, "read");
   assert.doesNotMatch(
     checkBeforeMergingLines(listed).join("\n"),
     /could not list/,
@@ -299,4 +299,18 @@ test("isTestPath recognises test files", () => {
     assert.equal(isTestPath(path), true, path);
   for (const path of ["src/a.ts", "latest/readme.md"])
     assert.equal(isTestPath(path), false, path);
+});
+
+test("a review the coordinator never assessed carries no test-file check, and its comment says nothing of one", () => {
+  assert.equal(reviewOutcome({ criteria: [] }).testFileCheck, undefined);
+  assert.doesNotMatch(
+    checkBeforeMergingLines({ criteria: [] }).join("\n"),
+    /test files/,
+  );
+  assert.equal(
+    reviewOutcome({
+      testFileCheck: "stale" as never,
+    }).testFileCheck,
+    undefined,
+  );
 });

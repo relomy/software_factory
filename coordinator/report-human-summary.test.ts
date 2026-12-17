@@ -142,8 +142,7 @@ test("the to-check count includes the review flags, so it cannot read 0 while a 
     downgradedTested: 0,
     unnamedBarriers: 0,
     allInferred: false,
-    testFilesUnread: true,
-    testFilesUnlisted: false,
+    testFileCheck: "unread",
     held: false,
   };
   const line = (reviewGate: typeof gate, criteria: unknown[] = []) =>
@@ -162,7 +161,7 @@ test("the to-check count includes the review flags, so it cannot read 0 while a 
     reason: "only reachable through the live API",
   };
   assert.match(
-    line({ ...gate, testFilesUnread: false, allInferred: true }, [inferred]),
+    line({ ...gate, testFileCheck: "read", allInferred: true }, [inferred]),
     /Review: 0 fixes, 2 to check before merging$/u,
   );
 });
@@ -198,8 +197,7 @@ test("the to-check count includes a diff whose test files could not be listed", 
       downgradedTested: 0,
       unnamedBarriers: 0,
       allInferred: false,
-      testFilesUnread: false,
-      testFilesUnlisted: true,
+      testFileCheck: "unlisted",
       held: false,
     },
   } as never);

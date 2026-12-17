@@ -116,8 +116,7 @@ test("a reviewed result without findings or criteria still records zero counts a
       downgradedTested: 0,
       unnamedBarriers: 0,
       allInferred: false,
-      testFilesUnread: false,
-      testFilesUnlisted: true,
+      testFileCheck: "unlisted",
       held: false,
     });
   }
@@ -142,8 +141,7 @@ test("an unresolved required finding keeps the pull request draft and ends needs
     downgradedTested: 0,
     unnamedBarriers: 0,
     allInferred: false,
-    testFilesUnread: false,
-    testFilesUnlisted: true,
+    testFileCheck: "unlisted",
     held: true,
   });
 });

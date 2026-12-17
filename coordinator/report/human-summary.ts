@@ -3,7 +3,7 @@
 // wrote can reach the lines above the first collapse. Private to `coordinator/report.ts`.
 import { type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
-import { reviewOutcome } from "../review-findings.ts";
+import { reviewOutcome, testFileCheckOf } from "../review-findings.ts";
 import type {
   ReviewCriterion,
   ReviewFinding,
@@ -161,8 +161,7 @@ function reviewText(state: HumanSummaryState) {
   ).length;
   const outcome = reviewOutcome({
     ...review,
-    testFilesUnread: state.reviewGate?.testFilesUnread,
-    testFilesUnlisted: state.reviewGate?.testFilesUnlisted,
+    testFileCheck: testFileCheckOf(state.reviewGate?.testFileCheck),
   });
   // Downgraded and unnamed-barrier criteria are inferred, so the deferred count holds them; the other flags add a
   // line of their own to the review comment, and count here so the number is never 0 while a flag shows.
@@ -171,9 +170,10 @@ function reviewText(state: HumanSummaryState) {
     outcome.unmetCriteria.length +
     outcome.declinedFindings.length +
     outcome.deferredCriteria.length +
-    Number(outcome.allInferred) +
-    Number(outcome.testFilesUnread) +
-    Number(outcome.testFilesUnlisted);
+    (outcome.allInferred ? 1 : 0) +
+    (outcome.testFileCheck === "unread" || outcome.testFileCheck === "unlisted"
+      ? 1
+      : 0);
   return `Review: ${fixes} fix${fixes === 1 ? "" : "es"}, ${toCheck} to check before merging`;
 }
 

@@ -55,11 +55,19 @@ export interface ReviewFindingSet {
   criteria?: readonly ReviewCriterion[];
   /** The test files of the diff the reviewer says it read. */
   testFilesRead?: readonly string[];
-  /** Set by the coordinator: the diff has test files and the review recorded none read. */
-  testFilesUnread?: boolean;
-  /** Set by the coordinator: the diff's test files could not be listed, so the check on them did not run. */
-  testFilesUnlisted?: boolean;
+  /** Set by the coordinator once it has assessed the review; absent on a review it never assessed. */
+  testFileCheck?: TestFileCheck;
 }
+
+/** What the coordinator found when it checked the review against the diff's test files: `read` (the diff has none, or
+ * the review recorded reading them), `unread` (the diff has some and the review recorded none read) or `unlisted` (the
+ * diff's test files could not be listed, so the check did not run). */
+export const TEST_FILE_CHECKS = ["read", "unread", "unlisted"] as const;
+export type TestFileCheck = (typeof TEST_FILE_CHECKS)[number];
+
+/** A saved value as a test-file check, or undefined when it is none (a record saved before the check existed). */
+export const testFileCheckOf = (value: unknown) =>
+  TEST_FILE_CHECKS.find((check) => check === value);
 
 /** The counts a review's run record keeps, so the gate can be tuned after a number of gated runs. */
 export interface ReviewGate {
@@ -72,10 +80,8 @@ export interface ReviewGate {
   unnamedBarriers: number;
   /** No fixes and every criterion `inferred`: surfaced for a human, not held. */
   allInferred: boolean;
-  /** The diff has test files and the review recorded none read. */
-  testFilesUnread: boolean;
-  /** The diff's test files could not be listed, so `testFilesUnread` is unchecked. */
-  testFilesUnlisted: boolean;
+  /** Whether the review read the diff's test files; `unlisted` is also what a review never assessed records. */
+  testFileCheck: TestFileCheck;
   held: boolean;
 }
 
@@ -317,11 +323,18 @@ export function assessReview(
   return {
     ...review,
     criteria: (review.criteria ?? []).map(assess),
-    testFilesUnread:
-      (diffTestFiles?.length ?? 0) > 0 &&
-      (review.testFilesRead?.length ?? 0) === 0,
-    testFilesUnlisted: diffTestFiles === undefined,
+    testFileCheck: testFileCheckOfDiff(diffTestFiles, review.testFilesRead),
   };
+}
+
+function testFileCheckOfDiff(
+  diffTestFiles: readonly string[] | undefined,
+  testFilesRead: readonly string[] | undefined,
+): TestFileCheck {
+  if (diffTestFiles === undefined) return "unlisted";
+  return diffTestFiles.length > 0 && (testFilesRead?.length ?? 0) === 0
+    ? "unread"
+    : "read";
 }
 
 const UNMET_EVIDENCE: readonly string[] = ["partial", "missing", "wrong"];
@@ -331,8 +344,7 @@ const UNMET_EVIDENCE: readonly string[] = ["partial", "missing", "wrong"];
 export function reviewOutcome({
   findings = [],
   criteria = [],
-  testFilesUnread,
-  testFilesUnlisted,
+  testFileCheck,
 }: ReviewFindingSet) {
   const unresolvedFindings = findings.filter(
     (finding) =>
@@ -364,8 +376,7 @@ export function reviewOutcome({
     downgradedCriteria,
     unnamedBarriers,
     allInferred,
-    testFilesUnread: testFilesUnread === true,
-    testFilesUnlisted: testFilesUnlisted === true,
+    testFileCheck: testFileCheckOf(testFileCheck),
     held: unresolvedFindings.length + unmetCriteria.length > 0,
   };
 }
@@ -381,8 +392,7 @@ export function reviewGateOf(review: ReviewFindingSet): ReviewGate {
     downgradedTested: outcome.downgradedCriteria.length,
     unnamedBarriers: outcome.unnamedBarriers.length,
     allInferred: outcome.allInferred,
-    testFilesUnread: outcome.testFilesUnread,
-    testFilesUnlisted: outcome.testFilesUnlisted,
+    testFileCheck: outcome.testFileCheck ?? "unlisted",
     held: outcome.held,
   };
 }
@@ -414,8 +424,7 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
     downgradedCriteria,
     unnamedBarriers,
     allInferred,
-    testFilesUnread,
-    testFilesUnlisted,
+    testFileCheck,
   } = reviewOutcome(review);
   const lines = [
     ...unresolvedLines(review),
@@ -428,12 +437,12 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
           "- Flagged: the review made no fixes and every criterion is inferred, so no test was seen failing; a human should check.",
         ]
       : []),
-    ...(testFilesUnread
+    ...(testFileCheck === "unread"
       ? [
           "- Flagged: the diff has test files and the review recorded no test files read.",
         ]
       : []),
-    ...(testFilesUnlisted
+    ...(testFileCheck === "unlisted"
       ? [
           "- Not checked: could not list the diff's test files, so whether the review read them is unknown.",
         ]

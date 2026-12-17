@@ -10,6 +10,7 @@ import {
 } from "./unusable-result.ts";
 import {
   reviewOutcome,
+  testFileCheckOf,
   unresolvedLines,
   type ReviewCriterion,
   type ReviewFinding,
@@ -261,8 +262,7 @@ function unresolvedFindingsLines(state: StatusExplanationState) {
   const review = {
     findings: state.reviewFindings ?? [],
     criteria: state.reviewCriteria ?? [],
-    testFilesUnread: state.reviewGate?.testFilesUnread === true,
-    testFilesUnlisted: state.reviewGate?.testFilesUnlisted === true,
+    testFileCheck: testFileCheckOf(state.reviewGate?.testFileCheck),
   };
   const gate = state.reviewGate;
   const outcome = reviewOutcome(review);

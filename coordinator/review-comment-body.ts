@@ -6,6 +6,7 @@ import { neutralizeMarkers } from "./markers.ts";
 import {
   checkBeforeMergingLines,
   reviewOutcome,
+  testFileCheckOf,
   type ReviewCriterion,
   type ReviewFinding,
   type ReviewGate,
@@ -49,8 +50,7 @@ export function buildReviewCommentBody({
     const result = {
       findings: state.reviewFindings ?? [],
       criteria: state.reviewCriteria ?? [],
-      testFilesUnread: state.reviewGate?.testFilesUnread === true,
-      testFilesUnlisted: state.reviewGate?.testFilesUnlisted === true,
+      testFileCheck: testFileCheckOf(state.reviewGate?.testFileCheck),
     };
     const held = reviewOutcome(result).held;
     // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
