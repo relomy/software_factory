@@ -65,14 +65,6 @@ export interface ReviewFindingSet {
   testFileCheck?: TestFileCheck;
 }
 
-export {
-  TEST_FILE_CHECKS,
-  testFileCheckOf,
-  type ReviewGate,
-  type SavedReviewGate,
-  type TestFileCheck,
-} from "./review-gate.ts";
-
 type Raw = Record<string, unknown>;
 
 const isRecord = (value: unknown): value is Raw =>

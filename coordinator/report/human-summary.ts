@@ -3,12 +3,9 @@
 // wrote can reach the lines above the first collapse. Private to `coordinator/report.ts`.
 import { type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
-import { reviewOutcome, testFileCheckOf } from "../review-findings.ts";
-import type {
-  ReviewCriterion,
-  ReviewFinding,
-  SavedReviewGate,
-} from "../review-findings.ts";
+import { reviewOutcome } from "../review-findings.ts";
+import type { ReviewCriterion, ReviewFinding } from "../review-findings.ts";
+import { savedReviewGate, type SavedReviewGate } from "../review-gate.ts";
 import { WORKFLOW_FILES_NEED_HUMAN } from "../workflow-files-need-human.ts";
 
 /** The fields of the ended run the summary reads. */
@@ -161,7 +158,7 @@ function reviewText(state: HumanSummaryState) {
   ).length;
   const outcome = reviewOutcome({
     ...review,
-    testFileCheck: testFileCheckOf(state.reviewGate?.testFileCheck),
+    testFileCheck: savedReviewGate(state.reviewGate)?.testFileCheck,
   });
   // Downgraded and unnamed-barrier criteria are inferred, so the deferred count holds them; the other flags add a
   // line of their own to the review comment, and count here so the number is never 0 while a flag shows.

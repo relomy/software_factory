@@ -6,11 +6,10 @@ import { neutralizeMarkers } from "./markers.ts";
 import {
   checkBeforeMergingLines,
   reviewOutcome,
-  testFileCheckOf,
   type ReviewCriterion,
   type ReviewFinding,
-  type SavedReviewGate,
 } from "./review-findings.ts";
+import { savedReviewGate, type SavedReviewGate } from "./review-gate.ts";
 import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
 export function buildReviewCommentBody({
@@ -50,7 +49,7 @@ export function buildReviewCommentBody({
     const result = {
       findings: state.reviewFindings ?? [],
       criteria: state.reviewCriteria ?? [],
-      testFileCheck: testFileCheckOf(state.reviewGate?.testFileCheck),
+      testFileCheck: savedReviewGate(state.reviewGate)?.testFileCheck,
     };
     const held = reviewOutcome(result).held;
     // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
