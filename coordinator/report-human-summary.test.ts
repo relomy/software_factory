@@ -166,3 +166,21 @@ test("the to-check count includes the review flags, so it cannot read 0 while a 
     /Review: 0 fixes, 2 to check before merging$/u,
   );
 });
+
+test("a review gate saved before the review flags existed prints no undefined", () => {
+  const body = buildRunReport({
+    ...base,
+    status: "needs-human",
+    reasonKind: "unresolved-findings",
+    reviewFindings: [],
+    reviewCriteria: [],
+    reviewGate: {
+      requiredUnresolved: 1,
+      optionalDeclined: 0,
+      inferredDeferred: 0,
+      held: true,
+    },
+  } as never);
+  assert.match(body, /Required findings unresolved: 1;/u);
+  assert.doesNotMatch(body, /undefined/u);
+});
