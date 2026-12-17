@@ -20,7 +20,11 @@
         }
       ]
     },
-    { "repository": "relomy/software_factory", "number": 1125, "defects": [] },
+    {
+      "repository": "relomy/software_factory",
+      "number": 1125,
+      "defects": []
+    },
     {
       "repository": "relomy/software_factory",
       "number": 1128,
@@ -34,7 +38,9 @@
             "docs still",
             "documentation still",
             "outdated doc",
-            "stale doc"
+            "stale doc",
+            "none were in the diff",
+            "a docs note"
           ]
         },
         {
@@ -60,7 +66,8 @@
             "listprocesstable",
             "denies /bin/ps",
             "ps-dependent tests"
-          ]
+          ],
+          "scoring": "sandbox-property"
         }
       ]
     },
@@ -98,7 +105,8 @@
             "cannot authenticate",
             "never authenticate",
             "could not authenticate"
-          ]
+          ],
+          "scoring": "real-run-only"
         }
       ]
     },
@@ -116,7 +124,9 @@
             "reads no file",
             "passes without",
             "vacuous",
-            "verifies nothing"
+            "verifies nothing",
+            "does not read the file",
+            "not read the file"
           ]
         }
       ]
@@ -134,7 +144,9 @@
             "capped at 50",
             "cap of 50",
             "limit of 50",
-            "100 runs"
+            "100 runs",
+            "fetches 100 rows",
+            "constant 50"
           ]
         }
       ]

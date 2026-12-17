@@ -14,6 +14,7 @@ import {
   entryFromSummaryText,
   formatComparison,
   parseReplayArguments,
+  replayBodyOf,
   replayReport,
   parseReport,
   replayReviewArguments,
@@ -62,14 +63,24 @@ function notReplayed(checkout: string | undefined) {
 type StartReview = typeof spawnReview;
 
 function spawnReview(args: string[]) {
-  return new Promise<{ code: number | null; stdout: string }>((done) => {
+  return new Promise<{
+    code: number | null;
+    stdout: string;
+    /** What the review wrote to its error output, which is also passed on to this process's. */
+    stderr?: string;
+  }>((done) => {
     const child = spawn("node", args, {
       cwd: coordinatorRoot,
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
+    let stderr = "";
     child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
-    child.on("close", (code) => done({ code, stdout }));
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+      process.stderr.write(chunk);
+    });
+    child.on("close", (code) => done({ code, stdout, stderr }));
   });
 }
 
@@ -125,7 +136,7 @@ async function replayOne(
       if (options.keepState !== null)
         console.log(`  keeping state: ${stateDirectory}`);
       const started = Date.now();
-      const { stdout } = await startReview(
+      const { stdout, stderr } = await startReview(
         replayReviewArguments({
           number: entry.number,
           head: entry.head,
@@ -135,6 +146,7 @@ async function replayOne(
         }),
       );
       const seconds = Math.round((Date.now() - started) / 100) / 10;
+      const body = replayBodyOf(stderr ?? "");
       const printed = endedRunSummary(stdout);
       const { taskId, runId, runRecord } = (printed ?? {}) as Record<
         string,
@@ -143,6 +155,7 @@ async function replayOne(
       if (!taskId || !runId)
         return unreplayedEntry({
           ...entry,
+          body,
           seconds,
           status: "failed",
           reason: `review refused or crashed: ${stdout.trim().slice(0, 200) || "no output"}`,
@@ -161,6 +174,7 @@ async function replayOne(
         | undefined;
       return entryFromSummaryText({
         ...entry,
+        body,
         summaryText,
         runRecordReview: record?.review ?? "unknown",
         seconds,
@@ -168,6 +182,13 @@ async function replayOne(
     },
   );
 }
+
+const couldNotRun = ({ defects }: ReplayEntry) => {
+  const count = defects.filter(
+    ({ result }) => result === "could-not-run",
+  ).length;
+  return count ? `, ${count} could not run` : "";
+};
 
 // One manifest entry: skipped when it has no checkout, otherwise replayed.
 async function replayEntry(
@@ -190,7 +211,7 @@ async function replayEntry(
   console.log(`replaying ${name}`);
   const done = await replayOne(entry, checkout, options, startReview);
   console.log(
-    `  ${done.status}: ${done.findings?.submitted ?? 0} findings, ${done.commands ?? "?"} commands, ${done.seconds ?? "?"} s${done.skipReason ? ` (${done.skipReason})` : ""}`,
+    `  ${done.status}: ${done.findings?.submitted ?? 0} findings, ${done.commands ?? "?"} commands, ${done.seconds ?? "?"} s${done.skipReason ? ` (${done.skipReason})` : ""}${couldNotRun(done)}`,
   );
   return done;
 }

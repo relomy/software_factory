@@ -1,6 +1,7 @@
 // The gh tracker's pull requests: find one by its marker, read, create as a draft, edit its body, post its review
 // comment once, and mark it ready. Private to `coordinator/gh.ts`.
 import { findByMarker } from "../markers.ts";
+import { bodyAsOfHead, type BodyEdit } from "../pull-request-body-history.ts";
 import { restAuthor, type RestEntry } from "../trusted-text.ts";
 import type { GhCall } from "./issue-labels.ts";
 
@@ -154,6 +155,63 @@ export function pullRequestOperations({
     };
   }
 
+  /** The body before the commit `head`, from the body's edit history (`bodyAsOfHead`). Reads only. */
+  async function getPullRequestBodyAsOfHead({
+    number,
+    head,
+  }: PullRequestReference & { head: string }) {
+    const [owner, name] = repo.split("/");
+    const commit = await json<{ commit?: { committer?: { date?: string } } }>([
+      "api",
+      `repos/${repo}/commits/${head}`,
+    ]);
+    const issue = await json<{
+      body?: string | null;
+      created_at: string;
+      user?: { login?: string };
+    }>(["api", `repos/${repo}/issues/${number}`]);
+    const graph = await json<{
+      data?: {
+        repository?: {
+          pullRequest?: {
+            userContentEdits?: {
+              nodes?: Array<{
+                createdAt: string;
+                editor?: { login?: string } | null;
+                diff?: string | null;
+              }>;
+            } | null;
+          } | null;
+        } | null;
+      };
+    }>([
+      "api",
+      "graphql",
+      "-f",
+      "query=query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){userContentEdits(first:100){nodes{createdAt editor{login} diff}}}}}",
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      "-F",
+      `number=${number}`,
+    ]);
+    const nodes =
+      graph.data?.repository?.pullRequest?.userContentEdits?.nodes ?? [];
+    const edits: BodyEdit[] = nodes.map((node) => ({
+      createdAt: node.createdAt,
+      editor: node.editor?.login ?? null,
+      body: node.diff ?? "",
+    }));
+    return bodyAsOfHead({
+      commitDate: commit.commit?.committer?.date ?? "",
+      createdAt: issue.created_at,
+      author: issue.user?.login ?? null,
+      currentBody: issue.body ?? "",
+      edits,
+    });
+  }
+
   async function createDraftPullRequest({
     branch,
     base,
@@ -259,6 +317,7 @@ export function pullRequestOperations({
   return {
     findPullRequest,
     getPullRequest,
+    getPullRequestBodyAsOfHead,
     createDraftPullRequest,
     updatePullRequest,
     postReviewComment,

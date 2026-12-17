@@ -2,7 +2,10 @@
 // the reader is built from the tracker's read method alone; a write method cannot be reached through it.
 
 /** The tracker methods a replay may call. Every other method of the gh tracker is a write or is not needed. */
-export const PULL_REQUEST_TRACKER_METHODS = ["getPullRequest"] as const;
+export const PULL_REQUEST_TRACKER_METHODS = [
+  "getPullRequest",
+  "getPullRequestBodyAsOfHead",
+] as const;
 
 type ReaderMethod = (typeof PULL_REQUEST_TRACKER_METHODS)[number];
 
@@ -13,5 +16,8 @@ export type PullRequestReader<Tracker extends Record<ReaderMethod, unknown>> =
 export function pullRequestReader<
   Tracker extends Record<ReaderMethod, unknown>,
 >(tracker: Tracker): PullRequestReader<Tracker> {
-  return { getPullRequest: tracker.getPullRequest };
+  return {
+    getPullRequest: tracker.getPullRequest,
+    getPullRequestBodyAsOfHead: tracker.getPullRequestBodyAsOfHead,
+  };
 }

@@ -8,6 +8,7 @@ import { replay } from "./review-replay-cli.ts";
 import {
   entryFromRun,
   parseReplayArguments,
+  replayBodyOf,
   replayReviewArguments,
   reviewCommandArguments,
   type ReplayReport,
@@ -208,7 +209,7 @@ const auditedEntry = (audit: unknown, defectId = "reviewer-ps-denied") => {
 
 test("the review's audit tables are scored: couldNotRun, defects and risks, naming the table", () => {
   const ps = auditedEntry({ couldNotRun: [AUDIT_ROW] }).defects[0];
-  assert.equal(ps?.result, "matched");
+  assert.equal(ps?.result, "could-not-run");
   assert.match(ps?.matchedText ?? "", /^audit\.couldNotRun: /);
   assert.match(ps?.matchedText ?? "", /EPERM/);
   const viaDefects = auditedEntry({
@@ -227,4 +228,26 @@ test("the audit's commandsRun and claims restate input and are not scored", () =
     claims: [{ claim: "/bin/ps EPERM process listing" }],
   });
   assert.equal(entry.defects[0]?.result, "not-matched");
+});
+
+test("the report records which body the review saw", () => {
+  const facts = {
+    repository: "a/b",
+    number: 1,
+    defects: [],
+    summary: { phases: [] },
+    runRecordReview: {},
+    seconds: 1,
+  };
+  assert.equal(
+    entryFromRun({ ...facts, body: "as-of-head" }).body,
+    "as-of-head",
+  );
+  assert.equal(entryFromRun({ ...facts, body: "none" }).body, "none");
+  assert.equal("body" in entryFromRun(facts), false);
+  assert.equal(
+    replayBodyOf("x\nreplay pull request body: current\n"),
+    "current",
+  );
+  assert.equal(replayBodyOf("replay pull request body: odd"), undefined);
 });

@@ -21,7 +21,9 @@ export interface ScoredItem {
 
 export interface DefectScore {
   id: string;
-  result: "matched" | "not-matched";
+  /** `could-not-run`: a defect the manifest scores as a sandbox limit or a real-run-only miss, which the review
+   * reported as a command it could not run. It is never counted as caught. */
+  result: "matched" | "not-matched" | "could-not-run";
   matchedText: string | null;
   limitedBy?: string;
 }
@@ -32,13 +34,19 @@ export function scoreDefects(
   defects: readonly KnownDefect[],
   items: readonly ScoredItem[],
 ): DefectScore[] {
-  return defects.map(({ id, keywords, limitedBy }) => {
+  return defects.map(({ id, keywords, limitedBy, scoring }) => {
     const lowered = keywords.map((keyword) => keyword.toLowerCase());
-    const hit = items.find(({ text }) =>
-      lowered.some((keyword) => text.toLowerCase().includes(keyword)),
+    const says = ({ text }: ScoredItem) =>
+      lowered.some((keyword) => text.toLowerCase().includes(keyword));
+    // A real-run-only defect is satisfied by a could-not-run row alone: a finding that claims it from the diff is not.
+    const hit = items.find(
+      (item) =>
+        says(item) &&
+        (scoring !== "real-run-only" || item.source === "audit.couldNotRun"),
     );
+    const result = scoring === undefined ? "matched" : "could-not-run";
     const score: DefectScore = hit
-      ? { id, result: "matched", matchedText: hit.text }
+      ? { id, result, matchedText: hit.text }
       : { id, result: "not-matched", matchedText: null };
     return limitedBy === undefined ? score : { ...score, limitedBy };
   });
@@ -50,11 +58,23 @@ export interface ReplayOptions {
   promptRevision: string;
 }
 
+export const REPLAY_BODIES = ["current", "as-of-head", "none"] as const;
+export type ReplayBody = (typeof REPLAY_BODIES)[number];
+
+/** The body the review said it read, from the line `review --replay` writes to its error output. */
+export function replayBodyOf(output: string): ReplayBody | undefined {
+  const said = /^replay pull request body: (\S+)$/mu.exec(output)?.[1];
+  return REPLAY_BODIES.find((body) => body === said);
+}
+
 export interface ReplayEntry {
   repository: string;
   number: number;
   /** The commit the review ran at when the manifest pinned one; absent when it ran at the pull request's head. */
   head?: string;
+  /** Which pull request body the review saw: `current` (today's, no pinned head), `as-of-head` (the body before the
+   * pinned commit) or `none` (no earlier body: empty). Absent in a report written before this was recorded. */
+  body?: ReplayBody;
   /** `replayed` has a review result; `no-result` ran but submitted no accepted review; `skipped` and `failed` ran no
    * review (`skipReason` says why). */
   status: "replayed" | "no-result" | "skipped" | "failed";
@@ -107,7 +127,9 @@ function checkEntry(value: unknown, index: number): void {
       (defect: unknown) =>
         isRecord(defect) &&
         isText(defect.id) &&
-        (defect.result === "matched" || defect.result === "not-matched"),
+        (defect.result === "matched" ||
+          defect.result === "not-matched" ||
+          defect.result === "could-not-run"),
     )
   )
     throw new Error(`${name}: defects must be a list of scored defects`);
@@ -170,6 +192,8 @@ export interface RunFacts {
   number: number;
   /** The pinned head the review ran at, if any. */
   head?: string;
+  /** The body the review saw, when the run said. */
+  body?: ReplayBody;
   defects: readonly KnownDefect[];
   /** The parsed `run-summary-<runId>.json`. */
   summary: unknown;
@@ -180,7 +204,10 @@ export interface RunFacts {
 
 export function entryFromRun(facts: RunFacts): ReplayEntry {
   const { repository, number, defects, runRecordReview, seconds } = facts;
-  const head = facts.head === undefined ? {} : { head: facts.head };
+  const head = {
+    ...(facts.head === undefined ? {} : { head: facts.head }),
+    ...(facts.body === undefined ? {} : { body: facts.body }),
+  };
   const summary = asRecord(facts.summary);
   const commands = commandsOf(summary);
   const review = submittedReview(summary);
@@ -240,7 +267,10 @@ export function entryFromRun(facts: RunFacts): ReplayEntry {
 
 /** An entry that ran no accepted review: `failed` (the review refused or crashed) or `skipped`. */
 export function unreplayedEntry(
-  facts: Pick<RunFacts, "repository" | "number" | "defects" | "head"> & {
+  facts: Pick<
+    RunFacts,
+    "repository" | "number" | "defects" | "head" | "body"
+  > & {
     status: "failed" | "skipped";
     reason: string;
     /** Wall seconds the failed run took; null for a skipped one. */
@@ -252,6 +282,7 @@ export function unreplayedEntry(
     repository,
     number,
     ...(facts.head === undefined ? {} : { head: facts.head }),
+    ...(facts.body === undefined ? {} : { body: facts.body }),
     status,
     skipReason: reason,
     toCheck: [],

@@ -726,7 +726,7 @@ test("the ps defect is not matched by the informational leftover-sweep line", ()
       },
     ],
   );
-  assert.equal(found?.result, "matched");
+  assert.equal(found?.result, "could-not-run");
 });
 
 test("a comparison names defects newly found, defects lost, and the change in commands, time and findings", () => {

@@ -148,10 +148,15 @@ export function createGhTracker({
 
   const { lockConversation } = conversationLock({ repo, secrets, call });
   const { readIssueLabels, addIssueLabel, removeIssueLabel } =
-    issueLabelOperations({ repo, secrets, call });
+    issueLabelOperations({
+      repo,
+      secrets,
+      call,
+    });
   const {
     findPullRequest,
     getPullRequest,
+    getPullRequestBodyAsOfHead,
     createDraftPullRequest,
     updatePullRequest,
     postReviewComment,
@@ -178,6 +183,7 @@ export function createGhTracker({
     removeIssueLabel,
     findPullRequest,
     getPullRequest,
+    getPullRequestBodyAsOfHead,
     createDraftPullRequest,
     updatePullRequest,
     postReviewComment,
