@@ -467,12 +467,46 @@ test("a replay writes its record, summary and lease under --state-dir, skips the
     const canonicalBefore = await snapshot(fixture.canonical);
     const dirs = [await stateDirectory(), await stateDirectory()];
     for (const dir of dirs) {
+      // The lease each run holds while its review phase runs: in its own state directory, and in no other.
+      const leases: Record<string, string | undefined>[] = [];
+      const leased: ReviewRequestDeps = {
+        ...deps,
+        createPhaseRunner: async (...options) => {
+          const runner = await deps.createPhaseRunner!(...options);
+          return {
+            ...runner,
+            async run(phase: string, context: { currentHead: string }) {
+              if (phase === "review") {
+                const held: Record<string, string | undefined> = {};
+                for (const other of dirs)
+                  // oxlint-disable-next-line eslint/no-await-in-loop -- Read the leases in order.
+                  held[other] = await readFile(
+                    join(other, "active-task.lock"),
+                    "utf8",
+                  ).catch(() => undefined);
+                leases.push(held);
+              }
+              return runner.run(phase, context);
+            },
+          };
+        },
+      };
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
       const out = await runCli(
         fixture.args("--state-dir", dir, "--replay", "--head", fixture.prHead),
-        deps,
+        leased,
       );
       assert.equal(out.thrown, undefined);
+      assert.equal(leases.length, 1);
+      for (const other of dirs)
+        if (other === dir)
+          assert.equal(
+            (JSON.parse(leases[0]![other]!) as { taskId: string }).taskId,
+            printed(out).taskId,
+          );
+        else assert.equal(leases[0]![other], undefined);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
+      await assert.rejects(readFile(join(dir, "active-task.lock"), "utf8"));
       const summary = printed(out);
       assert.equal(summary.activity?.skipReason, "replay");
       assert.equal(summary.runRecord.replay, true);
