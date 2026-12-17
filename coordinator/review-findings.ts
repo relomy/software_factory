@@ -4,6 +4,12 @@
 // Defined in GLOSSARY.md under "Review finding", "Required finding" and "Disposition".
 
 import { commandFailed, type ModelCommand } from "./model-commands.ts";
+import {
+  assembleReviewGate,
+  testFileCheckOf,
+  type ReviewGate,
+  type TestFileCheck,
+} from "./review-gate.ts";
 
 export const FINDING_AXES = ["standards", "spec"] as const;
 export const FINDING_SEVERITIES = ["required", "optional"] as const;
@@ -59,38 +65,13 @@ export interface ReviewFindingSet {
   testFileCheck?: TestFileCheck;
 }
 
-/** What the coordinator found when it checked the review against the diff's test files: `read` (the diff has none, or
- * the review recorded reading them), `unread` (the diff has some and the review recorded none read) or `unlisted` (the
- * diff's test files could not be listed, so the check did not run). */
-export const TEST_FILE_CHECKS = ["read", "unread", "unlisted"] as const;
-export type TestFileCheck = (typeof TEST_FILE_CHECKS)[number];
-
-/** A saved value as a test-file check, or undefined when it is none (a record saved before the check existed). */
-export const testFileCheckOf = (value: unknown) =>
-  TEST_FILE_CHECKS.find((check) => check === value);
-
-/** The counts a review's run record keeps, so the gate can be tuned after a number of gated runs. */
-export interface ReviewGate {
-  /** The findings the review submitted, and how many of them it marked fixed: what a review's yield is compared on. */
-  findings: number;
-  fixed: number;
-  requiredUnresolved: number;
-  optionalDeclined: number;
-  inferredDeferred: number;
-  /** Criteria the reviewer marked `tested` that the coordinator downgraded for want of a proven red run. */
-  downgradedTested: number;
-  /** `inferred` criteria whose reason names no specific barrier. */
-  unnamedBarriers: number;
-  /** No fixes and every criterion `inferred`: surfaced for a human, not held. */
-  allInferred: boolean;
-  /** Whether the review read the diff's test files; `unlisted` is also what a review never assessed records. */
-  testFileCheck: TestFileCheck;
-  held: boolean;
-}
-
-/** A gate as read back from saved state: `findings` and `fixed` are absent from one saved before they were kept. */
-export type SavedReviewGate = Omit<ReviewGate, "findings" | "fixed"> &
-  Partial<Pick<ReviewGate, "findings" | "fixed">>;
+export {
+  TEST_FILE_CHECKS,
+  testFileCheckOf,
+  type ReviewGate,
+  type SavedReviewGate,
+  type TestFileCheck,
+} from "./review-gate.ts";
 
 type Raw = Record<string, unknown>;
 
@@ -398,7 +379,7 @@ export function reviewOutcome({
 
 export function reviewGateOf(review: ReviewFindingSet): ReviewGate {
   const outcome = reviewOutcome(review);
-  return {
+  return assembleReviewGate({
     findings: review.findings?.length ?? 0,
     fixed: outcome.fixedFindings.length,
     requiredUnresolved: outcome.unresolvedFindings.length,
@@ -411,7 +392,7 @@ export function reviewGateOf(review: ReviewFindingSet): ReviewGate {
     allInferred: outcome.allInferred,
     testFileCheck: outcome.testFileCheck ?? "unlisted",
     held: outcome.held,
-  };
+  });
 }
 
 const place = (finding: ReviewFinding) =>

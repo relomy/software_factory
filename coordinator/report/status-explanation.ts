@@ -16,6 +16,7 @@ import {
   type ReviewFinding,
   type SavedReviewGate,
 } from "../review-findings.ts";
+import { reviewGateSentence, savedReviewGate } from "../review-gate.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
 import { isTransientCause, type AutomaticRetry } from "../transient-fault.ts";
@@ -264,7 +265,7 @@ function unresolvedFindingsLines(state: StatusExplanationState) {
     criteria: state.reviewCriteria ?? [],
     testFileCheck: testFileCheckOf(state.reviewGate?.testFileCheck),
   };
-  const gate = state.reviewGate;
+  const gate = savedReviewGate(state.reviewGate);
   const outcome = reviewOutcome(review);
   // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
   const owned = state.pullRequestReview?.factoryOwned !== false;
@@ -272,12 +273,7 @@ function unresolvedFindingsLines(state: StatusExplanationState) {
     owned
       ? "The review left problems unresolved, so the pull request stayed a draft."
       : "The review left problems unresolved, so the factory did not mark the pull request ready.",
-    ...(gate
-      ? [
-          "",
-          `Required findings unresolved: ${gate.requiredUnresolved}; optional findings declined: ${gate.optionalDeclined}; inferred criteria deferred: ${gate.inferredDeferred}; tested criteria downgraded: ${gate.downgradedTested ?? 0}; inferred without a named barrier: ${gate.unnamedBarriers ?? 0}; held: ${gate.held ? "yes" : "no"}.`,
-        ]
-      : []),
+    ...(gate ? ["", reviewGateSentence(gate)] : []),
     ...(outcome.held
       ? ["", ...unresolvedLines(review).map(neutralizeMarkers)]
       : []),
