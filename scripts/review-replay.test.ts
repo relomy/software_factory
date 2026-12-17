@@ -10,6 +10,7 @@ import type { RunSummary } from "../coordinator/run-summary.ts";
 import {
   compareReports,
   entryFromRun,
+  endedRunSummary,
   entryFromSummaryText,
   formatComparison,
   parseManifest,
@@ -355,6 +356,22 @@ test("a missing or unparsable run summary fails that entry with the reason", () 
     summaryText: JSON.stringify(runSummary),
   });
   assert.equal(ok.status, "replayed");
+});
+
+test("the ended-run summary is found after log lines that contain braces and before the unpublished report", () => {
+  const printed = JSON.stringify(
+    { taskId: "t", runId: "r", status: "x" },
+    null,
+    2,
+  );
+  const stdout = `log {not json}\n{\n"stray"\n${printed}\n\n--- Run report (not published) ---\n\nbody {\n}\n`;
+  assert.deepEqual(endedRunSummary(stdout), {
+    taskId: "t",
+    runId: "r",
+    status: "x",
+  });
+  assert.equal(endedRunSummary(`${printed.slice(0, -2)}`), undefined);
+  assert.equal(endedRunSummary("Error: refused {x}"), undefined);
 });
 
 test("a merged or closed pull request is skipped; an open one is replayed", () => {

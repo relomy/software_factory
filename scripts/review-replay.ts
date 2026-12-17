@@ -375,6 +375,32 @@ export function reviewCommandArguments(facts: {
   ];
 }
 
+/** The ended-run summary a coordinator command prints to stdout: `JSON.stringify(summary, null, 2)` in
+ * coordinator/run-execution.ts, so it opens on a line that is only `{` and closes on one that is only `}`. Log lines
+ * before it and the unpublished report after it may hold braces, so the last such span that parses as an object
+ * with a `taskId` and a `runId` is the summary (coordinator/README.md "Ended-run output"). */
+export function endedRunSummary(
+  stdout: string,
+): Record<string, unknown> | undefined {
+  const lines = stdout.split("\n");
+  for (let start = lines.length - 1; start >= 0; start -= 1) {
+    if (lines[start] !== "{") continue;
+    for (let end = start + 1; end < lines.length; end += 1) {
+      if (lines[end] !== "}") continue;
+      try {
+        const parsed: unknown = JSON.parse(
+          lines.slice(start, end + 1).join("\n"),
+        );
+        if (isRecord(parsed) && isText(parsed.taskId) && isText(parsed.runId))
+          return parsed;
+      } catch {
+        // not the whole object yet: try a later closing line
+      }
+    }
+  }
+  return undefined;
+}
+
 export const USAGE = `usage:
   node scripts/review-replay-cli.ts replay --out <report.json> --provider <p> --model <m>
       [--checkout <owner/name>=<path> --yes-post-to-github]... [--prompt-revision <git ref>] [--manifest <file>] [--runner <r>]

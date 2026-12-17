@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
   compareReports,
+  endedRunSummary,
   entryFromSummaryText,
   formatComparison,
   parseManifest,
@@ -85,17 +86,6 @@ function spawnReview(args: string[]) {
   });
 }
 
-// The CLI prints one JSON summary (coordinator/README.md "Ended-run output"); a refusal prints only an error.
-function summaryOf(stdout: string): Record<string, unknown> | undefined {
-  const start = stdout.indexOf("{");
-  if (start < 0) return undefined;
-  try {
-    return JSON.parse(stdout.slice(start)) as Record<string, unknown>;
-  } catch {
-    return undefined;
-  }
-}
-
 async function replayOne(
   entry: ManifestEntry,
   checkout: string,
@@ -115,7 +105,7 @@ async function replayOne(
       }),
     );
     const seconds = Math.round((Date.now() - started) / 100) / 10;
-    const printed = summaryOf(stdout);
+    const printed = endedRunSummary(stdout);
     const { taskId, runId, runRecord } = (printed ?? {}) as Record<
       string,
       string | undefined
