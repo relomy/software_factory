@@ -157,3 +157,74 @@ test("the checked-in manifest pins the defects fixed before merge to the commit 
     ?.defects.find(({ id }) => id === "implement-test-cannot-fail");
   assert.equal(limited?.limitedBy, "PR body says it is fixed");
 });
+
+const AUDIT_ROW = {
+  command:
+    "node scripts/run-unit-tests.mjs scripts/run-unit-tests-cleanup.test.ts",
+  error:
+    "The sandbox denies /bin/ps (`spawnSync /bin/ps EPERM`), so the ps-dependent tests could not run.",
+};
+
+const auditedEntry = (audit: unknown, defectId = "reviewer-ps-denied") => {
+  const manifest = parseManifest(
+    readFileSync(
+      new URL("review-replay-manifest.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const defects = manifest.pullRequests
+    .flatMap((pr) => pr.defects)
+    .filter(({ id }) => id === defectId);
+  return entryFromRun({
+    repository: "relomy/software_factory",
+    number: 1128,
+    defects,
+    summary: {
+      phases: [
+        {
+          kind: "review",
+          submissions: {
+            available: true,
+            attempts: [
+              {
+                status: "accepted",
+                submitted: {
+                  result: "reviewed",
+                  summary: "ok",
+                  findings: [],
+                  criteria: [],
+                  audit,
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+    runRecordReview: {},
+    seconds: 1,
+  });
+};
+
+test("the review's audit tables are scored: couldNotRun, defects and risks, naming the table", () => {
+  const ps = auditedEntry({ couldNotRun: [AUDIT_ROW] }).defects[0];
+  assert.equal(ps?.result, "matched");
+  assert.match(ps?.matchedText ?? "", /^audit\.couldNotRun: /);
+  assert.match(ps?.matchedText ?? "", /EPERM/);
+  const viaDefects = auditedEntry({
+    defects: [{ defect: "x", detail: "ps denied in the sandbox" }],
+  }).defects[0];
+  assert.match(viaDefects?.matchedText ?? "", /^audit\.defects: /);
+  const viaRisks = auditedEntry({
+    risks: [{ risk: "process listing", outcome: "unchecked" }],
+  }).defects[0];
+  assert.match(viaRisks?.matchedText ?? "", /^audit\.risks: /);
+});
+
+test("the audit's commandsRun and claims restate input and are not scored", () => {
+  const entry = auditedEntry({
+    commandsRun: [{ command: "ps denied", output: "/bin/ps EPERM" }],
+    claims: [{ claim: "/bin/ps EPERM process listing" }],
+  });
+  assert.equal(entry.defects[0]?.result, "not-matched");
+});

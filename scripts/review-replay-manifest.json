@@ -57,7 +57,9 @@
             "ps denied",
             "ps is denied",
             "process listing",
-            "listprocesstable"
+            "listprocesstable",
+            "denies /bin/ps",
+            "ps-dependent tests"
           ]
         }
       ]

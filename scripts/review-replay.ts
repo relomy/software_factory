@@ -14,7 +14,12 @@ import {
 } from "./review-replay-manifest-parser.ts";
 
 export interface ScoredItem {
-  source: "finding" | "to-check";
+  source:
+    | "finding"
+    | "to-check"
+    | "audit.couldNotRun"
+    | "audit.defects"
+    | "audit.risks";
   text: string;
 }
 
@@ -157,6 +162,28 @@ function commandsOf(summary: Raw): number {
     }, 0);
 }
 
+// The audit tables a review writes and what each row says. Their `commandsRun` and `claims` restate the input (the
+// commands the run made, the pull request's own claims), so they are not scored.
+const AUDIT_TABLES = [
+  ["couldNotRun", "command", "error"],
+  ["defects", "defect", "detail"],
+  ["risks", "risk", "outcome"],
+] as const;
+
+function auditItems(audit: unknown): ScoredItem[] {
+  const tables = asRecord(audit);
+  return AUDIT_TABLES.flatMap(([table, first, second]) => {
+    const rows = Array.isArray(tables[table])
+      ? (tables[table] as unknown[])
+      : [];
+    return rows.map(asRecord).flatMap((row) => {
+      const text = [row[first], row[second]].filter(isText).join(": ");
+      const source = `audit.${table}` as const;
+      return text ? [{ source, text: `${source}: ${text}` }] : [];
+    });
+  });
+}
+
 const countOrNull = (value: unknown) =>
   typeof value === "number" ? value : null;
 
@@ -206,6 +233,7 @@ export function entryFromRun(facts: RunFacts): ReplayEntry {
     ...criteria.flatMap(({ reason }) =>
       isText(reason) ? [{ source: "to-check" as const, text: reason }] : [],
     ),
+    ...auditItems(review.audit),
   ];
   return {
     repository,
