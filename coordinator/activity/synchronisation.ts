@@ -2,6 +2,7 @@
 // Reporting is ancillary: every failure here is contained and never changes how an execution ends.
 import { stat } from "node:fs/promises";
 import type { WriterIdentity } from "../writer-session.ts";
+import type { ActivityTarget } from "./activity-target.ts";
 import { isMissing } from "../missing-file.ts";
 
 export const ACTIVITY_LABEL = "agent:in-progress";
@@ -40,7 +41,7 @@ export type MadeTracker = CreatedTracker | null | undefined;
 
 /** The current authoritative local facts: the explicit source and whether the label should be present. */
 interface ActivityFacts {
-  source: { repo: string; issue: number };
+  target: Pick<ActivityTarget, "repo" | "number">;
   desired: "present" | "absent";
 }
 
@@ -97,7 +98,7 @@ function within<T>(signal: AbortSignal, work: () => T | Promise<T>) {
  * - `createTracker({ signal })` builds `{ readIssueLabels, addIssueLabel, removeIssueLabel }` (each takes
  *   `{ repo, issue, signal }`; add and remove also take `label`). It runs inside the budget and is contained; a
  *   construction still running when `signal` aborts must not change local state afterwards.
- * - `loadFacts()` reloads the current authoritative local facts: `{ source, desired: "present" | "absent" }`,
+ * - `loadFacts()` reloads the current authoritative local facts: `{ target, desired: "present" | "absent" }`,
  *   or null when no safe decision exists. It runs again before every retry.
  * - `record(diagnostic)` saves the bounded latest diagnostic. A failed save before a mutation skips the
  *   mutation; a failed save afterwards means the effect is never claimed confirmed.
@@ -144,10 +145,10 @@ export async function synchronizeActivity({
       // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
       const facts = await loadFacts();
       if (!facts) return { status: "skipped", detail: "no safe local facts" };
-      const { source } = facts;
+      const { target } = facts;
       const want = facts.desired === "present";
       operation = want ? "add" : "remove";
-      const request = { repo: source.repo, issue: source.issue, signal };
+      const request = { repo: target.repo, issue: target.number, signal };
       // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
       const current = await within(signal, () =>
         tracker.readIssueLabels(request),

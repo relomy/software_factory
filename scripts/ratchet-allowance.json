@@ -399,12 +399,6 @@
     "typescript(no-unsafe-member-access)": 3,
     "typescript(no-unsafe-return)": 4
   },
-  "scripts/credential-probe.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/credential-probe.test.mjs": {
-    "typescript-only": 1
-  },
   "scripts/independent-acceptance.mjs": {
     "typescript-only": 1
   },
@@ -447,9 +441,6 @@
   "scripts/run-unit-tests.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/task-workspace.mjs": {
-    "typescript-only": 1
-  },
   "scripts/test-inventory-reporter.test.ts": {
     "typescript(no-unsafe-return)": 2
   },
@@ -460,12 +451,6 @@
     "typescript-only": 1
   },
   "scripts/test-portability.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/verify-workspace.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/verify-workspace.test.mjs": {
     "typescript-only": 1
   },
   "scripts/with-langfuse-env.mjs": {

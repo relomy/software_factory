@@ -10,6 +10,7 @@ import {
 } from "../explore-context.ts";
 import { selectExplorePrompt } from "../explore-prompt-selection.ts";
 import { hostGit } from "../host-git.ts";
+import { upsertSession } from "../model-commands.ts";
 import { writePrivate } from "../private-files.ts";
 import { selectedModelOptions } from "../model-selection.ts";
 import { lockRequestConversation } from "../request-lock.ts";
@@ -219,6 +220,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     JSON.stringify(task, null, 2),
   );
   progress.stage = "execution";
+  progress.exploration.startedAt = new Date().toISOString();
   // Acceptance (lifecycle, association, attempt, policy) then label addition happen once the agent can start real
   // work: from the runner's readiness signal, or just before a runner that has no pre-work of its own.
   let acceptance: Promise<unknown> | undefined;
@@ -234,7 +236,17 @@ export async function runExploreInvestigation(run: InvestigationRun) {
         },
       }),
     );
-  const explore = (setupRan: boolean) =>
+  const explore = async (setupRan: boolean) => {
+    try {
+      const submitted = await runExploration(setupRan);
+      // Kept as submitted: the checks below drop fields from it and add notes to it.
+      progress.exploration.submittedResult = structuredClone(submitted);
+      return submitted;
+    } finally {
+      progress.exploration.endedAt = new Date().toISOString();
+    }
+  };
+  const runExploration = (setupRan: boolean) =>
     bounded(() =>
       progress.runner!.run("exploration", {
         setupRan,
@@ -249,6 +261,11 @@ export async function runExploreInvestigation(run: InvestigationRun) {
         captureEvidence: async (evidence: ExploreEvidence) => {
           if (evidence.resolvedModel)
             (state.modelObservations ??= []).push(evidence.resolvedModel);
+          if (evidence.modelCommands)
+            progress.exploration.sessions = upsertSession(
+              progress.exploration.sessions,
+              evidence.modelCommands,
+            );
           const path = join(
             "evidence",
             id,

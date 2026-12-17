@@ -5,7 +5,7 @@
 - Standards: `CODING_STANDARDS.md` before writing or reviewing code.
 - Workflow: `docs/WORKFLOW.md` before opening, reviewing or finishing a PR.
 - Coordinator: `docs/architecture.md` before changing, running or recovering `coordinator/`.
-- CI: `docs/ci.md` when touching `.github/workflows/` or `CI_RUNNER_MODE`.
+- CI: `docs/ci.md` when touching `.github/workflows/`; every job runs on a hosted runner and none may name a self-hosted one.
 
 ## Agent skills
 

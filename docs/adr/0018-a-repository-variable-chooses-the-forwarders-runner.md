@@ -108,3 +108,5 @@ Checked through the GitHub API on 2026-12-08: the repository is private with `re
 - **Exposure.** Unchanged: the trust tradeoff already lists `software_factory`'s CI jobs among those that share `cirunner` with the token.
 - **Queueing.** A request from `software_factory` waits behind its CI, and isn't forwarded while the Mac or runner is down.
 - **Going public.** Delete the variable before the repository becomes public ([#907](https://github.com/relomy/software_factory/issues/907)); it then fails the first condition.
+
+Update 2026-12-16 ([#907](https://github.com/relomy/software_factory/issues/907)): the repository is public, the `software-factory-ci` runner was deregistered, and the variable was deleted. The forwarder runs on the hosted default, `ubuntu-latest`, so the Queueing and Exposure bullets above no longer apply here. A public repository has no self-hosted runner and leaves the variable unset ([docs/ci.md](../ci.md#runners)).

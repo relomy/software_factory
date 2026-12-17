@@ -18,6 +18,11 @@ import { checkCommitHooks, checkCommitMessage } from "./hook-gate.ts";
 import type { TitleCheck } from "./invalid-pr-title.ts";
 import { hostGit } from "./host-git.ts";
 import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
+import {
+  buildRunSummary,
+  implementPhaseFacts,
+  outcomeOf,
+} from "./run-summary.ts";
 import { createLangfuseObserver } from "./observation.mjs";
 import {
   createProcessDiagnostics,
@@ -65,12 +70,25 @@ export async function executeAdmittedRun(
     writeRunRecord,
   }: ExecutionDeps,
 ): Promise<number> {
+  const diagnosticsDirectory = resolve(stateDirectory, "diagnostics", task.id);
   const lifecycle = createProcessDiagnostics({
-    diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
+    diagnosticsDirectory,
     taskId: task.id,
   });
+  const revision = resolveCoordinatorRevision();
+  // The run's summary: the saved state's phases, or none when the run never reached a saved state.
+  const recordSummary = (saved?: unknown) =>
+    lifecycle.recordSummary(() =>
+      buildRunSummary({
+        runId: lifecycle.runId,
+        revision,
+        outcome: outcomeOf(saved),
+        phases: implementPhaseFacts(saved),
+        diagnosticsDirectory,
+      }),
+    );
   lifecycle.record("run-started", {
-    ...resolveCoordinatorRevision(),
+    ...revision,
     runner: options.runner,
     modelSelection: options.modelSelection,
     model: options.runner === "sandcastle" ? options.model : null,
@@ -95,6 +113,7 @@ export async function executeAdmittedRun(
       name: error instanceof Error ? error.name : "Error",
       message: errorMessageText(error),
     });
+    await recordSummary();
     throw error;
   }
   const removeUncaughtReporter = reportProcessLifecycle
@@ -295,6 +314,7 @@ export async function executeAdmittedRun(
         name: error instanceof Error ? error.name : "Error",
         message: errorMessageText(error),
       });
+      await recordSummary();
       if (summarizeInActions)
         await writePublicationSummary({
           taskId: task.id,
@@ -347,5 +367,6 @@ export async function executeAdmittedRun(
     status: state.status,
     phase: state.currentPhase ?? null,
   });
+  await recordSummary(state);
   return exitCode;
 }

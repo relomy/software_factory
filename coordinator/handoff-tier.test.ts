@@ -267,7 +267,6 @@ test("this repository's .factory.json makes its credential, writer-session and u
     "coordinator/writer-session/github-app.ts",
     "coordinator/writer-session.ts",
     "coordinator/provider-credentials.ts",
-    "scripts/credential-probe.mjs",
     "scripts/onboard/dispatch-token.ts",
     "docs/agents/domain.md",
   ])

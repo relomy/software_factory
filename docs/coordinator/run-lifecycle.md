@@ -306,7 +306,7 @@ After every agent phase, the captured sessions tree (`<codex-home>/sessions`, wh
 
 Policy lives in [writer-identity.md](writer-identity.md). Mechanics:
 
-- Every factory run (`factory.yml` or `scripts/factory-as-user.sh`) is unattended and writes with the GitHub App installation token the run minted. The attended writers remain in the CLI for runs outside the factory user: they use the scoped credential in the `FACTORY_WRITER_TOKEN` environment variable when set. It is read once, when the run opens its writer session, and never passed on the command line; the session serves it as `GH_TOKEN` for `gh`, as a git auth header for push and through `secrets()` for redaction and for refusing a setup PAT equal to it.
+- Every factory run (the `factory_ops` receiver or `scripts/factory-as-user.sh`) is unattended and writes with the GitHub App installation token the run minted. The attended writers remain in the CLI for runs outside the factory user: they use the scoped credential in the `FACTORY_WRITER_TOKEN` environment variable when set. It is read once, when the run opens its writer session, and never passed on the command line; the session serves it as `GH_TOKEN` for `gh`, as a git auth header for push and through `secrets()` for redaction and for refusing a setup PAT equal to it.
 - Attended without it, those writers fall back to the operator's current `gh` login and ambient git credentials.
 - The identity actually used (`github-app`, `explicit-credential` or `gh-fallback`, plus the App's `<slug>[bot]` or the `gh` login when resolvable, never the token) is recorded as `writerIdentity` in the run state, the CLI output and the ended-run report.
 - With `--no-writers` the identity is recorded as `{ mode: "none" }` and no GitHub writes are made.

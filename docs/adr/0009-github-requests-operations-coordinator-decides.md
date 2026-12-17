@@ -130,7 +130,7 @@ The receiver, the one workflow of the Decision above, is moving from this reposi
 - The receiver is `factory.yml` in `factory_ops`, on the factory user's runner, and takes only `workflow_dispatch`.
 - This repository's request labels reach it through a forwarder, like any other served repository's. A forwarder runs on a GitHub-hosted runner and only dispatches. The receiver still never runs on one, and neither checks out pull request code.
 - Default-branch-only execution holds: the receiver runs the coordinator from `main` of the factory user's own `software_factory` checkout.
-- Once the receiver is dispatch-only, a manual dispatch for this repository needs the request label present (`scripts/forwarded-request.ts`). A labelled Review that is refused as ineligible fails the run instead of succeeding with an explanation (`.github/workflows/factory.yml`), so the earlier text about that stops being true after cutover.
+- Once the receiver is dispatch-only, a manual dispatch for this repository needs the request label present (`scripts/forwarded-request.ts`). A labelled Review that is refused as ineligible fails the run instead of succeeding with an explanation (`factory.yml` in `factory_ops`), so the earlier text about that stops being true after cutover.
 
 ## Amending note 2026-12-06 ([#932](https://github.com/relomy/software_factory/issues/932))
 
@@ -141,7 +141,7 @@ A private repository that sets `FACTORY_FORWARDER_RUNS_ON` runs its forwarder on
 Operator decisions on [#729](https://github.com/relomy/software_factory/issues/729), built by [#989](https://github.com/relomy/software_factory/issues/989). This supersedes the part of "Review any open same-repository pull request" that kept a Review's activity off the pull request.
 
 - **A Review labels the reviewed pull request and needs no source issue to be managed.** Its saved activity target is the pull request (see [ADR 0007](0007-canonical-only-activity-admission-refusal-and-local-abandonment.md#superseding-decision-2026-12-12-729)), so it takes managed admission and writes `agent:in-progress` and, when it ends `failed` or `needs-human`, `agent:needs-attention` on that pull request. This holds for a human- or delegate-opened pull request too. The source association still comes only from explicit input or a verified saved one, and never from pull request text, but a Review no longer needs one to be managed. The other visible skips (alternate state directory, unverifiable scope, fixture runner) still apply.
-- **`missing-association` stays only for runs with no target.** A `run --task` with neither `input.sourceIssue`, `--source-issue` nor a review target still executes with a visible skip. So does a Review whose pull request target cannot be resolved: it never falls back to the source issue (`effectiveTarget`).
+- **`missing-association` stays only for runs with no target.** A `run --task` with neither `input.sourceIssue`, `--source-issue` nor a review target still executes with a visible skip. So does a Review whose pull request target cannot be resolved: it never falls back to the source issue (`resolveActivityTarget`).
 
 ## Amendment (an implement request on an issue with an open blocker is refused)
 

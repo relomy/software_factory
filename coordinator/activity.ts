@@ -19,7 +19,7 @@ import {
 } from "./activity/source-association.ts";
 import {
   describeActivityTarget,
-  effectiveTarget,
+  resolveActivityTarget,
   savedActivityTarget,
   type ActivityTarget,
 } from "./activity/activity-target.ts";
@@ -48,7 +48,6 @@ export {
 export {
   assertSavedActivityTarget,
   describeActivityTarget,
-  effectiveTarget,
   pullRequestTarget,
   savedActivityTarget,
   type ActivityTarget,
@@ -75,14 +74,12 @@ export {
 export interface ActivityRequest {
   source?: SourceIssue | null;
   /** The item the labels are written to; absent, the source issue is the target. */
-  target?: ActivityTarget | null;
+  target?: ActivityTarget;
   /** The run is a Review: with no target it has none, never the source issue. */
   review?: boolean;
   skipReason?: string;
-  createTracker: (request: {
-    source?: SourceIssue;
-    target?: ActivityTarget;
-  }) => unknown;
+  /** Builds the label transport for the run's effective target. */
+  createTracker: (request: { target: ActivityTarget }) => unknown;
   canonicalDirectory: string;
   warn?: (message: string) => void;
   budgetMs?: number;
@@ -163,13 +160,14 @@ export async function admitActivity({
   const budgetMs = activity.budgetMs ?? SYNC_BUDGET_MS;
   // The explicit source issue is the one supplied, else the one already saved with this run (a resume that names none
   // inherits it). A legacy record with none saved is never inferred from: without one the run skips visibly.
-  const source =
-    activity.source ?? (await savedSourceAssociation(statePath, taskId));
-  const target = effectiveTarget({
+  const savedSource = await savedSourceAssociation(statePath, taskId);
+  const source = activity.source ?? savedSource;
+  const { requested: requestedTarget, target } = resolveActivityTarget({
     review: activity.review,
     supplied: activity.target,
     saved: await savedTarget(statePath, taskId),
-    source,
+    source: activity.source,
+    savedSource,
   });
   let skipReason = target ? activity.skipReason : "missing-association";
   if (!skipReason) {
@@ -204,7 +202,7 @@ export async function admitActivity({
       // The saved attempt must own the requested running or terminal projection.
       if (requiresEnd ? !ended : !running) return null;
       return {
-        source: { repo: labelled.repo, issue: labelled.number },
+        target: labelled,
         desired: want,
       };
     };
@@ -241,9 +239,11 @@ export async function admitActivity({
   // construction that finishes after its budget ended never touches saved state.
   let builtIdentity: WriterIdentity | undefined;
   const createTracker = async ({ signal }: { signal?: AbortSignal } = {}) => {
+    // Only an enabled run builds a transport, and an enabled run has a target (none skips as missing-association).
+    if (!target) throw new Error("no activity target to build a transport for");
     const { tracker, identity } =
       normalizeCreatedTracker(
-        (await activity.createTracker({ source, target })) as MadeTracker,
+        (await activity.createTracker({ target })) as MadeTracker,
       ) ?? {};
     if (identity && !signal?.aborted) builtIdentity = identity;
     return tracker;
@@ -284,6 +284,8 @@ export async function admitActivity({
   };
 
   return {
+    /** The target the caller asked for, before any saved one: what a resume checks against the saved record. */
+    requestedTarget,
     async accept(loaded: ActivityRunState) {
       state = loaded as AcceptedState;
       const saved = state.sourceAssociation;

@@ -9,14 +9,19 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, relative } from "node:path";
+import { delimiter, dirname, join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { psAvailable } from "../coordinator/test-capabilities.ts";
+import { childEnv } from "./test-support/child-env.ts";
 
-import { directGitEnv, hostLimits } from "./run-unit-tests.mjs";
+import {
+  directGitEnv,
+  hostLimits,
+  suiteTimeoutFromEnv,
+} from "./run-unit-tests.mjs";
 
 const runner = new URL("./run-unit-tests.mjs", import.meta.url);
 const hang = fixture("unit-test-hang.ts");
@@ -48,15 +53,6 @@ function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// A copy of the environment for a child process, without the outer runner's
-// test context. Optionally drops NODE_OPTIONS so the nested runner supplies its own.
-function childEnv(env = process.env, { dropNodeOptions = false } = {}) {
-  const copy = { ...env };
-  delete copy.NODE_TEST_CONTEXT;
-  if (dropNodeOptions) delete copy.NODE_OPTIONS;
-  return copy;
-}
-
 function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
   return spawnSync(process.execPath, [fileURLToPath(runner), ...files], {
     env: childEnv(env, { dropNodeOptions }),
@@ -65,12 +61,12 @@ function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
   });
 }
 
-// A passing run prints the totals line, one slowest-files line, then the spawn report, and nothing else.
+// A passing run prints the totals line, one slowest-files line, then the spawn total, and nothing else.
 function assertTotalsThenSlowest(stdout, expectedTotals = totals) {
   assert.ok(stdout.startsWith(expectedTotals), stdout);
   assert.match(
     stdout.slice(expectedTotals.length),
-    /^slowest files: \d+\.\ds [^\n]+\nspawns: \d+ from \d+ files · [^\n]+\n(?:[^\n]*\n)*$/,
+    /^slowest files: \d+\.\ds [^\n]+\nspawns: \d+ from \d+ files\n$/,
     stdout,
   );
 }
@@ -252,6 +248,88 @@ test("a small host runs two files at a time under a longer suite ceiling", () =>
     suiteTimeoutMs: 300_000,
     testConcurrency: 11,
   });
+});
+
+test("FACTORY_UNIT_SUITE_TIMEOUT_MS replaces the host suite timeout", () => {
+  assert.equal(suiteTimeoutFromEnv({}), undefined);
+  assert.equal(
+    suiteTimeoutFromEnv({ FACTORY_UNIT_SUITE_TIMEOUT_MS: "" }),
+    undefined,
+  );
+  assert.equal(
+    suiteTimeoutFromEnv({ FACTORY_UNIT_SUITE_TIMEOUT_MS: "750000" }),
+    750_000,
+  );
+  assert.equal(
+    suiteTimeoutFromEnv({ FACTORY_UNIT_SUITE_TIMEOUT_MS: "2147483647" }),
+    2_147_483_647,
+  );
+  // The host-derived defaults stay as they were.
+  assert.equal(hostLimits(2).suiteTimeoutMs, 450_000);
+  assert.equal(hostLimits(4).suiteTimeoutMs, 300_000);
+});
+
+test("an invalid FACTORY_UNIT_SUITE_TIMEOUT_MS is rejected, not ignored", () => {
+  for (const value of [
+    "abc",
+    "0",
+    "-5",
+    "1.5",
+    "1e3",
+    "1e6",
+    "007",
+    "12 s",
+    " ",
+    "2147483648",
+  ]) {
+    assert.throws(
+      () => suiteTimeoutFromEnv({ FACTORY_UNIT_SUITE_TIMEOUT_MS: value }),
+      /FACTORY_UNIT_SUITE_TIMEOUT_MS must be a positive integer/u,
+      value,
+    );
+  }
+});
+
+test("the runner exits 2 before any test when the suite timeout override is invalid", () => {
+  const result = spawnSync(process.execPath, [fileURLToPath(runner), failure], {
+    env: { ...childEnv(), FACTORY_UNIT_SUITE_TIMEOUT_MS: "0" },
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(
+    result.stderr,
+    /FACTORY_UNIT_SUITE_TIMEOUT_MS must be a positive integer/u,
+  );
+  assert.equal(result.stdout, "");
+});
+
+test(
+  "the runner enforces FACTORY_UNIT_SUITE_TIMEOUT_MS as its suite ceiling",
+  { skip: skipWithoutPs },
+  () => {
+    const result = spawnSync(process.execPath, [fileURLToPath(runner), hang], {
+      env: { ...childEnv(), FACTORY_UNIT_SUITE_TIMEOUT_MS: "2500" },
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Unit suite exceeded 2500 ms\./u);
+  },
+);
+
+test("a nested runner ignores an invalid FACTORY_UNIT_SUITE_TIMEOUT_MS in its parent's environment", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const [file] = writePassingFiles(root, 1);
+  const result = runRunner([file], {
+    env: { ...process.env, FACTORY_UNIT_SUITE_TIMEOUT_MS: "0" },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /FACTORY_UNIT_SUITE_TIMEOUT_MS/u);
 });
 
 test("tests get a git identity that survives a changed HOME, and a root outside /tmp", (t) => {
@@ -451,7 +529,51 @@ test("on darwin the runner puts the real git first on PATH with its exec and tem
     env.GIT_TEMPLATE_DIR,
     join(usr, "share", "git-core", "templates"),
   );
+  // Git finds these two beside the directory it is started from.
+  for (const dir of ["libexec", "share"]) {
+    assert.equal(
+      realpathSync(join(dirname(shimDir), dir, "git-core")),
+      join(usr, dir, "git-core"),
+    );
+  }
 });
+
+// A Seatbelt sandbox takes PATH from the runner but not GIT_EXEC_PATH, so a git
+// started there finds its own files from where it was started. Apple git that
+// cannot falls back to /Applications/Xcode.app, which the sandbox cannot read.
+test(
+  "the git the runner puts on PATH finds its own files without the runner's variables",
+  { skip: process.platform !== "darwin" && "needs the Command Line Tools git" },
+  (t) => {
+    const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const env = directGitEnv(root, { path: "/usr/bin:/bin" });
+    // The system gitconfig is found the same way, from the prefix git derives
+    // from where it was started. `--html-path` reports a path from that prefix
+    // without needing any file to exist, so it holds on a host with no Xcode
+    // too. Under /Applications is the failure this guards against.
+    const html = spawnSync("git", ["--html-path"], {
+      env: { PATH: env.PATH },
+      encoding: "utf8",
+    });
+    assert.equal(html.status, 0, html.stderr);
+    const prefix = join(root, "git-usr") + sep;
+    assert.ok(
+      html.stdout.trim().startsWith(prefix),
+      `git derived its prefix as ${html.stdout.trim()}, not inside ${prefix}`,
+    );
+    assert.ok(!html.stdout.includes("/Applications/"), html.stdout);
+    const result = spawnSync("git", ["--exec-path"], {
+      env: { PATH: env.PATH },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      realpathSync(result.stdout.trim()),
+      realpathSync(env.GIT_EXEC_PATH),
+    );
+  },
+);
 
 test("off darwin the runner leaves the environment alone and does not resolve git", () => {
   const env = directGitEnv("/unused", {

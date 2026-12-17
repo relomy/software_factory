@@ -187,8 +187,8 @@ publishes it as partial, or posts a failure notice; it never starts a rescue age
 
 Questions (#1080): the prompt reserves a question for something the owner must decide (scope, priority, trade-offs, policy).
 The `verdict` definition says a fact that reading or searching this repository at the starting revision can establish is
-established with a file and line citation, and the verdict is chosen from the answer; `needs-a-human` is never a request
-for the operator to verify it. A fact only partly checked is reported as unverified in `limitations` and does not settle
+established with a file and line citation, and the verdict is chosen from the answer; a verdict is never a request
+for the operator to verify it. The six values are defined in `GLOSSARY.md` and the prompt; a test pins the wording, and the retired `needs-a-human` still renders for saved results. A fact only partly checked is reported as unverified in `limitations` and does not settle
 the verdict. `checksNotRun` keeps only what the sandbox cannot do; reading this repository is never one of them.
 `explore-outcomes.test.ts` pins the wording.
 

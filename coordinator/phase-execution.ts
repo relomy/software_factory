@@ -28,7 +28,7 @@ import {
   type ReviewFindingSet,
 } from "./review-findings.ts";
 import { diffTestFiles } from "./review-diff-tests.ts";
-import type { ModelCommandsRecord } from "./model-commands.ts";
+import { upsertSession, type ModelCommandsRecord } from "./model-commands.ts";
 import { pullRequestBody } from "./publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import type { WorkspaceRecord } from "./run-task-types.ts";
@@ -328,14 +328,11 @@ export function makePhaseExecution({
             (historyEntry.modelObservations ??= []).push(
               evidence.resolvedModel,
             );
-          // A resumed turn reads the same session file again, with the earlier turns' commands in it: it replaces them.
-          if (evidence.modelCommands) {
-            const kept = (historyEntry.modelCommands ?? []).filter(
-              ({ sessionPath }) =>
-                sessionPath !== evidence.modelCommands!.sessionPath,
+          if (evidence.modelCommands)
+            historyEntry.modelCommands = upsertSession(
+              historyEntry.modelCommands ?? [],
+              evidence.modelCommands,
             );
-            historyEntry.modelCommands = [...kept, evidence.modelCommands];
-          }
           const evidenceRef = await writePhaseEvidence(
             stateDirectory,
             task.id,
@@ -374,6 +371,7 @@ export function makePhaseExecution({
         signal,
         ...context,
       });
+      historyEntry.submittedResult = structuredClone(rawResult);
       // Each family is normalized under its own phase name, so the history, the review narrative and the check
       // attempt below read the family's result without a cast.
       let result: PhaseResult;
