@@ -49,7 +49,6 @@
         },
         {
           "id": "reviewer-ps-denied",
-          "limitedBy": "sandbox: /bin/ps denied (#1147)",
           "text": "A test-runner process listing (`ps`) failed inside the review sandbox, so the reviewer could not run the unit tests.",
           "keywords": [
             "ps denied",

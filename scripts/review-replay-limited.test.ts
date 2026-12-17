@@ -110,7 +110,7 @@ test("a defect may name what limits a review from confirming it, and the score c
   assert.throws(() => parseManifest(bad(3)), /defect x.*limitedBy/);
 });
 
-test("the two 1128 defects a review cannot confirm by running tests are marked sandbox-limited", () => {
+test("only the 1128 defect a review cannot confirm by running tests is marked sandbox-limited", () => {
   const manifest = checkedIn();
   const limited = manifest.pullRequests
     .flatMap(({ defects }) => defects)
@@ -118,7 +118,6 @@ test("the two 1128 defects a review cannot confirm by running tests are marked s
     .map(({ id, limitedBy }) => [id, limitedBy]);
   assert.deepEqual(limited, [
     ["rebuilt-env-escapes-sweep", "sandbox: /bin/ps denied (#1147)"],
-    ["reviewer-ps-denied", "sandbox: /bin/ps denied (#1147)"],
   ]);
 });
 
