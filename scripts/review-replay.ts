@@ -44,10 +44,15 @@ export function scoreDefects(
         says(item) &&
         (scoring !== "real-run-only" || item.source === "audit.couldNotRun"),
     );
-    const result = scoring === undefined ? "matched" : "could-not-run";
-    const score: DefectScore = hit
-      ? { id, result, matchedText: hit.text }
-      : { id, result: "not-matched", matchedText: null };
+    // A defect with a `scoring` never scores matched or not-matched: it is a could-not-run count whether or not the
+    // review's text hit a keyword (the hit only supplies the matching text).
+    const result: DefectScore["result"] =
+      scoring !== undefined ? "could-not-run" : hit ? "matched" : "not-matched";
+    const score: DefectScore = {
+      id,
+      result,
+      matchedText: hit?.text ?? null,
+    };
     return limitedBy === undefined ? score : { ...score, limitedBy };
   });
 }

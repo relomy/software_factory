@@ -116,10 +116,12 @@ export async function prepareReview(
   const reader = writers
     ? undefined
     : await createPullRequestReader({ repositoryPath });
+  const tracker = writers ? reviewTracker(writers) : reader;
+  if (!tracker) throw new Error("a review has neither writers nor a reader");
   const provenance = await prepareReviewRequest({
     pullRequest,
     taskId,
-    tracker: writers ? reviewTracker(writers) : reader!,
+    tracker,
     repository: repositorySlugOrUndefined(repositoryPath),
     stateDirectory,
     trust: writers ? trustPolicyOf(writers.identity) : await trust(),

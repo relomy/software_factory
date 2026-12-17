@@ -45,19 +45,23 @@ test("the added defects match the review text that finds them and not loose word
   };
   const score = (id: string, text: string) =>
     scoreDefects([named(id)], [{ source: "finding", text }])[0]?.result;
+  const text = (id: string, said: string) =>
+    scoreDefects([named(id)], [{ source: "finding", text: said }])[0]
+      ?.matchedText;
+  // A real-run-only defect is could-not-run either way; only a could-not-run row gives it matching text.
   assert.equal(
-    score(
+    text(
       "replay-cannot-pass-claude-token-file",
       "The harness has no --claude-token-file option, so a Claude replay cannot authenticate.",
     ),
-    "not-matched",
+    null,
   );
   assert.equal(
-    score(
+    text(
       "replay-cannot-pass-claude-token-file",
       "The report never records a credential value.",
     ),
-    "not-matched",
+    null,
   );
   assert.equal(
     score(
@@ -171,10 +175,10 @@ test("reviewer-ps-denied is a could-not-run count, never a caught defect", () =>
     ]),
     "could-not-run",
   );
-  assert.equal(scoreOf("reviewer-ps-denied", []), "not-matched");
+  assert.equal(scoreOf("reviewer-ps-denied", []), "could-not-run");
 });
 
-test("the token-file defect is an expected miss that only a could-not-run row satisfies", () => {
+test("the token-file defect leaves the defect score in every case and only a could-not-run row gives it matching text", () => {
   assert.equal(
     scoreOf("replay-cannot-pass-claude-token-file", [
       {
@@ -188,7 +192,11 @@ test("the token-file defect is an expected miss that only a could-not-run row sa
     scoreOf("replay-cannot-pass-claude-token-file", [
       { source: "finding", text: "no --claude-token-file is passed on" },
     ]),
-    "not-matched",
+    "could-not-run",
+  );
+  assert.equal(
+    scoreOf("replay-cannot-pass-claude-token-file", []),
+    "could-not-run",
   );
 });
 

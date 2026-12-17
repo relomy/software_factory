@@ -716,7 +716,7 @@ test("the ps defect is not matched by the informational leftover-sweep line", ()
       },
     ],
   );
-  assert.equal(informational?.result, "not-matched");
+  assert.equal(informational?.matchedText, null);
   const [found] = scoreDefects(
     [ps],
     [

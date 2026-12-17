@@ -42,7 +42,7 @@ A pinned head also pins what the review reads of the pull request. The run marke
 
 The review says which body it read on its error output (`replay pull request body: current|as-of-head|none`); the report records it as each entry's `body`.
 
-A defect may carry `scoring`: `sandbox-property` (`reviewer-ps-denied`: the review sandbox denies `/bin/ps`, which is not a defect in the pull request) or `real-run-only` (`replay-cannot-pass-claude-token-file`: it shows only on a real run with a Claude token the sandbox does not hold). Neither is ever `matched`. A `sandbox-property` defect whose keywords the review's text contains scores `could-not-run`; a `real-run-only` one scores `could-not-run` only for a keyword in an `audit.couldNotRun` row, and `not-matched` otherwise (an expected miss). The replay prints the `could-not-run` count per entry.
+A defect may carry `scoring`: `sandbox-property` (`reviewer-ps-denied`: the review sandbox denies `/bin/ps`, which is not a defect in the pull request) or `real-run-only` (`replay-cannot-pass-claude-token-file`: it shows only on a real run with a Claude token the sandbox does not hold). Neither is ever `matched`. Either way a defect with a `scoring` scores `could-not-run` whether or not the review hit a keyword, so it leaves the defect score in every case and shows only in the per-entry count. A `sandbox-property` defect takes its matching text from any keyword the review's text contains; a `real-run-only` one takes its matching text only from a keyword in an `audit.couldNotRun` row. The replay prints the `could-not-run` count per entry.
 
 ## The report
 

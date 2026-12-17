@@ -227,7 +227,7 @@ test("the audit's commandsRun and claims restate input and are not scored", () =
     commandsRun: [{ command: "ps denied", output: "/bin/ps EPERM" }],
     claims: [{ claim: "/bin/ps EPERM process listing" }],
   });
-  assert.equal(entry.defects[0]?.result, "not-matched");
+  assert.equal(entry.defects[0]?.matchedText, null);
 });
 
 test("the report records which body the review saw", () => {
