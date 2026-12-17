@@ -3,12 +3,22 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { buildRunReport } from "./report.ts";
+import type { ReviewFindingSet } from "./review-findings.ts";
 import {
   GATE_FIELD_NAMES,
+  reviewGateOf,
   reviewGateSentence,
   savedReviewGate,
+  type TestFileCheck,
 } from "./review-gate.ts";
-import { reviewGateOf } from "./review-findings.ts";
+
+// The finding set spells the gate's test-file checks itself, so it imports nothing from the gate; typecheck fails here
+// when the two spellings drift.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const spelledLikeTheGate: Same<
+  NonNullable<ReviewFindingSet["testFileCheck"]>,
+  TestFileCheck
+> = true;
 
 const OLD_GATE = {
   requiredUnresolved: 1,
@@ -119,6 +129,10 @@ test("only the gate module reads a saved gate's test-file check", () => {
         `${dir}${file} reads the saved test-file check raw`,
       );
     }
+});
+
+test("the finding set spells the gate's test-file checks", () => {
+  assert.equal(spelledLikeTheGate, true);
 });
 
 test("every importer takes the gate's names from the gate module", () => {

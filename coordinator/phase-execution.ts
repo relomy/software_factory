@@ -22,11 +22,9 @@ import type {
   PhaseExecutionScope,
 } from "./phase-execution-types.ts";
 import { errorMessageText } from "./error-output.ts";
-import {
-  assessReview,
-  reviewGateOf,
-  type ReviewFindingSet,
-} from "./review-findings.ts";
+import { assessReview } from "./review-evidence.ts";
+import type { ReviewFindingSet } from "./review-findings.ts";
+import { reviewGateOf } from "./review-gate.ts";
 import { diffTestFiles } from "./review-diff-tests.ts";
 import { hostGit } from "./host-git.ts";
 import { upsertSession, type ModelCommandsRecord } from "./model-commands.ts";

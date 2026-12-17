@@ -2,16 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ModelCommand } from "./model-commands.ts";
 import {
-  assessReview,
-  checkBeforeMergingLines,
-  isTestPath,
   reviewFindingsError,
-  reviewGateOf,
-  reviewOutcome,
   readReviewFindings,
   type ReviewCriterion,
   type ReviewFinding,
 } from "./review-findings.ts";
+import { assessReview, isTestPath } from "./review-evidence.ts";
+import {
+  checkBeforeMergingLines,
+  reviewGateOf,
+  reviewOutcome,
+} from "./review-gate.ts";
 
 const redRun = {
   command: "npm test -- a.test.ts",

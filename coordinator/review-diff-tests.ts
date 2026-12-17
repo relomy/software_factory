@@ -1,6 +1,6 @@
 // The test files of a review's diff (`git diff <base>...<head>`), listed by the coordinator so it can tell whether the
 // reviewer, who runs `git diff` itself, recorded reading them.
-import { isTestPath } from "./review-findings.ts";
+import { isTestPath } from "./review-evidence.ts";
 
 /** Runs git in a directory and returns its output; `hostGit` in `host-git.ts` is the production one. */
 export type GitRunner = (cwd: string, ...args: string[]) => string;

@@ -1,6 +1,9 @@
 // The review gate's one home: the `ReviewGate` type, the table that gives each field its kind and its default for a
 // record saved before the field existed, the normaliser every reader of a saved gate goes through, and the status
-// line's sentence. A new gate field is added to `GATE_FIELDS` and read from here; nothing hand-copies the list.
+// line's sentence. A new gate field is added to `GATE_FIELDS` and read from here; nothing hand-copies the list. It also holds the review's
+// verdict (`reviewOutcome`, `reviewGateOf`) and its wording (`unresolvedLines`, `checkBeforeMergingLines`).
+
+import type { ReviewFinding, ReviewFindingSet } from "./review-findings.ts";
 
 /** What the coordinator found when it checked the review against the diff's test files: `read` (the diff has none, or
  * the review recorded reading them), `unread` (the diff has some and the review recorded none read) or `unlisted` (the
@@ -104,4 +107,156 @@ export function savedReviewGate(saved: unknown): NormalisedReviewGate | null {
  * record lacks reads as its default. */
 export function reviewGateSentence(gate: NormalisedReviewGate) {
   return `Required findings unresolved: ${gate.requiredUnresolved}; optional findings declined: ${gate.optionalDeclined}; inferred criteria deferred: ${gate.inferredDeferred}; tested criteria downgraded: ${gate.downgradedTested}; inferred without a named barrier: ${gate.unnamedBarriers}; held: ${gate.held ? "yes" : "no"}.`;
+}
+
+// The rule for a barrier, stated: an `inferred` reason names no barrier when it only says a test is missing (a word of
+// absence beside "test", "tested", "coverage" or "covered") and has none of the words that say what stands in the way
+// ("only", "through", "requires", "harness", "credentials", "network" ...). A reason that says neither is not flagged.
+const MISSING_TEST =
+  /\b(?:no|without|lacks?|missing|not)\b[^.]*\b(?:tests?|tested|coverage|covered)\b|\buntested\b/iu;
+const BARRIER_WORD =
+  /\b(?:only|through|via|behind|requires?|needs?|depends?|cannot|can't|unreachable|reachable|harness|credentials?|network|external|live|sandbox|environment|inaccessible)\b/iu;
+const reasonNamesNoBarrier = (reason: string | undefined) =>
+  reason !== undefined &&
+  MISSING_TEST.test(reason) &&
+  !BARRIER_WORD.test(reason);
+
+const UNMET_EVIDENCE: readonly string[] = ["partial", "missing", "wrong"];
+
+/** What the review left: the unresolved required findings and unmet criteria that hold the pull request, and what it
+ * declined or deferred with a reason. */
+export function reviewOutcome({
+  findings = [],
+  criteria = [],
+  testFileCheck,
+}: ReviewFindingSet) {
+  const unresolvedFindings = findings.filter(
+    (finding) =>
+      finding.severity === "required" && finding.disposition === "unresolved",
+  );
+  const unmetCriteria = criteria.filter((item) =>
+    UNMET_EVIDENCE.includes(item.evidence),
+  );
+  const fixedFindings = findings.filter(
+    (finding) => finding.disposition === "fixed",
+  );
+  const declinedFindings = findings.filter(
+    (finding) => finding.disposition === "declined",
+  );
+  const deferredCriteria = criteria.filter(
+    (item) => item.evidence === "inferred",
+  );
+  const downgradedCriteria = deferredCriteria.filter((item) => item.downgraded);
+  const unnamedBarriers = deferredCriteria.filter(
+    (item) => !item.downgraded && reasonNamesNoBarrier(item.reason),
+  );
+  // Every criterion counts as material. A review that fixed something did work the criteria do not show.
+  const allInferred =
+    criteria.length > 0 &&
+    deferredCriteria.length === criteria.length &&
+    fixedFindings.length === 0;
+  return {
+    fixedFindings,
+    unresolvedFindings,
+    unmetCriteria,
+    declinedFindings,
+    deferredCriteria,
+    downgradedCriteria,
+    unnamedBarriers,
+    plainDeferredCriteria: deferredCriteria.filter(
+      (item) =>
+        !downgradedCriteria.includes(item) && !unnamedBarriers.includes(item),
+    ),
+    allInferred,
+    testFileCheck: testFileCheckOf(testFileCheck),
+    held: unresolvedFindings.length + unmetCriteria.length > 0,
+  };
+}
+
+export function reviewGateOf(review: ReviewFindingSet): ReviewGate {
+  const outcome = reviewOutcome(review);
+  return assembleReviewGate({
+    findings: review.findings?.length ?? 0,
+    fixed: outcome.fixedFindings.length,
+    requiredUnresolved: outcome.unresolvedFindings.length,
+    optionalDeclined: outcome.declinedFindings.filter(
+      (finding) => finding.severity === "optional",
+    ).length,
+    inferredDeferred: outcome.deferredCriteria.length,
+    downgradedTested: outcome.downgradedCriteria.length,
+    unnamedBarriers: outcome.unnamedBarriers.length,
+    allInferred: outcome.allInferred,
+    testFileCheck: outcome.testFileCheck ?? "unlisted",
+    held: outcome.held,
+  });
+}
+
+const place = (finding: ReviewFinding) =>
+  finding.line === null ? finding.path : `${finding.path}:${finding.line}`;
+
+/** The unresolved findings and unmet criteria, one line each. */
+export function unresolvedLines(review: ReviewFindingSet): string[] {
+  const { unresolvedFindings, unmetCriteria } = reviewOutcome(review);
+  return [
+    ...unresolvedFindings.map(
+      (finding) =>
+        `- Unresolved (${finding.severity}, ${finding.axis}): ${finding.title} (${place(finding)}): ${finding.reason ?? finding.body}`,
+    ),
+    ...unmetCriteria.map(
+      (item) =>
+        `- Unmet criterion (${item.evidence}): ${item.criterion}${item.reason ? `: ${item.reason}` : ""}`,
+    ),
+  ];
+}
+
+/** The "Check before merging" lines, built from the structured result: unresolved items, then declined findings with
+ * their reasons, then deferred `inferred` criteria with their reasons. An empty review says so. */
+export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
+  const {
+    declinedFindings,
+    plainDeferredCriteria,
+    downgradedCriteria,
+    unnamedBarriers,
+    allInferred,
+    testFileCheck,
+  } = reviewOutcome(review);
+  const lines = [
+    ...unresolvedLines(review),
+    ...downgradedCriteria.map(
+      (item) =>
+        `- Downgraded from tested to inferred: ${item.criterion} (${item.location}): ${item.downgraded}`,
+    ),
+    ...(allInferred
+      ? [
+          "- Flagged: the review made no fixes and every criterion is inferred, so no test was seen failing; a human should check.",
+        ]
+      : []),
+    ...(testFileCheck === "unread"
+      ? [
+          "- Flagged: the diff has test files and the review recorded no test files read.",
+        ]
+      : []),
+    ...(testFileCheck === "unlisted"
+      ? [
+          "- Not checked: could not list the diff's test files, so whether the review read them is unknown.",
+        ]
+      : []),
+    ...unnamedBarriers.map(
+      (item) =>
+        `- Flagged (inferred, names no barrier): ${item.criterion} (${item.location}): ${item.reason}`,
+    ),
+    ...declinedFindings.map(
+      (finding) =>
+        `- Declined (${finding.severity}, ${finding.axis}): ${finding.title} (${place(finding)}): ${finding.reason}`,
+    ),
+    ...plainDeferredCriteria.map(
+      (item) =>
+        `- Deferred (inferred): ${item.criterion} (${item.location}): ${item.reason}`,
+    ),
+  ];
+  return lines.length
+    ? lines
+    : [
+        "Nothing to check: the review left nothing unresolved, declined or deferred.",
+      ];
 }
