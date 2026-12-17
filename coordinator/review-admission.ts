@@ -85,6 +85,11 @@ export async function prepareReview(
     if (head !== undefined) options.replayHead = head;
   }
   if (!options.repositoryPath) throw new Error("review requires --repo");
+  // A replay writes a run record and a lease: never into the canonical state directory.
+  if (replay && !options.stateDir)
+    throw new Error(
+      "review --replay requires --state-dir (a throwaway directory; a replay never uses the canonical one)",
+    );
   const repositoryPath = resolve(options.repositoryPath);
   const stateDirectory = options.stateDir
     ? resolve(options.stateDir)

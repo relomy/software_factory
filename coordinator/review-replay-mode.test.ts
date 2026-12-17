@@ -360,6 +360,28 @@ test("a saved record that contradicts the pull request still refuses a replay", 
     assert.match(out.err.join("\n"), /is not the saved branch/u);
   }));
 
+test("a replay without --state-dir refuses and never touches the canonical state directory", () =>
+  withReviewRequest({}, async (fixture) => {
+    const { deps, counters } = await replayDeps(fixture);
+    const out = await runCli(fixture.args("--replay"), deps);
+    assert.match(String((out.thrown as Error)?.message), /--state-dir/u);
+    assert.deepEqual(counters.phases, []);
+    assert.deepEqual(await reviewRecords(fixture.canonical), []);
+  }));
+
+test("a saved record that cannot be parsed refuses a replay, as a contradicting one does", () =>
+  withReviewRequest({}, async (fixture) => {
+    const { deps, counters } = await replayDeps(fixture);
+    const dir = await stateDirectory();
+    await writeFile(join(dir, `${SAVED_ID}.json`), "{ not json");
+    const out = await runCli(
+      fixture.args("--state-dir", dir, "--replay"),
+      deps,
+    );
+    assert.equal(out.code, 4);
+    assert.deepEqual(counters.phases, []);
+  }));
+
 test("an unmarked pull request replays; a fork and an untrusted author are refused", async () => {
   await withReviewRequest({ pr: { body: "No marker" } }, async (fixture) => {
     const { deps } = await replayDeps(fixture);

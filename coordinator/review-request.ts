@@ -172,8 +172,9 @@ export async function prepareReviewRequest({
     const cause = (error as SavedRecordError).cause;
     const absent = isMissing(cause) || cause instanceof SyntaxError;
     // A replay has no saved run to confirm the marker: it reviews the pull request as an unmarked one. A record that
-    // exists and names another task is a contradiction, not an absence.
-    if (replay && absent)
+    // exists is not an absence: one that names another task contradicts the pull request, and one that cannot be
+    // parsed is unverifiable, so both refuse.
+    if (replay && isMissing(cause))
       return {
         source: undefined,
         branch: publicationBranch(taskId),
