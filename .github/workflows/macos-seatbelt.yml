@@ -62,8 +62,8 @@ jobs:
       - name: Run the unit suite and list each skipped test with its reason
         env:
           FACTORY_LIST_SKIPS: "1"
-          # Hosted macOS runners sometimes exceed the runner's 450 s default
-          # for a small host; 12.5 minutes fits inside the 20-minute job limit.
+          # Hosted macOS runners sometimes exceed the runner's host-derived
+          # default; 12.5 minutes fits inside the 20-minute job limit.
           FACTORY_UNIT_SUITE_TIMEOUT_MS: "750000"
         shell: bash
         run: npm run test:unit | tee seatbelt-test.log

@@ -15,6 +15,7 @@ import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { psAvailable } from "../coordinator/test-capabilities.ts";
+import { childEnv } from "./test-support/child-env.ts";
 
 import {
   directGitEnv,
@@ -50,18 +51,6 @@ function writePassingFiles(root, count, { slowFirst = false } = {}) {
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-// A copy of the environment for a child process, without the outer runner's
-// test context or the skip listing CI asks it for, which a nested run would
-// print too, or the suite timeout override CI sets, which would reach a nested run. Optionally drops NODE_OPTIONS so the nested runner supplies its own.
-function childEnv(env = process.env, { dropNodeOptions = false } = {}) {
-  const copy = { ...env };
-  delete copy.NODE_TEST_CONTEXT;
-  delete copy.FACTORY_LIST_SKIPS;
-  delete copy.FACTORY_UNIT_SUITE_TIMEOUT_MS;
-  if (dropNodeOptions) delete copy.NODE_OPTIONS;
-  return copy;
 }
 
 function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
@@ -271,13 +260,28 @@ test("FACTORY_UNIT_SUITE_TIMEOUT_MS replaces the host suite timeout", () => {
     suiteTimeoutFromEnv({ FACTORY_UNIT_SUITE_TIMEOUT_MS: "750000" }),
     750_000,
   );
+  assert.equal(
+    suiteTimeoutFromEnv({ FACTORY_UNIT_SUITE_TIMEOUT_MS: "2147483647" }),
+    2_147_483_647,
+  );
   // The host-derived defaults stay as they were.
   assert.equal(hostLimits(2).suiteTimeoutMs, 450_000);
   assert.equal(hostLimits(4).suiteTimeoutMs, 300_000);
 });
 
 test("an invalid FACTORY_UNIT_SUITE_TIMEOUT_MS is rejected, not ignored", () => {
-  for (const value of ["abc", "0", "-5", "1.5", "1e3", "12 s", " "]) {
+  for (const value of [
+    "abc",
+    "0",
+    "-5",
+    "1.5",
+    "1e3",
+    "1e6",
+    "007",
+    "12 s",
+    " ",
+    "2147483648",
+  ]) {
     assert.throws(
       () => suiteTimeoutFromEnv({ FACTORY_UNIT_SUITE_TIMEOUT_MS: value }),
       /FACTORY_UNIT_SUITE_TIMEOUT_MS must be a positive integer/u,
@@ -316,12 +320,16 @@ test(
   },
 );
 
-test("a nested runner does not inherit FACTORY_UNIT_SUITE_TIMEOUT_MS", () => {
-  const env = childEnv({
-    ...process.env,
-    FACTORY_UNIT_SUITE_TIMEOUT_MS: "1",
+test("a nested runner ignores an invalid FACTORY_UNIT_SUITE_TIMEOUT_MS in its parent's environment", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const [file] = writePassingFiles(root, 1);
+  const result = runRunner([file], {
+    env: { ...process.env, FACTORY_UNIT_SUITE_TIMEOUT_MS: "0" },
   });
-  assert.equal(env.FACTORY_UNIT_SUITE_TIMEOUT_MS, undefined);
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /FACTORY_UNIT_SUITE_TIMEOUT_MS/u);
 });
 
 test("tests get a git identity that survives a changed HOME, and a root outside /tmp", (t) => {

@@ -48,15 +48,17 @@ export function hostLimits(cpus = availableParallelism()) {
 
 // FACTORY_UNIT_SUITE_TIMEOUT_MS, when set and not empty, replaces the
 // host-derived suite timeout (hosted macOS runners sometimes need longer than
-// the default). It must be a positive integer of milliseconds: any other value
+// the default). It must be a positive integer of milliseconds, at most
+// MAX_TIMER_MS (setTimeout treats a larger delay as 1 ms): any other value
 // throws, so a typo cannot silently fall back to the default.
+const MAX_TIMER_MS = 2_147_483_647;
 export const SUITE_TIMEOUT_ENV = "FACTORY_UNIT_SUITE_TIMEOUT_MS";
 export function suiteTimeoutFromEnv(env = process.env) {
   const value = env[SUITE_TIMEOUT_ENV];
   if (value === undefined || value === "") return undefined;
-  if (!/^[1-9][0-9]*$/u.test(value) || !Number.isSafeInteger(Number(value))) {
+  if (!/^[1-9][0-9]*$/u.test(value) || Number(value) > MAX_TIMER_MS) {
     throw new Error(
-      `${SUITE_TIMEOUT_ENV} must be a positive integer of milliseconds, got ${JSON.stringify(value)}`,
+      `${SUITE_TIMEOUT_ENV} must be a positive integer of milliseconds, at most ${MAX_TIMER_MS}, got ${JSON.stringify(value)}`,
     );
   }
   return Number(value);
