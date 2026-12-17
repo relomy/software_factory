@@ -78,7 +78,7 @@ export interface ActivityRequest {
   /** The run is a Review: with no target it has none, never the source issue. */
   review?: boolean;
   skipReason?: string;
-  /** Builds the label transport for the run's effective target . */
+  /** Builds the label transport for the run's effective target. */
   createTracker: (request: { target: ActivityTarget }) => unknown;
   canonicalDirectory: string;
   warn?: (message: string) => void;
