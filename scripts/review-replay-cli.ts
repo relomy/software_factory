@@ -2,7 +2,8 @@
 // manifest entry and saves a report; `compare` prints the difference between two saved reports. The model run is
 // not unit-tested: the pure parts are in review-replay.ts.
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,6 +57,8 @@ function notReplayed(checkout: string | undefined) {
   return checkout ? null : "not accessible: no --checkout for this repository";
 }
 
+type StartReview = typeof spawnReview;
+
 function spawnReview(args: string[]) {
   return new Promise<{ code: number | null; stdout: string }>((done) => {
     const child = spawn("node", args, {
@@ -68,57 +71,106 @@ function spawnReview(args: string[]) {
   });
 }
 
+/** Runs `use` with a state directory for one pull request's review. Without `keepState` it is a temporary directory,
+ * removed afterwards. With it, the directory is `<keepState>/<owner>~<repo>-<n>` (`~` is not allowed in a GitHub owner or repository name, so two
+ * repositories never share a name) and stays; one that already exists is
+ * refused, so a kept run is never mixed with an older one. */
+export async function withStateDirectory<T>(
+  entry: { repository: string; number: number },
+  keepState: string | null,
+  use: (stateDirectory: string) => Promise<T>,
+): Promise<T> {
+  if (keepState === null) {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "review-replay-"));
+    try {
+      return await use(stateDirectory);
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true });
+    }
+  }
+  const stateDirectory = keptStateDirectory(keepState, entry);
+  await mkdir(keepState, { recursive: true, mode: 0o700 });
+  try {
+    await mkdir(stateDirectory, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST")
+      throw new Error(alreadyExists(stateDirectory), { cause: error });
+    throw error;
+  }
+  return use(stateDirectory);
+}
+
+const alreadyExists = (directory: string) =>
+  `--keep-state: ${directory} already exists: remove it or choose another directory`;
+
+export function keptStateDirectory(
+  keepState: string,
+  { repository, number }: { repository: string; number: number },
+) {
+  return join(resolve(keepState), `${repository.replace("/", "~")}-${number}`);
+}
+
 async function replayOne(
   entry: ManifestEntry,
   checkout: string,
   options: ReplayArguments,
+  startReview: StartReview,
 ): Promise<ReplayEntry> {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "review-replay-"));
-  try {
-    const started = Date.now();
-    const { stdout } = await spawnReview(
-      replayReviewArguments({
-        number: entry.number,
-        checkout,
-        stateDirectory,
-        options,
-      }),
-    );
-    const seconds = Math.round((Date.now() - started) / 100) / 10;
-    const printed = endedRunSummary(stdout);
-    const { taskId, runId, runRecord } = (printed ?? {}) as Record<
-      string,
-      string | undefined
-    >;
-    if (!taskId || !runId)
-      return unreplayedEntry({
+  return withStateDirectory(
+    entry,
+    options.keepState,
+    async (stateDirectory) => {
+      if (options.keepState !== null)
+        console.log(`  keeping state: ${stateDirectory}`);
+      const started = Date.now();
+      const { stdout } = await startReview(
+        replayReviewArguments({
+          number: entry.number,
+          checkout,
+          stateDirectory,
+          options,
+        }),
+      );
+      const seconds = Math.round((Date.now() - started) / 100) / 10;
+      const printed = endedRunSummary(stdout);
+      const { taskId, runId, runRecord } = (printed ?? {}) as Record<
+        string,
+        string | undefined
+      >;
+      if (!taskId || !runId)
+        return unreplayedEntry({
+          ...entry,
+          seconds,
+          status: "failed",
+          reason: `review refused or crashed: ${stdout.trim().slice(0, 200) || "no output"}`,
+        });
+      const summaryText = await readFile(
+        join(
+          stateDirectory,
+          "diagnostics",
+          taskId,
+          `run-summary-${runId}.json`,
+        ),
+        "utf8",
+      ).catch(() => null);
+      const record = (printed?.runRecord ?? runRecord) as
+        | { review?: unknown }
+        | undefined;
+      return entryFromSummaryText({
         ...entry,
+        summaryText,
+        runRecordReview: record?.review ?? "unknown",
         seconds,
-        status: "failed",
-        reason: `review refused or crashed: ${stdout.trim().slice(0, 200) || "no output"}`,
       });
-    const summaryText = await readFile(
-      join(stateDirectory, "diagnostics", taskId, `run-summary-${runId}.json`),
-      "utf8",
-    ).catch(() => null);
-    const record = (printed?.runRecord ?? runRecord) as
-      | { review?: unknown }
-      | undefined;
-    return entryFromSummaryText({
-      ...entry,
-      summaryText,
-      runRecordReview: record?.review ?? "unknown",
-      seconds,
-    });
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
+    },
+  );
 }
 
 // One manifest entry: skipped when it has no checkout, otherwise replayed.
 async function replayEntry(
   entry: ManifestEntry,
   options: ReplayArguments,
+  startReview: StartReview,
 ): Promise<ReplayEntry> {
   const checkout = options.checkouts.get(entry.repository);
   const name = `${entry.repository}#${entry.number}`;
@@ -133,22 +185,46 @@ async function replayEntry(
     });
   }
   console.log(`replaying ${name}`);
-  const done = await replayOne(entry, checkout, options);
+  const done = await replayOne(entry, checkout, options, startReview);
   console.log(
     `  ${done.status}: ${done.findings?.submitted ?? 0} findings, ${done.commands ?? "?"} commands, ${done.seconds ?? "?"} s${done.skipReason ? ` (${done.skipReason})` : ""}`,
   );
   return done;
 }
 
-async function replay(args: string[]) {
+/** Refuses, before any review starts, a kept state directory that already exists for a pull request to be replayed,
+ * so the earlier pull requests' model runs are not spent first. */
+export function assertKeptStateFree(
+  options: ReplayArguments,
+  entries: readonly ManifestEntry[],
+) {
+  if (options.keepState === null) return;
+  for (const entry of entries)
+    if (
+      options.checkouts.has(entry.repository) &&
+      existsSync(keptStateDirectory(options.keepState, entry))
+    )
+      throw new Error(
+        alreadyExists(keptStateDirectory(options.keepState, entry)),
+      );
+}
+
+export async function replay(
+  args: string[],
+  startReview: StartReview = spawnReview,
+) {
   const options = parseReplayArguments(args);
   const manifest = parseManifest(
     await readFile(options.manifest ?? defaultManifest, "utf8"),
   );
   const promptRevision = await resolvePromptRevision(options.promptRevision);
+  assertKeptStateFree(options, manifest.pullRequests);
   // One review at a time: each takes the state directory's lease and a model session.
   const entries = await manifest.pullRequests.reduce<Promise<ReplayEntry[]>>(
-    async (done, entry) => [...(await done), await replayEntry(entry, options)],
+    async (done, entry) => [
+      ...(await done),
+      await replayEntry(entry, options, startReview),
+    ],
     Promise.resolve([]),
   );
   const report = replayReport({
