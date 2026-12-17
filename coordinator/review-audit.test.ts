@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   auditError,
   auditFlags,
+  auditGaps,
   auditRepairPrompt,
   readAudit,
   type ReviewAudit,
@@ -13,9 +14,10 @@ import { assessReview } from "./review-evidence.ts";
 import { reviewFindingsError } from "./review-findings.ts";
 import { checkBeforeMergingLines, reviewGateOf } from "./review-gate.ts";
 
+const RED_COMMAND = "node --test a.test.ts";
 const audit = (over: Partial<ReviewAudit> = {}): ReviewAudit => ({
   commandsRun: [{ command: "npm test", result: "passed", output: "ok" }],
-  red: [{ testFile: "a.test.ts", command: "npm test", output: "1 failed" }],
+  red: [{ testFile: "a.test.ts", command: RED_COMMAND, output: "1 failed" }],
   claims: [{ claim: "adds a", verdict: "verified", evidence: "a.ts:3" }],
   risks: [
     { risk: "null input at a.ts:3", probe: "a.ts:3", outcome: "guarded" },
@@ -24,7 +26,10 @@ const audit = (over: Partial<ReviewAudit> = {}): ReviewAudit => ({
   couldNotRun: [],
   ...over,
 });
-const COMMANDS = [{ command: "cd x && npm test", exitCode: 0 }];
+const COMMANDS = [
+  { command: "cd x && npm test", exitCode: 0 },
+  { command: `cd x && ${RED_COMMAND}`, exitCode: 1 },
+];
 const evidence = { commands: COMMANDS, diffTestFiles: ["a.test.ts"] };
 const kinds = (a: ReviewAudit | undefined, e = evidence) =>
   auditFlags(a, { pullRequestBody: "body", ...e }).map((f) => f.kind);
@@ -52,6 +57,53 @@ test("a command absent from the record is flagged, a recorded one is not", () =>
     ["unrecordedCommand"],
   );
   assert.match(flags[0]!.line, /^- Flagged: .*make nothing/);
+});
+
+test("a claimed command matches the normalized recorded command, not any claim containing a short recorded one", () => {
+  const flagged = (command: string, recorded: string, extra = {}) =>
+    auditFlags(
+      audit({
+        commandsRun: [{ command, result: "passed", output: "ok" }],
+        red: [],
+      }),
+      {
+        diffTestFiles: [],
+        commands: [{ command: recorded, exitCode: 0, ...extra }],
+      },
+    ).filter((f) => f.kind === "unrecordedCommand").length;
+  assert.equal(flagged("git log --oneline -5", "git"), 1);
+  assert.equal(flagged("rm -rf x && cd y", "cd"), 1);
+  assert.equal(flagged("npm test", "cd /repo &&   npm  test"), 0);
+  assert.equal(flagged("npm test", "cd a && cd b && npm test"), 0);
+  assert.equal(flagged("npm test", "npm test -- a.test.ts"), 0);
+  assert.equal(flagged("npm te", "npm test"), 1);
+  assert.equal(
+    flagged("npm test -- a.test.ts", "npm test", { commandTruncated: true }),
+    0,
+  );
+});
+
+test("a red row naming a recorded command that passed is flagged; one that failed is not", () => {
+  const row = (command: string) =>
+    audit({
+      commandsRun: [],
+      red: [{ testFile: "a.test.ts", command, output: "1 failed" }],
+    });
+  const commands = [
+    { command: "node --test a.test.ts", exitCode: 0 },
+    { command: "node --test a.test.ts --bail", exitCode: 2 },
+  ];
+  const kindsOf = (command: string) =>
+    auditFlags(row(command), { commands, diffTestFiles: ["a.test.ts"] }).map(
+      (f) => f.kind,
+    );
+  assert.deepEqual(kindsOf("node --test a.test.ts"), ["noRedEvidence"]);
+  assert.deepEqual(kindsOf("node --test a.test.ts --bail"), []);
+  const flag = auditFlags(row("node --test a.test.ts"), {
+    commands,
+    diffTestFiles: ["a.test.ts"],
+  })[0]!;
+  assert.match(flag.line, /red row.*a\.test\.ts.*did not fail/);
 });
 
 test("an unavailable command record is Not checked, not a flag per command", () => {
@@ -105,7 +157,7 @@ test("each couldNotRun entry is flagged with its command and exact error, and co
     audit({
       red: [],
       couldNotRun: [
-        { command: "npm test", error: "EPERM: operation not permitted" },
+        { command: RED_COMMAND, error: "EPERM: operation not permitted" },
       ],
     }),
     evidence,
@@ -114,7 +166,38 @@ test("each couldNotRun entry is flagged with its command and exact error, and co
     flags.map((f) => f.kind),
     ["couldNotRun"],
   );
-  assert.match(flags[0]!.line, /npm test.*EPERM: operation not permitted/);
+  assert.match(
+    flags[0]!.line,
+    /node --test a\.test\.ts.*EPERM: operation not permitted/,
+  );
+});
+
+test("a couldNotRun row covers only the added test files its command or error names", () => {
+  const files = ["a.test.ts", "src/b.test.ts"];
+  const gaps = (couldNotRun: ReviewAudit["couldNotRun"]) =>
+    auditGaps(audit({ red: [], couldNotRun }), files);
+  assert.equal(gaps([{ command: "make lint", error: "EPERM" }]).length, 2);
+  const one = gaps([
+    { command: "make lint", error: "EPERM" },
+    { command: "node --test src/b.test.ts", error: "EPERM" },
+  ]);
+  assert.equal(one.length, 1);
+  assert.match(one[0]!, /a\.test\.ts/);
+  assert.equal(
+    gaps([{ command: "npm test", error: "cannot open b.test.ts" }]).length,
+    1,
+  );
+});
+
+test("a red row covers a test file only when its command names that file", () => {
+  const gaps = (command: string) =>
+    auditGaps(
+      audit({ red: [{ testFile: "src/b.test.ts", command, output: "x" }] }),
+      ["src/b.test.ts"],
+    );
+  assert.equal(gaps("npm test").length, 1);
+  assert.equal(gaps("node --test src/b.test.ts").length, 0);
+  assert.equal(gaps("node --test b.test.ts").length, 0);
 });
 
 test("an added test file with neither a red row nor a couldNotRun row is flagged", () => {
@@ -178,7 +261,10 @@ test("the repair prompt names exactly what is missing, and is empty when nothing
     auditRepairPrompt(
       {
         ...reviewed,
-        audit: audit({ red: [], couldNotRun: [{ command: "c", error: "e" }] }),
+        audit: audit({
+          red: [],
+          couldNotRun: [{ command: RED_COMMAND, error: "e" }],
+        }),
       },
       ["a.test.ts"],
     ),

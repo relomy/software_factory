@@ -238,15 +238,41 @@ export function readAudit(
 
 const squash = (text: string) => text.trim().replace(/\s+/gu, " ");
 
-// A claimed command is in the record when a recorded command is it, or contains it, or is contained by it (a recorded
-// command is cut at 1000 characters, and a model may name a command without its `cd` prefix).
-const inRecord = (command: string, commands: readonly ModelCommand[]) => {
-  const wanted = squash(command);
-  return commands.some((entry) => {
-    const ran = squash(entry.command);
-    return ran === wanted || ran.includes(wanted) || wanted.includes(ran);
+// A command as the record compares it: whitespace collapsed and any leading `cd <dir> &&` removed (a model may name a
+// command without its `cd` prefix, and the record keeps it).
+const normalized = (command: string) => {
+  let text = squash(command);
+  for (;;) {
+    const next = text.replace(/^cd\s+\S+\s*&&\s*/u, "");
+    if (next === text) return text;
+    text = next;
+  }
+};
+
+const isWordPrefix = (prefix: string, text: string) =>
+  text === prefix || text.startsWith(`${prefix} `);
+
+// The recorded commands a claimed command names: equal to it, or a prefix of whole words of the recorded one (a claim
+// may leave off trailing arguments). A recorded command is cut at 1000 characters, so only a cut one may be a prefix of
+// the claim; a short recorded command (`git`) never vouches for a longer claim.
+const recordedAs = (command: string, commands: readonly ModelCommand[]) => {
+  const wanted = normalized(command);
+  const exact = commands.filter(
+    (entry) => normalized(entry.command) === wanted,
+  );
+  if (exact.length > 0) return exact;
+  return commands.filter((entry) => {
+    const ran = normalized(entry.command);
+    return (
+      isWordPrefix(wanted, ran) ||
+      (entry.commandTruncated === true && isWordPrefix(ran, wanted))
+    );
   });
 };
+
+const failed = (entry: ModelCommand) =>
+  entry.error === true ||
+  (entry.exitCode !== undefined && entry.exitCode !== 0);
 
 const FILE_LINE = /[\w./@-]+\.[\w]+:\d+/u;
 const hasFileLine = (text: string) => FILE_LINE.test(text);
@@ -254,17 +280,31 @@ const hasFileLine = (text: string) => FILE_LINE.test(text);
 const covers = (named: string, file: string) =>
   named === file || named.endsWith(`/${file}`) || file.endsWith(`/${named}`);
 
+const basename = (file: string) => file.split("/").at(-1) ?? file;
+
+// Whether `text` names the file, by its path or its basename.
+const namesFile = (text: string, file: string) =>
+  text.includes(file) || text.includes(basename(file));
+
 /** What the audit lacks for the pull request's added test files: the audit itself, then each file with neither a `red`
- * row nor a `couldNotRun` row. A `couldNotRun` row covers every file, since a denied test command names none. This is
- * what the model is asked to repair. Empty when the audit has what is needed. */
+ * row nor a `couldNotRun` row. A `red` row covers a file when it is for that file and its command names it; a
+ * `couldNotRun` row covers the files its command or error names. This is what the model is asked to repair. Empty when
+ * the audit has what is needed. */
 export function auditGaps(
   audit: ReviewAudit | undefined,
   diffTestFiles: readonly string[] | undefined,
 ): string[] {
   if (!audit) return ["the `audit` member is missing"];
-  if (audit.couldNotRun.length > 0) return [];
   return (diffTestFiles ?? [])
-    .filter((file) => !audit.red.some((row) => covers(row.testFile, file)))
+    .filter(
+      (file) =>
+        !audit.red.some(
+          (row) => covers(row.testFile, file) && namesFile(row.command, file),
+        ) &&
+        !audit.couldNotRun.some((row) =>
+          namesFile(`${row.command} ${row.error}`, file),
+        ),
+    )
     .map(
       (file) =>
         `the audit has neither a \`red\` row nor a \`couldNotRun\` row for the added test file ${file}`,
@@ -327,13 +367,24 @@ export function auditFlags(
     );
   else
     for (const { command } of claimed)
-      if (commands && !inRecord(command, commands))
+      if (commands && recordedAs(command, commands).length === 0)
         flags.push(
           flag(
             "unrecordedCommand",
             `Flagged: the audit names a command absent from the session's command record: \`${oneLine(command)}\`.`,
           ),
         );
+  if (commands)
+    for (const row of audit.red) {
+      const recorded = recordedAs(row.command, commands);
+      if (recorded.length > 0 && !recorded.some(failed))
+        flags.push(
+          flag(
+            "noRedEvidence",
+            `Flagged: the audit's red row for ${oneLine(row.testFile)} names a command that did not fail in the session's command record: \`${oneLine(row.command)}\`.`,
+          ),
+        );
+    }
   if (audit.risks.length === 0)
     flags.push(
       flag("emptyTable", "Flagged: the audit's risks table is empty."),
