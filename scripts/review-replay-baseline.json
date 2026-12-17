@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "kind": "review-replay-report",
+  "createdAt": "2026-12-17T00:00:00.000Z",
+  "options": {
+    "provider": null,
+    "model": null,
+    "promptRevision": "baseline-1139"
+  },
+  "note": "Written by hand from the six Review runs in #1139, not by a replay. Each found no known defect and made 0 fixes. Commands are the stated figure of about 5; seconds were 17 to 32 and are not recorded per pull request (null); the 6 or 7 to-check items per pull request were process flags and are not kept (empty list).",
+  "entries": [
+    {
+      "repository": "relomy/software_factory",
+      "number": 1124,
+      "status": "replayed",
+      "findings": {
+        "submitted": 0,
+        "fixed": 0
+      },
+      "toCheck": [],
+      "commands": 5,
+      "seconds": null,
+      "defects": [
+        {
+          "id": "implement-test-cannot-fail",
+          "result": "not-matched",
+          "matchedText": null
+        }
+      ]
+    },
+    {
+      "repository": "relomy/software_factory",
+      "number": 1125,
+      "status": "replayed",
+      "findings": {
+        "submitted": 0,
+        "fixed": 0
+      },
+      "toCheck": [],
+      "commands": 5,
+      "seconds": null,
+      "defects": []
+    },
+    {
+      "repository": "relomy/software_factory",
+      "number": 1128,
+      "status": "replayed",
+      "findings": {
+        "submitted": 0,
+        "fixed": 0
+      },
+      "toCheck": [],
+      "commands": 5,
+      "seconds": null,
+      "defects": [
+        {
+          "id": "docs-describe-old-cleanup",
+          "result": "not-matched",
+          "matchedText": null
+        },
+        {
+          "id": "rebuilt-env-escapes-sweep",
+          "result": "not-matched",
+          "matchedText": null
+        },
+        {
+          "id": "reviewer-ps-denied",
+          "result": "not-matched",
+          "matchedText": null
+        }
+      ]
+    },
+    {
+      "repository": "relomy/software_factory",
+      "number": 1130,
+      "status": "replayed",
+      "findings": {
+        "submitted": 0,
+        "fixed": 0
+      },
+      "toCheck": [],
+      "commands": 5,
+      "seconds": null,
+      "defects": [
+        {
+          "id": "old-saved-state-fails-typecheck",
+          "result": "not-matched",
+          "matchedText": null
+        }
+      ]
+    },
+    {
+      "repository": "relomy/factory_ops",
+      "number": 174,
+      "status": "replayed",
+      "findings": {
+        "submitted": 0,
+        "fixed": 0
+      },
+      "toCheck": [],
+      "commands": 5,
+      "seconds": null,
+      "defects": [
+        {
+          "id": "host-check-reads-no-file",
+          "result": "not-matched",
+          "matchedText": null
+        }
+      ]
+    },
+    {
+      "repository": "relomy/factory_ops",
+      "number": 176,
+      "status": "replayed",
+      "findings": {
+        "submitted": 0,
+        "fixed": 0
+      },
+      "toCheck": [],
+      "commands": 5,
+      "seconds": null,
+      "defects": [
+        {
+          "id": "show-more-fetch-capped",
+          "result": "not-matched",
+          "matchedText": null
+        }
+      ]
+    }
+  ]
+}
