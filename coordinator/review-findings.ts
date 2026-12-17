@@ -375,6 +375,10 @@ export function reviewOutcome({
     deferredCriteria,
     downgradedCriteria,
     unnamedBarriers,
+    plainDeferredCriteria: deferredCriteria.filter(
+      (item) =>
+        !downgradedCriteria.includes(item) && !unnamedBarriers.includes(item),
+    ),
     allInferred,
     testFileCheck: testFileCheckOf(testFileCheck),
     held: unresolvedFindings.length + unmetCriteria.length > 0,
@@ -420,7 +424,7 @@ export function unresolvedLines(review: ReviewFindingSet): string[] {
 export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
   const {
     declinedFindings,
-    deferredCriteria,
+    plainDeferredCriteria,
     downgradedCriteria,
     unnamedBarriers,
     allInferred,
@@ -455,12 +459,10 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
       (finding) =>
         `- Declined (${finding.severity}, ${finding.axis}): ${finding.title} (${place(finding)}): ${finding.reason}`,
     ),
-    ...deferredCriteria
-      .filter((item) => !item.downgraded && !unnamedBarriers.includes(item))
-      .map(
-        (item) =>
-          `- Deferred (inferred): ${item.criterion} (${item.location}): ${item.reason}`,
-      ),
+    ...plainDeferredCriteria.map(
+      (item) =>
+        `- Deferred (inferred): ${item.criterion} (${item.location}): ${item.reason}`,
+    ),
   ];
   return lines.length
     ? lines

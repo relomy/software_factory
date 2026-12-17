@@ -314,3 +314,17 @@ test("a review the coordinator never assessed carries no test-file check, and it
     undefined,
   );
 });
+
+test("the downgraded, unnamed-barrier and plain deferred criteria are disjoint and together hold every inferred one", () => {
+  const downgraded = { ...inferred("a"), criterion: "d", downgraded: "why" };
+  const unnamed = { ...inferred("there is no test for it"), criterion: "u" };
+  const plain = {
+    ...inferred("only reachable through the API"),
+    criterion: "p",
+  };
+  const outcome = reviewOutcome({ criteria: [downgraded, unnamed, plain] });
+  assert.deepEqual(outcome.downgradedCriteria, [downgraded]);
+  assert.deepEqual(outcome.unnamedBarriers, [unnamed]);
+  assert.deepEqual(outcome.plainDeferredCriteria, [plain]);
+  assert.equal(outcome.deferredCriteria.length, 3);
+});
