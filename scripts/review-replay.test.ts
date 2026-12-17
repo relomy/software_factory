@@ -213,6 +213,37 @@ const runSummary = reviewSummary({
 });
 const runRecordReview = { findings: 2, fixed: 1, held: false };
 
+test("an entry carries the review's audit and its repair count, and null repairs where the record kept none", () => {
+  const audit = { commandsRun: [], red: [], claims: [], risks: [] };
+  const entryOf = (
+    review: Record<string, unknown>,
+    gate: { repairs?: number },
+  ) =>
+    entryFromRun({
+      repository: "relomy/software_factory",
+      number: 1124,
+      defects: [defect],
+      summary: reviewSummary({
+        available: true,
+        attempts: [
+          {
+            session: "s",
+            status: "accepted",
+            submitted: acceptedReview(review),
+          },
+        ],
+      }),
+      runRecordReview: { ...runRecordReview, ...gate },
+      seconds: 1,
+    });
+  const withAudit = entryOf({ audit }, { repairs: 1 });
+  assert.deepEqual(withAudit.review?.audit, audit);
+  assert.equal(withAudit.review?.repairs, 1);
+  const without = entryOf({}, {});
+  assert.equal("audit" in (without.review ?? {}), false);
+  assert.equal(without.review?.repairs, null);
+});
+
 test("an entry records findings, fixed, to-check items, commands, seconds and defect scores", () => {
   const entry = entryFromRun({
     repository: "relomy/software_factory",
@@ -377,6 +408,32 @@ test("the ended-run summary is found after log lines that contain braces and bef
   });
   assert.equal(endedRunSummary(`${printed.slice(0, -2)}`), undefined);
   assert.equal(endedRunSummary("Error: refused {x}"), undefined);
+});
+
+test("the ended-run summary is read ahead of a fenced run record in the unpublished report, so its run record and gate are read", () => {
+  const ended = JSON.stringify(
+    {
+      taskId: "t",
+      runId: "r",
+      runRecord: { review: { repairs: 1, auditMissing: 0, held: false } },
+    },
+    null,
+    2,
+  );
+  const record = JSON.stringify(
+    { taskId: "t", runId: "r", status: "not-published" },
+    null,
+    2,
+  );
+  const stdout = `${ended}\n\n--- Run report (not published) ---\n\n## Run record\n\n\`\`\`json\n${record}\n\`\`\`\n`;
+  const printed = endedRunSummary(stdout) as {
+    runRecord?: { review?: { repairs?: number; auditMissing?: number } };
+  };
+  assert.deepEqual(printed.runRecord?.review, {
+    repairs: 1,
+    auditMissing: 0,
+    held: false,
+  });
 });
 
 test("the review command is `review --pr <n> --repo <checkout> --replay`, which reads GitHub and writes nothing there", () => {

@@ -56,6 +56,16 @@ test("savedReviewGate fills each missing field with its default", () => {
     unnamedBarriers: 0,
     allInferred: false,
     testFileCheck: "unlisted",
+    auditMissing: 0,
+    auditUnrecordedCommands: 0,
+    auditUnchecked: 0,
+    auditEmptyTables: 0,
+    auditRefutedClaims: 0,
+    auditUnresolvedDefects: 0,
+    auditCouldNotRun: 0,
+    auditRowsWithoutEvidence: 0,
+    auditNoRedEvidence: 0,
+    repairs: null,
     held: false,
   });
   assert.equal(savedReviewGate({ requiredUnresolved: 1 }), null);

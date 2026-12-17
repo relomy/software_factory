@@ -97,7 +97,10 @@ test("a clean review marks the pull request ready and says there is nothing to c
   assert.ok(events.includes("ready"));
   assert.match(comment, /Check before merging/);
   // The fixture has no run repository to list the diff from, so the comment says that and nothing else.
-  assert.doesNotMatch(comment, /Downgraded|Flagged/);
+  assert.doesNotMatch(comment, /Downgraded/);
+  assert.deepEqual(comment.match(/^- Flagged.*$/gmu), [
+    "- Flagged: the review returned no audit.",
+  ]);
   assert.match(comment, /Not checked: could not list the diff's test files/);
 });
 
@@ -119,6 +122,16 @@ test("a reviewed result without findings or criteria still records zero counts a
       unnamedBarriers: 0,
       allInferred: false,
       testFileCheck: "unlisted",
+      auditMissing: 1,
+      auditUnrecordedCommands: 0,
+      auditUnchecked: 0,
+      auditEmptyTables: 0,
+      auditRefutedClaims: 0,
+      auditUnresolvedDefects: 0,
+      auditCouldNotRun: 0,
+      auditRowsWithoutEvidence: 0,
+      auditNoRedEvidence: 0,
+      repairs: 0,
       held: false,
     });
   }
@@ -142,6 +155,16 @@ test("the gate counts the findings the review submitted and the ones it fixed", 
     unnamedBarriers: 0,
     allInferred: false,
     testFileCheck: "unlisted",
+    auditMissing: 1,
+    auditUnrecordedCommands: 0,
+    auditUnchecked: 0,
+    auditEmptyTables: 0,
+    auditRefutedClaims: 0,
+    auditUnresolvedDefects: 0,
+    auditCouldNotRun: 0,
+    auditRowsWithoutEvidence: 0,
+    auditNoRedEvidence: 0,
+    repairs: 0,
     held: true,
   });
 });
@@ -168,6 +191,16 @@ test("an unresolved required finding keeps the pull request draft and ends needs
     unnamedBarriers: 0,
     allInferred: false,
     testFileCheck: "unlisted",
+    auditMissing: 1,
+    auditUnrecordedCommands: 0,
+    auditUnchecked: 0,
+    auditEmptyTables: 0,
+    auditRefutedClaims: 0,
+    auditUnresolvedDefects: 0,
+    auditCouldNotRun: 0,
+    auditRowsWithoutEvidence: 0,
+    auditNoRedEvidence: 0,
+    repairs: 0,
     held: true,
   });
 });

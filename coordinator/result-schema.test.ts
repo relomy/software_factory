@@ -109,6 +109,22 @@ const EXAMPLES: Record<string, Record<string, Record<string, unknown>>> = {
           },
         },
       ],
+      audit: {
+        commandsRun: [{ command: "npm test", result: "passed", output: "ok" }],
+        red: [{ testFile: "a.test.ts", command: "npm test", output: "failed" }],
+        claims: [
+          { claim: "adds a guard", verdict: "verified", evidence: "a.ts:3" },
+        ],
+        risks: [
+          {
+            risk: "empty input at a.ts:3",
+            probe: "a.ts:3",
+            outcome: "guarded",
+          },
+        ],
+        defects: [],
+        couldNotRun: [],
+      },
       testFilesRead: ["a.test.ts"],
       ...PR_TEXT,
     },

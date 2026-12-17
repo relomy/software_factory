@@ -121,7 +121,10 @@ test("--review-pr: a clean review marks the pull request ready", async () => {
   assert.equal(state.status, "human-review");
   assert.deepEqual(events, ["comment", "ready"]);
   // The fixture has no run repository to list the diff from, so the comment says that and nothing else.
-  assert.doesNotMatch(comments[0]!, /Downgraded|Flagged/);
+  assert.doesNotMatch(comments[0]!, /Downgraded/);
+  assert.deepEqual(comments[0]!.match(/^- Flagged.*$/gmu), [
+    "- Flagged: the review returned no audit.",
+  ]);
   assert.match(
     comments[0]!,
     /Not checked: could not list the diff's test files/,

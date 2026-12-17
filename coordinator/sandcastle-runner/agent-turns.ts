@@ -15,9 +15,10 @@ import {
   correctionFailure,
   correctionProblem,
   extraCorrectionProblem,
+  withAddendum,
   type Correction,
 } from "./correction-turn.ts";
-import type { ExtraCorrection } from "../run-task-types.ts";
+import type { CorrectionAddendum, ExtraCorrection } from "../run-task-types.ts";
 import {
   recordAgentTurnFailure,
   type Continuation,
@@ -66,6 +67,7 @@ interface TurnsContext extends FailureContext {
   // Whether the run publishes, so the model's pull request text must be usable (a run that publishes nothing needs none).
   requirePullRequestText?: boolean;
   extraCorrection?: ExtraCorrection;
+  correctionAddendum?: CorrectionAddendum;
   recordCorrectionTurn?: (record: unknown) => Promise<void>;
   recordSourceGitNotes: (notes: unknown) => void;
 }
@@ -155,6 +157,12 @@ export async function runAgentTurns(
         required,
         committed: latest.commits.length > 0,
       }) ?? (await extraCorrectionProblem(read, context.extraCorrection));
+    if (problem?.kind === "pr-text")
+      problem.prompt = await withAddendum(
+        problem.prompt,
+        read,
+        context.correctionAddendum,
+      );
     if (!problem) return latest;
     const priorRead = read;
     const priorEvidence = await captureTurnEvidence(

@@ -20,6 +20,12 @@ import {
   FINDING_DISPOSITIONS,
   FINDING_SEVERITIES,
 } from "./review-findings.ts";
+import {
+  AUDIT_COMMAND_RESULTS,
+  AUDIT_DEFECT_STATUSES,
+  CLAIM_VERDICTS,
+  MAX_AUDIT_ROWS,
+} from "./review-audit.ts";
 import { PULL_REQUEST_SECTION_FIELDS } from "./pull-request-text.ts";
 import {
   CHECK_KINDS,
@@ -174,6 +180,38 @@ const reviewCriteria: ResultSchema = {
   }),
 };
 
+// A review's audit (`review-audit.ts`). Every list is required and may be empty; the row bounds are the schema's too.
+const auditList = (fields: Record<string, ResultSchema>, limited: boolean) => ({
+  type: "array",
+  ...(limited ? { maxItems: MAX_AUDIT_ROWS } : {}),
+  items: closed(fields),
+});
+const reviewAudit: ResultSchema = closed({
+  commandsRun: auditList(
+    {
+      command: nonBlank,
+      result: enumOf(AUDIT_COMMAND_RESULTS),
+      output: text,
+    },
+    true,
+  ),
+  red: auditList({ testFile: nonBlank, command: nonBlank, output: text }, true),
+  claims: auditList(
+    { claim: nonBlank, verdict: enumOf(CLAIM_VERDICTS), evidence: text },
+    true,
+  ),
+  risks: auditList({ risk: nonBlank, probe: text, outcome: text }, true),
+  defects: auditList(
+    {
+      defect: nonBlank,
+      status: enumOf(AUDIT_DEFECT_STATUSES),
+      detail: nonBlank,
+    },
+    false,
+  ),
+  couldNotRun: auditList({ command: nonBlank, error: nonBlank }, false),
+});
+
 // `question` and `blocked` are the same in every phase, besides the narrative a phase lets them carry.
 function humanStops(narrative: Record<string, ResultSchema>) {
   return [
@@ -202,6 +240,7 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
       details: text,
       findings: reviewFindings,
       criteria: reviewCriteria,
+      audit: reviewAudit,
       testFilesRead: nullable(textList),
       ...fieldsOf(PULL_REQUEST_SECTION_FIELDS, nullable(text)),
     }),
