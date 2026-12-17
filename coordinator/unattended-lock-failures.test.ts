@@ -5,6 +5,7 @@ import test from "node:test";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import { createGhTracker } from "./gh.ts";
+import { issueFetcher } from "./issue-fetcher.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
 for (const [status, stops] of [
@@ -128,7 +129,7 @@ for (const [status, stops] of [
   [403, true],
   [500, true],
 ] satisfies [number, boolean][])
-  test(`a source issue read refused with HTTP ${status} ${stops ? "stops" : "leaves open"} unattended access`, () =>
+  test(`a review source issue read refused with HTTP ${status} ${stops ? "stops" : "leaves open"} unattended access`, () =>
     fixture(async ({ fetch, args, state }) => {
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
@@ -142,9 +143,34 @@ for (const [status, stops] of [
       });
       await assert.rejects(
         session.gh(["api", "repos/o/r/issues/171"], {
-          operation: "read issue",
+          operation: "read source issue",
         }),
         new RegExp(`HTTP status ${status}`, "u"),
       );
       assert.equal(session.gitAccess.signal.aborted, stops);
+    }));
+
+// Implement admission reads its issue through the same fetcher under the default label: a missing issue still stops
+// unattended access with the session's own message.
+for (const status of [404, 410])
+  test(`an Implement issue read refused with HTTP ${status} still stops unattended access`, () =>
+    fixture(async ({ fetch, args, state }) => {
+      const session = await unattendedWriterAccess(args, {
+        stateDirectory: state,
+        fetch,
+        gh: async () => {
+          throw Object.assign(new Error(`HTTP ${status}`), {
+            status,
+            exitCode: 1,
+          });
+        },
+      });
+      await assert.rejects(
+        issueFetcher(session.gh, { trust: async () => ({}) })("o/r", 7),
+        new RegExp(
+          `^(?:Error: )?Unattended GitHub access failed \\(HTTP status ${status}; gh read issue`,
+          "u",
+        ),
+      );
+      assert.equal(session.gitAccess.signal.aborted, true);
     }));

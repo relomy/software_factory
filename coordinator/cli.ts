@@ -147,16 +147,18 @@ export async function main(
     session.mode === "github-app"
       ? trustPolicyOf(await session.identity())
       : {};
-  const fetchIssue = (() => {
+  const issueReader = (operation: "read issue" | "read source issue") => {
     switch (session.mode) {
       case "github-app":
-        return issueFetcher(session.gh, { trust });
+        return issueFetcher(session.gh, { trust, operation });
       case "explicit-credential":
       case "gh-fallback":
       case "none":
         // `injectedFetchIssue` is a test hook: production never injects it, so the issue is read through the
         // session's runner and the trusted-text guard applies.
-        return injectedFetchIssue ?? issueFetcher(session.gh, { trust });
+        return (
+          injectedFetchIssue ?? issueFetcher(session.gh, { trust, operation })
+        );
       default: {
         const unhandled: never = session;
         throw new Error(
@@ -164,7 +166,10 @@ export async function main(
         );
       }
     }
-  })();
+  };
+  const fetchIssue = issueReader("read issue");
+  // Review admission alone reads under its own label: only its 404 leaves the session open (`isMissingIssueRead`).
+  const fetchSourceIssue = issueReader("read source issue");
   // An injected reader wins. Tests that inject `fetchIssue` without a gh runner have no GitHub to read blockers
   // from, so they get none; production never injects `fetchIssue` and reads blockers through the session's runner.
   const fetchOpenBlockers =
@@ -192,7 +197,7 @@ export async function main(
     try {
       prepared = await prepareReview(args.slice(1), {
         createWriters: bound.createWriters,
-        fetchIssue,
+        fetchIssue: fetchSourceIssue,
       });
     } catch (error) {
       if (!(error instanceof ReviewRefusal)) throw error;

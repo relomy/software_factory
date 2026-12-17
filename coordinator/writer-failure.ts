@@ -29,6 +29,8 @@ const API_OPERATION_LABELS = [
   ...ACTIVITY_LABEL_OPERATIONS,
   // The forwarded-request receiver's calls (`scripts/forwarded-request.ts`).
   "read issue",
+  // Review admission's read of the issue its pull request closes (`issue-fetcher.ts`).
+  "read source issue",
   "read pull request",
   "read label events",
   "delete label",
@@ -125,15 +127,16 @@ export function isRefusedReferenceRead(
     REFUSED_REFERENCE_STATUSES.includes(error?.status as number)
   );
 }
-// A source issue read that finds nothing (a typo'd or stale closing reference): the credential still works, so the review
-// falls back to its no-source path. A 403, a 401 and 5xx still stop the session.
+// Review admission's source issue read that finds nothing (a typo'd or stale closing reference): the credential still
+// works, so the review falls back to its no-source path. Implement admission and the forwarded-request receiver read
+// under `read issue`, where a 404 still stops the session. A 403, a 401 and 5xx stop it here too.
 const MISSING_ISSUE_STATUSES = [404, 410];
 export function isMissingIssueRead(
   error: WriterFailureInput,
   operation: string,
 ) {
   return (
-    operation === "read issue" &&
+    operation === "read source issue" &&
     MISSING_ISSUE_STATUSES.includes(error?.status as number)
   );
 }
