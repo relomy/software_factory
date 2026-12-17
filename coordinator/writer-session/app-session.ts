@@ -11,6 +11,7 @@ import {
   UNATTENDED_ACCESS_PREFIX,
   isMissingActivityLabel,
   isRefusedConversationLock,
+  isMissingIssueRead,
   isRefusedReferenceRead,
   refusedConversationLockError,
   type WriterFailureInput,
@@ -306,7 +307,8 @@ export async function openAppSession({
         if (
           !options.signal?.aborted &&
           (isRefusedConversationLock(error as WriterFailureInput, operation) ||
-            isRefusedReferenceRead(error as WriterFailureInput, operation))
+            isRefusedReferenceRead(error as WriterFailureInput, operation) ||
+            isMissingIssueRead(error as WriterFailureInput, operation))
         )
           throw refusedConversationLockError(error as WriterFailureInput);
         const reason = safeWriterFailureReason(

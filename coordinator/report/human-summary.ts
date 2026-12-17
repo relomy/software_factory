@@ -9,7 +9,10 @@ import type {
   ReviewFinding,
   SavedReviewGate,
 } from "../review-findings.ts";
-import { reviewHadNoSource } from "../review-no-source.ts";
+import {
+  NO_SOURCE_ISSUE_SUMMARY,
+  reviewHadNoSource,
+} from "../review-no-source.ts";
 import { WORKFLOW_FILES_NEED_HUMAN } from "../workflow-files-need-human.ts";
 
 /** The fields of the ended run the summary reads. */
@@ -203,6 +206,6 @@ export function humanSummaryLines(
     `**Outcome:** ${outcome}`,
     `**Your action:** ${action}`,
     `**Links:** ${links.join(" · ")}`,
-    `**Checks and review:** ${checksText(state)} · ${reviewText(state)}${reviewHadNoSource(state) ? " · No source issue was found; no acceptance criteria were checked" : ""}`,
+    `**Checks and review:** ${checksText(state)} · ${reviewText(state)}${reviewHadNoSource(state) ? ` · ${NO_SOURCE_ISSUE_SUMMARY}` : ""}`,
   ];
 }

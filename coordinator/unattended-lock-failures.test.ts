@@ -121,3 +121,30 @@ for (const operation of [
       );
       assert.equal(session.gitAccess.signal.aborted, true);
     }));
+
+for (const [status, stops] of [
+  [404, false],
+  [410, false],
+  [403, true],
+  [500, true],
+] satisfies [number, boolean][])
+  test(`a source issue read refused with HTTP ${status} ${stops ? "stops" : "leaves open"} unattended access`, () =>
+    fixture(async ({ fetch, args, state }) => {
+      const session = await unattendedWriterAccess(args, {
+        stateDirectory: state,
+        fetch,
+        gh: async () => {
+          throw Object.assign(new Error(`HTTP ${status}`), {
+            status,
+            exitCode: 1,
+          });
+        },
+      });
+      await assert.rejects(
+        session.gh(["api", "repos/o/r/issues/171"], {
+          operation: "read issue",
+        }),
+        new RegExp(`HTTP status ${status}`, "u"),
+      );
+      assert.equal(session.gitAccess.signal.aborted, stops);
+    }));

@@ -125,6 +125,18 @@ export function isRefusedReferenceRead(
     REFUSED_REFERENCE_STATUSES.includes(error?.status as number)
   );
 }
+// A source issue read that finds nothing (a typo'd or stale closing reference): the credential still works, so the review
+// falls back to its no-source path. A 403, a 401 and 5xx still stop the session.
+const MISSING_ISSUE_STATUSES = [404, 410];
+export function isMissingIssueRead(
+  error: WriterFailureInput,
+  operation: string,
+) {
+  return (
+    operation === "read issue" &&
+    MISSING_ISSUE_STATUSES.includes(error?.status as number)
+  );
+}
 export function refusedConversationLockError(error: WriterFailureInput) {
   // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe status crosses, never the raw error.
   return Object.assign(
