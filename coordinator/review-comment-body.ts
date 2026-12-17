@@ -1,3 +1,4 @@
+import type { AuditFlag } from "./review-audit.ts";
 import {
   formatReviewDetails,
   formatReviewSummary,
@@ -29,6 +30,7 @@ export function buildReviewCommentBody({
     reviewDetails?: string | null;
     reviewFindings?: ReviewFinding[] | null;
     reviewCriteria?: ReviewCriterion[] | null;
+    reviewAuditFlags?: AuditFlag[] | null;
     reviewGate?: SavedReviewGate | null;
     sourceAssociation?: unknown;
     pullRequestReview?: {
@@ -54,6 +56,7 @@ export function buildReviewCommentBody({
     const result = {
       findings: state.reviewFindings ?? [],
       criteria: state.reviewCriteria ?? [],
+      auditFlags: state.reviewAuditFlags ?? [],
       testFileCheck: savedReviewGate(state.reviewGate)?.testFileCheck,
     };
     const held = reviewOutcome(result).held;

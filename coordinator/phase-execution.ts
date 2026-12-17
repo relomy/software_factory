@@ -23,6 +23,7 @@ import type {
 } from "./phase-execution-types.ts";
 import { errorMessageText } from "./error-output.ts";
 import { assessReview } from "./review-evidence.ts";
+import { auditRepairPrompt } from "./review-audit.ts";
 import type { ReviewFindingSet } from "./review-findings.ts";
 import { reviewGateOf } from "./review-gate.ts";
 import { diffTestFiles } from "./review-diff-tests.ts";
@@ -30,7 +31,7 @@ import { hostGit } from "./host-git.ts";
 import { upsertSession, type ModelCommandsRecord } from "./model-commands.ts";
 import { pullRequestBody } from "./publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import type { WorkspaceRecord } from "./run-task-types.ts";
+import type { ExtraCorrection, WorkspaceRecord } from "./run-task-types.ts";
 
 // `closes` is on the production publication but not on the narrower writer types `runTask` carries, which
 // review-publication.ts owns; the read stays an unknown narrowing until those types name it.
@@ -100,13 +101,16 @@ export function makePhaseExecution({
   const recordReviewNarrative = (
     { summary, details }: { summary?: string; details?: string },
     reviewed?: ReviewFindingSet,
+    repairs?: number,
   ) => {
     state.reviewSummary = summary ?? null;
     state.reviewDetails = details ?? null;
     if (reviewed) {
       state.reviewFindings = [...(reviewed.findings ?? [])];
       state.reviewCriteria = [...(reviewed.criteria ?? [])];
-      state.reviewGate = reviewGateOf(reviewed);
+      state.reviewGate = reviewGateOf(reviewed, repairs);
+      if (reviewed.audit) state.reviewAudit = reviewed.audit;
+      state.reviewAuditFlags = [...(reviewed.auditFlags ?? [])];
     }
   };
 
@@ -129,6 +133,31 @@ export function makePhaseExecution({
       ? diffTestFiles(hostGit, String(repository), base, String(to))
       : undefined;
   };
+
+  // The pull request body the review read, when the run has one.
+  const reviewBody = () => {
+    const body = reviewPullRequest(state, task, closesOf(publication))?.body;
+    return typeof body === "string" ? body : undefined;
+  };
+
+  // The review's one correction turn is also how a result that lacks its audit, or the red evidence for an added test
+  // file, goes back to the model in the same session (the mechanism the screenshot check uses). A caller's own claim on
+  // the turn is added to the prompt, so neither is lost. What is still missing after it is flagged, not held.
+  const auditCorrection =
+    (other: ExtraCorrection | undefined): ExtraCorrection =>
+    async (output) => {
+      const head = (output as { head?: unknown } | null)?.head;
+      const prompt = auditRepairPrompt(
+        output,
+        reviewDiffTestFiles(typeof head === "string" ? head : undefined),
+      );
+      const theirs = await other?.(output);
+      if (!prompt) return theirs;
+      return {
+        prompt: theirs ? `${prompt}\n\n${theirs.prompt}` : prompt,
+        onUnusableReply: theirs?.onUnusableReply,
+      };
+    };
 
   const recordSourceGitNotes = async (lines: string[]) => {
     state.sourceGitInformational = [
@@ -244,6 +273,8 @@ export function makePhaseExecution({
       delete state.reviewFindings;
       delete state.reviewCriteria;
       delete state.reviewGate;
+      delete state.reviewAudit;
+      delete state.reviewAuditFlags;
       delete state.reviewCommentPosted;
       delete state.reviewScreenshots;
       delete state.unmetVisualEvidenceNote;
@@ -369,6 +400,14 @@ export function makePhaseExecution({
           : {}),
         signal,
         ...context,
+        ...(name === "review"
+          ? {
+              extraCorrection: auditCorrection(
+                (context as { extraCorrection?: ExtraCorrection })
+                  .extraCorrection,
+              ),
+            }
+          : {}),
       });
       historyEntry.submittedResult = structuredClone(rawResult);
       // Each family is normalized under its own phase name, so the history, the review narrative and the check
@@ -405,8 +444,11 @@ export function makePhaseExecution({
             ? assessReview(review, {
                 commands: reviewCommands(historyEntry.modelCommands),
                 diffTestFiles: reviewDiffTestFiles(review.head),
+                pullRequestBody: reviewBody(),
               })
             : undefined,
+          (historyEntry.continuation?.resumed === true ? 1 : 0) +
+            (historyEntry.correctionTurn ? 1 : 0),
         );
       if (checks) {
         state.checkAttempts.push({

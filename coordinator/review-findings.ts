@@ -3,6 +3,13 @@
 // rules are in `review-evidence.ts`; the verdict and its wording are in `review-gate.ts`.
 // Defined in GLOSSARY.md under "Review finding", "Required finding" and "Disposition".
 
+import {
+  auditError,
+  readAudit,
+  type AuditFlag,
+  type ReviewAudit,
+} from "./review-audit.ts";
+
 export const FINDING_AXES = ["standards", "spec"] as const;
 export const FINDING_SEVERITIES = ["required", "optional"] as const;
 export const FINDING_DISPOSITIONS = [
@@ -56,6 +63,10 @@ export interface ReviewFindingSet {
   /** Set by the coordinator once it has assessed the review; absent on a review it never assessed. The values are
    * `TEST_FILE_CHECKS` in `review-gate.ts`, spelled here so this module imports nothing from the gate. */
   testFileCheck?: "read" | "unread" | "unlisted";
+  /** The structured audit the reviewer returned; absent in a result saved before it existed (`review-audit.ts`). */
+  audit?: ReviewAudit;
+  /** Set by the coordinator once it has assessed the review: the flags raised over the audit. Flag-only. */
+  auditFlags?: readonly AuditFlag[];
 }
 
 type Raw = Record<string, unknown>;
@@ -134,6 +145,8 @@ export function reviewFindingsError(
 ): string | undefined {
   const filesError = testFilesError(value);
   if (filesError) return filesError;
+  const auditProblem = auditError(value);
+  if (auditProblem) return auditProblem;
   for (const [name, check] of [
     ["findings", findingError],
     ["criteria", criterionError],
@@ -154,6 +167,7 @@ export function readReviewFindings(value: Record<string, unknown>): {
   findings: ReviewFinding[];
   criteria: ReviewCriterion[];
   testFilesRead?: string[];
+  audit?: ReviewAudit;
 } {
   const error = reviewFindingsError(value);
   if (error) throw new Error(error);
@@ -194,9 +208,11 @@ export function readReviewFindings(value: Record<string, unknown>): {
             }
           : {}),
       });
+  const audit = readAudit(value);
   return {
     findings,
     criteria,
+    ...(audit ? { audit } : {}),
     ...(Array.isArray(value.testFilesRead)
       ? { testFilesRead: value.testFilesRead.map(String) }
       : {}),

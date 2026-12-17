@@ -23,7 +23,15 @@ const save = (guidance: string, name: string, content: Buffer | string = PNG) =>
 
 const SUMMARY =
   "No code changes.\n\n**Check before merging**\n\n- Nobody has seen the header.";
-const reviewed = { result: "reviewed", summary: SUMMARY };
+const AUDIT = {
+  commandsRun: [],
+  red: [],
+  claims: [],
+  risks: [],
+  defects: [],
+  couldNotRun: [],
+};
+const reviewed = { result: "reviewed", summary: SUMMARY, audit: AUDIT };
 // The note sits between the hidden marker and everything else in the comment.
 const NOTE_ON_TOP =
   /^<!-- software-factory-review:\S+ -->\n\n\*\*Unmet visual evidence\.\*\* [^\n]*\n\n/u;
@@ -219,6 +227,7 @@ test("a matched diff whose browser could not start gets the unmet note and no Co
   withDashboard(async (dashboard) => {
     const run = await dashboard.implement({
       ...TOUCHES_UI,
+      review: async () => reviewed,
       startup: () => ({ exitCode: 1, stdout: "", stderr: "Error: no launch" }),
     });
 

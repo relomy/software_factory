@@ -133,6 +133,10 @@ export interface ReplayEntry {
     findings: ReviewFinding[];
     criteria: ReviewCriterion[];
     gate: unknown;
+    /** The audit the review submitted (`coordinator/review-audit.ts`); absent when it returned none. */
+    audit?: unknown;
+    /** The same-session repair turns the review needed; null where the run record did not keep them. */
+    repairs: number | null;
   };
   toCheck: string[];
   /** Model commands the run made and the wall seconds it took; null where a baseline never recorded them. */
@@ -283,7 +287,13 @@ export function entryFromRun(facts: RunFacts): ReplayEntry {
         countOrNull(gate.fixed) ??
         findings.filter(({ disposition }) => disposition === "fixed").length,
     },
-    review: { findings, criteria, gate: runRecordReview },
+    review: {
+      findings,
+      criteria,
+      gate: runRecordReview,
+      ...(isRecord(review.audit) ? { audit: review.audit } : {}),
+      repairs: countOrNull(gate.repairs),
+    },
     toCheck,
     commands,
     seconds,

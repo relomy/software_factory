@@ -3,6 +3,11 @@
 // line's sentence. A new gate field is added to `GATE_FIELDS` and read from here; nothing hand-copies the list. It also holds the review's
 // verdict (`reviewOutcome`, `reviewGateOf`) and its wording (`unresolvedLines`, `checkBeforeMergingLines`).
 
+import {
+  countFlags,
+  type AuditFlag,
+  type AuditFlagKind,
+} from "./review-audit.ts";
 import type { ReviewFinding, ReviewFindingSet } from "./review-findings.ts";
 
 /** What the coordinator found when it checked the review against the diff's test files: `read` (the diff has none, or
@@ -31,17 +36,54 @@ export interface ReviewGate {
   allInferred: boolean;
   /** Whether the review read the diff's test files; `unlisted` is also what a review never assessed records. */
   testFileCheck: TestFileCheck;
+  /** The audit's flags (`review-audit.ts`), flag-only: the review returned no audit (0 or 1). */
+  auditMissing: number;
+  /** Commands the audit names that the session's command record lacks. */
+  auditUnrecordedCommands: number;
+  /** Audit commands not cross-checked because the command record was unavailable. */
+  auditUnchecked: number;
+  /** An empty risks table, or an empty claims table over a pull request body with text. */
+  auditEmptyTables: number;
+  auditRefutedClaims: number;
+  auditUnresolvedDefects: number;
+  auditCouldNotRun: number;
+  /** Claim, risk or red rows without their evidence or probe, or a risk naming no `file:line`. */
+  auditRowsWithoutEvidence: number;
+  /** Added test files with neither a `red` row nor a `couldNotRun` row. */
+  auditNoRedEvidence: number;
+  /** The same-session repair turns the review needed (a result resumed for a missing or invalid result, or for a
+   * correction such as the audit's gaps); `null` in a record saved before it was kept. */
+  repairs: number | null;
   held: boolean;
 }
 
 /** A gate as read back from saved state: `findings` and `fixed` are absent from one saved before they were kept. */
-export type SavedReviewGate = Omit<ReviewGate, "findings" | "fixed"> &
-  Partial<Pick<ReviewGate, "findings" | "fixed">>;
+export type SavedReviewGate = Omit<
+  ReviewGate,
+  "findings" | "fixed" | "repairs" | AuditGateField
+> &
+  Partial<Pick<ReviewGate, "findings" | "fixed" | "repairs" | AuditGateField>>;
+
+/** The gate's audit counts, which a record saved before the audit existed lacks. */
+type AuditGateField =
+  | "auditMissing"
+  | "auditUnrecordedCommands"
+  | "auditUnchecked"
+  | "auditEmptyTables"
+  | "auditRefutedClaims"
+  | "auditUnresolvedDefects"
+  | "auditCouldNotRun"
+  | "auditRowsWithoutEvidence"
+  | "auditNoRedEvidence";
 
 /** A saved gate with every field filled: `findings` and `fixed` stay `null` when the record never kept them. */
-export type NormalisedReviewGate = Omit<ReviewGate, "findings" | "fixed"> & {
+export type NormalisedReviewGate = Omit<
+  ReviewGate,
+  "findings" | "fixed" | "repairs"
+> & {
   findings: number | null;
   fixed: number | null;
+  repairs: number | null;
 };
 
 type GateField = keyof ReviewGate;
@@ -63,6 +105,16 @@ export const GATE_FIELDS: Record<GateField, FieldSpec> = {
   unnamedBarriers: { kind: "count", fallback: 0 },
   allInferred: { kind: "boolean" },
   testFileCheck: { kind: "testFileCheck", fallback: "unlisted" },
+  auditMissing: { kind: "count", fallback: 0 },
+  auditUnrecordedCommands: { kind: "count", fallback: 0 },
+  auditUnchecked: { kind: "count", fallback: 0 },
+  auditEmptyTables: { kind: "count", fallback: 0 },
+  auditRefutedClaims: { kind: "count", fallback: 0 },
+  auditUnresolvedDefects: { kind: "count", fallback: 0 },
+  auditCouldNotRun: { kind: "count", fallback: 0 },
+  auditRowsWithoutEvidence: { kind: "count", fallback: 0 },
+  auditNoRedEvidence: { kind: "count", fallback: 0 },
+  repairs: { kind: "count", fallback: null },
   held: { kind: "boolean" },
 };
 
@@ -129,6 +181,7 @@ export function reviewOutcome({
   findings = [],
   criteria = [],
   testFileCheck,
+  auditFlags = [],
 }: ReviewFindingSet) {
   const unresolvedFindings = findings.filter(
     (finding) =>
@@ -169,11 +222,20 @@ export function reviewOutcome({
     ),
     allInferred,
     testFileCheck: testFileCheckOf(testFileCheck),
+    auditFlags,
     held: unresolvedFindings.length + unmetCriteria.length > 0,
   };
 }
 
-export function reviewGateOf(review: ReviewFindingSet): ReviewGate {
+const auditCount = (
+  flags: readonly AuditFlag[] | undefined,
+  kind: AuditFlagKind,
+) => countFlags(flags, kind);
+
+export function reviewGateOf(
+  review: ReviewFindingSet,
+  repairs: number | null = null,
+): ReviewGate {
   const outcome = reviewOutcome(review);
   return assembleReviewGate({
     findings: review.findings?.length ?? 0,
@@ -187,6 +249,22 @@ export function reviewGateOf(review: ReviewFindingSet): ReviewGate {
     unnamedBarriers: outcome.unnamedBarriers.length,
     allInferred: outcome.allInferred,
     testFileCheck: outcome.testFileCheck ?? "unlisted",
+    auditMissing: auditCount(outcome.auditFlags, "missing"),
+    auditUnrecordedCommands: auditCount(
+      outcome.auditFlags,
+      "unrecordedCommand",
+    ),
+    auditUnchecked: auditCount(outcome.auditFlags, "commandsUnchecked"),
+    auditEmptyTables: auditCount(outcome.auditFlags, "emptyTable"),
+    auditRefutedClaims: auditCount(outcome.auditFlags, "refutedClaim"),
+    auditUnresolvedDefects: auditCount(outcome.auditFlags, "unresolvedDefect"),
+    auditCouldNotRun: auditCount(outcome.auditFlags, "couldNotRun"),
+    auditRowsWithoutEvidence: auditCount(
+      outcome.auditFlags,
+      "rowWithoutEvidence",
+    ),
+    auditNoRedEvidence: auditCount(outcome.auditFlags, "noRedEvidence"),
+    repairs,
     held: outcome.held,
   });
 }
@@ -219,6 +297,7 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
     unnamedBarriers,
     allInferred,
     testFileCheck,
+    auditFlags,
   } = reviewOutcome(review);
   const lines = [
     ...unresolvedLines(review),
@@ -241,6 +320,7 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
           "- Not checked: could not list the diff's test files, so whether the review read them is unknown.",
         ]
       : []),
+    ...auditFlags.map((item) => item.line),
     ...unnamedBarriers.map(
       (item) =>
         `- Flagged (inferred, names no barrier): ${item.criterion} (${item.location}): ${item.reason}`,

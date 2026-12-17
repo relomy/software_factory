@@ -1,0 +1,404 @@
+// The structured audit a reviewer returns beside its findings (`reviewed` result): the commands it ran, the claims of the
+// pull request body it checked, the risks it probed, the defects it found and what it could not run. This module holds
+// the audit's shape check, the flags the coordinator raises over it, and the gaps worth asking the model to fill. The
+// flags never hold the pull request; the gate counts them (`review-gate.ts`).
+
+import type { ModelCommand } from "./model-commands.ts";
+
+export const AUDIT_COMMAND_RESULTS = ["passed", "failed", "error"] as const;
+export const CLAIM_VERDICTS = ["verified", "refuted", "unverifiable"] as const;
+export const AUDIT_DEFECT_STATUSES = ["fixed", "unresolved"] as const;
+/** The most rows each of `commandsRun`, `claims`, `risks` and `red` holds. */
+export const MAX_AUDIT_ROWS = 10;
+
+export interface AuditCommand {
+  command: string;
+  result: (typeof AUDIT_COMMAND_RESULTS)[number];
+  /** One line of the command's output. */
+  output: string;
+}
+
+/** A test file the pull request adds, shown failing without the change: the recorded command that failed. */
+export interface AuditRedRow {
+  testFile: string;
+  command: string;
+  output: string;
+}
+
+export interface AuditClaim {
+  claim: string;
+  verdict: (typeof CLAIM_VERDICTS)[number];
+  /** A `file:line` or a recorded command; empty when the row gives none (flagged). */
+  evidence: string;
+}
+
+export interface AuditRisk {
+  risk: string;
+  /** A recorded command or a `file:line` read path; empty when the row gives none (flagged). */
+  probe: string;
+  outcome: string;
+}
+
+export interface AuditDefect {
+  defect: string;
+  status: (typeof AUDIT_DEFECT_STATUSES)[number];
+  detail: string;
+}
+
+export interface AuditCouldNotRun {
+  command: string;
+  error: string;
+}
+
+export interface ReviewAudit {
+  commandsRun: AuditCommand[];
+  red: AuditRedRow[];
+  claims: AuditClaim[];
+  risks: AuditRisk[];
+  defects: AuditDefect[];
+  couldNotRun: AuditCouldNotRun[];
+}
+
+export const AUDIT_FLAG_KINDS = [
+  "missing",
+  "unrecordedCommand",
+  "commandsUnchecked",
+  "emptyTable",
+  "refutedClaim",
+  "unresolvedDefect",
+  "couldNotRun",
+  "rowWithoutEvidence",
+  "noRedEvidence",
+] as const;
+export type AuditFlagKind = (typeof AUDIT_FLAG_KINDS)[number];
+
+/** One flag the coordinator raised over an audit: its kind (the gate counts by kind) and its "Check before merging" line. */
+export interface AuditFlag {
+  kind: AuditFlagKind;
+  line: string;
+}
+
+type Raw = Record<string, unknown>;
+const isRecord = (value: unknown): value is Raw =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const isText = (value: unknown): value is string =>
+  typeof value === "string" && value.trim().length > 0;
+const isOneOf = <T extends string>(
+  list: readonly T[],
+  value: unknown,
+): value is T => list.includes(value as T);
+
+// Each list: its rows' text members (a string, possibly empty where the coordinator flags the gap) and enum members.
+const LISTS: Record<
+  keyof ReviewAudit,
+  {
+    text: readonly string[];
+    required: readonly string[];
+    enums: Record<string, readonly string[]>;
+    bounded: boolean;
+  }
+> = {
+  commandsRun: {
+    text: ["command", "output"],
+    required: ["command"],
+    enums: { result: AUDIT_COMMAND_RESULTS },
+    bounded: true,
+  },
+  red: {
+    text: ["testFile", "command", "output"],
+    required: ["testFile", "command"],
+    enums: {},
+    bounded: true,
+  },
+  claims: {
+    text: ["claim", "evidence"],
+    required: ["claim"],
+    enums: { verdict: CLAIM_VERDICTS },
+    bounded: true,
+  },
+  risks: {
+    text: ["risk", "probe", "outcome"],
+    required: ["risk"],
+    enums: {},
+    bounded: true,
+  },
+  defects: {
+    text: ["defect", "detail"],
+    required: ["defect", "detail"],
+    enums: { status: AUDIT_DEFECT_STATUSES },
+    bounded: false,
+  },
+  couldNotRun: {
+    text: ["command", "error"],
+    required: ["command", "error"],
+    enums: {},
+    bounded: false,
+  },
+};
+
+function rowError(
+  name: keyof ReviewAudit,
+  row: unknown,
+  index: number,
+): string | undefined {
+  const at = `review audit ${name}[${index}]`;
+  if (!isRecord(row)) return `${at} must be an object`;
+  const spec = LISTS[name];
+  for (const key of spec.text) {
+    if (typeof row[key] !== "string") return `${at} ${key} must be a string`;
+    if (spec.required.includes(key) && !isText(row[key]))
+      return `${at} ${key} must be a non-empty string`;
+  }
+  for (const [key, values] of Object.entries(spec.enums))
+    if (!isOneOf(values, row[key]))
+      return `${at} ${key} must be one of ${values.join(", ")}`;
+  return undefined;
+}
+
+/** The error text for a `reviewed` result's `audit`, or undefined when it fits or is absent (a result saved before the
+ * audit existed, or one the model was asked to repair, reads as none; the gaps are flagged, not rejected). */
+export function auditError(value: Record<string, unknown>): string | undefined {
+  const audit = value.audit;
+  if (audit === undefined || audit === null) return undefined;
+  if (!isRecord(audit)) return "review audit must be an object";
+  for (const name of Object.keys(LISTS) as (keyof ReviewAudit)[]) {
+    const list = audit[name];
+    if (!Array.isArray(list)) return `review audit ${name} must be an array`;
+    if (LISTS[name].bounded && list.length > MAX_AUDIT_ROWS)
+      return `review audit ${name} holds at most ${MAX_AUDIT_ROWS} rows, got ${list.length}`;
+    for (const [index, row] of list.entries()) {
+      const error = rowError(name, row, index);
+      if (error) return error;
+    }
+  }
+  return undefined;
+}
+
+/** The validated audit of a result, or undefined when it has none. Throws the shape error for a malformed one. */
+export function readAudit(
+  value: Record<string, unknown>,
+): ReviewAudit | undefined {
+  const error = auditError(value);
+  if (error) throw new Error(error);
+  const { audit } = value;
+  if (!isRecord(audit)) return undefined;
+  const rows = (name: keyof ReviewAudit): Raw[] =>
+    (audit[name] as unknown[]).filter(isRecord);
+  const str = (row: Raw, key: string) => String(row[key]);
+  return {
+    commandsRun: rows("commandsRun").flatMap((row) =>
+      isOneOf(AUDIT_COMMAND_RESULTS, row.result)
+        ? [
+            {
+              command: str(row, "command"),
+              result: row.result,
+              output: str(row, "output"),
+            },
+          ]
+        : [],
+    ),
+    red: rows("red").map((row) => ({
+      testFile: str(row, "testFile"),
+      command: str(row, "command"),
+      output: str(row, "output"),
+    })),
+    claims: rows("claims").flatMap((row) =>
+      isOneOf(CLAIM_VERDICTS, row.verdict)
+        ? [
+            {
+              claim: str(row, "claim"),
+              verdict: row.verdict,
+              evidence: str(row, "evidence"),
+            },
+          ]
+        : [],
+    ),
+    risks: rows("risks").map((row) => ({
+      risk: str(row, "risk"),
+      probe: str(row, "probe"),
+      outcome: str(row, "outcome"),
+    })),
+    defects: rows("defects").flatMap((row) =>
+      isOneOf(AUDIT_DEFECT_STATUSES, row.status)
+        ? [
+            {
+              defect: str(row, "defect"),
+              status: row.status,
+              detail: str(row, "detail"),
+            },
+          ]
+        : [],
+    ),
+    couldNotRun: rows("couldNotRun").map((row) => ({
+      command: str(row, "command"),
+      error: str(row, "error"),
+    })),
+  };
+}
+
+const squash = (text: string) => text.trim().replace(/\s+/gu, " ");
+
+// A claimed command is in the record when a recorded command is it, or contains it, or is contained by it (a recorded
+// command is cut at 1000 characters, and a model may name a command without its `cd` prefix).
+const inRecord = (command: string, commands: readonly ModelCommand[]) => {
+  const wanted = squash(command);
+  return commands.some((entry) => {
+    const ran = squash(entry.command);
+    return ran === wanted || ran.includes(wanted) || wanted.includes(ran);
+  });
+};
+
+const FILE_LINE = /[\w./@-]+\.[\w]+:\d+/u;
+const hasFileLine = (text: string) => FILE_LINE.test(text);
+
+const covers = (named: string, file: string) =>
+  named === file || named.endsWith(`/${file}`) || file.endsWith(`/${named}`);
+
+/** What the audit lacks for the pull request's added test files: the audit itself, then each file with neither a `red`
+ * row nor a `couldNotRun` row. A `couldNotRun` row covers every file, since a denied test command names none. This is
+ * what the model is asked to repair. Empty when the audit has what is needed. */
+export function auditGaps(
+  audit: ReviewAudit | undefined,
+  diffTestFiles: readonly string[] | undefined,
+): string[] {
+  if (!audit) return ["the `audit` member is missing"];
+  if (audit.couldNotRun.length > 0) return [];
+  return (diffTestFiles ?? [])
+    .filter((file) => !audit.red.some((row) => covers(row.testFile, file)))
+    .map(
+      (file) =>
+        `the audit has neither a \`red\` row nor a \`couldNotRun\` row for the added test file ${file}`,
+    );
+}
+
+/** The `audit` member of a raw result, read leniently for the repair check (a malformed one is the shape check's). */
+export function auditOfOutput(output: unknown): ReviewAudit | undefined {
+  if (!isRecord(output) || auditError(output)) return undefined;
+  return readAudit(output);
+}
+
+/** The text sent back to the model, in the same session, when its result lacks the audit or its evidence; undefined
+ * when nothing is missing. Only a `reviewed` result is asked. */
+export function auditRepairPrompt(
+  output: unknown,
+  diffTestFiles: readonly string[] | undefined,
+): string | undefined {
+  if (!isRecord(output) || output.result !== "reviewed") return undefined;
+  if (output.audit !== undefined && output.audit !== null && auditError(output))
+    return undefined;
+  const gaps = auditGaps(auditOfOutput(output), diffTestFiles);
+  if (gaps.length === 0) return undefined;
+  return `Your review result is missing audit evidence: ${gaps.join("; ")}. Give exactly one corrected result as your final output, in its \`report\` member, that keeps the same result and adds what is missing: the \`audit\` object (commandsRun, red, claims, risks, defects, couldNotRun) with, for each added test file, a \`red\` row (the recorded command that showed the test fail without the change) or a \`couldNotRun\` row with the exact error. Run the command if you have not. Do not repeat the task.`;
+}
+
+/** The context the flags are raised against. */
+export interface AuditEvidence {
+  /** The review session's commands; absent when the record is unavailable. */
+  commands?: readonly ModelCommand[];
+  /** The pull request's added test files; absent when the diff could not be listed. */
+  diffTestFiles?: readonly string[];
+  /** The pull request body; claims are expected when it has text. */
+  pullRequestBody?: string;
+}
+
+const flag = (kind: AuditFlagKind, line: string): AuditFlag => ({
+  kind,
+  line: `- ${line}`,
+});
+
+const oneLine = (text: string) => squash(text);
+
+/** The flags over a review's audit, in the order the review comment lists them. Flag-only: none holds the pull
+ * request. */
+export function auditFlags(
+  audit: ReviewAudit | undefined,
+  { commands, diffTestFiles, pullRequestBody }: AuditEvidence = {},
+): AuditFlag[] {
+  if (!audit)
+    return [flag("missing", "Flagged: the review returned no audit.")];
+  const flags: AuditFlag[] = [];
+  const claimed = [...audit.commandsRun, ...audit.red];
+  if (claimed.length > 0 && !commands)
+    flags.push(
+      flag(
+        "commandsUnchecked",
+        "Not checked: the review session's command record is unavailable, so the audit's commands were not cross-checked.",
+      ),
+    );
+  else
+    for (const { command } of claimed)
+      if (commands && !inRecord(command, commands))
+        flags.push(
+          flag(
+            "unrecordedCommand",
+            `Flagged: the audit names a command absent from the session's command record: \`${oneLine(command)}\`.`,
+          ),
+        );
+  if (audit.risks.length === 0)
+    flags.push(
+      flag("emptyTable", "Flagged: the audit's risks table is empty."),
+    );
+  if (audit.claims.length === 0 && (pullRequestBody ?? "").trim())
+    flags.push(
+      flag(
+        "emptyTable",
+        "Flagged: the audit's claims table is empty although the pull request body has text.",
+      ),
+    );
+  for (const row of audit.claims) {
+    if (row.verdict === "refuted")
+      flags.push(
+        flag(
+          "refutedClaim",
+          `Flagged: refuted claim in the pull request body: ${oneLine(row.claim)}${row.evidence.trim() ? ` (${oneLine(row.evidence)})` : ""}.`,
+        ),
+      );
+    if (!row.evidence.trim())
+      flags.push(
+        flag(
+          "rowWithoutEvidence",
+          `Flagged: audit claim without evidence (a file:line or a recorded command): ${oneLine(row.claim)}.`,
+        ),
+      );
+  }
+  for (const row of audit.risks) {
+    if (!row.probe.trim())
+      flags.push(
+        flag(
+          "rowWithoutEvidence",
+          `Flagged: audit risk without a probe (a recorded command or a file:line): ${oneLine(row.risk)}.`,
+        ),
+      );
+    if (!hasFileLine(`${row.risk} ${row.probe}`))
+      flags.push(
+        flag(
+          "rowWithoutEvidence",
+          `Flagged: audit risk names no file:line in the diff: ${oneLine(row.risk)}.`,
+        ),
+      );
+  }
+  for (const row of audit.defects)
+    if (row.status === "unresolved")
+      flags.push(
+        flag(
+          "unresolvedDefect",
+          `Flagged: unresolved defect in the audit: ${oneLine(row.defect)}: ${oneLine(row.detail)}.`,
+        ),
+      );
+  for (const row of audit.couldNotRun)
+    flags.push(
+      flag(
+        "couldNotRun",
+        `Flagged: the review could not run \`${oneLine(row.command)}\`: ${oneLine(row.error)}`,
+      ),
+    );
+  for (const gap of auditGaps(audit, diffTestFiles))
+    flags.push(flag("noRedEvidence", `Flagged: ${gap}.`));
+  return flags;
+}
+
+/** How many flags of `kind` there are. */
+export const countFlags = (
+  flags: readonly AuditFlag[] | undefined,
+  kind: AuditFlagKind,
+) => (flags ?? []).filter((item) => item.kind === kind).length;
