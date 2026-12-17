@@ -3,6 +3,22 @@ import { claudeCode } from "@ai-hero/sandcastle";
 import type { ResultSchema } from "../result-schema.ts";
 import { agentTempEnvironment } from "./agent-phase-preflight.ts";
 
+// Tools no phase is asked to use. Implement, Review, Explore, architecture review, correction and browser review work
+// with `Agent`, `Bash`, `Read`, `Edit`, `Write` and `StructuredOutput`; none names these, and a prompt that did would be
+// failed by coordinator/sandcastle-runner-claude-denied-tools.test.ts. Denying them, and the built-in skills, trims each request's fixed context.
+export const CLAUDE_DENIED_TOOLS = [
+  "Skill",
+  "Workflow",
+  "ScheduleWakeup",
+  "ListAgents",
+  "ReportFindings",
+] as const;
+const CLAUDE_TRIMMING_ARGS = [
+  "--disable-slash-commands",
+  "--disallowedTools",
+  CLAUDE_DENIED_TOOLS.join(","),
+];
+
 // The Claude agent every phase turn runs: unattended under Seatbelt, with the task-owned temporary directory and the
 // subscription token in its provider env only. With a `resultSchema`, Claude must end the turn with a result that
 // fits it; Sandcastle appends the flag to the resumed turn's command as well.
@@ -21,9 +37,10 @@ export function factoryClaudeAgent(
       attribution: { commit: "", pr: "" },
       showThinkingSummaries: true,
     },
-    extraArgs: resultSchema
-      ? ["--json-schema", JSON.stringify(resultSchema)]
-      : undefined,
+    extraArgs: [
+      ...CLAUDE_TRIMMING_ARGS,
+      ...(resultSchema ? ["--json-schema", JSON.stringify(resultSchema)] : []),
+    ],
     captureSessions: true,
     sessionStorage,
     permissionMode: "bypassPermissions",

@@ -40,6 +40,7 @@ type Sandbox = AssertAssignable<
 >;
 // The sandbox a test fake hands the runner, for the fakes, which may not reach into `sandcastle-runner/`.
 export type { WorktreeSandbox };
+export { CLAUDE_DENIED_TOOLS } from "./sandcastle-runner/claude-agent.ts";
 interface Exec {
   exec: (
     command: string,
