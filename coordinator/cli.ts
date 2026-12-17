@@ -88,6 +88,23 @@ export const replayPullRequestReader =
       }),
     );
 
+// Who a session trusts besides owners and collaborators: the App's own login in github-app mode. A replay under any
+// other session trusts `<FACTORY_APP_SLUG>[bot]` instead, so an operator's plain gh login can replay factory pull
+// requests without the App key. That is safe because the trusted-text check still needs the author's type to be `Bot`
+// with an exact login match, a `<slug>[bot]` Bot login belongs only to that App, and a replay writes nothing.
+export async function sessionTrust(
+  session: {
+    mode: string;
+    identity?: () => Promise<{ mode: string; login?: string | null }>;
+  },
+  facts: { replay: boolean; env: Record<string, string | undefined> },
+): Promise<TrustPolicy> {
+  if (session.mode === "github-app" && session.identity)
+    return trustPolicyOf(await session.identity());
+  const slug = facts.env.FACTORY_APP_SLUG;
+  return facts.replay && slug ? { appLogin: `${slug}[bot]` } : {};
+}
+
 // The runner of a `main` that was given none: the host entry passes the production runner, and a command that never
 // reaches GitHub never calls this one.
 const noGh: Gh = () =>
@@ -111,6 +128,7 @@ export async function main(
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
     fetch = globalThis.fetch,
+    env = process.env,
     writeRunRecord = writeRunRecordOutput,
   }: MainDependencies = {},
 ) {
@@ -165,10 +183,8 @@ export async function main(
   // The App session's guarded runner always reads the issue, replacing an injected fetch; otherwise an injected fetch
   // stands in for the session's runner.
   // Only the App's own login is trusted by identity; no other mode needs the identity read.
-  const trust = async () =>
-    session.mode === "github-app"
-      ? trustPolicyOf(await session.identity())
-      : {};
+  const replay = args[0] === "review" && args.includes("--replay");
+  const trust = () => sessionTrust(session, { replay, env });
   const issueReader = (operation: "read issue" | "read source issue") => {
     switch (session.mode) {
       case "github-app":

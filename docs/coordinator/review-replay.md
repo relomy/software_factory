@@ -11,10 +11,15 @@ A replay re-runs the Review stage on a fixed set of pull requests and records wh
 ## Run a replay
 
 ```sh
-node scripts/review-replay-cli.ts replay --out candidate.json \
+FACTORY_APP_SLUG=<slug> node scripts/review-replay-cli.ts replay --out candidate.json \
   --checkout relomy/software_factory=/path/to/checkout \
-  --provider claude --model <model> --prompt-revision <git ref>
+  --provider claude --model <model> --prompt-revision <git ref> \
+  --claude-token-file /absolute/private/directory/token
 ```
+
+`--claude-token-file <file>` and `--codex-home <dir>` are optional. The harness forwards each, verbatim, to every `review` run and omits it when not given; the coordinator refuses ambient auth, so a `--provider claude` replay needs `--claude-token-file` ([claude.md](claude.md)). The harness does not check the provider and flag pairing: `review` refuses a wrong one, and that run is recorded as `failed`. The report records provider, model and prompt revision only, never a credential value or path.
+
+`FACTORY_APP_SLUG=<slug>` lets a replay admit pull requests the factory's App wrote while you run under a plain `gh` login. Review trusts the App's own login only in a github-app session, which needs the App's private key. In a replay under any other session, with the slug set, the coordinator trusts `<slug>[bot]` instead; no key is read. The check is unchanged: the author's type must be `Bot` and the login must match exactly, so the same login with type `User` is refused. This is safe for a replay because a `<slug>[bot]` Bot login belongs only to that App and a replay writes nothing to GitHub. Without the slug, the factory's pull requests are refused as untrusted authors. A review that is not a replay, and every other command, keep the old trust policy.
 
 A replay reads GitHub and writes nothing there: it runs `review --replay`, which posts no review comment, adds no label, pushes nothing and posts no ended-run report ([coordinator/README.md](../../coordinator/README.md#review-a-factory-pull-request)). A reviewer's fix commit stays in the run's workspace. `--provider` and `--model` are required (the coordinator needs an explicit model with the sandcastle runner).
 

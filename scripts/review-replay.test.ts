@@ -16,6 +16,8 @@ import {
   parseManifest,
   parseReplayArguments,
   parseReport,
+  replayReport,
+  replayReviewArguments,
   reviewCommandArguments,
   scoreDefects,
   type ReplayEntry,
@@ -417,6 +419,118 @@ test("replay arguments require --out, --provider and --model", () => {
       new RegExp(`${flag} is required`),
     );
   }
+});
+
+test("the review command forwards --claude-token-file and --codex-home verbatim when given, and omits them when not", () => {
+  const base = {
+    number: 7,
+    checkout: "/c",
+    runner: "sandcastle",
+    stateDirectory: "/s",
+    provider: "claude",
+    model: "m",
+  };
+  const none = reviewCommandArguments(base);
+  assert.equal(none.includes("--claude-token-file"), false);
+  assert.equal(none.includes("--codex-home"), false);
+  const both = reviewCommandArguments({
+    ...base,
+    claudeTokenFile: "/tok en",
+    codexHome: "/home dir",
+  });
+  assert.deepEqual(both.slice(none.length), [
+    "--claude-token-file",
+    "/tok en",
+    "--codex-home",
+    "/home dir",
+  ]);
+  assert.deepEqual(both.slice(0, none.length), none);
+});
+
+test("each replayed review gets the replay's runner, provider, model and credential flags", () => {
+  const options = parseReplayArguments([
+    ...needed,
+    "--runner",
+    "other",
+    "--claude-token-file",
+    "/t",
+    "--codex-home",
+    "/h",
+  ]);
+  const args = replayReviewArguments({
+    number: 9,
+    checkout: "/c",
+    stateDirectory: "/s",
+    options,
+  });
+  assert.deepEqual(args, [
+    "coordinator/cli.ts",
+    "review",
+    "--pr",
+    "9",
+    "--repo",
+    "/c",
+    "--replay",
+    "--runner",
+    "other",
+    "--state-dir",
+    "/s",
+    "--provider",
+    "claude",
+    "--model",
+    "m",
+    "--claude-token-file",
+    "/t",
+    "--codex-home",
+    "/h",
+  ]);
+  const bare = replayReviewArguments({
+    number: 9,
+    checkout: "/c",
+    stateDirectory: "/s",
+    options: parseReplayArguments(needed),
+  });
+  assert.equal(bare.includes("--claude-token-file"), false);
+  assert.equal(bare.includes("--codex-home"), false);
+});
+
+test("replay arguments take optional --claude-token-file and --codex-home", () => {
+  const plain = parseReplayArguments(needed);
+  assert.equal(plain.claudeTokenFile, null);
+  assert.equal(plain.codexHome, null);
+  const parsed = parseReplayArguments([
+    ...needed,
+    "--claude-token-file",
+    "/t",
+    "--codex-home",
+    "/h",
+  ]);
+  assert.equal(parsed.claudeTokenFile, "/t");
+  assert.equal(parsed.codexHome, "/h");
+});
+
+test("the saved report records provider, model and prompt revision, and neither credential value", () => {
+  const options = parseReplayArguments([
+    ...needed,
+    "--claude-token-file",
+    "/secret/token-path",
+    "--codex-home",
+    "/secret/codex-dir",
+  ]);
+  const report = replayReport({
+    options,
+    promptRevision: "abc123",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    entries: [],
+  });
+  assert.deepEqual(report.options, {
+    provider: "claude",
+    model: "m",
+    promptRevision: "abc123",
+  });
+  const text = JSON.stringify(report);
+  assert.equal(text.includes("/secret/token-path"), false);
+  assert.equal(text.includes("/secret/codex-dir"), false);
 });
 
 test("a checkout path may contain =, and a checkout needs no consent flag", () => {
