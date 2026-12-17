@@ -26,7 +26,7 @@ import { assessReview } from "./review-evidence.ts";
 import { auditRepairPrompt } from "./review-audit.ts";
 import type { ReviewFindingSet } from "./review-findings.ts";
 import { reviewGateOf } from "./review-gate.ts";
-import { diffTestFiles } from "./review-diff-tests.ts";
+import { diffTestFiles, movedTestFiles } from "./review-diff-tests.ts";
 import { hostGit } from "./host-git.ts";
 import { upsertSession, type ModelCommandsRecord } from "./model-commands.ts";
 import { pullRequestBody } from "./publication.ts";
@@ -121,7 +121,7 @@ export function makePhaseExecution({
       : undefined;
 
   // The test files of the diff the reviewer is told to read, from the run repository; undefined when it cannot be listed.
-  const reviewDiffTestFiles = (head: string | undefined) => {
+  const reviewDiffRange = (head: string | undefined) => {
     const repository = state.runRepository?.repositoryPath;
     const base = String(
       state.pullRequestReview?.mergeBase ?? state.startingCommit ?? "",
@@ -130,8 +130,21 @@ export function makePhaseExecution({
       head ??
       (typeof state.currentHead === "string" ? state.currentHead : undefined);
     return repository && base && to
-      ? diffTestFiles(hostGit, String(repository), base, String(to))
+      ? { repository: String(repository), base, to: String(to) }
       : undefined;
+  };
+  const reviewDiffTestFiles = (head: string | undefined) => {
+    const range = reviewDiffRange(head);
+    return range
+      ? diffTestFiles(hostGit, range.repository, range.base, range.to)
+      : undefined;
+  };
+  // The diff's test files that are moves: renames with unchanged assertions, which the audit asks no row for.
+  const reviewMovedTestFiles = (head: string | undefined) => {
+    const range = reviewDiffRange(head);
+    return range
+      ? movedTestFiles(hostGit, range.repository, range.base, range.to)
+      : [];
   };
 
   // The pull request body the review read, when the run has one.
@@ -148,6 +161,7 @@ export function makePhaseExecution({
     return auditRepairPrompt(
       output,
       reviewDiffTestFiles(typeof head === "string" ? head : undefined),
+      reviewMovedTestFiles(typeof head === "string" ? head : undefined),
     );
   };
   const auditCorrection =
@@ -448,6 +462,7 @@ export function makePhaseExecution({
             ? assessReview(review, {
                 commands: reviewCommands(historyEntry.modelCommands),
                 diffTestFiles: reviewDiffTestFiles(review.head),
+                movedTestFiles: reviewMovedTestFiles(review.head),
                 pullRequestBody: reviewBody(),
               })
             : undefined,

@@ -19,6 +19,8 @@ export const isTestPath = (path: string) =>
 export interface ReviewEvidence {
   commands?: readonly ModelCommand[];
   diffTestFiles?: readonly string[];
+  /** The diff's test files that are moves (renames with unchanged assertions); the audit asks no row for them. */
+  movedTestFiles?: readonly string[];
   /** The pull request body, which the audit's claims table is expected to cover when it has text. */
   pullRequestBody?: string;
 }
@@ -72,7 +74,12 @@ function redRunGap(
  * diff whose test files could not be listed. The audit's flags are raised here too (flag-only). */
 export function assessReview(
   review: ReviewFindingSet,
-  { commands, diffTestFiles, pullRequestBody }: ReviewEvidence = {},
+  {
+    commands,
+    diffTestFiles,
+    movedTestFiles,
+    pullRequestBody,
+  }: ReviewEvidence = {},
 ): ReviewFindingSet & { criteria: ReviewCriterion[] } {
   const assess = (item: ReviewCriterion): ReviewCriterion => {
     const gap =
@@ -93,6 +100,7 @@ export function assessReview(
     auditFlags: auditFlags(review.audit, {
       commands,
       diffTestFiles,
+      movedTestFiles,
       pullRequestBody,
     }),
   };

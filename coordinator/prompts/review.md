@@ -2,6 +2,8 @@
 
 Review the code changes on this task branch since {{baseCommit}} (current commit {{currentCommit}}) in one pass: check them against the task request, check that they are correct and safe, check them against the repository's standards, improve clarity while preserving required behavior, then fix what you found and verify. Project task {{taskId}}: {{title}}
 
+Output shape: you finish with one `reviewed` result that holds `findings`, `criteria` and an `audit` object (six lists, described under "# AUDIT" before "# REPORT"). Know it before you start, so you can record the commands the audit needs as you run them.
+
 # CONTEXT
 
 GitHub reads are handled by the coordinator. Use the supplied context; do not try `gh` or other GitHub commands.
@@ -52,7 +54,7 @@ Run `git diff {{baseCommit}}...HEAD` and `git log {{baseCommit}}..HEAD --oneline
 
 Work through the five stages below in order, in this one session. Stages 1 to 4 only read and record findings: make no edits until stage 5. Review once; do not repeat the review after fixing. End every stage with its findings, each with `file:line`, or "none" and what you checked. Keep every finding listed whether or not stage 5 fixes it. You are running unattended; no one will reply. Continue through every stage in this session and finish with your result as your final output.
 
-Finding bar (stages 1 to 4): every finding is concrete. A behavior defect names the input or state and the wrong result it produces. A missing test names the behavior left untested. A standards finding cites the rule's file and line, or names the smell from the baseline. A simplification shows the concrete simpler code. Missing tests, standards findings and simplifications need no wrong runtime result. "Might be fragile" or "consider X" is not a finding. When you are unsure whether something is a real problem, it is not a finding: mention it in `details` and do not change code for it. A behavior known to be untested is not uncertain: it is a missing-test finding, closed in stage 5.
+Finding bar (stages 1 to 4): every finding is concrete. A behavior defect names the input or state and the wrong result it produces. A missing test names the behavior left untested. A standards finding cites the rule's file and line, or names the smell from the baseline. A simplification shows the concrete simpler code. Missing tests, standards findings and simplifications need no wrong runtime result. "Might be fragile" or "consider X" is not a finding. When you are unsure whether something is a real problem, run something that settles it (a command, a test, a one-off script in `$TMPDIR`) and record that command; then it is a finding or it is cleared. List a doubt in `details` only when nothing available in this sandbox could settle it, name what stopped you, and do not change code for it. A behavior known to be untested is not uncertain: it is a missing-test finding, closed in stage 5.
 
 1. **SPEC: does the change do what was asked?**
    - Read the diff and commits, then the task request and the discussion above. List every acceptance criterion and requirement the request states or clearly implies.
@@ -100,6 +102,7 @@ Finding bar (stages 1 to 4): every finding is concrete. A behavior defect names 
    - Fix each finding from stages 1 to 4 directly on this branch, or decline it with a reason; a fixed finding stays listed. Add or extend tests for a missing or inferred behavior when a test is appropriate. For a material `inferred` criterion, add a test through the module's interface and see it fail without the change, then restore the change. If no test can reach it, leave the criterion `inferred` and give a `reason` that names the specific barrier (for example, "the wiring is only reachable through X, which no test harness builds"). A bare "no test covers this" does not qualify. Clarity changes must not alter behavior.
    - Run the configured checks listed below once, after your edits, and fix any failure you caused.
    - Commit describing the changes, in the target repository's commit conventions (its hooks, contributing docs, and recent history). If there is nothing to change, make no commit.
+   - Done when every finding has a disposition, every criterion has an evidence level, and every command you ran has an audit row (`commandsRun`, `red` or `couldNotRun`). Check this before you submit.
 
 Configured checks:
 
@@ -113,11 +116,22 @@ Save redirected check output and temporary logs under the existing `$TMPDIR`, ou
 
 Do not push, merge, or change the pull request; the coordinator re-runs checks on your resulting commit and publishes. Leave no uncommitted changes.
 
-Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. A problem you are unsure is real is not a correctness finding: mention it in `details` with no code change. A confirmed correctness finding you could not fix is returned in `findings` as `required` and `unresolved`, with the `reviewed` result; do not return `blocked` for it. Use `blocked` only when you could not review at all. If a material requirement is ambiguous, a human must decide: ask a focused question using the `question` result below. When both apply, ask the question. Either way, list the unresolved findings in `details`.
+Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. A problem you are unsure is real is settled by running something that would settle it. Only when nothing available in this sandbox could settle it, list it in `details` with what stopped you and make no code change; it is not a correctness finding then. A confirmed correctness finding you could not fix is returned in `findings` as `required` and `unresolved`, with the `reviewed` result; do not return `blocked` for it. Use `blocked` only when you could not review at all. If a material requirement is ambiguous, a human must decide: ask a focused question using the `question` result below. When both apply, ask the question. Either way, list the unresolved findings in `details`.
+
+# AUDIT
+
+Every `reviewed` result carries an `audit` object with exactly six lists. Each is required and may be empty (`[]`). The coordinator checks each row against its record of the commands you ran. `commandsRun`, `claims`, `risks` and `red` hold at most 10 rows each; `defects` and `couldNotRun` are unbounded.
+
+- `commandsRun`: one row per command you ran: `command`, `result` (`passed`, `failed` or `error`) and `output` (one line of its output). A command that is not in the record is flagged.
+- `red`: one row per test file the pull request adds, showing it fail without the change: `testFile`, the recorded failing `command` that names that file, and `output`. A rename that `git diff -M` detects with its assertions unchanged is a move and needs no row; a renamed file whose assertions changed still does.
+- `claims`: one row per claim of the pull request body you checked: `claim`, `verdict` (`verified`, `refuted` or `unverifiable`) and `evidence`, a `file:line` or a recorded command. Treat each body line marked not verified, assumed, unverified or untested as a probe target: it needs a `risks` row whose probe you ran, or a `couldNotRun` row naming its barrier.
+- `risks`: one row per way the change could still be wrong: `risk` (name the `file:line` in the diff), `probe` and `outcome`. The `probe` is a command you ran, as recorded in your command record. Reading a `file:line` is not a probe. A risk you could not probe with a command is not a `risks` row: it is a `couldNotRun` row.
+- `defects`: one row per defect you found: `defect`, `status` (`fixed` or `unresolved`) and `detail`.
+- `couldNotRun`: one row per command you tried or planned and could not run, or a probe you could not make: `command` and `error`, the exact error or the barrier that stopped it (no network, no credential, a missing tool). A row without a barrier is flagged.
 
 # REPORT
 
-Once complete, give your result as your final output, in its `report` member, as exactly one JSON object. A completed review uses {"result":"reviewed","summary":"...","details":"...","findings":[],"criteria":[]} (with the arrays filled as described below) and, if the review commit changes the branch, also includes non-empty `prSummary`, `prEvidence` and `prMergeDanger`. A question uses {"result":"question","questions":["..."]}. A blocked review uses {"result":"blocked","blocker":"..."}. Include `summary` and `details` for a question or a blocked review when you have review findings to report. Findings never travel through `blocked` or `question`: keep those for when you cannot review or need a human's decision.
+Submit the result once, with every member it needs; a result with a missing or extra member is sent back and paid for again. Give your result as your final output, in its `report` member, as exactly one JSON object. A completed review uses {"result":"reviewed","summary":"...","details":"...","findings":[],"criteria":[]} (with the arrays filled as described below) and, if the review commit changes the branch, also includes non-empty `prSummary`, `prEvidence` and `prMergeDanger`. A question uses {"result":"question","questions":["..."]}. A blocked review uses {"result":"blocked","blocker":"..."}. A `question` result needs `questions` with at least one item. A `blocked` result needs a non-blank `blocker`. A `reviewed` result needs `summary`, `details`, `findings`, `criteria` and `audit`; `questions` and `blocker` belong to the other two results only. Every finding's `path` is non-blank. Include `summary` and `details` for a question or a blocked review when you have review findings to report. Findings never travel through `blocked` or `question`: keep those for when you cannot review or need a human's decision.
 
 `findings` lists every finding from stages 1 to 4, whether or not you fixed it (`[]` when there are none). Each finding has:
 
