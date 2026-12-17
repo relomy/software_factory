@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
 import {
   keptStateDirectory,
@@ -27,7 +27,7 @@ test("replay arguments take an optional --keep-state directory", () => {
   );
 });
 
-test("with a keep-state directory, a replay's state directory survives at <dir>/<owner>~<repo>-<n>", async () => {
+test("with a keep-state directory, a replay's state directory survives at <dir>/<owner>__<repo>-<n>", async () => {
   const keep = mkdtempSync(join(tmpdir(), "keep-state-test-"));
   try {
     let seen = "";
@@ -39,7 +39,7 @@ test("with a keep-state directory, a replay's state directory survives at <dir>/
         assert.equal(existsSync(directory), true);
       },
     );
-    assert.equal(seen, join(keep, "relomy~software_factory-7"));
+    assert.equal(seen, join(keep, "relomy__software_factory-7"));
     assert.equal(existsSync(seen), true);
   } finally {
     rmSync(keep, { recursive: true, force: true });
@@ -93,7 +93,7 @@ test("a kept state directory name is unambiguous: a-b/c and a/b-c do not collide
   const one = keptStateDirectory("/k", { repository: "a-b/c", number: 1 });
   const other = keptStateDirectory("/k", { repository: "a/b-c", number: 1 });
   assert.notEqual(one, other);
-  assert.equal(one, join("/k", "a-b~c-1"));
+  assert.equal(one, join("/k", "a-b__c-1"));
 });
 
 test("the top-level kept directory is created private (0700)", async () => {
@@ -147,11 +147,11 @@ test("a replay with --keep-state keeps each state directory and its report does 
       given.push(reviewArguments[reviewArguments.indexOf("--state-dir") + 1]!);
       return { code: 1, stdout: "refused" };
     });
-    assert.deepEqual(given, [join(keep, "a~b-1"), join(keep, "a~b-2")]);
+    assert.deepEqual(given, [join(keep, "a__b-1"), join(keep, "a__b-2")]);
     for (const directory of given) assert.equal(existsSync(directory), true);
     const text = readFileSync(out, "utf8");
     assert.equal(text.includes(keep), false);
-    assert.equal(text.includes("a~b-1"), false);
+    assert.equal(text.includes("a__b-1"), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -164,7 +164,7 @@ test("a replay refuses an existing kept state directory before any review starts
     await replay(args, async () => ({ code: 1, stdout: "refused" }));
     rmSync(out);
     // Only the second pull request's directory is taken: the first review must not start either.
-    rmSync(join(keep, "a~b-1"), { recursive: true });
+    rmSync(join(keep, "a__b-1"), { recursive: true });
     let started = 0;
     await assert.rejects(
       replay(args, async () => {
@@ -179,4 +179,14 @@ test("a replay refuses an existing kept state directory before any review starts
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("a kept state directory name needs no URL escaping", () => {
+  const name = basename(
+    keptStateDirectory("/k", {
+      repository: "Re-lomy/soft_ware.factory",
+      number: 12,
+    }),
+  );
+  assert.match(name, /^[A-Za-z0-9._-]+$/);
 });
