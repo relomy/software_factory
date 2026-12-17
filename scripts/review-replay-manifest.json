@@ -36,6 +36,7 @@
         },
         {
           "id": "rebuilt-env-escapes-sweep",
+          "limitedBy": "sandbox: /bin/ps denied (#1147)",
           "text": "Children spawned with a rebuilt env escaped the sweep.",
           "keywords": [
             "rebuilt env",
@@ -78,6 +79,24 @@
       ]
     },
     {
+      "repository": "relomy/software_factory",
+      "number": 1153,
+      "defects": [
+        {
+          "id": "replay-cannot-pass-claude-token-file",
+          "text": "The replay harness accepted and forwarded no Claude token file (`--claude-token-file`, `--codex-home`) to each review, so a Claude replay could never authenticate.",
+          "keywords": [
+            "claude-token-file",
+            "codex-home",
+            "token file",
+            "cannot authenticate",
+            "never authenticate",
+            "could not authenticate"
+          ]
+        }
+      ]
+    },
+    {
       "repository": "relomy/factory_ops",
       "number": 174,
       "defects": [
@@ -108,6 +127,23 @@
             "cap of 50",
             "limit of 50",
             "100 runs"
+          ]
+        }
+      ]
+    },
+    {
+      "repository": "relomy/factory_ops",
+      "number": 190,
+      "defects": [
+        {
+          "id": "stray-sed-backup-files",
+          "text": "The pull request committed three stray backup files named `scripts/*.test.ts-E`, left by a `sed -i -E` call.",
+          "keywords": [
+            "test.ts-E",
+            "stray file",
+            "stray backup",
+            "backup file",
+            "sed -i"
           ]
         }
       ]

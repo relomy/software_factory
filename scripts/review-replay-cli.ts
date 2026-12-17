@@ -247,7 +247,12 @@ async function compare(args: string[]) {
     ),
   );
   if (!baseline || !candidate) throw new Error(USAGE);
-  console.log(formatComparison(compareReports(baseline, candidate)));
+  console.log(
+    formatComparison(compareReports(baseline, candidate), [
+      ["baseline", baseline.note],
+      ["candidate", candidate.note],
+    ]),
+  );
 }
 
 if (import.meta.main) {

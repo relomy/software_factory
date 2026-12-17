@@ -4,8 +4,8 @@ A replay re-runs the Review stage on a fixed set of pull requests and records wh
 
 ## Files
 
-- `scripts/review-replay-manifest.json`: the pull requests to replay (`repository`, `number`) and each one's known defects (`id`, `text`, `keywords`). It holds no host paths. Add a defect when someone records one; a pull request may start with none (software_factory 1125).
-- `scripts/review-replay-baseline.json`: the six Review runs from #1139 as a saved report, so a comparison needs no old code. It was written by hand: every defect `not-matched`, 0 findings, about 5 commands, seconds not recorded (`null`).
+- `scripts/review-replay-manifest.json`: the pull requests to replay (`repository`, `number`) and each one's known defects (`id`, `text`, `keywords`, and an optional `limitedBy`). It holds no host paths. `limitedBy` says what keeps a review from confirming the defect by running tests (for 1128's `rebuilt-env-escapes-sweep`, `sandbox: /bin/ps denied (#1147)`, until #1147 lands; `reviewer-ps-denied` is not limited, because a review sees the refusal itself); it is not scored, it is copied into each report's defect and `compare` prints it beside a limited defect the candidate did not match. Add a defect when someone records one; a pull request may start with none (software_factory 1125).
+- `scripts/review-replay-baseline.json`: the six Review runs from #1139 as a saved report, so a comparison needs no old code. It covers only those six pull requests, so a manifest pull request added later (software_factory 1153, factory_ops 190) shows as `only in candidate`. It was written by hand, and its `note` says so (`compare` prints each report's `note` first): every defect `not-matched`, 0 findings, about 5 commands, seconds not recorded (`null`).
 - `scripts/review-replay-cli.ts`: the `replay` and `compare` commands. The pure parts (manifest, scoring, report, comparison) are in `scripts/review-replay.ts`.
 
 ## Run a replay
@@ -27,7 +27,7 @@ A replay reads GitHub and writes nothing there: it runs `review --replay`, which
 
 For each manifest entry the harness runs `node coordinator/cli.ts review --pr <n> --repo <checkout> --replay --runner sandcastle --provider <p> --model <m>` with a throwaway `--state-dir` (kept with `--keep-state`), reads the run summary the run wrote (`diagnostics/<task>/run-summary-<runId>.json`) and the run record the CLI printed, saves the report, and removes the state directory unless `--keep-state` was given. The run record and summary carry `replay: true`.
 
-- An entry with no `--checkout` for its repository prints `skipped: not accessible: <repo>#<n>` and is recorded as skipped. A merged or closed pull request is replayed from its recorded head. A pull request the review cannot read is recorded as `failed`. None of these stops the replay: the software_factory entries alone run and score to completion. The factory_ops entries (174, 176) are optional inputs.
+- An entry with no `--checkout` for its repository prints `skipped: not accessible: <repo>#<n>` and is recorded as skipped. A merged or closed pull request is replayed from its recorded head. A pull request the review cannot read is recorded as `failed`. None of these stops the replay: the software_factory entries alone run and score to completion. The factory_ops entries (174, 176, 190) are optional inputs.
 - A run that leaves no readable run summary is recorded as `failed` with the reason, and the replay goes on; the report is always written.
 - `--prompt-revision` names the coordinator revision whose prompts are under test. The review uses the prompts of the checkout the harness runs from, so the ref must resolve to that checkout's HEAD; the harness refuses otherwise. The report records the commit.
 - The review is the real one with no GitHub writes. It refuses a pull request from a fork or an untrusted author.
