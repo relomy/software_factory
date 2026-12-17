@@ -51,8 +51,8 @@ export interface ReviewGate {
   auditRowsWithoutEvidence: number;
   /** Added test files with neither a `red` row nor a `couldNotRun` row. */
   auditNoRedEvidence: number;
-  /** The same-session repair turns the review needed (a result resumed for a missing or invalid result, or for a
-   * correction such as the audit's gaps); `null` in a record saved before it was kept. */
+  /** The same-session correction turns the review needed (pull request text, an invalid result or the audit's gaps; a
+   * resumed continuation for a missing result is not one); `null` in a record saved before it was kept. */
   repairs: number | null;
   held: boolean;
 }

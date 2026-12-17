@@ -135,7 +135,7 @@ export interface ReplayEntry {
     gate: unknown;
     /** The audit the review submitted (`coordinator/review-audit.ts`); absent when it returned none. */
     audit?: unknown;
-    /** The same-session repair turns the review needed; null where the run record did not keep them. */
+    /** The same-session correction turns the review needed (not a resumed continuation); null where the run record did not keep them. */
     repairs: number | null;
   };
   toCheck: string[];

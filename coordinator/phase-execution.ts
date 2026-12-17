@@ -451,8 +451,7 @@ export function makePhaseExecution({
                 pullRequestBody: reviewBody(),
               })
             : undefined,
-          (historyEntry.continuation?.resumed === true ? 1 : 0) +
-            (historyEntry.correctionTurn ? 1 : 0),
+          historyEntry.correctionTurn ? 1 : 0,
         );
       if (checks) {
         state.checkAttempts.push({

@@ -29,6 +29,8 @@ const AUDIT = {
 const reviewed = (extra: Record<string, unknown>) =>
   block(JSON.stringify({ result: "reviewed", summary: "s", ...extra }));
 
+let repairs: number | null | undefined;
+
 // Runs the review phase through `makePhaseExecution`, its runner being the real one over fake turns.
 async function reviewThroughPhase(
   turns: Parameters<typeof continuationHarness>[0],
@@ -68,6 +70,8 @@ async function reviewThroughPhase(
       phaseObservation: () => undefined,
     });
     await phase("review").catch(() => {});
+    repairs = (state as { reviewGate?: { repairs?: number | null } }).reviewGate
+      ?.repairs;
     return resumePrompts(harness).map((call) => call.prompt ?? "");
   } finally {
     await harness.cleanup();
@@ -120,4 +124,26 @@ test("pull request text that breaks a rule and a missing audit are named in the 
   assert.equal(prompts.length, 1);
   assert.match(prompts[0]!, /pull request text/i);
   assert.match(prompts[0]!, /`audit` member is missing/);
+});
+
+test("the gate counts the correction turn as one repair", async () => {
+  await reviewThroughPhase(
+    {
+      first: () => ({ stdout: reviewed({}) }),
+      resumed: () => ({ stdout: reviewed({ audit: AUDIT }) }),
+    },
+    undefined,
+  );
+  assert.equal(repairs, 1);
+});
+
+test("a resumed continuation for a missing result is not a repair", async () => {
+  await reviewThroughPhase(
+    {
+      first: () => ({ stdout: "no result block" }),
+      resumed: () => ({ stdout: reviewed({ audit: AUDIT }) }),
+    },
+    undefined,
+  );
+  assert.equal(repairs, 0);
 });
