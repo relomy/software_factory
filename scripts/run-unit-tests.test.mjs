@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, relative } from "node:path";
+import { delimiter, dirname, join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -49,10 +49,12 @@ function escapeRegExp(text) {
 }
 
 // A copy of the environment for a child process, without the outer runner's
-// test context. Optionally drops NODE_OPTIONS so the nested runner supplies its own.
+// test context or the skip listing CI asks it for, which a nested run would
+// print too. Optionally drops NODE_OPTIONS so the nested runner supplies its own.
 function childEnv(env = process.env, { dropNodeOptions = false } = {}) {
   const copy = { ...env };
   delete copy.NODE_TEST_CONTEXT;
+  delete copy.FACTORY_LIST_SKIPS;
   if (dropNodeOptions) delete copy.NODE_OPTIONS;
   return copy;
 }
@@ -65,12 +67,12 @@ function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
   });
 }
 
-// A passing run prints the totals line, one slowest-files line, then the spawn report, and nothing else.
+// A passing run prints the totals line, one slowest-files line, then the spawn total, and nothing else.
 function assertTotalsThenSlowest(stdout, expectedTotals = totals) {
   assert.ok(stdout.startsWith(expectedTotals), stdout);
   assert.match(
     stdout.slice(expectedTotals.length),
-    /^slowest files: \d+\.\ds [^\n]+\nspawns: \d+ from \d+ files · [^\n]+\n(?:[^\n]*\n)*$/,
+    /^slowest files: \d+\.\ds [^\n]+\nspawns: \d+ from \d+ files\n$/,
     stdout,
   );
 }
@@ -451,7 +453,51 @@ test("on darwin the runner puts the real git first on PATH with its exec and tem
     env.GIT_TEMPLATE_DIR,
     join(usr, "share", "git-core", "templates"),
   );
+  // Git finds these two beside the directory it is started from.
+  for (const dir of ["libexec", "share"]) {
+    assert.equal(
+      realpathSync(join(dirname(shimDir), dir, "git-core")),
+      join(usr, dir, "git-core"),
+    );
+  }
 });
+
+// A Seatbelt sandbox takes PATH from the runner but not GIT_EXEC_PATH, so a git
+// started there finds its own files from where it was started. Apple git that
+// cannot falls back to /Applications/Xcode.app, which the sandbox cannot read.
+test(
+  "the git the runner puts on PATH finds its own files without the runner's variables",
+  { skip: process.platform !== "darwin" && "needs the Command Line Tools git" },
+  (t) => {
+    const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const env = directGitEnv(root, { path: "/usr/bin:/bin" });
+    // The system gitconfig is found the same way, from the prefix git derives
+    // from where it was started. `--html-path` reports a path from that prefix
+    // without needing any file to exist, so it holds on a host with no Xcode
+    // too. Under /Applications is the failure this guards against.
+    const html = spawnSync("git", ["--html-path"], {
+      env: { PATH: env.PATH },
+      encoding: "utf8",
+    });
+    assert.equal(html.status, 0, html.stderr);
+    const prefix = join(root, "git-usr") + sep;
+    assert.ok(
+      html.stdout.trim().startsWith(prefix),
+      `git derived its prefix as ${html.stdout.trim()}, not inside ${prefix}`,
+    );
+    assert.ok(!html.stdout.includes("/Applications/"), html.stdout);
+    const result = spawnSync("git", ["--exec-path"], {
+      env: { PATH: env.PATH },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      realpathSync(result.stdout.trim()),
+      realpathSync(env.GIT_EXEC_PATH),
+    );
+  },
+);
 
 test("off darwin the runner leaves the environment alone and does not resolve git", () => {
   const env = directGitEnv("/unused", {

@@ -2,7 +2,7 @@ import {
   spawnSync,
   type SpawnSyncOptionsWithStringEncoding,
 } from "node:child_process";
-import test from "node:test";
+import test, { type TestContext, type TestOptions } from "node:test";
 
 // The part of a `spawnSync` result a probe reads.
 export interface ProbeResult {
@@ -18,8 +18,40 @@ export type ProbeRun = (
   options: SpawnSyncOptionsWithStringEncoding,
 ) => ProbeResult;
 
-export const testWithSeatbelt =
-  process.platform === "darwin" && sandboxExecAvailable() ? test : test.skip;
+export function seatbeltSkipReason(
+  platform: string = process.platform,
+  available: () => boolean = sandboxExecAvailable,
+): string | undefined {
+  if (platform !== "darwin") return "not macOS";
+  if (!available()) return "sandbox-exec unavailable";
+  return undefined;
+}
+
+type TestBody = (
+  t: TestContext,
+  done: (result?: unknown) => void,
+) => void | Promise<void>;
+export interface SeatbeltTest {
+  (name: string, body: TestBody): Promise<void>;
+  (name: string, options: TestOptions, body: TestBody): Promise<void>;
+}
+
+// A `test` that skips with the given reason (node:test's `skip: <string>`), so
+// the skip list names why.
+export function testWithSkipReason(reason: string | undefined): SeatbeltTest {
+  if (reason === undefined) return test;
+  return (
+    name: string,
+    optionsOrBody: TestOptions | TestBody,
+    body?: TestBody,
+  ) =>
+    typeof optionsOrBody === "function"
+      ? test(name, { skip: reason }, optionsOrBody)
+      : test(name, { ...optionsOrBody, skip: reason }, body);
+}
+
+export const testWithSeatbelt: SeatbeltTest =
+  testWithSkipReason(seatbeltSkipReason());
 
 export function sandboxExecAvailable(run: ProbeRun = spawnSync): boolean {
   return classifyCapability(

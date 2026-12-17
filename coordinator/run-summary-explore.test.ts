@@ -26,7 +26,12 @@ test("an Explore run writes a private entry for the explore phase, its result as
         request: { captureEvidence: (evidence: unknown) => Promise<unknown> },
       ) => {
         const session = join(directory, "claude-sessions", "e.jsonl");
-        await writeSession(session);
+        await writeSession(session, {
+          reads: 1,
+          exit: 2,
+          output: 20,
+          attempts: [{ input: { report: submitted } }],
+        });
         await request.captureEvidence({
           modelCommands: await readModelCommands("claude", session),
         });
@@ -49,7 +54,10 @@ test("an Explore run writes a private entry for the explore phase, its result as
   assert.equal(entry.toolCalls?.Bash, 1);
   assert.equal(entry.modelCommands[0]!.commands[0]!.exitCode, 2);
   assert.equal(entry.usage.output, 20);
-  assert.deepEqual(entry.result, submitted);
+  assert.deepEqual(
+    entry.submissions.available && entry.submissions.attempts[0]!.submitted,
+    { report: submitted },
+  );
   assert.deepEqual(entry.sessions, [
     join("..", "..", "claude-sessions", "e.jsonl"),
   ]);

@@ -17,12 +17,7 @@ import { fileURLToPath } from "node:url";
 import { resolveCommandLineToolsGit } from "../coordinator/host-git-tool.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { owningTestFileName } from "./run-unit-tests/owning-test-file.ts";
-import {
-  NOT_COMPARABLE,
-  reportSpawns,
-  SPAWN_ALLOWANCE_PATH,
-  treeState,
-} from "./spawn-report.ts";
+import { reportSpawns } from "./spawn-report.ts";
 
 const reporter = fileURLToPath(
   new URL("./test-summary-reporter.ts", import.meta.url),
@@ -53,9 +48,13 @@ export function hostLimits(cpus = availableParallelism()) {
 
 // On macOS /usr/bin/git is an xcode-select shim that costs about 3.4 ms of CPU
 // per spawn against 1.7 ms for the real binary, and git is 92% of the suite's
-// spawns. Run the real one directly: a symlink dir first on PATH, plus the two
-// locations git finds relative to its own real path (a bare symlink failed 32
-// tests). Production's sandboxed paths resolve the same binary through
+// spawns. Run the real one directly: a symlink first on PATH. Git finds its
+// helpers, templates and system config relative to the path it was started by,
+// not the link's target, so the link sits in bin/ beside links to the tree's
+// libexec/ and share/. Without them Apple git falls back to
+// /Applications/Xcode.app, which the Seatbelt sandbox cannot read on a host
+// with Xcode (the sandbox takes PATH from here but not the two variables below).
+// Production's sandboxed paths resolve the same binary through
 // resolveCommandLineToolsGit. Off darwin this changes nothing. On darwin a git
 // that cannot be resolved or lacks either directory throws before any test
 // starts, so a run never has a half-set environment or silently keeps the shim.
@@ -82,9 +81,13 @@ export function directGitEnv(
       );
     }
   }
-  const binDir = join(root, "git-bin");
-  mkdirSync(binDir);
+  const linkedUsr = join(root, "git-usr");
+  const binDir = join(linkedUsr, "bin");
+  mkdirSync(binDir, { recursive: true });
   symlinkSync(gitPath, join(binDir, "git"));
+  for (const name of ["libexec", "share"]) {
+    symlinkSync(join(usr, name), join(linkedUsr, name));
+  }
   return {
     PATH: [binDir, path].filter(Boolean).join(delimiter),
     GIT_EXEC_PATH: gitExecPath,
@@ -94,7 +97,7 @@ export function directGitEnv(
 
 // The git the tests run, resolved once per run: the Command Line Tools git on
 // darwin (see directGitEnv), plain `git` elsewhere. A failure is kept, not
-// thrown: the tree check then reads "unknown" and directGitEnv throws it.
+// thrown: directGitEnv throws it when a test needs the git.
 function resolveTestGit() {
   if (process.platform !== "darwin") return { git: "git" };
   try {
@@ -104,15 +107,6 @@ function resolveTestGit() {
   }
 }
 
-// Whether the checkout has uncommitted changes, asked of the git the tests use,
-// not the xcode-select shim first on PATH. "unknown" when that git cannot be
-// resolved or cannot answer.
-export function checkoutState(resolution, cwd = process.cwd()) {
-  return resolution.error === undefined
-    ? treeState(cwd, resolution.git)
-    : "unknown";
-}
-
 export async function runUnitTests(
   files,
   {
@@ -120,25 +114,17 @@ export async function runUnitTests(
     suiteTimeoutMs = hostLimits().suiteTimeoutMs,
     testConcurrency = hostLimits().testConcurrency,
     listProcesses = listProcessTable,
-    // Count the processes each test file starts and print the report against
-    // the allowance (docs/TESTING.md#unit-runner). It only reports.
+    // Count the processes each test file starts and print the total
+    // (docs/TESTING.md#spawn-counts). It only reports.
     countSpawns = true,
-    updateSpawnAllowance = false,
-    spawnAllowancePath = SPAWN_ALLOWANCE_PATH,
+    // Where the per-file counts are written for a CI step to upload.
+    spawnCountsPath = process.env.FACTORY_SPAWN_COUNTS_FILE ??
+      join(process.cwd(), "spawn-counts.json"),
     // Keeps a copy of the raw records, which the isolated root otherwise takes with it.
     spawnLogDir = undefined,
   } = {},
 ) {
-  // Read before any test runs, so what tests create does not count.
   const testGit = resolveTestGit();
-  const tree = countSpawns ? checkoutState(testGit) : "clean";
-  // The allowance is the clean-tree baseline: never rewrite it from anything else.
-  if (updateSpawnAllowance && tree !== "clean") {
-    console.error(
-      `Refusing --update-spawn-allowance: the checkout is not known to be clean (${NOT_COMPARABLE[tree]}). Run it from a full run on a clean tree.`,
-    );
-    return 1;
-  }
   const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
   const temporary = join(root, "tmp");
   const home = join(root, "home");
@@ -278,9 +264,7 @@ export async function runUnitTests(
                   return [];
                 }
               }),
-              allowancePath: spawnAllowancePath,
-              update: updateSpawnAllowance,
-              tree,
+              countsPath: spawnCountsPath,
             }).trimEnd(),
           );
         } catch (error) {
@@ -394,7 +378,7 @@ function killGroup(group) {
   }
 }
 
-const KNOWN_FLAGS = new Set(["--no-spawn-count", "--update-spawn-allowance"]);
+const KNOWN_FLAGS = new Set(["--no-spawn-count"]);
 
 // Only the flags above are accepted: any other `--*` argument would otherwise be
 // dropped silently, where it used to reach node --test as a missing file.
@@ -403,14 +387,6 @@ export function parseArguments(argv) {
     (argument) => argument.startsWith("--") && !KNOWN_FLAGS.has(argument),
   );
   if (unknown !== undefined) throw new Error(`Unknown option ${unknown}`);
-  if (
-    argv.includes("--no-spawn-count") &&
-    argv.includes("--update-spawn-allowance")
-  ) {
-    throw new Error(
-      "--update-spawn-allowance needs the spawn counts that --no-spawn-count turns off",
-    );
-  }
   return {
     files: argv.filter((argument) => !argument.startsWith("--")),
     flags: new Set(argv.filter((argument) => argument.startsWith("--"))),
@@ -427,6 +403,5 @@ if (import.meta.main) {
   }
   process.exitCode = await runUnitTests(parsed.files, {
     countSpawns: !parsed.flags.has("--no-spawn-count"),
-    updateSpawnAllowance: parsed.flags.has("--update-spawn-allowance"),
   });
 }
