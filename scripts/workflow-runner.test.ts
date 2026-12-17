@@ -119,6 +119,23 @@ test("the macOS job selects the Command Line Tools before the tests", () => {
   assert.notEqual(select, -1);
   assert.ok(select < job.indexOf("npm run test:unit"));
   assert.match(job, /FACTORY_LIST_SKIPS: "1"/u);
+  assert.match(job, /FACTORY_UNIT_SUITE_TIMEOUT_MS: "750000"/u);
+  assert.match(job, /timeout-minutes: 20\n/u);
+});
+
+test("the macOS workflow runs on main pushes, nightly and dispatch, not on pull requests", () => {
+  const directory = fileURLToPath(
+    new URL("../.github/workflows", import.meta.url),
+  );
+  const workflow = readFileSync(`${directory}/macos-seatbelt.yml`, "utf8");
+  const triggers = workflow.slice(
+    workflow.indexOf("\non:\n"),
+    workflow.indexOf("\npermissions:"),
+  );
+  assert.match(triggers, /^ {2}push:\n {4}branches: \[main\]$/mu);
+  assert.match(triggers, /^ {2}schedule:$/mu);
+  assert.match(triggers, /^ {2}workflow_dispatch:$/mu);
+  assert.doesNotMatch(workflow, /pull_request/u);
 });
 
 test("the hosted CI job uploads spawn-counts.json", () => {

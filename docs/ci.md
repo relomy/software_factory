@@ -82,9 +82,9 @@ The job earns its place only while it executes the Seatbelt tests, and its last 
 
 A failing gate is a report, not a retry: read the printed lines. ### Advisory, not gating
 
-`CI` (`ci.yml`, Linux) is the merge gate. The macOS Seatbelt workflow is advisory on pull requests: it is not a required check, because hosted macOS arm64 capacity is limited and a job can queue for a long time or never be acquired. It runs on pull requests (skipped for a draft), on every push to `main`, nightly (`17 7 * * *`) and by manual dispatch, with a 20-minute job limit. A newer push cancels the superseded pull request run. GitHub emails the workflow's last actor, or the owner for a scheduled run, when a scheduled run fails.
+`CI` (`ci.yml`, Linux) is the merge gate, and it is the only check that gates a pull request. The macOS Seatbelt workflow is advisory and does not run on pull requests: it runs after each push to `main`, nightly (`17 7 * * *`) and by manual dispatch, with a 20-minute job limit. It is not a required check, because hosted macOS arm64 capacity is limited: runs were not acquired, or queued for 27 minutes, on 2026-12-16, and a pull request check that may never start is noise. A Seatbelt regression therefore surfaces after the merge, on main. The test step sets `FACTORY_UNIT_SUITE_TIMEOUT_MS=750000` (12.5 minutes), because the hosted macOS runner sometimes exceeds the runner's 450-second default for a small host ([unit runner](TESTING.md#unit-runner)). GitHub emails the workflow's last actor, or the owner for a scheduled run, when a scheduled run fails.
 
-Review rule: after two weeks or 20 macOS runs, whichever comes first, count infrastructure failures (not acquired, queued longer than 15 minutes, timed out, cancelled) apart from test failures. If infrastructure failures exceed about 1 in 10 runs, reconsider keeping the job.
+Review rule (#1115): after two weeks or 20 macOS runs (main pushes, nightly and manual dispatch; there are no pull request runs), whichever comes first, count infrastructure failures (not acquired, queued longer than 15 minutes, timed out, cancelled) apart from test failures. If infrastructure failures exceed about 1 in 10 runs, reconsider keeping the job.
 
 The browser Seatbelt tests run under `npm test` on a developer Mac with browser tooling provisioned, not in CI.
 
