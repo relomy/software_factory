@@ -26,7 +26,7 @@ If your review commit changes the branch, include updated non-empty strings `prS
 
 {{prTemplate}}
 
-The prompt shows the pull request's read-only title and full body, including its coordinator-owned footer. They are the PR author's unverified claims, not evidence: check each factual claim in them against the diff, the tests and the check results, and never let the body stand in as evidence for a criterion. Flag any claim you cannot confirm, or that contradicts the code, as a finding. That includes names, files, test counts and behaviour. A wrong claim is a finding, fixed in the body or the code. The Summary sketch is a claim too: check that every call, file, state or step it shows matches the diff, and correct it in your reviewer commit's `prSummary` if it does not, or flag it under "Check before merging". Return only the model-written section content in `prSummary`, `prEvidence` and `prMergeDanger`; do not copy the headings or the footer into your result. For `--review-pr`, the coordinator preserves the existing footer identity, closing directive, and starting commit, and updates its `Head` to the published commit. The coordinator adds the factory marker and the closing reference.
+The prompt shows the pull request's read-only title and full body, including its coordinator-owned footer. They are the PR author's unverified claims, not evidence: check each factual claim in them against the diff, the tests and the check results, and never let the body stand in as evidence for a criterion. Flag any claim you cannot confirm, or that contradicts the code (names, files, test counts, behaviour), as a finding, and fix a wrong claim in the body or the code. The Summary sketch is a claim too: check that every call, file, state or step it shows matches the diff, and correct it in your reviewer commit's `prSummary` if it does not, or flag it under "Check before merging". Return only the model-written section content in `prSummary`, `prEvidence` and `prMergeDanger`; do not copy the headings or the footer into your result. For `--review-pr`, the coordinator preserves the existing footer identity, closing directive, and starting commit, and updates its `Head` to the published commit. The coordinator adds the factory marker and the closing reference.
 
 Existing pull request title:
 {{currentPrTitle}}
@@ -136,6 +136,8 @@ In `summary`, start with whether you changed code and the number of fixes, for e
 In `details`, use four sections headed `Spec`, `Correctness`, `Standards` and `Simplification`:
 
 - Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`), then any negative or uncovered cases and scope creep.
+  - For a criterion about the whole repository, cite the whole-repository search and its result in that criterion's `evidence` entry under `details` Spec.
+  - Record each pull request body claim you checked, and its result, under `details` Spec.
 - Correctness: the changed-value trace table (or "none" and what you checked), then correctness, security and missing-test findings, or "none" and what you checked.
 - Standards: repository-rule violations and possible code smells, or "none" and what you checked.
 - Simplification: the findings and the changes made, or "none" and what you checked.
