@@ -65,15 +65,19 @@ test("the sentence names the counts and the hold a saved gate carries", () => {
   );
 });
 
-test("the run-lifecycle doc's Review gate section names every gate field", () => {
+test("the run-lifecycle doc's Review gate section has a table row for every gate field", () => {
   const doc = readFileSync(
     new URL("../docs/coordinator/run-lifecycle.md", import.meta.url),
     "utf8",
   );
   const section =
     doc.slice(doc.indexOf("## Review gate")).split(/\n## /)[0] ?? "";
+  const rows = section.split("\n");
   for (const name of GATE_FIELD_NAMES)
-    assert.ok(section.includes(`\`${name}\``), `doc misses \`${name}\``);
+    assert.ok(
+      rows.some((row) => row.startsWith(`| \`${name}\` |`)),
+      `doc has no table row for \`${name}\``,
+    );
 });
 
 const statusLine = (reviewGate: unknown) =>

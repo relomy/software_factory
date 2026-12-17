@@ -117,6 +117,21 @@ The reviewer returns `findings` and `criteria` as structured data in its `review
 - Any `required` finding left `unresolved`, or any criterion at `partial`, `missing` or `wrong`, holds the pull request. The reviewer's commits are still pushed, the pull request body updated and the comment posted, but the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). That adds `agent:needs-attention`. It applies to a standalone review and to the review phase of an implement run.
 - The run record keeps `reviewGate` (the fields and their old-record defaults live in `coordinator/review-gate.ts`): `findings` (the findings the review submitted) and `fixed` (those it marked fixed), both `0` for a review with no findings and read as unknown (`null` in the run record, not zero) from a record saved before they existed; `requiredUnresolved`, `optionalDeclined`, `inferredDeferred`, `downgradedTested`, `unnamedBarriers`, `allInferred`, `testFileCheck` (`read`, `unread` or `unlisted`; a record saved before it reads as `unlisted`, not checked) and `held`, with the findings and criteria themselves.
 
+Each field of `reviewGate`, one row each:
+
+| Field                | Meaning                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| `findings`           | The findings the review submitted; `null` in a record saved before it was kept.        |
+| `fixed`              | How many of them the review marked fixed; `null` in a record saved before it was kept. |
+| `requiredUnresolved` | Required findings left unresolved.                                                     |
+| `optionalDeclined`   | Optional findings the review declined.                                                 |
+| `inferredDeferred`   | `inferred` criteria deferred.                                                          |
+| `downgradedTested`   | `tested` criteria downgraded for want of a proven red run.                             |
+| `unnamedBarriers`    | `inferred` criteria whose reason names no barrier.                                     |
+| `allInferred`        | No fixes and every criterion `inferred`: surfaced, not held.                           |
+| `testFileCheck`      | `read`, `unread` or `unlisted`; a record saved before it reads as `unlisted`.          |
+| `held`               | Whether the pull request is held as a draft.                                           |
+
 ## Hook gate
 
 Policy:
