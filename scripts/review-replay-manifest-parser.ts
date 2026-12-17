@@ -7,7 +7,14 @@ export interface KnownDefect {
   keywords: string[];
   /** What keeps a review from confirming this by running tests; not scored. */
   limitedBy?: string;
+  /** A defect a sandboxed review cannot fairly be scored on, and why: `sandbox-property` is a limit of the review
+   * sandbox, not of the pull request; `real-run-only` shows only on a real run with a credential the sandbox does not
+   * hold. Neither is ever `matched`: see `scoreDefects`. */
+  scoring?: DefectScoring;
 }
+
+export const DEFECT_SCORINGS = ["sandbox-property", "real-run-only"] as const;
+export type DefectScoring = (typeof DEFECT_SCORINGS)[number];
 
 export interface ManifestEntry {
   repository: string;
@@ -34,7 +41,7 @@ const FULL_SHA = /^[0-9a-f]{40}$/i;
 
 function defectOf(value: unknown, at: string): KnownDefect {
   if (!isRecord(value)) throw new Error(`${at}: a defect must be an object`);
-  const { id, text, keywords, limitedBy } = value;
+  const { id, text, keywords, limitedBy, scoring } = value;
   if (!isText(id)) throw new Error(`${at}: a defect needs an id`);
   const where = `${at} defect ${id}`;
   if (!isText(text)) throw new Error(`${where}: text must be a string`);
@@ -42,9 +49,20 @@ function defectOf(value: unknown, at: string): KnownDefect {
     throw new Error(`${where}: keywords must be a non-empty list of strings`);
   if (limitedBy !== undefined && !isText(limitedBy))
     throw new Error(`${where}: limitedBy must be a non-empty string`);
-  return limitedBy === undefined
-    ? { id, text, keywords }
-    : { id, text, keywords, limitedBy };
+  if (
+    scoring !== undefined &&
+    !DEFECT_SCORINGS.includes(scoring as DefectScoring)
+  )
+    throw new Error(
+      `${where}: scoring must be one of ${DEFECT_SCORINGS.join(", ")}`,
+    );
+  return {
+    id,
+    text,
+    keywords,
+    ...(limitedBy === undefined ? {} : { limitedBy }),
+    ...(scoring === undefined ? {} : { scoring: scoring as DefectScoring }),
+  };
 }
 
 /** The checked-in manifest. Its fields are ours: no other program writes it. */

@@ -32,6 +32,8 @@ import {
   type TrustPolicy,
 } from "./trusted-text.ts";
 
+import type { BodyAsOfHead } from "./pull-request-body-history.ts";
+
 type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
 
 // The writers' tracker is typed by what every run needs of it (a locker); a review also reads the pull request.
@@ -42,7 +44,14 @@ const reviewTracker = (writers: Writers) =>
 // What a replay reads of the pull request: no tracker write method (`review-replay-reader.ts`).
 export type CreatePullRequestReader = (options: {
   repositoryPath: string;
-}) => Promise<Parameters<typeof prepareReviewRequest>[0]["tracker"]>;
+}) => Promise<
+  Parameters<typeof prepareReviewRequest>[0]["tracker"] & {
+    getPullRequestBodyAsOfHead?: (request: {
+      number: number;
+      head: string;
+    }) => Promise<BodyAsOfHead>;
+  }
+>;
 
 export type CreateWriters = (options: {
   repositoryPath: string;
@@ -104,17 +113,35 @@ export async function prepareReview(
         diagnosticsDirectory: resolve(stateDirectory, "diagnostics", taskId),
         closesIssue: undefined,
       });
+  const reader = writers
+    ? undefined
+    : await createPullRequestReader({ repositoryPath });
+  const tracker = writers ? reviewTracker(writers) : reader;
+  if (!tracker) throw new Error("a review has neither writers nor a reader");
   const provenance = await prepareReviewRequest({
     pullRequest,
     taskId,
-    tracker: writers
-      ? reviewTracker(writers)
-      : await createPullRequestReader({ repositoryPath }),
+    tracker,
     repository: repositorySlugOrUndefined(repositoryPath),
     stateDirectory,
     trust: writers ? trustPolicyOf(writers.identity) : await trust(),
     replay,
   });
+  if (replay) {
+    // The run marker above resolved against today's body, as it always did. What the review reads is the body before
+    // the pinned commit, or today's when no commit is pinned.
+    let seen: BodyAsOfHead | undefined;
+    if (head !== undefined) {
+      if (!reader?.getPullRequestBodyAsOfHead)
+        throw new Error("a replay pinned to a head cannot read its body");
+      seen = await reader.getPullRequestBodyAsOfHead({
+        number: pullRequest,
+        head,
+      });
+      provenance.pullRequest = { ...provenance.pullRequest, body: seen.body };
+    }
+    console.error(`replay pull request body: ${seen?.source ?? "current"}`);
+  }
   options.branch = provenance.branch;
   let task = reviewTask({ taskId, pullRequest });
   const repository = repositorySlugOrUndefined(repositoryPath);

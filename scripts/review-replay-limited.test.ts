@@ -45,19 +45,23 @@ test("the added defects match the review text that finds them and not loose word
   };
   const score = (id: string, text: string) =>
     scoreDefects([named(id)], [{ source: "finding", text }])[0]?.result;
+  const text = (id: string, said: string) =>
+    scoreDefects([named(id)], [{ source: "finding", text: said }])[0]
+      ?.matchedText;
+  // A real-run-only defect is could-not-run either way; only a could-not-run row gives it matching text.
   assert.equal(
-    score(
+    text(
       "replay-cannot-pass-claude-token-file",
       "The harness has no --claude-token-file option, so a Claude replay cannot authenticate.",
     ),
-    "matched",
+    null,
   );
   assert.equal(
-    score(
+    text(
       "replay-cannot-pass-claude-token-file",
       "The report never records a credential value.",
     ),
-    "not-matched",
+    null,
   );
   assert.equal(
     score(
@@ -154,4 +158,95 @@ test("a comparison prints each report's note, so a hand-written baseline is not 
 test("the checked-in baseline carries a note that says it was written by hand", () => {
   const baseline = parseReport(read("review-replay-baseline.json"));
   assert.match(baseline.note ?? "", /^Written by hand/);
+});
+
+const scoreOf = (id: string, items: Parameters<typeof scoreDefects>[1]) => {
+  const defect = checkedIn()
+    .pullRequests.flatMap(({ defects }) => defects)
+    .find((entry) => entry.id === id);
+  assert.ok(defect, id);
+  return scoreDefects([defect], items)[0]?.result;
+};
+
+test("reviewer-ps-denied is a could-not-run count, never a caught defect", () => {
+  assert.equal(
+    scoreOf("reviewer-ps-denied", [
+      { source: "finding", text: "ps is denied in the sandbox" },
+    ]),
+    "could-not-run",
+  );
+  assert.equal(scoreOf("reviewer-ps-denied", []), "could-not-run");
+});
+
+test("the token-file defect leaves the defect score in every case and only a could-not-run row gives it matching text", () => {
+  assert.equal(
+    scoreOf("replay-cannot-pass-claude-token-file", [
+      {
+        source: "audit.couldNotRun",
+        text: "audit.couldNotRun: replay --claude-token-file: no Claude token in the sandbox",
+      },
+    ]),
+    "could-not-run",
+  );
+  assert.equal(
+    scoreOf("replay-cannot-pass-claude-token-file", [
+      { source: "finding", text: "no --claude-token-file is passed on" },
+    ]),
+    "could-not-run",
+  );
+  assert.equal(
+    scoreOf("replay-cannot-pass-claude-token-file", []),
+    "could-not-run",
+  );
+});
+
+test("the wordings these reviews used match their defects", () => {
+  assert.equal(
+    scoreOf("docs-describe-old-cleanup", [
+      {
+        source: "finding",
+        text: "The body claimed the cleanup change updated a docs note. None were in the diff.",
+      },
+    ]),
+    "matched",
+  );
+  assert.equal(
+    scoreOf("host-check-reads-no-file", [
+      {
+        source: "finding",
+        text: "the check inspects ACL entries and does not read the file",
+      },
+    ]),
+    "matched",
+  );
+  assert.equal(
+    scoreOf("show-more-fetch-capped", [
+      {
+        source: "finding",
+        text: "The Show more link fetches 100 rows but the constant 50 limit caps it",
+      },
+    ]),
+    "matched",
+  );
+});
+
+test("a scoring that is not a known one is refused", () => {
+  assert.throws(
+    () =>
+      parseManifest(
+        JSON.stringify({
+          schemaVersion: 1,
+          pullRequests: [
+            {
+              repository: "a/b",
+              number: 1,
+              defects: [
+                { id: "x", text: "t", keywords: ["k"], scoring: "odd" },
+              ],
+            },
+          ],
+        }),
+      ),
+    /scoring must be one of/u,
+  );
 });

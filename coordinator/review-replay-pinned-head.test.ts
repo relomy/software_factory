@@ -35,7 +35,13 @@ test("a replay pinned to a commit no ref reaches (one a force-push dropped) fetc
     const { tracker: source } = await fixture.deps.createWriters();
     assert.ok("getPullRequest" in source);
     const pr = await (source as Reader).getPullRequest({ number: 7 });
-    const reader = pullRequestReader({ getPullRequest: async () => pr });
+    const reader = pullRequestReader({
+      getPullRequest: async () => pr,
+      getPullRequestBodyAsOfHead: async () => ({
+        body: "",
+        source: "none" as const,
+      }),
+    });
     const out = await runCli(
       fixture.args(
         "--state-dir",
@@ -52,4 +58,54 @@ test("a replay pinned to a commit no ref reaches (one a force-push dropped) fetc
     };
     assert.equal(printed.runRecord.startingRevision, dropped);
     git(fixture.repository, "cat-file", "-e", `${dropped}^{commit}`);
+  }));
+
+const replayWith = (
+  fixture: Parameters<Parameters<typeof withReviewRequest>[1]>[0],
+  head: string | undefined,
+  asOfHead: { body: string; source: "as-of-head" | "none" },
+) =>
+  (async () => {
+    const { tracker: source } = await fixture.deps.createWriters();
+    assert.ok("getPullRequest" in source);
+    const pr = await (source as Reader).getPullRequest({ number: 7 });
+    const reader = pullRequestReader({
+      getPullRequest: async () => pr,
+      getPullRequestBodyAsOfHead: async () => asOfHead,
+    });
+    return runCli(
+      fixture.args(
+        "--state-dir",
+        await mkdtemp(join(tmpdir(), "replay-state-")),
+        "--replay",
+        ...(head ? ["--head", head] : []),
+      ),
+      { ...fixture.deps, createPullRequestReader: async () => reader },
+    );
+  })();
+
+test("a pinned replay shows the review the body before the commit, and still resolves today's run marker", () =>
+  withReviewRequest({ pr: { state: "merged" } }, async (fixture) => {
+    const out = await replayWith(fixture, fixture.prHead, {
+      body: "body before the commit",
+      source: "as-of-head",
+    });
+    assert.equal(out.thrown, undefined);
+    assert.match(out.err.join("\n"), /replay pull request body: as-of-head/u);
+    const printed = JSON.parse(out.out[0]!) as { runRecord: unknown };
+    assert.ok(printed.runRecord, "the marker in today's body still resolved");
+  }));
+
+test("a pinned replay with no earlier body says none, and an unpinned one says current", () =>
+  withReviewRequest({ pr: { state: "merged" } }, async (fixture) => {
+    const none = await replayWith(fixture, fixture.prHead, {
+      body: "",
+      source: "none",
+    });
+    assert.match(none.err.join("\n"), /replay pull request body: none/u);
+    const current = await replayWith(fixture, undefined, {
+      body: "",
+      source: "none",
+    });
+    assert.match(current.err.join("\n"), /replay pull request body: current/u);
   }));

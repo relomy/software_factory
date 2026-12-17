@@ -56,7 +56,12 @@ test("the review arguments take --replay and, only with it, --head", () => {
   });
   assert.deepEqual(
     parseReviewArguments(["--replay", "--head", SHA, "--pr", "7"]),
-    { pullRequest: 7, runArguments: [], replay: true, head: SHA },
+    {
+      pullRequest: 7,
+      runArguments: [],
+      replay: true,
+      head: SHA,
+    },
   );
   assert.throws(() => parseReviewArguments(["--replay"]), /--pr is required/u);
   assert.throws(
@@ -97,6 +102,7 @@ const TRACKER_READS = [
   "readIssueLabels",
   "findPullRequest",
   "getPullRequest",
+  "getPullRequestBodyAsOfHead",
   "readDiscussion",
 ];
 
@@ -105,18 +111,22 @@ test("every method of the gh tracker is classified as a read or a write, and a r
     createGhTracker({ repo: "o/r", gh: async () => "", secrets: () => [] }),
   ).sort();
   assert.deepEqual(methods, [...TRACKER_READS, ...TRACKER_WRITES].sort());
-  assert.deepEqual([...PULL_REQUEST_TRACKER_METHODS], ["getPullRequest"]);
+  assert.deepEqual(
+    [...PULL_REQUEST_TRACKER_METHODS],
+    ["getPullRequest", "getPullRequestBodyAsOfHead"],
+  );
   for (const method of PULL_REQUEST_TRACKER_METHODS)
     assert.ok(TRACKER_READS.includes(method));
   const reader = pullRequestReader({
     getPullRequest: async () => ({ number: 1 }),
+    getPullRequestBodyAsOfHead: async () => ({ number: 1 }),
     postReviewComment: async () => assert.fail("a write"),
   });
   assert.equal(
     (reader as Record<string, unknown>).postReviewComment,
     undefined,
   );
-  assert.deepEqual(Object.keys(reader), ["getPullRequest"]);
+  assert.deepEqual(Object.keys(reader), [...PULL_REQUEST_TRACKER_METHODS]);
 });
 
 test("the production wiring hands a replay a reader over the session's gh that exposes only the pull request read", async () => {
@@ -164,7 +174,10 @@ test("main reads a replay's pull request through the reader over the session's g
     const { createPullRequestReader: _injected, ...production } = deps;
     const out = await runCli(
       fixture.args("--state-dir", await stateDirectory(), "--replay"),
-      { ...production, gh } as ReviewRequestDeps,
+      {
+        ...production,
+        gh,
+      } as ReviewRequestDeps,
     );
     const seen = calls.map((call) => call.slice(0, 2).join(" "));
     assert.ok(seen.includes("pr view"), `gh was reached: ${out.err.join()}`);
@@ -207,7 +220,14 @@ async function replayDeps(
       },
     ]),
   );
-  const tracker = { ...writes, getPullRequest: async () => pr };
+  const tracker = {
+    ...writes,
+    getPullRequest: async () => pr,
+    getPullRequestBodyAsOfHead: async () => ({
+      body: "body before the commit",
+      source: "as-of-head" as const,
+    }),
+  };
   const deps: ReviewRequestDeps = {
     ...fixture.deps,
     createWriters: async () => {
