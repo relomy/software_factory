@@ -25,7 +25,7 @@ const TOKEN = "not-a-real-token";
 const COMMITTED = "9".repeat(40);
 const PREFIX =
   "claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'sonnet'";
-const SETTINGS = ` '--settings' '{"attribution":{"commit":"","pr":""}}'`;
+const SETTINGS = ` '--settings' '{"attribution":{"commit":"","pr":""},"showThinkingSummaries":true}'`;
 // The implementation phase hands Claude its result schema inline, after the settings, on every turn.
 const SCHEMA = ` '--json-schema' '${JSON.stringify(phaseResultSchema("implementation"))}'`;
 

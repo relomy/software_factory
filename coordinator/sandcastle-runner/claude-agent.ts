@@ -15,8 +15,12 @@ export function factoryClaudeAgent(
 ) {
   return claudeCode(model, {
     // Sandcastle renders `config` as inline `--settings`. Blank attribution adds no `Co-Authored-By` trailer; commits
-    // keep the factory host account's git identity (ADR 0013).
-    config: { attribution: { commit: "", pr: "" } },
+    // keep the factory host account's git identity (ADR 0013). `showThinkingSummaries` makes `-p` mode keep the
+    // thinking text in the session transcript and the stream; without it each thinking block is empty.
+    config: {
+      attribution: { commit: "", pr: "" },
+      showThinkingSummaries: true,
+    },
     extraArgs: resultSchema
       ? ["--json-schema", JSON.stringify(resultSchema)]
       : undefined,

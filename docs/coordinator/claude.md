@@ -93,7 +93,10 @@ temporary storage. Native unattended execution explicitly uses
 Agent commits use the factory host account's git identity (the operator's, per
 [ADR 0013](../adr/0013-github-app-installation-token-as-the-writer-identity.md))
 and carry no AI co-author trailer: the Claude command carries `--settings` with
-blank `attribution`.
+blank `attribution`. The same `--settings` sets `showThinkingSummaries: true`, so
+the captured session transcripts and each phase's `.stream.jsonl` diagnostics
+file carry thinking summaries (a very short thought can still have an empty one);
+without it Claude Code saves thinking blocks with only a signature.
 The runner passes `CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB=0`; its effect is
 not established. The documented `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` can force
 default permissions and break unattended tools. Do not rely on subprocess
