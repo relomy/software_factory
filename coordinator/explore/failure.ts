@@ -100,11 +100,7 @@ export async function handleExploreFailure(
           if (architectureReview) dropLeadFields(draft);
           else dropReviewFields(draft);
           retainExperiments(draft);
-          const report = renderReport(
-            draft,
-            "PARTIAL — deadline-terminated",
-            true,
-          );
+          const report = renderReport(draft, true);
           if (report.length > 60_000) continue;
           state.latestDraft = path;
           deadlineDraft = draft;

@@ -34,6 +34,11 @@ import type { ModelCommandsRecord } from "./model-commands.ts";
 import type { RunCommentSection } from "./run-comment.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
+export {
+  exploreOutcomeAndAction,
+  exploreSummaryLines,
+  humanSummaryLines,
+} from "./report/human-summary.ts";
 
 /** Where a run's report goes: kept in state, or published to an issue through the injected reporter. */
 export interface ReportTarget {

@@ -1,14 +1,16 @@
 <!-- software-factory-explore:<RUN-ID> -->
-## Explore: complete
+**Outcome:** ✅ Architecture review done
+**Your action:** Read the candidates below, then file the ones worth pursuing.
+**Links:** Actions run: none
 
 <details>
 <summary>Run</summary>
 
-complete
+Outcome: ✅ Architecture review done
 
 Run: <RUN-ID>
 Starting revision: <STARTING-REVISION>
-Writer: {"mode":"gh-fallback","login":"operator"}
+Writer: operator (gh-fallback)
 
 </details>
 

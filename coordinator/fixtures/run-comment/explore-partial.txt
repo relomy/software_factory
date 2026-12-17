@@ -1,4 +1,8 @@
 <!-- software-factory-explore:<RUN-ID> -->
+**Outcome:** ⏱ Timed out
+**Your action:** Read what was found below, then re-run Explore or narrow it.
+**Links:** Actions run: none
+
 **Verdict: none (partial)** — The issue is already resolved by an existing test.
 
 - parser.mjs:12 rejects empty input.
@@ -6,11 +10,11 @@
 <details>
 <summary>Run</summary>
 
-PARTIAL — deadline-terminated
+Outcome: ⏱ Timed out
 
 Run: <RUN-ID>
 Starting revision: <STARTING-REVISION>
-Writer: {"mode":"gh-fallback","login":"operator"}
+Writer: operator (gh-fallback)
 
 </details>
 
