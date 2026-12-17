@@ -200,6 +200,43 @@ test("a red row covers a test file only when its command names that file", () =>
   assert.equal(gaps("node --test b.test.ts").length, 0);
 });
 
+test("a command names an added test file by its path or a whole basename token, not a substring, and a shared basename needs the path", () => {
+  const covered = (files: string[], command: string) =>
+    auditGaps(
+      audit({
+        red: files.map((testFile) => ({
+          testFile,
+          command,
+          output: "1 failed",
+        })),
+      }),
+      files,
+    ).length;
+  assert.equal(covered(["a.test.ts"], "node --test data.test.ts"), 1);
+  assert.equal(covered(["a.test.ts"], "node --test a.test.ts"), 0);
+  assert.equal(covered(["src/a.test.ts"], "node --test src/a.test.ts"), 0);
+  assert.equal(covered(["src/a.test.ts"], 'node --test "a.test.ts"'), 0);
+  // Two added files share a basename: the bare basename names neither, the full path names its own.
+  const both = ["x/a.test.ts", "y/a.test.ts"];
+  assert.equal(covered(both, "node --test a.test.ts"), 2);
+  assert.equal(
+    auditGaps(
+      audit({
+        red: [
+          {
+            testFile: "x/a.test.ts",
+            command: "node --test x/a.test.ts",
+            output: "f",
+          },
+        ],
+        couldNotRun: [],
+      }),
+      both,
+    ).length,
+    1,
+  );
+});
+
 test("an added test file with neither a red row nor a couldNotRun row is flagged", () => {
   assert.deepEqual(kinds(audit({ red: [] })), ["noRedEvidence"]);
 });

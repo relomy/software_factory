@@ -282,9 +282,21 @@ const covers = (named: string, file: string) =>
 
 const basename = (file: string) => file.split("/").at(-1) ?? file;
 
-// Whether `text` names the file, by its path or its basename.
-const namesFile = (text: string, file: string) =>
-  text.includes(file) || text.includes(basename(file));
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+// Whether `text` names the file: its full repo-relative path, or its basename as a whole token (after the start, `/`,
+// whitespace or a quote), the basename only when no other added file shares it. `a.test.ts` is not in `data.test.ts`.
+const namesFile = (
+  text: string,
+  file: string,
+  files: readonly string[],
+): boolean => {
+  const token = (name: string, before: string) =>
+    new RegExp(`(?:^|${before})${escaped(name)}(?![\\w.-])`, "u").test(text);
+  if (token(file, `[\\s'"]|\\./`)) return true;
+  const shared = files.filter((other) => basename(other) === basename(file));
+  return shared.length === 1 && token(basename(file), `[\\s'"/]`);
+};
 
 /** What the audit lacks for the pull request's added test files: the audit itself, then each file with neither a `red`
  * row nor a `couldNotRun` row. A `red` row covers a file when it is for that file and its command names it; a
@@ -295,14 +307,16 @@ export function auditGaps(
   diffTestFiles: readonly string[] | undefined,
 ): string[] {
   if (!audit) return ["the `audit` member is missing"];
-  return (diffTestFiles ?? [])
+  const files = diffTestFiles ?? [];
+  return files
     .filter(
       (file) =>
         !audit.red.some(
-          (row) => covers(row.testFile, file) && namesFile(row.command, file),
+          (row) =>
+            covers(row.testFile, file) && namesFile(row.command, file, files),
         ) &&
         !audit.couldNotRun.some((row) =>
-          namesFile(`${row.command} ${row.error}`, file),
+          namesFile(`${row.command} ${row.error}`, file, files),
         ),
     )
     .map(
