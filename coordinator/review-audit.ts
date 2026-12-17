@@ -252,27 +252,82 @@ const normalized = (command: string) => {
 const isWordPrefix = (prefix: string, text: string) =>
   text === prefix || text.startsWith(`${prefix} `);
 
-// The recorded commands a claimed command names: equal to it, or a prefix of whole words of the recorded one (a claim
-// may leave off trailing arguments). A recorded command is cut at 1000 characters, so only a cut one may be a prefix of
-// the claim; a short recorded command (`git`) never vouches for a longer claim.
-const recordedAs = (command: string, commands: readonly ModelCommand[]) => {
-  const wanted = normalized(command);
-  const exact = commands.filter(
-    (entry) => normalized(entry.command) === wanted,
-  );
-  if (exact.length > 0) return exact;
-  return commands.filter((entry) => {
+const REDIRECTION = /\s+(?:\d*>>?&?\s*\S+|\d*<\s*\S+)$/u;
+const withoutRedirections = (text: string) => {
+  let current = text;
+  for (;;) {
+    const next = current.replace(REDIRECTION, "");
+    if (next === current) return current;
+    current = next;
+  }
+};
+
+interface Segment {
+  text: string;
+  /** What follows it on the line: `|`, `;`, `&&`, `||`, or "" for the last segment. */
+  next: string;
+}
+
+// A recorded line split into its commands on `;`, `&&`, `||` and `|` (quotes are not parsed), each without its trailing
+// redirections (`2>&1`, `>/dev/null`).
+const segmentsOf = (command: string): Segment[] => {
+  const parts = normalized(command).split(/(\|\||&&|;|\|)/u);
+  const segments: Segment[] = [];
+  for (let index = 0; index < parts.length; index += 2)
+    segments.push({
+      text: withoutRedirections(squash(parts[index] ?? "")),
+      next: parts[index + 1] ?? "",
+    });
+  return segments.filter(({ text }) => text.length > 0);
+};
+
+// A recorded line's exit code is its last command's, so a segment piped onward (`| tail`) or followed by `;` or `||`
+// can fail without the line failing, and the line failing says nothing of it. Only the last segment, or one followed by
+// `&&` (a failure stops the line), is read from the line's exit code.
+const exitSpeaksFor = (segment: Segment) =>
+  segment.next === "" || segment.next === "&&";
+
+interface RecordedMatch {
+  entry: ModelCommand;
+  /** Whether the entry's exit code is this command's own. */
+  exitIsOwn: boolean;
+}
+
+// The recorded commands a claimed command names: the whole recorded line, or a whole segment of it, equal to the claim
+// after whitespace and redirections; else a prefix of whole words of the recorded line (a claim may leave off trailing
+// arguments). A recorded command is cut at 1000 characters, so only a cut one may be a prefix of the claim; a short
+// recorded command (`git`) never vouches for a longer claim, and part of a segment never matches.
+const recordedAs = (
+  command: string,
+  commands: readonly ModelCommand[],
+): RecordedMatch[] => {
+  const wanted = withoutRedirections(normalized(command));
+  const equal = commands.flatMap((entry) => {
+    const segments = segmentsOf(entry.command);
+    if (normalized(entry.command) === normalized(command))
+      return [{ entry, exitIsOwn: true }];
+    const hit = segments.find(({ text }) => text === wanted);
+    return hit ? [{ entry, exitIsOwn: exitSpeaksFor(hit) }] : [];
+  });
+  if (equal.length > 0) return equal;
+  return commands.flatMap((entry) => {
     const ran = normalized(entry.command);
-    return (
-      isWordPrefix(wanted, ran) ||
+    return isWordPrefix(wanted, ran) ||
       (entry.commandTruncated === true && isWordPrefix(ran, wanted))
-    );
+      ? [{ entry, exitIsOwn: segmentsOf(entry.command).length <= 1 }]
+      : [];
   });
 };
 
 const failed = (entry: ModelCommand) =>
   entry.error === true ||
   (entry.exitCode !== undefined && entry.exitCode !== 0);
+
+// Whether a recorded run of the command failed, by the exit code that speaks for it.
+const failedRun = (command: string, commands: readonly ModelCommand[]) =>
+  recordedAs(command, commands).some(
+    ({ entry, exitIsOwn }) => exitIsOwn && failed(entry),
+  );
 
 const FILE_LINE = /[\w./@-]+\.[\w]+:\d+/u;
 const hasFileLine = (text: string) => FILE_LINE.test(text);
@@ -300,11 +355,13 @@ const namesFile = (
 
 /** What the audit lacks for the pull request's added test files: the audit itself, then each file with neither a `red`
  * row nor a `couldNotRun` row. A `red` row covers a file when it is for that file and its command names it; a
- * `couldNotRun` row covers the files its command or error names. This is what the model is asked to repair. Empty when
+ * `couldNotRun` row covers the files its command or error names, and, when the command record is given, only when its
+ * command is a recorded run that failed (a plan or a command never tried clears nothing). This is what the model is asked to repair. Empty when
  * the audit has what is needed. */
 export function auditGaps(
   audit: ReviewAudit | undefined,
   diffTestFiles: readonly string[] | undefined,
+  commands?: readonly ModelCommand[],
 ): string[] {
   if (!audit) return ["the `audit` member is missing"];
   const files = diffTestFiles ?? [];
@@ -315,8 +372,10 @@ export function auditGaps(
           (row) =>
             covers(row.testFile, file) && namesFile(row.command, file, files),
         ) &&
-        !audit.couldNotRun.some((row) =>
-          namesFile(`${row.command} ${row.error}`, file, files),
+        !audit.couldNotRun.some(
+          (row) =>
+            namesFile(`${row.command} ${row.error}`, file, files) &&
+            (!commands || failedRun(row.command, commands)),
         ),
     )
     .map(
@@ -391,11 +450,14 @@ export function auditFlags(
   if (commands)
     for (const row of audit.red) {
       const recorded = recordedAs(row.command, commands);
-      if (recorded.length > 0 && !recorded.some(failed))
+      if (
+        recorded.length > 0 &&
+        !recorded.some(({ entry, exitIsOwn }) => exitIsOwn && failed(entry))
+      )
         flags.push(
           flag(
             "noRedEvidence",
-            `Flagged: the audit's red row for ${oneLine(row.testFile)} names a command that did not fail in the session's command record: \`${oneLine(row.command)}\`.`,
+            `Flagged: the audit's red row for ${oneLine(row.testFile)} names a command that did not fail in the session's command record (or whose failure a pipe or semicolon would hide): \`${oneLine(row.command)}\`.`,
           ),
         );
     }
@@ -454,10 +516,10 @@ export function auditFlags(
     flags.push(
       flag(
         "couldNotRun",
-        `Flagged: the review could not run \`${oneLine(row.command)}\`: ${oneLine(row.error)}`,
+        `Flagged: the review could not run \`${oneLine(row.command)}\`${commands && !failedRun(row.command, commands) ? " (the command record shows no failed run of it, so it clears no test file)" : ""}: ${oneLine(row.error)}`,
       ),
     );
-  for (const gap of auditGaps(audit, diffTestFiles))
+  for (const gap of auditGaps(audit, diffTestFiles, commands))
     flags.push(flag("noRedEvidence", `Flagged: ${gap}.`));
   return flags;
 }

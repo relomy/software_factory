@@ -83,6 +83,110 @@ test("a claimed command matches the normalized recorded command, not any claim c
   );
 });
 
+const COMPOUND =
+  "cat x | head -170; node scripts/run-unit-tests.mjs a.test.ts b.test.ts 2>&1 | tail -20";
+
+test("a claimed command equal to a whole segment of a recorded compound line is in the record; part of a segment is not", () => {
+  const unrecorded = (command: string, recorded = COMPOUND) =>
+    auditFlags(
+      audit({
+        commandsRun: [{ command, result: "passed", output: "ok" }],
+        red: [],
+      }),
+      {
+        diffTestFiles: [],
+        commands: [{ command: recorded, exitCode: 0 }],
+      },
+    ).filter((f) => f.kind === "unrecordedCommand").length;
+  assert.equal(
+    unrecorded("node scripts/run-unit-tests.mjs a.test.ts b.test.ts"),
+    0,
+  );
+  assert.equal(unrecorded("cat x"), 0);
+  assert.equal(unrecorded("head -170"), 0);
+  assert.equal(unrecorded("node scripts/run-unit-tests.mjs a.test.ts"), 1);
+  assert.equal(unrecorded("run-unit-tests.mjs a.test.ts b.test.ts"), 1);
+});
+
+test("a red row claimed from a segment counts the line's exit code only when a pipe or semicolon does not mask it", () => {
+  const redFlags = (recorded: string, exitCode: number) =>
+    auditFlags(
+      audit({
+        commandsRun: [],
+        red: [
+          {
+            testFile: "a.test.ts",
+            command: "node --test a.test.ts",
+            output: "f",
+          },
+        ],
+      }),
+      {
+        diffTestFiles: ["a.test.ts"],
+        commands: [{ command: recorded, exitCode }],
+      },
+    ).map((f) => f.kind);
+  // A pipe's exit is the last command's, so `| tail` can hide a failure.
+  assert.deepEqual(redFlags("node --test a.test.ts 2>&1 | tail -5", 1), [
+    "noRedEvidence",
+  ]);
+  assert.deepEqual(redFlags("node --test a.test.ts; echo done", 1), [
+    "noRedEvidence",
+  ]);
+  assert.deepEqual(redFlags("ls | node --test a.test.ts 2>&1", 1), []);
+  assert.deepEqual(redFlags("node --test a.test.ts && echo ok", 1), []);
+  assert.deepEqual(redFlags("node --test a.test.ts", 1), []);
+});
+
+test("a couldNotRun row clears a test file only when its command is a recorded failed run", () => {
+  const gaps = (
+    row: { command: string; error: string },
+    commands: { command: string; exitCode: number }[],
+  ) =>
+    auditGaps(audit({ red: [], couldNotRun: [row] }), ["a.test.ts"], commands)
+      .length;
+  const ran = [{ command: "npm test", exitCode: 0 }];
+  // The real shapes: a description of a plan, and a command that was never tried or that passed.
+  assert.equal(
+    gaps(
+      {
+        command: "red run for a.test.ts",
+        error: "The diff only adds arguments",
+      },
+      ran,
+    ),
+    1,
+  );
+  assert.equal(
+    gaps(
+      {
+        command: "npm test",
+        error: "Not run; only the focused tests a.test.ts were run.",
+      },
+      ran,
+    ),
+    1,
+  );
+  assert.equal(
+    gaps({ command: "node --test a.test.ts", error: "EPERM" }, [
+      { command: "cd x && node --test a.test.ts", exitCode: 1 },
+    ]),
+    0,
+  );
+  const flags = auditFlags(
+    audit({
+      red: [],
+      couldNotRun: [{ command: "red run for a.test.ts", error: "plan" }],
+    }),
+    { commands: ran, diffTestFiles: ["a.test.ts"] },
+  );
+  assert.deepEqual(
+    flags.map((f) => f.kind),
+    ["couldNotRun", "noRedEvidence"],
+  );
+  assert.match(flags[0]!.line, /no failed run/);
+});
+
 test("a red row naming a recorded command that passed is flagged; one that failed is not", () => {
   const row = (command: string) =>
     audit({
