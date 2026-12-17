@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { psAvailable } from "../coordinator/test-capabilities.ts";
+import { parseProcessLine } from "./run-unit-tests.mjs";
 import { childEnv } from "./test-support/child-env.ts";
 
 const runner = new URL("./run-unit-tests.mjs", import.meta.url);
@@ -17,7 +18,7 @@ const hang = relative(
 );
 const skipWithoutPs = psAvailable() ? false : "sandbox denies /bin/ps";
 
-function runFixture(env: NodeJS.ProcessEnv, files: string[]) {
+function runFixture(env: NodeJS.ProcessEnv, files: string[], denyPs = false) {
   return spawnSync(
     process.execPath,
     [
@@ -27,6 +28,7 @@ function runFixture(env: NodeJS.ProcessEnv, files: string[]) {
        process.exitCode = await runUnitTests(process.argv.slice(1), {
          testTimeoutMs: 10000,
          suiteTimeoutMs: 2500,
+         ${denyPs ? 'listProcesses: () => { throw new Error("spawnSync /bin/ps EPERM"); }' : ""}
        });`,
       ...files,
     ],
@@ -70,6 +72,33 @@ for (const mode of ["pass", "fail"]) {
     },
   );
 }
+
+test(
+  "a detached child spawned with a rebuilt childEnv is still killed when the run ends",
+  { skip: skipWithoutPs },
+  async (t) => {
+    const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const pidFile = join(root, "pid");
+    const result = runFixture(
+      {
+        ...process.env,
+        UNIT_TEST_FIXTURE_PID_FILE: pidFile,
+        UNIT_TEST_FIXTURE_MODE: "pass",
+        UNIT_TEST_FIXTURE_REBUILT_ENV: "1",
+      },
+      [hang],
+    );
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    t.after(() => {
+      if (isRunning(pid)) process.kill(pid, "SIGKILL");
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    if (isRunning(pid)) await setTimeout(250);
+    assert.equal(isRunning(pid), false, "child with a rebuilt env survived");
+  },
+);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   test(
@@ -124,3 +153,37 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     },
   );
 }
+
+test("parseProcessLine reads the pid, group and rest of a ps line", () => {
+  assert.deepEqual(parseProcessLine("  123  45 node -e x FOO=bar"), {
+    pid: 123,
+    pgid: 45,
+    rest: "node -e x FOO=bar",
+  });
+  assert.equal(parseProcessLine("not a process line"), null);
+  assert.equal(parseProcessLine(""), null);
+});
+
+test(
+  "the suite deadline kills a marked detached child when the process tree walk fails",
+  { skip: skipWithoutPs },
+  async (t) => {
+    const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const pidFile = join(root, "pid");
+    const result = runFixture(
+      { ...process.env, UNIT_TEST_FIXTURE_PID_FILE: pidFile },
+      [hang],
+      true,
+    );
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    t.after(() => {
+      if (isRunning(pid)) process.kill(pid, "SIGKILL");
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Unit suite exceeded 2500 ms/u, result.stderr);
+    if (isRunning(pid)) await setTimeout(250);
+    assert.equal(isRunning(pid), false, "marked child survived the timeout");
+  },
+);
