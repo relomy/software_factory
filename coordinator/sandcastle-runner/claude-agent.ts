@@ -5,7 +5,7 @@ import { agentTempEnvironment } from "./agent-phase-preflight.ts";
 
 // Tools no phase is asked to use. Implement, Review, Explore, architecture review, correction and browser review work
 // with `Agent`, `Bash`, `Read`, `Edit`, `Write` and `StructuredOutput`; none names these, and a prompt that did would be
-// failed by coordinator/sandcastle-runner/claude-denied-tools.test.ts. Denying them, and the built-in skills, trims each request's fixed context.
+// failed by coordinator/sandcastle-runner-claude-denied-tools.test.ts. Denying them, and the built-in skills, trims each request's fixed context.
 export const CLAUDE_DENIED_TOOLS = [
   "Skill",
   "Workflow",

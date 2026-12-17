@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CLAUDE_DENIED_TOOLS } from "./claude-agent.ts";
+import { CLAUDE_DENIED_TOOLS } from "./sandcastle-runner.ts";
 
-const PROMPTS = join(import.meta.dirname, "..", "prompts");
+const PROMPTS = join(import.meta.dirname, "prompts");
 
 test("no phase prompt names a tool the Claude agent denies", () => {
   const names = readdirSync(PROMPTS).filter((name) => name.endsWith(".md"));
