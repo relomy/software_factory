@@ -17,6 +17,8 @@ Current revision: {{currentCommit}}
 
 {{linkedContextSection}}
 
+The complete originating issue and discussion above are mandatory reading. Record material limitations, including relevant unlinked documents you could not inspect.
+
 Investigate plausible competing explanations using repository evidence and useful experiments.
 Do not stop merely because the first explanation seems plausible. Done when every competing explanation has a cited observation for or against it, or a named reason it could not be tested. Exhaustive proof and reproduction are not required. If a blocker or the budget ends the run first, report what remains untested. Do not wait for interactive answers.
 

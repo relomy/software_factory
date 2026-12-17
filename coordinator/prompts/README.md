@@ -171,7 +171,7 @@ after the investigation and never changes labels. Full originating issue metadat
 comments are prompt arguments; none is interpolated into a shell command.
 The `linkedContext` argument adds bounded first-hop GitHub issue/document reads plus explicit
 inaccessible and omitted reference records (#137). Linked context has its own count/byte budget
-and cannot replace the complete originating discussion. The prompt forbids further external
+and cannot replace the complete originating discussion. When linked references exist, the prompt forbids further external
 traversal, asks for relevant supplied references to be considered, and requires disclosure of
 references actually read, material omissions and affected conclusions. The host appends its
 reference ledger even to deadline reports; model statements and factual relevance remain the

@@ -435,6 +435,15 @@ test("an Explore prompt includes the linked-context and draft paragraphs only wh
   const bare = await buildPhasePrompt("exploration", exploration, context, []);
   assert.equal(bare.arguments.linkedContextSection, "");
   assert.equal(bare.arguments.draftSection, "");
+  // These apply to every run, linked references or not.
+  assert.match(
+    bare.template,
+    /originating issue and discussion above are mandatory/u,
+  );
+  assert.match(
+    bare.template,
+    /relevant unlinked documents you could not inspect/u,
+  );
   const withInputs = await buildPhasePrompt(
     "exploration",
     {
