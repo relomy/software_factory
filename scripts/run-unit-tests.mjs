@@ -46,6 +46,24 @@ export function hostLimits(cpus = availableParallelism()) {
     : { suiteTimeoutMs: 300_000, testConcurrency: Math.max(cpus - 1, 1) };
 }
 
+// FACTORY_UNIT_SUITE_TIMEOUT_MS, when set and not empty, replaces the
+// host-derived suite timeout (hosted macOS runners sometimes need longer than
+// the default). It must be a positive integer of milliseconds, at most
+// MAX_TIMER_MS (setTimeout treats a larger delay as 1 ms): any other value
+// throws, so a typo cannot silently fall back to the default.
+const MAX_TIMER_MS = 2_147_483_647;
+export const SUITE_TIMEOUT_ENV = "FACTORY_UNIT_SUITE_TIMEOUT_MS";
+export function suiteTimeoutFromEnv(env = process.env) {
+  const value = env[SUITE_TIMEOUT_ENV];
+  if (value === undefined || value === "") return undefined;
+  if (!/^[1-9][0-9]*$/u.test(value) || Number(value) > MAX_TIMER_MS) {
+    throw new Error(
+      `${SUITE_TIMEOUT_ENV} must be a positive integer of milliseconds, at most ${MAX_TIMER_MS}, got ${JSON.stringify(value)}`,
+    );
+  }
+  return Number(value);
+}
+
 // On macOS /usr/bin/git is an xcode-select shim that costs about 3.4 ms of CPU
 // per spawn against 1.7 ms for the real binary, and git is 92% of the suite's
 // spawns. Run the real one directly: a symlink first on PATH. Git finds its
@@ -111,7 +129,7 @@ export async function runUnitTests(
   files,
   {
     testTimeoutMs = 90_000,
-    suiteTimeoutMs = hostLimits().suiteTimeoutMs,
+    suiteTimeoutMs = suiteTimeoutFromEnv() ?? hostLimits().suiteTimeoutMs,
     testConcurrency = hostLimits().testConcurrency,
     listProcesses = listProcessTable,
     // Count the processes each test file starts and print the total
@@ -399,6 +417,12 @@ if (import.meta.main) {
     parsed = parseArguments(process.argv.slice(2));
   } catch (error) {
     console.error(`${error.message} (known: ${[...KNOWN_FLAGS].join(", ")})`);
+    process.exit(2);
+  }
+  try {
+    suiteTimeoutFromEnv();
+  } catch (error) {
+    console.error(error.message);
     process.exit(2);
   }
   process.exitCode = await runUnitTests(parsed.files, {

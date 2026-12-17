@@ -11,22 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { childEnv } from "./test-support/child-env.ts";
 import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
 
 // The runner's spawn counting (docs/TESTING.md#unit-runner); the report itself is
 // proved in spawn-report.test.ts and the counter in spawn-counter.test.ts.
 const runner = new URL("./run-unit-tests.mjs", import.meta.url);
-
-// A copy of the environment without the outer runner's test context.
-function childEnv(
-  env: NodeJS.ProcessEnv = process.env,
-  { dropNodeOptions = false }: { dropNodeOptions?: boolean } = {},
-): NodeJS.ProcessEnv {
-  const copy = { ...env };
-  delete copy.NODE_TEST_CONTEXT;
-  if (dropNodeOptions) delete copy.NODE_OPTIONS;
-  return copy;
-}
 
 function runRunner(
   files: string[],
