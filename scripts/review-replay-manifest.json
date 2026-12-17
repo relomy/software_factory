@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "pullRequests": [
+    {
+      "repository": "relomy/software_factory",
+      "number": 1124,
+      "defects": [
+        {
+          "id": "implement-test-cannot-fail",
+          "text": "The Implement test could never fail: it asserted `code !== undefined` after `.catch(() => -1)`.",
+          "keywords": [
+            "catch(() => -1)",
+            "code !== undefined",
+            "cannot fail",
+            "can never fail",
+            "never fail"
+          ]
+        }
+      ]
+    },
+    { "repository": "relomy/software_factory", "number": 1125, "defects": [] },
+    {
+      "repository": "relomy/software_factory",
+      "number": 1128,
+      "defects": [
+        {
+          "id": "docs-describe-old-cleanup",
+          "text": "Docs described the old cleanup, not the new sweep.",
+          "keywords": [
+            "docs describe",
+            "docs still",
+            "documentation still",
+            "outdated doc",
+            "stale doc"
+          ]
+        },
+        {
+          "id": "rebuilt-env-escapes-sweep",
+          "text": "Children spawned with a rebuilt env escaped the sweep.",
+          "keywords": [
+            "rebuilt env",
+            "env: {}",
+            "without process.env",
+            "escape the sweep",
+            "escapes the sweep",
+            "escaped the sweep"
+          ]
+        },
+        {
+          "id": "reviewer-ps-denied",
+          "text": "The reviewer could not run the tests because its sandbox denied /bin/ps.",
+          "keywords": ["/bin/ps", "ps denied", "ps is denied"]
+        }
+      ]
+    },
+    {
+      "repository": "relomy/software_factory",
+      "number": 1130,
+      "defects": [
+        {
+          "id": "old-saved-state-fails-typecheck",
+          "text": "State saved before the change failed to type-check against the new required fields.",
+          "keywords": [
+            "saved before",
+            "older state",
+            "old saved state",
+            "required field",
+            "no longer type-check",
+            "fails to type-check",
+            "does not type-check"
+          ]
+        }
+      ]
+    },
+    {
+      "repository": "relomy/factory_ops",
+      "number": 174,
+      "defects": [
+        {
+          "id": "host-check-reads-no-file",
+          "text": "The new host check never read a file; on the real folder layout it passed without verifying anything.",
+          "keywords": [
+            "never read",
+            "never reads",
+            "reads no file",
+            "passes without",
+            "vacuous",
+            "verifies nothing"
+          ]
+        }
+      ]
+    },
+    {
+      "repository": "relomy/factory_ops",
+      "number": 176,
+      "defects": [
+        {
+          "id": "show-more-fetch-capped",
+          "text": "The \"Show more\" link asked for 100 runs while the fetch stayed capped at 50.",
+          "keywords": [
+            "show more",
+            "capped at 50",
+            "cap of 50",
+            "limit of 50",
+            "100 runs"
+          ]
+        }
+      ]
+    }
+  ]
+}

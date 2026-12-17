@@ -86,6 +86,8 @@ A review of an allowlisted repository can also drive a headless browser ([browse
 - **Refusals** (a closed or merged pull request, a fork, or a present factory marker that is malformed, ambiguous, missing its saved run record or publication, or otherwise unverifiable) name the reason and happen before the lease or any record exists: no `runId`, no ended-run summary ([Ended-run output](#ended-run-output)).
 - **Each request is a new review.** It mints a fresh task id (`review-<pr>-<8 hex>`) and branch `factory/<that id>`, and never modifies the saved run's record, report or retained work. A review that ends unresolved is refused by managed admission like any other run until it is resolved.
 
+Measure a change to the review against fixed pull requests with the [review replay](../docs/coordinator/review-replay.md).
+
 Investigate an issue and post a report ([explore.md](../docs/coordinator/explore.md)):
 
 ```sh
