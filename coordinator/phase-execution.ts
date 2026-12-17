@@ -28,6 +28,7 @@ import {
   type ReviewFindingSet,
 } from "./review-findings.ts";
 import { diffTestFiles } from "./review-diff-tests.ts";
+import { hostGit } from "./host-git.ts";
 import { upsertSession, type ModelCommandsRecord } from "./model-commands.ts";
 import { pullRequestBody } from "./publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
@@ -127,7 +128,7 @@ export function makePhaseExecution({
       head ??
       (typeof state.currentHead === "string" ? state.currentHead : undefined);
     return repository && base && to
-      ? diffTestFiles(String(repository), base, String(to))
+      ? diffTestFiles(hostGit, String(repository), base, String(to))
       : undefined;
   };
 
