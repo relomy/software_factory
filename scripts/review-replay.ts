@@ -426,7 +426,7 @@ export function endedRunSummary(
 export const USAGE = `usage:
   node scripts/review-replay-cli.ts replay --out <report.json> --provider <p> --model <m>
       [--checkout <owner/name>=<path>]... [--prompt-revision <git ref>] [--manifest <file>] [--runner <r>]
-      [--claude-token-file <file>] [--codex-home <dir>]
+      [--claude-token-file <file>] [--codex-home <dir>] [--keep-state <dir>]
   node scripts/review-replay-cli.ts compare <baseline.json> <candidate.json>`;
 
 export interface ReplayArguments {
@@ -441,6 +441,9 @@ export interface ReplayArguments {
   /** Credentials for each `review`, forwarded verbatim and never recorded in the report. */
   claudeTokenFile: string | null;
   codexHome: string | null;
+  /** A directory to keep each replay's state directory under, or null for a temporary one that is removed. Never
+   * recorded in the report. */
+  keepState: string | null;
 }
 
 const VALUE_FLAGS = new Set([
@@ -453,6 +456,7 @@ const VALUE_FLAGS = new Set([
   "--checkout",
   "--claude-token-file",
   "--codex-home",
+  "--keep-state",
 ]);
 
 export function parseReplayArguments(args: string[]): ReplayArguments {
@@ -492,6 +496,7 @@ export function parseReplayArguments(args: string[]): ReplayArguments {
     runner: values.get("--runner") ?? "sandcastle",
     claudeTokenFile: values.get("--claude-token-file") ?? null,
     codexHome: values.get("--codex-home") ?? null,
+    keepState: values.get("--keep-state") ?? null,
   };
   return parsed;
 }
