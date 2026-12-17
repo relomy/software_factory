@@ -95,6 +95,21 @@ function scanReferences(text: string) {
   return references;
 }
 
+// The first reference a closing keyword takes in the same repository as `repository` (`Fixes #N` or `Fixes owner/name#N`),
+// or undefined. A reference to another repository is skipped, and so is one in code or a comment.
+export function firstClosingReference(body: string, repository: string) {
+  const pattern = new RegExp(
+    String.raw`(?<![A-Za-z0-9])(?:${CLOSING_KEYWORD})[*_]*:?[*_]*[ \t]+(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#(\d+)\b`,
+    "gi",
+  );
+  for (const match of maskCode(body).matchAll(pattern)) {
+    const named = match[1];
+    if (named === undefined || named.toLowerCase() === repository.toLowerCase())
+      return Number(match[2]);
+  }
+  return undefined;
+}
+
 export function parseIssueReferences(body: string) {
   return scanReferences(maskCode(body)).map(({ number, marked }) => ({
     number,

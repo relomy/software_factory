@@ -12,6 +12,8 @@ import {
   type Writers,
 } from "./execution-inputs.ts";
 import { repositorySlug } from "./host-git.ts";
+import { firstClosingReference } from "./issue-references.ts";
+import { NO_SOURCE_ISSUE_NOTICE } from "./review-no-source.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
 import {
   newReviewTaskId,
@@ -82,17 +84,27 @@ export async function prepareReview(
   });
   options.branch = provenance.branch;
   let task = reviewTask({ taskId, pullRequest });
-  if (provenance.source) {
-    options.sourceIssue = describeSourceIssue(provenance.source);
-    const source = (await fetchIssue(
-      provenance.source.repo,
-      provenance.source.issue,
-    ).catch((error: unknown) => {
-      // The source issue's title and body reach the model: one written by an untrusted author refuses the review.
-      throw error instanceof UntrustedAuthorError
-        ? new ReviewRefusal("untrusted-author", error.message)
-        : error;
-    })) as {
+  // A saved association wins and the body is ignored; without one, the body's first closing reference names it.
+  const repository = repositorySlugOrUndefined(repositoryPath);
+  const closing =
+    provenance.source || !repository
+      ? undefined
+      : firstClosingReference(provenance.pullRequest.body ?? "", repository);
+  const sourceIssue =
+    provenance.source ??
+    (closing === undefined
+      ? undefined
+      : { repo: repository!.toLowerCase(), issue: closing });
+  if (sourceIssue) {
+    options.sourceIssue = describeSourceIssue(sourceIssue);
+    const source = (await fetchIssue(sourceIssue.repo, sourceIssue.issue).catch(
+      (error: unknown) => {
+        // The source issue's title and body reach the model: one written by an untrusted author refuses the review.
+        throw error instanceof UntrustedAuthorError
+          ? new ReviewRefusal("untrusted-author", error.message)
+          : error;
+      },
+    )) as {
       title: string;
       body?: string | null;
     };
@@ -100,7 +112,7 @@ export async function prepareReview(
   } else {
     task = {
       ...task,
-      request: "No source issue is available for this pull request.",
+      request: NO_SOURCE_ISSUE_NOTICE,
     };
   }
   // A review does not lock the pull request: GitHub refuses the App's own review comment on a locked pull request
