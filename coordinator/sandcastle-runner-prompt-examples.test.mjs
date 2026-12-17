@@ -112,7 +112,12 @@ test("every phase prompt's result example is accepted through the real runner an
       );
     }
     for (const example of examples) {
-      const filled = fillPlaceholders(example);
+      // The prompt gives a member that does not apply as null; an enforced turn's `unwrapReport` drops those nulls.
+      const filled = Object.fromEntries(
+        Object.entries(fillPlaceholders(example)).filter(
+          ([, member]) => member !== null,
+        ),
+      );
       const label = `${name} ${JSON.stringify(example)}`;
       // The engine reads PR text only from an implementation and a review commit, so correction's example has none.
       if (phase === "correction")
