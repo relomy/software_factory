@@ -11,7 +11,6 @@ import test from "node:test";
 import { createGhTracker, createImplementationWriters } from "./gh.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
 import {
-  gitStandIn,
   reviewRecords,
   runCli,
   SAVED_ID,
@@ -25,6 +24,7 @@ import type { WithSession } from "./cli-dependencies.ts";
 import { initializeRunRepository } from "./run-repository.ts";
 import { testWithSeatbelt } from "./test-capabilities.ts";
 import { UntrustedAuthorError } from "./trusted-text.ts";
+import { gitStandIn } from "../scripts/test-support/git-stand-in.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 // withReviewRequest points HOME at its fixture while a test runs; the real home is read once, at import.

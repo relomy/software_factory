@@ -8,9 +8,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fakeGithubApp } from "./github-app-fake.ts";
+import { gitStandIn } from "../scripts/test-support/git-stand-in.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import {
-  gitStandIn,
   reviewRecords,
   runCli,
   thrownMessage,
