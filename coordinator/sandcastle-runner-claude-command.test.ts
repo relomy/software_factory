@@ -26,6 +26,7 @@ const COMMITTED = "9".repeat(40);
 const PREFIX =
   "claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'sonnet'";
 const SETTINGS = ` '--settings' '{"attribution":{"commit":"","pr":""},"showThinkingSummaries":true}'`;
+const TRIMMING = ` '--disable-slash-commands' '--disallowedTools' 'Skill,Workflow,ScheduleWakeup,ListAgents,ReportFindings'`;
 // The implementation phase hands Claude its result schema inline, after the settings, on every turn.
 const SCHEMA = ` '--json-schema' '${JSON.stringify(phaseResultSchema("implementation"))}'`;
 
@@ -100,7 +101,7 @@ describe("the factory's Claude agent", () => {
       prompt: "PROMPT",
       dangerouslySkipPermissions: true,
     });
-    assert.equal(command, `${PREFIX}${SETTINGS}${SCHEMA}`);
+    assert.equal(command, `${PREFIX}${SETTINGS}${TRIMMING}${SCHEMA}`);
     assert.equal(stdin, "PROMPT");
     assert.doesNotMatch(command, /(?:^|\s)-p(?:\s|$)/u);
   });
@@ -111,7 +112,10 @@ describe("the factory's Claude agent", () => {
       dangerouslySkipPermissions: true,
       resumeSession: "sess-1",
     });
-    assert.equal(command, `${PREFIX} --resume 'sess-1'${SETTINGS}${SCHEMA}`);
+    assert.equal(
+      command,
+      `${PREFIX} --resume 'sess-1'${SETTINGS}${TRIMMING}${SCHEMA}`,
+    );
   });
 
   test("captures sessions and carries the task temp directory and token only as provider env", () => {

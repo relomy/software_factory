@@ -97,6 +97,12 @@ blank `attribution`. The same `--settings` sets `showThinkingSummaries: true`, s
 the captured session transcripts and each phase's `.stream.jsonl` diagnostics
 file carry thinking summaries (a very short thought can still have an empty one);
 without it Claude Code saves thinking blocks with only a signature.
+Every Claude phase starts with `--disable-slash-commands`, which drops Claude Code's built-in skills (`code-review`,
+`security-review`, `simplify`, ...), and `--disallowedTools Skill,Workflow,ScheduleWakeup,ListAgents,ReportFindings`.
+No phase (Implement, Review, Explore, architecture review, correction, browser review) is asked to use any of them, and
+`coordinator/sandcastle-runner/claude-denied-tools.test.ts` fails if a prompt under `coordinator/prompts/` names one. On a trivial run
+this cut each request's input from 14,903 to 10,955 tokens. Every phase keeps `Agent`, `Bash`, `Read`, `Edit`, `Write`
+and `StructuredOutput`.
 The runner passes `CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB=0`; its effect is
 not established. The documented `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` can force
 default permissions and break unattended tools. Do not rely on subprocess
