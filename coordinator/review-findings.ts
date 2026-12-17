@@ -88,6 +88,10 @@ export interface ReviewGate {
   held: boolean;
 }
 
+/** A gate as read back from saved state: `findings` and `fixed` are absent from one saved before they were kept. */
+export type SavedReviewGate = Omit<ReviewGate, "findings" | "fixed"> &
+  Partial<Pick<ReviewGate, "findings" | "fixed">>;
+
 type Raw = Record<string, unknown>;
 
 const isRecord = (value: unknown): value is Raw =>
@@ -375,7 +379,6 @@ export function reviewOutcome({
     deferredCriteria.length === criteria.length &&
     fixedFindings.length === 0;
   return {
-    findingCount: findings.length,
     fixedFindings,
     unresolvedFindings,
     unmetCriteria,
@@ -396,7 +399,7 @@ export function reviewOutcome({
 export function reviewGateOf(review: ReviewFindingSet): ReviewGate {
   const outcome = reviewOutcome(review);
   return {
-    findings: outcome.findingCount,
+    findings: review.findings?.length ?? 0,
     fixed: outcome.fixedFindings.length,
     requiredUnresolved: outcome.unresolvedFindings.length,
     optionalDeclined: outcome.declinedFindings.filter(

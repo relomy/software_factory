@@ -132,9 +132,18 @@ test("the gate counts the findings the review submitted and the ones it fixed", 
     findings: [fixed, { ...fixed, title: "Other" }, optional, finding],
     criteria: [],
   });
-  const gate = state.reviewGate as { findings: number; fixed: number };
-  assert.equal(gate.findings, 4);
-  assert.equal(gate.fixed, 2);
+  assert.deepEqual(state.reviewGate, {
+    findings: 4,
+    fixed: 2,
+    requiredUnresolved: 1,
+    optionalDeclined: 0,
+    inferredDeferred: 0,
+    downgradedTested: 0,
+    unnamedBarriers: 0,
+    allInferred: false,
+    testFileCheck: "unlisted",
+    held: true,
+  });
 });
 
 test("an unresolved required finding keeps the pull request draft and ends needs-human", async () => {

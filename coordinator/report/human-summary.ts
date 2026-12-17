@@ -7,7 +7,7 @@ import { reviewOutcome, testFileCheckOf } from "../review-findings.ts";
 import type {
   ReviewCriterion,
   ReviewFinding,
-  ReviewGate,
+  SavedReviewGate,
 } from "../review-findings.ts";
 import { WORKFLOW_FILES_NEED_HUMAN } from "../workflow-files-need-human.ts";
 
@@ -21,7 +21,7 @@ export interface HumanSummaryState {
   setupFailure?: unknown;
   reviewFindings?: ReviewFinding[] | null;
   reviewCriteria?: ReviewCriterion[] | null;
-  reviewGate?: ReviewGate | null;
+  reviewGate?: SavedReviewGate | null;
   pullRequestReview?: unknown;
   checkAttempts?: { result: string }[];
   publication?: {
