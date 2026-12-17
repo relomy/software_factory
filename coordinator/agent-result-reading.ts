@@ -104,7 +104,15 @@ export function readAgentResult(
     };
   let output: ResultValue;
   try {
-    output = JSON.parse(blocks[0]!.trim());
+    // The members a result gives as null (the prompt's shapes do) are absent, as `unwrapReport` reads an enforced turn.
+    const parsed: unknown = JSON.parse(blocks[0]!.trim());
+    output = (
+      parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? Object.fromEntries(
+            Object.entries(parsed).filter(([, member]) => member !== null),
+          )
+        : parsed
+    ) as ResultValue;
   } catch (cause) {
     return {
       kind: "invalid",
