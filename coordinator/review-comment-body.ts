@@ -9,7 +9,7 @@ import {
   testFileCheckOf,
   type ReviewCriterion,
   type ReviewFinding,
-  type ReviewGate,
+  type SavedReviewGate,
 } from "./review-findings.ts";
 import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
@@ -26,7 +26,7 @@ export function buildReviewCommentBody({
     reviewDetails?: string | null;
     reviewFindings?: ReviewFinding[] | null;
     reviewCriteria?: ReviewCriterion[] | null;
-    reviewGate?: ReviewGate | null;
+    reviewGate?: SavedReviewGate | null;
     pullRequestReview?: {
       diffEmpty?: boolean;
       factoryOwned?: boolean;
