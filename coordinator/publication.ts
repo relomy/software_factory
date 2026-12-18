@@ -23,6 +23,7 @@ export {
   resolveFactoryPullRequest,
   runMarker,
 };
+export { createGuardedGit } from "./publication/guarded-git.ts";
 export {
   createGitPublisher,
   type ChangedFile,

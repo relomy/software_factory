@@ -15,7 +15,7 @@ import {
   openAppSession,
   secretsOf,
 } from "./writer-session/app-session.ts";
-import type { Wait } from "./writer-session/github-retry.ts";
+import type { Wait } from "./retry-delays.ts";
 import { isSandboxReadable } from "./writer-session/sandbox-read-roots.ts";
 import {
   parseSavedWriterIdentity,

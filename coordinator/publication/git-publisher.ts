@@ -7,6 +7,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { hostGit } from "../host-git.ts";
 import { privateGitSetup } from "../private-git-setup.ts";
 import { validatePublication } from "../publication-validation.ts";
+import type { Wait } from "../retry-delays.ts";
 import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
 import {
   publishScreenshots,
@@ -53,6 +54,7 @@ export function createGitPublisher({
   access,
   diagnosticsDirectory,
   beforeScreenshotPush,
+  wait,
 }: {
   repositoryPath: string;
   remote?: string;
@@ -64,6 +66,8 @@ export function createGitPublisher({
   diagnosticsDirectory?: string;
   // A test seam: runs before each attempt to push the screenshot branch.
   beforeScreenshotPush?: () => void | Promise<void>;
+  // A test seam: the wait between `ls-remote` attempts.
+  wait?: Wait;
 }) {
   const run = createGuardedGit({
     repositoryPath,
@@ -72,6 +76,7 @@ export function createGitPublisher({
     access,
     diagnosticsDirectory,
     secrets,
+    ...(wait ? { wait } : {}),
   });
   const intended = async (
     runRepository: GitRunRepository,

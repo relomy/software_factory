@@ -6,6 +6,11 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { gitChildEnv } from "../git-env.ts";
 import { appendPushRejections, gitFailureReason } from "../push-output.ts";
+import {
+  pauseBetweenAttempts,
+  RETRY_DELAYS_MS,
+  type Wait,
+} from "../retry-delays.ts";
 import { runObservedPush } from "../push-diagnostics.ts";
 
 const execFileAsync = promisify(execFile);
@@ -33,6 +38,7 @@ export function createGuardedGit({
   access,
   diagnosticsDirectory,
   secrets,
+  wait = pauseBetweenAttempts,
 }: {
   repositoryPath: string;
   remote: string;
@@ -41,6 +47,8 @@ export function createGuardedGit({
   diagnosticsDirectory: string | undefined;
   /** The writer session's secrets, for redacting a failed push's output. */
   secrets: () => readonly string[];
+  /** Waits between `ls-remote` attempts; injected so tests do not sleep. */
+  wait?: Wait;
 }) {
   const run = async (
     args: [string, ...string[]],
@@ -80,49 +88,102 @@ export function createGuardedGit({
       ...env,
       ...access?.env,
     });
-    try {
-      if (args[0] === "push" && access)
-        return (await runObservedPush({
-          args,
-          cwd,
-          env: childEnv,
-          diagnosticsDirectory,
-          secrets: secrets(),
-        })) as GitResult;
-      return await execFileAsync("git", args, { cwd, env: childEnv });
-    } catch (error) {
-      if (network && access) {
-        // Retain only fixed reasons and process metadata from command errors.
-        const exit =
-          Number.isInteger((error as GitFailure)?.code) &&
-          (error as { code: number }).code >= 0 &&
-          (error as { code: number }).code <= 255
-            ? (error as { code: number }).code
-            : "unknown";
-        const category =
-          {
-            __proto__: null,
-            ENOENT: "unavailable",
-            EACCES: "unavailable",
-            ETIMEDOUT: "timeout",
-            ABORT_ERR: "aborted",
-          }[(error as GitFailure)?.code as string] ??
-          (exit !== "unknown" ? "process-exit" : "command-failure");
-        const reason =
-          args[0] === "push"
-            ? (error as GitFailure).reason
-            : gitFailureReason(error);
-        const stderrDiagnostics = (error as GitFailure).stderrOutputPath
-          ? `; push-output=${(error as GitFailure).stderrOutputPath}`
-          : "";
-        throw access.reject(
-          `${reason ? `${reason}; ` : ""}git ${args[0]}; category=${category}; exit=${exit}${stderrDiagnostics}`,
-        );
+    // Only `ls-remote` reads alone, so only it is repeated: a push that reported a failure may have reached GitHub.
+    const retried = network && access !== undefined && args[0] === "ls-remote";
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        if (args[0] === "push" && access)
+          // oxlint-disable-next-line eslint/no-await-in-loop -- A push is attempted once: the loop only repeats `ls-remote`.
+          return (await runObservedPush({
+            args,
+            cwd,
+            env: childEnv,
+            diagnosticsDirectory,
+            secrets: secrets(),
+          })) as GitResult;
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each retry waits for the attempt before it.
+        return await execFileAsync("git", args, { cwd, env: childEnv });
+      } catch (error) {
+        if (network && access) {
+          // Retain only fixed reasons and process metadata from command errors.
+          const exit =
+            Number.isInteger((error as GitFailure)?.code) &&
+            (error as { code: number }).code >= 0 &&
+            (error as { code: number }).code <= 255
+              ? (error as { code: number }).code
+              : "unknown";
+          const category =
+            {
+              __proto__: null,
+              ENOENT: "unavailable",
+              EACCES: "unavailable",
+              ETIMEDOUT: "timeout",
+              ABORT_ERR: "aborted",
+            }[(error as GitFailure)?.code as string] ??
+            (exit !== "unknown" ? "process-exit" : "command-failure");
+          const reason =
+            args[0] === "push"
+              ? (error as GitFailure).reason
+              : gitFailureReason(error);
+          const delay = RETRY_DELAYS_MS[attempt - 1];
+          if (
+            retried &&
+            delay !== undefined &&
+            category !== "unavailable" &&
+            category !== "aborted" &&
+            isRetryableReason(reason)
+          ) {
+            // A stopped or aborted run makes no further attempt: this throws the access's own stop.
+            access.assertActive(cwd);
+            try {
+              // oxlint-disable-next-line eslint/no-await-in-loop -- The pause before the next attempt.
+              await wait(delay);
+            } catch {
+              throw access.reject(
+                failureMessage(reason, args[0], category, exit, "", attempt),
+              );
+            }
+            access.assertActive(cwd);
+            continue;
+          }
+          const stderrDiagnostics = (error as GitFailure).stderrOutputPath
+            ? `; push-output=${(error as GitFailure).stderrOutputPath}`
+            : "";
+          throw access.reject(
+            failureMessage(
+              reason,
+              args[0],
+              category,
+              exit,
+              stderrDiagnostics,
+              retried ? attempt : undefined,
+            ),
+          );
+        }
+        if (transport === "validated-push")
+          appendPushRejections(error as Error & { stdout?: unknown });
+        throw error;
       }
-      if (transport === "validated-push")
-        appendPushRejections(error as Error & { stdout?: unknown });
-      throw error;
     }
   };
   return run;
+}
+
+// A 5xx, a network reason or no recognised reason may pass on its own; a credential or another HTTP status will not.
+function isRetryableReason(reason: string | undefined) {
+  if (reason === undefined) return true;
+  const status = /^HTTP status (\d{3})$/u.exec(reason)?.[1];
+  if (status) return status.startsWith("5");
+  return !/credential rejection$/u.test(reason);
+}
+
+function failureMessage(
+  reason: string | undefined,
+  operation: string,
+  category: string,
+  exit: number | string,
+  diagnostics: string,
+  attempts: number | undefined,
+) {
+  return `${reason ? `${reason}; ` : ""}git ${operation}; category=${category}; exit=${exit}${attempts === undefined ? "" : `; attempts=${attempts}`}${diagnostics}`;
 }

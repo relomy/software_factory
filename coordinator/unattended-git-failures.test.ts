@@ -48,6 +48,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         repositoryPath: repo,
         access: session.gitAccess,
         diagnosticsDirectory,
+        wait: async () => {},
       });
       const invoke = () =>
         publisher.remoteBranchSha({
@@ -56,7 +57,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
       await assert.rejects(invoke(), (error: Error) => {
         assert.equal(
           error.message,
-          "Unattended GitHub access failed (git ls-remote; category=process-exit; exit=7); no further GitHub calls permitted",
+          "Unattended GitHub access failed (git ls-remote; category=process-exit; exit=7; attempts=3); no further GitHub calls permitted",
         );
         assert.equal(session.gitAccess.signal.reason, error);
         assert.equal(error.cause, undefined);
@@ -70,7 +71,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
       await assert.rejects(session.gh(["pr", "view"]), /stopped/);
       await assert.rejects(invoke(), /stopped/);
       assert.equal(calls, 0);
-      assert.equal(await readFile(marker, "utf8"), "called\n");
+      assert.equal(await readFile(marker, "utf8"), "called\n".repeat(3));
     } finally {
       process.env.PATH = previous;
     }

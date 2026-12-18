@@ -3,13 +3,11 @@
 // any PATCH are never retried: a second one can duplicate or reorder a write. Every other status is not retried
 // either. The retries happen inside one call, before the session decides whether to stop. Private to
 // `coordinator/writer-session.ts`.
-import { setTimeout as pause } from "node:timers/promises";
-
-/** Waits `ms` before the next attempt; injected so tests do not sleep. */
-export type Wait = (ms: number, signal?: AbortSignal) => Promise<unknown>;
-
-// The pause before each retry: two retries, so at most three attempts and four seconds of waiting per call.
-const RETRY_DELAYS_MS = [1_000, 3_000];
+import {
+  pauseBetweenAttempts,
+  RETRY_DELAYS_MS,
+  type Wait,
+} from "../retry-delays.ts";
 
 // The `gh api` flags that add a request body, which makes gh default to POST.
 const BODY_FLAGS = /^(?:--(?:input|field|raw-field)(?:=.*)?|-[fF]|-[fF].+)$/u;
@@ -64,7 +62,7 @@ export async function retryServerErrors<T>(
   {
     idempotent,
     signal,
-    wait = (ms, waitSignal) => pause(ms, undefined, { signal: waitSignal }),
+    wait = pauseBetweenAttempts,
   }: { idempotent: boolean; signal?: AbortSignal; wait?: Wait | undefined },
 ): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
