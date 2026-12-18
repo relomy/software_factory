@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
   createMissingCheckout,
+  describeLimit,
   prepareSourceCheckout,
   standardCheckoutPath,
 } from "./forwarded-request.ts";
@@ -257,6 +258,13 @@ test("when every attempt times out the error says so with the attempts", async (
       return true;
     },
   );
+});
+
+test("a limit of whole minutes is named in minutes and any other in seconds", () => {
+  assert.equal(describeLimit(300_000), "5 minutes");
+  assert.equal(describeLimit(60_000), "1 minute");
+  assert.equal(describeLimit(200), "0.2s");
+  assert.equal(describeLimit(90_000), "90s");
 });
 
 test("a checkout with origin/main gets the shorter limit and one without gets the longer", async (t) => {

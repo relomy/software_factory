@@ -56,6 +56,14 @@ function hasOriginMain(checkout: string) {
   }
 }
 
+// A limit of whole minutes reads as minutes ("5 minutes"), any other as seconds ("0.2s").
+export function describeLimit(limitMs: number) {
+  const minutes = limitMs / 60_000;
+  if (Number.isInteger(minutes) && minutes >= 1)
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return `${limitMs / 1000}s`;
+}
+
 function fetchFailureText(
   repository: string,
   reason: string | undefined,
@@ -65,7 +73,7 @@ function fetchFailureText(
 ) {
   const plural = attempt === 1 ? "attempt" : "attempts";
   const cause = timedOut
-    ? `the fetch timed out after ${limit / 1000}s`
+    ? `the fetch timed out after ${describeLimit(limit)}`
     : (reason ?? "git fetch failed");
   const base = `Could not fetch forwarded source main for ${repository}: ${cause} (${attempt} ${plural})`;
   return reason === "HTTP status 403" || reason === "HTTP status 404"

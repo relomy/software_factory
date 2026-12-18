@@ -15,12 +15,18 @@ import {
 } from "../coordinator/writer-session.ts";
 import {
   createMissingCheckout,
+  describeLimit,
   prepareSourceCheckout,
   standardCheckoutPath,
 } from "./forwarded-request/source-checkout.ts";
 import { isRepositoryName } from "./repository-name.ts";
 
-export { createMissingCheckout, prepareSourceCheckout, standardCheckoutPath };
+export {
+  createMissingCheckout,
+  describeLimit,
+  prepareSourceCheckout,
+  standardCheckoutPath,
+};
 
 // Opens the receiver's writer session; the production one passes the production ports (`gh`, `fetch`, state directory).
 export type OpenForwardedSession = (
