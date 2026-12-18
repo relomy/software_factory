@@ -119,25 +119,30 @@ async function complete(
     taskId = "run",
     failPost = undefined as Error | undefined,
     // The `gh` the tracker calls: the fake itself, or a writer session's guarded runner over it.
-    through = async (gh: Gh): Promise<Gh> => gh,
+    through = undefined as ((gh: Gh) => Promise<Gh>) | undefined,
     failOn = "POST" as "POST" | "files" | "reviews",
   } = {},
 ) {
-  const gh = fakeGh({
-    "pulls/7/files --paginate": () =>
-      failPost && failOn === "files" ? failPost : [FILES],
-    "pulls/7/reviews --paginate": () =>
-      failPost && failOn === "reviews" ? failPost : [reviews],
-    "--method POST repos/o/r/pulls/7/reviews": () =>
-      failPost && failOn === "POST" ? failPost : { id: 5 },
-    "issues/7/comments --paginate": [[]],
-    "--method POST repos/o/r/issues/7/comments": { id: 9 },
-    "pr ready": "",
-  });
+  // Behind a writer session the session is the guard and never forwards an operation label, so the fake underneath
+  // keeps answering; otherwise the fake stops after a failure as the session does.
+  const gh = fakeGh(
+    {
+      "pulls/7/files --paginate": () =>
+        failPost && failOn === "files" ? failPost : [FILES],
+      "pulls/7/reviews --paginate": () =>
+        failPost && failOn === "reviews" ? failPost : [reviews],
+      "--method POST repos/o/r/pulls/7/reviews": () =>
+        failPost && failOn === "POST" ? failPost : { id: 5 },
+      "issues/7/comments --paginate": [[]],
+      "--method POST repos/o/r/issues/7/comments": { id: 9 },
+      "pr ready": "",
+    },
+    { keepsGoingAfterFailure: through !== undefined },
+  );
   const tracker = createGhTracker({
     secrets: () => [],
     repo: "o/r",
-    gh: await through(gh),
+    gh: through ? await through(gh) : gh,
   });
   const pullRequest = { number: 7, url: "u", draft: true };
   const publication = {

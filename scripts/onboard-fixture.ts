@@ -225,25 +225,30 @@ export async function servedAccount(
   const each = names.map((name) =>
     repositoryHandlers(name, repositories[name] ?? {}),
   );
-  const gh = fakeGh({
-    // Before `api user`, which this call's arguments also contain.
-    "user/repos": [
-      names.map((name) => ({
-        full_name: name,
-        archived: repositories[name]?.archived ?? false,
-      })),
-    ],
-    "variable list --repo relomy/software_factory": [
-      { name: "FACTORY_APP_CLIENT_ID", value: app.clientId },
-      { name: "FACTORY_APP_SLUG", value: app.slug },
-      { name: "FACTORY_APP_KEY_FILE", value: keyFile },
-    ],
-    "api user": (args: string[]) =>
-      args.length === 2 ? OPERATOR : new Error(`unexpected gh call`),
-    ...(Object.fromEntries(
-      each.flatMap(({ handlers }) => Object.entries(handlers)),
-    ) as NonNullable<Parameters<typeof fakeGh>[0]>),
-  });
+  // Onboarding runs under the operator's own `gh` login, which has no App-session stop, and the tests read a failed
+  // repository lookup beside the successful ones: the fake keeps answering.
+  const gh = fakeGh(
+    {
+      // Before `api user`, which this call's arguments also contain.
+      "user/repos": [
+        names.map((name) => ({
+          full_name: name,
+          archived: repositories[name]?.archived ?? false,
+        })),
+      ],
+      "variable list --repo relomy/software_factory": [
+        { name: "FACTORY_APP_CLIENT_ID", value: app.clientId },
+        { name: "FACTORY_APP_SLUG", value: app.slug },
+        { name: "FACTORY_APP_KEY_FILE", value: keyFile },
+      ],
+      "api user": (args: string[]) =>
+        args.length === 2 ? OPERATOR : new Error(`unexpected gh call`),
+      ...(Object.fromEntries(
+        each.flatMap(({ handlers }) => Object.entries(handlers)),
+      ) as NonNullable<Parameters<typeof fakeGh>[0]>),
+    },
+    { keepsGoingAfterFailure: true },
+  );
   const forwarders = Object.fromEntries(
     names.map((name, index) => [name, each[index]?.forwarder]),
   );
