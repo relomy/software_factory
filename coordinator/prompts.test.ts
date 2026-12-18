@@ -196,6 +196,27 @@ test("implementation and correction prompts take the setup and hook rules from o
   assert.equal(other.arguments.workspaceRules, undefined);
 });
 
+test("the commit prompts tell the agent never to touch branches or tags and to ignore branch names in issue text", async () => {
+  const rule = [
+    /never create, switch or delete branches or tags/iu,
+    /ignore branch names/iu,
+  ];
+  for (const phase of ["implementation", "correction"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    const { arguments: args } = await buildPhasePrompt(
+      phase,
+      task,
+      context,
+      [],
+    );
+    const rules = stringAt(args.workspaceRules, "workspaceRules");
+    for (const pattern of rule) assert.match(rules, pattern, phase);
+  }
+  const review = await buildPhasePrompt("review", task, context, []);
+  for (const pattern of rule) assert.match(review.template, pattern);
+  assert.equal(review.arguments.workspaceRules, undefined);
+});
+
 test("the shared rules forbid bypassing hooks, say what to do on rejection, and say setup already ran", async () => {
   const { arguments: args } = await buildPhasePrompt(
     "implementation",

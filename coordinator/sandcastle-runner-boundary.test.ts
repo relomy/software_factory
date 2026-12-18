@@ -74,7 +74,8 @@ const stages: Record<string, Stage> = {
       execFileSync("git", ["-C", root.source, "tag", "planted"]);
       return { stdout: "no result block", commits: [], iterations: [] };
     },
-    error: /changed the source repository's git data \(1 change\)/,
+    error:
+      /changed the source repository's git data \(1 change\).*refs\/tags\/planted/,
     keys: ["agentTempDirectory", "sourceGitChanges"],
     modelInvoked: true,
     sourceGitChange: /^refs\/tags\/planted: created at [0-9a-f]{40}$/,

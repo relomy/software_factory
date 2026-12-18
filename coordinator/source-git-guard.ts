@@ -104,7 +104,7 @@ export async function openSourceGitGuard({
       if (changes.length > 0) {
         throw Object.assign(
           new Error(
-            `A sandboxed phase changed the source repository's git data (${changes.length} change${changes.length === 1 ? "" : "s"}); nothing was restored`,
+            `A sandboxed phase changed the source repository's git data (${changes.length} change${changes.length === 1 ? "" : "s"}); nothing was restored. ${describeChanges(changes)}`,
             outcome.error ? { cause: outcome.error } : undefined,
           ),
           { sourceGitChanges: changes },
@@ -114,6 +114,35 @@ export async function openSourceGitGuard({
       return outcome.value as Result;
     },
   };
+}
+
+const NAMED_SUBJECTS = 3;
+const SUBJECT_LIMIT = 80;
+const BRANCH_HINT =
+  "A new branch usually comes from a branch name in the issue text.";
+
+// Names the first few changed refs, so the operator need not open the saved record; a ref name holds no ": ".
+function describeChanges(changes: string[]) {
+  const subjects = [
+    ...new Set(
+      changes.map((change) => {
+        const end = change.indexOf(": ");
+        return end === -1 ? change : change.slice(0, end);
+      }),
+    ),
+  ];
+  const named = subjects
+    .slice(0, NAMED_SUBJECTS)
+    .map((subject) =>
+      subject.length > SUBJECT_LIMIT
+        ? `${subject.slice(0, SUBJECT_LIMIT - 1)}…`
+        : subject,
+    );
+  const more = subjects.length - named.length;
+  const created = changes.some((change) =>
+    /^refs\/heads\/[^ ]+: created at /u.test(change),
+  );
+  return `Changed: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}${created ? `. ${BRANCH_HINT}` : ""}`;
 }
 
 // Sandcastle rejects a mount whose host path is missing; a file that appears later is left to detection.

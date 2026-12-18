@@ -124,6 +124,54 @@ test("a phase that throws after changing the source reports the change, not its 
   });
 });
 
+test("a created branch is named in the message with a hint", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    await assert.rejects(
+      guard.around(async () => git(repo, "branch", "refactor/token-budget-x")),
+      (error: GuardFailure) =>
+        /\(1 change\); nothing was restored\. Changed: refs\/heads\/refactor\/token-budget-x\./.test(
+          error.message,
+        ) &&
+        error.message.includes(
+          "A new branch usually comes from a branch name in the issue text.",
+        ),
+    );
+  });
+});
+
+test("many changed refs name at most 3, count the rest and stay short", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    await assert.rejects(
+      guard.around(async () => {
+        for (let i = 0; i < 12; i += 1)
+          git(repo, "tag", `t${String(i).padStart(2, "0")}`, "main");
+      }),
+      (error: GuardFailure) =>
+        error.sourceGitChanges.length === 12 &&
+        error.message.includes(
+          "Changed: refs/tags/t00, refs/tags/t01, refs/tags/t02 and 9 more",
+        ) &&
+        !error.message.includes("refs/tags/t03") &&
+        !error.message.includes("A new branch") &&
+        error.message.length < 400,
+    );
+  });
+});
+
+test("a long changed ref name is cut to 80 characters", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    const name = `refs/tags/${"x".repeat(120)}`;
+    await assert.rejects(
+      guard.around(async () =>
+        git(repo, "tag", name.slice("refs/tags/".length), "main"),
+      ),
+      (error: GuardFailure) =>
+        error.message.includes(`Changed: ${name.slice(0, 79)}…`) &&
+        !error.message.includes(name.slice(0, 81)),
+    );
+  });
+});
+
 test("a phase that throws without touching the source keeps its own error", async () => {
   await withGuard(async ({ guard }) => {
     await assert.rejects(
@@ -265,7 +313,8 @@ test("a change set longer than any preview is reported in full, never summarized
   await withGuard(async ({ repo, guard }) => {
     const main = git(repo, "rev-parse", "main");
     const { changes } = await guarded(guard, async () => {
-      for (let i = 0; i < 12; i += 1) git(repo, "tag", `t${i}`, main);
+      for (let i = 0; i < 12; i += 1)
+        git(repo, "tag", `t${String(i).padStart(2, "0")}`, main);
       git(repo, "pack-refs", "--all");
     });
     const packed = changes.filter((line) => line.startsWith("packed-refs: "));
