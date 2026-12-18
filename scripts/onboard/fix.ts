@@ -1,7 +1,7 @@
 // Fix mode of the onboarding command, private to `scripts/onboard.ts`: it turns each missing piece of the assessment
 // into a write, and reports the piece as fixed, or blocked with the reason. Identities follow #672: the App
 // installation token ensures labels (create, or update colour and description; never rename or delete); the operator's gh sets the secret; the
-// forwarder is committed by the operator and its pull request opened by the App (`./forwarder.ts`).
+// forwarder is committed by the operator and its pull request opened by the App (`./forwarder.ts`); the operator's gh also creates the Actions policy, only when a public repository has none for the forwarder.
 import type { Gh, Mint, Piece } from "../onboard.ts";
 import {
   DISPATCH_SECRET,
@@ -10,6 +10,31 @@ import {
 } from "./dispatch-token.ts";
 import type { LabelChange } from "./labels.ts";
 import { openForwarderPullRequest, type ForwarderState } from "./forwarder.ts";
+import { createArgs, type PolicyBody } from "./policy.ts";
+
+// Creates the Actions policy through the operator's gh, never the App (which never gets Administration). Only a
+// create: an existing policy is never changed.
+async function createPolicy(
+  repository: string,
+  body: PolicyBody,
+  gh: Gh,
+): Promise<Piece> {
+  try {
+    await gh(createArgs(repository), { input: JSON.stringify(body) });
+  } catch (error) {
+    return {
+      piece: "actions-policy",
+      status: "blocked",
+      detail: `creating the Actions policy ${body.name}: ${(error as Error).message}`,
+      hint: `Check the operator's gh may write ${repository}'s Actions policies (gh auth status), then run this command again`,
+    };
+  }
+  return {
+    piece: "actions-policy",
+    status: "fixed",
+    detail: `created the Actions policy ${body.name}, allowing ${body.rules[0]?.parameters.allowed_events.join(" and ")} for ${body.conditions.workflow_path.include.join(", ")}`,
+  };
+}
 
 async function ensureLabels(
   repository: string,
@@ -72,12 +97,14 @@ export async function fixPieces(
     mint,
     labels,
     forwarder,
+    policy,
     dispatchTokenFile,
   }: {
     gh: Gh;
     mint: Mint;
     labels: LabelChange[];
     forwarder?: ForwarderState;
+    policy?: PolicyBody;
     dispatchTokenFile: string;
   },
 ): Promise<{ pieces: Piece[]; stopped: boolean }> {
@@ -110,6 +137,8 @@ export async function fixPieces(
       fixed.push(
         await openForwarderPullRequest(repository, forwarder, { gh, mint }),
       );
+    else if (piece.piece === "actions-policy" && policy)
+      fixed.push(await createPolicy(repository, policy, gh));
     else fixed.push(piece);
     // oxlint-enable eslint/no-await-in-loop
   }

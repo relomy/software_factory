@@ -301,7 +301,7 @@ a policy whose path is `~ALL` restricts every workflow, so one that allows only
 the forwarder's events blocks the repository's other workflows, such as CI on
 `push`. The policy should not restrict actors. If it does, it must list both
 the owner and `relomy-factory[bot]`, because App-sent label events otherwise
-fail (ADR 0013, item 8). Onboarding checks this but does not create the policy. The operator's own credentials can create it through the API (`POST /repos/<owner>/<repo>/actions/policies`, as was done for this repository), so the browser is not required.
+fail (ADR 0013, item 8). Onboarding checks this, and in fix mode creates the policy (through the operator's `gh`, never the App) when a public repository has none for the forwarder; it never changes an existing one.
 
 The repository variable `FACTORY_FORWARDER_RUNS_ON` chooses the forwarder's
 runner ([ADR 0018](adr/0018-a-repository-variable-chooses-the-forwarders-runner.md)). Its value must be a JSON list of runner labels, such as
@@ -386,7 +386,7 @@ or the App itself) or the operator (as a user). A policy that is disabled or in
 evaluate mode, or one for other workflows, blocks nothing. The hint links each
 blocking policy's own settings page, as GitHub's API links it
 (`https://github.com/<owner>/<repo>/settings/actions/rules/<id>`); fix the
-policy there, or through the API (the operator's `gh` can create one with `POST /repos/<owner>/<repo>/actions/policies`, though onboarding itself never does).
+policy there, or through the API (the operator's `gh` can create one with `POST /repos/<owner>/<repo>/actions/policies`, which the hint prints as a ready command).
 
 An active policy that restricts the forwarder and whose workflow paths are
 anything but the forwarder's own (`~ALL`, none, or a pattern such as
@@ -404,9 +404,13 @@ forwarder, or it allows `pull_request_target`) and why it does not qualify: it
 is disabled or in evaluate mode, it leaves out one of the template's events,
 the App or the operator, or its workflow paths leave out the forwarder. The
 hint then links each one's settings page, to fix it there; with no such policy,
-it links the Actions settings, to create one. The command cannot create
-a policy, so `--check` exits non-zero on the missing row, and fix mode reports
-it blocked, as it does a missing installation, and exits non-zero.
+it links the Actions settings. Both hints name the policy
+`factory-dispatch: allow pull_request_target` and print a `gh api --method POST
+repos/<owner>/<repo>/actions/policies --input -` command with its JSON body (the
+template's events, the forwarder's path, no actor rule). `--check` exits non-zero
+on the missing row. Fix mode creates that policy, through the operator's `gh`,
+only when no policy is meant for the forwarder; with one that does not qualify,
+or a blocking one, it writes nothing and reports the row blocked.
 
 #### Dispatch token
 

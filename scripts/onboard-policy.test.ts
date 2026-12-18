@@ -1,5 +1,5 @@
-// The onboarding command's Actions policy row, driven over the gh fake and the GitHub App fake: check only, in both
-// modes; the command never creates or edits a policy.
+// The onboarding command's Actions policy row, driven over the gh fake and the GitHub App fake: check only in both
+// modes except one create: a public repository with no policy for the forwarder (`onboard-policy-public.test.ts`).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertNoWrites, repository, served } from "./onboard-fixture.ts";
