@@ -39,7 +39,7 @@ a policy whose path is `~ALL` restricts every workflow, so one that allows only
 the forwarder's events blocks the repository's other workflows, such as CI on
 `push`. The policy should not restrict actors. If it does, it must list both
 the owner and `relomy-factory[bot]`, because App-sent label events otherwise
-fail (ADR 0013, item 8). Onboarding checks this but does not create the policy. The operator's own credentials can create it through the API (`POST /repos/<owner>/<repo>/actions/policies`, as was done for this repository), so the browser is not required.
+fail (ADR 0013, item 8). Onboarding checks this, and in fix mode creates the policy (through the operator's `gh`, never the App) when a public repository has none for the forwarder; it never changes an existing one.
 
 The repository variable `FACTORY_FORWARDER_RUNS_ON` chooses the forwarder's
 runner ([ADR 0018](adr/0018-a-repository-variable-chooses-the-forwarders-runner.md)). Its value must be a JSON list of runner labels, such as

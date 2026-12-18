@@ -10,8 +10,8 @@ repository.
 factory's labels, the dispatch secret and the forwarder, after the same
 assessment as the check below, and marks each piece it changed as fixed. The App
 installation token ensures the factory's labels (the five `agent:*` request
-labels and the triage labels `needs-triage`, `needs-info`, `ready-for-agent` and
-`needs-decision`; one table in `scripts/onboard/labels.ts`): it creates a
+labels and the triage labels `needs-triage`, `needs-info`, `ready-for-agent`, `needs-decision` and
+`parked`; one table in `scripts/onboard/labels.ts`): it creates a
 missing label with the table's colour and description, and updates the colour
 and description of one that differs. It never renames or deletes a label and
 never touches one outside the table, so re-running the command is how a new or
@@ -55,7 +55,7 @@ exits non-zero when anything is missing or blocked. `--json` prints the report a
 JSON for scripts.
 
 Both modes also check the repository's Actions policies, and neither ever
-creates or edits one. The operator's `gh` reads them
+edits one (only fix mode creates one, below). The operator's `gh` reads them
 (`GET /repos/<owner>/<repo>/actions/policies`, then each policy by id).
 An active policy whose workflow paths take in the forwarder blocks the piece
 when its event list leaves out one of the template's events (`issues`,
@@ -64,7 +64,7 @@ or the App itself) or the operator (as a user). A policy that is disabled or in
 evaluate mode, or one for other workflows, blocks nothing. The hint links each
 blocking policy's own settings page, as GitHub's API links it
 (`https://github.com/<owner>/<repo>/settings/actions/rules/<id>`); fix the
-policy there, or through the API (the operator's `gh` can create one with `POST /repos/<owner>/<repo>/actions/policies`, though onboarding itself never does).
+policy there, or through the API (the operator's `gh` can create one with `POST /repos/<owner>/<repo>/actions/policies`, which the hint prints as a ready command).
 
 An active policy that restricts the forwarder and whose workflow paths are
 anything but the forwarder's own (`~ALL`, none, or a pattern such as
@@ -82,6 +82,10 @@ forwarder, or it allows `pull_request_target`) and why it does not qualify: it
 is disabled or in evaluate mode, it leaves out one of the template's events,
 the App or the operator, or its workflow paths leave out the forwarder. The
 hint then links each one's settings page, to fix it there; with no such policy,
-it links the Actions settings, to create one. The command cannot create
-a policy, so `--check` exits non-zero on the missing row, and fix mode reports
-it blocked, as it does a missing installation, and exits non-zero.
+it links the Actions settings. Both hints name the policy
+`factory-dispatch: allow pull_request_target` and print a `gh api --method POST
+repos/<owner>/<repo>/actions/policies --input -` command with its JSON body (the
+template's events, the forwarder's path, no actor rule). `--check` exits non-zero
+on the missing row. Fix mode creates that policy, through the operator's `gh`,
+only when no policy is meant for the forwarder; with one that does not qualify,
+or a blocking one, it writes nothing and reports the row blocked.
