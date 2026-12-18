@@ -2,6 +2,7 @@
 // so a pull request body can paste it instead of counting by hand.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { summarize } from "./test-inventory-move-report.ts";
 import {
   fixture,
   lastLine,
@@ -114,4 +115,26 @@ test("a run with no advisory prints no such line", (t) => {
   const result = prove(f, [pair("a.mjs", "b.ts")]);
   passes(result.output, result.exitCode);
   assert.doesNotMatch(result.output, /advisory by kind/);
+});
+
+test("equal counts are ordered by label so the same input prints the same line", () => {
+  const kinds = new Map([
+    ["runtime difference: changed", 2],
+    ["erased satisfies", 2],
+    ["normalized trailing comma", 3],
+  ]);
+  const { advisoryKinds } = summarize({
+    blocks: [],
+    problems: [],
+    failures: 0,
+    tolerated: 0,
+    advisory: 7,
+    advisoryKinds: kinds,
+    pairs: 1,
+    unaligned: 0,
+  });
+  assert.equal(
+    advisoryKinds,
+    "advisory by kind: 3 normalized trailing comma, 2 erased satisfies, 2 runtime difference: changed",
+  );
 });

@@ -110,9 +110,7 @@ export function runTestInventory(options: InventoryOptions): {
     reasons.push(`${advisory} advisory`);
     ok = false;
   }
-  if (advisory > 0 && move?.advisoryKinds) {
-    output += `${move.advisoryKinds}\n`;
-  }
+  if (move?.advisoryKinds) output += `${move.advisoryKinds}\n`;
   output += ok
     ? `RESULT: PASS${advisory > 0 ? ` (${advisory} advisory)` : ""}\n`
     : `RESULT: FAIL (exit 1): ${reasons.join(", ")}\n`;
