@@ -153,7 +153,7 @@ export async function prReviewFollowUp(
 
 // What the review is given in place of the standards review when that session produced nothing usable.
 export const NO_STANDARDS_REVIEW =
-  "No standards review is available. Read `CODING_STANDARDS.md` yourself, from first line to last, and check the change against it.";
+  "No standards review is available. If the repository has one, read `CODING_STANDARDS.md` yourself, from first line to last, and check the change against it.";
 
 const NO_STANDARDS_FILE_NOTICE =
   "This repository has no `CODING_STANDARDS.md`. Only steps 2, 5 and 6 apply, and the verdict is `Standards: PASS`.";

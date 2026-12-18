@@ -211,6 +211,11 @@ for (const [label, standards] of [
         harness.calls[1]!.promptArgs.standardsReview!,
         /CODING_STANDARDS\.md/u,
       );
+      // A repository may have none: the notice does not order a read of a file that is not there.
+      assert.match(
+        harness.calls[1]!.promptArgs.standardsReview!,
+        /If the repository has one/u,
+      );
       assert.deepEqual(harness.recorded, [{ ran: false }]);
     }));
 
