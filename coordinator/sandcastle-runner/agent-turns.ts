@@ -309,6 +309,8 @@ export async function runAgentTurns(
   // to be saved before the fix turn runs.
   const prReviewTurns = async (first: ModelTurn): Promise<ModelTurn> => {
     prose = first.stdout.trim();
+    // Its list would be empty too, and read as a review that found nothing.
+    if (!prose) throw new Error("The pull request review wrote no review");
     const resumeFrom = (from: ModelTurn, prompt: string, file: string) =>
       (observeCodexTurn as ObserveTurn)(
         context.observation,
@@ -329,7 +331,7 @@ export async function runAgentTurns(
       try {
         latest = await resumeFrom(
           latest,
-          extra.prompt,
+          extra.capturePrompt ?? extra.prompt,
           extraLogPath("screenshots"),
         );
       } catch (error) {
@@ -381,12 +383,14 @@ export async function runAgentTurns(
       ...listed,
       commits: [...first.commits, ...listed.commits],
     });
+    const early = await discardLeftBehind(runner, beforeHead);
+    if (early) {
+      await context.recordReviewDiscard?.({ ...early, after: "review" });
+      latest = { ...latest, commits: [] };
+    }
     // An unreadable list is the tail's failure, which keeps the prose.
     if (read.kind !== "valid") return latest;
     const list = read.output as Record<string, unknown>;
-    const early = await discardLeftBehind(runner, beforeHead);
-    if (early)
-      await context.recordReviewDiscard?.({ ...early, after: "review" });
     if (list.result === "blocked") {
       prReviewOutput = {
         result: "blocked",

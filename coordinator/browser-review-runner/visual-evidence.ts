@@ -21,7 +21,7 @@ export interface VisualEvidenceRequirement {
   correction: (
     retainedCount: number,
     screenshotDirectory: string,
-  ) => { prompt: string } | undefined;
+  ) => { prompt: string; capturePrompt: string } | undefined;
   unmetNote: (
     retainedCount: number,
     correctionTurn: CorrectionTurn,
@@ -66,8 +66,10 @@ export function visualEvidenceRequirement(
         : `**Screenshots are required for this review.** The change touches these UI paths, and explaining why you did not use the browser does not waive the requirement:\n\n${listed(matchedPaths)}`,
     correction: (retainedCount, screenshotDirectory) => {
       if (!unmet(retainedCount)) return undefined;
+      const capture = `Screenshots are required for this review and none were retained. The change touches these UI paths:\n\n${listed(matchedPaths)}\n\nTake them now, of each changed route at ${CAPTURE_WIDTHS}, unless the issue asks otherwise, and save them as PNG files in \`${screenshotDirectory}\`.`;
       return {
-        prompt: `Screenshots are required for this review and none were retained. The change touches these UI paths:\n\n${listed(matchedPaths)}\n\nTake them now, of each changed route at ${CAPTURE_WIDTHS}, unless the issue asks otherwise, and save them as PNG files in \`${screenshotDirectory}\`. If the browser or the app does not run, return \`blocked\` with that as the \`blocker\`.\n\nThe result you give now replaces your earlier one, so give exactly one complete result as your final output, in its \`report\` member: the verdict, \`summary\` and \`details\`, and, if you committed, \`prSummary\`, \`prEvidence\` and \`prMergeDanger\`.`,
+        capturePrompt: `${capture} If the browser or the app does not run, say so. Change nothing else.`,
+        prompt: `${capture} If the browser or the app does not run, return \`blocked\` with that as the \`blocker\`.\n\nThe result you give now replaces your earlier one, so give exactly one complete result as your final output, in its \`report\` member: the verdict, \`summary\` and \`details\`, and, if you committed, \`prSummary\`, \`prEvidence\` and \`prMergeDanger\`.`,
       };
     },
     unmetNote: (retainedCount, correctionTurn) =>

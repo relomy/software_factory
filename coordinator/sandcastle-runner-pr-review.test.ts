@@ -8,8 +8,11 @@ import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
+import type { PhaseContext } from "./run-task-types.ts";
 
 const FIXED = "9".repeat(40);
+const REWRITTEN = "8".repeat(40);
+const OLDER = "7".repeat(40);
 const PROSE =
   "Reviewed. The retry loop never stops when the token is revoked (src/a.ts:12).";
 
@@ -38,17 +41,29 @@ type PrintingAgent = Parameters<ModelTurn>[0]["agent"] & {
 };
 
 interface Script {
+  prose?: string;
   // The replies of the turns after the first, in order; a function runs inside the turn.
   replies: Array<
     | string
     | ((
-        moveHead: () => void,
+        moveHead: (to?: string) => void,
         status: (value: string) => void,
       ) => string | Error)
   >;
 }
 
-async function reviewHarness({ replies }: Script) {
+// What `git rev-list <from>..<to>` prints: FIXED follows the reviewed head, REWRITTEN replaced it, OLDER came before it.
+function history(range: string, reviewed: string) {
+  const answers: Record<string, string> = {
+    [`${reviewed}..${FIXED}`]: FIXED,
+    [`${reviewed}..${REWRITTEN}`]: REWRITTEN,
+    [`${REWRITTEN}..${reviewed}`]: reviewed,
+    [`${OLDER}..${reviewed}`]: reviewed,
+  };
+  return answers[range] ? `${answers[range]}\n` : "";
+}
+
+async function reviewHarness({ prose = PROSE, replies }: Script) {
   const prompts: string[] = [];
   const agents: string[] = [];
   const order: string[] = [];
@@ -82,10 +97,10 @@ async function reviewHarness({ replies }: Script) {
       }).command,
     );
     agents.push(await readFile(options.promptFile, "utf8"));
-    return turn(PROSE, replies);
+    return turn(prose, replies);
   }) as ModelTurn);
-  const moveHead = () => {
-    harness.sandbox.head = FIXED;
+  const moveHead = (to = FIXED) => {
+    harness.sandbox.head = to;
   };
   const commands: string[] = [];
   harness.state.probeResult = (command) => {
@@ -93,7 +108,7 @@ async function reviewHarness({ replies }: Script) {
     if (command.startsWith("git rev-list"))
       return {
         exitCode: 0,
-        stdout: harness.sandbox.head === harness.head ? "" : `${FIXED}\n`,
+        stdout: history(command.split(" ").at(-1)!, harness.head),
         stderr: "",
       };
     if (command.startsWith("git reset --hard")) {
@@ -115,9 +130,10 @@ async function reviewHarness({ replies }: Script) {
       discards.push(discarded);
     },
   };
-  const run = async (signal?: AbortSignal) =>
+  const run = async (signal?: AbortSignal, extra: Partial<PhaseContext> = {}) =>
     (await harness.runner.run("review", {
       ...context,
+      ...extra,
       ...(signal ? { signal } : {}),
     } as never)) as Record<string, unknown>;
   return Object.assign(harness, {
@@ -401,3 +417,76 @@ test("a review that could not be made at all is blocked", () =>
       assert.equal(result.details, PROSE);
     },
   ));
+
+test("a first turn that wrote nothing is not a clean review", () =>
+  withHarness({ prose: " \n", replies: [list()] }, async (current) => {
+    await assert.rejects(current.run(), /wrote no review/u);
+    assert.equal(current.prompts.length, 0);
+  }));
+
+test("a fix turn that rewrites the reviewed commits has its changes discarded", () =>
+  withHarness(
+    {
+      replies: [
+        list(finding()),
+        (moveHead) => {
+          moveHead(REWRITTEN);
+          return fixed({ number: 1, status: "fixed" });
+        },
+      ],
+    },
+    async (current) => {
+      const result = await current.run();
+      assert.deepEqual(dispositions(result), ["unresolved"]);
+      assert.match(
+        (result.findings as Array<{ reason?: string }>)[0]!.reason!,
+        /rewrote the reviewed commits/u,
+      );
+      assert.equal(result.head, current.head);
+    },
+  ));
+
+test("a review that leaves an older commit checked out is put back on the reviewed head", () =>
+  withHarness(
+    {
+      replies: [
+        (moveHead) => {
+          moveHead(OLDER);
+          return list();
+        },
+      ],
+    },
+    async (current) => {
+      const result = await current.run();
+      assert.equal(result.head, current.head);
+      assert.equal(current.discards.length, 1);
+    },
+  ));
+
+test("what the first two turns leave is discarded when the list is unusable too", () =>
+  withHarness(
+    {
+      replies: [
+        (moveHead) => {
+          moveHead();
+          return "not a block";
+        },
+        "still not a block",
+      ],
+    },
+    async (current) => {
+      await assert.rejects(current.run());
+      assert.equal(current.sandbox.head, current.head);
+    },
+  ));
+
+test("the screenshot follow-up asks only for the screenshots, not for a result", () =>
+  withHarness({ replies: ["Saved two.", list()] }, async (current) => {
+    await current.run(undefined, {
+      extraCorrection: async () => ({
+        prompt: "Take them, then give one complete result.",
+        capturePrompt: "Take them.",
+      }),
+    });
+    assert.equal(current.prompts[0], "Take them.");
+  }));

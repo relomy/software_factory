@@ -26,8 +26,9 @@ A finding is `fixed` or `unresolved`. A `required` finding that is not `confirme
 
 ### What the fix turn may leave
 
-- The first two turns change nothing. Commits, changed files or untracked files they leave are discarded by the runner before the fix turn, and the run record gets a `review-changes-discarded` event.
-- The coordinator runs the configured checks (and the hook gate) on the fix commits, with no correction cycle (`fixChecks`). If the turn fails, its reply is unusable, it leaves uncommitted changes, it fixes nothing, or the checks fail, all of its commits are discarded and every finding stands as `unresolved`. The finished review is never lost. The run's own abort still ends the run.
+- A first turn that writes nothing fails the phase: its empty list would read as a clean review.
+- The first two turns change nothing. Commits, changed files or untracked files they leave, or another commit left checked out, are discarded by the runner before the fix turn, and the run record gets a `review-changes-discarded` event.
+- The coordinator runs the configured checks (and the hook gate) on the fix commits, with no correction cycle (`fixChecks`). If the turn fails, its reply is unusable, it leaves uncommitted changes, it rewrites the reviewed commits, it fixes nothing, or the checks fail, all of its commits are discarded and every finding stands as `unresolved`. The finished review is never lost. The run's own abort still ends the run.
 - The pull request body keeps its text; only the footer's `Head` is updated. A reviewer commit with no body text is not a `failed` run here, and the "corrected the pull request body" line is never printed.
 - A finding on a file the fix commits changed is not posted inline (its line may have moved) and stays in the summary.
 
@@ -39,5 +40,5 @@ It shows the first turn's prose as the review's details (through `neutralizeMark
 
 - The review is shaped by finding problems, not by having to fix or to fill a table.
 - A pull request review no longer records criteria or an audit; its run record carries findings, with `reviewPrReview` set so the report, `run-record` and the replay read it as findings.
-- The browser validation text still follows "The review", and the screenshot follow-up still runs, before the list. That text was written for `review.md` and names `details` and the audit; it has not been reworded.
+- The browser validation text still follows "The review", and the screenshot follow-up still runs, before the list. The follow-up asks only for the screenshots. The validation text was written for `review.md` and names `details` and the audit; it has not been reworded.
 - Two reviews of one model still share blind spots. This raises more; it does not replace a person's review of risky changes.

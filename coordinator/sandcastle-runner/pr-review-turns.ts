@@ -32,16 +32,20 @@ async function commitsSince(runner: WorktreeRunner, from: string, to: string) {
     .filter(Boolean);
 }
 
-/** What the worktree holds beyond `beforeHead`: the commits made and the files changed or left untracked. */
+/** What the worktree holds beyond `beforeHead`: the commits made, the files changed or left untracked, and whether the
+ * head still follows it. */
 export async function leftBehind(runner: WorktreeRunner, beforeHead: string) {
   const [head, status] = await Promise.all([
     runner.readHead(),
     runner.readWorkingTreeStatus(),
   ]);
+  const moved = head !== beforeHead;
   return {
-    head,
-    commits:
-      head === beforeHead ? [] : await commitsSince(runner, beforeHead, head),
+    moved,
+    // A head that lacks a reviewed commit: one was amended or rebased away, or an older commit is checked out.
+    rewritten:
+      moved && (await commitsSince(runner, head, beforeHead)).length > 0,
+    commits: moved ? await commitsSince(runner, beforeHead, head) : [],
     files: status
       .split("\n")
       .filter(Boolean)
@@ -56,7 +60,7 @@ export async function discardLeftBehind(
   beforeHead: string,
 ) {
   const left = await leftBehind(runner, beforeHead);
-  if (left.commits.length === 0 && left.files.length === 0) return undefined;
+  if (!left.moved && left.files.length === 0) return undefined;
   await runner.exec(`git reset --hard ${beforeHead}`);
   await runner.exec("git clean -fd");
   return { commits: left.commits, files: left.files };
@@ -126,6 +130,9 @@ export async function runFixTurn(
   );
   if (!failure && left.files.length > 0)
     failure = "The fix turn left uncommitted changes.";
+  // Publication refuses such a head, which would end the run with the review unposted.
+  if (!failure && left.rewritten)
+    failure = "The fix turn rewrote the reviewed commits.";
   if (!failure && anyFixed && left.commits.length === 0)
     failure = "The fix turn made no commit.";
   if (failure || !anyFixed) {

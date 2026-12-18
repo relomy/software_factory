@@ -44,7 +44,12 @@ export type ExtraCorrection = (
 ) => ExtraCorrectionAnswer | Promise<ExtraCorrectionAnswer>;
 
 type ExtraCorrectionAnswer =
-  | { prompt: string; onUnusableReply?: () => void }
+  | {
+      prompt: string;
+      /** The same request without asking for a result, for a pull request review, whose findings are listed later. */
+      capturePrompt?: string;
+      onUnusableReply?: () => void;
+    }
   | undefined;
 
 // The context the engine passes to `run`, as a phase runner reads it: phase-execution.ts builds it for a phase, and
