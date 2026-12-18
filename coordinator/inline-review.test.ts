@@ -65,6 +65,32 @@ test("posting the inline review skips one whose marker a review by the App alrea
   );
 });
 
+test("a review carrying the marker by someone other than the App does not suppress the inline review", async () => {
+  const marker = "<!-- software-factory-inline-review:run:abc -->";
+  const gh = fakeGh({
+    "repos/o/r/pulls/7/reviews --paginate": [
+      [{ body: marker, user: { login: "stranger" } }],
+    ],
+    "--method POST repos/o/r/pulls/7/reviews": { id: 6 },
+  });
+  const tracker = createGhTracker({
+    secrets: () => [],
+    repo: "o/r",
+    gh,
+    trust: { appLogin: "app[bot]" },
+  });
+  assert.deepEqual(
+    await tracker.postInlineReview({
+      pullRequest: { number: 7 },
+      commit: "abc",
+      marker,
+      body: marker,
+      comments: [],
+    }),
+    { posted: true, id: 6 },
+  );
+});
+
 type Finding = Parameters<typeof completeReview>[0]["state"]["reviewFindings"];
 
 function finding(over: Record<string, unknown>) {
