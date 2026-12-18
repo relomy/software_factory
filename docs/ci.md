@@ -332,8 +332,8 @@ repository.
 factory's labels, the dispatch secret and the forwarder, after the same
 assessment as the check below, and marks each piece it changed as fixed. The App
 installation token ensures the factory's labels (the five `agent:*` request
-labels and the triage labels `needs-triage`, `needs-info`, `ready-for-agent` and
-`needs-decision`; one table in `scripts/onboard/labels.ts`): it creates a
+labels and the triage labels `needs-triage`, `needs-info`, `ready-for-agent`, `needs-decision` and
+`parked`; one table in `scripts/onboard/labels.ts`): it creates a
 missing label with the table's colour and description, and updates the colour
 and description of one that differs. It never renames or deletes a label and
 never touches one outside the table, so re-running the command is how a new or
