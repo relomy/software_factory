@@ -96,13 +96,29 @@ const CREDENTIAL_REJECTION =
 const UNATTENDED_HTTP_REJECTION =
   /^error: unable to read askpass response from '\/usr\/bin\/false'\r?\nfatal: could not read Username for 'https?:\/\/[^'\r\n]+': terminal prompts disabled\r?$/mu;
 
+// Git's English messages for a network failure, each mapped to a fixed reason. Nothing of the output is kept.
+const NETWORK_FAILURES: [RegExp, string][] = [
+  [/could not resolve host/iu, "host could not be resolved"],
+  [/connection refused/iu, "connection refused"],
+  [/connection reset|connection was reset/iu, "connection reset"],
+  [/timed out|timeout was reached/iu, "connection timed out"],
+  [
+    /ssl certificate problem|ssl_error_syscall|ssl_connect|tls connect error|gnutls_handshake|schannel/iu,
+    "TLS failure",
+  ],
+  [
+    /remote end hung up unexpectedly|early eof|rpc failed; curl (?:18|52|55|56)\b/iu,
+    "connection closed by the remote",
+  ],
+];
+
 // A closed status or credential reason from a Git transport failure that no hook rejected.
 export function failureReason(text: string) {
   const status = HTTP_STATUS.exec(text)?.[1];
   if (status) return `HTTP status ${status}`;
   if (UNATTENDED_HTTP_REJECTION.test(text)) return "HTTP credential rejection";
   if (CREDENTIAL_REJECTION.test(text)) return "credential rejection";
-  return undefined;
+  return NETWORK_FAILURES.find(([pattern]) => pattern.test(text))?.[1];
 }
 
 // A failed synchronous Git command may carry stderr as a Buffer. Only a closed reason leaves this boundary.

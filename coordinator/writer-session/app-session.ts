@@ -22,11 +22,8 @@ import {
   forbiddenDetail,
   safeApiOperation,
 } from "../writer-failure.ts";
-import {
-  isIdempotentCall,
-  retryServerErrors,
-  type Wait,
-} from "./github-retry.ts";
+import { isIdempotentCall, retryServerErrors } from "./github-retry.ts";
+import type { Wait } from "../retry-delays.ts";
 import { isSandboxReadable } from "./sandbox-read-roots.ts";
 import {
   mintInstallationToken,
