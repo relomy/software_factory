@@ -709,3 +709,53 @@ test("a blank transcript line is skipped, not counted as unparsable", () =>
     assert.equal("unparsableLines" in entry.submissions, false);
     assert.notEqual(entry.sessionStatus, "partial");
   }));
+
+test("a review's standards session (ADR 0020) stays in the phase's first attempt, and a resumed turn is the continuation", () => {
+  const session = (sessionPath: string, standardsReview?: true) => ({
+    provider: "claude",
+    sessionPath,
+    commands: [],
+    ...(standardsReview ? { standardsReview } : {}),
+  });
+  const paths = (facts: ReturnType<typeof implementPhaseFacts>) =>
+    facts.map((fact) => [
+      fact.kind,
+      fact.modelCommands?.map((record) => record.sessionPath),
+    ]);
+  const entry = (modelCommands: unknown[], resumed: boolean) =>
+    implementPhaseFacts({
+      history: [
+        {
+          phase: "review",
+          attempt: 1,
+          at: "2026-01-01T00:00:00.000Z",
+          completedAt: "2026-01-01T00:01:00.000Z",
+          submittedResult: { result: "reviewed" },
+          continuation: { resumed },
+          modelCommands,
+        },
+      ],
+    });
+  assert.deepEqual(
+    paths(
+      entry([session("standards.jsonl", true), session("review.jsonl")], false),
+    ),
+    [["review", ["standards.jsonl", "review.jsonl"]]],
+  );
+  assert.deepEqual(
+    paths(
+      entry(
+        [
+          session("standards.jsonl", true),
+          session("review.jsonl"),
+          session("resumed.jsonl"),
+        ],
+        true,
+      ),
+    ),
+    [
+      ["review", ["standards.jsonl", "review.jsonl"]],
+      ["continuation", ["resumed.jsonl"]],
+    ],
+  );
+});

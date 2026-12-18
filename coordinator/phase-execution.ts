@@ -28,7 +28,12 @@ import type { ReviewFindingSet } from "./review-findings.ts";
 import { reviewGateOf } from "./review-gate.ts";
 import { diffTestFiles, movedTestFiles } from "./review-diff-tests.ts";
 import { hostGit } from "./host-git.ts";
-import { upsertSession, type ModelCommandsRecord } from "./model-commands.ts";
+import type { StandardsReviewRecord } from "./standards-review-comment.ts";
+import {
+  reviewSessionCommands,
+  upsertSession,
+  type ModelCommandsRecord,
+} from "./model-commands.ts";
 import { closesOf, reviewPullRequest } from "./review-pull-request.ts";
 import type { ExtraCorrection, WorkspaceRecord } from "./run-task-types.ts";
 
@@ -65,12 +70,6 @@ export function makePhaseExecution({
       state.reviewAuditFlags = [...(reviewed.auditFlags ?? [])];
     }
   };
-
-  // The review session's commands, or undefined when no record of them can be trusted (none read, or one unreadable).
-  const reviewCommands = (records: ModelCommandsRecord[] | undefined) =>
-    records?.length && !records.some((record) => record.unavailable)
-      ? records.flatMap((record) => record.commands)
-      : undefined;
 
   // The test files of the diff the reviewer is told to read, from the run repository; undefined when it cannot be listed.
   const reviewDiffRange = (head: string | undefined) => {
@@ -245,6 +244,7 @@ export function makePhaseExecution({
       delete state.reviewAudit;
       delete state.reviewAuditFlags;
       delete state.reviewPrReview;
+      delete state.standardsReview;
       delete state.reviewFixedPaths;
       delete state.reviewCommentPosted;
       delete state.reviewScreenshots;
@@ -308,6 +308,7 @@ export function makePhaseExecution({
         captureEvidence: async (evidence: {
           resolvedModel?: unknown;
           modelCommands?: ModelCommandsRecord;
+          standardsReview?: true;
           browserValidation?: {
             status?: string;
             screenshots?: { name: string; path: string }[];
@@ -334,7 +335,9 @@ export function makePhaseExecution({
           if (evidence.modelCommands)
             historyEntry.modelCommands = upsertSession(
               historyEntry.modelCommands ?? [],
-              evidence.modelCommands,
+              evidence.standardsReview
+                ? { ...evidence.modelCommands, standardsReview: true }
+                : evidence.modelCommands,
             );
           const evidenceRef = await writePhaseEvidence(
             stateDirectory,
@@ -364,16 +367,8 @@ export function makePhaseExecution({
           await persist(statePath, state);
         },
         requirePullRequestText: Boolean(publication),
-        ...(prReview
+        ...(name === "review"
           ? {
-              prReview: true,
-              // The list is saved before the fix turn runs, so a fix turn that fails never loses it.
-              recordReviewList: async (
-                list: ReviewFindingSet & { details?: string },
-              ) => {
-                recordReviewNarrative({ details: list.details }, list);
-                await persist(statePath, state);
-              },
               recordReviewDiscard: async (discarded: {
                 commits: string[];
                 files: string[];
@@ -384,6 +379,26 @@ export function makePhaseExecution({
                   ...discarded,
                   at: new Date().toISOString(),
                 });
+                await persist(statePath, state);
+              },
+            }
+          : {}),
+        ...(name === "review" && !prReview
+          ? {
+              recordStandardsReview: async (record: StandardsReviewRecord) => {
+                state.standardsReview = record;
+                await persist(statePath, state);
+              },
+            }
+          : {}),
+        ...(prReview
+          ? {
+              prReview: true,
+              // The list is saved before the fix turn runs, so a fix turn that fails never loses it.
+              recordReviewList: async (
+                list: ReviewFindingSet & { details?: string },
+              ) => {
+                recordReviewNarrative({ details: list.details }, list);
                 await persist(statePath, state);
               },
             }
@@ -444,7 +459,7 @@ export function makePhaseExecution({
             ? review
             : review.result === "reviewed"
               ? assessReview(review, {
-                  commands: reviewCommands(historyEntry.modelCommands),
+                  commands: reviewSessionCommands(historyEntry.modelCommands),
                   diffTestFiles: reviewDiffTestFiles(review.head),
                   movedTestFiles: reviewMovedTestFiles(review.head),
                   pullRequestBody: reviewBody(),

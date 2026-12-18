@@ -31,7 +31,8 @@ interface PromptContext {
   findings?: unknown[];
   pullRequest?: { title?: string; body?: string };
   browserValidation?: string;
-  repositoryStandards?: string;
+  // The standards review session's final message, or the notice that none is available; set by the runner.
+  standardsReview?: string;
   noBrowserNotice?: string;
   setupRan?: boolean;
   // A pull request review: the review is `pr-review.md`, one page, not `review.md`.
@@ -150,6 +151,31 @@ export async function prReviewFollowUp(
     .replace("{{confirmedFindings}}", () => confirmedFindings ?? "");
 }
 
+// What the review is given in place of the standards review when that session produced nothing usable.
+export const NO_STANDARDS_REVIEW =
+  "No standards review is available. If the repository has one, read `CODING_STANDARDS.md` yourself, from first line to last, and check the change against it.";
+
+const NO_STANDARDS_FILE_NOTICE =
+  "This repository has no `CODING_STANDARDS.md`. Only steps 2, 5 and 6 apply, and the verdict is `Standards: PASS`.";
+
+/** The standards review session's prompt (ADR 0020): its template, and the two arguments it references. */
+export async function buildStandardsReviewPrompt(
+  baseCommit: string | undefined,
+  hasStandards: boolean,
+): Promise<BuiltPrompt> {
+  const promptFile = join(PROMPT_DIRECTORY, "standards-review.md");
+  return {
+    phase: "standards-review",
+    promptFile,
+    template: await readFile(promptFile, "utf8"),
+    arguments: {
+      baseCommit,
+      repositoryNotice: hasStandards ? "" : NO_STANDARDS_FILE_NOTICE,
+    },
+    architectureReview: false,
+  };
+}
+
 // Phase prompts are Sandcastle native prompt files. The runner hands `promptFile` and `promptArgs`
 // to Sandcastle, which substitutes {{name}} once and never expands or executes argument text
 // (validated model-free in native-templating.test.ts). Only arguments the template references are passed.
@@ -193,9 +219,7 @@ export async function buildPhasePrompt(
           await readFile(join(PROMPT_DIRECTORY, "pr-template.md"), "utf8"),
         )
       : undefined,
-    repositoryStandards:
-      context.repositoryStandards?.trim() ||
-      "This repository has no CODING_STANDARDS.md.",
+    standardsReview: context.standardsReview ?? "",
     currentPrTitle: context.pullRequest?.title ?? "",
     currentPrBody: context.pullRequest?.body ?? "",
     // Empty unless the runner opted this review into browser validation (browser-review-runner.ts).

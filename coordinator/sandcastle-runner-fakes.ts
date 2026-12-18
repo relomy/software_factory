@@ -123,6 +123,14 @@ export interface FakeSandbox {
   close: () => Promise<void>;
 }
 
+// The standards review session's name (ADR 0020), and the stock reply a fake gives it when a test is not about it.
+export const STANDARDS_REVIEW_NAME = "factory-standards-review";
+export const STOCK_STANDARDS_TURN = {
+  stdout: "Standards: PASS",
+  commits: [],
+  iterations: [{ sessionId: "standards-session" }],
+};
+
 // A sandbox's `run` when a test scripted no model turn for it.
 export async function noModelTurnScripted(): Promise<never> {
   throw new Error("no model turn was scripted for this sandbox");
@@ -139,10 +147,14 @@ export function fakeSandbox({
   answer,
   run,
   onClose,
+  scriptedStandards = false,
 }: {
   head: string;
   answer?: Answer;
   run?: ModelTurn;
+  // Whether `run` also scripts the implement run's standards review session (ADR 0020). Otherwise that session gets a
+  // stock reply, so a test about the review session sees only its own turns.
+  scriptedStandards?: boolean;
   // Runs on each close; a throw is the close failing.
   onClose?: (closes: number) => void | Promise<void>;
 }): FakeSandbox {
@@ -173,6 +185,8 @@ export function fakeSandbox({
       return ok(command.includes(" zsh -c ") ? "factory-heredoc-probe\n" : "");
     },
     async run(options) {
+      if (options.name === STANDARDS_REVIEW_NAME && !scriptedStandards)
+        return STOCK_STANDARDS_TURN;
       if (!run) return await noModelTurnScripted();
       return await run(options);
     },

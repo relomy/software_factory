@@ -11,7 +11,11 @@ import {
   context,
   task,
 } from "./prompts-fixture.ts";
-import { FACTORY_CLOSING_SENTENCE, factoryPrTemplate } from "./prompts.ts";
+import {
+  FACTORY_CLOSING_SENTENCE,
+  buildStandardsReviewPrompt,
+  factoryPrTemplate,
+} from "./prompts.ts";
 import { MAX_CHECKS, MAX_CHECK_TEXT, MAX_KEY_POINTS } from "./result-shape.ts";
 import { text as stringAt } from "./shape-parsers.ts";
 
@@ -415,40 +419,43 @@ test("without a matching native record the template and verbatim arguments are r
   });
 });
 
-test("the review prompt carries the repository's coding standards when it has them", async () => {
+test("the review prompt carries the standards review's answer as data, and neither the pasted standards nor the smell list", async () => {
   const prompt = await buildPhasePrompt(
     "review",
     task,
-    { ...context, repositoryStandards: "# Rules\n- Flag a thing.\n" },
+    { ...context, standardsReview: "Standards: PASS" },
     [],
   );
-  assert.ok(prompt.template.includes("{{repositoryStandards}}"));
-  assert.match(
-    stringAt(prompt.arguments.repositoryStandards, "repositoryStandards"),
-    /- Flag a thing\./u,
+  assert.ok(prompt.template.includes("{{standardsReview}}"));
+  assert.equal(prompt.arguments.standardsReview, "Standards: PASS");
+  assert.doesNotMatch(
+    prompt.template,
+    /repositoryStandards|<coding-standards>/u,
   );
+  assert.doesNotMatch(prompt.template, /Mysterious Name|Shotgun Surgery/u);
 });
 
-test("the review prompt says so when the repository has no coding standards file, and invents no rules", async () => {
-  for (const repositoryStandards of [undefined, "", "  \n"]) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state cannot race.
-    const prompt = await buildPhasePrompt(
-      "review",
-      task,
-      { ...context, repositoryStandards },
-      [],
-    );
-    assert.equal(
-      prompt.arguments.repositoryStandards,
-      "This repository has no CODING_STANDARDS.md.",
-    );
-  }
-});
-
-test("the review prompt reports standards 'none' only against the supplied rules, and keeps clean reports short", async () => {
+test("the review prompt acts on the standards review's breaches and says what to do without one", async () => {
   const prompt = await buildPhasePrompt("review", task, context, []);
-  assert.match(prompt.template, /name the rule/u);
-  assert.match(prompt.template, /does not apply/u);
+  assert.match(prompt.template, /Take each breach/u);
+  assert.match(prompt.template, /check it against the code before acting/u);
+  assert.match(prompt.template, /says none is available, check the change/u);
+});
+
+test("the standards review prompt is the tested wording with the base commit filled in, and one line when there is no standards file", async () => {
+  const withFile = await buildStandardsReviewPrompt("a".repeat(40), true);
+  assert.deepEqual(Object.keys(withFile.arguments).sort(), [
+    "baseCommit",
+    "repositoryNotice",
+  ]);
+  assert.equal(withFile.arguments.repositoryNotice, "");
+  assert.match(withFile.template, /git diff \{\{baseCommit\}\}\.\.\.HEAD/u);
+  assert.match(withFile.template, /Mysterious Name/u);
+  const without = await buildStandardsReviewPrompt("a".repeat(40), false);
+  assert.match(
+    stringAt(without.arguments.repositoryNotice, "repositoryNotice"),
+    /no `CODING_STANDARDS\.md`.*steps 2, 5 and 6.*`Standards: PASS`/su,
+  );
 });
 
 test("an Explore prompt includes the linked-context and draft paragraphs only when their inputs exist", async () => {

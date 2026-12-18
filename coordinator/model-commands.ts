@@ -25,6 +25,8 @@ export interface ModelCommandsRecord {
   partial?: true;
   // The session file could not be found or read: its commands are unknown, not none.
   unavailable?: true;
+  // The session was the standards review's (ADR 0020), not the phase's own: its commands are not the review's.
+  standardsReview?: true;
 }
 
 /** `list` with `record` added. A resumed turn reads the same session file again, with the earlier turns' commands in
@@ -37,6 +39,17 @@ export function upsertSession(
     ...list.filter(({ sessionPath }) => sessionPath !== record.sessionPath),
     record,
   ];
+}
+
+/** The review session's commands, or undefined when no record of them can be trusted (none read, or one unreadable).
+ * The standards review's session (ADR 0020) is not the review's: the audit is not checked against its commands. */
+export function reviewSessionCommands(
+  allRecords: ModelCommandsRecord[] | undefined,
+) {
+  const records = allRecords?.filter((record) => !record.standardsReview);
+  return records?.length && !records.some((record) => record.unavailable)
+    ? records.flatMap((record) => record.commands)
+    : undefined;
 }
 
 const MAX_COMMAND_CHARS = 1000;

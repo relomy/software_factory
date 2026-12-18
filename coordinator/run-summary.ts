@@ -321,20 +321,29 @@ export function implementPhaseFacts(state: unknown): PhaseFacts[] {
       // As the model submitted it, not the normalized result the saved state keeps under `result`.
       result: entry.submittedResult,
     };
-    const sessions = Array.isArray(entry.modelCommands)
+    const all = Array.isArray(entry.modelCommands)
       ? (entry.modelCommands as ModelCommandsRecord[])
       : [];
+    // The standards review's session (ADR 0020) counts in the phase's first attempt; it is not a resumed turn.
+    const standards = all.filter((record) => record.standardsReview);
+    const sessions = all.filter((record) => !record.standardsReview);
     const resumed = asRecord(entry.continuation).resumed === true;
     return resumed && sessions.length > 1
       ? [
           {
             ...base,
             kind: kind as string,
-            modelCommands: sessions.slice(0, 1),
+            modelCommands: [...standards, ...sessions.slice(0, 1)],
           },
           { ...base, kind: "continuation", modelCommands: sessions.slice(1) },
         ]
-      : [{ ...base, kind: kind as string, modelCommands: sessions }];
+      : [
+          {
+            ...base,
+            kind: kind as string,
+            modelCommands: [...standards, ...sessions],
+          },
+        ];
   });
 }
 

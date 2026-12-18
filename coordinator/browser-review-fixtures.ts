@@ -5,6 +5,10 @@ import { mkdir, realpath, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { sandcastleRunner } from "./browser-review-runner.ts";
 import type { BrowserTools } from "./browser-tools.ts";
+import {
+  STANDARDS_REVIEW_NAME,
+  STOCK_STANDARDS_TURN,
+} from "./sandcastle-runner-fakes.ts";
 import { gitChildEnv } from "./git-env.ts";
 import { hostGit } from "./host-git.ts";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
@@ -35,6 +39,7 @@ export interface SandboxOptions {
 }
 
 export interface AgentRun {
+  name: string;
   promptArgs: Record<string, string>;
   signal?: AbortSignal;
 }
@@ -183,6 +188,7 @@ async function openHarness({
       },
       async run(run: AgentRun) {
         assertOpen();
+        if (run.name === STANDARDS_REVIEW_NAME) return STOCK_STANDARDS_TURN;
         record.runs.push(run);
         return {
           stdout: factoryResult({ result: "reviewed", summary: "checked" }),
@@ -247,7 +253,7 @@ async function openHarness({
     currentHead: fixture.head,
     startingCommit: fixture.head,
     captureEvidence: async (item: Record<string, unknown>) => {
-      evidence.push(item);
+      if (item.standardsReview !== true) evidence.push(item);
       return { path: `evidence-${evidence.length}`, absolutePath: "unused" };
     },
     ...extra,

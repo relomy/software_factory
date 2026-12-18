@@ -1,5 +1,6 @@
 // The views `runTask` takes of its caller: the task, the phase runner and the options. Types only, so the engine stays
 // under the file limit.
+import type { StandardsReviewRecord } from "./standards-review-comment.ts";
 import type { ActivityRequest } from "./activity.ts";
 import type { ExecutionConfig } from "./execution-inputs.ts";
 import type {
@@ -79,8 +80,10 @@ export interface PhaseContext {
   recordReviewDiscard?: (discarded: {
     commits: string[];
     files: string[];
-    after: "review" | "fix";
+    after: "review" | "fix" | "standards";
   }) => Promise<void>;
+  // The implement run's standards review session (ADR 0020): its verdict and final message, or that it did not run.
+  recordStandardsReview?: (record: StandardsReviewRecord) => Promise<void>;
   // Whether the run publishes, so the phase's PR text must be usable (the correction turn applies the rules).
   requirePullRequestText?: boolean;
   extraCorrection?: ExtraCorrection;

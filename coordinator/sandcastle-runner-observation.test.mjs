@@ -138,11 +138,13 @@ async function reviewRun(extra, { rollout }) {
 test("a Codex model turn observes the turn and its recognized action", async () => {
   const facts = await reviewRun({ provider: "codex" }, { rollout: true });
   assert.deepEqual(summarize(facts), [
-    { kind: "turn", sequence: 1, outcome: "completed", coverage: "available" },
+    // The standards review's own session, with no rollout on disk.
+    { kind: "turn", sequence: 1, outcome: "completed", coverage: "unknown" },
+    { kind: "turn", sequence: 2, outcome: "completed", coverage: "available" },
     {
       kind: "action",
       sequence: 1,
-      turn: 1,
+      turn: 2,
       outcome: "completed",
       action: "npm-test",
     },

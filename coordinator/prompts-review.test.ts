@@ -87,23 +87,15 @@ test("review prompt keeps correctness apart from standards, in both review modes
     ]) {
       assert.ok(body.STANDARDS.includes(file), `${mode}: ${file}`);
     }
-    assert.match(body.STANDARDS, /code smells?/iu, mode);
-    assert.match(body.STANDARDS, /judg(?:e)?ment calls?/iu, mode);
-    assert.match(body.STANDARDS, /repository's own rules/iu, mode);
-    for (const smell of [
-      "Mysterious Name",
-      "Duplicated Code",
-      "Feature Envy",
-      "Data Clumps",
-      "Primitive Obsession",
-      "Repeated Switches",
-      "Speculative Generality",
-      "Middle Man",
-      "Shotgun Surgery",
-      "Divergent Change",
-    ]) {
-      assert.ok(body.STANDARDS.includes(smell), `${mode}: ${smell}`);
-    }
+    // The smell list lives in the standards review's prompt (ADR 0020), once; the review acts on its answer.
+    assert.match(body.STANDARDS, /each breach/iu, mode);
+    assert.match(body.STANDARDS, /check it against the code/iu, mode);
+    assert.match(body.STANDARDS, /marked \*\*fix\*\* or \*\*leave\*\*/u, mode);
+    assert.doesNotMatch(
+      template,
+      /Mysterious Name|Shotgun Surgery|Divergent Change/u,
+      mode,
+    );
     for (const heading of [
       "Spec",
       "Correctness",
@@ -269,9 +261,9 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
       mode,
     );
 
-    // A STANDARDS finding cites the repository rule or names the smell.
+    // A STANDARDS finding is a breach the standards review reported, with its rule cited.
     assert.match(body.STANDARDS, /cite the rule's file and line/u, mode);
-    assert.match(body.STANDARDS, /name the smell from the baseline/u, mode);
+    assert.match(body.STANDARDS, /Take each breach/u, mode);
   }
 });
 

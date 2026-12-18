@@ -16,6 +16,10 @@ import {
   NO_SOURCE_ISSUE_NOTICE,
   reviewHadNoSource,
 } from "./review-no-source.ts";
+import {
+  standardsReviewSection,
+  type StandardsReviewRecord,
+} from "./standards-review-comment.ts";
 import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
 export function buildReviewCommentBody({
@@ -35,6 +39,8 @@ export function buildReviewCommentBody({
     // Set for a pull request review (ADR 0019): findings only, and the fixes it made are listed beside them.
     reviewPrReview?: boolean;
     reviewGate?: SavedReviewGate | null;
+    // The implement run's standards review (ADR 0020); absent for a run that had none, such as a pull request review.
+    standardsReview?: StandardsReviewRecord | null;
     sourceAssociation?: unknown;
     prEditRequired?: boolean;
     pullRequestReview?: {
@@ -97,6 +103,9 @@ export function buildReviewCommentBody({
     review.push(
       "The review corrected the pull request body, but the factory does not own this pull request, so the corrected body was not applied.",
     );
+  // Last, so an unclosed tag or code fence in the model's text cannot hide what comes after it.
+  if (state.standardsReview && !state.reviewPrReview)
+    review.push(standardsReviewSection(state.standardsReview));
   const narrative = review.length ? `\n${review.join("\n\n")}\n` : "";
   // A PR whose diff against its target was empty at the reviewed head has nothing to review. A reviewer commit makes the diff non-empty.
   const comparison = state.pullRequestReview;

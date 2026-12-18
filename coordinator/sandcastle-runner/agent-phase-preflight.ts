@@ -39,7 +39,6 @@ interface ProbeRunner {
 interface PreflightRunner {
   readHead: () => Promise<string>;
   readWorkingTreeStatus: () => Promise<string>;
-  readStandards: () => Promise<string>;
   task: { id: string };
   checks: string[];
   phaseCounts: Map<string, number>;
@@ -78,9 +77,7 @@ export async function prepareAgentPhase(
   const built = await buildPhasePrompt(
     phase,
     runner.task as Parameters<typeof buildPhasePrompt>[1],
-    phase === "review"
-      ? { ...context, repositoryStandards: await runner.readStandards() }
-      : context,
+    context,
     runner.checks,
   );
   const count =
@@ -133,15 +130,16 @@ export async function prepareAgentPhase(
   };
   // Only a failed agent invocation (not a guard, resume bookkeeping or result failure) keeps model output.
   // Claude's failure text is deliberately fixed (see `nativeFailure`), so nothing is appended to it.
-  const invocationFailure = async (error: unknown) => {
+  // `label` names the error files: the standards review's session names its own, so it never overwrites the review's.
+  const invocationFailure = async (error: unknown, label = phase) => {
     if (runner.modelSelection.provider !== "claude" && !context.signal?.aborted)
       await retainModelFailure(error, failureCapture, (contents: string) =>
         runner.diagnostics.write(
-          runner.diagnostics.modelError(phase, count),
+          runner.diagnostics.modelError(label, count),
           contents,
         ),
       );
-    return runner.nativeFailure(error, context.signal, phase, count);
+    return runner.nativeFailure(error, context.signal, label, count);
   };
   return {
     beforeHead,

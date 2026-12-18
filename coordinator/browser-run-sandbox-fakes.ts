@@ -4,6 +4,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ExecResult, SandboxOptions } from "./browser-review-fixtures.ts";
+import {
+  STANDARDS_REVIEW_NAME,
+  STOCK_STANDARDS_TURN,
+} from "./sandcastle-runner-fakes.ts";
 import { gitChildEnv } from "./git-env.ts";
 import { hostGit } from "./host-git.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
@@ -72,6 +76,7 @@ export function fakeFileSandbox({
       };
     },
     async run(run: { name: string; promptArgs: Record<string, string> }) {
+      if (run.name === STANDARDS_REVIEW_NAME) return STOCK_STANDARDS_TURN;
       const phase = run.name.replace("factory-", "");
       sandbox.ran.push(phase);
       sandbox.prompts.push(run.promptArgs);
