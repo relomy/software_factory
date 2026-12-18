@@ -87,12 +87,17 @@ export function makeFinalReview({
 }: FinalReviewScope) {
   // A pull request review's fix commits (ADR 0019): checked on their own, with no correction cycle. When the checks fail
   // on them they are discarded, nothing is pushed, and every finding stands unresolved.
+  // The fix head the checks and the hook gate already passed on, so the final checks do not run them again.
+  let fixesChecked: string | undefined;
   const keepPassingFixes = async (
     review: Extract<ReviewResult, { result: "reviewed" }>,
     publishedHead: string,
   ) => {
     if (!review.head || review.head === publishedHead) return review;
-    if (await fixChecks(review.head)) return review;
+    if (await fixChecks(review.head)) {
+      fixesChecked = review.head;
+      return review;
+    }
     state.events.push({
       type: "review-fixes-discarded",
       head: review.head,
@@ -204,7 +209,9 @@ export function makeFinalReview({
 
     // Checks cover one exact commit: an unchanged head is already covered by the passing pre-review run.
     const ended = await finalChecks({
-      covered: state.currentHead === publishedHead,
+      covered:
+        state.currentHead === publishedHead ||
+        state.currentHead === fixesChecked,
     });
     if (ended) return ended;
 

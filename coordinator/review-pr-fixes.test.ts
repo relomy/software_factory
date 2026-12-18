@@ -174,7 +174,11 @@ test("a fixed required finding does not hold, is pushed after the checks pass, a
   const head = fixCommit()!;
   assert.equal(state.status, "human-review");
   assert.equal(state.currentHead, head);
-  assert.ok(checked.includes(head), "the checks ran on the fix commit");
+  assert.equal(
+    checked.filter((at) => at === head).length,
+    1,
+    "the checks ran once on the fix commit, with no second run that could start a correction",
+  );
   assert.equal(remoteHead, head);
   const edit = events.find((event) => Array.isArray(event)) as [
     string,
