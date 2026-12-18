@@ -62,7 +62,8 @@ function commentBody(marker: string, finding: ReviewFinding) {
 function failureReason(error: unknown) {
   const text = errorMessageText(error)
     .replaceAll(
-      /(?:~|\/(?:Users|home|var|private|tmp|opt|root))[^\s'"`]*/gu,
+      // Any absolute or home path; not the slashes inside a URL or an API path.
+      /(?<![\w./-])(?:~\/|\/(?=[\w.]))[^\s'"`]*/gu,
       "<path>",
     )
     .replaceAll(/\b(?:gh[pousr]_|github_pat_)\w+/gu, "<token>")

@@ -256,7 +256,7 @@ test("the same run at the same head posts no second review; another run or anoth
 test("a refused inline post is one line in the verdict, with no path or token, and the run goes on", async () => {
   const { gh, result } = await complete([finding({})], {
     failPost: new Error(
-      "HTTP 403 at /Users/me/secret/dir with ghp_abc123 <!-- software-factory-evil -->",
+      "HTTP 403 at /Users/me/secret/dir with ghp_abc123 <!-- software-factory-evil --> spawn /usr/local/bin/gh '/srv/work' (~/x) on repos/o/r/pulls/7 see https://docs.github.com/rest",
     ),
   });
   const verdict = gh.calls.find((c) =>
@@ -268,7 +268,11 @@ test("a refused inline post is one line in the verdict, with no path or token, a
     .filter((l: string) => l.startsWith("Inline comments not posted: "));
   assert.equal(line.length, 1);
   assert.match(line[0]!, /HTTP 403/);
-  assert.doesNotMatch(line[0]!, /Users|ghp_|<!--/);
+  assert.doesNotMatch(line[0]!, /Users|usr|srv|~|ghp_|<!--/);
+  assert.match(
+    line[0]!,
+    /repos\/o\/r\/pulls\/7 see https:\/\/docs\.github\.com\/rest/,
+  );
   assert.equal(result.review.inline.status, "failed");
 });
 
