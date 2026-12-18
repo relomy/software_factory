@@ -346,6 +346,14 @@ test("unverified/sandbox is proven by what an environment block looks like, in e
     "401 Unauthorized",
     "the sandbox blocks writes to .git",
     "needs network access",
+    "needs a GitHub token",
+    "network is unreachable",
+    "blocked by the sandbox",
+    "no Playwright browser in the sandbox",
+    "No GitHub access to fetch the head",
+    "gh is not authenticated",
+    "Error: spawn docker ENOENT",
+    "EROFS: read-only file system",
   ]) {
     const couldNotRun = assessedRow(
       unverifiedRow({ barrier: "sandbox", command: "npm run ci" }),
@@ -366,6 +374,11 @@ test("unverified/sandbox is proven by what an environment block looks like, in e
 test("unverified/sandbox is not proven by a real test failure, a skim or a failed row with no output", () => {
   for (const text of [
     "1 failing: expected 3 got 4",
+    "1 failing: sandbox hook test",
+    "expected network timeout handling: got 3",
+    "AssertionError: expected 'sandbox' to equal 'host'",
+    "not ok 3 - runs the command in the sandbox",
+    "ENOENT: no such file or directory, open 'fixture.json'",
     "I only skimmed it",
     "Not run in this review",
     "",

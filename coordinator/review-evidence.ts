@@ -68,11 +68,26 @@ function redRunGap(
     : `the command record shows no failing run of \`${wanted}\` followed by a passing run`;
 }
 
-// What an environment block looks like in the text an audit row gives for a command that did not run: a denied
-// permission, a missing tool, no network, DNS or connection, a missing or refused credential, or the sandbox itself.
-// A test failure, a skim or a bare "not run" is none of these.
-const ENVIRONMENT_BLOCK =
-  /permission denied|operation not permitted|\b(?:EPERM|EACCES)\b|command not found|\b(?:missing|no|without) (?:tool|binary|executable|credentials?|token|network|internet|access)\b|\bnot installed\b|\bnetwork\b|\bDNS\b|\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b|\bconnection (?:refused|reset|timed out|failed)\b|\b(?:could not|couldn't|unable to|cannot|can't) (?:resolve|connect|reach)\b|\bunauthori[sz]ed\b|\bsandbox\b/iu;
+// What an environment block looks like in the text an audit row gives for a command that did not run. The words
+// "network" and "sandbox" alone prove nothing, since a failing test's name or assertion can hold them. A block this
+// misses holds the pull request, which is the safe way to be wrong.
+const ENVIRONMENT_BLOCK = new RegExp(
+  [
+    // A denied permission or a read-only disk.
+    String.raw`permission denied|operation not permitted|\b(?:EPERM|EACCES|EROFS)\b|read-only file system`,
+    // A missing tool, credential or access.
+    String.raw`command not found|\bspawn \S+ ENOENT\b|\bnot installed\b`,
+    String.raw`\b(?:missing|no|without) (?:\w+ )?(?:tool|binary|executable|credentials?|token|network|internet|access)\b`,
+    String.raw`\b(?:needs?|requires?) (?:\w+ ){0,2}(?:credentials?|token|network|docker)\b`,
+    String.raw`\bunauthori[sz]ed\b|\bnot authenticated\b`,
+    // No network, DNS or connection.
+    String.raw`\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b|\bconnection (?:refused|reset|timed out|failed)\b`,
+    String.raw`\b(?:could not|couldn't|unable to|cannot|can't) (?:resolve|connect|reach)\b|\bnetwork (?:is )?(?:unreachable|unavailable|disabled)\b`,
+    // The sandbox itself.
+    String.raw`\bsandbox (?:blocks|blocked|denies|denied)\b|\b(?:blocked|denied) by (?:the|this) sandbox\b|\bno (?:\w+ ){1,3}in (?:the|this) sandbox\b`,
+  ].join("|"),
+  "iu",
+);
 
 // Why an `unverified` row is not proven, or undefined when it is. `sandbox` needs the audit to show the attempt: a
 // `couldNotRun` row for the same command whose error says what blocked it, or a failed or errored `commandsRun` row
