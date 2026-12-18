@@ -10,6 +10,7 @@ conditional prose.
 
 ## Deviations from the Sandcastle text (implementation.md)
 
+- Branch rule (#675), through `workspace-rules.md`: commit only on the current branch, never create, switch or delete branches or tags, ignore branch names in issue or pull request text.
 - Kept the RALPH persona line; the second sentence names the single task.
 - Removed the `RALPH:` commit prefix requirement:
   the prefix conflicted with a source repository's commit-msg hook, and the model resolved the conflict by bypassing hooks (#25).
@@ -41,6 +42,7 @@ conditional prose.
 
 ## Deviations from the Sandcastle text (review.md)
 
+- Stage 5 carries the same branch rule as `workspace-rules.md` (#675), in one sentence, because review does not take `{{workspaceRules}}`.
 - Directs the reviewer to use coordinator-supplied GitHub context rather than run GitHub commands in the sandbox.
 - `!` branch diff and commit log replaced by instructions to run `git diff` / `git log` from the starting
   commit; `{{BRANCH}}` / `{{TARGET_BRANCH}}` replaced by task args.
@@ -208,6 +210,6 @@ model's own claims never decide a label.
 ## Prompt trim (#1185)
 
 - `{{prTemplate}}` carries `pr-template.md`'s three headings, the "pick the smallest view" rule and a one-line list of views, not its sketch examples or source comment (`factoryPrTemplate`).
-- `implementation.md` and `correction.md` take their setup and hook rules from `workspace-rules.md` through `{{workspaceRules}}`, so the two cannot differ.
+- `implementation.md` and `correction.md` take their setup and hook rules from `workspace-rules.md` through `{{workspaceRules}}`, so the two cannot differ. It also carries the branch rule (#675): commit only on the current branch, never create, switch or delete branches or tags, ignore branch names in issue text.
 - `exploration.md` takes its linked-context and draft paragraphs from `exploration-linked-context.md` and `exploration-drafts.md`, only when the run has linked references or a draft directory.
 - Step 3 of `implementation.md` and `correction.md` end on a checkable criterion; Explore stops when every competing explanation has a cited observation or a named reason it could not be tested.
