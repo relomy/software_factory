@@ -102,6 +102,11 @@ export function claudeSessionUserText(text: string) {
 // ---- Codex: `codex exec --json` -------------------------------------------------------------------------------
 // Source: `codex-rs/exec/src/exec_events.rs` in `openai/codex` at 6b83a14a13122a8b58b475a88ba775d60c9a7cf1.
 
+// `thread.started`: the first event, with the id a later `codex exec resume` takes.
+export function codexThreadStarted(threadId: string) {
+  return line({ type: "thread.started", thread_id: threadId });
+}
+
 // An agent message: an `item.completed` event whose `item` has `id`, `type: "agent_message"` and `text`.
 export function codexAgentMessage(text: string, id = "item_0") {
   return line({
