@@ -54,8 +54,8 @@ const loads: [string, Record<string, unknown>][] = [
     { publication: { pullRequest: reviewed } },
   ],
   [
-    "a run without prTitle or prBody",
-    { publication: { pullRequest: drafted } },
+    "a pull request numbered 0",
+    { publication: { pullRequest: { number: 0 } } },
   ],
 ];
 for (const [name, patch] of loads) {
@@ -67,7 +67,9 @@ for (const [name, patch] of loads) {
   });
 }
 
-const refused: [Record<string, unknown>, string][] = [
+const refused: [unknown, string][] = [
+  ["7", "publication.pullRequest must be an object"],
+  [[drafted], "publication.pullRequest must be an object"],
   [
     { url: "u" },
     "publication.pullRequest.number must be a non-negative integer",

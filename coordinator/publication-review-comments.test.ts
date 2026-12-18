@@ -79,6 +79,57 @@ test("the final-checks notice states draft only for a draft pull request and car
   }
 });
 
+test("the final-checks notice names the run report only when its target has an issue", async () => {
+  const reporter = {
+    publish: async () => ({ status: "published" as const, commentId: 1 }),
+  };
+  const notice = async (
+    reportTarget: NoticeArgs["reportTarget"],
+    report?: { commentId: number },
+  ) => {
+    const calls: Call[] = [];
+    const outcome = await notifyFinalChecksFailed({
+      publication: { tracker: fakeTracker(calls) },
+      task: { id: "issue-8" },
+      state: {
+        status: "checks-failed",
+        failedStage: "final-checks",
+        publication: { pullRequest: { number: 7, draft: true } },
+        report,
+      },
+      reportTarget,
+    });
+    assert.equal(outcome.status, "posted");
+    return calls.find(([kind]) => kind === "comment")![1].body;
+  };
+  const fallback = "See the run report for details.";
+  for (const [name, target] of [
+    ["no target", undefined],
+    ["a local target", { local: true }],
+    ["a target without an issue", { repo: "o/r", reporter }],
+    ["a target without a repo or an issue", { reporter }],
+  ] as const)
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    assert.ok((await notice(target)).endsWith(fallback), name);
+  assert.ok(
+    (await notice({ repo: "o/r", issue: 3, reporter })).endsWith(
+      "The run report target is o/r#3.",
+    ),
+  );
+  assert.ok(
+    (await notice({ issue: 3, reporter })).endsWith(
+      "The run report target is #3.",
+    ),
+  );
+  assert.ok(
+    (
+      await notice({ repo: "o/r", issue: 3, reporter }, { commentId: 9 })
+    ).endsWith(
+      "See the run report: https://github.com/o/r/issues/3#issuecomment-9.",
+    ),
+  );
+});
+
 // A tracker that behaves like the real one: a comment whose body already contains the marker is reused.
 function dedupingTracker(comments: Comment[]) {
   return {

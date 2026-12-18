@@ -181,9 +181,9 @@ function reportLocation(
   state: ReviewCommentState,
   reportTarget: ReportTarget | undefined,
 ) {
-  if (!reportTarget || "local" in reportTarget)
-    return "See the run report for details.";
-  const { repo, issue } = reportTarget;
+  const { repo, issue } =
+    reportTarget && !("local" in reportTarget) ? reportTarget : {};
+  if (issue === undefined) return "See the run report for details.";
   const target = repo ? `${repo}#${issue}` : `#${issue}`;
   if (state.report?.commentId && repo) {
     return `See the run report: https://github.com/${repo}/issues/${issue}#issuecomment-${state.report.commentId}.`;
