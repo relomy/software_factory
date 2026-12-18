@@ -83,7 +83,7 @@ process.stdin.on('end', () => {
  const id = review ? 'fixture-review' : correction ? 'fixture-correction' : 'fixture-implementation';
  fs.writeFileSync(path.join(dir,id+'.jsonl'), [ {type:'user',message:{role:'user',content:prompt}}, {type:'assistant',message:{role:'assistant',model:'fixture-resolved',content:[]}} ].map(x=>JSON.stringify(x)).join('\\n')+'\\n');
  const result = {result:review ? 'reviewed' : 'implemented',summary:'Fixture completed',prTitle:'feat: add greeting',prBody:'Add greeting.'};
-if (review) result.audit = {commandsRun:[],red:[],claims:[],risks:[],defects:[],couldNotRun:[]};
+ if (review) result.audit = {commandsRun:[],red:[],claims:[],risks:[],defects:[],couldNotRun:[]};
  console.log(JSON.stringify({type:'system',subtype:'init',session_id:id}));
  console.log(JSON.stringify({type:'result',is_error:false,result:'<factory-result>'+JSON.stringify(result)+'</factory-result>'}));
 });
