@@ -13,13 +13,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  composeRunRecord,
+  RUN_RECORD_SCHEMA,
+  runRecordOutputLine,
+} from "../coordinator/run-record.ts";
+import {
+  REASON_KIND_LIST,
+  readRunOutcome,
+  stopCategoryOf,
+} from "../coordinator/run-outcome-read.ts";
 import { coordinatorArgs } from "./coordinator-command.ts";
 import { childEnv } from "./test-support/child-env.ts";
 
 // The interface the receiver workflow (`factory.yml` in relomy/factory_ops) runs from this checkout: the script paths
 // below, then for the two helpers the CLI verbs, the environment variable names, the `pr=` step output, the
 // `::warning::` annotations, the ledger path and its row fields, and the exit codes. The scripts run as the workflow
-// runs them: a subprocess in the checkout, with only these variables set.
+// runs them: a subprocess in the checkout, with only these variables set. `coordinator-command.ts` also prints one
+// `::warning title=...::...` annotation, and exits 0, when the coordinator exits 3 under GitHub Actions and the run
+// record in the file `GITHUB_OUTPUT` names says the run needs the owner (stop category `human-question`).
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 // String literals on purpose, not derived from an import or a `new URL`: a rename that rewrites every importer must
 // still fail here.
@@ -231,7 +243,7 @@ const coordinatorEnv = (dir: string, extra: Record<string, string> = {}) =>
     ...extra,
   });
 
-test("coordinator-command takes no arguments and runs the coordinator from the working directory", (t) => {
+test("coordinator-command takes no arguments and runs the coordinator from the working directory; exit 3 without a record stays 3", (t) => {
   const dir = scratch(t);
   stubCoordinator(dir);
   const result = spawnSync(process.execPath, [COORDINATOR_COMMAND], {
@@ -253,6 +265,167 @@ test("coordinator-command takes no arguments and runs the coordinator from the w
     ...["--writer-app-slug", "fixture-app"],
     "--route-saved-state",
   ]);
+});
+
+const runStub = (
+  dir: string,
+  exit: number,
+  extra: Record<string, string> = {},
+) =>
+  spawnSync(process.execPath, [COORDINATOR_COMMAND], {
+    cwd: dir,
+    encoding: "utf8",
+    env: coordinatorEnv(dir, { STUB_EXIT: String(exit), ...extra }),
+  });
+
+test("coordinator-command passes the exit code through for 0, 1, 2, 3 without a record, and 4", (t) => {
+  const dir = scratch(t);
+  stubCoordinator(dir);
+  for (const code of [0, 1, 2, 3, 4]) {
+    const result = runStub(dir, code);
+    assert.equal(result.status, code);
+    assert.doesNotMatch(result.stdout, /::warning/u);
+  }
+});
+
+const recordFor = (state: Record<string, unknown>) =>
+  composeRunRecord({
+    taskId: "task-1",
+    pullRequestReview: { number: 12 },
+    activityTarget: {
+      repo: "owner/served-repo",
+      number: 12,
+      kind: "pull-request",
+    },
+    ...state,
+  });
+const actionsEnv = (dir: string, output: string) => ({
+  GITHUB_ACTIONS: "true",
+  GITHUB_OUTPUT: output,
+  HOME: dir,
+});
+function exitThree(
+  t: test.TestContext,
+  content: string | null,
+  env: Record<string, string | undefined> = {},
+) {
+  const dir = scratch(t);
+  stubCoordinator(dir);
+  const output = join(dir, "output");
+  if (content !== null) writeFileSync(output, content);
+  const merged: Record<string, string> = { ...actionsEnv(dir, output) };
+  for (const [name, value] of Object.entries(env))
+    if (value === undefined) delete merged[name];
+    else merged[name] = value;
+  return { dir, result: runStub(dir, 3, merged) };
+}
+
+test("exit 3 with a human-question record is green with a warning naming the run and where to look", (t) => {
+  const record = recordFor({ status: "needs-human", reasonKind: "question" });
+  const { result } = exitThree(t, `${runRecordOutputLine(record)}\n`);
+  assert.equal(result.status, 0, result.stderr);
+  const line = result.stdout
+    .split("\n")
+    .find((text) => text.startsWith("::warning"));
+  assert.ok(line, result.stdout);
+  assert.match(line, /review/u);
+  assert.match(line, /owner\/served-repo#12/u);
+  assert.match(line, /report comment/u);
+  assert.match(line, /agent:needs-attention/u);
+});
+
+test("the warning escapes workflow-command characters", (t) => {
+  const record = recordFor({ status: "needs-human", reasonKind: "question" });
+  const { result } = exitThree(t, `${runRecordOutputLine(record)}\n`);
+  const line = result.stdout.split("\n").find((x) => x.startsWith("::warning"));
+  assert.doesNotMatch(line ?? "", /[\r%](?![0-9A-F]{2})/u);
+});
+
+const NEEDS_HUMAN_KINDS = [
+  ...REASON_KIND_LIST,
+  "invalid-result",
+  "before-reason-kinds",
+  "some-unknown-kind",
+];
+for (const kind of NEEDS_HUMAN_KINDS) {
+  test(`needs-human/${kind}: exit 3 is green with a warning exactly when the stop category is human-question`, (t) => {
+    const saved =
+      kind === "before-reason-kinds"
+        ? { status: "needs-human" }
+        : { status: "needs-human", reasonKind: kind };
+    const record = recordFor(saved);
+    const green = stopCategoryOf(readRunOutcome(saved)) === "human-question";
+    assert.equal(record.stopCategory === "human-question", green);
+    const { result } = exitThree(t, `${runRecordOutputLine(record)}\n`);
+    assert.equal(result.status, green ? 0 : 3, result.stderr);
+    assert.equal(/^::warning/mu.test(result.stdout), green);
+  });
+}
+
+test("a failure code stays a failure with a human-question record present", (t) => {
+  const record = recordFor({ status: "needs-human", reasonKind: "question" });
+  for (const code of [1, 2, 4]) {
+    const dir = scratch(t);
+    stubCoordinator(dir);
+    const output = join(dir, "output");
+    writeFileSync(output, `${runRecordOutputLine(record)}\n`);
+    const result = runStub(dir, code, actionsEnv(dir, output));
+    assert.equal(result.status, code);
+    assert.doesNotMatch(result.stdout, /::warning/u);
+  }
+  const dir = scratch(t);
+  stubCoordinator(dir);
+  const output = join(dir, "output");
+  writeFileSync(output, `${runRecordOutputLine(record)}\n`);
+  const zero = runStub(dir, 0, actionsEnv(dir, output));
+  assert.equal(zero.status, 0);
+  assert.doesNotMatch(zero.stdout, /::warning/u);
+});
+
+test("exit 3 stays 3 with no warning when the record cannot be trusted", (t) => {
+  const good = runRecordOutputLine(
+    recordFor({ status: "needs-human", reasonKind: "question" }),
+  );
+  const fault = runRecordOutputLine(
+    recordFor({ status: "needs-human", reasonKind: "invalid-pr-text" }),
+  );
+  const otherSchema = good.replace(
+    `"schema":${RUN_RECORD_SCHEMA}`,
+    `"schema":${RUN_RECORD_SCHEMA + 1}`,
+  );
+  const fallback = runRecordOutputLine({
+    ...recordFor({ status: "needs-human", reasonKind: "question" }),
+    status: null,
+  });
+  const cases: [string, string | null, Record<string, string | undefined>][] = [
+    ["no GITHUB_OUTPUT", `${good}\n`, { GITHUB_OUTPUT: undefined }],
+    ["no GITHUB_ACTIONS", `${good}\n`, { GITHUB_ACTIONS: undefined }],
+    ["GITHUB_ACTIONS not true", `${good}\n`, { GITHUB_ACTIONS: "false" }],
+    ["missing file", null, {}],
+    ["empty file", "", {}],
+    ["no record line", "pr=5\n", {}],
+    ["not JSON", "run-record={nope\n", {}],
+    ["other schema", `${otherSchema}\n`, {}],
+    ["fallback record", `${fallback}\n`, {}],
+    ["last record line is a fault", `${good}\n${fault}\n`, {}],
+  ];
+  for (const [name, content, env] of cases) {
+    const { result } = exitThree(t, content, env);
+    assert.equal(result.status, 3, name);
+    assert.doesNotMatch(result.stdout, /::warning/u, name);
+  }
+});
+
+test("the last record line decides", (t) => {
+  const question = runRecordOutputLine(
+    recordFor({ status: "needs-human", reasonKind: "question" }),
+  );
+  const fault = runRecordOutputLine(
+    recordFor({ status: "needs-human", reasonKind: "invalid-pr-text" }),
+  );
+  const { result } = exitThree(t, `${fault}\n${question}\n`);
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /^::warning/mu);
 });
 
 test("coordinator-command names the missing variable and exits non-zero", (t) => {

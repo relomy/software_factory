@@ -178,12 +178,20 @@ test("each row's exit code, job conclusion, stop category, Retried and Your acti
         "`success` when the exit is 0, else `failure`",
         key,
       );
-    } else
+    } else {
+      // An exit 3 that needs the owner is a green job with a warning (scripts/coordinator-command.ts).
+      const needsOwner =
+        Number(row.exit) === 3 && row.stop.startsWith("`human-question`");
       assert.equal(
         row.job,
-        Number(row.exit) === 0 ? "`success`" : "`failure`",
-        `${key}: the job conclusion follows the exit code`,
+        needsOwner
+          ? "`success` with a warning"
+          : Number(row.exit) === 0
+            ? "`success`"
+            : "`failure`",
+        `${key}: the job conclusion follows the exit code and the stop category`,
       );
+    }
     assert.match(
       row.stop,
       new RegExp(`^\`(${STOP_CATEGORIES.join("|")})\``, "u"),

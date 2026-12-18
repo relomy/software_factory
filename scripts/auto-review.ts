@@ -108,6 +108,18 @@ export function publishedPullRequest(
   return number === null ? undefined : (number as number);
 }
 
+/** Whether the Implement run's record says it ended `needs-human`: the run needs the owner, so no review is planned. */
+export function needsOwner(recordText: string) {
+  try {
+    return (
+      asRecord(JSON.parse(runRecordOutputJson(recordText))).status ===
+      "needs-human"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function readLedger(path: string): JsonRecord[] {
   let text = "";
   try {
@@ -145,6 +157,7 @@ export function plan(input: {
   ledger: string;
   warn?: (message: string) => void;
 }) {
+  if (needsOwner(input.record)) return undefined;
   const number = publishedPullRequest(input.record, input.warn);
   if (number === undefined) return undefined;
   const ref = pullRequestRef(input.repo, number);
@@ -241,9 +254,12 @@ const commands: Record<string, Command> = {
     });
     if (env.GITHUB_OUTPUT)
       appendFileSync(env.GITHUB_OUTPUT, `pr=${ref?.number ?? ""}\n`);
+    const record = env.IMPLEMENT_RECORD ?? "";
     console.log(
       ref === undefined
-        ? "No automatic review: no new pull request."
+        ? needsOwner(record)
+          ? "No automatic review: the run needs the owner."
+          : "No automatic review: no new pull request."
         : `Planned the automatic review of ${ref.repo}#${ref.number}.`,
     );
   },

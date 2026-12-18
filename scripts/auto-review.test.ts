@@ -94,6 +94,43 @@ test("an Implement run that published no pull request plans no review", (t) => {
   assert.equal(plan({ repo, record: none, ledger }), undefined);
 });
 
+test("an Implement run that needs the owner plans no review and writes no ledger row, and a later finished run is planned", (t) => {
+  const ledger = ledgerPath(t);
+  const held = JSON.stringify({
+    ...implementRecord,
+    status: "needs-human",
+    stopCategory: "human-question",
+  });
+  assert.equal(plan({ repo, record: held, ledger }), undefined);
+  assert.deepEqual(readLedger(ledger), []);
+  assert.deepEqual(plan({ repo, record: opened, ledger }), ref);
+});
+
+test("the plan verb writes an empty pr= for a run that needs the owner and says so", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "auto-review-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const output = join(dir, "output");
+  const logs: string[] = [];
+  const log = console.log;
+  console.log = (line: string) => logs.push(line);
+  try {
+    main(["plan"], {
+      TARGET_REPO: repo,
+      IMPLEMENT_RECORD: JSON.stringify({
+        ...implementRecord,
+        status: "needs-human",
+      }),
+      GITHUB_OUTPUT: output,
+      AUTO_REVIEW_LEDGER: join(dir, "reviews.jsonl"),
+    });
+  } finally {
+    console.log = log;
+  }
+  assert.equal(readFileSync(output, "utf8"), "pr=\n");
+  assert.match(logs.join("\n"), /needs the owner/u);
+  assert.deepEqual(readLedger(join(dir, "reviews.jsonl")), []);
+});
+
 test("another repository's pull request with the same number is planned", (t) => {
   const ledger = ledgerPath(t);
   start({ ref, ledger, now: t0 });
