@@ -140,8 +140,8 @@ test("an alternate state directory keeps execution and publication with a printe
             repo: "o/r",
             issue: 7,
             reporter: {
-              publish: async (request: { issue: number }) => {
-                published.push(request.issue);
+              publish: async (request: { issue?: unknown }) => {
+                published.push(Number(request.issue));
                 return { status: "published", commentId: 1 };
               },
             },

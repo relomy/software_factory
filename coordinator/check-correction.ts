@@ -255,7 +255,7 @@ export function makeCheckCorrection({
           publication: publication as NoticeArgs["publication"],
           task,
           state,
-          reportTarget: reportTargets.get(state) as NoticeArgs["reportTarget"],
+          reportTarget: reportTargets.get(state),
         });
         if (notice.status === "failed") {
           state.events.push({

@@ -4,6 +4,9 @@ import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
+import type { ReportTarget } from "./report.ts";
+
+export const localReport: ReportTarget = { local: true };
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import {
   createScratchRepo,
@@ -195,7 +198,7 @@ export async function reviewPrEnvironment(
       tracker,
       publication: { git: {}, tracker },
       discussionReader: async () => [],
-      report: { local: true },
+      report: localReport,
     });
     const taskPath = await writeTask(root, {
       id: "review-7",

@@ -16,8 +16,8 @@ import {
 } from "../workflow-files-need-human.ts";
 import type { ChangedFile } from "./git-publisher.ts";
 
-export interface PullRequest {
-  number?: number;
+export type PullRequest = {
+  number: number;
   state?: string;
   head?: string;
   baseBranch?: string;
@@ -25,7 +25,7 @@ export interface PullRequest {
   draft?: boolean;
   body?: string;
   superseded?: { number: number; url: string }[];
-}
+};
 
 interface PublicationTracker {
   findPullRequest: (request: {

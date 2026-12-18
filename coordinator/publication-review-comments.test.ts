@@ -115,7 +115,11 @@ const unparsedArgs = (
   publication: { tracker: dedupingTracker(comments) },
   task: { id: "issue-8" },
   state: unparsedState,
-  reportTarget: { repo: "o/r", issue: 3 },
+  reportTarget: {
+    repo: "o/r",
+    issue: 3,
+    reporter: { publish: async () => ({ status: "published", commentId: 1 }) },
+  },
   raw: rawReview,
   error: "Unexpected non-whitespace character after JSON at position 12",
   ...overrides,
