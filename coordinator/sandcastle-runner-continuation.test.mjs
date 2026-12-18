@@ -5,6 +5,7 @@ import { stat } from "node:fs/promises";
 import test from "node:test";
 import { PROVIDERS } from "./agent-phase-harness.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
+import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
 import {
   CONTINUATION_PROMPT,
   committingTurn,
@@ -187,12 +188,15 @@ for (const provider of PROVIDERS) {
     });
     try {
       await harness.runner.run("implementation", harness.context);
+      // The selection production gives Review by default, or the Codex model the Codex fixtures use.
+      const expected =
+        provider === "codex"
+          ? { provider: "codex", model: "gpt-6-luna" }
+          : allowedModelSelection(DEFAULT_MODELS.review);
       const [run, resume] = harness.calls;
       assert.equal(run.options.agent.captureSessions, true);
       assert.ok(
-        run.options.agent
-          .buildInteractiveArgs({})
-          .includes(harness.modelSelection.model),
+        run.options.agent.buildInteractiveArgs({}).includes(expected.model),
       );
       assert.equal(
         harness.evidence.filter((item) => item.returnedState === "available")
@@ -202,7 +206,7 @@ for (const provider of PROVIDERS) {
       for (const item of harness.evidence.filter(
         (candidateItem) => candidateItem.returnedState === "available",
       ))
-        assert.deepEqual(item.modelSelection, harness.modelSelection);
+        assert.deepEqual(item.modelSelection, expected);
       assert.equal(run.options.maxIterations, 1);
       // Sandcastle replays the first turn's options, agent included, for the resume; only the prompt and logging change.
       assert.deepEqual(Object.keys(resume.resumeOptions), ["logging"]);

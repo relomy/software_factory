@@ -9,6 +9,7 @@ import {
   claudeAssistantText,
   claudeSessionUserText,
 } from "./provider-stream-fixtures.ts";
+import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
 
 test("a completed attempt retains prompt evidence labeled with the form that exists", async () => {
@@ -222,7 +223,7 @@ test("Claude metadata stays unknown for missing, ambiguous or malformed native i
         assert.equal(harness.evidence[0].resolvedModel.status, "unknown");
         assert.deepEqual(
           harness.evidence[0].modelSelection,
-          harness.modelSelection,
+          allowedModelSelection(DEFAULT_MODELS.review),
         );
       } finally {
         await harness.cleanup();

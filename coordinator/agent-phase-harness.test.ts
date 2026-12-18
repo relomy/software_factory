@@ -7,6 +7,13 @@ import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
 import { phaseContext } from "./sandcastle-runner-fakes.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 
+type PrintingAgent = Parameters<ModelTurn>[0]["agent"] & {
+  buildPrintCommand: (options: {
+    prompt: string;
+    dangerouslySkipPermissions: boolean;
+  }) => { command: string };
+};
+
 // The agent the first turn of a phase received, and the harness it ran in.
 async function firstAgent(options?: Parameters<typeof agentPhaseHarness>[1]) {
   let agent: Parameters<ModelTurn>[0]["agent"] | undefined;
@@ -31,6 +38,14 @@ test("with no option the harness runs the Claude agent with the model production
     assert.equal(agent.name, "claude-code");
     assert.deepEqual(harness.runner.modelSelection, selection);
     assert.equal(harness.runner.model, selection.model);
+    // The model reaches the command the agent runs, not only the runner's options.
+    assert.match(
+      (agent as PrintingAgent).buildPrintCommand({
+        prompt: "p",
+        dangerouslySkipPermissions: true,
+      }).command,
+      new RegExp(`--model '${selection.model}'`, "u"),
+    );
     assert.equal(harness.claudeToken, "not-a-real-token");
     await access(harness.claudeTokenFile!);
   } finally {
