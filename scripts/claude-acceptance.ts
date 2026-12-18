@@ -9,10 +9,32 @@ import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { closeExecution } from "../coordinator/execution-cleanup.ts";
 import { hostGit } from "../coordinator/host-git.ts";
 
-export function induceMissingFirstResult(sandbox) {
+interface NativeReturn {
+  stdout: string;
+}
+
+interface SessionEntry {
+  type?: string;
+  message?: { content?: unknown };
+}
+
+interface TurnEvidence {
+  inducedMissingResult?: boolean;
+  nativeReturned?: NativeReturn;
+  returned?: NativeReturn;
+  resultRead?: { kind?: string };
+  promptEvidence: { form?: string; sessionId?: string; sessionPath?: string };
+  modelSelection?: unknown;
+  resolvedModel?: unknown;
+  [field: string]: unknown;
+}
+
+export function induceMissingFirstResult(sandbox: {
+  run: (...args: unknown[]) => Promise<NativeReturn>;
+}) {
   const run = sandbox.run.bind(sandbox);
-  let nativeReturn;
-  sandbox.run = async (...args) => {
+  let nativeReturn: NativeReturn | undefined;
+  sandbox.run = async (...args: unknown[]) => {
     const result = await run(...args);
     if (nativeReturn) return result;
     nativeReturn = result;
@@ -21,14 +43,24 @@ export function induceMissingFirstResult(sandbox) {
   return () => nativeReturn;
 }
 
-export function verifyExploreSmoke({ result, selection, evidence, session }) {
+export function verifyExploreSmoke({
+  result,
+  selection,
+  evidence,
+  session,
+}: {
+  result: { result: string };
+  selection: unknown;
+  evidence: TurnEvidence[];
+  session: SessionEntry[];
+}) {
   assert.ok(["complete", "inconclusive"].includes(result.result));
   assert.equal(evidence.length, 2, "two repair turns required");
-  assert.equal(evidence[0].inducedMissingResult, true);
-  assert.equal(typeof evidence[0].nativeReturned?.stdout, "string");
-  assert.equal(evidence[0].returned?.stdout, "");
-  assert.equal(evidence[0].resultRead?.kind, "missing");
-  const id = evidence[0].promptEvidence?.sessionId;
+  assert.equal(evidence[0]!.inducedMissingResult, true);
+  assert.equal(typeof evidence[0]!.nativeReturned?.stdout, "string");
+  assert.equal(evidence[0]!.returned?.stdout, "");
+  assert.equal(evidence[0]!.resultRead?.kind, "missing");
+  const id = evidence[0]!.promptEvidence?.sessionId;
   assert.ok(id, "native session required");
   for (const item of evidence) {
     assert.deepEqual(item.modelSelection, selection);
@@ -36,7 +68,7 @@ export function verifyExploreSmoke({ result, selection, evidence, session }) {
     assert.equal(item.promptEvidence.sessionId, id);
   }
   const tools = session
-    .filter((entry) => entry.type === "assistant")
+    .filter((entry: SessionEntry) => entry.type === "assistant")
     .flatMap((entry) =>
       Array.isArray(entry.message?.content) ? entry.message.content : [],
     )
@@ -71,12 +103,12 @@ export function verifyExploreSmoke({ result, selection, evidence, session }) {
 async function main() {
   const [scenario, model, suppliedToken] = process.argv.slice(2);
   if (
-    !["explore", "invalid-auth"].includes(scenario) ||
+    !["explore", "invalid-auth"].includes(scenario!) ||
     !model ||
     (scenario === "explore" && !suppliedToken)
   )
     throw new Error(
-      "Usage: node scripts/claude-acceptance.mjs explore <model> <private-token-file> | invalid-auth <model>",
+      "Usage: node scripts/claude-acceptance.ts explore <model> <private-token-file> | invalid-auth <model>",
     );
   if (process.platform !== "darwin") throw new Error("macOS Seatbelt required");
   process.umask(0o077);
@@ -88,13 +120,13 @@ async function main() {
     parentInfo.isDirectory() &&
       !parentInfo.isSymbolicLink() &&
       !(parentInfo.mode & 0o077) &&
-      parentInfo.uid === process.getuid(),
+      parentInfo.uid === process.getuid!(),
     "acceptance storage must be an owner-only operator-owned directory",
   );
   const root = await mkdtemp(join(parent, "claude-"));
   const source = join(root, "source");
   await mkdir(source);
-  const git = (...args) =>
+  const git = (...args: string[]) =>
     hostGit(
       source,
       "-c",
@@ -119,7 +151,7 @@ async function main() {
   const auth = join(root, "auth");
   await mkdir(auth, { mode: 0o700 });
   const token =
-    scenario === "invalid-auth" ? join(auth, "token") : resolve(suppliedToken);
+    scenario === "invalid-auth" ? join(auth, "token") : resolve(suppliedToken!);
   if (scenario === "invalid-auth")
     await writeFile(token, "deliberately-invalid-acceptance-token", {
       mode: 0o600,
@@ -128,6 +160,7 @@ async function main() {
   const runner = new SandcastlePhaseRunner({
     task: {
       id: "claude-acceptance",
+      // @ts-expect-error -- the runner task type has no title; the probe passes one
       title: "Local native shell smoke",
       input: { head },
       request:
@@ -145,10 +178,10 @@ async function main() {
     cacheDirectory: join(root, "cache"),
     diagnosticsDirectory: join(root, "diagnostics"),
   });
-  let nativeReturn;
-  const evidence = [];
+  let nativeReturn: (() => NativeReturn | undefined) | undefined;
+  const evidence: TurnEvidence[] = [];
   let failureStage = "runner-setup";
-  const summary = {
+  const summary: Record<string, unknown> = {
     scenario,
     firstReturnFault:
       scenario === "explore" ? "induced missing result" : "none",
@@ -177,15 +210,15 @@ async function main() {
   };
   let failed = false;
   try {
-    const result = await runner.run("exploration", {
+    const result = (await runner.run("exploration", {
       currentHead: head,
       signal: AbortSignal.timeout(300000),
       // The runner is ready for the model's first turn: its model sandbox is open and preflighted.
       readyForFirstTurn: async () => {
         if (!nativeReturn && scenario === "explore")
-          nativeReturn = induceMissingFirstResult(runner.sandbox);
+          nativeReturn = induceMissingFirstResult(runner.sandbox!);
       },
-      captureEvidence: async (item) => {
+      captureEvidence: async (item: TurnEvidence) => {
         failureStage = "native-or-result-processing";
         if (scenario === "explore" && evidence.length === 0 && nativeReturn?.())
           item = {
@@ -198,7 +231,7 @@ async function main() {
         await writeFile(path, JSON.stringify(item), { mode: 0o600 });
         return { path, absolutePath: path };
       },
-    });
+    } as Parameters<typeof runner.run>[1])) as { result: string };
     failureStage = "validation";
     summary.result = result.result;
     if (scenario === "invalid-auth")
@@ -206,17 +239,17 @@ async function main() {
         "Invalid auth unexpectedly returned a result; inspect private evidence before any further scenario",
       );
     const session = (
-      await readFile(evidence[1].promptEvidence.sessionPath, "utf8")
+      await readFile(evidence[1]!.promptEvidence.sessionPath!, "utf8")
     )
       .split("\n")
       .filter(Boolean)
       .map((line) => JSON.parse(line));
     verifyExploreSmoke({ result, selection, evidence, session });
-    const witness = await runner.sandbox.exec("cat shell-witness.txt");
+    const witness = await runner.sandbox!.exec("cat shell-witness.txt");
     assert.equal(witness.exitCode, 0);
     assert.equal(witness.stdout.trim(), "native-shell-ok");
     summary.executionValidated = true;
-    summary.resolvedModel = evidence.at(-1).resolvedModel ?? null;
+    summary.resolvedModel = evidence.at(-1)!.resolvedModel ?? null;
   } catch (error) {
     // Raw native errors may contain launcher credentials. They remain private.
     summary.executionValidated = false;
@@ -236,7 +269,7 @@ async function main() {
             : /Claude invocation failed/u.test(message)
               ? "native-invocation"
               : /AssertionError|expected|required/u.test(
-                    `${error?.name ?? ""} ${message}`,
+                    `${(error as Error)?.name ?? ""} ${message}`,
                   )
                 ? "validation"
                 : "other";

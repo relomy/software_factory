@@ -17,7 +17,7 @@
     "ratchet:shrink": "node scripts/ratchet-cli.ts --shrink",
     "ratchet:transfer": "node scripts/ratchet-cli.ts --transfer",
     "ratchet:report": "node scripts/ratchet-cli.ts --report",
-    "smoke:langfuse": "node scripts/langfuse-live-smoke.mjs",
+    "smoke:langfuse": "node scripts/langfuse-live-smoke.ts",
     "acceptance:independent": "node scripts/independent-acceptance.ts",
     "acceptance": "npm run format:check && npm test && npm run acceptance:independent",
     "test": "node scripts/run-tests.ts",

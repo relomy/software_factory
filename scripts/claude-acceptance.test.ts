@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   induceMissingFirstResult,
   verifyExploreSmoke,
-} from "./claude-acceptance.mjs";
+} from "./claude-acceptance.ts";
 
 // Validator fixtures only: these do not establish actual Claude execution.
 test("Explore acceptance refuses a structured result without same-session tool and repair evidence", () => {
@@ -79,7 +79,7 @@ test("an attempted Bash call without a successful matching tool result cannot pa
     modelSelection: { provider: "claude", model: "sonnet" },
     promptEvidence: { form: "native-session", sessionId: "one" },
   };
-  const session = [
+  const session: { type: string; message: { content: unknown } }[] = [
     {
       type: "assistant",
       message: {
@@ -109,7 +109,8 @@ test("an attempted Bash call without a successful matching tool result cannot pa
     },
   });
   assert.throws(() => verifyExploreSmoke(input));
-  session.at(-1).message.content[0].is_error = false;
+  (session.at(-1)!.message.content as { is_error: boolean }[])[0]!.is_error =
+    false;
   assert.doesNotThrow(() => verifyExploreSmoke(input));
 });
 

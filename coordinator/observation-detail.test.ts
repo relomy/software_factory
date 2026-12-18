@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createObserver, traceIdForRun } from "./observation.mjs";
+import { createObserver, traceIdForRun } from "./observation.ts";
 
 const RUN_ID = "11111111-1111-4111-8111-111111111111";
 const facts = {
@@ -12,18 +12,34 @@ const facts = {
   attempt: 1,
   outcome: "completed",
 };
-const spansIn = (bodies) =>
-  bodies.flatMap((body) => body.resourceSpans[0].scopeSpans[0].spans);
-const metadata = (span) =>
+interface TestSpan {
+  name: string;
+  spanId: string;
+  parentSpanId?: string;
+  traceId: string;
+  status: { code: number };
+  attributes: {
+    key: string;
+    value: { stringValue?: string; intValue?: string };
+  }[];
+}
+interface TestBody {
+  resourceSpans: { scopeSpans: { spans: TestSpan[] }[] }[];
+}
+const spansIn = (bodies: TestBody[]) =>
+  bodies.flatMap((body) => body.resourceSpans[0]!.scopeSpans[0]!.spans);
+const metadata = (span: TestSpan | undefined) =>
   Object.fromEntries(
-    span.attributes.map(({ key, value }) => [
+    span!.attributes.map(({ key, value }) => [
       key.replace("langfuse.observation.metadata.", ""),
       value.stringValue ?? value.intValue,
     ]),
   );
 const collect = () => {
-  const bodies = [];
-  const observer = createObserver({ send: async (body) => bodies.push(body) });
+  const bodies: TestBody[] = [];
+  const observer = createObserver({
+    send: async (body: unknown) => bodies.push(body as TestBody),
+  });
   return { bodies, observer };
 };
 
@@ -71,7 +87,14 @@ test("detail spans carry schema version 2 and nest under their attempt and turn"
     "factory.check",
     "factory.turn",
     "factory.action",
-  ].map((name) => byName.get(name));
+  ].map((name) => byName.get(name)!) as [
+    TestSpan,
+    TestSpan,
+    TestSpan,
+    TestSpan,
+    TestSpan,
+    TestSpan,
+  ];
   assert.equal(run.parentSpanId, undefined);
   assert.equal(attempt.parentSpanId, run.spanId);
   assert.equal(setup.parentSpanId, attempt.spanId);
@@ -107,6 +130,7 @@ test("detail metadata admits only closed values and drops everything else", asyn
     action: "rm -rf PRIVATE-command",
     timing: "PRIVATE",
     exitCode: 999,
+    // @ts-expect-error -- the fixture carries a field the observer must drop
     command: "PRIVATE",
   });
   observer.detail({
@@ -114,10 +138,11 @@ test("detail metadata admits only closed values and drops everything else", asyn
     kind: "turn",
     sequence: 1,
     coverage: "PRIVATE",
+    // @ts-expect-error -- the fixture carries a field the observer must drop
     output: "PRIVATE",
   });
   await observer.flush();
-  const [action, turn] = spansIn(bodies);
+  const [action, turn] = spansIn(bodies) as [TestSpan, TestSpan];
   assert.equal(metadata(action).action, "unknown");
   assert.equal(metadata(action).timing, "unknown");
   assert.equal(metadata(action).exit_code, undefined);
@@ -134,7 +159,7 @@ test("a turn exports partial action coverage and nothing outside the closed set"
 
 test("a detail with an unrecognized kind, ordinal, turn or scope is rejected", async () => {
   const { bodies, observer } = collect();
-  const bad = [
+  const bad: Record<string, unknown>[] = [
     { kind: "publish", sequence: 1, scope: "head" },
     { kind: "check", sequence: 0, scope: "head" },
     { kind: "check", sequence: 10001, scope: "head" },

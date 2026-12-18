@@ -1,13 +1,49 @@
 import { createHash } from "node:crypto";
 import { request } from "node:https";
-import { detailMetadata, ordinal } from "./observation-detail.mjs";
+import { detailMetadata, ordinal } from "./observation-detail.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
 
-const noop = Object.freeze({ run() {}, attempt() {}, async flush() {} });
+export interface ObservationFacts {
+  kind?: string;
+  sequence?: number;
+  turn?: number;
+  action?: string;
+  timing?: string;
+  coverage?: string;
+  scope?: string;
+  exitCode?: number;
+  runId?: string;
+  invocationId?: string;
+  start?: string;
+  end?: string;
+  phase?: string;
+  attempt?: number;
+  outcome?: string;
+  invocationKind?: string;
+  repair?: string;
+}
+
+type Observer = {
+  run(facts: ObservationFacts): void;
+  attempt(facts: ObservationFacts): void;
+  detail?(facts: ObservationFacts): void;
+  flush(): Promise<void>;
+};
+
+const noop: Observer = Object.freeze({
+  run() {},
+  attempt() {},
+  async flush() {},
+});
 
 // No shared agent, retries, redirects, response capture or automatic instrumentation.
-function sendHttp(endpoint, headers, body, signal) {
-  return new Promise((resolve, reject) => {
+function sendHttp(
+  endpoint: string,
+  headers: Record<string, string>,
+  body: unknown,
+  signal: AbortSignal,
+) {
+  return new Promise<void>((resolve, reject) => {
     const payload = JSON.stringify(body);
     const req = request(
       endpoint,
@@ -23,7 +59,8 @@ function sendHttp(endpoint, headers, body, signal) {
       },
       (response) => {
         response.destroy();
-        if (response.statusCode >= 200 && response.statusCode < 300) resolve();
+        if (response.statusCode! >= 200 && response.statusCode! < 300)
+          resolve();
         else reject(new Error("delivery"));
       },
     );
@@ -33,15 +70,25 @@ function sendHttp(endpoint, headers, body, signal) {
   });
 }
 
-/** @param {{ env?: Record<string, string | undefined>, transport?: typeof sendHttp, diagnostic?: (message: string) => void }} [options] */
+interface LangfuseObserverOptions {
+  env?: Record<string, string | undefined>;
+  transport?: (
+    endpoint: string,
+    headers: Record<string, string>,
+    body: unknown,
+    signal: AbortSignal,
+  ) => Promise<unknown>;
+  diagnostic?: (message: string) => void;
+}
+
 export function createLangfuseObserver({
   env = process.env,
   transport = sendHttp,
   diagnostic = () => {},
-} = {}) {
+}: LangfuseObserverOptions = {}) {
   if (env.LANGFUSE_ENABLED !== "1") return noop;
   let reported = false;
-  const report = (category) => {
+  const report = (category: string) => {
     if (reported) return;
     reported = true;
     try {
@@ -50,7 +97,7 @@ export function createLangfuseObserver({
   };
   let base;
   try {
-    base = new URL(env.LANGFUSE_BASE_URL);
+    base = new URL(env.LANGFUSE_BASE_URL!);
     if (
       base.protocol !== "https:" ||
       base.username ||
@@ -73,7 +120,8 @@ export function createLangfuseObserver({
     "x-langfuse-ingestion-version": "4",
   };
   return createObserver({
-    send: (body, signal) => transport(endpoint, headers, body, signal),
+    send: (body: unknown, signal: AbortSignal) =>
+      transport(endpoint, headers, body, signal),
     diagnostic: () => report("delivery"),
   });
 }
@@ -89,32 +137,42 @@ const outcomes = new Set([
   "checks-failed",
   "unknown",
 ]);
-const hash = (domain, ...parts) =>
+const hash = (domain: string, ...parts: unknown[]) =>
   createHash("sha256")
     .update(JSON.stringify([domain, ...parts]))
     .digest("hex");
-export function traceIdForRun(runId) {
+export function traceIdForRun(runId: unknown) {
   if (typeof runId !== "string" || !uuid.test(runId))
     throw new Error("Expected a Run ID UUID");
   return hash("trace", runId).slice(0, 32);
 }
 
-const attr = (key, value) => ({
+const attr = (key: string, value: unknown) => ({
   key,
   value:
     typeof value === "number"
       ? { intValue: String(value) }
-      : { stringValue: value },
+      : { stringValue: value as string },
 });
 
 // This adapter only accepts structured facts; it never serializes the supplied object.
-/** @param {{ send(body: unknown, signal: AbortSignal): unknown, limit?: number, diagnostic?: () => void }} [options] */
+interface ObserverOptions {
+  send?(body: unknown, signal: AbortSignal): unknown;
+  limit?: number;
+  diagnostic?: () => void;
+}
+
+interface Span {
+  name: string;
+  attributes: unknown[];
+}
+
 export function createObserver({
   send,
   limit = 128,
   diagnostic = () => {},
-} = {}) {
-  const queue = [];
+}: ObserverOptions = {}) {
+  const queue: Span[] = [];
   const capacity = Number.isInteger(limit)
     ? Math.max(0, Math.min(limit, 128))
     : 128;
@@ -122,12 +180,12 @@ export function createObserver({
   let rootQueued = false;
   let attempts = 0;
   let dropped = 0;
-  let flushing;
-  function observe(kind, facts) {
+  let flushing: Promise<void> | undefined;
+  function observe(kind: string, facts: ObservationFacts) {
     if (!uuid.test(facts.runId ?? "") || !uuid.test(facts.invocationId ?? ""))
       return;
-    const start = Date.parse(facts.start),
-      end = Date.parse(facts.end);
+    const start = Date.parse(facts.start!),
+      end = Date.parse(facts.end!);
     if (
       !Number.isFinite(start) ||
       !Number.isFinite(end) ||
@@ -136,8 +194,8 @@ export function createObserver({
     )
       return;
     if (kind !== "run" && !ordinal(facts.attempt)) return;
-    const phase = phases.has(facts.phase) ? facts.phase : "other";
-    const outcome = outcomes.has(facts.outcome) ? facts.outcome : "unknown";
+    const phase = phases.has(facts.phase!) ? facts.phase : "other";
+    const outcome = outcomes.has(facts.outcome!) ? facts.outcome : "unknown";
     const traceId = traceIdForRun(facts.runId);
     const root = hash("root", facts.runId).slice(0, 16);
     const attemptSpan = hash(
@@ -149,8 +207,8 @@ export function createObserver({
     ).slice(0, 16);
     const detail = kind === "detail" ? detailMetadata(facts) : null;
     if (kind === "detail" && !detail) return;
-    const name = detail ? facts.kind : kind;
-    const turnSpan = (sequence) =>
+    const name = detail ? facts.kind! : kind;
+    const turnSpan = (sequence: unknown) =>
       hash("turn", attemptSpan, sequence).slice(0, 16);
     const metadata = {
       schema_version: detail ? 2 : 1,
@@ -158,7 +216,7 @@ export function createObserver({
       run_id: hash("run", facts.runId).slice(0, 32),
       invocation_id: hash("invocation", facts.invocationId).slice(0, 32),
       correlation_status: "known",
-      invocation_kind: ["initial", "recovery"].includes(facts.invocationKind)
+      invocation_kind: ["initial", "recovery"].includes(facts.invocationKind!)
         ? facts.invocationKind
         : "unknown",
       outcome,
@@ -177,7 +235,7 @@ export function createObserver({
     if (detail) Object.assign(metadata, detail);
     if (kind === "attempt")
       Object.assign(metadata, {
-        result_repair: ["observed", "not-observed"].includes(facts.repair)
+        result_repair: ["observed", "not-observed"].includes(facts.repair!)
           ? facts.repair
           : "unknown",
         correction: phase === "correction" ? "yes" : "no",
@@ -190,13 +248,13 @@ export function createObserver({
           : kind === "attempt"
             ? attemptSpan
             : name === "turn"
-              ? turnSpan(detail.sequence)
+              ? turnSpan(detail!.sequence)
               : hash(
                   name,
                   attemptSpan,
-                  detail.scope ?? null,
-                  detail.turn ?? null,
-                  detail.sequence,
+                  detail!.scope ?? null,
+                  detail!.turn ?? null,
+                  detail!.sequence,
                 ).slice(0, 16),
       ...(kind !== "run"
         ? {
@@ -204,7 +262,7 @@ export function createObserver({
               kind === "attempt"
                 ? root
                 : name === "action"
-                  ? turnSpan(detail.turn)
+                  ? turnSpan(detail!.turn)
                   : attemptSpan,
           }
         : {}),
@@ -242,9 +300,9 @@ export function createObserver({
     queue.push(span);
   }
   return {
-    run: (facts) => observe("run", facts),
-    attempt: (facts) => observe("attempt", facts),
-    detail: (facts) => observe("detail", facts),
+    run: (facts: ObservationFacts) => observe("run", facts),
+    attempt: (facts: ObservationFacts) => observe("attempt", facts),
+    detail: (facts: ObservationFacts) => observe("detail", facts),
     flush() {
       flushing ??= deliver();
       return flushing;
@@ -277,7 +335,7 @@ export function createObserver({
           if (Buffer.byteLength(JSON.stringify(body)) > 256 * 1024) return;
           return send(body, controller.signal);
         }),
-        new Promise((resolve) => {
+        new Promise<void>((resolve) => {
           timer = setTimeout(() => {
             controller.abort();
             resolve();

@@ -187,15 +187,6 @@
   "coordinator/model-failure-surfaces.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/observation-detail.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/observation-detail.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/observation.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/phase-execution-types.ts": {
     "quality(no-object-parameters)": 1
   },
@@ -365,11 +356,10 @@
   "coordinator/writer-identity.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/claude-acceptance.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/claude-acceptance.test.mjs": {
-    "typescript-only": 1
+  "scripts/claude-acceptance.ts": {
+    "typescript(no-unsafe-assignment)": 1,
+    "typescript(no-unsafe-member-access)": 9,
+    "typescript(no-unsafe-return)": 3
   },
   "scripts/claude-task-acceptance.test.mjs": {
     "typescript-only": 1
@@ -383,11 +373,10 @@
     "typescript(no-unsafe-assignment)": 2,
     "typescript(no-unsafe-member-access)": 1
   },
-  "scripts/langfuse-live-smoke.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/langfuse-synthetic.mjs": {
-    "typescript-only": 1
+  "scripts/langfuse-live-smoke.ts": {
+    "typescript(no-unsafe-argument)": 1,
+    "typescript(no-unsafe-assignment)": 4,
+    "typescript(no-unsafe-member-access)": 2
   },
   "scripts/mutation-node-runner.ts": {
     "typescript(no-unsafe-assignment)": 2,

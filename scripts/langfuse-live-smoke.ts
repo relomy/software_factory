@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   createLangfuseObserver,
   traceIdForRun,
-} from "../coordinator/observation.mjs";
+} from "../coordinator/observation.ts";
 import { verifySmokeTrace } from "./langfuse-smoke-verify.ts";
 
 // Live smoke for #348. Not part of `npm test`: it needs the host Langfuse variables and the network.
@@ -31,10 +31,11 @@ const identity = {
   invocationId: randomUUID(),
   invocationKind: "initial",
 };
-const at = (offsetMs) => new Date(Date.now() - 4000 + offsetMs).toISOString();
+const at = (offsetMs: number) =>
+  new Date(Date.now() - 4000 + offsetMs).toISOString();
 const attempt = { ...identity, phase: "implementation", attempt: 1 };
-const window = (from, to) => ({ start: at(from), end: at(to) });
-observer.detail({
+const window = (from: number, to: number) => ({ start: at(from), end: at(to) });
+observer.detail!({
   ...attempt,
   kind: "setup",
   scope: "model",
@@ -43,7 +44,7 @@ observer.detail({
   outcome: "completed",
   exitCode: 0,
 });
-observer.detail({
+observer.detail!({
   ...attempt,
   kind: "turn",
   sequence: 1,
@@ -51,7 +52,7 @@ observer.detail({
   outcome: "completed",
   coverage: "available",
 });
-observer.detail({
+observer.detail!({
   ...attempt,
   kind: "action",
   turn: 1,
@@ -62,7 +63,7 @@ observer.detail({
   outcome: "completed",
   exitCode: 0,
 });
-observer.detail({
+observer.detail!({
   ...attempt,
   kind: "check",
   scope: "head",
@@ -90,7 +91,7 @@ const traceId = traceIdForRun(runId);
 console.log(`Run ID: ${runId}`);
 console.log(`Trace ID: ${traceId}`);
 
-const base = new URL(process.env.LANGFUSE_BASE_URL).origin;
+const base = new URL(process.env.LANGFUSE_BASE_URL!).origin;
 const authorization = `Basic ${Buffer.from(`${process.env.LANGFUSE_PUBLIC_KEY}:${process.env.LANGFUSE_SECRET_KEY}`).toString("base64")}`;
 const query = new URLSearchParams({
   traceId,
@@ -111,7 +112,7 @@ async function read() {
 }
 
 // Ingestion is asynchronous, so poll for a bounded time before declaring the trace absent.
-let result = { ok: false, checks: [] };
+let result: ReturnType<typeof verifySmokeTrace> = { ok: false, checks: [] };
 let cursor;
 let count = 0;
 let readError;
