@@ -12,6 +12,7 @@ export class Tally {
   failures = 0;
   tolerated = 0;
   advisory = 0;
+  advisoryKinds = new Map<string, number>();
   unaligned = 0;
   stripErrors = new Set<string>();
 
@@ -37,6 +38,13 @@ export class Tally {
   ): void {
     const failures = result.findings.filter((f) => f.fails).length;
     const advisory = result.findings.filter((f) => f.advisory).length;
+    for (const finding of result.findings) {
+      if (!finding.advisory) continue;
+      this.advisoryKinds.set(
+        finding.label,
+        (this.advisoryKinds.get(finding.label) ?? 0) + 1,
+      );
+    }
     this.failures += failures;
     this.advisory += advisory;
     this.tolerated += result.findings.length - failures - advisory;
@@ -53,6 +61,7 @@ export class Tally {
       failures: this.failures,
       tolerated: this.tolerated,
       advisory: this.advisory,
+      advisoryKinds: this.advisoryKinds,
       stripErrors: [...this.stripErrors],
       pairs,
       unaligned: this.unaligned,

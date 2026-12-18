@@ -47,6 +47,10 @@
 // reports per selection whether it resolves, whether its flags fit its shape and
 // its line count, with the total; exit 1 when any selection is invalid.
 // --no-advisory turns every advisory into a failure (RESULT: FAIL (exit 1): N advisory).
+// With at least one advisory, a line `advisory by kind: 7 <label>, 4 <label>` comes
+// directly before RESULT: the count of each finding label, highest first and then by
+// label, over every pair and past the listing cut-off, adding up to the RESULT count.
+// It prints with --summary and on a failing run; paste it into the PR body as printed.
 // --summary leaves the source lines of tolerated findings out of each pair's
 // block; their counts, advisories, differences and the RESULT line are unchanged.
 // The full output is the default; a PR body may use --summary output when the

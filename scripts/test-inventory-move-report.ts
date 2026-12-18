@@ -11,7 +11,17 @@ export type MoveProof = {
   reasons: string[];
   /** Advisory lines listed (not gated); the final RESULT line shows the count. */
   advisory: number;
+  /** The `advisory by kind:` line, or none without an advisory. */
+  advisoryKinds?: string;
 };
+
+/** One line counting the advisories by label: most first, then by label. */
+export function advisoryKindsLine(kinds: Map<string, number>): string {
+  const parts = [...kinds]
+    .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : a > b ? 1 : 0))
+    .map(([label, n]) => `${n} ${label}`);
+  return `advisory by kind: ${parts.join(", ")}`;
+}
 
 /** Differences listed per pair; the count in the summary stays complete. */
 const MAX_LISTED = 40;
@@ -110,6 +120,7 @@ export function summarize(input: {
   failures: number;
   tolerated: number;
   advisory?: number;
+  advisoryKinds?: Map<string, number>;
   /** Heads whose types could not be stripped, reported apart from any diff. */
   stripErrors?: string[];
   pairs: number;
@@ -155,5 +166,9 @@ export function summarize(input: {
     text: `${lines.join("\n")}\n`,
     reasons,
     advisory,
+    advisoryKinds:
+      advisory > 0 && input.advisoryKinds
+        ? advisoryKindsLine(input.advisoryKinds)
+        : undefined,
   };
 }
