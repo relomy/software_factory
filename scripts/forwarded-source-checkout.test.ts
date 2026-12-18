@@ -260,15 +260,13 @@ test("when every attempt times out the error says so with the attempts", async (
 });
 
 test("a checkout with origin/main gets the shorter limit and one without gets the longer", async (t) => {
-  const h = fetchHarness(t, `if [ "$N" -lt 2 ]; then sleep 30; fi`);
-  await h.prepare({ timeoutMs: 100, firstFetchTimeoutMs: 400 });
-  assert.equal(h.fetches(), 2);
-  git(h.checkout, "update-ref", "-d", "refs/remotes/origin/main");
-  const second = fetchHarness(t, "sleep 1");
-  await second.prepare({ timeoutMs: 100, firstFetchTimeoutMs: 5_000 });
-  assert.equal(second.fetches(), 1);
+  const h = fetchHarness(t, "sleep 1");
+  // No origin/main yet: the longer limit lets the slow first fetch finish.
+  await h.prepare({ timeoutMs: 100, firstFetchTimeoutMs: 5_000 });
+  assert.equal(h.fetches(), 1);
+  // origin/main now exists: the shorter limit stops the same slow fetch.
   await assert.rejects(
-    second.prepare({ timeoutMs: 100, firstFetchTimeoutMs: 5_000 }),
+    h.prepare({ timeoutMs: 100, firstFetchTimeoutMs: 5_000 }),
     /timed out after 0\.1s/u,
   );
 });
