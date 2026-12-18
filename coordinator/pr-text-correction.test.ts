@@ -140,6 +140,16 @@ test("a review's correction turn does not ask for a prTitle, and the corrected r
   );
 });
 
+test("a stray prTitle in a review's corrected result is ignored", async () => {
+  const { state, calls } = await runWithRealRunnerTyped("review", () => ({
+    ...reviewed({ prMergeDanger: "Closes #5" }),
+    then: reviewed({ prMergeDanger: "Fixed danger", prTitle: "stray title" }),
+  }));
+  assert.equal(state.status, "human-review");
+  assert.notEqual(state.prTitle, "stray title");
+  assert.doesNotMatch(editOf(calls).body, /stray title/u);
+});
+
 test("an implementation's correction turn asks for a one-line prTitle and the three sections", async () => {
   const { resumePrompts } = await runWithRealRunnerTyped(
     "implementation",
