@@ -102,6 +102,8 @@ const NETWORK_FAILURES: [RegExp, string][] = [
   [/connection refused/iu, "connection refused"],
   [/connection reset|connection was reset/iu, "connection reset"],
   [/timed out|timeout was reached/iu, "connection timed out"],
+  // curl's wording for a refused or unreachable server, which it does not tell apart.
+  [/could(?: not|n't) connect to server/iu, "could not connect to the server"],
   [
     /ssl certificate problem|ssl_error_syscall|ssl_connect|tls connect error|gnutls_handshake|schannel/iu,
     "TLS failure",

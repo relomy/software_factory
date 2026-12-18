@@ -197,6 +197,10 @@ test("each network reason is recognised and nothing else crosses the boundary", 
       "connection refused",
     ],
     [
+      "fatal: unable to access 'https://h/': Failed to connect to h port 443 after 0 ms: Could not connect to server",
+      "could not connect to the server",
+    ],
+    [
       "fatal: unable to access 'https://h/': Recv failure: Connection reset by peer",
       "connection reset",
     ],
