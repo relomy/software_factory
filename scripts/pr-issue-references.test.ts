@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -8,7 +9,7 @@ import {
   main,
   parseIssueReferences,
   unmarkedReferenceMessage,
-} from "./pr-issue-references.mjs";
+} from "./pr-issue-references.ts";
 
 test("accepts closing keywords and explicit non-closing markers in any case", async () => {
   const body = "FIXES #1\ncloses #2\nResolves #3\nRefs #4\nPART OF #5";
@@ -50,7 +51,7 @@ test("rejects unmarked issue references while allowing no references", async () 
   );
 });
 
-const numbers = (body) =>
+const numbers = (body: string) =>
   parseIssueReferences(body).map(({ number }) => number);
 
 test("an inline span at the start of a line does not make it indented code", async () => {
@@ -85,7 +86,8 @@ test("accepts a colon and emphasis around markers", () => {
   );
 });
 
-const marks = (body) => parseIssueReferences(body).map(({ marked }) => marked);
+const marks = (body: string) =>
+  parseIssueReferences(body).map(({ marked }) => marked);
 
 test("accepts the documented Blocked by line, with or without a colon", async () => {
   assert.deepEqual(marks("Blocked by: #1"), [true]);
@@ -130,36 +132,46 @@ test("ignores references in HTML comments, including multi-line ones", () => {
 // Loopback stand-in for the REST API: `/pulls/N` returns the PR's current body,
 // `/issues/N` answers the issue lookup with `issueStatus`.
 async function withApi(
-  { body = "", pullStatus = 200, issueStatus = 200 },
-  run,
+  {
+    body = "",
+    pullStatus = 200,
+    issueStatus = 200,
+  }: { body?: string | null; pullStatus?: number; issueStatus?: number },
+  run: (apiUrl: string, requests: (string | undefined)[]) => Promise<unknown>,
 ) {
-  const requests = [];
+  const requests: (string | undefined)[] = [];
   const server = createServer((request, response) => {
     requests.push(request.url);
-    const isPull = request.url.includes("/pulls/");
+    const isPull = request.url!.includes("/pulls/");
     response.statusCode = isPull ? pullStatus : issueStatus;
     response.end(JSON.stringify(isPull ? { body } : {}));
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
-    return await run(`http://127.0.0.1:${server.address().port}`, requests);
+    return await run(
+      `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      requests,
+    );
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 }
 
-const apiEnv = (apiUrl) => ({
+const apiEnv = (apiUrl: string) => ({
   GITHUB_REPOSITORY: "o/r",
   GITHUB_TOKEN: "t",
   GITHUB_API_URL: apiUrl,
   PR_NUMBER: "7",
 });
 
-function runScript(apiUrl) {
-  return new Promise((resolve) => {
+function runScript(apiUrl: string) {
+  return new Promise<{
+    code: number | string | null | undefined;
+    stderr: string;
+  }>((resolve) => {
     execFile(
       process.execPath,
-      [fileURLToPath(new URL("./pr-issue-references.mjs", import.meta.url))],
+      [fileURLToPath(new URL("./pr-issue-references.ts", import.meta.url))],
       { env: { PATH: process.env.PATH, ...apiEnv(apiUrl) } },
       (error, _stdout, stderr) =>
         resolve({ code: error ? error.code : 0, stderr }),
@@ -169,7 +181,7 @@ function runScript(apiUrl) {
 
 test("main reads the current body from the API and names references that need a marker", async () => {
   await withApi({ body: "Related work: #212" }, async (apiUrl, requests) => {
-    const errors = [];
+    const errors: string[] = [];
     const code = await main({
       env: apiEnv(apiUrl),
       error: (message) => errors.push(message),
@@ -191,12 +203,18 @@ test("main passes on a marked body and on an empty one", async () => {
 });
 
 test("main sends the token and uses an injected fetch", async () => {
-  const calls = [];
+  const calls: unknown[][] = [];
   const code = await main({
     env: apiEnv("https://api.example"),
     fetchJson: async (url, options) => {
-      calls.push([url, options.headers.authorization]);
-      return { ok: true, json: async () => ({ body: "Closes #3" }) };
+      calls.push([
+        url,
+        (options as { headers: Record<string, string> }).headers.authorization,
+      ]);
+      return {
+        ok: true,
+        json: async () => ({ body: "Closes #3" }),
+      } as Response;
     },
     error: () => {},
   });
@@ -208,7 +226,7 @@ test("main sends the token and uses an injected fetch", async () => {
 
 test("main fails closed when the body cannot be fetched", async () => {
   await withApi({ pullStatus: 404 }, async (apiUrl) => {
-    const errors = [];
+    const errors: string[] = [];
     const code = await main({
       env: apiEnv(apiUrl),
       error: (message) => errors.push(message),
@@ -219,7 +237,7 @@ test("main fails closed when the body cannot be fetched", async () => {
 });
 
 test("main fails closed without a pull request number", async () => {
-  const errors = [];
+  const errors: string[] = [];
   const env = { ...apiEnv("http://127.0.0.1:9"), PR_NUMBER: "" };
   const code = await main({ env, error: (message) => errors.push(message) });
   assert.equal(code, 1);
@@ -228,7 +246,7 @@ test("main fails closed without a pull request number", async () => {
 
 test("main explains how to fix a reference that cannot be resolved", async () => {
   await withApi({ body: "color #123", issueStatus: 404 }, async (apiUrl) => {
-    const errors = [];
+    const errors: string[] = [];
     const code = await main({
       env: apiEnv(apiUrl),
       error: (message) => errors.push(message),

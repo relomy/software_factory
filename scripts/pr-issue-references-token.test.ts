@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { main } from "./pr-issue-references.mjs";
+import { main } from "./pr-issue-references.ts";
 
 // A draft check run without GITHUB_TOKEN gets 404 (or 401/403) for a private
 // repository's issue. The error must name the unset token, not "not found";
@@ -32,7 +32,7 @@ test("a 404 without GITHUB_TOKEN names the unset token and the fix", async () =>
   );
   assert.match(
     message,
-    /GITHUB_TOKEN="\$\(gh auth token\)" node scripts\/pr-issue-references\.mjs --body-file <path>/,
+    /GITHUB_TOKEN="\$\(gh auth token\)" node scripts\/pr-issue-references\.ts --body-file <path>/,
   );
 });
 

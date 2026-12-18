@@ -1,6 +1,6 @@
 // Claude Code PreToolUse hook (#602): checks pull request body issue references
 // on `gh pr create`, `gh pr edit` and `gh pr merge`, with the rule from
-// `pr-issue-references.mjs`. Registered in `.claude/settings.json`.
+// `pr-issue-references.ts`. Registered in `.claude/settings.json`.
 //
 // Contract: the hook JSON arrives on stdin. Exit 2 blocks the command and
 // shows stderr to the model; any other exit allows it. Every failure to check
@@ -16,7 +16,7 @@ import {
   createApi,
   createIsPullRequest,
   unmarkedReferenceMessage,
-} from "./pr-issue-references.mjs";
+} from "./pr-issue-references.ts";
 import { errorMessageText } from "../coordinator/error-output.ts";
 
 export interface HookDependencies {

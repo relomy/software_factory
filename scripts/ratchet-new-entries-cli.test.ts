@@ -93,6 +93,14 @@ function seeding(t: Parameters<typeof fixture>[0]) {
     repo.write(".oxlintrc.json", `${JSON.stringify(value, null, 2)}\n`);
   config(baseConfig);
   repo.write("existing.ts", unsafe);
+  // The copied portability plugin spreads a string, which the typescript plugin's default `no-misused-spread` flags.
+  repo.write(
+    allowance,
+    entries({
+      "big.ts": { "test/count": 1 },
+      "scripts/test-portability.ts": { "typescript(no-misused-spread)": 1 },
+    }),
+  );
   repo.git("add", ".");
   repo.git("commit", "-qm", "base without typed rules");
   repo.git("update-ref", "refs/remotes/origin/main", "HEAD");

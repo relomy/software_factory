@@ -1,15 +1,84 @@
 import { basename } from "node:path";
-import { parse, ParseError, walk } from "sh-syntax/sync";
+import { parse, ParseError, walk, type WordPart } from "sh-syntax/sync";
+
+// The ESTree nodes this plugin reads.
+interface Base {
+  type: string;
+  value?: unknown;
+  name?: string;
+  computed?: boolean;
+}
+interface Literal extends Base {
+  type: "Literal";
+}
+interface TemplateLiteral extends Base {
+  type: "TemplateLiteral";
+  expressions: Node[];
+  quasis: { value: { cooked: string } }[];
+}
+interface ObjectExpression extends Base {
+  type: "ObjectExpression";
+  properties: Property[];
+}
+interface Property extends Base {
+  type: "Property";
+  key: Node;
+  value: Node;
+}
+interface ArrayExpression extends Base {
+  type: "ArrayExpression";
+  elements: Node[];
+}
+interface MemberExpression extends Base {
+  type: "MemberExpression";
+  object: Node;
+  property: Node;
+}
+interface CallExpression extends Base {
+  type: "CallExpression";
+  callee: Node;
+  arguments: Node[];
+}
+interface ImportSpecifier extends Base {
+  type: "ImportSpecifier";
+  imported: Node;
+}
+interface OtherSpecifier extends Base {
+  type: "ImportDefaultSpecifier" | "ImportNamespaceSpecifier";
+}
+interface ImportDeclaration extends Base {
+  type: "ImportDeclaration";
+  source: { value: string };
+  specifiers: (ImportSpecifier | OtherSpecifier)[];
+}
+type Node =
+  | Literal
+  | TemplateLiteral
+  | ObjectExpression
+  | Property
+  | ArrayExpression
+  | MemberExpression
+  | CallExpression
+  | ImportDeclaration;
+interface Context {
+  filename: string;
+  sourceCode: {
+    getDeclaredVariables(specifier: ImportSpecifier | OtherSpecifier): {
+      references: { identifier: Node }[];
+    }[];
+  };
+  report(descriptor: { node: Node; message: string }): void;
+}
 
 const dynamicOperand = "${__operand}";
 
-const argumentAPIs = new Set([
+const argumentAPIs = new Set<string | undefined>([
   "execFile",
   "execFileSync",
   "spawn",
   "spawnSync",
 ]);
-const shellAPIs = new Set(["exec", "execSync"]);
+const shellAPIs = new Set<string | undefined>(["exec", "execSync"]);
 const replacements = new Map([
   ["stat", "Use fs.statSync and mask the mode with 0o777 for permissions."],
   [
@@ -22,23 +91,29 @@ const replacements = new Map([
   ["base64", "Decode with Buffer.from using the base64 encoding."],
 ]);
 
-function literal(node) {
+function literal(node?: Node) {
   if (node?.type === "Literal" && typeof node.value === "string") {
     return node.value;
   }
   if (node?.type === "TemplateLiteral" && node.expressions.length === 0) {
-    return node.quasis[0].value.cooked;
+    return node.quasis[0]!.value.cooked;
   }
 }
 
-function shellSource(node) {
+function shellSource(node?: Node) {
   if (node?.type === "TemplateLiteral") {
     return node.quasis.map((part) => part.value.cooked).join(dynamicOperand);
   }
   return literal(node);
 }
 
-function shellWord(parts, { quoted = false, allowDynamic = false } = {}) {
+function shellWord(
+  parts: WordPart[],
+  {
+    quoted = false,
+    allowDynamic = false,
+  }: { quoted?: boolean; allowDynamic?: boolean } = {},
+): string | undefined {
   let value = "";
   for (const part of parts) {
     if (part.type === "Lit") {
@@ -59,16 +134,24 @@ function shellWord(parts, { quoted = false, allowDynamic = false } = {}) {
   return value;
 }
 
-function hasFlag(args, flag, long, optionsWithValues = "") {
+function hasFlag(
+  args: (string | undefined)[],
+  flag: string,
+  long: string,
+  optionsWithValues = "",
+) {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === "--") break;
     if (arg === long || arg?.startsWith(`${long}=`)) return true;
-    if (optionsWithValues && ["--expression", "--file"].includes(arg)) {
+    if (
+      optionsWithValues &&
+      ["--expression", "--file"].includes(arg as string)
+    ) {
       index++;
     }
     if (!/^-[a-z]/i.test(arg ?? "")) continue;
-    const options = arg.slice(1);
+    const options = arg!.slice(1);
     for (const [offset, option] of [...options].entries()) {
       if (option === flag) return true;
       if (optionsWithValues.includes(option)) {
@@ -80,18 +163,22 @@ function hasFlag(args, flag, long, optionsWithValues = "") {
   return false;
 }
 
-function shellCommandIndex(args) {
+function shellCommandIndex(args: (string | undefined)[]) {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === "--") continue;
     if (!/^[+-][a-z]+$/i.test(arg ?? "")) return -1;
-    if (arg.startsWith("-") && arg.includes("c")) return index + 1;
-    if (arg.includes("o") || arg.includes("O")) index++;
+    if (arg!.startsWith("-") && arg!.includes("c")) return index + 1;
+    if (arg!.includes("o") || arg!.includes("O")) index++;
   }
   return -1;
 }
 
-function* invocations(executable, args, sources = args) {
+function* invocations(
+  executable: string | undefined,
+  args: (string | undefined)[],
+  sources = args,
+) {
   const command = basename(executable ?? "");
   if (command === "sed") {
     if (hasFlag(args, "i", "--in-place", "ef")) yield "sed -i";
@@ -105,7 +192,7 @@ function* invocations(executable, args, sources = args) {
   }
 }
 
-function shellInvocationIndex(words) {
+function shellInvocationIndex(words: (string | undefined)[]) {
   if (words[0] === "command") {
     if (words[1] === "-v" || words[1] === "-V") return -1;
     return words[1] === "-p" || words[1] === "--" ? 2 : 1;
@@ -114,7 +201,7 @@ function shellInvocationIndex(words) {
   return 0;
 }
 
-function shellInvocations(source) {
+function shellInvocations(source: string) {
   let script;
   try {
     script = parse(source);
@@ -123,7 +210,7 @@ function shellInvocations(source) {
     throw error;
   }
 
-  const violations = [];
+  const violations: string[] = [];
   walk(script, (node) => {
     if (node.type !== "CallExpr") return;
     const words = node.args.map((word) => shellWord(word.parts));
@@ -143,7 +230,7 @@ function shellInvocations(source) {
   return violations;
 }
 
-function usesShell(settings) {
+function usesShell(settings?: Node) {
   if (settings?.type !== "ObjectExpression") return false;
   const shell = settings.properties.findLast(
     (property) =>
@@ -154,7 +241,10 @@ function usesShell(settings) {
   return shell?.value.value === true || Boolean(literal(shell?.value));
 }
 
-function* processInvocations(name, [command, argv, options]) {
+function* processInvocations(
+  name: string | undefined,
+  [command, argv, options]: Node[],
+) {
   if (shellAPIs.has(name)) {
     yield* shellInvocations(shellSource(command) ?? "");
     return;
@@ -180,12 +270,12 @@ function* processInvocations(name, [command, argv, options]) {
 export default {
   rules: {
     "portable-test-commands": {
-      create(context) {
+      create(context: Context) {
         if (!/\.test\.(mjs|ts)$/.test(context.filename)) return {};
-        const namedImports = new Map();
-        const moduleImports = new Set();
+        const namedImports = new Map<Node, string | undefined>();
+        const moduleImports = new Set<Node>();
         return {
-          Program(program) {
+          Program(program: { body: Node[] }) {
             for (const node of program.body) {
               if (
                 node.type !== "ImportDeclaration" ||
@@ -212,7 +302,7 @@ export default {
               }
             }
           },
-          CallExpression(node) {
+          CallExpression(node: CallExpression) {
             const { callee } = node;
             let name = namedImports.get(callee);
             if (

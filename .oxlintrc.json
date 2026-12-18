@@ -11,7 +11,7 @@
   "jsPlugins": [
     {
       "name": "test-portability",
-      "specifier": "./scripts/test-portability.mjs"
+      "specifier": "./scripts/test-portability.ts"
     },
     { "name": "standards", "specifier": "./scripts/standards-rules.ts" }
   ],
