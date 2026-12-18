@@ -18,7 +18,7 @@ import { prTextFields } from "./pull-request-text-fixtures.ts";
 type PublishState = Parameters<typeof publishDraftPullRequest>[0]["state"];
 
 export interface FixturePullRequest {
-  number?: number;
+  number: number;
   url?: string;
   draft?: boolean;
   state?: string;
@@ -118,7 +118,7 @@ export function fakeTracker(
       return { id: 1 };
     },
     async markReady({ pullRequest }: ReadyRequest) {
-      return { ...pullRequest, draft: false };
+      return pullRequest ? { ...pullRequest, draft: false } : pullRequest;
     },
   };
 }

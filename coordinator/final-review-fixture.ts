@@ -3,6 +3,7 @@
 // Not a test file.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import type { ReportTarget } from "./report.ts";
 import { directPushPublisher } from "./direct-push-fixture.ts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -122,7 +123,11 @@ export function fakeTracker(events: TrackerEvent[]): FakeTracker {
   };
 }
 
-export function options(work: string, tracker: FakeTracker, report?: unknown) {
+export function options(
+  work: string,
+  tracker: FakeTracker,
+  report?: ReportTarget,
+) {
   return {
     coordinatorIdentity,
     startFromMain: { repositoryPath: work },

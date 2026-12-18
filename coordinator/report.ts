@@ -41,11 +41,13 @@ export {
 } from "./report/human-summary.ts";
 
 /** Where a run's report goes: kept in state, or published to an issue through the injected reporter. */
-export interface ReportTarget {
-  local?: boolean;
-  issue: unknown;
-  reporter: ReturnType<typeof createIssueReporter>;
-}
+export type ReportTarget =
+  | { local: true }
+  | {
+      repo?: string;
+      issue?: number;
+      reporter: ReturnType<typeof createIssueReporter>;
+    };
 
 type StatusState = Parameters<typeof appendStatusExplanation>[1];
 type FactsState = Parameters<typeof appendVerifiedFacts>[1];
@@ -136,7 +138,7 @@ export async function reportRun({
       process.env,
     );
     // Without writers nothing is published: the report is kept in state and printed by the CLI.
-    if (report.local)
+    if ("local" in report)
       return { status: "not-published", body, at: new Date().toISOString() };
     const outcome = await report.reporter.publish({
       issue: report.issue,

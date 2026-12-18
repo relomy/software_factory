@@ -49,9 +49,7 @@ function reviewPullRequest(
   task: { id: string },
   closes: string | undefined,
 ) {
-  const pullRequest = (state.publication?.pullRequest ?? undefined) as
-    | { title?: string; body?: string }
-    | undefined;
+  const pullRequest = state.publication?.pullRequest ?? undefined;
   if (!pullRequest || pullRequest.body !== undefined) return pullRequest;
   const { prTitle, prBody, startingCommit } = state;
   const commit = state.publication?.commit;

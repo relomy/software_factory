@@ -4,6 +4,7 @@ import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
+import type { ReportTarget } from "./report.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import {
   createScratchRepo,
@@ -30,6 +31,8 @@ type ReviewPrEnvironment = {
 };
 
 export const factoryJson = (config: unknown) => JSON.stringify(config);
+
+export const localReport: ReportTarget = { local: true };
 
 export async function commitFile(
   repository: string,
@@ -195,7 +198,7 @@ export async function reviewPrEnvironment(
       tracker,
       publication: { git: {}, tracker },
       discussionReader: async () => [],
-      report: { local: true },
+      report: localReport,
     });
     const taskPath = await writeTask(root, {
       id: "review-7",

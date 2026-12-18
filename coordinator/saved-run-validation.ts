@@ -98,12 +98,30 @@ function reviewedHead(value: unknown, at: string) {
   };
 }
 
+function pullRequestRecord(value: unknown, at: string) {
+  const pullRequest = fields(value, at);
+  return open(pullRequest, {
+    number: count(pullRequest.number, `${at}.number`),
+    ...(pullRequest.title === undefined
+      ? {}
+      : { title: text(pullRequest.title, `${at}.title`) }),
+    ...(pullRequest.body === undefined
+      ? {}
+      : { body: text(pullRequest.body, `${at}.body`) }),
+  });
+}
+
 function publicationRecord(value: unknown, at: string) {
   const publication = fields(value, at);
   return open(publication, {
     ...(publication.pullRequest === undefined
       ? {}
-      : { pullRequest: publication.pullRequest }),
+      : {
+          pullRequest:
+            publication.pullRequest === null
+              ? null
+              : pullRequestRecord(publication.pullRequest, `${at}.pullRequest`),
+        }),
     ...(publication.branch === undefined
       ? {}
       : { branch: text(publication.branch, `${at}.branch`) }),

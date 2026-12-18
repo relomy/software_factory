@@ -2,6 +2,7 @@
 // target, the writer identity, and the starting commit or the reviewed pull request. `runTask` calls it where this code was
 // written, under its lease and cleanup.
 import { persist } from "./run-persistence.ts";
+import type { ReportTarget } from "./report.ts";
 import type { WriterIdentity } from "./writer-session.ts";
 import {
   linkDiagnostics,
@@ -23,7 +24,7 @@ export interface ReviewedPullRequest {
 }
 
 export interface SeedOptions {
-  report?: unknown;
+  report?: ReportTarget;
   retryEnded?: boolean;
   resumePublication?: boolean;
   diagnosticsRunId?: string;

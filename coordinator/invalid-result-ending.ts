@@ -87,7 +87,7 @@ export function makeInvalidResultEnding({
       publication: publication as UnparsedArgs["publication"],
       task,
       state,
-      reportTarget: reportTargets.get(state) as UnparsedArgs["reportTarget"],
+      reportTarget: reportTargets.get(state),
       raw: joinBlocks(error.blocks) as string,
       error: error.resultError,
     });

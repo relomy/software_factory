@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ReportTarget } from "./report.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
 import type { SavedDiffBaseInputs } from "./diff-base.ts";
@@ -68,7 +69,7 @@ export interface Writers {
   /** The run's GitHub tracker; every writer can lock a request's conversation. */
   tracker: ConversationLocker;
   activityTracker?: (target: ActivityTarget) => unknown;
-  report?: unknown;
+  report?: ReportTarget;
   publication?: RunTaskOptions["publication"];
   discussionReader?: RunTaskOptions["discussionReader"];
   identity?: SeedOptions["writerIdentity"];

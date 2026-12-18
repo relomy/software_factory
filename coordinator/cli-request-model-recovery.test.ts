@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
-import type { RunnerArguments } from "./cli-config-fixtures.ts";
+import { localReport, type RunnerArguments } from "./cli-config-fixtures.ts";
 import { quiet, withSource } from "./cli-independent-task-fixtures.ts";
 import type { RunContext } from "./cli-independent-task-fixtures.ts";
 import { prTextFields } from "./pull-request-text-fixtures.ts";
@@ -58,7 +58,7 @@ for (const route of ["--route-saved-state", "--recover-publication"])
             }),
             tracker,
           },
-          report: { local: true },
+          report: localReport,
         }),
         createPhaseRunner: async (options: RunnerArguments[0]) => {
           selections.push(options.modelSelection);

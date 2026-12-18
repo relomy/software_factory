@@ -148,7 +148,7 @@ export async function finish<State extends OutcomeState & HandoffRun>(
     }
     // Reports are reconciled after supported recovery; failures never change the run outcome.
     state.report = await reportRun({
-      report: report as ReportTarget,
+      report,
       state: state as typeof state & RunReportState,
     });
     if (
@@ -162,7 +162,7 @@ export async function finish<State extends OutcomeState & HandoffRun>(
   return state;
 }
 
-export const reportTargets = new WeakMap<object, unknown>();
+export const reportTargets = new WeakMap<object, ReportTarget>();
 export const reportRecoveries = new WeakSet<object>();
 // Invocation-local facts only: never reconstruct a root from a recovered record.
 export const terminalObservations = new WeakMap<object, TerminalObservation>();
