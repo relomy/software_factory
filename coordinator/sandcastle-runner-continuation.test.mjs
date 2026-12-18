@@ -3,6 +3,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
 import test from "node:test";
+import { PROVIDERS } from "./agent-phase-harness.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import {
   CONTINUATION_PROMPT,
@@ -95,23 +96,29 @@ test("a turn with no block is resumed with the unchanged prompt and its evidence
   }
 });
 
-test("a resume that throws stays a failure for a present but invalid block too", async () => {
-  const stdout = await fixture("pr-90-review-extra-brace.txt");
-  const harness = await continuationHarness({
-    first: () => ({ stdout }),
-    resumed: () => {
-      throw new Error("codex exited with code 1");
-    },
+// The failure text depends on the provider: Codex's error reaches the caller as it is, Claude's is a fixed message.
+for (const provider of PROVIDERS) {
+  test(`${provider}: a resume that throws stays a failure for a present but invalid block too`, async () => {
+    const stdout = await fixture("pr-90-review-extra-brace.txt");
+    const harness = await continuationHarness({
+      provider,
+      first: () => ({ stdout }),
+      resumed: () => {
+        throw new Error("codex exited with code 1");
+      },
+    });
+    try {
+      await assert.rejects(
+        harness.runner.run("review", harness.context),
+        provider === "codex"
+          ? /Resuming the model after a turn with no valid result failed: codex exited with code 1/
+          : /Resuming the model after a turn with no valid result failed: Claude invocation failed/,
+      );
+    } finally {
+      await harness.cleanup();
+    }
   });
-  try {
-    await assert.rejects(
-      harness.runner.run("review", harness.context),
-      /Resuming the model after a turn with no valid result failed: codex exited with code 1/,
-    );
-  } finally {
-    await harness.cleanup();
-  }
-});
+}
 
 test("a resumed turn that still has no result fails the phase as before, keeps the model's commit and names both turns' evidence", async () => {
   const harness = await continuationHarness({
@@ -168,45 +175,47 @@ test("a turn with a valid result is not resumed", async () => {
   }
 });
 
-test("the model session is captured, one iteration is requested and the resumed turn shares the first turn's agent TMPDIR until the phase ends", async () => {
-  const harness = await continuationHarness({
-    first: () => ({ stdout: "no block" }),
-    resumed: ({ moveHead, committed }) => {
-      moveHead();
-      return { stdout: IMPLEMENTED, commits: [{ sha: committed }] };
-    },
-  });
-  try {
-    await harness.runner.run("implementation", harness.context);
-    const [run, resume] = harness.calls;
-    assert.equal(run.options.agent.captureSessions, true);
-    assert.ok(
-      run.options.agent.buildInteractiveArgs({}).includes("gpt-6-luna"),
-    );
-    assert.equal(
-      harness.evidence.filter((item) => item.returnedState === "available")
-        .length,
-      2,
-    );
-    for (const item of harness.evidence.filter(
-      (candidateItem) => candidateItem.returnedState === "available",
-    ))
-      assert.deepEqual(item.modelSelection, {
-        provider: "codex",
-        model: "gpt-6-luna",
-      });
-    assert.equal(run.options.maxIterations, 1);
-    // Sandcastle replays the first turn's options, agent included, for the resume; only the prompt and logging change.
-    assert.deepEqual(Object.keys(resume.resumeOptions), ["logging"]);
-    assert.ok(run.tempDirectoryExists);
-    assert.ok(resume.tempDirectoryExists);
-    await assert.rejects(stat(run.options.agent.env.TMPDIR), {
-      code: "ENOENT",
+for (const provider of PROVIDERS) {
+  test(`${provider}: the model session is captured, one iteration is requested and the resumed turn shares the first turn's agent TMPDIR until the phase ends`, async () => {
+    const harness = await continuationHarness({
+      provider,
+      first: () => ({ stdout: "no block" }),
+      resumed: ({ moveHead, committed }) => {
+        moveHead();
+        return { stdout: IMPLEMENTED, commits: [{ sha: committed }] };
+      },
     });
-  } finally {
-    await harness.cleanup();
-  }
-});
+    try {
+      await harness.runner.run("implementation", harness.context);
+      const [run, resume] = harness.calls;
+      assert.equal(run.options.agent.captureSessions, true);
+      assert.ok(
+        run.options.agent
+          .buildInteractiveArgs({})
+          .includes(harness.modelSelection.model),
+      );
+      assert.equal(
+        harness.evidence.filter((item) => item.returnedState === "available")
+          .length,
+        2,
+      );
+      for (const item of harness.evidence.filter(
+        (candidateItem) => candidateItem.returnedState === "available",
+      ))
+        assert.deepEqual(item.modelSelection, harness.modelSelection);
+      assert.equal(run.options.maxIterations, 1);
+      // Sandcastle replays the first turn's options, agent included, for the resume; only the prompt and logging change.
+      assert.deepEqual(Object.keys(resume.resumeOptions), ["logging"]);
+      assert.ok(run.tempDirectoryExists);
+      assert.ok(resume.tempDirectoryExists);
+      await assert.rejects(stat(run.options.agent.env.TMPDIR), {
+        code: "ENOENT",
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+}
 
 for (const repeated of [false, true]) {
   test(`saved PR 215 review remains strict and retains both turns (repeated: ${repeated})`, async () => {

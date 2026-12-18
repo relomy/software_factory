@@ -1,13 +1,15 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import test from "node:test";
-import { agentPhaseHarness } from "./agent-phase-harness.ts";
-import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
+import { agentPhaseHarness, PROVIDERS } from "./agent-phase-harness.ts";
+import {
+  claudeAssistantText,
+  claudeSessionUserText,
+} from "./provider-stream-fixtures.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
-import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
 test("a completed attempt retains prompt evidence labeled with the form that exists", async () => {
   const { runner, context, evidence, cleanup } = await agentPhaseHarness(
@@ -30,39 +32,59 @@ test("a completed attempt retains prompt evidence labeled with the form that exi
   }
 });
 
-test("a completed attempt references the native session record when it holds the task request", async () => {
-  let sessionPath;
-  const { runner, context, evidence, codexHome, cleanup } =
-    await agentPhaseHarness(async ({ promptArgs }) => {
-      await writeFile(
+// Each provider keeps its session files in its own storage and shape: Codex's rollout under the sessions directory,
+// Claude's transcript in a project directory named by the session id.
+for (const provider of PROVIDERS) {
+  test(`${provider}: a completed attempt references the native session record when it holds the task request`, async () => {
+    let sessionPath;
+    const { runner, context, evidence, cleanup } = await agentPhaseHarness(
+      async ({ promptArgs }) => {
+        await mkdir(dirname(sessionPath), { recursive: true, mode: 0o700 });
+        await writeFile(
+          sessionPath,
+          provider === "codex"
+            ? `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: promptArgs.request }] } })}\n`
+            : `${claudeSessionUserText(promptArgs.request)}\n`,
+        );
+        return {
+          stdout:
+            '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
+          commits: [],
+          iterations: [{ sessionId: "sess-9" }],
+        };
+      },
+      { provider },
+    );
+    // Sandcastle copies the turn's session under the task's session storage, where the runner looks it up by its id.
+    sessionPath =
+      provider === "codex"
+        ? join(
+            runner.codexSessionStorage.hostSessionsDir,
+            "rollout-1-sess-9.jsonl",
+          )
+        : join(
+            runner.claudeSessionStorage.hostProjectsDir,
+            "project",
+            "sess-9.jsonl",
+          );
+    try {
+      await runner.run("implementation", context);
+      const prompt = evidence.find(
+        (item) => item.promptEvidence,
+      )?.promptEvidence;
+      assert.deepEqual(prompt, {
+        form: "native-session",
+        sessionId: "sess-9",
         sessionPath,
-        `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: promptArgs.request }] } })}\n`,
-      );
-      return {
-        stdout:
-          '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
-        commits: [],
-        iterations: [{ sessionId: "sess-9" }],
-      };
-    });
-  // Sandcastle copies the turn's session under the task's Codex home, where the runner looks it up by its id.
-  await mkdir(join(codexHome, "sessions"), { mode: 0o700 });
-  sessionPath = join(codexHome, "sessions", "rollout-1-sess-9.jsonl");
-  try {
-    await runner.run("implementation", context);
-    const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
-    assert.deepEqual(prompt, {
-      form: "native-session",
-      sessionId: "sess-9",
-      sessionPath,
-      userInputIncludesRequest: true,
-    });
-  } finally {
-    await cleanup();
-  }
-});
+        userInputIncludesRequest: true,
+      });
+    } finally {
+      await cleanup();
+    }
+  });
+}
 
-test("resolved identity is attributable optional metadata and never changes a successful verdict", async (t) => {
+test("Codex: resolved identity is attributable optional metadata and never changes a successful verdict", async (t) => {
   for (const [name, records, expected] of [
     [
       "known",
@@ -84,12 +106,15 @@ test("resolved identity is attributable optional metadata and never changes a su
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await t.test(name, async () => {
       const { runner, context, evidence, codexHome, cleanup } =
-        await agentPhaseHarness(async () => ({
-          stdout:
-            '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
-          commits: [],
-          iterations: [{ sessionId: "sess-identity" }],
-        }));
+        await agentPhaseHarness(
+          async () => ({
+            stdout:
+              '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
+            commits: [],
+            iterations: [{ sessionId: "sess-identity" }],
+          }),
+          { provider: "codex" },
+        );
       await mkdir(join(codexHome, "sessions"), { mode: 0o700 });
       const sessionPath = join(
         codexHome,
@@ -136,65 +161,58 @@ test("resolved identity is attributable optional metadata and never changes a su
     });
 });
 
-test("an abrupt model failure reports prompt evidence as unavailable", async () => {
-  const { runner, context, evidence, cleanup } = await agentPhaseHarness(
-    async () => {
-      throw new Error("model crashed");
-    },
-  );
-  try {
-    await assert.rejects(
-      runner.run("implementation", context),
-      /model crashed/,
+// The failure text depends on the provider: Codex's error reaches the caller as it is, Claude's is a fixed message.
+for (const provider of PROVIDERS) {
+  test(`${provider}: an abrupt model failure reports prompt evidence as unavailable`, async () => {
+    const { runner, context, evidence, cleanup } = await agentPhaseHarness(
+      async () => {
+        throw new Error("model crashed");
+      },
+      { provider },
     );
-    const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
-    assert.equal(prompt.form, "unavailable");
-    assert.equal(prompt.template, undefined);
-  } finally {
-    await cleanup();
-  }
-});
+    try {
+      await assert.rejects(
+        runner.run("implementation", context),
+        provider === "codex" ? /model crashed/ : /Claude invocation failed/,
+      );
+      const prompt = evidence.find(
+        (item) => item.promptEvidence,
+      )?.promptEvidence;
+      assert.equal(prompt.form, "unavailable");
+      assert.equal(prompt.template, undefined);
+    } finally {
+      await cleanup();
+    }
+  });
+}
 
 test("Claude metadata stays unknown for missing, ambiguous or malformed native identity without repairing valid output", async (t) => {
   for (const models of [[], ["one", "two"], [7]])
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    await t.test(JSON.stringify(models), async (subtest) => {
-      withoutClaudeCodeTmpdir(subtest);
-      const f = await nativeFixture();
-      const tokenFile = join(f.root, "token");
-      await writeFile(tokenFile, "fake-canary", { mode: 0o600 });
+    await t.test(JSON.stringify(models), async () => {
       let calls = 0;
-      const harness = await agentPhaseHarness(
-        async () => {
-          calls++;
-          return {
-            stdout:
-              '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
-            commits: [],
-            iterations: [{ sessionId: "metadata" }],
-            resume: () => assert.fail("metadata must never cause repair"),
-          };
-        },
-        {
-          modelSelection: { provider: "claude", model: "sonnet" },
-          claudeTokenFile: tokenFile,
-          codexHome: undefined,
-        },
-      );
+      const harness = await agentPhaseHarness(async () => {
+        calls++;
+        return {
+          stdout:
+            '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
+          commits: [],
+          iterations: [{ sessionId: "metadata" }],
+          resume: () => assert.fail("metadata must never cause repair"),
+        };
+      });
       try {
-        const directory = harness.runner.claudeSessionStorage.hostProjectsDir;
+        const directory = join(
+          harness.runner.claudeSessionStorage.hostProjectsDir,
+          "project",
+        );
         await mkdir(directory, { recursive: true, mode: 0o700 });
         await writeFile(
           join(directory, "metadata.jsonl"),
           [
-            { type: "user", message: { role: "user", content: task.request } },
-            ...models.map((model) => ({
-              type: "assistant",
-              message: { model },
-            })),
-          ]
-            .map(JSON.stringify)
-            .join("\n"),
+            claudeSessionUserText(task.request),
+            ...models.map((model) => claudeAssistantText("done", { model })),
+          ].join("\n"),
         );
         assert.equal(
           (await harness.runner.run("implementation", harness.context)).result,
@@ -202,13 +220,12 @@ test("Claude metadata stays unknown for missing, ambiguous or malformed native i
         );
         assert.equal(calls, 1);
         assert.equal(harness.evidence[0].resolvedModel.status, "unknown");
-        assert.deepEqual(harness.evidence[0].modelSelection, {
-          provider: "claude",
-          model: "sonnet",
-        });
+        assert.deepEqual(
+          harness.evidence[0].modelSelection,
+          harness.modelSelection,
+        );
       } finally {
         await harness.cleanup();
-        await rm(f.root, { recursive: true, force: true });
       }
     });
 });

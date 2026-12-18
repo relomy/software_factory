@@ -3,11 +3,16 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import { agentPhaseHarness, PROVIDERS } from "./agent-phase-harness.ts";
+import type { Provider } from "./agent-phase-harness.ts";
+import {
+  claudeAssistantText,
+  claudeResult,
+  codexAgentMessage,
+  codexStreamError,
+} from "./provider-stream-fixtures.ts";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 import type { PhaseContext } from "./run-task-types.ts";
@@ -51,7 +56,7 @@ interface Script {
   messages?: string[];
   // A stream line the provider prints after its last message.
   lastLine?: string;
-  provider?: "claude" | "codex";
+  provider?: Provider;
   // The replies of the turns after the first, in order; a function runs inside the turn.
   replies: Array<
     | string
@@ -74,49 +79,22 @@ function history(range: string, reviewed: string) {
 }
 
 // The stream lines a provider prints for a turn that sends `messages`; the last is the final message.
-function streamLines(name: string, messages: string[]) {
-  if (name === "codex")
-    return messages.map((text) =>
-      JSON.stringify({
-        type: "item.completed",
-        item: { type: "agent_message", text },
-      }),
-    );
+function streamLines(provider: Provider, messages: string[]) {
+  if (provider === "codex")
+    return messages.map((text) => codexAgentMessage(text));
   return [
-    ...messages.map((text) =>
-      JSON.stringify({
-        type: "assistant",
-        message: { content: [{ type: "text", text }] },
-      }),
-    ),
-    JSON.stringify({ type: "result", result: messages.at(-1) }),
+    ...messages.map((text) => claudeAssistantText(text)),
+    claudeResult(messages.at(-1)!),
   ];
-}
-
-// What makes the harness run Claude instead of its default, Codex: the model, and a token file that holds no token.
-async function claudeOptions() {
-  const directory = await mkdtemp(join(tmpdir(), "factory-claude-token-"));
-  const claudeTokenFile = join(directory, "token");
-  await writeFile(claudeTokenFile, "not-a-real-token", { mode: 0o600 });
-  return {
-    options: {
-      model: "sonnet",
-      modelSelection: { provider: "claude", model: "sonnet" },
-      codexHome: undefined,
-      claudeTokenFile,
-    },
-    remove: () => rm(directory, { recursive: true, force: true }),
-  };
 }
 
 async function reviewHarness({
   prose = PROSE,
   messages,
   lastLine,
-  provider = "codex",
+  provider = "claude",
   replies,
 }: Script) {
-  const claude = provider === "claude" ? await claudeOptions() : undefined;
   const prompts: string[] = [];
   const agents: string[] = [];
   const order: string[] = [];
@@ -162,7 +140,7 @@ async function reviewHarness({
       );
       return turn(texts.join(""), replies);
     }) as ModelTurn,
-    claude?.options,
+    { provider },
   );
   const moveHead = (to = FIXED) => {
     harness.sandbox.head = to;
@@ -210,7 +188,6 @@ async function reviewHarness({
     discards,
     run,
     moveHead,
-    removeToken: claude?.remove,
   });
 }
 
@@ -228,30 +205,30 @@ const withHarness = async (
     await body(harness);
   } finally {
     await harness.cleanup();
-    await harness.removeToken?.();
   }
 };
 
-test("the first turn is prose with no result schema, and the first two prompts never mention fixing", () =>
-  withHarness(
-    { replies: [list(finding({ confirmed: false }))] },
-    async (harness) => {
-      const result = await harness.run();
-      assert.doesNotMatch(harness.agents[0]!, /output-schema|json-schema/u);
-      assert.match(
-        harness.agents[1]!,
-        /Review this change\. Your job is to find what is wrong with it\./u,
-      );
-      assert.doesNotMatch(
-        harness.agents[1]!,
-        /Now fix|Commit each fix|confirmedFindings/iu,
-      );
-      assert.doesNotMatch(harness.prompts[0]!, /\bfix|commit|push/iu);
-      assert.equal(result.result, "reviewed");
-      assert.equal(result.prReview, true);
-      assert.equal(result.details, PROSE);
-    },
-  ));
+for (const provider of PROVIDERS)
+  test(`${provider}: the first turn is prose with no result schema, and the first two prompts never mention fixing`, () =>
+    withHarness(
+      { provider, replies: [list(finding({ confirmed: false }))] },
+      async (harness) => {
+        const result = await harness.run();
+        assert.doesNotMatch(harness.agents[0]!, /output-schema|json-schema/u);
+        assert.match(
+          harness.agents[1]!,
+          /Review this change\. Your job is to find what is wrong with it\./u,
+        );
+        assert.doesNotMatch(
+          harness.agents[1]!,
+          /Now fix|Commit each fix|confirmedFindings/iu,
+        );
+        assert.doesNotMatch(harness.prompts[0]!, /\bfix|commit|push/iu);
+        assert.equal(result.result, "reviewed");
+        assert.equal(result.prReview, true);
+        assert.equal(result.details, PROSE);
+      },
+    ));
 
 test("a finding that is not confirmed is never fixed, and a required one is saved as optional", () =>
   withHarness(
@@ -558,7 +535,7 @@ test("the screenshot follow-up asks only for the screenshots, not for a result",
     assert.equal(current.prompts[0], "Take them.");
   }));
 
-for (const provider of ["claude", "codex"] as const) {
+for (const provider of PROVIDERS) {
   test(`${provider}: a first turn that sends working messages posts only its final message, and the list turn resumes the same session`, () =>
     withHarness(
       {
@@ -595,14 +572,14 @@ for (const provider of ["claude", "codex"] as const) {
     ));
 }
 
+// `codex exec --json` documents an error event as unrecoverable, so a line like this one is not a case the writer
+// documents. The test keeps that such a line, whatever it says, does not replace the review.
 test("codex: an error line after the final message does not replace the review", () =>
   withHarness(
     {
+      provider: "codex",
       messages: ["Now running the focused test.", PROSE],
-      lastLine: JSON.stringify({
-        type: "error",
-        message: "Reconnecting... 2/5",
-      }),
+      lastLine: codexStreamError("a stream error after the final message"),
       replies: [list(finding({ confirmed: false }))],
     },
     async (harness) => {

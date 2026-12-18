@@ -41,6 +41,7 @@ test("C3: opening checks the host, then the git tool, the ignore file, the workt
     const worktrees = fakeWorktrees(() => model, { events, worktreePath });
     const runner = new SandcastlePhaseRunner(
       runnerOptions(root, worktrees.createWorktreeImpl, {
+        provider: "codex",
         codexHome: link,
         resolveGitTool: () => {
           events.push("resolveGitTool");
@@ -96,6 +97,7 @@ test("C3: opening checks the host, then the git tool, the ignore file, the workt
     events.length = 0;
     const refused = new SandcastlePhaseRunner(
       runnerOptions(root, worktrees.createWorktreeImpl, {
+        provider: "codex",
         resolveGitTool: () => {
           events.push("resolveGitTool");
           return hostGit();
@@ -184,8 +186,6 @@ test("C4: a Claude token inside the adopted run repository or its source is refu
       );
       const runner = new SandcastlePhaseRunner(
         runnerOptions(root, worktrees.createWorktreeImpl, {
-          modelSelection: { provider: "claude", model: "sonnet" },
-          codexHome: undefined,
           claudeTokenFile: tokenFile,
         }),
       );

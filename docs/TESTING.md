@@ -35,6 +35,14 @@ A test that needs macOS-only tooling uses `testWithSeatbelt` from `coordinator/t
 
 The unit runner preloads a `globalThis.fetch` guard via `NODE_OPTIONS` for both test workers and the Node subprocesses they spawn. Fetches to hosts other than `localhost`, `127.0.0.1` and `[::1]` fail with `Unit tests may not reach the network (<host>). Inject a fake fetch.` The guard applies to `fetch` calls. Raw sockets, `node:http`, `node:https` and network access by `git` or `gh` subprocesses are outside its scope.
 
+### The shared runner fixtures
+
+`agentPhaseHarness` (`coordinator/agent-phase-harness.ts`), `runnerOptions` and `runnerRoot` (`coordinator/sandcastle-runner-fakes.ts`), `nativeRunner` (`coordinator/sandcastle-runner-native-fixtures.ts`) and `runnerWith` (`coordinator/sandcastle-runner-fixtures.ts`) run as Claude by default, with the model production uses, `DEFAULT_MODELS` in `coordinator/model-allowlist.ts`. The one option `provider: "claude" | "codex"` selects the provider; it sets `model`, `modelSelection` and the credential (a fake Claude token file, or a Codex home with its auth file), so a test does not assemble them by hand. The harness creates the fake token file and removes it in `cleanup`; no test reads a real credential.
+
+A test whose behaviour depends on the provider runs on both, in a loop over `PROVIDERS` with the provider in the test name: reading the stream or the final result, the result schema, resuming a session, sign-in and environment, the command and its options, and evidence read from the provider's session files. Every other test runs once, on the default; do not run the whole suite twice. A test that is about one provider only names that provider in its title, and passes `provider` when it is not Claude. A test that fails on Claude because production is wrong there is reported with the evidence; it is not moved back to Codex.
+
+The provider's stream lines come from `coordinator/provider-stream-fixtures.ts`, one builder for each event with its source cited beside it. A runner test does not write a stream line by hand.
+
 ### The shared fake `gh`
 
 `fakeGh` (`coordinator/gh-fake.ts`) stops after a failed call as the App session does: every later call rejects, unless `toleratedFailure` (`coordinator/writer-failure.ts`) says the session tolerates that failure for the call's `operation` and `activityLabel`. Pass `{ keepsGoingAfterFailure: true }` only for a test about an operator's own `gh` login, or only about the failed call itself, and say why in a comment.

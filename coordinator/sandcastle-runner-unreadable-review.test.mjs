@@ -108,7 +108,7 @@ test("a review whose result is unreadable after the model committed ends failed 
       },
       executionConfig: {
         runner: "sandcastle",
-        model: "gpt-6-luna",
+        modelSelection: harness.modelSelection,
         branch: "factory/issue-44",
         checkCommands: [],
       },
@@ -173,7 +173,7 @@ test("issue 78's review with no block, resumed with still no block, fails the re
         },
         executionConfig: {
           runner: "sandcastle",
-          model: "gpt-6-luna",
+          modelSelection: harness.modelSelection,
           branch: "factory/issue-78",
           checkCommands: [],
         },

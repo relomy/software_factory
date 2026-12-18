@@ -13,7 +13,6 @@ import {
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
-const claude = { provider: "claude", model: "sonnet" };
 const REVIEWED = block('{"result":"reviewed","summary":"Spec"}');
 const stamp = () => new Date().toISOString();
 
@@ -88,7 +87,7 @@ async function checksRun(extra) {
 }
 
 test("a Codex checks run observes model setup, head setup and the check", async () => {
-  const { result, facts } = await checksRun();
+  const { result, facts } = await checksRun({ provider: "codex" });
   assert.equal(result.result, "passed");
   assert.deepEqual(summarize(facts), [
     { kind: "setup", scope: "model", sequence: 1, outcome: "completed" },
@@ -101,10 +100,7 @@ test("a Codex checks run observes model setup, head setup and the check", async 
 
 test("a Claude checks run observes no detail spans", async (t) => {
   withoutClaudeCodeTmpdir(t);
-  const { result, facts } = await checksRun({
-    modelSelection: claude,
-    codexHome: undefined,
-  });
+  const { result, facts } = await checksRun();
   assert.equal(result.result, "passed");
   assert.deepEqual(facts, []);
 });
@@ -127,8 +123,9 @@ async function reviewRun(extra, { rollout }) {
     };
   }, extra);
   // Sandcastle copies the turn's rollout under the task's Codex home, where the runner looks it up by its session id.
-  await mkdir(join(harness.codexHome, "sessions"), { mode: 0o700 });
-  rolloutPath = join(harness.codexHome, "sessions", "rollout-1-sess-1.jsonl");
+  const sessions = harness.runner.codexSessionStorage.hostSessionsDir;
+  await mkdir(sessions, { recursive: true, mode: 0o700 });
+  rolloutPath = join(sessions, "rollout-1-sess-1.jsonl");
   harness.context.observation = (fact) => facts.push(fact);
   try {
     await harness.runner.run("review", harness.context);
@@ -139,7 +136,7 @@ async function reviewRun(extra, { rollout }) {
 }
 
 test("a Codex model turn observes the turn and its recognized action", async () => {
-  const facts = await reviewRun({}, { rollout: true });
+  const facts = await reviewRun({ provider: "codex" }, { rollout: true });
   assert.deepEqual(summarize(facts), [
     { kind: "turn", sequence: 1, outcome: "completed", coverage: "available" },
     {
@@ -152,19 +149,8 @@ test("a Codex model turn observes the turn and its recognized action", async () 
   ]);
 });
 
-test("a Claude model turn observes no detail spans", async (t) => {
-  withoutClaudeCodeTmpdir(t);
-  const fixture = await nativeFixture();
-  t.after(() => rm(fixture.root, { recursive: true, force: true }));
-  const tokenFile = join(fixture.root, "token");
-  await writeFile(tokenFile, "fake-token", { mode: 0o600 });
-  const facts = await reviewRun(
-    {
-      modelSelection: claude,
-      codexHome: undefined,
-      claudeTokenFile: tokenFile,
-    },
-    { rollout: true },
-  );
+// Even with a rollout file on disk, observation reads only a Codex turn's.
+test("a Claude model turn observes no detail spans", async () => {
+  const facts = await reviewRun({}, { rollout: true });
   assert.deepEqual(facts, []);
 });
