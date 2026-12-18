@@ -6,6 +6,11 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import {
+  claudeResult,
+  claudeToolResult,
+  claudeToolUse,
+} from "./provider-stream-fixtures.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import {
   fakeSandbox,
@@ -56,9 +61,9 @@ async function phaseStreaming(
 
 test("a phase's stream lines, tool results included, are appended to its .stream.jsonl in arrival order", async (t) => {
   const lines = [
-    '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash"}]}}\n',
-    '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ls output"}]}}',
-    '{"type":"result"}\n',
+    `${claudeToolUse("t1", "Bash")}\n`,
+    claudeToolResult("t1", "ls output"),
+    `${claudeResult("done")}\n`,
   ];
   const { result, root, stream } = await phaseStreaming(t, lines);
   assert.partialDeepStrictEqual(result, { result: "question" });

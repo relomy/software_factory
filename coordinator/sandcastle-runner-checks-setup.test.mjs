@@ -19,7 +19,7 @@ test("runner cleanup keeps rejecting after a worktree close failure", async () =
     const runner = runnerWith({
       task: { ...task, input: { head: testFixture.head } },
       repositoryPath: testFixture.source,
-      codexHome: testFixture.codexHome,
+      claudeTokenFile: testFixture.claudeTokenFile,
       diagnosticsDirectory: join(testFixture.root, "diagnostics"),
       cacheDirectory: join(testFixture.root, "cache"),
       runtimeDirectory: join(testFixture.root, "runtime"),

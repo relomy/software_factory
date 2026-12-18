@@ -13,16 +13,12 @@ import {
 } from "./sandcastle-runner-native-fixtures.ts";
 import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
-test("Claude Explore uses invocation-local subscription auth without Codex mounts", async (t) => {
-  withoutClaudeCodeTmpdir(t);
-  const fixture = await nativeFixture();
-  const tokenFile = join(fixture.root, "subscription-token");
-  await writeFile(tokenFile, "fake-subscription-canary", { mode: 0o600 });
+test("Claude Explore uses invocation-local subscription auth without Codex mounts", async () => {
   const harness = await agentPhaseHarness(
     async (options) => {
       assert.equal(
         options.agent.env.CLAUDE_CODE_OAUTH_TOKEN,
-        "fake-subscription-canary",
+        harness.claudeToken,
       );
       assert.equal(
         options.agent.env.CLAUDE_CODE_TMPDIR,
@@ -38,13 +34,7 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
         commits: [],
       };
     },
-    {
-      modelSelection: { provider: "claude", model: "sonnet" },
-      codexHome: undefined,
-      claudeTokenFile: tokenFile,
-      exploration: true,
-      checks: [],
-    },
+    { exploration: true, checks: [] },
   );
   try {
     const result = await harness.runner.run("exploration", harness.context);
@@ -62,40 +52,27 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
     );
   } finally {
     await harness.cleanup();
-    await rm(fixture.root, { recursive: true, force: true });
   }
 });
 
 for (const phase of ["implementation", "review", "correction"])
-  test(`Claude ${phase} native auth/quota/model/transport failures never forward native error text`, async (t) => {
-    withoutClaudeCodeTmpdir(t);
-    const fixture = await nativeFixture();
-    const tokenFile = join(fixture.root, "token");
-    await writeFile(tokenFile, "fake-error-canary", { mode: 0o600 });
-    const harness = await agentPhaseHarness(
-      async () => {
-        throw new Error(
-          "invalid auth fake-error-canary reset at invented time",
-        );
-      },
-      {
-        modelSelection: { provider: "claude", model: "sonnet" },
-        codexHome: undefined,
-        claudeTokenFile: tokenFile,
-      },
-    );
+  test(`Claude ${phase} native auth/quota/model/transport failures never forward native error text`, async () => {
+    const harness = await agentPhaseHarness(async () => {
+      throw new Error(
+        `invalid auth ${harness.claudeToken} reset at invented time`,
+      );
+    });
     try {
       await assert.rejects(
         harness.runner.run(phase, harness.context),
         (error) => {
-          assert.doesNotMatch(error.message, /fake-error-canary|reset at/);
+          assert.doesNotMatch(error.message, /not-a-real-token|reset at/);
           assert.match(error.message, /Claude invocation failed/);
           return true;
         },
       );
     } finally {
       await harness.cleanup();
-      await rm(fixture.root, { recursive: true, force: true });
     }
   });
 
@@ -107,7 +84,6 @@ test("Claude refuses ambient and dotenv subscription/auth routes before opening 
       f,
       () => assert.fail("must refuse before sandbox creation"),
       [],
-      { modelSelection: { provider: "claude", model: "sonnet" } },
     );
   const previous = process.env.CLAUDE_CODE_OAUTH_TOKEN;
   try {
@@ -155,10 +131,7 @@ test("Claude refuses missing, shared, symlinked and repository token input befor
         f,
         () => assert.fail("private auth input must be validated before setup"),
         [],
-        {
-          modelSelection: { provider: "claude", model: "sonnet" },
-          claudeTokenFile,
-        },
+        { claudeTokenFile },
       ).run("implementation", { currentHead: f.head });
     await assert.rejects(run(undefined), /--claude-token-file/);
     await assert.rejects(run(f.root), /owner-only/);
@@ -181,7 +154,9 @@ test("Claude refuses missing, shared, symlinked and repository token input befor
 test("Codex preserves its sandbox preflight without requiring unrelated host provider exports to be removed", async () => {
   const f = await nativeFixture();
   const previous = process.env.ANTHROPIC_API_KEY;
-  const runner = nativeRunner(f, async () => setupSandbox(f));
+  const runner = nativeRunner(f, async () => setupSandbox(f), [], {
+    provider: "codex",
+  });
   try {
     process.env.ANTHROPIC_API_KEY = "fake-unrelated-host-canary";
     await runner.open(undefined, f.head);

@@ -17,6 +17,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { main } from "./cli.ts";
+import {
+  codexStreamError,
+  codexTurnFailed,
+} from "./provider-stream-fixtures.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
 import { buildRunReport } from "./report.ts";
 import { retryProblem } from "./retry.ts";
@@ -60,7 +64,9 @@ async function withFixture(body) {
 // whose task branch head the sandbox reports.
 function failingRunnerFactory(agent, cleanups) {
   return async (options, task, stateDirectory) => {
+    // The failure text under test is Codex's: its stderr banner and its event stream.
     const harness = await agentPhaseHarness(agent, {
+      provider: "codex",
       task: { ...task, input: { head: "1".repeat(40) } },
       branch: options.branch,
       modelSelection: options.modelSelection,
@@ -142,15 +148,12 @@ async function failedRun(agent, fixture) {
   };
 }
 
-test("the usage-limit text reaches the saved error, the report and the run-error record, and a diagnostics file", () =>
+test("Codex: the usage-limit text reaches the saved error, the report and the run-error record, and a diagnostics file", () =>
   withFixture(async (fixture) => {
     const run = await failedRun(async (options) => {
       options.logging.onAgentStreamEvent({
         type: "raw",
-        line: JSON.stringify({
-          type: "error",
-          error: { data: { message: USAGE } },
-        }),
+        line: codexStreamError(USAGE),
       });
       throw new Error(BANNER);
     }, fixture);
@@ -169,16 +172,13 @@ test("the usage-limit text reaches the saved error, the report and the run-error
     );
   }));
 
-test("output over 4000 characters is bounded on every surface and keeps its end", () =>
+test("Codex: output over 4000 characters is bounded on every surface and keeps its end", () =>
   withFixture(async (fixture) => {
     const ending = "usage limit reached at the end";
     const run = await failedRun(async (options) => {
       options.logging.onAgentStreamEvent({
         type: "raw",
-        line: JSON.stringify({
-          type: "turn.failed",
-          message: `${"x".repeat(6000)}${ending}`,
-        }),
+        line: codexTurnFailed(`${"x".repeat(6000)}${ending}`),
       });
       throw new Error(BANNER);
     }, fixture);
@@ -190,7 +190,7 @@ test("output over 4000 characters is bounded on every surface and keeps its end"
     assert.ok(!run.report.includes("x".repeat(ERROR_EXCERPT_LIMIT + 1)));
   }));
 
-test("a stderr-only failure keeps its message, stays failed and is retryable exactly as before", () =>
+test("Codex: a stderr-only failure keeps its message, stays failed and is retryable exactly as before", () =>
   withFixture(async (fixture) => {
     const run = await failedRun(async () => {
       throw new Error(BANNER);

@@ -55,15 +55,19 @@ export function dashboardSkipReason(): string | false {
     : "set FACTORY_TEST_DASHBOARD_CHECKOUT to a relomy/dk_dashboard checkout (its setup needs the network)";
 }
 
-// A directory to put first on PATH, holding a `codex` that runs `browser-seatbelt-agent.ts`.
+// A directory to put first on PATH, holding a `codex` that runs `browser-seatbelt-agent-child.ts`. The agent is copied alone,
+// so the stream fixtures it imports (and theirs) are copied beside it.
 export async function scriptedCodex(
   directory: string,
   mach: { script: string; probes: string[] },
 ) {
   await copyFile(
-    new URL("browser-seatbelt-agent.ts", import.meta.url),
+    new URL("browser-seatbelt-agent-child.ts", import.meta.url),
     join(directory, "agent.mts"),
   );
+  for (const name of ["provider-stream-fixtures.ts", "model-allowlist.ts"])
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Two small copies, one after another.
+    await copyFile(new URL(name, import.meta.url), join(directory, name));
   await writeFile(join(directory, "mach.json"), JSON.stringify(mach));
   await writeFile(
     join(directory, "codex"),

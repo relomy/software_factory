@@ -4,24 +4,24 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
+import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
 import {
   asRecord,
   diagnosticNames,
   fakeSandbox,
   fakeWorktrees,
   phaseContext,
+  PROVIDERS,
   readJsonRecord,
   runnerOptions,
   runnerRoot,
   TASK_ID,
   type Answer,
   type ModelTurn,
-  type RunnerOptions,
+  type Provider,
   type RunnerRoot,
 } from "./sandcastle-runner-fakes.ts";
 
@@ -29,13 +29,15 @@ interface Stage {
   // How the phase fails: the model turn, the sandbox's answers, and the runner's provider.
   turn: (root: RunnerRoot, abort: (reason: Error) => void) => ModelTurn;
   answer?: Answer;
-  claude?: boolean;
-  error: RegExp;
+  // The providers the stage runs on, in the test's name when there are two; Claude, the default, when unset.
+  providers?: readonly Provider[];
+  // The error the phase fails with, which depends on the provider where the stage runs on both.
+  error: RegExp | Record<Provider, RegExp>;
   // What the boundary records beyond the keys every boundary has.
   keys: string[];
   modelInvoked: boolean;
   sourceGitChange?: RegExp;
-  errorFiles: string[];
+  errorFiles: string[] | Record<Provider, string[]>;
 }
 
 const failing = (message: string) => async () => {
@@ -56,6 +58,7 @@ const stages: Record<string, Stage> = {
   },
   "a failed Codex invocation": {
     turn: () => failing("codex exited with code 1"),
+    providers: ["codex"],
     error: /^Error: codex exited with code 1/,
     keys: ["agentTempDirectory"],
     modelInvoked: true,
@@ -63,7 +66,7 @@ const stages: Record<string, Stage> = {
   },
   "a failed Claude invocation": {
     turn: () => failing("native failure text"),
-    claude: true,
+    providers: ["claude"],
     error: /^Error: Claude invocation failed; /,
     keys: ["agentTempDirectory"],
     modelInvoked: true,
@@ -88,28 +91,55 @@ const stages: Record<string, Stage> = {
       iterations: [],
       resume: failing("resume broke"),
     }),
-    error:
-      /^Error: Resuming the model after a turn with no valid result failed: resume broke/,
+    providers: PROVIDERS,
+    error: {
+      codex:
+        /^Error: Resuming the model after a turn with no valid result failed: resume broke/,
+      claude:
+        /^Error: Resuming the model after a turn with no valid result failed: Claude invocation failed; /,
+    },
     keys: ["agentTempDirectory"],
     modelInvoked: true,
-    errorFiles: [`${TASK_ID}-implementation-1-model-error.txt`],
+    errorFiles: {
+      codex: [`${TASK_ID}-implementation-1-model-error.txt`],
+      claude: [`${TASK_ID}-implementation-1-native-error.txt`],
+    },
   },
   "an abort during the model turn": {
     turn: (_root, abort) => async () => {
       abort(new Error("operator cancelled"));
       throw new Error("codex was stopped");
     },
-    error: /codex was stopped/,
+    providers: PROVIDERS,
+    // Codex's own error is rethrown; Claude's abort ends the phase with the operator's reason.
+    error: { codex: /codex was stopped/, claude: /operator cancelled/ },
     keys: ["agentTempDirectory"],
     modelInvoked: true,
     errorFiles: [],
   },
 };
 
-for (const [name, stage] of Object.entries(stages))
-  test(`C6: the preflight boundary after ${name}`, async (t) => {
-    if (stage.claude) withoutClaudeCodeTmpdir(t);
+const runs = Object.entries(stages).flatMap(([name, stage]) =>
+  (stage.providers ?? ["claude"]).map((provider) => ({
+    title: `C6: the preflight boundary after ${name}${stage.providers?.length === 2 ? ` (${provider})` : ""}`,
+    stage,
+    provider,
+  })),
+);
+
+for (const { title, stage, provider } of runs)
+  test(title, async () => {
+    const claude = provider === "claude";
+    const expected =
+      provider === "claude"
+        ? allowedModelSelection(DEFAULT_MODELS.review)
+        : { provider, model: "gpt-6-luna" };
     const root = await runnerRoot();
+    const expectedError =
+      stage.error instanceof RegExp ? stage.error : stage.error[provider];
+    const expectedFiles = Array.isArray(stage.errorFiles)
+      ? stage.errorFiles
+      : stage.errorFiles[provider];
     try {
       const controller = new AbortController();
       const model = fakeSandbox({
@@ -117,20 +147,10 @@ for (const [name, stage] of Object.entries(stages))
         answer: stage.answer,
         run: stage.turn(root, (reason) => controller.abort(reason)),
       });
-      let extra: Partial<RunnerOptions> = {};
-      if (stage.claude) {
-        const claudeTokenFile = join(root.root, "token");
-        await writeFile(claudeTokenFile, "fake-canary", { mode: 0o600 });
-        extra = {
-          modelSelection: { provider: "claude", model: "sonnet" },
-          codexHome: undefined,
-          claudeTokenFile,
-        };
-      }
       const runner = new SandcastlePhaseRunner(
         runnerOptions(root, fakeWorktrees(() => model).createWorktreeImpl, {
           runId: "run-1",
-          ...extra,
+          provider,
         }),
       );
       await assert.rejects(
@@ -139,7 +159,7 @@ for (const [name, stage] of Object.entries(stages))
           phaseContext(root.head, { signal: controller.signal }),
         ),
         (error) => {
-          assert.match(String(error), stage.error);
+          assert.match(String(error), expectedError);
           return true;
         },
       );
@@ -164,13 +184,11 @@ for (const [name, stage] of Object.entries(stages))
       assert.deepEqual(invocation, {
         runner: "sandcastle",
         runId: "run-1",
-        model: stage.claude ? "sonnet" : "gpt-6-luna",
-        modelSelection: stage.claude
-          ? { provider: "claude", model: "sonnet" }
-          : { provider: "codex", model: "gpt-6-luna" },
+        model: expected.model,
+        modelSelection: expected,
         sourceRepositoryPath: root.source,
         branch: "factory/runner-test",
-        ...(stage.claude ? {} : { authDirectory: root.codexHome }),
+        ...(claude ? {} : { authDirectory: root.codexHome }),
         deadlineMinutes: 15,
         checks: ["true"],
         providerFallback: "none",
@@ -193,7 +211,7 @@ for (const [name, stage] of Object.entries(stages))
         (await diagnosticNames(root.diagnostics)).filter((file) =>
           file.endsWith("-error.txt"),
         ),
-        stage.errorFiles,
+        expectedFiles,
       );
     } finally {
       await root.cleanup();

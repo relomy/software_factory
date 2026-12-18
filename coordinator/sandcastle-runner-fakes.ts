@@ -20,6 +20,7 @@ import type {
   SandcastlePhaseRunner,
   WorktreeSandbox,
 } from "./sandcastle-runner.ts";
+import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export type RunnerOptions = ConstructorParameters<
@@ -29,6 +30,53 @@ type CreateWorktreeImpl = NonNullable<RunnerOptions["createWorktreeImpl"]>;
 export type { WorktreeSandbox };
 // What the engine hands a phase; the runner reads only part of it.
 export type PhaseContext = Parameters<SandcastlePhaseRunner["run"]>[1];
+
+// The provider a runner fixture runs as. Claude is the factory's default (`DEFAULT_MODELS`); a test that depends on
+// the provider runs on both.
+export type Provider = "claude" | "codex";
+export const PROVIDERS: readonly Provider[] = ["claude", "codex"];
+const CODEX_MODEL = "gpt-6-luna";
+
+// The runner options that make a run `provider`'s: the model production uses for Claude (from `DEFAULT_MODELS`), and the
+// credential the provider reads, a Claude token file or a Codex home. Nothing else of the other provider is set.
+export function providerOptions(
+  provider: Provider,
+  paths: { codexHome: string; claudeTokenFile: string },
+): Pick<
+  RunnerOptions,
+  "model" | "modelSelection" | "codexHome" | "claudeTokenFile"
+> {
+  if (provider === "codex")
+    return {
+      model: CODEX_MODEL,
+      modelSelection: { provider, model: CODEX_MODEL },
+      codexHome: paths.codexHome,
+    };
+  const selection = allowedModelSelection(DEFAULT_MODELS.review);
+  return {
+    model: selection.model,
+    modelSelection: selection,
+    claudeTokenFile: paths.claudeTokenFile,
+  };
+}
+
+// A Claude Code session sets `CLAUDE_CODE_TMPDIR` for its own children, and the runner reads it as a provider key in
+// the host environment. A Claude fixture removes it while any such harness is open, and puts it back with the last.
+let claudeHarnesses = 0;
+let hostClaudeTmpdir: string | undefined;
+export function enterClaudeHarness() {
+  if (claudeHarnesses === 0) {
+    hostClaudeTmpdir = process.env.CLAUDE_CODE_TMPDIR;
+    delete process.env.CLAUDE_CODE_TMPDIR;
+  }
+  claudeHarnesses += 1;
+}
+export function leaveClaudeHarness() {
+  claudeHarnesses -= 1;
+  if (claudeHarnesses > 0) return;
+  if (hostClaudeTmpdir === undefined) delete process.env.CLAUDE_CODE_TMPDIR;
+  else process.env.CLAUDE_CODE_TMPDIR = hostClaudeTmpdir;
+}
 
 export interface CommandResult {
   exitCode: number;
@@ -206,6 +254,7 @@ export interface RunnerRoot {
   root: string;
   source: string;
   codexHome: string;
+  claudeTokenFile: string;
   head: string;
   diagnostics: string;
   cleanup: () => Promise<void>;
@@ -220,13 +269,22 @@ export async function runnerRoot(): Promise<RunnerRoot> {
   const codexHome = join(root, "codex-home");
   await mkdir(codexHome, { mode: 0o700 });
   await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+  const claudeTokenFile = join(root, "claude-token");
+  await writeFile(claudeTokenFile, "not-a-real-token", { mode: 0o600 });
+  enterClaudeHarness();
+  let held = true;
   return {
     root,
     source,
     codexHome,
+    claudeTokenFile,
     head,
     diagnostics: join(root, "diagnostics"),
-    cleanup: () => rm(root, { recursive: true, force: true }),
+    cleanup: async () => {
+      if (held) leaveClaudeHarness();
+      held = false;
+      await rm(root, { recursive: true, force: true });
+    },
   };
 }
 
@@ -236,14 +294,18 @@ export const TASK_ID = "runner-test";
 export function runnerOptions(
   root: RunnerRoot,
   createWorktreeImpl: CreateWorktreeImpl,
-  extra: Partial<RunnerOptions> = {},
+  {
+    provider = "claude",
+    ...extra
+  }: Partial<RunnerOptions> & {
+    provider?: Provider;
+  } = {},
 ): RunnerOptions {
   return {
     task: { id: TASK_ID, request: "Do the task.", input: { head: root.head } },
     repositoryPath: root.source,
     branch: "factory/runner-test",
-    model: "gpt-6-luna",
-    codexHome: root.codexHome,
+    ...providerOptions(provider, root),
     checks: ["true"],
     diagnosticsDirectory: root.diagnostics,
     cacheDirectory: join(root.root, "cache"),

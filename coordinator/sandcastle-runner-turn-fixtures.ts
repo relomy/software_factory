@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import type { Provider } from "./agent-phase-harness.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 
 type Harness = Awaited<ReturnType<typeof agentPhaseHarness>>;
@@ -23,6 +24,7 @@ interface Call {
 // Stands in for a model that committed `committed`: the head reads as moved once the model has run.
 export async function committedModelHarness(
   runResult: (options: RunOptions, committed: string) => unknown,
+  extra: Parameters<typeof agentPhaseHarness>[1] = {},
 ) {
   const committed = "9".repeat(40);
   const harness: Harness & { modelHasRun?: boolean } = await agentPhaseHarness(
@@ -31,6 +33,7 @@ export async function committedModelHarness(
       harness.sandbox.head = committed;
       return runResult(options, committed);
     },
+    extra,
   );
   // The engine's reference names the file by an absolute path; the relative path belongs to the state.
   const evidencePath =
@@ -52,7 +55,9 @@ export async function continuationHarness({
   first,
   resumed,
   corrected,
+  provider,
 }: {
+  provider?: Provider;
   first: (helpers: TurnHelpers) => TurnParts;
   resumed: (helpers: TurnHelpers) => TurnParts;
   corrected?: (helpers: TurnHelpers) => TurnParts;
@@ -65,42 +70,45 @@ export async function continuationHarness({
     iterations: [{ sessionId: "sess-1" }],
     ...partial,
   });
-  const harness = await agentPhaseHarness(async (options) => {
-    calls.push({ kind: "run", options });
-    const tempDirectory = options.agent.env!.TMPDIR!;
-    calls.at(-1)!.tempDirectoryExists = await stat(tempDirectory).then(
-      () => true,
-      () => false,
-    );
-    return {
-      ...turn(first({ moveHead, committed })),
-      resume: async (prompt: string, resumeOptions: unknown) => {
-        calls.push({ kind: "resume", prompt, resumeOptions });
-        calls.at(-1)!.tempDirectoryExists = await stat(tempDirectory).then(
-          () => true,
-          () => false,
-        );
-        return {
-          ...turn(resumed({ moveHead, committed })),
-          ...(corrected
-            ? {
-                resume: async (
-                  correctionPrompt: string,
-                  correctionOptions: unknown,
-                ) => {
-                  calls.push({
-                    kind: "resume",
-                    prompt: correctionPrompt,
-                    resumeOptions: correctionOptions,
-                  });
-                  return turn(corrected({ moveHead, committed }));
-                },
-              }
-            : {}),
-        };
-      },
-    };
-  });
+  const harness = await agentPhaseHarness(
+    async (options) => {
+      calls.push({ kind: "run", options });
+      const tempDirectory = options.agent.env!.TMPDIR!;
+      calls.at(-1)!.tempDirectoryExists = await stat(tempDirectory).then(
+        () => true,
+        () => false,
+      );
+      return {
+        ...turn(first({ moveHead, committed })),
+        resume: async (prompt: string, resumeOptions: unknown) => {
+          calls.push({ kind: "resume", prompt, resumeOptions });
+          calls.at(-1)!.tempDirectoryExists = await stat(tempDirectory).then(
+            () => true,
+            () => false,
+          );
+          return {
+            ...turn(resumed({ moveHead, committed })),
+            ...(corrected
+              ? {
+                  resume: async (
+                    correctionPrompt: string,
+                    correctionOptions: unknown,
+                  ) => {
+                    calls.push({
+                      kind: "resume",
+                      prompt: correctionPrompt,
+                      resumeOptions: correctionOptions,
+                    });
+                    return turn(corrected({ moveHead, committed }));
+                  },
+                }
+              : {}),
+          };
+        },
+      };
+    },
+    { provider },
+  );
   // The model's commit moves the task branch head the sandbox reports.
   const moveHead = () => {
     harness.sandbox.head = committed;

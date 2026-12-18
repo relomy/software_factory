@@ -3,11 +3,9 @@
 // Sandcastle's command shows up here, not in a live run. The result schema flag is covered in
 // sandcastle-runner-result-schema.test.ts, but the full commands are pinned here.
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
 import { phaseResultSchema } from "./result-schema.ts";
 import { phaseContext } from "./sandcastle-runner-fakes.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
@@ -22,9 +20,9 @@ type Agent = Parameters<ModelTurn>[0]["agent"] & {
 };
 
 const TOKEN = "not-a-real-token";
+const MODEL = allowedModelSelection(DEFAULT_MODELS.review).model;
 const COMMITTED = "9".repeat(40);
-const PREFIX =
-  "claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'sonnet'";
+const PREFIX = `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model '${MODEL}'`;
 const SETTINGS = ` '--settings' '{"attribution":{"commit":"","pr":""},"showThinkingSummaries":true}'`;
 const TRIMMING = ` '--disable-slash-commands' '--disallowedTools' 'Skill,Workflow,ScheduleWakeup,ListAgents,ReportFindings'`;
 // The implementation phase hands Claude its result schema inline, after the settings, on every turn.
@@ -33,9 +31,6 @@ const SCHEMA = ` '--json-schema' '${JSON.stringify(phaseResultSchema("implementa
 // Runs an implementation phase as Claude and returns the agent its one turn received, with the agent temp directory
 // the runner's own preflight probe ran with, which is a record of its own, not the agent's env.
 async function claudeTurnAgent() {
-  const directory = await mkdtemp(join(tmpdir(), "factory-token-test-"));
-  const claudeTokenFile = join(directory, "token");
-  await writeFile(claudeTokenFile, TOKEN, { mode: 0o600 });
   const seen: { agent?: Agent } = {};
   const harness = await agentPhaseHarness(
     async (options) => {
@@ -56,12 +51,7 @@ async function claudeTurnAgent() {
         commits: [{ sha: COMMITTED }],
       };
     },
-    {
-      model: "sonnet",
-      modelSelection: { provider: "claude", model: "sonnet" },
-      codexHome: undefined,
-      claudeTokenFile,
-    },
+    { provider: "claude" },
   );
   try {
     await harness.runner.run(
@@ -78,7 +68,6 @@ async function claudeTurnAgent() {
     };
   } finally {
     await harness.cleanup();
-    await rm(directory, { recursive: true, force: true });
   }
 }
 

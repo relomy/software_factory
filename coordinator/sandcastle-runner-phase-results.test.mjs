@@ -3,7 +3,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InvalidResultError } from "./invalid-result-error.ts";
-import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import { agentPhaseHarness, PROVIDERS } from "./agent-phase-harness.ts";
 import { committedModelHarness } from "./sandcastle-runner-turn-fixtures.ts";
 
 test("implementation passes summary, choices and blocker through, and a question may follow edits", async () => {
@@ -113,21 +113,34 @@ test("a failure after the model committed, other than the source git guard, keep
   }
 });
 
-test("a phase whose model run throws after the head moved keeps the head", async () => {
-  const harness = await committedModelHarness(async () => {
-    throw new Error("idle timeout");
-  });
-  try {
-    await assert.rejects(
-      harness.runner.run("implementation", harness.context),
-      (error) =>
-        error.message === "idle timeout" &&
-        error.modelWork.head === harness.committed,
+// The failure text depends on the provider: Codex's error reaches the caller as it is, Claude's is a fixed message.
+for (const provider of PROVIDERS) {
+  test(`${provider}: a phase whose model run throws after the head moved keeps the head`, async () => {
+    const harness = await committedModelHarness(
+      async () => {
+        throw new Error("idle timeout");
+      },
+      { provider },
     );
-  } finally {
-    await harness.cleanup();
-  }
-});
+    try {
+      await assert.rejects(
+        harness.runner.run("implementation", harness.context),
+        (error) => {
+          assert.match(
+            error.message,
+            provider === "codex"
+              ? /^idle timeout$/
+              : /^Claude invocation failed/,
+          );
+          assert.equal(error.modelWork.head, harness.committed);
+          return true;
+        },
+      );
+    } finally {
+      await harness.cleanup();
+    }
+  });
+}
 
 test("a parse failure with an unmoved head records no model work but keeps the raw block", async () => {
   const harness = await agentPhaseHarness(async () => ({

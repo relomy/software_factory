@@ -1,18 +1,18 @@
 // What a failed model invocation keeps of its output: the JSON event stream (which Sandcastle's thrown error
 // omits whenever stderr is non-blank), per turn, bounded, and only for a failed invocation.
 import assert from "node:assert/strict";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import {
+  claudeAssistantText,
+  claudeResult,
+  codexAgentMessage,
+  codexErrorEventWithBareError,
+  codexErrorEventWithErrorData,
+  codexStreamError,
+} from "./provider-stream-fixtures.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
@@ -21,8 +21,12 @@ import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
 const USAGE = "You have reached your usage limit";
 const BANNER = "codex exited with code 1:\nReading prompt from stdin...";
-const usageEvent = (message = USAGE) =>
-  JSON.stringify({ type: "error", error: { data: { message } } });
+const usageEvent = (message = USAGE) => codexStreamError(message);
+// These tests are about how a Codex failure is reported: its stderr and its JSON event stream.
+const codexHarness = (
+  turn: ModelTurn,
+  extra: Parameters<typeof agentPhaseHarness>[1] = {},
+) => agentPhaseHarness(turn, { provider: "codex", ...extra });
 const raw = (options: Parameters<ModelTurn>[0], line: string) =>
   options.logging.onAgentStreamEvent!({ type: "raw", line });
 const BAD_BLOCK =
@@ -40,8 +44,8 @@ async function failure(
   assert.fail("the phase should have failed");
 }
 
-test("a failed invocation's message gains the error event text beside stderr, on the same error object", async () => {
-  const harness = await agentPhaseHarness(async (options) => {
+test("Codex: a failed invocation's message gains the error event text beside stderr, on the same error object", async () => {
+  const harness = await codexHarness(async (options) => {
     raw(options, usageEvent());
     throw new Error(BANNER);
   });
@@ -55,9 +59,30 @@ test("a failed invocation's message gains the error event text beside stderr, on
   }
 });
 
-test("an unusable result keeps its typed error, head and commits when stream output was captured", async () => {
-  const harness = await agentPhaseHarness(async (options) => {
-    raw(options, JSON.stringify({ type: "item.completed", item: "stdout" }));
+// The reader takes the message the way Sandcastle's own parser does, which accepts shapes `codex exec --json` does not
+// document: `error` as a string, and `error.data.message`.
+for (const [shape, event] of [
+  ["a bare string", codexErrorEventWithBareError],
+  ["error.data.message", codexErrorEventWithErrorData],
+] as const)
+  test(`Codex: an error event whose error is ${shape} gains its text beside stderr`, async () => {
+    const harness = await codexHarness(async (options) => {
+      raw(options, event(USAGE));
+      throw new Error(BANNER);
+    });
+    try {
+      const error = await failure(harness);
+      assert.match(error.message, /^codex exited with code 1:/u);
+      assert.match(error.message, new RegExp(USAGE, "u"));
+      assert.doesNotMatch(error.message, /"type":"error"/u);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+test("Codex: an unusable result keeps its typed error, head and commits when stream output was captured", async () => {
+  const harness = await codexHarness(async (options) => {
+    raw(options, codexAgentMessage("stdout"));
     return { stdout: BAD_BLOCK, commits: [{ sha: "9".repeat(40) }] };
   });
   try {
@@ -72,8 +97,8 @@ test("an unusable result keeps its typed error, head and commits when stream out
   }
 });
 
-test("a post-invocation failure never gets stream text appended", async () => {
-  const harness = await agentPhaseHarness(async (options) => {
+test("Codex: a post-invocation failure never gets stream text appended", async () => {
+  const harness = await codexHarness(async (options) => {
     raw(options, usageEvent("prompt echo and file contents"));
     return { stdout: "no result block here", commits: [] };
   });
@@ -86,8 +111,8 @@ test("a post-invocation failure never gets stream text appended", async () => {
   }
 });
 
-test("a failed resume names only the resumed turn's output, not the first turn's", async () => {
-  const harness = await agentPhaseHarness(async (options) => {
+test("Codex: a failed resume names only the resumed turn's output, not the first turn's", async () => {
+  const harness = await codexHarness(async (options) => {
     raw(options, usageEvent("first turn noise"));
     return {
       stdout: BAD_BLOCK,
@@ -112,38 +137,25 @@ test("a failed resume names only the resumed turn's output, not the first turn's
 
 test("Claude's fixed failure message gets no stream text, even when stream events were captured", async (t) => {
   withoutClaudeCodeTmpdir(t);
-  // A privately provisioned token: an owner-only file in an owner-only directory outside the run's storage.
-  const tokenDirectory = await mkdtemp(join(tmpdir(), "factory-token-"));
-  const claudeTokenFile = join(tokenDirectory, "token");
-  await writeFile(claudeTokenFile, "token", { mode: 0o600 });
-  const harness = await agentPhaseHarness(
-    async (options) => {
-      raw(options, usageEvent("claude stream canary"));
-      throw new Error("invalid auth reset at invented time");
-    },
-    {
-      modelSelection: { provider: "claude", model: "sonnet" },
-      codexHome: undefined,
-      claudeTokenFile,
-    },
-  );
+  const harness = await agentPhaseHarness(async (options) => {
+    // Claude's own stream lines, which carry the text the message must not.
+    raw(options, claudeAssistantText("claude stream canary"));
+    raw(options, claudeResult("claude stream canary"));
+    throw new Error("invalid auth reset at invented time");
+  });
   try {
     const error = await failure(harness);
     assert.match(error.message, /^Claude invocation failed; /u);
     assert.doesNotMatch(error.message, /canary|reset at|usage limit/u);
   } finally {
     await harness.cleanup();
-    await rm(tokenDirectory, { recursive: true, force: true });
   }
 });
 
-test("a banner line does not hide the tail of the stream when no event carries an error", async () => {
-  const harness = await agentPhaseHarness(async (options) => {
+test("Codex: a banner line does not hide the tail of the stream when no event carries an error", async () => {
+  const harness = await codexHarness(async (options) => {
     raw(options, "Reading prompt from stdin...");
-    raw(
-      options,
-      JSON.stringify({ type: "item.completed", text: "last words" }),
-    );
+    raw(options, codexAgentMessage("last words"));
     throw new Error("codex exited with code 1:\n");
   });
   try {
@@ -154,9 +166,9 @@ test("a banner line does not hide the tail of the stream when no event carries a
   }
 });
 
-test("a stream already contained in stderr is not repeated, even with other text between its lines", async () => {
+test("Codex: a stream already contained in stderr is not repeated, even with other text between its lines", async () => {
   const stderr = "codex exited with code 1:\nline one\nnoise\nline two\n";
-  const harness = await agentPhaseHarness(async (options) => {
+  const harness = await codexHarness(async (options) => {
     raw(options, "line one");
     raw(options, "line two");
     throw new Error(stderr);
@@ -169,8 +181,8 @@ test("a stream already contained in stderr is not repeated, even with other text
   }
 });
 
-test("a stderr-only failure keeps its message and is not made an unusable-result outcome", async () => {
-  const harness = await agentPhaseHarness(async () => {
+test("Codex: a stderr-only failure keeps its message and is not made an unusable-result outcome", async () => {
+  const harness = await codexHarness(async () => {
     throw new Error(BANNER);
   });
   try {
@@ -182,9 +194,9 @@ test("a stderr-only failure keeps its message and is not made an unusable-result
   }
 });
 
-test("a long stream keeps only the bounded end, in the message and the diagnostic", async () => {
+test("Codex: a long stream keeps only the bounded end, in the message and the diagnostic", async () => {
   const ending = "usage limit reached at the end";
-  const harness = await agentPhaseHarness(async (options) => {
+  const harness = await codexHarness(async (options) => {
     raw(options, usageEvent(`${"x".repeat(6000)}${ending}`));
     throw new Error(BANNER);
   });
@@ -207,8 +219,8 @@ test("a long stream keeps only the bounded end, in the message and the diagnosti
   }
 });
 
-test("the diagnostic file is written for real, owner-only, with both channels", async () => {
-  const harness = await agentPhaseHarness(async (options) => {
+test("Codex: the diagnostic file is written for real, owner-only, with both channels", async () => {
+  const harness = await codexHarness(async (options) => {
     raw(options, usageEvent());
     throw new Error(BANNER);
   });
@@ -228,8 +240,8 @@ test("the diagnostic file is written for real, owner-only, with both channels", 
   }
 });
 
-test("a failing diagnostic write cannot mask the original failure", async () => {
-  const harness = await agentPhaseHarness(async (options) => {
+test("Codex: a failing diagnostic write cannot mask the original failure", async () => {
+  const harness = await codexHarness(async (options) => {
     raw(options, usageEvent());
     throw new Error(BANNER);
   });

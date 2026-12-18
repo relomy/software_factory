@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { chmod, mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { PROVIDERS } from "./agent-phase-harness.ts";
 import {
   continuationHarness,
   IMPLEMENTED,
@@ -98,38 +99,47 @@ test("a guard rejection when the resumed turn returned nothing writes the unavai
   }
 });
 
-test("a resume that throws is reported as a failed resume, caused by the first turn's missing result and naming its raw output", async () => {
-  const harness = await continuationHarness({
-    first: () => ({ stdout: "interim message" }),
-    resumed: () => {
-      throw new Error("codex exited with code 1");
-    },
-  });
-  try {
-    await assert.rejects(
-      harness.runner.run("implementation", harness.context),
-      (error) => {
-        assert.match(error.message, /resum\w* .*failed/i);
-        assert.match(error.message, /codex exited with code 1/);
-        assert.match(
-          error.message,
-          /first turn raw output: .*implementation-attempt-001-1\.json/,
-        );
-        assert.match(
-          error.cause.message,
-          /^Agent output contained no <factory-result> block/,
-        );
-        return true;
+// The failure text depends on the provider: Codex's error reaches the caller as it is, Claude's is a fixed message.
+for (const provider of PROVIDERS) {
+  test(`${provider}: a resume that throws is reported as a failed resume, caused by the first turn's missing result and naming its raw output`, async () => {
+    const harness = await continuationHarness({
+      provider,
+      first: () => ({ stdout: "interim message" }),
+      resumed: () => {
+        throw new Error("codex exited with code 1");
       },
-    );
-    const marker = harness.evidence.at(-1);
-    assert.equal(marker.returned, undefined);
-    assert.equal(marker.promptEvidence.form, "unavailable");
-    assert.equal(harness.continuations.at(-1).evidence.length, 2);
-  } finally {
-    await harness.cleanup();
-  }
-});
+    });
+    try {
+      await assert.rejects(
+        harness.runner.run("implementation", harness.context),
+        (error) => {
+          assert.match(error.message, /resum\w* .*failed/i);
+          assert.match(
+            error.message,
+            provider === "codex"
+              ? /codex exited with code 1/
+              : /Claude invocation failed/,
+          );
+          assert.match(
+            error.message,
+            /first turn raw output: .*implementation-attempt-001-1\.json/,
+          );
+          assert.match(
+            error.cause.message,
+            /^Agent output contained no <factory-result> block/,
+          );
+          return true;
+        },
+      );
+      const marker = harness.evidence.at(-1);
+      assert.equal(marker.returned, undefined);
+      assert.equal(marker.promptEvidence.form, "unavailable");
+      assert.equal(harness.continuations.at(-1).evidence.length, 2);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+}
 
 test("an abort during the resumed turn ends the phase as an abort does, with evidence for both turns", async () => {
   const controller = new AbortController();
@@ -163,36 +173,48 @@ test("an abort during the resumed turn ends the phase as an abort does, with evi
   }
 });
 
-test("the captured sessions tree is made owner-only after the phase", async () => {
-  const harness = await continuationHarness({
-    first: () => ({ stdout: "no block" }),
-    resumed: ({ moveHead, committed }) => {
-      moveHead();
-      return { stdout: IMPLEMENTED, commits: [{ sha: committed }] };
-    },
+// Each provider's session files land in its own storage: Codex's sessions directory, Claude's projects directory.
+for (const provider of PROVIDERS) {
+  test(`${provider}: the captured sessions tree is made owner-only after the phase`, async () => {
+    const harness = await continuationHarness({
+      provider,
+      first: () => ({ stdout: "no block" }),
+      resumed: ({ moveHead, committed }) => {
+        moveHead();
+        return { stdout: IMPLEMENTED, commits: [{ sha: committed }] };
+      },
+    });
+    // Sandcastle copies the session under the task's session storage.
+    const sessions =
+      provider === "codex"
+        ? harness.runner.codexSessionStorage.hostSessionsDir
+        : harness.runner.claudeSessionStorage.hostProjectsDir;
+    // Codex files its rollouts by date; Claude files a transcript under a directory for its project.
+    const levels = provider === "codex" ? ["2026", "11", "11"] : ["project"];
+    const nested = join(sessions, ...levels);
+    const fileName = provider === "codex" ? "rollout.jsonl" : "session.jsonl";
+    const run = harness.sandbox.run;
+    harness.sandbox.run = async (options) => {
+      await mkdir(nested, { recursive: true, mode: 0o755 });
+      await chmod(sessions, 0o755);
+      await writeFile(join(nested, fileName), "{}\n", { mode: 0o644 });
+      await chmod(nested, 0o755);
+      await chmod(join(nested, fileName), 0o644);
+      return run(options);
+    };
+    try {
+      await harness.runner.run("implementation", harness.context);
+      for (const directory of [
+        sessions,
+        ...levels.map((_, index) =>
+          join(sessions, ...levels.slice(0, index + 1)),
+        ),
+      ])
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+        assert.equal((await stat(directory)).mode & 0o777, 0o700, directory);
+      assert.equal((await stat(join(nested, fileName))).mode & 0o777, 0o600);
+    } finally {
+      await harness.cleanup();
+    }
   });
-  // Sandcastle copies the session under the task's Codex home.
-  const sessions = join(harness.codexHome, "sessions");
-  const nested = join(sessions, "2026", "11", "11");
-  const run = harness.sandbox.run;
-  harness.sandbox.run = async (options) => {
-    await mkdir(nested, { recursive: true, mode: 0o755 });
-    await chmod(sessions, 0o755);
-    await writeFile(join(nested, "rollout.jsonl"), "{}\n", { mode: 0o644 });
-    await chmod(nested, 0o755);
-    await chmod(join(nested, "rollout.jsonl"), 0o644);
-    return run(options);
-  };
-  try {
-    await harness.runner.run("implementation", harness.context);
-    for (const directory of [sessions, join(sessions, "2026"), nested])
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-      assert.equal((await stat(directory)).mode & 0o777, 0o700, directory);
-    assert.equal(
-      (await stat(join(nested, "rollout.jsonl"))).mode & 0o777,
-      0o600,
-    );
-  } finally {
-    await harness.cleanup();
-  }
-});
+}

@@ -1,10 +1,12 @@
-// Not a test file and not coordinator code: a scripted stand-in for the `codex` CLI, used by the real-Seatbelt
+// A test child process, not coordinator code: a scripted stand-in for the `codex` CLI, used by the real-Seatbelt
 // browser test. It runs where the reviewer runs and does what the review prompt asks, taking the tooling, the fixture
 // server command and the screenshot directory from the prompt itself. No model, no credential.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
+// Copied beside this file by `scriptedCodex`, so the stream line is the fixture module's, not a hand-written one.
+import { codexAgentMessage } from "./provider-stream-fixtures.ts";
 
 // `close`: a well-behaved script. `abandon`: ends with the server and browser still running. `hang`: never ends.
 const mode = readFileSync(join(import.meta.dirname, "mode"), "utf8");
@@ -28,12 +30,7 @@ const mach = JSON.parse(
 
 function reply(summary: string) {
   const text = `<factory-result>${JSON.stringify({ result: "reviewed", summary })}</factory-result>`;
-  console.log(
-    JSON.stringify({
-      type: "item.completed",
-      item: { type: "agent_message", text },
-    }),
-  );
+  console.log(codexAgentMessage(text));
 }
 
 if (mode === "mach-only") {

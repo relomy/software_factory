@@ -6,10 +6,15 @@ import { join } from "node:path";
 import { gitChildEnv } from "./git-env.ts";
 import { hostGit } from "./host-git.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { fakeSandbox, noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
+import {
+  fakeSandbox,
+  noModelTurnScripted,
+  providerOptions,
+} from "./sandcastle-runner-fakes.ts";
 import type {
   CommandResult,
   FakeSandbox,
+  Provider,
   RunnerOptions,
   WorktreeSandbox,
 } from "./sandcastle-runner-fakes.ts";
@@ -37,7 +42,9 @@ export async function nativeFixture() {
   const head = hostGit(source, "rev-parse", "main");
   await mkdir(codexHome, { mode: 0o700 });
   await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
-  return { root, source, codexHome, head };
+  const claudeTokenFile = join(root, "claude-token");
+  await writeFile(claudeTokenFile, "not-a-real-token", { mode: 0o600 });
+  return { root, source, codexHome, claudeTokenFile, head };
 }
 
 // The fixture worktree hands out sandboxes built by `createSandbox`; Sandcastle's own worktree is not involved. `extra`
@@ -46,15 +53,19 @@ export function nativeRunner(
   fixture: NativeFixture,
   createSandbox: () => Promise<WorktreeSandbox>,
   worktreeOptions: unknown[] = [],
-  extra: Partial<RunnerOptions> = {},
+  {
+    provider = "claude",
+    ...extra
+  }: Partial<RunnerOptions> & {
+    provider?: Provider;
+  } = {},
 ) {
   return new SandcastlePhaseRunner({
+    ...providerOptions(provider, fixture),
     ...extra,
     task: { ...task, input: { ...task.input, head: fixture.head } },
     repositoryPath: fixture.source,
     branch: "factory/native-test",
-    model: "gpt-6-luna",
-    codexHome: fixture.codexHome,
     checks: ["true"],
     diagnosticsDirectory: join(fixture.root, "diagnostics"),
     cacheDirectory: join(fixture.root, "cache"),

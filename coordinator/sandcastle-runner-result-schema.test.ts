@@ -3,15 +3,13 @@
 // `--output-schema <file>` with the file beside the agent's TMPDIR. A schema-valid result is read as the same result a
 // `<factory-result>` block with that content gives.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import { agentPhaseHarness, PROVIDERS } from "./agent-phase-harness.ts";
+import type { Provider } from "./agent-phase-harness.ts";
 import { phaseResultSchema } from "./result-schema.ts";
 import { phaseContext } from "./sandcastle-runner-fakes.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
-import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
 type Agent = Parameters<ModelTurn>[0]["agent"] & {
   buildPrintCommand: (options: {
@@ -52,18 +50,17 @@ async function schemaOf(command: string): Promise<SchemaSeen> {
 // Runs a phase whose first turn has no result, so the runner resumes it once, and returns what each turn's agent saw.
 async function run({
   phase,
-  claude,
+  provider,
   first,
   resumed,
 }: {
   phase: "implementation" | "review" | "correction";
-  claude: boolean;
+  provider: Provider;
   first: string;
   resumed: string;
 }) {
   const commands: string[] = [];
   const files: SchemaSeen[] = [];
-  const tokenDirectory = await mkdtemp(join(tmpdir(), "factory-token-test-"));
   const seen: { agent?: Agent } = {};
   const harness = await agentPhaseHarness(
     async (options) => {
@@ -93,7 +90,7 @@ async function run({
         },
       };
     },
-    claude ? await claudeRunner(tokenDirectory) : {},
+    { provider },
   );
   try {
     const result = (await harness.runner.run(
@@ -103,27 +100,8 @@ async function run({
     return { result, commands, files, agent: seen.agent!, harness };
   } finally {
     await harness.cleanup();
-    await rm(tokenDirectory, { recursive: true, force: true });
   }
 }
-
-// The runner options that make the harness a Claude run: a selection, no Codex home and a private token file.
-async function claudeRunner(directory: string) {
-  const claudeTokenFile = join(directory, "token");
-  await writeFile(claudeTokenFile, "fake-canary", { mode: 0o600 });
-  return {
-    model: "sonnet",
-    modelSelection: { provider: "claude", model: "sonnet" },
-    codexHome: undefined,
-    claudeTokenFile,
-  };
-}
-
-const claudeOptions = async (
-  t: Parameters<typeof withoutClaudeCodeTmpdir>[0],
-) => {
-  withoutClaudeCodeTmpdir(t);
-};
 
 for (const phase of ["implementation", "review", "correction"] as const) {
   const report =
@@ -141,7 +119,7 @@ for (const phase of ["implementation", "review", "correction"] as const) {
   test(`Codex ${phase}: the schema file is passed on the first turn and on the resumed one, and the resumed result is read`, async () => {
     const { result, commands, files, agent } = await run({
       phase,
-      claude: false,
+      provider: "codex",
       first: "I will move on to the fixes next.",
       resumed: JSON.stringify({ report }),
     });
@@ -156,40 +134,40 @@ for (const phase of ["implementation", "review", "correction"] as const) {
     assert.equal(result.result, report.result);
   });
 
-  test(`${phase}: a schema-valid result gives the same phase result as the <factory-result> block with that content`, async () => {
-    const withoutNulls = Object.fromEntries(
-      Object.entries(report).filter(([, value]) => value !== null),
-    );
-    const fromSchema = await run({
-      phase,
-      claude: false,
-      first: JSON.stringify({ report }),
-      resumed: "unused",
-    });
-    const fromBlock = await run({
-      phase,
-      claude: false,
-      first: block(withoutNulls),
-      resumed: "unused",
-    });
-    // Each run has its own scratch repository, so the head a review records as reviewed differs between them.
-    const withoutReviewedHead = (read: Record<string, unknown>) =>
-      Object.fromEntries(
-        Object.entries(read).filter(([name]) => name !== "reviewedHead"),
+  for (const provider of PROVIDERS)
+    test(`${provider} ${phase}: a schema-valid result gives the same phase result as the <factory-result> block with that content`, async () => {
+      const withoutNulls = Object.fromEntries(
+        Object.entries(report).filter(([, value]) => value !== null),
       );
-    assert.deepEqual(
-      withoutReviewedHead(fromSchema.result as Record<string, unknown>),
-      withoutReviewedHead(fromBlock.result as Record<string, unknown>),
-    );
-    // No Continuation was needed: only the first turn's command was built.
-    assert.equal(fromSchema.commands.length, 1);
-  });
+      const fromSchema = await run({
+        phase,
+        provider,
+        first: JSON.stringify({ report }),
+        resumed: "unused",
+      });
+      const fromBlock = await run({
+        phase,
+        provider,
+        first: block(withoutNulls),
+        resumed: "unused",
+      });
+      // Each run has its own scratch repository, so the head a review records as reviewed differs between them.
+      const withoutReviewedHead = (read: Record<string, unknown>) =>
+        Object.fromEntries(
+          Object.entries(read).filter(([name]) => name !== "reviewedHead"),
+        );
+      assert.deepEqual(
+        withoutReviewedHead(fromSchema.result as Record<string, unknown>),
+        withoutReviewedHead(fromBlock.result as Record<string, unknown>),
+      );
+      // No Continuation was needed: only the first turn's command was built.
+      assert.equal(fromSchema.commands.length, 1);
+    });
 
-  test(`Claude ${phase}: the schema is passed inline on the first turn and on the resumed one`, async (t) => {
-    await claudeOptions(t);
+  test(`Claude ${phase}: the schema is passed inline on the first turn and on the resumed one`, async () => {
     const { result, commands, files } = await run({
       phase,
-      claude: true,
+      provider: "claude",
       first: "I will move on to the fixes next.",
       resumed: JSON.stringify({ report }),
     });

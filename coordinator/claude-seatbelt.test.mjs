@@ -16,12 +16,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { claudeResult, claudeSystemInit } from "./provider-stream-fixtures.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
 import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+
+const SESSION = "native-fixture-session";
 
 const output = {
   result: "complete",
@@ -72,6 +75,25 @@ for (const [phase, firstTurn] of [
         const source = join(root, "source");
         createScratchRepo(source);
         await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
+        // The stand-in prints the stream lines of `claude --output-format stream-json` from the fixture module.
+        const reportOf = (report) =>
+          claudeResult(JSON.stringify({ report }), { sessionId: SESSION });
+        const resumedLine = reportOf(
+          phase === "exploration"
+            ? output
+            : {
+                result: "question",
+                questions: ["Fixture product question"],
+                blocker: null,
+                ...(phase === "review" ? { summary: null, details: null } : {}),
+              },
+        );
+        const firstLine = claudeResult(
+          firstTurn === "missing"
+            ? "Missing result deliberately"
+            : '{"report":{"result":"wrong"}}',
+          { sessionId: SESSION },
+        );
         // Simulate the native CLI protocol/session format, including import on resume.
         await writeFile(
           join(source, "fixture.cjs"),
@@ -91,8 +113,8 @@ process.stdin.on('end',()=>{
  if(resumed && !fs.readFileSync(file,'utf8').includes('Investigate native fixture')) process.exit(12);
  const records=[{type:'user',message:{role:'user',content:prompt}},{type:'assistant',message:{role:'assistant',model:'fixture-resolved',content:[]}}];
  fs.appendFileSync(file,records.map(x=>JSON.stringify(x)).join('\\n')+'\\n');
- console.log(JSON.stringify({type:'system',subtype:'init',session_id:'native-fixture-session'}));
- console.log(JSON.stringify({type:'result',is_error:false,result:resumed ? ${JSON.stringify(JSON.stringify({ report: phase === "exploration" ? output : { result: "question", questions: ["Fixture product question"], blocker: null, ...(phase === "review" ? { summary: null, details: null } : {}) } }))} : ${JSON.stringify(firstTurn === "missing" ? "Missing result deliberately" : '{"report":{"result":"wrong"}}')}}));
+ console.log(${JSON.stringify(claudeSystemInit(SESSION))});
+ console.log(resumed ? ${JSON.stringify(resumedLine)} : ${JSON.stringify(firstLine)});
 });
 `,
         );
@@ -185,7 +207,7 @@ process.stdin.on('end',()=>{
         assert.equal(evidence.length, 2);
         for (const item of evidence) {
           assert.equal(item.promptEvidence.form, "native-session");
-          assert.equal(item.promptEvidence.sessionId, "native-fixture-session");
+          assert.equal(item.promptEvidence.sessionId, SESSION);
           assert.ok(
             item.promptEvidence.sessionPath.startsWith(
               join(root, "diagnostics", "claude-sessions"),

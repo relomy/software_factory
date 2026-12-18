@@ -18,6 +18,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
+import {
+  codexAgentMessage,
+  codexThreadStarted,
+} from "./provider-stream-fixtures.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import {
   createScratchRepo,
@@ -55,6 +59,12 @@ function skipReason() {
   return false;
 }
 
+const THREAD = "00000000-0000-4000-8000-000000000001";
+// The resumed turn's report, whose summary the shell fills in: the quotes step out of the single-quoted line.
+const RESUMED_REPORT = codexAgentMessage(
+  JSON.stringify({ report: { result: "implemented", summary: "SUMMARY" } }),
+).replace("SUMMARY", `'"$summary in $TMPDIR"'`);
+
 // `codex exec` ends its first turn without a result block, after writing its session under $CODEX_HOME. `codex exec
 // resume <id>` must find that session there, then commits and reports.
 // Both turns must be able to read the result schema file named by `--output-schema` from inside Seatbelt (#865), and the
@@ -72,21 +82,21 @@ if [ -z "$schema" ] || ! grep -q '"report"' "$schema"; then
   exit 1
 fi
 sessions="$CODEX_HOME/sessions/2026/11/11"
-thread=00000000-0000-4000-8000-000000000001
+thread=${THREAD}
 if [ "$2" = "resume" ]; then
   file="$sessions/rollout-2026-11-11T00-00-00-$thread.jsonl"
   [ -f "$file" ] || { echo "no session at $file" >&2; exit 1; }
-  echo '{"type":"thread.started","thread_id":"'$thread'"}'
+  echo '${codexThreadStarted(THREAD)}'
   echo work > resumed.txt
   git add resumed.txt
   git -c user.name=T -c user.email=t@example.com commit -q -m resumed
   summary=$(printf %s "$prompt" | tr -d '"<>')
-  echo '{"type":"item.completed","item":{"type":"agent_message","text":"{\\"report\\":{\\"result\\":\\"implemented\\",\\"summary\\":\\"'"$summary in $TMPDIR"'\\"}}"}}'
+  echo '${RESUMED_REPORT}'
 else
   mkdir -p "$sessions"
   printf '%s\\n' '{"payload":{"role":"user","content":[{"type":"input_text","text":"first turn"}]}}' > "$sessions/rollout-2026-11-11T00-00-00-$thread.jsonl"
-  echo '{"type":"thread.started","thread_id":"'$thread'"}'
-  echo '{"type":"item.completed","item":{"type":"agent_message","text":"Read-only stages done; moving to fixes."}}'
+  echo '${codexThreadStarted(THREAD)}'
+  echo '${codexAgentMessage("Read-only stages done; moving to fixes.")}'
 fi
 `;
 

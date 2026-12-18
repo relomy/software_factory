@@ -1,8 +1,5 @@
 // Pins which phases start Claude with `--effort`: Review pins `high`, every other phase starts without the flag.
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, test } from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { phaseContext } from "./sandcastle-runner-fakes.ts";
@@ -20,21 +17,13 @@ async function firstTurnCommand(
   phase: string,
   extra: { prReview?: boolean } = {},
 ): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "factory-effort-test-"));
-  const claudeTokenFile = join(directory, "token");
-  await writeFile(claudeTokenFile, "not-a-real-token", { mode: 0o600 });
   let agent: Agent | undefined;
   const harness = await agentPhaseHarness(
     async (options) => {
       agent ??= options.agent as Agent;
       return { stdout: "", commits: [] };
     },
-    {
-      model: "sonnet",
-      modelSelection: { provider: "claude", model: "sonnet" },
-      codexHome: undefined,
-      claudeTokenFile,
-    },
+    { provider: "claude" },
   );
   try {
     await harness.runner
@@ -52,7 +41,6 @@ async function firstTurnCommand(
     }).command;
   } finally {
     await harness.cleanup();
-    await rm(directory, { recursive: true, force: true });
   }
 }
 

@@ -6,6 +6,8 @@ import { mkdir, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { nativeSandboxOptions } from "./native-sandbox-options.ts";
+import { PROVIDERS } from "./sandcastle-runner-fakes.ts";
+import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 import {
   nativeFixture,
   nativeRunner,
@@ -194,60 +196,71 @@ test("fixture: preparing the check environment on a Node-only worktree runs no p
   }
 });
 
-test("fixture: model-phase sandbox options contain no host /tmp mount; only the checks sandbox mounts it", async () => {
-  const fixture = await nativeFixture();
-  try {
-    const created = [];
-    const sandbox = {
-      async exec(command) {
-        if (command === "git rev-parse HEAD")
-          return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
-        if (command.startsWith("touch "))
+// Only Codex gets a home in the sandbox environment.
+for (const provider of PROVIDERS)
+  test(`fixture: ${provider} model-phase sandbox options contain no host /tmp mount; only the checks sandbox mounts it`, async (t) => {
+    withoutClaudeCodeTmpdir(t);
+    const fixture = await nativeFixture();
+    try {
+      const created = [];
+      const sandbox = {
+        async exec(command) {
+          if (command === "git rev-parse HEAD")
+            return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+          if (command.startsWith("touch "))
+            return {
+              exitCode: 1,
+              stdout: "",
+              stderr: "Operation not permitted",
+            };
           return {
-            exitCode: 1,
-            stdout: "",
-            stderr: "Operation not permitted",
+            exitCode: 0,
+            stdout: command.startsWith("git") ? "" : "[]",
+            stderr: "",
           };
-        return {
-          exitCode: 0,
-          stdout: command.startsWith("git") ? "" : "[]",
-          stderr: "",
-        };
-      },
-      async close() {},
-    };
-    const runner = nativeRunner(fixture, async (options) => {
-      created.push(options.sandbox.options);
-      return sandbox;
-    });
-    await runner.open();
-    const [modelOptions] = created;
-    const tmpMounts = (options) =>
-      options.mounts.filter((mount) => mount.hostPath === "/tmp");
-    assert.deepEqual(tmpMounts(modelOptions), []);
+        },
+        async close() {},
+      };
+      const runner = nativeRunner(
+        fixture,
+        async (options) => {
+          created.push(options.sandbox.options);
+          return sandbox;
+        },
+        [],
+        { provider },
+      );
+      await runner.open();
+      const [modelOptions] = created;
+      const tmpMounts = (options) =>
+        options.mounts.filter((mount) => mount.hostPath === "/tmp");
+      assert.deepEqual(tmpMounts(modelOptions), []);
 
-    await runner.taskSandboxes.withChecks(async () => {});
-    const checksOptions = created[1];
-    assert.deepEqual(tmpMounts(checksOptions), [
-      { hostPath: "/tmp", sandboxPath: "/tmp" },
-    ]);
-    // The two sandboxes differ only by that mount.
-    assert.deepEqual(
-      checksOptions.mounts.filter((mount) => mount.hostPath !== "/tmp"),
-      modelOptions.mounts,
-    );
-    assert.deepEqual(checksOptions.env, modelOptions.env);
-    // Automatic gc is off in both sandboxes (git env config), merged with the existing env.
-    for (const options of [modelOptions, checksOptions]) {
-      assert.equal(options.env.GIT_CONFIG_KEY_0, "gc.auto");
-      assert.equal(options.env.GIT_CONFIG_VALUE_0, "0");
-      assert.ok(options.env.CODEX_HOME);
+      await runner.taskSandboxes.withChecks(async () => {});
+      const checksOptions = created[1];
+      assert.deepEqual(tmpMounts(checksOptions), [
+        { hostPath: "/tmp", sandboxPath: "/tmp" },
+      ]);
+      // The two sandboxes differ only by that mount.
+      assert.deepEqual(
+        checksOptions.mounts.filter((mount) => mount.hostPath !== "/tmp"),
+        modelOptions.mounts,
+      );
+      assert.deepEqual(checksOptions.env, modelOptions.env);
+      // Automatic gc is off in both sandboxes (git env config), merged with the existing env.
+      for (const options of [modelOptions, checksOptions]) {
+        assert.equal(options.env.GIT_CONFIG_KEY_0, "gc.auto");
+        assert.equal(options.env.GIT_CONFIG_VALUE_0, "0");
+        assert.equal(
+          Object.hasOwn(options.env, "CODEX_HOME"),
+          provider === "codex",
+        );
+      }
+      await runner.close();
+    } finally {
+      await rm(fixture.root, { recursive: true, force: true });
     }
-    await runner.close();
-  } finally {
-    await rm(fixture.root, { recursive: true, force: true });
-  }
-});
+  });
 
 test("fixture: the host xcrun cache file is mounted read-only so the /usr/bin/git shim stays silent for children with a scrubbed PATH", () => {
   const options = nativeSandboxOptions({

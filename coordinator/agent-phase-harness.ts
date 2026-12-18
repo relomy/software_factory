@@ -12,14 +12,18 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import type { CorrectionAddendum, ExtraCorrection } from "./run-task-types.ts";
 import {
+  enterClaudeHarness,
   fakeProvider,
   fakeSandbox,
   fakeWorktrees,
   hostGit,
+  leaveClaudeHarness,
+  providerOptions,
 } from "./sandcastle-runner-fakes.ts";
 import type {
   Answer,
   ModelTurn,
+  Provider,
   RunnerOptions,
 } from "./sandcastle-runner-fakes.ts";
 
@@ -41,9 +45,21 @@ const task = {
   input: { head: "1".repeat(40) },
 };
 
+export { PROVIDERS } from "./sandcastle-runner-fakes.ts";
+export type { Provider } from "./sandcastle-runner-fakes.ts";
+const FAKE_CLAUDE_TOKEN = "not-a-real-token";
+
+// `provider` picks the agent the runner starts: Claude with the model production uses for Review (`DEFAULT_MODELS`),
+// by default, or Codex. It sets `model`, `modelSelection` and the provider's credential (a fake Claude token file,
+// or a Codex home with its auth file), which `cleanup` removes; `extra` may still replace any runner option.
 export async function agentPhaseHarness(
   runResult: ModelTurn,
-  extra: Partial<RunnerOptions> = {},
+  {
+    provider = "claude",
+    ...extra
+  }: Partial<RunnerOptions> & {
+    provider?: Provider;
+  } = {},
 ) {
   const repositoryPath = await mkdtemp(
     join(tmpdir(), "factory-evidence-test-"),
@@ -67,8 +83,16 @@ export async function agentPhaseHarness(
   // The task-owned state the runner checks on the host before it opens: an owner-only Codex home with its auth file.
   const hostState = await mkdtemp(join(tmpdir(), "factory-host-state-"));
   const codexHome = join(hostState, "codex-home");
-  await mkdir(codexHome, { mode: 0o700 });
-  await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+  const claudeTokenFile = join(hostState, "claude-token");
+  let claudeHeld = provider === "claude";
+  if (claudeHeld) enterClaudeHarness();
+  if (provider === "codex") {
+    await mkdir(codexHome, { mode: 0o700 });
+    await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+  } else {
+    await writeFile(claudeTokenFile, FAKE_CLAUDE_TOKEN, { mode: 0o600 });
+  }
+  const options = providerOptions(provider, { codexHome, claudeTokenFile });
   const state: { probeResult: (command: string) => ReturnType<Answer> } = {
     probeResult: () => ({
       exitCode: 0,
@@ -85,8 +109,7 @@ export async function agentPhaseHarness(
     task: { ...task, input: { head } },
     repositoryPath,
     branch: "factory/evidence-test",
-    model: "gpt-6-luna",
-    codexHome,
+    ...options,
     checks: ["npm test"],
     diagnosticsDirectory: join(runtimeDirectory, "diagnostics"),
     cacheDirectory: join(hostState, "cache"),
@@ -106,13 +129,19 @@ export async function agentPhaseHarness(
     runner,
     sandbox,
     head,
-    codexHome,
+    provider,
+    modelSelection: options.modelSelection!,
+    codexHome: provider === "codex" ? codexHome : undefined,
+    claudeTokenFile: provider === "claude" ? claudeTokenFile : undefined,
+    claudeToken: provider === "claude" ? FAKE_CLAUDE_TOKEN : undefined,
     context,
     evidence,
     execCommands: sandbox.commands,
     state,
     runtimeDirectory,
     cleanup: async () => {
+      if (claudeHeld) leaveClaudeHarness();
+      claudeHeld = false;
       await runner.close().catch(() => {});
       await rm(repositoryPath, { recursive: true, force: true });
       await rm(runtimeDirectory, { recursive: true, force: true });
