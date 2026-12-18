@@ -54,7 +54,7 @@ export async function runStandardsReview(
     // The standards session's own log, named apart from the review's.
     logPath: string;
     modelLogging: (path: string) => unknown;
-    invocationFailure: (error: unknown) => Promise<unknown>;
+    invocationFailure: (error: unknown, label?: string) => Promise<unknown>;
     agent: (recorder: Recorder) => Promise<unknown>;
   },
 ) {
@@ -89,7 +89,10 @@ export async function runStandardsReview(
             signal: context.signal,
             logging: modelLogging(logPath.replace(/\.log$/, ".raw.log")),
           })
-          .catch(invocationFailure as (error: unknown) => never),
+          .catch(
+            (error: unknown) =>
+              invocationFailure(error, "review-standards") as never,
+          ),
       runner.findCodexSession,
     );
     answer = recorder.of(turn.stdout).trim();

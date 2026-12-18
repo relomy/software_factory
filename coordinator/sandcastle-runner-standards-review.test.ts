@@ -3,7 +3,8 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness, PROVIDERS } from "./agent-phase-harness.ts";
 import type { Provider } from "./agent-phase-harness.ts";
@@ -273,3 +274,17 @@ test("a pull request review starts no standards session", async () => {
     await harness.cleanup();
   }
 });
+
+for (const provider of PROVIDERS)
+  test(`${provider}: a standards session's error file is named apart from the review's, so neither overwrites the other`, () =>
+    withHarness(
+      { provider, standards: () => new Error("the model failed") },
+      async (harness) => {
+        await harness.run();
+        const files = (
+          await readdir(join(harness.runtimeDirectory, "diagnostics"))
+        ).filter((name) => /-(?:native|model)-error\.txt$/u.test(name));
+        assert.ok(files.length > 0, "the failure left an error file");
+        for (const name of files) assert.match(name, /-review-standards-1-/u);
+      },
+    ));
