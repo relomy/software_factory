@@ -180,7 +180,7 @@ Beside the lifecycle file, each run writes a private (`0600`) machine-readable s
 
 ## Exit codes
 
-The exit code of every way a run can end, and the Actions job conclusion that follows from it (any non-zero exit is `failure`), is in [docs/coordinator/run-ends.md](../docs/coordinator/run-ends.md). The `status` string in the JSON summary is the source of truth; `exitCodeOf` in `coordinator/run-outcome-read.ts` maps its run outcome, and `coordinator/run-ends.test.ts` checks the table against it. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
+The exit code of every way a run can end, and the Actions job conclusion that follows from it (any non-zero exit is `failure`, except that under the receiver an exit 3 whose stop category is `human-question` is `success` with a warning), is in [docs/coordinator/run-ends.md](../docs/coordinator/run-ends.md). The `status` string in the JSON summary is the source of truth; `exitCodeOf` in `coordinator/run-outcome-read.ts` maps its run outcome, and `coordinator/run-ends.test.ts` checks the table against it. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
 
 ## Ended-run report layout
 

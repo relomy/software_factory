@@ -1,5 +1,12 @@
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import {
+  RUN_RECORD_OUTPUT_PREFIX,
+  RUN_RECORD_SCHEMA,
+  runRecordOutputJson,
+  type RunRecord,
+} from "../coordinator/run-record.ts";
 
 // Assembles and runs the coordinator command for the receiver's steps ("Run the
 // coordinator" and "Run the automatic review" in .github/workflows/factory.yml),
@@ -67,6 +74,58 @@ export function coordinatorArgs(env: NodeJS.ProcessEnv) {
     : cli;
 }
 
+const NEEDS_HUMAN_EXIT = 3;
+
+const escapeData = (text: string) =>
+  text.replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A");
+
+/**
+ * The `::warning` line for an exit 3 that means "needs you", or undefined when
+ * the exit must stay as it is. Only a `needs-human` record whose stop category
+ * is `human-question` qualifies; any doubt keeps the child's code. The record
+ * is the `run-record=` line `writeRunRecordOutput` (coordinator/actions-summary.ts)
+ * appends to `GITHUB_OUTPUT`, with the fields of `composeRunRecord`
+ * (coordinator/run-record.ts).
+ */
+export function needsOwnerWarning(code: number | null, env: NodeJS.ProcessEnv) {
+  if (code !== NEEDS_HUMAN_EXIT) return undefined;
+  if (env.GITHUB_ACTIONS !== "true" || !env.GITHUB_OUTPUT) return undefined;
+  let text: string;
+  try {
+    text = readFileSync(env.GITHUB_OUTPUT, "utf8");
+  } catch {
+    return undefined;
+  }
+  const line = text
+    .split("\n")
+    .filter((entry) => entry.startsWith(RUN_RECORD_OUTPUT_PREFIX))
+    .at(-1);
+  if (line === undefined) return undefined;
+  let record: Partial<RunRecord>;
+  try {
+    record = JSON.parse(runRecordOutputJson(line)) as Partial<RunRecord>;
+  } catch {
+    return undefined;
+  }
+  if (
+    typeof record !== "object" ||
+    record === null ||
+    record.schema !== RUN_RECORD_SCHEMA ||
+    record.status !== "needs-human" ||
+    record.stopCategory !== "human-question"
+  )
+    return undefined;
+  const { operation, target } = record;
+  const where = target?.repository
+    ? `${target.repository}#${target.number ?? "?"}`
+    : "the target";
+  const carrier = operation === "review" ? "pull request" : "issue";
+  const message =
+    `The ${operation ?? "factory"} run for ${where} needs you, it did not fail. ` +
+    `See the factory's report comment on the ${carrier} and its agent:needs-attention label.`;
+  return `::warning title=Factory run needs you::${escapeData(message)}`;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const child = spawn(process.execPath, coordinatorArgs(process.env), {
     stdio: "inherit",
@@ -74,6 +133,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   for (const signal of ["SIGINT", "SIGTERM"] as const)
     process.on(signal, () => child.kill(signal));
   child.on("exit", (code, signal) => {
-    process.exitCode = code ?? (signal ? 128 : 1);
+    const warning = needsOwnerWarning(code, process.env);
+    // GitHub reads an annotation only at the start of a line, and the child's output may end without a newline.
+    if (warning !== undefined) console.log(`\n${warning}`);
+    process.exitCode = warning !== undefined ? 0 : (code ?? (signal ? 128 : 1));
   });
 }
