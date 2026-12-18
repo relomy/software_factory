@@ -160,6 +160,27 @@ export function isFailedInlineReview(
     writerFailureReason(error) !== "credential rejection"
   );
 }
+/**
+ * Whether a failed call leaves the App session open, and how: `missing-label` (an absent activity label, thrown as a
+ * 404), `refused` (a refused lock, reference read or missing source issue, thrown with the status only) or `inline`
+ * (a failed inline review call). Undefined stops the session. `guardedGh` and the shared `fakeGh` both decide here.
+ */
+export function toleratedFailure(
+  error: WriterFailureInput,
+  operation: string,
+  activityLabel: string | undefined,
+): "missing-label" | "refused" | "inline" | undefined {
+  if (isMissingActivityLabel(error, operation, activityLabel))
+    return "missing-label";
+  if (
+    isRefusedConversationLock(error, operation) ||
+    isRefusedReferenceRead(error, operation) ||
+    isMissingIssueRead(error, operation)
+  )
+    return "refused";
+  if (isFailedInlineReview(error, operation)) return "inline";
+  return undefined;
+}
 export function refusedConversationLockError(error: WriterFailureInput) {
   // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe status crosses, never the raw error.
   return Object.assign(

@@ -7,19 +7,15 @@ import { dirname, resolve } from "node:path";
 import type { Gh } from "../cli-dependencies.ts";
 import { hostGit, repositorySlug } from "../host-git.ts";
 import {
-  isFailedInlineReview,
   isLabelCleanupAfterStop,
   UNATTENDED_ACCESS_PREFIX,
-  isMissingActivityLabel,
   isRefusedAccess,
-  isRefusedConversationLock,
-  isMissingIssueRead,
-  isRefusedReferenceRead,
   refusedConversationLockError,
   type WriterFailureInput,
   missingActivityLabelError,
   safeWriterFailureReason,
   forbiddenDetail,
+  toleratedFailure,
   safeApiOperation,
 } from "../writer-failure.ts";
 import {
@@ -297,21 +293,15 @@ export async function openAppSession({
         // header, credential or path is retained, even as a cause. A 403 alone
         // also keeps its request line and GitHub's own reason, scrubbed and
         // capped (`forbiddenDetail`).
-        if (
-          !options.signal?.aborted &&
-          isMissingActivityLabel(
-            error as WriterFailureInput,
-            operation,
-            activityLabel,
-          )
-        )
-          throw missingActivityLabelError();
-        if (
-          !options.signal?.aborted &&
-          (isRefusedConversationLock(error as WriterFailureInput, operation) ||
-            isRefusedReferenceRead(error as WriterFailureInput, operation) ||
-            isMissingIssueRead(error as WriterFailureInput, operation))
-        )
+        const tolerated = options.signal?.aborted
+          ? undefined
+          : toleratedFailure(
+              error as WriterFailureInput,
+              operation,
+              activityLabel,
+            );
+        if (tolerated === "missing-label") throw missingActivityLabelError();
+        if (tolerated === "refused")
           throw refusedConversationLockError(error as WriterFailureInput);
         const reason = safeWriterFailureReason(
           error as WriterFailureInput,
@@ -323,10 +313,7 @@ export async function openAppSession({
           secretsOf(token),
         );
         const detail = forbidden ? `${reason}; ${forbidden}` : reason;
-        if (
-          !options.signal?.aborted &&
-          isFailedInlineReview(error as WriterFailureInput, operation)
-        )
+        if (tolerated === "inline")
           // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
           throw new Error(`GitHub inline review call failed (${detail})`);
         // Report this cleanup failure without replacing the reason the session first stopped.
