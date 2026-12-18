@@ -49,6 +49,17 @@ test("Codex: the last agent message is the final message", () => {
   );
 });
 
+test("Codex: an error event after the last agent message does not replace it", () => {
+  assert.equal(
+    feed(codex("m") as never, [
+      codexMessage("working"),
+      codexMessage("the review"),
+      JSON.stringify({ type: "error", message: "Reconnecting... 2/5" }),
+    ]),
+    "the review",
+  );
+});
+
 test("a stream that parsed nothing falls back to the turn's output", () => {
   assert.equal(feed(claudeCode("m"), ["not json"]), "fallback");
 });

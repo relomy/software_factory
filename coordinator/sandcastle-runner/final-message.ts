@@ -10,6 +10,7 @@ interface StreamEvent {
 }
 
 interface StreamingAgent {
+  name: string;
   parseStreamLine: (line: string) => StreamEvent[];
 }
 
@@ -25,9 +26,13 @@ export function finalMessageRecorder() {
         ...agent,
         parseStreamLine: (line: string) => {
           const events = agent.parseStreamLine(line);
+          // Codex reports an agent message as a text and a result together, but also an `error` line as a bare
+          // result; only the first is a message of the model.
+          const message =
+            agent.name !== "codex" || events.some((e) => e.type === "text");
           for (const event of events) {
             if (event.type === "text") seen = true;
-            if (event.type === "result") {
+            if (event.type === "result" && message) {
               seen = true;
               final = event.result ?? "";
             }
