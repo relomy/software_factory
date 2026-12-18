@@ -61,7 +61,9 @@ test("status reports saved outcomes, attention, filtering and incomplete inspect
     );
     assert.equal(selected.status, 0);
     assert.deepEqual(
-      JSON.parse(selected.stdout).tasks.map((task) => task.taskId),
+      JSON.parse(selected.stdout).tasks.map(
+        (task: { taskId: string }) => task.taskId,
+      ),
       ["review"],
     );
   } finally {
@@ -142,7 +144,7 @@ test("orders and limits terminal outcomes while retaining all JSON results", asy
             i === 0 ? null : `2026-01-${String(i).padStart(2, "0")}T00:00:00Z`,
         }),
       );
-    const run = (extra) =>
+    const run = (extra: string[]) =>
       spawnSync(
         process.execPath,
         ["coordinator/cli.ts", "status", "--state-dir", directory, ...extra],
@@ -159,7 +161,9 @@ test("orders and limits terminal outcomes while retaining all JSON results", asy
     assert.equal(tasks[0].saved.outcome, "readiness-complete");
     assert.equal(tasks.at(-1).saved.outcome, "triage");
     assert.equal(
-      tasks.every((task) => task.group === "Recent outcomes"),
+      tasks.every(
+        (task: { group: string }) => task.group === "Recent outcomes",
+      ),
       true,
     );
   } finally {
@@ -176,7 +180,7 @@ test("terminal outcomes keep missing ownership evidence in detail without crowdi
         join(directory, `${status}.json`),
         JSON.stringify({ taskId: status, status, currentPhase: "finished" }),
       );
-    const run = (extra = []) =>
+    const run = (extra: string[] = []) =>
       spawnSync(
         process.execPath,
         ["coordinator/cli.ts", "status", "--state-dir", directory, ...extra],
@@ -222,7 +226,7 @@ test("a saved end asks for human action, first in priority, for exactly needs-hu
   // The inspection reads only the saved record here: its directory has no diagnostics, the record names no evidence and
   // no lease is held, so no process is observed.
   const directory = join(tmpdir(), "factory-status-no-state");
-  const tasks = [];
+  const tasks: Awaited<ReturnType<typeof inspect>>[] = [];
   for (const status of SAVED_AND_UNRECOGNIZED_STATUSES)
     tasks.push(
       // oxlint-disable-next-line eslint/no-await-in-loop -- Inspect one saved record at a time, as the status command does.

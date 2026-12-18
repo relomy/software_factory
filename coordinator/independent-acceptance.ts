@@ -3,6 +3,18 @@ import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { initializeRunRepository } from "./run-repository.ts";
+import type { RunRepositoryGit } from "./run-repository.ts";
+import type { createGitPublisher } from "./publication.ts";
+
+type Publisher = ReturnType<typeof createGitPublisher>;
+type PublisherOptions = Parameters<typeof createGitPublisher>[0];
+type PrePushRun = { exitCode: number; checkout: string };
+type PublishFailure = Error & { prePushHook?: PrePushRun };
+interface FixtureFile {
+  path: string;
+  mode: string;
+  source: string;
+}
 
 // The gate supplies its own pre-push hook, so it proves the publication path honours a target repository's
 // pre-push gate without depending on this repository shipping one (#437). The hook is tracked in the approved
@@ -65,9 +77,19 @@ export async function runIndependentAcceptance({
   createPublisher,
   setupCommands = [],
   environment = {},
+}: {
+  sourcePath: string;
+  directory: string;
+  remote: string;
+  git: RunRepositoryGit;
+  createPublisher: (
+    options: PublisherOptions,
+  ) => Pick<Publisher, "publishBranch" | "remoteBranchSha">;
+  setupCommands?: string[];
+  environment?: Record<string, string>;
 }) {
   sourcePath = realpathSync(sourcePath);
-  const sourceState = () => ({
+  const sourceState = (): Record<string, string> => ({
     refs: git(sourcePath, "for-each-ref"),
     config: git(sourcePath, "config", "--local", "--list"),
   });
@@ -107,7 +129,7 @@ export async function runIndependentAcceptance({
   });
   const rejectedCommit = await controlCandidate(git, repo, approvedCommit);
 
-  const publish = async (name, commit) => {
+  const publish = async (name: string, commit: string) => {
     const publisher = createPublisher({
       repositoryPath: sourcePath,
       remote,
@@ -127,7 +149,11 @@ export async function runIndependentAcceptance({
       const result = await publisher.publishBranch(call);
       return { publisher, hook: result.prePushHook, ms: Date.now() - started };
     } catch (error) {
-      return { publisher, error, ms: Date.now() - started };
+      return {
+        publisher,
+        error: error as PublishFailure,
+        ms: Date.now() - started,
+      };
     }
   };
 
@@ -232,7 +258,12 @@ export async function runIndependentAcceptance({
 // A commit on top of `parent` whose tree is the parent's plus `files`. Plumbing writes it because the run
 // repository has no installed dependencies for its commit hooks; the hook that gates publication is pre-push.
 // The index is restored to the checked-out starting commit afterwards.
-async function commitWithFiles(git, repo, parent, { subject, files }) {
+async function commitWithFiles(
+  git: RunRepositoryGit,
+  repo: string,
+  parent: string,
+  { subject, files }: { subject: string; files: FixtureFile[] },
+) {
   const staged = join(repo, ".git", "acceptance-staged");
   try {
     git(repo, "read-tree", parent);
@@ -266,13 +297,17 @@ async function commitWithFiles(git, repo, parent, { subject, files }) {
 }
 
 // A candidate on top of the approved head whose tree adds a test that always fails.
-const controlCandidate = (git, repo, parent) =>
+const controlCandidate = (
+  git: RunRepositoryGit,
+  repo: string,
+  parent: string,
+) =>
   commitWithFiles(git, repo, parent, {
     subject: "test(coordinator): add a failing acceptance control (#143)",
     files: CONTROL_FILES,
   });
 
-function sizeOf(path) {
+function sizeOf(path: string): number {
   let total = 0;
   for (const name of readdirSync(path)) {
     const entry = join(path, name);

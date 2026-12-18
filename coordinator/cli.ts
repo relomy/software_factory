@@ -18,7 +18,7 @@ import type { CreatePullRequestReader } from "./review-admission.ts";
 import { pullRequestReader } from "./review-replay-reader.ts";
 import { repositorySlug } from "./host-git.ts";
 
-import { runStatusCommand } from "./status.mjs";
+import { runStatusCommand } from "./status.ts";
 import { observeStatusProcess } from "./status-process.ts";
 import { ABANDON_USAGE, runAbandonCommand } from "./abandon.ts";
 import {

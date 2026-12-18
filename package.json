@@ -18,7 +18,7 @@
     "ratchet:transfer": "node scripts/ratchet-cli.ts --transfer",
     "ratchet:report": "node scripts/ratchet-cli.ts --report",
     "smoke:langfuse": "node scripts/langfuse-live-smoke.mjs",
-    "acceptance:independent": "node scripts/independent-acceptance.mjs",
+    "acceptance:independent": "node scripts/independent-acceptance.ts",
     "acceptance": "npm run format:check && npm test && npm run acceptance:independent",
     "test": "node scripts/run-tests.ts",
     "test:inner": "npm run lint && npm run typecheck && npm run boundaries && npm run docs:paths && npm run test:unit",

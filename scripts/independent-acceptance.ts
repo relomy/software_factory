@@ -1,6 +1,6 @@
 // Release acceptance gate for independent run storage (#143). Run through `npm run acceptance` (which first
 // runs the formatting check and the full test suite) or directly:
-//   node scripts/independent-acceptance.mjs [--keep] [source-checkout]
+//   node scripts/independent-acceptance.ts [--keep] [source-checkout]
 // It publishes this checkout's committed HEAD from an independent run repository to a disposable bare remote
 // through the real publication path, so a fixture pre-push hook in the approved tree runs in the publication
 // checkout after the repository's setup. It never touches the checkout's configured remotes. Prints the
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gitChildEnv } from "../coordinator/git-env.ts";
 import { hostGit } from "../coordinator/host-git.ts";
-import { runIndependentAcceptance } from "../coordinator/independent-acceptance.mjs";
+import { runIndependentAcceptance } from "../coordinator/independent-acceptance.ts";
 import { createGitPublisher } from "../coordinator/publication.ts";
 import { errorMessageText } from "../coordinator/error-output.ts";
 
@@ -19,7 +19,7 @@ const args = process.argv.slice(2);
 const keep = args.includes("--keep");
 const sourcePath = resolve(args.find((arg) => !arg.startsWith("--")) ?? ".");
 
-const run = (cwd, command, ...rest) =>
+const run = (cwd: string, command: string, ...rest: string[]) =>
   execFileSync(command, rest, {
     cwd,
     encoding: "utf8",

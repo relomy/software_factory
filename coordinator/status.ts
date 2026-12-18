@@ -5,8 +5,30 @@ import { contentDigest } from "./abandon.ts";
 import { inspect } from "./status-inspection.ts";
 import { isMissing } from "./missing-file.ts";
 
-export async function runStatusCommand(args, dependencies = {}) {
-  let options;
+type InspectRequest = Parameters<typeof inspect>[0];
+type Task = Awaited<ReturnType<typeof inspect>>;
+interface StatusOptions {
+  json?: boolean;
+  stateDir?: string;
+  taskId?: string;
+}
+interface StatusError {
+  scope: string;
+  path: string;
+  message: string;
+}
+interface StatusResult {
+  complete: boolean;
+  errors: StatusError[];
+  tasks: Task[];
+  requestedTaskId: string | null;
+}
+
+export async function runStatusCommand(
+  args: string[],
+  dependencies: { observeProcess?: InspectRequest["observe"] } = {},
+) {
+  let options: StatusOptions;
   try {
     options = parse(args);
   } catch {
@@ -16,8 +38,8 @@ export async function runStatusCommand(args, dependencies = {}) {
     return 2;
   }
   const directory = resolve(options.stateDir ?? defaultStateDirectory());
-  const errors = [];
-  let names;
+  const errors: StatusError[] = [];
+  let names: string[];
   try {
     names = await readdir(directory);
   } catch (error) {
@@ -30,10 +52,10 @@ export async function runStatusCommand(args, dependencies = {}) {
     names = [];
   }
   const leasePath = join(directory, "active-task.lock");
-  const digests = new Map();
+  const digests = new Map<string, string>();
   const lease = await readJson(leasePath, errors, "lease");
   const leaseErrors = errors.filter((error) => error.scope === "lease");
-  const tasks = [];
+  const tasks: Task[] = [];
   for (const name of names
     .filter(
       (item) =>
@@ -60,12 +82,12 @@ export async function runStatusCommand(args, dependencies = {}) {
         state,
         taskId,
         path,
-        digest: digests.get(path),
+        digest: digests.get(path)!,
         directory,
         lease,
         leaseErrors,
         errors,
-        observe: dependencies.observeProcess,
+        observe: dependencies.observeProcess!,
       }),
     );
   }
@@ -101,15 +123,15 @@ export async function runStatusCommand(args, dependencies = {}) {
   return errors.length ? 1 : 0;
 }
 
-function parse(args) {
-  const options = {};
+function parse(args: string[]) {
+  const options: StatusOptions = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--json" && !options.json) options.json = true;
     else if (
       (arg === "--state-dir" || arg === "--task-id") &&
       args[i + 1] &&
-      !args[i + 1].startsWith("--")
+      !args[i + 1]!.startsWith("--")
     ) {
       const key = arg === "--state-dir" ? "stateDir" : "taskId";
       if (options[key]) throw new Error();
@@ -119,7 +141,12 @@ function parse(args) {
   return options;
 }
 
-async function readJson(path, errors, scope, digests) {
+async function readJson(
+  path: string,
+  errors: StatusError[],
+  scope: string,
+  digests?: Map<string, string>,
+) {
   try {
     const text = await readFile(path, "utf8");
     digests?.set(path, contentDigest(text));
@@ -138,7 +165,7 @@ async function readJson(path, errors, scope, digests) {
   }
 }
 
-function printHuman(result) {
+function printHuman(result: StatusResult) {
   if (!result.complete)
     console.log("INCOMPLETE inspection; results may be missing.");
   for (const error of result.errors)
@@ -183,7 +210,7 @@ function printHuman(result) {
       } = task.saved;
       if (candidateIssues)
         console.log(
-          `    Candidate issues: ${candidateIssues.map(({ number, title }) => `${number ? `#${number}` : "not filed"} "${title}"`).join(", ") || "none"}`,
+          `    Candidate issues: ${(candidateIssues as { number?: number; title?: string }[]).map(({ number, title }) => `${number ? `#${number}` : "not filed"} "${title}"`).join(", ") || "none"}`,
         );
       if (reviewIssueClosed !== undefined)
         console.log(
