@@ -235,3 +235,13 @@ test("each network reason is recognised and nothing else crosses the boundary", 
     "connection timed out",
   );
 });
+
+test("a repository name that holds a TLS word is not read as a TLS failure", () => {
+  assert.equal(
+    gitFailureReason({
+      stderr:
+        "remote: Repository not found.\nfatal: repository 'https://github.com/acme/schannel-proxy/' not found",
+    }),
+    undefined,
+  );
+});

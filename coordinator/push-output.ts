@@ -105,7 +105,7 @@ const NETWORK_FAILURES: [RegExp, string][] = [
   // curl's wording for a refused or unreachable server, which it does not tell apart.
   [/could(?: not|n't) connect to server/iu, "could not connect to the server"],
   [
-    /ssl certificate problem|ssl_error_syscall|ssl_connect|tls connect error|gnutls_handshake|schannel/iu,
+    /ssl certificate problem|ssl_error_syscall|ssl_connect:|tls connect error|gnutls_handshake\(\)|schannel:/iu,
     "TLS failure",
   ],
   [
