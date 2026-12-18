@@ -99,6 +99,28 @@ type ObserveTurn = (
   findSession: unknown,
 ) => Promise<ModelTurn>;
 
+// Whether the model's process has ended, from Sandcastle's `AgentError` (its `AgentIdleTimeoutError` and anything else
+// leave that open: a timed-out process may still be writing to the branch).
+const modelExited = (error: unknown) =>
+  error instanceof Error && error.name === "AgentError";
+
+// Whether the branch head and working tree read the same as `before`; false when either could not be read.
+async function branchUnchanged(
+  runner: TurnsRunner,
+  before: [string, string] | undefined,
+): Promise<boolean> {
+  if (!before) return false;
+  try {
+    const [head, status] = await Promise.all([
+      runner.readHead(),
+      runner.readWorkingTreeStatus(),
+    ]);
+    return head === before[0] && status === before[1];
+  } catch {
+    return false;
+  }
+}
+
 // The guarded region of `runAgentPhase`. The runner is read where each member is used, because the browser review
 // runner puts its review sandbox in `sandbox` and routes the git reads through its own `exec`.
 export async function runAgentTurns(
@@ -147,7 +169,8 @@ export async function runAgentTurns(
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
   // rule, or a result still invalid after the Continuation), or else when `context.extraCorrection` asks for it, the
   // model's session is resumed once more. Its own budget: a phase that spent the Continuation still gets it. What stays
-  // wrong after it is reported as before, except that an unusable reply to an extra correction leaves the earlier result.
+  // wrong after it is reported as before, except that an extra correction whose reply is unusable, or whose turn fails
+  // (unless the run was stopped, or the turn left a commit or a working tree change), leaves the earlier result.
   const correctTurn = async (latest: ModelTurn): Promise<ModelTurn> => {
     // Checked first: the hook's caller may record that the turn was spent, so it is only asked when there is one.
     if (typeof latest.resume !== "function") return latest;
@@ -186,7 +209,17 @@ export async function runAgentTurns(
     });
     // The correction is the phase's last turn: after the first turn and, when it ran, the Continuation.
     const turnNumber = continuation ? 3 : 2;
+    // What the branch looks like before the turn, to tell afterwards whether a failed extra turn left anything behind.
+    // Unreadable means unchecked, and an unchecked failure is not forgiven.
+    const before =
+      problem.kind === "extra"
+        ? await Promise.all([
+            runner.readHead(),
+            runner.readWorkingTreeStatus(),
+          ]).catch(() => undefined)
+        : undefined;
     let corrected;
+    let exited = false;
     try {
       corrected = await (observeCodexTurn as ObserveTurn)(
         context.observation,
@@ -196,11 +229,28 @@ export async function runAgentTurns(
             logging: modelLogging(
               correctionLogPath.replace(/\.log$/, ".raw.log"),
             ),
-          }).catch(invocationFailure),
+          }).catch((error: unknown) => {
+            // Read here: `invocationFailure` replaces the error with fixed text.
+            exited = modelExited(error);
+            return invocationFailure(error);
+          }),
         runner.findCodexSession,
       );
     } catch (error) {
       if (context.signal?.aborted) throw error;
+      const harmless =
+        problem.kind === "extra" &&
+        exited &&
+        (await branchUnchanged(runner, before));
+      // The deadline can pass while the branch is read.
+      if (context.signal?.aborted) throw context.signal.reason ?? error;
+      if (harmless) {
+        kept = priorRead;
+        // Fixed text only: nothing from the raw error is saved.
+        correction.reason = `${problem.reason}; the follow-up turn failed, so the earlier result stands`;
+        problem.onUnusableReply?.();
+        return latest;
+      }
       throw correctionFailure(error, problem, priorEvidence);
     }
     turn = corrected;

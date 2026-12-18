@@ -234,3 +234,194 @@ for (const [reply, stdout] of [
       await harness.cleanup();
     }
   });
+
+// A follow-up turn that fails (not just one whose reply is unusable) costs the usable result nothing either, unless it
+// left something on the branch or the run was stopped.
+const FAILED_REASON =
+  "the phase asked for a follow-up; the follow-up turn failed, so the earlier result stands";
+
+// Sandcastle's error for a model process that has exited: `AgentError`.
+const exited = (message: string) =>
+  Object.assign(new Error(message), { name: "AgentError" });
+
+const failingFollowUp = async (
+  setup: (harness: Harness) => void = () => {},
+  resumed: (helpers: { moveHead: () => void }) => never = () => {
+    throw exited("resume crashed with sk-live-SECRET123");
+  },
+) => {
+  const harness = await continuationHarness({
+    first: () => ({ stdout: reviewed("first") }),
+    resumed,
+  });
+  let unusable = 0;
+  harness.context.extraCorrection = () => ({
+    prompt: PROMPT,
+    onUnusableReply: () => {
+      unusable += 1;
+    },
+  });
+  setup(harness);
+  return { harness, unusable: () => unusable };
+};
+
+test("a follow-up turn that rejects leaves the earlier result, flags the gaps and records why", async () => {
+  const { harness, unusable } = await failingFollowUp();
+  try {
+    const result = await run(harness);
+    assert.equal(result.summary, "first");
+    assert.equal(unusable(), 1);
+    const recorded = harness.corrections.at(-1);
+    assert.deepEqual(recorded, {
+      kind: "extra",
+      reason: FAILED_REASON,
+      evidence: [
+        "evidence/check-retention-test/implementation-attempt-001-1.json",
+        "evidence/check-retention-test/implementation-attempt-001-2.json",
+      ],
+    });
+    assert.doesNotMatch(JSON.stringify(recorded), /SECRET123/u);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a follow-up turn that rejects after the run's signal aborted rethrows the abort error", async () => {
+  const controller = new AbortController();
+  const abort = new Error("deadline reached");
+  const { harness } = await failingFollowUp(
+    (h) => {
+      (h.context as { signal?: AbortSignal }).signal = controller.signal;
+    },
+    () => {
+      controller.abort(abort);
+      throw abort;
+    },
+  );
+  try {
+    await assert.rejects(run(harness), (error) => error === abort);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a follow-up turn that timed out still fails the phase, since its process may still be writing", async () => {
+  const { harness, unusable } = await failingFollowUp(undefined, () => {
+    throw Object.assign(new Error("Agent idle for 600 seconds"), {
+      name: "AgentIdleTimeoutError",
+    });
+  });
+  try {
+    await assert.rejects(
+      run(harness),
+      /Resuming the model for a correction turn failed/u,
+    );
+    assert.equal(unusable(), 0);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a deadline that passes while the branch is read after a failed follow-up is not swallowed", async () => {
+  const controller = new AbortController();
+  const abort = new Error("deadline reached");
+  const { harness, unusable } = await failingFollowUp(
+    (h) => {
+      (h.context as { signal?: AbortSignal }).signal = controller.signal;
+    },
+    () => {
+      const exec = harness.sandbox.exec;
+      harness.sandbox.exec = async (command, options) => {
+        controller.abort(abort);
+        return await exec(command, options);
+      };
+      throw exited("resume crashed");
+    },
+  );
+  try {
+    await assert.rejects(run(harness), (error) => error === abort);
+    assert.equal(unusable(), 0);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+for (const [name, setup] of [
+  [
+    "a commit",
+    (h: Harness) => {
+      h.sandbox.head = "8".repeat(40);
+    },
+  ],
+  [
+    "an uncommitted change",
+    (h: Harness) => {
+      h.sandbox.status = " M file.ts";
+    },
+  ],
+] as const)
+  test(`a follow-up turn that rejects after leaving ${name} still fails the phase`, async () => {
+    const { harness, unusable } = await failingFollowUp(undefined, () => {
+      setup(harness);
+      throw exited("resume crashed");
+    });
+    try {
+      await assert.rejects(
+        run(harness),
+        /Resuming the model for a correction turn failed/u,
+      );
+      assert.equal(unusable(), 0);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+test("a follow-up turn that rejects while the branch cannot be read still fails the phase", async () => {
+  const { harness, unusable } = await failingFollowUp(undefined, () => {
+    const exec = harness.sandbox.exec;
+    harness.sandbox.exec = async (command, options) => {
+      if (command === "git rev-parse HEAD") throw new Error("git unreadable");
+      return await exec(command, options);
+    };
+    throw exited("resume crashed");
+  });
+  try {
+    await assert.rejects(
+      run(harness),
+      /Resuming the model for a correction turn failed/u,
+    );
+    assert.equal(unusable(), 0);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+for (const [kind, stdout] of [
+  ["pr-text", reviewed("first")],
+  ["invalid-result", block('{"result":"reviewed"')],
+] as const)
+  test(`a needed ${kind} correction whose turn rejects still fails the phase`, async () => {
+    const harness = await continuationHarness({
+      first: ({ moveHead, committed }) => {
+        moveHead();
+        return { stdout, commits: [{ sha: committed }] };
+      },
+      // The invalid result is first met by the Continuation, whose reply is still invalid; the correction turn follows.
+      resumed: () => {
+        if (kind === "pr-text") throw new Error("resume crashed");
+        return { stdout };
+      },
+      corrected: () => {
+        throw new Error("resume crashed");
+      },
+    });
+    harness.context.requirePullRequestText = true;
+    try {
+      await assert.rejects(
+        run(harness),
+        /Resuming the model for a correction turn failed/u,
+      );
+    } finally {
+      await harness.cleanup();
+    }
+  });
