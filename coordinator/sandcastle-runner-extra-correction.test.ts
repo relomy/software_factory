@@ -331,6 +331,26 @@ for (const [name, setup] of [
     }
   });
 
+test("a follow-up turn that rejects while the branch cannot be read still fails the phase", async () => {
+  const { harness, unusable } = await failingFollowUp(undefined, () => {
+    const exec = harness.sandbox.exec;
+    harness.sandbox.exec = async (command, options) => {
+      if (command === "git rev-parse HEAD") throw new Error("git unreadable");
+      return await exec(command, options);
+    };
+    throw new Error("resume crashed");
+  });
+  try {
+    await assert.rejects(
+      run(harness),
+      /Resuming the model for a correction turn failed/u,
+    );
+    assert.equal(unusable(), 0);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 for (const [kind, stdout] of [
   ["pr-text", reviewed("first")],
   ["invalid-result", block('{"result":"reviewed"')],
