@@ -240,10 +240,14 @@ for (const [reply, stdout] of [
 const FAILED_REASON =
   "the phase asked for a follow-up; the follow-up turn failed, so the earlier result stands";
 
+// Sandcastle's error for a model process that has exited: `AgentError`.
+const exited = (message: string) =>
+  Object.assign(new Error(message), { name: "AgentError" });
+
 const failingFollowUp = async (
   setup: (harness: Harness) => void = () => {},
   resumed: (helpers: { moveHead: () => void }) => never = () => {
-    throw new Error("resume crashed with sk-live-SECRET123");
+    throw exited("resume crashed with sk-live-SECRET123");
   },
 ) => {
   const harness = await continuationHarness({
@@ -301,6 +305,47 @@ test("a follow-up turn that rejects after the run's signal aborted rethrows the 
   }
 });
 
+test("a follow-up turn that timed out still fails the phase, since its process may still be writing", async () => {
+  const { harness, unusable } = await failingFollowUp(undefined, () => {
+    throw Object.assign(new Error("Agent idle for 600 seconds"), {
+      name: "AgentIdleTimeoutError",
+    });
+  });
+  try {
+    await assert.rejects(
+      run(harness),
+      /Resuming the model for a correction turn failed/u,
+    );
+    assert.equal(unusable(), 0);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a deadline that passes while the branch is read after a failed follow-up is not swallowed", async () => {
+  const controller = new AbortController();
+  const abort = new Error("deadline reached");
+  const { harness, unusable } = await failingFollowUp(
+    (h) => {
+      (h.context as { signal?: AbortSignal }).signal = controller.signal;
+    },
+    () => {
+      const exec = harness.sandbox.exec;
+      harness.sandbox.exec = async (command, options) => {
+        controller.abort(abort);
+        return await exec(command, options);
+      };
+      throw exited("resume crashed");
+    },
+  );
+  try {
+    await assert.rejects(run(harness), (error) => error === abort);
+    assert.equal(unusable(), 0);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 for (const [name, setup] of [
   [
     "a commit",
@@ -318,7 +363,7 @@ for (const [name, setup] of [
   test(`a follow-up turn that rejects after leaving ${name} still fails the phase`, async () => {
     const { harness, unusable } = await failingFollowUp(undefined, () => {
       setup(harness);
-      throw new Error("resume crashed");
+      throw exited("resume crashed");
     });
     try {
       await assert.rejects(
@@ -338,7 +383,7 @@ test("a follow-up turn that rejects while the branch cannot be read still fails 
       if (command === "git rev-parse HEAD") throw new Error("git unreadable");
       return await exec(command, options);
     };
-    throw new Error("resume crashed");
+    throw exited("resume crashed");
   });
   try {
     await assert.rejects(

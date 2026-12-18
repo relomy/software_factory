@@ -99,6 +99,11 @@ type ObserveTurn = (
   findSession: unknown,
 ) => Promise<ModelTurn>;
 
+// Whether the model's process has ended, from Sandcastle's `AgentError` (its `AgentIdleTimeoutError` and anything else
+// leave that open: a timed-out process may still be writing to the branch).
+const modelExited = (error: unknown) =>
+  error instanceof Error && error.name === "AgentError";
+
 // Whether the branch head and working tree read the same as `before`; false when either could not be read.
 async function branchUnchanged(
   runner: TurnsRunner,
@@ -214,6 +219,7 @@ export async function runAgentTurns(
           ]).catch(() => undefined)
         : undefined;
     let corrected;
+    let exited = false;
     try {
       corrected = await (observeCodexTurn as ObserveTurn)(
         context.observation,
@@ -223,12 +229,22 @@ export async function runAgentTurns(
             logging: modelLogging(
               correctionLogPath.replace(/\.log$/, ".raw.log"),
             ),
-          }).catch(invocationFailure),
+          }).catch((error: unknown) => {
+            // Read here: `invocationFailure` replaces the error with fixed text.
+            exited = modelExited(error);
+            return invocationFailure(error);
+          }),
         runner.findCodexSession,
       );
     } catch (error) {
       if (context.signal?.aborted) throw error;
-      if (problem.kind === "extra" && (await branchUnchanged(runner, before))) {
+      const harmless =
+        problem.kind === "extra" &&
+        exited &&
+        (await branchUnchanged(runner, before));
+      // The deadline can pass while the branch is read.
+      if (context.signal?.aborted) throw context.signal.reason ?? error;
+      if (harmless) {
         kept = priorRead;
         // Fixed text only: nothing from the raw error is saved.
         correction.reason = `${problem.reason}; the follow-up turn failed, so the earlier result stands`;
