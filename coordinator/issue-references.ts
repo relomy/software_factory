@@ -2,7 +2,7 @@
 // (Fixes/Closes/Resolves) or an explicit non-closing marker (Refs/Part of/Blocked by). Each marker takes one
 // reference, except the documented `Blocked by: #1, #2` line, which takes a comma-separated list.
 //
-// Shared by `scripts/pr-issue-references.mjs` (the CI step and the draft check) and the coordinator's publication,
+// Shared by `scripts/pr-issue-references.ts` (the CI step and the draft check) and the coordinator's publication,
 // which repairs a body before it is published. The CI script runs this file with plain Node, before any install, so it
 // has no imports and uses erasable TypeScript syntax only.
 //

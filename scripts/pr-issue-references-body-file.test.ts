@@ -3,12 +3,12 @@ import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { main } from "./pr-issue-references.mjs";
+import { main } from "./pr-issue-references.ts";
 
 // `--body-file <path|->` checks a draft body before the pull request exists.
 
 const script = fileURLToPath(
-  new URL("./pr-issue-references.mjs", import.meta.url),
+  new URL("./pr-issue-references.ts", import.meta.url),
 );
 
 async function withApi(

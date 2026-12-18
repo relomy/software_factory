@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -60,7 +60,7 @@ export function launch(file) {
 }
 `;
 
-function fixture(t) {
+function fixture(t: TestContext) {
   const cwd = mkdtempSync(join(tmpdir(), "test-portability-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   for (const path of [
@@ -74,7 +74,7 @@ function fixture(t) {
   mkdirSync(join(cwd, "scripts"));
   // `npm run lint` also runs the ratchet; the fixture needs its files and an empty allowance.
   for (const file of [
-    "test-portability.mjs",
+    "test-portability.ts",
     "standards-rules.ts",
     "dependency-cruiser.config.ts",
     "package.json",
@@ -85,7 +85,7 @@ function fixture(t) {
   }
   writeFileSync(join(cwd, "scripts/ratchet-allowance.json"), "{}\n");
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"));
-  const run = (command, ...args) =>
+  const run = (command: string, ...args: string[]) =>
     spawnSync(command, args, {
       cwd,
       encoding: "utf8",
@@ -94,7 +94,7 @@ function fixture(t) {
         PATH: `${join(cwd, "node_modules/.bin")}:${process.env.PATH}`,
       },
     });
-  const gitAssertingSuccess = (...args) => {
+  const gitAssertingSuccess = (...args: string[]) => {
     const result = run("git", ...args);
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
@@ -104,7 +104,8 @@ function fixture(t) {
     cwd,
     run,
     git: gitAssertingSuccess,
-    write: (source) => writeFileSync(join(cwd, "fixture.test.mjs"), source),
+    write: (source: string) =>
+      writeFileSync(join(cwd, "fixture.test.mjs"), source),
   };
 }
 
@@ -134,7 +135,7 @@ test("npm run lint allows portable commands and blocks test utility launches", (
       /Avoid mktemp in tests\. Use fs\.mkdtempSync with a prefix under os\.tmpdir/g,
       2,
     ],
-  ]) {
+  ] as [RegExp, number][]) {
     assert.equal([...output.matchAll(diagnostic)].length, count, output);
   }
 });

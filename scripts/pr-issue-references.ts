@@ -21,24 +21,28 @@ import {
 export { checkIssueReferences, parseIssueReferences, unmarkedReferenceMessage };
 
 const USAGE =
-  "Usage: pr-issue-references.mjs [--body-file <path|->]  (no flag: read PR_NUMBER's body from the API)";
+  "Usage: pr-issue-references.ts [--body-file <path|->]  (no flag: read PR_NUMBER's body from the API)";
 
 // `--body-file <path>` checks a draft body before the pull request exists;
 // `-` reads stdin. Returns undefined without the flag.
-function bodyFileArgument(argv) {
+function bodyFileArgument(argv: string[]) {
   if (!argv.length) return undefined;
   const [flag, path, ...rest] = argv;
   if (flag !== "--body-file" || !path || rest.length) throw new Error(USAGE);
   return path;
 }
 
-const readBodyFile = (path) => readFileSync(path === "-" ? 0 : path, "utf8");
+const readBodyFile = (path: string) =>
+  readFileSync(path === "-" ? 0 : path, "utf8");
 
 // The GitHub REST client for `env`: `get("issues/5")` requests that path of
 // `GITHUB_REPOSITORY`. The hook (`pr-reference-hook.ts`) builds its own.
-export function createApi(env, fetchJson = fetch) {
+export function createApi(
+  env: NodeJS.ProcessEnv,
+  fetchJson: typeof fetch = fetch,
+) {
   const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
-  return (path) => {
+  return (path: string) => {
     if (!env.GITHUB_REPOSITORY)
       throw new Error(
         "GITHUB_REPOSITORY (owner/name) is needed to look up an unmarked #N.",
@@ -60,18 +64,23 @@ export function createApi(env, fetchJson = fetch) {
 // a token, a private repository answers 404 (or 401/403) for its own issues, so
 // that failure names the unset GITHUB_TOKEN and the fix; the token is never
 // printed.
-export function createIsPullRequest(get, { tokenSet }) {
-  return async (number) => {
+export function createIsPullRequest(
+  get: ReturnType<typeof createApi>,
+  { tokenSet }: { tokenSet: boolean },
+) {
+  return async (number: number) => {
     const response = await get(`issues/${number}`);
     if (!response.ok && !tokenSet && [401, 403, 404].includes(response.status))
       throw new Error(
-        `Could not resolve #${number}: GitHub returned ${response.status}, and GITHUB_TOKEN is unset. A private repository hides issues from unauthenticated requests, so #${number} may exist. Re-run with a token: GITHUB_TOKEN="$(gh auth token)" node scripts/pr-issue-references.mjs --body-file <path>. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`,
+        `Could not resolve #${number}: GitHub returned ${response.status}, and GITHUB_TOKEN is unset. A private repository hides issues from unauthenticated requests, so #${number} may exist. Re-run with a token: GITHUB_TOKEN="$(gh auth token)" node scripts/pr-issue-references.ts --body-file <path>. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`,
       );
     if (!response.ok)
       throw new Error(
         `Could not resolve #${number}: GitHub returned ${response.status}. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`,
       );
-    return Boolean((await response.json()).pull_request);
+    return Boolean(
+      ((await response.json()) as { pull_request?: unknown }).pull_request,
+    );
   };
 }
 
@@ -81,6 +90,12 @@ export async function main({
   fetchJson = fetch,
   readFile = readBodyFile,
   error = console.error,
+}: {
+  argv?: string[];
+  env?: NodeJS.ProcessEnv;
+  fetchJson?: typeof fetch;
+  readFile?: (path: string) => string;
+  error?: (message: string) => void;
 } = {}) {
   const get = createApi(env, fetchJson);
   try {
@@ -95,7 +110,8 @@ export async function main({
         throw new Error(
           `Could not read pull request #${env.PR_NUMBER}: GitHub returned ${pullResponse.status}.`,
         );
-      body = (await pullResponse.json()).body ?? "";
+      body =
+        ((await pullResponse.json()) as { body?: string | null }).body ?? "";
     } else {
       body = readFile(bodyFile);
     }
@@ -106,7 +122,7 @@ export async function main({
     for (const number of invalid) error(unmarkedReferenceMessage(number));
     return invalid.length ? 1 : 0;
   } catch (failure) {
-    error(failure.message);
+    error((failure as Error).message);
     return 1;
   }
 }

@@ -13,7 +13,7 @@ export function ratchetModulePaths(repositoryRoot: string) {
 
 // The oxlint JS plugins .oxlintrc.json loads; lint fails in a fixture that lacks one.
 export const lintPluginPaths = [
-  "scripts/test-portability.mjs",
+  "scripts/test-portability.ts",
   "scripts/standards-rules.ts",
 ];
 
@@ -53,8 +53,5 @@ export async function copyHookFixtureFiles(
   // `pnpm run boundaries` cruises `coordinator` and fails when the directory is missing; git keeps it only with a file.
   await mkdir(join(source, "coordinator"), { recursive: true });
   await writeFile(join(source, "coordinator/.gitkeep"), "");
-  await writeFile(
-    join(source, "scripts/ratchet-allowance.json"),
-    '{"scripts/test-portability.mjs":{"typescript-only":1}}\n',
-  );
+  await writeFile(join(source, "scripts/ratchet-allowance.json"), "{}\n");
 }

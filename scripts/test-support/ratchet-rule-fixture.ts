@@ -30,12 +30,8 @@ export const singleThreadedOxlint = {
 export const root = join(import.meta.dirname, "..", "..");
 export const allowance = "scripts/ratchet-allowance.json";
 export const rule = "test/count";
-// The copied portability plugin is tracked JavaScript, so it keeps its entry.
-export const portability = {
-  "scripts/test-portability.mjs": { "typescript-only": 1 },
-};
 export const entries = (files: Record<string, Record<string, number>>) =>
-  JSON.stringify({ ...portability, ...files });
+  JSON.stringify(files);
 export const listed = entries({ "big.ts": { [rule]: 1 } });
 
 // Comment-only content keeps the generic fixture free of lint diagnostics.
