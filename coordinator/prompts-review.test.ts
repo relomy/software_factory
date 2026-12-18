@@ -339,3 +339,14 @@ test("the review prompt names redRun as its own bullet, checked against the comm
     /Read the full diff, test files included:[^\n]*The coordinator checks that you read the test files\./u,
   );
 });
+
+test("the review prompt corrects a wrong body claim in the three fields whether or not the branch changed", async () => {
+  const { template } = await buildPhasePrompt("review", task, context, []);
+  assert.match(
+    template,
+    /A wrong claim in the PR body is corrected in `prSummary`, `prEvidence` and `prMergeDanger` whether or not the branch changed/u,
+  );
+  assert.match(template, /`audit\.claims` as `refuted`/u);
+  assert.doesNotMatch(template, /in your reviewer commit's `prSummary`/u);
+  assert.doesNotMatch(template, /If your review commit changes the branch/u);
+});

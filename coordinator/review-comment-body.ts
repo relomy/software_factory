@@ -33,6 +33,7 @@ export function buildReviewCommentBody({
     reviewAuditFlags?: AuditFlag[] | null;
     reviewGate?: SavedReviewGate | null;
     sourceAssociation?: unknown;
+    prEditRequired?: boolean;
     pullRequestReview?: {
       diffEmpty?: boolean;
       factoryOwned?: boolean;
@@ -76,6 +77,11 @@ export function buildReviewCommentBody({
       ].join("\n"),
     );
   }
+  // The result carried a corrected body that the factory could not apply to a pull request it does not own.
+  if (state.prEditRequired && state.pullRequestReview?.factoryOwned === false)
+    review.push(
+      "The review corrected the pull request body, but the factory does not own this pull request, so the corrected body was not applied.",
+    );
   const narrative = review.length ? `\n${review.join("\n\n")}\n` : "";
   // A PR whose diff against its target was empty at the reviewed head has nothing to review. A reviewer commit makes the diff non-empty.
   const comparison = state.pullRequestReview;
