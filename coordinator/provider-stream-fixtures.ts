@@ -14,6 +14,11 @@ interface ClaudeIds {
   sessionId?: string;
 }
 
+// The first line of a run: `system` with subtype `init` and the id of the session a later `--resume` takes.
+export function claudeSystemInit(sessionId = "SESSION") {
+  return line({ type: "system", subtype: "init", session_id: sessionId });
+}
+
 // An assistant message with one text block.
 export function claudeAssistantText(
   text: string,
