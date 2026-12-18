@@ -251,6 +251,10 @@ const normalized = (command: string) => {
   }
 };
 
+/** Whether two command texts are the same command by the audit's rule (whitespace collapsed, leading `cd <dir> &&` removed). */
+export const sameCommand = (a: string, b: string) =>
+  normalized(a) === normalized(b);
+
 const isWordPrefix = (prefix: string, text: string) =>
   text === prefix || text.startsWith(`${prefix} `);
 

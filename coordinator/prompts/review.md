@@ -58,7 +58,7 @@ Finding bar (stages 1 to 4): every finding is concrete. A behavior defect names 
 
 1. **SPEC: does the change do what was asked?**
    - Read the diff and commits, then the task request and the discussion above. List every acceptance criterion and requirement the request states or clearly implies.
-   - For each, inspect the code and the tests and record its evidence as one of: `tested` (a `red` test exercises it; name the test), `inferred` (the code appears to implement it but no `red` test exercises it), `partial`, `missing`, or `wrong`. A test is `red` when you have seen it fail without the change: revert or mutate the code under test, run the test, then restore the change exactly. A new test that also passes on the base is a finding, not evidence: record it and mark the criterion `inferred`. Do not call a criterion satisfied from the diff's intent or the author's description alone.
+   - For each, inspect the code and the tests and record its evidence as one of: `tested` (a `red` test exercises it; name the test), `inferred` (the code appears to implement it but no `red` test exercises it), `partial`, `missing`, `wrong`, or `unverified` (you could not check it; see the criteria fields below). If your reason says you did not or could not run or reach something, use `unverified`, not `partial`. Use `partial` only when the code, the tests or the pull request body fall short of the criterion. A test is `red` when you have seen it fail without the change: revert or mutate the code under test, run the test, then restore the change exactly. A new test that also passes on the base is a finding, not evidence: record it and mark the criterion `inferred`. Do not call a criterion satisfied from the diff's intent or the author's description alone.
    - Identify criteria that make a claim about the whole repository (uniqueness, "only", "every", "no other"). For each one, search the whole repository at the head under review, not just the diff, and cite the search and its result as the evidence for its verdict.
    - Look for negative cases: inputs or states where the request says the feature must do nothing, refuse, or behave differently, and repeated or duplicate invocations. Check that the code handles each and say whether a test covers it.
    - Look for scope creep: changes the request did not ask for.
@@ -127,7 +127,7 @@ Every `reviewed` result carries an `audit` object with exactly six lists. Each i
 - `claims`: one row per claim of the pull request body you checked: `claim`, `verdict` (`verified`, `refuted` or `unverifiable`) and `evidence`, a `file:line` or a recorded command. Non-blank: `claim`. Treat each body line marked not verified, assumed, unverified or untested as a probe target: it needs a `risks` row whose probe you ran, or a `couldNotRun` row naming its barrier.
 - `risks`: one row per way the change could still be wrong: `risk` (name the `file:line` in the diff), `probe` and `outcome`. The `probe` is a command you ran, as recorded in your command record. Reading a `file:line` is not a probe. Non-blank: `risk`. A risk you could not probe with a command is not a `risks` row: it is a `couldNotRun` row. When every doubt is a `couldNotRun` row with a barrier, `risks` may be empty (`[]`); with neither, the empty table is flagged.
 - `defects`: one row per defect you found: `defect`, `status` (`fixed` or `unresolved`) and `detail`. Non-blank: `defect`, `detail`.
-- `couldNotRun`: one row per command you tried or planned and could not run, or a probe you could not make: `command` and `error`, the exact error or the barrier that stopped it (no network, no credential, a missing tool). Non-blank: `command`, `error`. A row without a barrier is flagged.
+- `couldNotRun`: one row per command you tried or planned and could not run, or a probe you could not make: `command` and `error`, the exact error or the barrier that stopped it (no network, no credential, a missing tool). Non-blank: `command`, `error`. The `error` must say what blocked the command, and the `command` must be the same command a criterion's `command` names, or its row proves nothing. A row without a barrier is flagged.
 
 # REPORT
 
@@ -144,12 +144,13 @@ Submit the result once, with every member it needs; a result with a missing or e
 `criteria` lists every acceptance criterion and requirement from stage 1 (`[]` when the request states none). Each has:
 
 - `criterion`: the text from the request.
-- `evidence`: `tested`, `inferred`, `partial`, `missing` or `wrong`.
+- `evidence`: `tested`, `inferred`, `partial`, `missing`, `wrong` or `unverified`.
 - `location`: the test or code that supports it.
-- `reason`: required for every level but `tested`. For `inferred`, why a test is not practical; for `partial`, `missing` and `wrong`, what is left.
+- `reason`: required for every level but `tested`. For `inferred`, why a test is not practical; for `partial`, `missing` and `wrong`, what is left; for `unverified`, what you could not check.
+- `barrier` and `command`: `null` unless `evidence` is `unverified`. `unverified` needs a `barrier`: `sandbox` (you could not run or reach it from this sandbox; name the command in `command`, and prove the attempt with a `couldNotRun` row, or a failed `commandsRun` row, whose `command` is the same command and whose `error` (for `commandsRun`, `output`) says what blocked it: permission denied, command not found, a missing tool or credential, no network, DNS or connection, or the sandbox. A test that ran and failed is not a block: fix it or return it as a finding), `human-step` (the issue assigns it to a person, or it can only happen after merge) or `input` (a source or data the issue names was unreadable). `input` holds the pull request, and so does a `sandbox` row without that proof.
 - `redRun`: `{"command","exitCode","reverted"}` for a `tested` criterion: the test command you ran with the change reverted or mutated, its failing exit status, and what you reverted or mutated. Run that command again after restoring the change, so your commands hold the same command failing, then passing. Run the failing and the passing command bare, the same both times, without pipes or chained commands, because a pipeline reports the last command's exit code. The coordinator checks `redRun` against its own record of your commands and downgrades a `tested` criterion without that failing-then-passing pair to `inferred`. `null` for every other level.
 
-A criterion at `partial`, `missing` or `wrong` that you did not fix holds the pull request as a draft, like an unresolved `required` finding.
+A criterion at `partial`, `missing`, `wrong` or `unverified` (with barrier `input`, or an unproven `sandbox`) that you did not fix holds the pull request as a draft, like an unresolved `required` finding.
 
 `testFilesRead` lists the test files of the diff you read (`[]` when it has none). The coordinator flags a review that lists none over a diff with test files.
 
@@ -159,7 +160,7 @@ In `summary`, start with whether you changed code and the number of fixes, for e
 
 In `details`, use four sections headed `Spec`, `Correctness`, `Standards` and `Simplification`:
 
-- Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`), then any negative or uncovered cases and scope creep.
+- Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`, `unverified`), then any negative or uncovered cases and scope creep.
   - For a criterion about the whole repository, cite the whole-repository search and its result in that criterion's `evidence` entry under `details` Spec.
   - Record each pull request body claim you checked, and its result, under `details` Spec.
 - Correctness: the changed-value trace table (or "none" and what you checked), then correctness, security and missing-test findings, or "none" and what you checked.
