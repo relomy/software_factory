@@ -71,7 +71,6 @@ export function makePhaseExecution({
     }
   };
 
-  // The review session's commands, or undefined when no record of them can be trusted (none read, or one unreadable).
   // The test files of the diff the reviewer is told to read, from the run repository; undefined when it cannot be listed.
   const reviewDiffRange = (head: string | undefined) => {
     const repository = state.runRepository?.repositoryPath;
