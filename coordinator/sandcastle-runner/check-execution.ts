@@ -63,14 +63,16 @@ function checkName(index: number) {
   return `check-${String(index + 1).padStart(2, "0")}`;
 }
 
-type AroundChecks = ((work: () => Promise<unknown>) => unknown) | undefined;
+type AroundChecks =
+  | ((work: () => Promise<unknown>) => Promise<unknown>)
+  | undefined;
 
 // The runner members each function reads; the runner class satisfies these structurally.
 interface ChecksRunner extends ChecksInRunner {
   taskSandboxes:
     | {
         withBaselineChecks: (
-          head: string | undefined,
+          head: string,
           run: (sandbox: CheckSandbox) => Promise<unknown>,
           aroundBaselineChecks: AroundChecks,
           setup: (record: unknown) => void,
@@ -128,7 +130,7 @@ export async function runChecks(
   try {
     return context.baseline
       ? await runner.taskSandboxes!.withBaselineChecks(
-          context.head,
+          context.head!,
           run,
           aroundBaselineChecks,
           setup,

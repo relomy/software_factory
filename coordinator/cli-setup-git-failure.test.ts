@@ -17,7 +17,7 @@ import { privateGitSetup } from "./private-git-setup.ts";
 import { buildRunReport } from "./report.ts";
 import type { RunReportState } from "./report.ts";
 import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";
-import { openRecordedSetup, recorder } from "./task-sandboxes-fixtures.mjs";
+import { openRecordedSetup, recorder } from "./task-sandboxes-fixtures.ts";
 
 const command = "uv sync --locked --all-groups";
 test("run summarizes an ungranted uv Git fetch failure with only the canonical GitHub repository", (t) =>

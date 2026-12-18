@@ -14,7 +14,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
+import { provisionSandboxHooks } from "./sandbox-hooks.ts";
 import {
   fixture,
   generatedHooks,

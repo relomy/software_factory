@@ -3,7 +3,7 @@ import { realpathSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ensurePrivateDirectory, writePrivate } from "./private-files.ts";
 import { resolveHooksDirectory } from "./hook-gate.ts";
-import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
+import { provisionSandboxHooks } from "./sandbox-hooks.ts";
 import {
   verifyRunRepository,
   type RunRepositoryGit,

@@ -14,10 +14,15 @@ import {
 } from "../native-sandbox-options.ts";
 import { observeSetup } from "../phase-observations.ts";
 import type { PhaseContext } from "../run-task-types.ts";
-import { openTaskSandboxes } from "../task-sandboxes.mjs";
+import type { SetupDiagnostic } from "../sandbox-setup.ts";
+import { openTaskSandboxes, type TaskWorktree } from "../task-sandboxes.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 import { checkHostInputs } from "./host-input-checks.ts";
-import type { RunnerSettings, RunRepository } from "./runner-settings.ts";
+import type {
+  RunnerSettings,
+  RunRepository,
+  WorktreeSandbox,
+} from "./runner-settings.ts";
 import {
   discardWorktree,
   prepareSandboxHooks,
@@ -31,9 +36,11 @@ import {
   observeWorktreeCreation,
 } from "./workspace-reuse.ts";
 
-type SetupRecord = Parameters<Diagnostics["writeSetupRecord"]>[0];
 type Guard = ReturnType<RunnerSettings["openSourceGitGuard"]>;
-type Sandboxes = Awaited<ReturnType<typeof openTaskSandboxes>>;
+type SandboxOptions = ReturnType<typeof nativeSandboxOptions>;
+type Sandboxes<Sandbox extends WorktreeSandbox> = Awaited<
+  ReturnType<typeof openTaskSandboxes<Sandbox, SandboxOptions>>
+>;
 // The phase context's recorders and observation that opening the workspace reports to, as one record.
 export type WorkspaceRecorders = Partial<
   Pick<
@@ -52,7 +59,7 @@ export type SandboxAdapters = Pick<
 // The git command runner of the workspace's reads: the runner's `exec`, which the browser review runner overrides.
 type Exec = (command: string) => Promise<{ stdout: string }>;
 
-export class TaskWorkspace<Sandbox> {
+export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
   #settings: RunnerSettings;
   #diagnostics: Diagnostics;
   #exec: Exec;
@@ -65,7 +72,7 @@ export class TaskWorkspace<Sandbox> {
   #nativeExecutionStarted!: boolean;
   #guard: Guard | undefined;
   #sandbox: Sandbox | undefined;
-  #taskSandboxes: Sandboxes | undefined;
+  #taskSandboxes: Sandboxes<Sandbox> | undefined;
   #closing = false;
   #closeOutcome: Promise<void> | undefined;
   #cleanupFailure: unknown;
@@ -183,11 +190,11 @@ export class TaskWorkspace<Sandbox> {
             foundHead = this.#findExistingWorktreeHead();
           } catch {
             // An unreadable listing is not a fresh worktree: leave the run unobserved.
-            return createWorktree(options);
+            return createWorktree(options) as Promise<TaskWorktree<Sandbox>>;
           }
           return observeWorktreeCreation(
             { foundHead, expectedHead },
-            () => createWorktree(options),
+            () => createWorktree(options) as Promise<TaskWorktree<Sandbox>>,
             async (workspace) => recorders.recordWorkspace?.(workspace),
           );
         },
@@ -196,7 +203,9 @@ export class TaskWorkspace<Sandbox> {
           branch: settings.branch,
           baseBranch: expectedHead,
         },
-        sandboxProvider,
+        sandboxProvider: sandboxProvider as (
+          options: SandboxOptions,
+        ) => unknown,
         setupCommands: settings.setup as never[],
         prepareSetup: settings.createSetupPreparer({
           sourcePath: this.#runRepository?.sourcePath ?? this.#sourcePath,
@@ -205,8 +214,11 @@ export class TaskWorkspace<Sandbox> {
           secrets: settings.secrets,
         }),
         setupTimeoutMs: settings.commandTimeoutMs,
-        recordSetup: (record: SetupRecord) =>
-          this.#diagnostics.writeSetupRecord(record),
+        recordSetup: (record: SetupDiagnostic) =>
+          this.#diagnostics.writeSetupRecord(
+            record as SetupDiagnostic &
+              Parameters<Diagnostics["writeSetupRecord"]>[0],
+          ),
         recordModelSetup: (record: unknown) =>
           observeSetup(
             recorders.observation as Parameters<typeof observeSetup>[0],
@@ -248,9 +260,7 @@ export class TaskWorkspace<Sandbox> {
             diffBase: settings.diffBase,
           }),
       });
-      // `openTaskSandboxes` is untyped JavaScript: its model sandbox reads as `any`, so this cast stays until
-      // `task-sandboxes.mjs` is converted (#623). The worktree it opens is typed (`CreateWorktree`, runner-settings.ts).
-      this.#sandbox = this.#taskSandboxes.model as Sandbox;
+      this.#sandbox = this.#taskSandboxes.model;
     } finally {
       process.env.PATH = originalPath;
     }

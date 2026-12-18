@@ -20,7 +20,7 @@ The run repository records versioned ownership, canonical location, source prove
 
 The task workspace is a Sandcastle named-branch worktree of the run repository. If Sandcastle or Seatbelt cannot create it, the run reports the observed error and stops. The task branch is created at the starting commit when absent; a pre-existing branch at another commit is refused.
 
-`coordinator/task-sandboxes.mjs` opens one task workspace and, on it, Sandcastle sandboxes that differ only in the options `optionsFor(scope)` returns and, for `review`, what its grant adds:
+`coordinator/task-sandboxes.ts` opens one task workspace and, on it, Sandcastle sandboxes that differ only in the options `optionsFor(scope)` returns and, for `review`, what its grant adds:
 
 - `model`: serves every model phase and the runner's git and status reads.
 - `checks`: opened fresh for each checks attempt (`withChecks`) and closed afterwards; serves the check commands and adds the host `/tmp` mount (see [ADR 0004](../adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md)).
@@ -105,7 +105,7 @@ Tests: `coordinator/source-git-guard.test.ts` (throwaway repositories), `coordin
 
 A model commit runs the repository's hooks only if git can find them from the task workspace. husky's generated, gitignored hooks directory (`.husky/_`) is made by `husky`, which first writes `core.hooksPath` to the shared git config; the sandbox denies that write, so husky stops before generating the directory, and git silently runs no hook. <!-- docs-paths: ignore-next-line -->
 
-After the task workspace exists and before setup runs in the model sandbox, the coordinator (`coordinator/sandbox-hooks.mjs`) resolves the run repository's hooks directory (`resolveHooksDirectory`, shared with the hook gate) on the host and copies it into the worktree when all of these hold:
+After the task workspace exists and before setup runs in the model sandbox, the coordinator (`coordinator/sandbox-hooks.ts`) resolves the run repository's hooks directory (`resolveHooksDirectory`, shared with the hook gate) on the host and copies it into the worktree when all of these hold:
 
 - it is a configured `core.hooksPath` inside the repository tree, exists, has files, and is absent from the worktree;
 - every file in it is git-ignored (`git check-ignore`, which also excludes tracked files);

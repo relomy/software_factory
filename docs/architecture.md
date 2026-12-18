@@ -72,7 +72,7 @@ The Git adapter awaits the optional, idempotent `onPush` callback after prefligh
 
 ## Sandboxes
 
-`coordinator/task-sandboxes.mjs` opens Sandcastle sandboxes on one task workspace. They differ only in their mounts and env, and the review sandbox in one added Seatbelt rule:
+`coordinator/task-sandboxes.ts` opens Sandcastle sandboxes on one task workspace. They differ only in their mounts and env, and the review sandbox in one added Seatbelt rule:
 
 | Sandbox  | Serves                                        | Distinct mounts                                                                                                                     |
 | -------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |

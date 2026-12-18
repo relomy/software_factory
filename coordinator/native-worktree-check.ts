@@ -163,7 +163,7 @@ try {
     node: reported.node,
   };
   evidence.hooks =
-    "not used for setup: Sandcastle 0.14.0 hooks ignore exit codes and timeoutMs and run in parallel, so setup commands run through exec in the model sandbox (task-sandboxes.mjs); this check runs none";
+    "not used for setup: Sandcastle 0.14.0 hooks ignore exit codes and timeoutMs and run in parallel, so setup commands run through exec in the model sandbox (task-sandboxes.ts); this check runs none";
   evidence.ok =
     access.exitCode === 0 &&
     versions.exitCode === 0 &&

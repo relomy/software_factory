@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openTaskSandboxes } from "./task-sandboxes.mjs";
-import { recorder } from "./task-sandboxes-fixtures.mjs";
+import { openTaskSandboxes } from "./task-sandboxes.ts";
+import { recorder } from "./task-sandboxes-fixtures.ts";
 
 test("each checks attempt opens a new checks sandbox and runs the setup in it again, so setup sees the current head", async () => {
   const { events, request } = recorder();

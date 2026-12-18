@@ -41,7 +41,7 @@ type ResolveSelection = (options: {
   model?: string;
 }) => Selection;
 
-// The worktree `createWorktree` returns, as the runner reads it (`task-sandboxes.mjs` and the runner): the worktree's
+// The worktree `createWorktree` returns, as the runner reads it (`task-sandboxes.ts` and the runner): the worktree's
 // path, a sandbox on it and the close. A test fake that lacks one of these fails typecheck. Methods, not properties, so
 // Sandcastle's own `Worktree`, whose `createSandbox` takes a `SandboxProvider` and whose `run` takes typed options,
 // stays assignable. What `run` returns is `unknown` here: `agent-turns.ts` reads it as a model turn, and a test fake

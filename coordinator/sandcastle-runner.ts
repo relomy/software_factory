@@ -26,7 +26,7 @@ import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 import { errorMessageText } from "./error-output.ts";
 
 // The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn,
-// `worktreePath` for the worktree the sandbox operates in and `close`, which `task-sandboxes.mjs` calls on close.
+// `worktreePath` for the worktree the sandbox operates in and `close`, which `task-sandboxes.ts` calls on close.
 // `AssertAssignable` makes typecheck fail here when the runner's sandbox stops being assignable to the sandbox the test
 // fakes are typed as (`WorktreeSandbox`, runner-settings.ts). A type only: nothing is emitted.
 type AssertAssignable<Actual extends Expected, Expected> = Actual;

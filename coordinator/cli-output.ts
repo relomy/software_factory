@@ -9,7 +9,7 @@ import {
 } from "./ended-run-text.ts";
 import type { RecordedCheckAttempt } from "./phase-execution-types.ts";
 import { describeCheckTimeout } from "./check-timeout.ts";
-import { describeSandboxHooks } from "./sandbox-hooks.mjs";
+import { describeSandboxHooks } from "./sandbox-hooks.ts";
 import { taskWorktreeRoot } from "./run-repository.ts";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { blockerOf } from "./reason-kind.ts";
@@ -49,7 +49,7 @@ export interface EndedRecord {
   unreadableReview?: { error?: string; comment?: unknown };
   history?: HistoryEntry[];
   checkAttempts?: RecordedCheckAttempt[];
-  sandboxHooks?: { outcome?: string };
+  sandboxHooks?: { outcome: string };
   sandcastleIgnore?: { outcome?: string };
   writerIdentity?: unknown;
   executionConfig?: { modelSelection?: unknown };

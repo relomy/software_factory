@@ -6,7 +6,7 @@ import { gitChildEnv } from "../git-env.ts";
 import {
   describeSandboxHooks,
   provisionSandboxHooks,
-} from "../sandbox-hooks.mjs";
+} from "../sandbox-hooks.ts";
 import { ensureSandcastleIgnore } from "../sandcastle-ignore.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 

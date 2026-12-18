@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openTaskSandboxes } from "./task-sandboxes.mjs";
-import { recorder } from "./task-sandboxes-fixtures.mjs";
+import { openTaskSandboxes } from "./task-sandboxes.ts";
+import { recorder } from "./task-sandboxes-fixtures.ts";
 
 test("one worktree backs a model sandbox opened up front; a checks sandbox is opened only when checks run", async () => {
   const { events, request } = recorder();
@@ -43,7 +43,7 @@ test("the worktree is prepared on the host after it exists and before any sandbo
     "sandbox model",
     "exec model npm ci",
   ]);
-  assert.ok(events[0].startsWith("worktree "), "the worktree exists first");
+  assert.ok(events[0]!.startsWith("worktree "), "the worktree exists first");
 });
 
 test("a failing worktree preparation closes the worktree and opens no sandbox", async () => {
@@ -76,8 +76,8 @@ test("close ends a checks sandbox still in use, the model sandbox and then the w
 });
 
 test("close with discard removes a task worktree that is not preserved, and never one that is preserved", async () => {
-  const discarded = [];
-  const discardWorktree = async (target) => discarded.push(target);
+  const discarded: unknown[] = [];
+  const discardWorktree = async (target: unknown) => discarded.push(target);
 
   const plain = recorder();
   const removable = await openTaskSandboxes({
@@ -130,7 +130,7 @@ test("setup cleanup failure is reported even before the sandbox handle is return
     };
     return sandbox;
   };
-  let cleanupFailure;
+  let cleanupFailure: unknown;
   await assert.rejects(
     openTaskSandboxes({
       ...request,
@@ -142,7 +142,7 @@ test("setup cleanup failure is reported even before the sandbox handle is return
     }),
     /close failed/,
   );
-  assert.match(cleanupFailure.message, /close failed/);
+  assert.match((cleanupFailure as Error).message, /close failed/);
   assert.ok(!events.includes("close worktree"));
 });
 
