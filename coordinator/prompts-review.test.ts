@@ -349,4 +349,8 @@ test("the review prompt corrects a wrong body claim in the three fields whether 
   assert.match(template, /`audit\.claims` as `refuted`/u);
   assert.doesNotMatch(template, /in your reviewer commit's `prSummary`/u);
   assert.doesNotMatch(template, /If your review commit changes the branch/u);
+  assert.doesNotMatch(
+    template,
+    /and, if the review commit changes the branch, gives/u,
+  );
 });
