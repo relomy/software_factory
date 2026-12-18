@@ -327,6 +327,13 @@ export async function openAppSession({
           throw new Error(
             `Unattended GitHub label cleanup failed (${detail}); access stays stopped`,
           );
+        // A label call its own caller cancelled says nothing about the credential or GitHub's answer: it fails with the
+        // same safe reason, and the session's later calls go ahead.
+        if (activityTarget && options.signal?.aborted)
+          // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
+          throw new Error(
+            `${UNATTENDED_ACCESS_PREFIX} label call cancelled (${detail}); access stays active`,
+          );
         const rejected = reject(detail);
         // The Actions summary takes a 403's detail from this field of the access signal's reason, never from error text.
         if (forbidden)
