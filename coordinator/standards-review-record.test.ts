@@ -146,3 +146,12 @@ test("a review without a standards review, as a pull request review, shows no se
   const { comment } = await review(undefined);
   assert.doesNotMatch(comment, /standards review/iu);
 });
+
+test("a host scratch path and the root home directory do not reach the comment", async () => {
+  const { comment } = await review({
+    ran: true,
+    verdict: "PASS",
+    text: "Seen at /root/work/a.ts:3, /private/var/folders/ab/cd/T/x.txt and /tmp/run-1/y.log\nStandards: PASS",
+  });
+  assert.doesNotMatch(comment, /\/root|\/private\/var|\/var\/folders|\/tmp\//u);
+});

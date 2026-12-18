@@ -305,3 +305,15 @@ test("a verdict line with words after it still gives the verdict", () =>
       );
     },
   ));
+
+test("the Claude token the session printed is not in the standards review the run records", () =>
+  withHarness(
+    { standards: "It saw not-a-real-token in its env.\nStandards: PASS" },
+    async (harness) => {
+      assert.equal(harness.claudeToken, "not-a-real-token");
+      await harness.run();
+      const [record] = harness.recorded as Array<{ text: string }>;
+      assert.doesNotMatch(record!.text, /not-a-real-token/u);
+      assert.match(record!.text, /Standards: PASS/u);
+    },
+  ));

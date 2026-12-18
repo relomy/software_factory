@@ -11,13 +11,16 @@ export interface StandardsReviewRecord {
   text?: string;
 }
 
-const HOME_DIRECTORY = /\/(?:Users|home)\/[^/\s]+/gu;
+const HOME_DIRECTORY = /\/(?:Users|home)\/[^/\s]+|\/root(?![\w.-])/gu;
+// A scratch directory of the host (`/tmp`, macOS's `/var/folders`), with whatever path follows it.
+const TEMP_DIRECTORY = /\/(?:private\/)?(?:tmp|var\/folders)(?:\/\S*)?/gu;
 
 function shown(text: string) {
   const withoutHome = homedir() ? text.replaceAll(homedir(), "~") : text;
   return neutralizeMarkers(
     redact(withoutHome, [])
       .replaceAll(HOME_DIRECTORY, "~")
+      .replaceAll(TEMP_DIRECTORY, "<tmp>")
       .replaceAll(/<\/details>/giu, "<\\/details>"),
   );
 }

@@ -5,6 +5,7 @@
 import { observeCodexTurn } from "../phase-observations.ts";
 import { NO_STANDARDS_REVIEW, buildStandardsReviewPrompt } from "../prompts.ts";
 import type { StandardsReviewRecord } from "../standards-review-comment.ts";
+import { redact } from "../redaction.ts";
 import { finalMessageRecorder } from "./final-message.ts";
 import { discardLeftBehind, type WorktreeRunner } from "./pr-review-turns.ts";
 import { captureTurnEvidence, type EvidenceContext } from "./turn-evidence.ts";
@@ -20,6 +21,8 @@ const standardsVerdict = (answer: string) =>
 // The members of the phase's turns this reads; the agent phase passes more. `observeCodexTurn` is untyped JavaScript.
 interface StandardsRunner extends WorktreeRunner {
   readStandards: () => Promise<string>;
+  readClaudeToken: () => Promise<string | undefined>;
+  modelSelection: { provider: string };
   sandbox:
     | { run: (options: unknown) => Promise<{ stdout: string }> }
     | undefined;
@@ -112,9 +115,19 @@ export async function runStandardsReview(
       { standardsReview: true },
     );
   built.arguments.standardsReview = answer || NO_STANDARDS_REVIEW;
+  // The review's prompt keeps the answer as the model wrote it; the record is what the comment shows, so the session's
+  // own token goes from it here, where the token is known.
+  const token =
+    runner.modelSelection.provider === "claude"
+      ? await runner.readClaudeToken()
+      : undefined;
   await context.recordStandardsReview?.(
     answer
-      ? { ran: true, verdict: standardsVerdict(answer), text: answer }
+      ? {
+          ran: true,
+          verdict: standardsVerdict(answer),
+          text: redact(answer, token ? [token] : []),
+        }
       : { ran: false },
   );
 }
