@@ -470,6 +470,15 @@ test("the standards review prompt is the tested wording with the base commit fil
   assert.equal(withFile.arguments.repositoryNotice, "");
   assert.match(withFile.template, /git diff \{\{baseCommit\}\}\.\.\.HEAD/u);
   assert.match(withFile.template, /Mysterious Name/u);
+  // What the review prompt's dropped simplification stage looked for (#1247).
+  assert.match(
+    withFile.template,
+    /\*\*Tangled Flow\*\*[^\n]*nested ternaries/u,
+  );
+  assert.match(
+    withFile.template,
+    /\*\*Redundant Code\*\*[^\n]*no effect[^\n]*comment/u,
+  );
   const without = await buildStandardsReviewPrompt("a".repeat(40), false);
   assert.match(
     stringAt(without.arguments.repositoryNotice, "repositoryNotice"),

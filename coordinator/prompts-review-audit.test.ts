@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { MAX_AUDIT_ROWS } from "./review-audit.ts";
+import { schemaAccepts } from "./json-schema-subset-fixtures.ts";
 import { phaseResultSchema } from "./result-schema.ts";
 import { buildPhasePrompt, context, task } from "./prompts-fixture.ts";
 
@@ -117,6 +118,18 @@ test("the prompt names every required member of each result and every non-blank 
         assert.match(report, new RegExp(`"${name}":(?:null|\\[|")`, "u"), name);
 });
 
+test("the prompt's complete example satisfies the result schema the model is held to", async () => {
+  const template = await review();
+  const example = /````text\n(\{"report".+\})\n````/u.exec(template);
+  assert.ok(example, "a complete example");
+  assert.ok(
+    schemaAccepts(
+      phaseResultSchema("review") as Record<string, unknown>,
+      JSON.parse(example[1]!),
+    ),
+  );
+});
+
 test("an unsure item is settled by running something, and a risk's probe is a recorded command", async () => {
   const template = await review();
   assert.doesNotMatch(template, /not a finding: mention it in `details`/u);
@@ -130,7 +143,7 @@ test("an unsure item is settled by running something, and a risk's probe is a re
   assert.match(template, /not verified, assumed, unverified or untested/u);
   assert.match(
     template,
-    /Done when every finding has a disposition, every criterion has an evidence level, and every command you ran has an audit row/u,
+    /Done when every finding has a disposition, every criterion has an evidence level, and every command that backs a finding, criterion, claim or risk has an audit row/u,
   );
 });
 

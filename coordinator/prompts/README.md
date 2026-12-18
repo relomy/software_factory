@@ -50,8 +50,7 @@ conditional prose.
   CLAUDE.md, GLOSSARY and ADRs when present.
 - Dropped the TypeScript-specific "`any` types" wording.
 - "Preserve functionality" (adaptation): scoped to behavior the request or a concrete finding from the SPEC,
-  CORRECTNESS and STANDARDS stages does not require changing; it now ends the SIMPLIFICATION stage. An HTML comment in the
-  template marks it.
+  CORRECTNESS and STANDARDS stages does not require changing; it now sits in the FIX AND VERIFY stage.
 - "Run tests and type checking" replaced by the `{{checks}}` from the source repository's `.factory.json`.
 - No push or pull-request changes; no uncommitted changes; may ask a question or report a blocker.
 - `<promise>COMPLETE</promise>` replaced by one result in the final output's `report` member (`reviewed`, `question` or `blocked`).
@@ -93,7 +92,7 @@ conditional prose.
 - The review details (`details`) carry `Spec`, `Correctness` and `Standards`, with evidence and check commands and results. Each finding appears once, with `file:line` and its fixed, declined or unresolved status. A section without findings says "none" and what was checked.
 - Correctness traces each value whose meaning changes through its producers and every repository reader, reporting `handles it`, `unaffected` or `mishandles` in a short `details` table, or "none" and what was checked. Of the trace rows only `mishandles` rows become findings; the stage's other correctness findings are unaffected (#780).
 - One finding bar, stated once in `review.md`'s preamble, applies to stages 1 to 3: every finding is concrete, and uncertainty about whether something is a defect goes to "Check before merging" without a code change (#780). A behavior known to be untested is not uncertain (#982): a material `inferred` criterion is a missing-test finding, and stage 4 adds a test through the module's interface that is seen to fail without the change. Only when no test can reach it does it go to "Check before merging", with the specific barrier named; a bare "no test covers this" does not qualify.
-- An unresolved confirmed correctness finding means the reviewer is stuck: it uses the `blocked` result, with the finding as the `blocker`. Only a material ambiguity, which a human must decide, uses the `question` result; when both apply, the reviewer asks the question. Include both review fields when there are findings to report. The coordinator accepts both fields as optional for every result.
+- An unresolved confirmed correctness finding is returned in `findings` as `required` and `unresolved`, with the `reviewed` result. `blocked` is only for a review that could not be done. Only a material ambiguity, which a human must decide, uses the `question` result; when both apply, the reviewer asks the question. Include both review fields when there are findings to report. The coordinator accepts both fields as optional for every result.
 - The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments
   and reviews only), preserving the distinction between PR metadata and human discussion.
 
