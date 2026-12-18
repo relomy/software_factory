@@ -100,10 +100,13 @@ function references(body: string): Reference[] {
     .map(({ url, alt, place: where }) => ({ url, alt, place: where }));
 }
 
+// The last path segment of an address, without its extension.
+const fileStem = (url: URL) =>
+  (url.pathname.split("/").at(-1) ?? "").replace(/\.[A-Za-z0-9]+$/u, "");
+
 // The attachment id of an address: the last path segment of an attachment, or a legacy file name without extension.
 function attachmentId(url: URL) {
-  const name = url.pathname.split("/").at(-1) ?? "";
-  const id = name.replace(/\.[A-Za-z0-9]+$/u, "");
+  const id = fileStem(url);
   return /^[A-Za-z0-9-]+$/u.test(id) ? id : undefined;
 }
 
@@ -148,10 +151,7 @@ function addressFor(reference: URL, sources: URL[]) {
   const rendered = sources.find((source) => {
     if (withoutQuery(source.href) === own) return true;
     if (!id || !REFERENCE_HOSTS.has(source.hostname)) return false;
-    const stem = (source.pathname.split("/").at(-1) ?? "").replace(
-      /\.[A-Za-z0-9]+$/u,
-      "",
-    );
+    const stem = fileStem(source);
     return stem === id || stem.endsWith(`-${id}`);
   });
   return rendered ?? reference;
