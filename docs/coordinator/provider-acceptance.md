@@ -12,8 +12,8 @@ Readiness is retired; it is not an acceptance entry point.
 After `npm run setup`, on macOS:
 
 ```text
-node scripts/claude-acceptance.mjs invalid-auth sonnet
-node scripts/claude-acceptance.mjs explore sonnet /absolute/private/directory/token
+node scripts/claude-acceptance.ts invalid-auth sonnet
+node scripts/claude-acceptance.ts explore sonnet /absolute/private/directory/token
 ```
 
 These are separate opt-in actual CLI scenarios, never unit tests. The invalid-auth

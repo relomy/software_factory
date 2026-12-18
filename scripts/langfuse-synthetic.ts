@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createLangfuseObserver } from "../coordinator/observation.mjs";
+import { createLangfuseObserver } from "../coordinator/observation.ts";
 
 // Deliberately has no task, repository, model, dotenv reader or arbitrary payload input.
 if (process.env.LANGFUSE_ENABLED !== "1") {

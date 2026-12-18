@@ -3,7 +3,7 @@
 // that does not keep a child alive, and the v4 HTTP envelope of a host opt-in.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createLangfuseObserver } from "./observation.mjs";
+import { createLangfuseObserver } from "./observation.ts";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -178,7 +178,7 @@ test("an unfinished best effort flush does not keep a child process alive", () =
     [
       "--input-type=module",
       "-e",
-      `import {createObserver} from './coordinator/observation.mjs'; const observer = createObserver({send: () => new Promise(() => {})}); observer.run(${JSON.stringify(facts)}); observer.flush();`,
+      `import {createObserver} from './coordinator/observation.ts'; const observer = createObserver({send: () => new Promise(() => {})}); observer.run(${JSON.stringify(facts)}); observer.flush();`,
     ],
     {
       cwd: new URL("..", import.meta.url),

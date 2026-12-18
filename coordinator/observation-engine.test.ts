@@ -2,7 +2,7 @@
 // leave persisted execution unchanged, and spans follow the persisted attempts after cleanup and lease release.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createObserver } from "./observation.mjs";
+import { createObserver } from "./observation.ts";
 import { runTask } from "./engine.ts";
 import { mkdtemp, readFile, rm, access } from "node:fs/promises";
 import { tmpdir } from "node:os";

@@ -24,7 +24,7 @@ import {
   implementSummaryFacts,
   outcomeOf,
 } from "./run-summary.ts";
-import { createLangfuseObserver } from "./observation.mjs";
+import { createLangfuseObserver } from "./observation.ts";
 import {
   createProcessDiagnostics,
   installProcessReporters,

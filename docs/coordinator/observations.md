@@ -32,10 +32,10 @@ Actions are read from the native rollout within the measured turn. The reader ke
 
 ## Read a trace by Run ID
 
-Use the opted-in run's **Run ID** from its summary or saved status. For a recovered run, use the original Run ID in the saved diagnostics IDs. The exporter and the following command use the same trace ID derivation. Run it from a checkout that includes this change: the `traceIdForRun` export in `coordinator/observation.mjs` exists only once this change is merged, so an older checkout fails to import it.
+Use the opted-in run's **Run ID** from its summary or saved status. For a recovered run, use the original Run ID in the saved diagnostics IDs. The exporter and the following command use the same trace ID derivation. Run it from a checkout that includes this change: the `traceIdForRun` export in `coordinator/observation.ts` exists only once this change is merged, so an older checkout fails to import it.
 
 ```sh
-node --input-type=module -e 'import { traceIdForRun } from "./coordinator/observation.mjs"; console.log(traceIdForRun(process.argv[1]))' "$RUN_ID"
+node --input-type=module -e 'import { traceIdForRun } from "./coordinator/observation.ts"; console.log(traceIdForRun(process.argv[1]))' "$RUN_ID"
 ```
 
 In a trusted host shell, set `TRACE_ID` to that value. Choose UTC bounds with padding: the root span can start well before the factory job's visible start (observed: about 70 seconds before), so a window tied to the visible start can return zero observations. Set `FROM_UTC` to 10 minutes before the run's recorded start and `TO_UTC` to 10 minutes after its recorded end (or the current time if the run is still active).
@@ -76,7 +76,7 @@ The operator provisions one private file outside every checkout, `~/.software-fa
 Automated tests use no network or real model. Live verification is a separate operator step; the dated wiki acceptance records distinguish completed API checks from remaining UI verification.
 
 1. Choose a dedicated Cloud Hobby project and the matching region origin. Review [data access and retention](https://langfuse.com/faq/all/data-access-vs-data-retention). Supply the four host variables above through private provisioning.
-2. Run `node scripts/langfuse-synthetic.mjs`. It accepts no content arguments and creates fresh random synthetic diagnostics IDs, a two-second checks attempt with failed outcome, and its checks-failed root. The fixed completion message reports an attempt, not confirmed ingestion.
+2. Run `node scripts/langfuse-synthetic.ts`. It accepts no content arguments and creates fresh random synthetic diagnostics IDs, a two-second checks attempt with failed outcome, and its checks-failed root. The fixed completion message reports an attempt, not confirmed ingestion.
 3. In the actual Langfuse UI, find the new `software-factory` trace. Verify `factory.run` and child `factory.attempt`, matching trace hierarchy, opaque invocation/attempt metadata, `initial`, `checks`, attempt 1, `not-observed` repair, correction `no`, roughly two-second durations, and failed/checks-failed outcomes with error status.
 4. Inspect the trace and observations for unexpected input, output, resource or content fields. Record only sanitized field names, values from the closed allowlist, and pass/fail findings in the wiki attachment. Do not record project keys, project identifiers or private UI URLs.
 5. Unset the host variables when finished. A missing observation is inconclusive and may have no local diagnostic. Configuration and delivery failures can report one fixed category; timeouts, queue overflow and invalid facts may be silent. Inspect region/configuration and any fixed category diagnostic without pasting secrets into logs. The 256 KiB guard also drops silently, but the current closed schema and 128-span cap keep accepted facts below that bound.
