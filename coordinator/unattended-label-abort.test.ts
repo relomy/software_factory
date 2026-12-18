@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import { UNATTENDED_ACCESS_PREFIX } from "./writer-failure.ts";
 import {
   fixture,
   SYNTHETIC_APP_TOKEN,
@@ -47,10 +48,13 @@ async function open(
     fetch,
     wait: async () => {},
     gh: async (argv, options) => {
-      if (options?.signal?.aborted)
+      if (options?.signal?.aborted && !failure)
         throw Object.assign(
           new Error(`aborted ${SYNTHETIC_APP_TOKEN} /private/path`),
-          { exitCode: undefined, stderr: SYNTHETIC_APP_TOKEN },
+          {
+            exitCode: undefined,
+            stderr: SYNTHETIC_APP_TOKEN,
+          },
         );
       if (failure && argv.some((part) => part.includes("labels")))
         throw Object.assign(new Error(`gh: HTTP ${failure.status}`), {
@@ -81,6 +85,11 @@ for (const [name, call] of Object.entries(CALLS))
             /synthetic-writer-canary|private/u,
           );
           assert.equal(error.cause, undefined);
+          // `explore-context.ts` ends the run on a message with this prefix.
+          assert.equal(
+            error.message.startsWith(UNATTENDED_ACCESS_PREFIX),
+            false,
+          );
           return true;
         },
       );
@@ -102,6 +111,27 @@ for (const status of [401, 403])
         session.gh(["api", "repos/example/fixture"]),
         /stopped after/u,
       );
+    }));
+
+for (const [status, stops] of [
+  [401, true],
+  [403, true],
+  [503, false],
+] as const)
+  test(`a label call answered ${status} as its signal aborts ${stops ? "still stops" : "does not stop"} the session`, () =>
+    fixture(async (f) => {
+      const session = await open(f, { status });
+      const controller = new AbortController();
+      controller.abort();
+      const activityGh = session.activityGh?.(target);
+      assert.ok(activityGh);
+      await assert.rejects(
+        activityGh([...CALLS.read.args], {
+          ...CALLS.read.options,
+          signal: controller.signal,
+        }),
+      );
+      assert.equal(session.gitAccess.signal.aborted, stops);
     }));
 
 test("a non-label call whose signal aborts still stops the session", () =>
