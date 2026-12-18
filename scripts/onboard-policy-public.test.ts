@@ -169,7 +169,7 @@ test("check names every policy for the forwarder that does not qualify, and leav
   assert.match(row?.detail ?? "", /policy 20712 .*; policy 20714 /u);
   assert.doesNotMatch(row?.detail ?? "", /20713/u);
   assert.match(row?.hint ?? "", /^Fix each policy/u);
-  assert.match(row?.hint ?? "", /rules\/20712 \S+rules\/20714$/u);
+  assert.match(row?.hint ?? "", /rules\/20712 \S+rules\/20714\./u);
 });
 
 for (const mode of ["check", "fix"] as const)
@@ -201,14 +201,17 @@ for (const mode of ["check", "fix"] as const)
     assertNoWrites(fixture);
   });
 
-test("fix blocks a public repository with no allowing policy, as it blocks a missing installation, writing nothing for it", async (t) => {
-  const fixture = await served(t, { visibility: "public" });
+test("fix blocks a public repository whose policy for the forwarder does not qualify, as it blocks a missing installation, writing nothing for it", async (t) => {
+  const fixture = await served(t, {
+    visibility: "public",
+    policies: [actionsPolicy({ enforcement: "disabled", events: [] })],
+  });
 
   const report = await onboard(repository, "fix", fixture);
 
   const row = policyRow(report);
   assert.equal(row?.status, "blocked");
-  assert.match(row?.hint ?? "", settings);
+  assert.match(row?.hint ?? "", /rules\/20712/u);
   assert.equal(reportPasses(report), false);
   assertNoWrites(fixture);
 });

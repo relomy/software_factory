@@ -80,8 +80,15 @@ export function policiesHandler({
       },
     },
   });
-  return (args: string[]) => {
+  let nextId = 30000;
+  return (args: string[], { input }: { input?: string } = {}) => {
     if (refuse(args)) return httpError(403, "Resource not accessible");
+    // A create: the policy is listed from the next read on, as GitHub does.
+    if (args.includes("POST")) {
+      const body = JSON.parse(input ?? "{}") as Omit<ActionsPolicy, "id">;
+      policies.push({ ...body, id: nextId++ });
+      return { id: nextId - 1 };
+    }
     const id = /\/actions\/policies\/(\d+)$/u.exec(args[1] ?? "")?.[1];
     if (id === undefined)
       return [

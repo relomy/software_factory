@@ -4,14 +4,55 @@
 // template's events, the App or the operator. In a public repository GitHub also blocks `pull_request_target` by
 // default (since 2026-12-02), so the piece is missing unless an active policy allows it; the row then names each
 // policy meant for the forwarder that does not qualify, and why. An active policy that restricts the forwarder and
-// other workflows too is reported with a warning, since it restricts their runs as well. Nothing here writes; the
-// operator fixes a policy in the browser, at the policy's own settings page as GitHub links it (`_links.html`).
+// other workflows too is reported with a warning, since it restricts their runs as well. The assessment only reads.
+// When a public repository has no policy meant for the forwarder at all, it also returns the policy fix mode creates
+// (`./fix.ts`, through the operator's gh); every other case is the operator's, in the browser at the policy's own
+// settings page as GitHub links it (`_links.html`), or with the `gh api` command the hint prints.
 import { matchesGlob } from "node:path";
 import type { Gh, Piece } from "../onboard.ts";
 import { FORWARDER_PATH, template } from "./forwarder.ts";
 import { api } from "./gh-api.ts";
 
 const PULL_REQUEST_TARGET = "pull_request_target";
+
+export const POLICY_NAME = "factory-dispatch: allow pull_request_target";
+
+/** The policy fix mode creates: the forwarder's events on its workflow path, with no actor rule (its owner-sender gate
+ * already restricts who can dispatch; ADR 0013, item 8). */
+export interface PolicyBody {
+  name: string;
+  target: "actions";
+  enforcement: "active";
+  conditions: { workflow_path: { include: string[] } };
+  rules: {
+    type: "restrict_action_events";
+    parameters: { allowed_events: string[] };
+  }[];
+}
+
+export const policyBody = (events: string[]): PolicyBody => ({
+  name: POLICY_NAME,
+  target: "actions",
+  enforcement: "active",
+  conditions: { workflow_path: { include: [FORWARDER_PATH] } },
+  rules: [
+    { type: "restrict_action_events", parameters: { allowed_events: events } },
+  ],
+});
+
+/** The `gh api` arguments that create the policy, its JSON body on stdin. */
+export const createArgs = (repository: string) => [
+  "api",
+  "--method",
+  "POST",
+  `repos/${repository}/actions/policies`,
+  "--input",
+  "-",
+];
+
+// The command a hint prints, for the operator to run by hand where fix mode writes nothing.
+const createCommand = (repository: string, events: string[]) =>
+  `echo '${JSON.stringify(policyBody(events))}' | gh ${createArgs(repository).join(" ")}`;
 
 /** The App as an Actions policy's actors can name it: its installation on the repository, or the App itself. */
 export interface AppActor {
@@ -145,7 +186,7 @@ export async function assessActionsPolicy(
   repository: string,
   app: AppActor,
   gh: Gh,
-): Promise<Piece> {
+): Promise<{ piece: Piece; create?: PolicyBody }> {
   // GitHub's documented path to a repository's policies; the docs give no URL for the Policies page itself.
   const settings = `https://github.com/${repository}/settings, then Actions, then Policies`;
   const link = ({ _links: links }: Policy) => links?.html?.href ?? settings;
@@ -158,10 +199,12 @@ export async function assessActionsPolicy(
   } catch (error) {
     // gh's errors name the call and GitHub's answer, never a credential.
     return {
-      piece: "actions-policy",
-      status: "blocked",
-      detail: `reading the Actions policies: ${(error as Error).message}`,
-      hint: `Check the operator's gh may read ${repository}'s Actions settings (gh auth status), or review the policies at ${settings}`,
+      piece: {
+        piece: "actions-policy",
+        status: "blocked",
+        detail: `reading the Actions policies: ${(error as Error).message}`,
+        hint: `Check the operator's gh may read ${repository}'s Actions settings (gh auth status), or review the policies at ${settings}`,
+      },
     };
   }
   let operator: Promise<{ id: number; login: string }> | undefined;
@@ -194,14 +237,20 @@ export async function assessActionsPolicy(
       links.push(link(policy));
     }
     const detail = `${repository} is public, where GitHub blocks ${PULL_REQUEST_TARGET} by default since 2026-12-02, and no active Actions policy allows ${PULL_REQUEST_TARGET} for the forwarder`;
-    // Fix mode cannot create a policy: `onboard` reports this row blocked there, as for a missing installation.
+    // With no policy meant for the forwarder, fix mode creates one; otherwise the row is blocked there, as for a
+    // missing installation, and writes nothing.
+    const command = createCommand(repository, events);
+    const create = `create the policy ${POLICY_NAME} (events ${events.join(" and ")}, workflow path ${FORWARDER_PATH}, no actor rule) with: ${command}`;
     return {
-      piece: "actions-policy",
-      status: "missing",
-      detail: [detail, ...unqualified].join("; "),
-      hint: links.length
-        ? `Fix ${links.length > 1 ? "each" : "the"} policy in the browser so it is active, allows ${events.join(" and ")} and has ${FORWARDER_PATH} as its only workflow path, ${actors}: ${links.join(" ")}`
-        : `Create a policy in the browser that allows ${events.join(" and ")}, with ${FORWARDER_PATH} as its only workflow path, ${actors}: ${settings}`,
+      piece: {
+        piece: "actions-policy",
+        status: "missing",
+        detail: [detail, ...unqualified].join("; "),
+        hint: links.length
+          ? `Fix ${links.length > 1 ? "each" : "the"} policy in the browser so it is active, allows ${events.join(" and ")} and has ${FORWARDER_PATH} as its only workflow path, ${actors}: ${links.join(" ")}. Or ${create}`
+          : `Create a policy in the browser that allows ${events.join(" and ")}, with ${FORWARDER_PATH} as its only workflow path, ${actors}: ${settings}. Or ${create}`,
+      },
+      ...(links.length ? {} : { create: policyBody(events) }),
     };
   }
   const broad = active.flatMap((policy) => {
@@ -221,26 +270,32 @@ export async function assessActionsPolicy(
     .join(" ")}`;
   if (!blocking.length)
     return {
-      piece: "actions-policy",
-      status: "present",
-      detail: `${
-        isPublic
-          ? `an active Actions policy allows the forwarder's events`
-          : "no active Actions policy blocks the forwarder"
-      }${warning}`,
-      ...(broad.length ? { hint: scoping } : {}),
+      piece: {
+        piece: "actions-policy",
+        status: "present",
+        detail: `${
+          isPublic
+            ? `an active Actions policy allows the forwarder's events`
+            : "no active Actions policy blocks the forwarder"
+        }${warning}`,
+        ...(broad.length ? { hint: scoping } : {}),
+      },
     };
   return {
-    piece: "actions-policy",
-    status: "blocked",
-    detail: `${blocking
-      .map(
-        ({ policy, reasons }) =>
-          `${named(policy)} does not allow ${reasons.join(", ")}`,
-      )
-      .join("; ")}${warning}`,
-    hint: `Allow the forwarder's events (${events.join(", ")}), ${app.slug} and the operator in each policy, in the browser: ${blocking
-      .map(({ policy }) => link(policy))
-      .join(" ")}${broad.length ? `. ${scoping}` : ""}`,
+    piece: {
+      piece: "actions-policy",
+      status: "blocked",
+      detail: `${blocking
+        .map(
+          ({ policy, reasons }) =>
+            `${named(policy)} does not allow ${reasons.join(", ")}`,
+        )
+        .join("; ")}${warning}`,
+      hint: `Allow the forwarder's events (${events.join(", ")}), ${app.slug} and the operator in each policy, in the browser: ${blocking
+        .map(({ policy }) => link(policy))
+        .join(
+          " ",
+        )}${broad.length ? `. ${scoping}` : ""}. Or create the policy ${POLICY_NAME} (events ${events.join(" and ")}, workflow path ${FORWARDER_PATH}, no actor rule) with: ${createCommand(repository, events)}`,
+    },
   };
 }

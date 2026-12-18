@@ -197,11 +197,16 @@ async function assess(
     pieces.push(await dispatchSecret(repository, { gh, dispatchTokenFile }));
     reading = "forwarder-workflow";
     const forwarder = await assessForwarder(repository, config.sha, gh);
-    pieces.push(
-      forwarder.piece,
-      await assessActionsPolicy(repository, app, gh),
-    );
-    return { pieces, stopped: false as const, mint, labels, forwarder };
+    const policy = await assessActionsPolicy(repository, app, gh);
+    pieces.push(forwarder.piece, policy.piece);
+    return {
+      pieces,
+      stopped: false as const,
+      mint,
+      labels,
+      forwarder,
+      policy: policy.create,
+    };
   } catch (error) {
     // gh's errors name the call and GitHub's answer, never a credential.
     pieces.push({
@@ -242,15 +247,17 @@ export async function onboard(
       ),
       stopped: true,
     };
-  const { mint, labels, forwarder } = assessed;
+  const { mint, labels, forwarder, policy } = assessed;
   const fixed = await fixPieces(repository, pieces, {
     gh: deps.gh,
     mint,
     labels,
     dispatchTokenFile: deps.dispatchTokenFile,
     ...(forwarder.state ? { forwarder: forwarder.state } : {}),
+    ...(policy ? { policy } : {}),
   });
-  // The command never creates an Actions policy: a missing one is the operator's to add in the browser, so it blocks.
+  // The command creates an Actions policy only when a public repository has none for the forwarder (`policy`);
+  // any other missing one is the operator's, so it blocks.
   return {
     repository,
     mode,
