@@ -88,7 +88,7 @@ async function ensureLabels(
 // blob) is replaced by a pull request, and the template dispatches to a receiver the old secret cannot reach, so the
 // secret is re-set on this repository too: after the pull request, and only if that came back fixed, so a failed push
 // never leaves the new token without the replacement forwarder. The write cannot wait for the merge (fix mode is
-// stateless), so the old forwarder fails until the operator merges: docs/ci.md, Dispatch token.
+// stateless), so the old forwarder fails until the operator merges: docs/dispatch-token.md.
 export async function fixPieces(
   repository: string,
   pieces: Piece[],

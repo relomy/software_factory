@@ -56,7 +56,7 @@ export default async function* testSummaryReporter(
   let totals: SummaryCounts | undefined;
   // Off by default so local output stays one line; the macOS CI job sets it to 1 so
   // its log names every skipped test and why, and how many tests ran per file
-  // (docs/ci.md).
+  // (docs/ci-macos-seatbelt.md).
   const listSkips = process.env.FACTORY_LIST_SKIPS === "1";
   const skips: string[] = [];
   const ran = new Map<string, number>();

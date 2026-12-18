@@ -47,7 +47,7 @@ These protect what the forwarder runs, not the account it runs in.
 
 - The runner choice is a repository setting, so it doesn't show in diffs or review, and onboarding compares only the workflow file. Anyone who can set variables can point a forwarder at another registered runner, including the factory user's `software-factory` on `factory_ops`.
 - Actions read and write covers more than starting and rerunning: it also lets the holder cancel and disable workflows and delete run logs (assumption from GitHub's permission model; not tested). The token can't push or apply labels, and the receiver admits a request only from `main`, from the owner, with the request label last added by the operator.
-- The token has one value in every served repository ([docs/ci.md](../ci.md#dispatch-token), Dispatch token), so a capture on `cirunner` exposes the same token the others hold, and rotation re-sets it everywhere.
+- The token has one value in every served repository ([docs/dispatch-token.md](../dispatch-token.md)), so a capture on `cirunner` exposes the same token the others hold, and rotation re-sets it everywhere.
 - `cirunner` is persistent and shared, and is not a security boundary ([docs/ci.md](../ci.md#runner-selection), Runner selection). A CI job can leave processes or files that a later forwarder job meets (see [#360](https://github.com/relomy/software_factory/issues/360)). That the three repositories' CI runners all run as `cirunner` is as documented, not re-checked on the host.
 - A request from `factory_ops` waits behind its CI, and isn't forwarded while the Mac or runner is down.
 - A private repository that doesn't set the variable still needs hosted minutes to forward.

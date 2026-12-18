@@ -22,6 +22,11 @@ Put the pinned standalone pnpm on `PATH` ([the pnpm pin](coordinator/README.md#t
 | [docs/adr/](docs/adr/)                                                           | Changing a recorded decision                              |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md)                                       | Implementing or reviewing                                 |
 | [docs/ci.md](docs/ci.md)                                                         | Touching workflows or the hosted runners                  |
+| [docs/ci-macos-seatbelt.md](docs/ci-macos-seatbelt.md)                           | Changing the macOS Seatbelt job                           |
+| [docs/forwarded-requests.md](docs/forwarded-requests.md)                         | Changing request labels or what the receiver checks       |
+| [docs/forwarder.md](docs/forwarder.md)                                           | Changing the forwarder workflow                           |
+| [docs/onboarding.md](docs/onboarding.md)                                         | Onboarding a source repository                            |
+| [docs/dispatch-token.md](docs/dispatch-token.md)                                 | Creating or rotating the dispatch token                   |
 | [docs/TESTING.md](docs/TESTING.md)                                               | Running or writing tests                                  |
 | [docs/local-checks.md](docs/local-checks.md)                                     | Changing a local check (lint, hooks, boundaries)          |
 | [docs/move-proof.md](docs/move-proof.md)                                         | Proving a split or move                                   |
