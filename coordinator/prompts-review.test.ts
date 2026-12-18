@@ -35,7 +35,6 @@ function stageBodies(stages: [number, string, string][]) {
     SPEC: stage("SPEC"),
     CORRECTNESS: stage("CORRECTNESS"),
     STANDARDS: stage("STANDARDS"),
-    SIMPLIFICATION: stage("SIMPLIFICATION"),
     "FIX AND VERIFY": stage("FIX AND VERIFY"),
   };
 }
@@ -60,13 +59,7 @@ test("review prompt keeps correctness apart from standards, in both review modes
     const stages = reviewStages(template);
     assert.deepEqual(
       stages.map(([number, name]) => `${number} ${name}`),
-      [
-        "1 SPEC",
-        "2 CORRECTNESS",
-        "3 STANDARDS",
-        "4 SIMPLIFICATION",
-        "5 FIX AND VERIFY",
-      ],
+      ["1 SPEC", "2 CORRECTNESS", "3 STANDARDS", "4 FIX AND VERIFY"],
       mode,
     );
     const body = stageBodies(stages);
@@ -90,23 +83,22 @@ test("review prompt keeps correctness apart from standards, in both review modes
     // The smell list lives in the standards review's prompt (ADR 0020), once; the review acts on its answer.
     assert.match(body.STANDARDS, /each breach/iu, mode);
     assert.match(body.STANDARDS, /check it against the code/iu, mode);
-    assert.match(body.STANDARDS, /marked \*\*fix\*\* or \*\*leave\*\*/u, mode);
+    assert.match(
+      body.STANDARDS,
+      /marked \*\*fix\*\*, and those marked \*\*leave\*\*/u,
+      mode,
+    );
     assert.doesNotMatch(
       template,
       /Mysterious Name|Shotgun Surgery|Divergent Change/u,
       mode,
     );
-    for (const heading of [
-      "Spec",
-      "Correctness",
-      "Standards",
-      "Simplification",
-    ]) {
+    for (const heading of ["Spec", "Correctness", "Standards"]) {
       assert.ok(template.includes(`\`${heading}\``), `${mode}: ${heading}`);
       assert.match(template, new RegExp(`^- ${heading}: `, "mu"), mode);
     }
-    assert.match(template, /stages 1 to 4 only read/iu, mode);
-    assert.match(template, /Fix each finding from stages 1 to 4/u, mode);
+    assert.match(template, /stages 1 to 3 only read/iu, mode);
+    assert.match(template, /Fix each finding from stages 1 to 3/u, mode);
   }
 });
 
@@ -148,7 +140,6 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     for (const name of [
       "CORRECTNESS",
       "STANDARDS",
-      "SIMPLIFICATION",
     ] satisfies (keyof typeof body)[]) {
       assert.doesNotMatch(body[name], /`red`/u, `${mode}: ${name}`);
     }
@@ -157,9 +148,9 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(preamble, /End every stage/u, mode);
     assert.match(preamble, /`file:line`/u, mode);
     assert.match(preamble, /"none" and what you checked/u, mode);
-    assert.match(preamble, /whether or not stage 5 fixes it/u, mode);
-    // One finding bar, stated once in the preamble, covers stages 1 to 4.
-    assert.match(preamble, /Finding bar \(stages 1 to 4\)/u, mode);
+    assert.match(preamble, /whether or not stage 4 fixes it/u, mode);
+    // One finding bar, stated once in the preamble, covers stages 1 to 3.
+    assert.match(preamble, /Finding bar \(stages 1 to 3\)/u, mode);
     assert.match(
       preamble,
       /behavior defect names the input or state and the wrong result/u,
@@ -175,11 +166,6 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
       /standards finding cites the rule's file and line/u,
       mode,
     );
-    assert.match(
-      preamble,
-      /simplification shows the concrete simpler code/u,
-      mode,
-    );
     assert.match(preamble, /need no wrong runtime result/u, mode);
     assert.match(
       preamble,
@@ -190,7 +176,6 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
       "SPEC",
       "CORRECTNESS",
       "STANDARDS",
-      "SIMPLIFICATION",
       "FIX AND VERIFY",
     ] satisfies (keyof typeof body)[]) {
       assert.doesNotMatch(body[name], /Finding bar/u, `${mode}: ${name}`);
@@ -221,11 +206,6 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
       /confirmed correctness finding you could not fix is returned in `findings` as `required` and `unresolved`[^.]*do not return `blocked`/u,
       mode,
     );
-    assert.match(
-      template,
-      /A problem you are unsure is real is settled by running something that would settle it/u,
-      mode,
-    );
     assert.match(body.CORRECTNESS, /Trace changed values/u, mode);
     assert.match(
       body.CORRECTNESS,
@@ -250,7 +230,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(body["FIX AND VERIFY"], /stays listed/u, mode);
     assert.match(
       template,
-      /Under each section, list every finding with `file:line`[^\n]*whether or not it was fixed/u,
+      /List each finding once, with `file:line`, as fixed [^\n]*declined [^\n]*or unresolved/u,
       mode,
     );
 
@@ -290,7 +270,7 @@ test("review prompt closes a material inferred criterion instead of noting it, i
       /material criterion[^.]*`inferred`[^.]*missing-test finding/u,
     );
     assert.match(template, /known to be untested[^.]*not uncertain/u);
-    // Stage 5 closes it with a test seen failing, or names the barrier.
+    // Stage 4 closes it with a test seen failing, or names the barrier.
     assert.match(
       body["FIX AND VERIFY"],
       /through the module's interface[^.]*fail[^.]*without the change/u,
@@ -376,4 +356,13 @@ test("the review prompt tells the reviewer when to use unverified and which barr
       "The `error` must say what blocked the command, and the `command` must be the same command a criterion's `command` names, or its row proves nothing.",
     ),
   );
+});
+
+test("the review prompt asks for the pull request text after any reviewer commit, as the coordinator requires", async () => {
+  const { template } = await buildPhasePrompt("review", task, context, []);
+  assert.match(
+    template,
+    /when you committed a change or when a claim in the body is wrong/u,
+  );
+  assert.doesNotMatch(template, /you may omit all three/u);
 });

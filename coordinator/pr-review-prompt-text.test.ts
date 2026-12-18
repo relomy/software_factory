@@ -57,6 +57,11 @@ test("the list prompt asks for nothing new and the fix prompt names the confirme
     /Add nothing new: run no commands and do no further review/u,
   );
   assert.doesNotMatch(list, /\bfix|commit|push/iu);
+  // The review cannot change the description, so a problem only there never holds the pull request (#1247).
+  assert.match(
+    list,
+    /only in the pull request's title or description is always `optional`/u,
+  );
   const fix = await prReviewFollowUp(
     "pr-review-fix",
     "1. [required, spec] T (a.ts:1)",
@@ -66,6 +71,11 @@ test("the list prompt asks for nothing new and the fix prompt names the confirme
     /^Now fix the confirmed findings listed below on this branch\.\n\n1\. \[required, spec\] T/u,
   );
   assert.match(fix, /Do not push\./u);
+  // A finding about the description stays for the owner: the fix turn cannot edit it (#1247).
+  assert.match(
+    fix,
+    /Leave a finding unresolved when [^.]*only in the pull request's title or description, which you cannot edit/u,
+  );
 });
 
 test("the result example in each follow-up prompt is accepted by the reader", async () => {
