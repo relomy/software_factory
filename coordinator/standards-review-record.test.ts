@@ -155,3 +155,14 @@ test("a host scratch path and the root home directory do not reach the comment",
   });
   assert.doesNotMatch(comment, /\/root|\/private\/var|\/var\/folders|\/tmp\//u);
 });
+
+test("the standards review comes after what to check before merging, so an unclosed tag or fence in it hides nothing", async () => {
+  const { comment } = await review({
+    ran: true,
+    verdict: "PASS",
+    text: "<details>\n```ts\nStandards: PASS",
+  });
+  const check = comment.indexOf("**Check before merging:**");
+  assert.ok(check >= 0);
+  assert.ok(check < comment.indexOf("<summary>Standards review: PASS"));
+});
