@@ -1,6 +1,7 @@
 // The review prompt's stages, in both review modes: correctness apart from standards, red tests, listed
 // findings and cited standards.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { buildPhasePrompt, context, task } from "./prompts-fixture.ts";
 
@@ -365,4 +366,18 @@ test("the review prompt asks for the pull request text after any reviewer commit
     /when you committed a change or when a claim in the body is wrong/u,
   );
   assert.doesNotMatch(template, /you may omit all three/u);
+});
+
+test("the standards review looks for what the dropped simplification stage covered, and the review prompt has no such stage", async () => {
+  const standards = await readFile(
+    new URL("./prompts/standards-review.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(standards, /\*\*Tangled Flow\*\*[^\n]*nested ternaries/u);
+  assert.match(
+    standards,
+    /\*\*Redundant Code\*\*[^\n]*no effect[^\n]*comment/u,
+  );
+  const { template } = await buildPhasePrompt("review", task, context, []);
+  assert.doesNotMatch(template, /SIMPLIFICATION/u);
 });

@@ -25,3 +25,5 @@ Lint, type checks and tests run separately.
 - **Middle Man**: a function or class that mostly just delegates onward.
 - **Shotgun Surgery**: one change forces edits in many places.
 - **Divergent Change**: one module changes for several unrelated reasons.
+- **Tangled Flow**: deep nesting, nested ternaries or compressed code that a plainer form would make easier to read.
+- **Redundant Code**: code that has no effect or repeats a check already made, or a comment that only repeats what the code says.
