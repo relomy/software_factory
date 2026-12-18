@@ -6,6 +6,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import {
+  claudeAssistantText,
+  claudeResult,
   codexAgentMessage,
   codexErrorEventWithBareError,
   codexErrorEventWithErrorData,
@@ -136,7 +138,9 @@ test("Codex: a failed resume names only the resumed turn's output, not the first
 test("Claude's fixed failure message gets no stream text, even when stream events were captured", async (t) => {
   withoutClaudeCodeTmpdir(t);
   const harness = await agentPhaseHarness(async (options) => {
-    raw(options, usageEvent("claude stream canary"));
+    // Claude's own stream lines, which carry the text the message must not.
+    raw(options, claudeAssistantText("claude stream canary"));
+    raw(options, claudeResult("claude stream canary"));
     throw new Error("invalid auth reset at invented time");
   });
   try {
