@@ -215,7 +215,10 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         }),
         setupTimeoutMs: settings.commandTimeoutMs,
         recordSetup: (record: SetupDiagnostic) =>
-          this.#diagnostics.writeSetupRecord(record as never),
+          this.#diagnostics.writeSetupRecord(
+            record as SetupDiagnostic &
+              Parameters<Diagnostics["writeSetupRecord"]>[0],
+          ),
         recordModelSetup: (record: unknown) =>
           observeSetup(
             recorders.observation as Parameters<typeof observeSetup>[0],
