@@ -174,3 +174,38 @@ for (const status of [404, 410])
       );
       assert.equal(session.gitAccess.signal.aborted, true);
     }));
+
+// The rendered issue text only finds images, so a failed read of it costs the images, not the run. A refused credential
+// still stops the session: every later call would be refused too.
+for (const [failure, details, stops] of [
+  ["HTTP 404", { status: 404, exitCode: 1 }, false],
+  ["the time limit", { code: "ABORT_ERR" }, false],
+  ["HTTP 401", { status: 401, exitCode: 1 }, true],
+  ["HTTP 403", { status: 403, exitCode: 1 }, true],
+] satisfies [string, object, boolean][])
+  test(`an issue image read that fails with ${failure} ${stops ? "stops" : "leaves open"} unattended access`, () =>
+    fixture(async ({ fetch, args, state }) => {
+      const session = await unattendedWriterAccess(args, {
+        stateDirectory: state,
+        fetch,
+        gh: async (call: string[]) => {
+          if (call.includes("repos/o/r/issues/7"))
+            throw Object.assign(new Error(failure), details);
+          return "{}";
+        },
+      });
+      const signal =
+        failure === "the time limit" ? AbortSignal.abort() : undefined;
+      await assert.rejects(
+        session.gh(["api", "repos/o/r/issues/7"], {
+          operation: "read issue images",
+          ...(signal ? { signal } : {}),
+        }),
+      );
+      assert.equal(session.gitAccess.signal.aborted, stops);
+      const later = session.gh(["api", "repos/o/r/issues/8"], {
+        operation: "read issue",
+      });
+      if (stops) await assert.rejects(later);
+      else assert.equal(await later, "{}");
+    }));
