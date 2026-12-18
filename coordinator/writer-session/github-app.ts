@@ -7,7 +7,7 @@
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 import { githubRequestId } from "../github-request-id.ts";
 
-// Each operation's permission subset, from the table in docs/ci.md; `metadata: read` is implied. Never
+// Each operation's permission subset, from the table in docs/forwarded-requests.md; `metadata: read` is implied. Never
 // Administration, Workflows or Actions.
 const IMPLEMENT_PERMISSIONS = {
   contents: "write",

@@ -4,7 +4,7 @@ name: macOS Seatbelt
 # requests. The Seatbelt tests need macOS, and hosted macOS arm64 runners queue
 # or are not acquired at times, so this workflow runs neither on pull requests
 # nor on pushes: it runs nightly and on manual dispatch
-# (docs/ci.md, macOS Seatbelt job).
+# (docs/ci-macos-seatbelt.md).
 on:
   schedule:
     - cron: "17 7 * * *"
@@ -21,8 +21,8 @@ jobs:
   # The Seatbelt tests need macOS, so they run here and nowhere else: the whole
   # unit suite on a hosted macOS runner, with each skipped test listed with its
   # reason. The gate step after the tests fails the job on a skip other than a
-  # browser test, or when a Seatbelt test file executed nothing (docs/ci.md,
-  # macOS Seatbelt job).
+  # browser test, or when a Seatbelt test file executed nothing
+  # (docs/ci-macos-seatbelt.md).
   seatbelt:
     name: Seatbelt tests on macOS
     runs-on: macos-latest

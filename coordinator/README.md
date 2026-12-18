@@ -52,7 +52,7 @@ node coordinator/cli.ts run --review-pr 45 --task /path/to/task.json --runner sa
 
 ### Run as the factory user
 
-The operator starts manual runs through `scripts/factory-as-user.sh`, never by running the coordinator under the operator's own account. The operator onboards a repository with `npm run onboard -- <owner/repo>` under their own account, not through the wrapper ([docs/ci.md, Onboarding](../docs/ci.md#onboarding)): the factory user has only the App identity, which cannot set the dispatch secret, commit the forwarder workflow or read the Actions policy (ADR 0013).
+The operator starts manual runs through `scripts/factory-as-user.sh`, never by running the coordinator under the operator's own account. The operator onboards a repository with `npm run onboard -- <owner/repo>` under their own account, not through the wrapper ([docs/onboarding.md](../docs/onboarding.md)): the factory user has only the App identity, which cannot set the dispatch secret, commit the forwarder workflow or read the Actions policy (ADR 0013).
 
 The wrapper:
 
@@ -97,7 +97,7 @@ node coordinator/cli.ts explore --repo /path/to/project --issue 133 --model <mod
   --codex-home <codex-home>
 ```
 
-Start Implement, Explore or Review from GitHub instead of a terminal with a request label; the receiver runs these same commands ([docs/ci.md](../docs/ci.md#forwarded-requests)). This repository's own **Factory dispatch** workflow still takes a manual dispatch ([docs/ci.md](../docs/ci.md#factory-requests), including how to recover after cancelling a run from Actions).
+Start Implement, Explore or Review from GitHub instead of a terminal with a request label; the receiver runs these same commands ([docs/forwarded-requests.md](../docs/forwarded-requests.md)). This repository's own **Factory dispatch** workflow still takes a manual dispatch ([docs/ci.md](../docs/ci.md#factory-requests), including how to recover after cancelling a run from Actions).
 
 Inspect local state (read-only: no lease, no GitHub, no recovery):
 

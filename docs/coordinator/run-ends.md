@@ -86,7 +86,7 @@ The code owns the closed lists: `EndStatus`, `ReasonKind` and `FaultKind` (`coor
 
 ## Request labels
 
-An operator applies a request label to ask the factory for one operation ([Request](../../GLOSSARY.md); [ci.md](../ci.md#request-labels); [ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)).
+An operator applies a request label to ask the factory for one operation ([Request](../../GLOSSARY.md); [request labels](../forwarded-requests.md#request-labels); [ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)).
 
 | Label             | Requests                                                                            | Applied to                                            |
 | ----------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -94,5 +94,5 @@ An operator applies a request label to ask the factory for one operation ([Reque
 | `agent:explore`   | Explore: an investigation of the issue                                              | an issue                                              |
 | `agent:review`    | Review: of an open same-repository pull request                                     | a pull request, open, head and base in one repository |
 
-- **Who may apply it:** the repository owner. The [forwarder](../ci.md#forwarder) runs only when the label's sender is the repository owner (and for `agent:review` only from a same-repository head); it checks the request label because the operator and the writer credential can share an actor, and coordinator writes to `agent:in-progress` never match a request. The coordinator then checks the author of the request again: an untrusted author is refused (for Review, `refused/untrusted-author`).
+- **Who may apply it:** the repository owner. The [forwarder](../forwarder.md) runs only when the label's sender is the repository owner (and for `agent:review` only from a same-repository head); it checks the request label because the operator and the writer credential can share an actor, and coordinator writes to `agent:in-progress` never match a request. The coordinator then checks the author of the request again: an untrusted author is refused (for Review, `refused/untrusted-author`).
 - Applying `agent:implement` or `agent:explore` to a pull request starts nothing. Each consumed label is handled at most once; to request again, remove the label if present and add it again.

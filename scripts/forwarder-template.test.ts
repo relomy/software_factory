@@ -1,5 +1,5 @@
 // The canonical forwarder template (`scripts/onboard/factory-dispatch.yml`), which `npm run onboard` copies into a
-// Source repository, and its description in docs/ci.md, which must agree with it.
+// Source repository, and its description in docs/forwarder.md, which must agree with it.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -8,7 +8,11 @@ import { dispatchTarget } from "./onboard-forwarder-fixture.ts";
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
 const template = read("onboard/factory-dispatch.yml");
-const ciDoc = read("../docs/ci.md");
+const docs = {
+  "docs/forwarded-requests.md": read("../docs/forwarded-requests.md"),
+  "docs/forwarder.md": read("../docs/forwarder.md"),
+  "docs/dispatch-token.md": read("../docs/dispatch-token.md"),
+};
 
 // What the template forwards: one row per request label, with the event that carries it and the operation it asks
 // for, read from the job's `if` and the script's label map.
@@ -35,10 +39,10 @@ function forwardedRows() {
 const runsOn = (workflow: string) => workflow.match(/^ *runs-on:.*$/gmu) ?? [];
 
 // The text under a heading line, given with its `#`s so that only that level matches.
-function docSection(heading: string) {
-  const lines = ciDoc.split("\n");
+function docSection(file: keyof typeof docs, heading: string) {
+  const lines = docs[file].split("\n");
   const start = lines.indexOf(heading);
-  assert.notEqual(start, -1, `docs/ci.md has no "${heading}" heading`);
+  assert.notEqual(start, -1, `${file} has no "${heading}" heading`);
   const body = lines.slice(start + 1).join("\n");
   return body.split(/^#{2,4} /mu)[0] ?? "";
 }
@@ -82,8 +86,8 @@ test("the template names no self-hosted label and no CI_RUNNER_MODE", () => {
   assert.doesNotMatch(template, /self-hosted|CI_RUNNER_MODE/iu);
 });
 
-test("docs/ci.md's forwarder description agrees with the template", () => {
-  const section = docSection("#### Forwarder");
+test("docs/forwarder.md's description agrees with the template", () => {
+  const section = docSection("docs/forwarder.md", "# Forwarder");
   const rows = section
     .split("\n")
     .map((line) => /^\| `(\w+)`\s+\| `([\w:-]+)`\s+\| `(\w+)`\s+\|/u.exec(line))
@@ -141,21 +145,23 @@ const NOT_THE_RECEIVER = [
   "the factory user's `software_factory` checkout",
 ];
 
-test("docs/ci.md names the repository the template dispatches, and not Software Factory", () => {
+test("the forwarding docs name the repository the template dispatches, and not Software Factory", () => {
   const repository = dispatchTarget(template);
-  const stale = [
-    "### Forwarded requests",
-    "#### Forwarder",
-    "#### Dispatch token",
-  ].flatMap((heading) => {
-    let prose = docSection(heading).replace(/\s+/gu, " ");
+  const stale = (
+    [
+      ["docs/forwarded-requests.md", "# Forwarded requests"],
+      ["docs/forwarder.md", "# Forwarder"],
+      ["docs/dispatch-token.md", "# Dispatch token"],
+    ] as const
+  ).flatMap(([file, heading]) => {
+    let prose = docSection(file, heading).replace(/\s+/gu, " ");
     assert.ok(
       prose.includes(`\`${repository}\``),
-      `${heading} names ${repository}`,
+      `${file} names ${repository}`,
     );
     for (const phrase of NOT_THE_RECEIVER) prose = prose.replaceAll(phrase, "");
     return [...prose.matchAll(/.{0,40}software[ _]factory.{0,20}/giu)].map(
-      ([excerpt]) => `${heading}: ${excerpt}`,
+      ([excerpt]) => `${file}: ${excerpt}`,
     );
   });
   assert.deepEqual(stale, []);
