@@ -4,6 +4,8 @@ This document covers how each local check works: git hooks, dependency boundarie
 
 A new test file or a changed phase result schema or prompt can break a contract test that imports neither: `scripts/unit-test-files.test.ts`, `coordinator/sandcastle-runner-prompt-examples.test.mjs`. Run them by name.
 
+`npm run docs:paths` fails on a Markdown link or backticked repo path that does not exist. Put a `docs-paths: ignore-next-line` HTML comment above an intentional example. Tokens containing `<`, `{`, `}`, `$` or `…` count as placeholders, and globs must match tracked files.
+
 ## Git hooks
 
 The pre-commit hook is configured in `lint-staged.config.mts`, which lists each staged-file check. Small commits target a pre-commit time under three seconds; if it drifts past that, the remedy is `tsc --incremental`, not dropping the check.
