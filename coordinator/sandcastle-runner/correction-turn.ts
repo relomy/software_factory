@@ -12,6 +12,7 @@ import { pullRequestTextProblem } from "../pull-request-text.ts";
 import type { CorrectionAddendum, ExtraCorrection } from "../run-task-types.ts";
 import type { Evidence, ResultRead } from "./turn-evidence.ts";
 import { errorMessageText } from "../error-output.ts";
+import type { WorktreeRunner } from "./pr-review-turns.ts";
 
 // Set once the phase spent its correction turn.
 export interface Correction {
@@ -108,4 +109,26 @@ export function correctionFailure(
   return new Error(
     `Resuming the model for a correction turn failed: ${reason} (previous turn raw output: ${priorEvidence?.absolutePath}; it needed correction: ${problem.reason})`,
   );
+}
+
+// Whether the model's process has ended, from Sandcastle's `AgentError` (its `AgentIdleTimeoutError` and anything else
+// leave that open: a timed-out process may still be writing to the branch).
+export const modelExited = (error: unknown) =>
+  error instanceof Error && error.name === "AgentError";
+
+// Whether the branch head and working tree read the same as `before`; false when either could not be read.
+export async function branchUnchanged(
+  runner: Pick<WorktreeRunner, "readHead" | "readWorkingTreeStatus">,
+  before: [string, string] | undefined,
+): Promise<boolean> {
+  if (!before) return false;
+  try {
+    const [head, status] = await Promise.all([
+      runner.readHead(),
+      runner.readWorkingTreeStatus(),
+    ]);
+    return head === before[0] && status === before[1];
+  } catch {
+    return false;
+  }
 }

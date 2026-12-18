@@ -1,7 +1,6 @@
 // The guarded region of an agent phase: the first model turn, the one resumed turn when its result was unreadable, the
 // acceptance of the result and the failure handling, inside the source git guard. Private to `sandcastle-runner.ts`.
 import { join } from "node:path";
-import { codex } from "@ai-hero/sandcastle";
 import {
   invalidResultPrompt,
   readAgentResult,
@@ -14,16 +13,20 @@ import {
   prReviewResult,
 } from "../pr-review-result.ts";
 import { prReviewFollowUp } from "../prompts.ts";
+import { runStandardsReview } from "./standards-review-turn.ts";
 import { discardLeftBehind, runFixTurn } from "./pr-review-turns.ts";
+import type { StandardsReviewRecord } from "../standards-review-comment.ts";
 import { writePrivate } from "../private-files.ts";
 import { phaseResultSchema } from "../result-schema.ts";
-import { factoryClaudeAgent } from "./claude-agent.ts";
+import { phaseAgent } from "./phase-agent.ts";
 import { finalMessageRecorder } from "./final-message.ts";
 import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
 import {
+  branchUnchanged,
   correctionFailure,
   correctionProblem,
   extraCorrectionProblem,
+  modelExited,
   withAddendum,
   type Correction,
 } from "./correction-turn.ts";
@@ -33,10 +36,7 @@ import {
   type Continuation,
   type FailureContext,
 } from "./agent-phase-failure.ts";
-import {
-  agentTempEnvironment,
-  type prepareAgentPhase,
-} from "./agent-phase-preflight.ts";
+import { type prepareAgentPhase } from "./agent-phase-preflight.ts";
 import {
   captureTurnEvidence,
   invalidResultError,
@@ -83,8 +83,10 @@ interface TurnsContext extends FailureContext {
   recordReviewDiscard?: (discarded: {
     commits: string[];
     files: string[];
-    after: "review" | "fix";
+    after: "review" | "fix" | "standards";
   }) => Promise<void>;
+  // The standards review session's outcome (ADR 0020): its verdict and final message, or `ran: false`.
+  recordStandardsReview?: (record: StandardsReviewRecord) => Promise<void>;
   recordSourceGitNotes: (notes: unknown) => void;
 }
 
@@ -103,6 +105,7 @@ type TurnsRunner = Parameters<typeof cleanupAgentPhase>[0] &
       ) => Promise<T>;
     }>;
     readClaudeToken: () => Promise<string | undefined>;
+    readStandards: () => Promise<string>;
     exec: (command: string) => Promise<{ stdout: string }>;
     createAgentTempDirectory: () => Promise<string>;
     probeAgentSandbox: (tempDirectory: string) => Promise<void>;
@@ -115,28 +118,6 @@ type ObserveTurn = (
   work: () => Promise<unknown>,
   findSession: unknown,
 ) => Promise<ModelTurn>;
-
-// Whether the model's process has ended, from Sandcastle's `AgentError` (its `AgentIdleTimeoutError` and anything else
-// leave that open: a timed-out process may still be writing to the branch).
-const modelExited = (error: unknown) =>
-  error instanceof Error && error.name === "AgentError";
-
-// Whether the branch head and working tree read the same as `before`; false when either could not be read.
-async function branchUnchanged(
-  runner: TurnsRunner,
-  before: [string, string] | undefined,
-): Promise<boolean> {
-  if (!before) return false;
-  try {
-    const [head, status] = await Promise.all([
-      runner.readHead(),
-      runner.readWorkingTreeStatus(),
-    ]);
-    return head === before[0] && status === before[1];
-  } catch {
-    return false;
-  }
-}
 
 // The guarded region of `runAgentPhase`. The runner is read where each member is used, because the browser review
 // runner puts its review sandbox in `sandbox` and routes the git reads through its own `exec`.
@@ -181,14 +162,17 @@ export async function runAgentTurns(
   // A pull request review (ADR 0019): prose with no result schema, then resumed turns read as `<factory-result>` blocks.
   const prReview = context.prReview === true && phase === "review";
   const resultSchema = prReview ? undefined : phaseResultSchema(phase);
+  // The implement run's review starts with a standards review in its own session (ADR 0020).
+  const standardsFirst = phase === "review" && !prReview;
+  const standardsLogPath = logPath.replace(/\.log$/, "-standards.log");
   // What a read is checked against: the phase, or a pull request review's list or fix reply.
   let readPhase = phase;
   // The first turn's prose, and the result built from it, the list and the fix turn.
   let prose = "";
   let prReviewOutput: unknown;
   const finalMessages = finalMessageRecorder();
-  // The number of the model turn about to run.
-  let turnCount = 1;
+  // The number of the model turn about to run; the standards session, when there is one, is turn 1.
+  let turnCount = standardsFirst ? 2 : 1;
   // Codex reads its schema from a file; Claude takes it inline.
   let codexSchemaPath: string | undefined;
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
@@ -434,6 +418,20 @@ export async function runAgentTurns(
     prReviewOutput = prReviewResult({ prose, findings, fix });
     return latest;
   };
+  const agentFor = (
+    recorder: ReturnType<typeof finalMessageRecorder>,
+    recording: boolean,
+    schema: typeof resultSchema,
+    schemaPath: string | undefined,
+  ) =>
+    phaseAgent(runner, {
+      phase,
+      agentTempDirectory,
+      recorder,
+      recording,
+      schema,
+      schemaPath,
+    });
   try {
     agentTempDirectory = await runner.createAgentTempDirectory();
     boundary.agentTempDirectory = agentTempDirectory;
@@ -453,6 +451,8 @@ export async function runAgentTurns(
       writePrivate(logPath.replace(/\.log$/, ".raw.log"), "");
       writePrivate(continuationLogPath.replace(/\.log$/, ".raw.log"), "");
       writePrivate(correctionLogPath.replace(/\.log$/, ".raw.log"), "");
+      if (standardsFirst)
+        writePrivate(standardsLogPath.replace(/\.log$/, ".raw.log"), "");
       if (prReview)
         for (const name of ["screenshots", "fix"])
           writePrivate(extraLogPath(name).replace(/\.log$/, ".raw.log"), "");
@@ -461,35 +461,29 @@ export async function runAgentTurns(
     // guard, the sandbox (hooks included) and the agent's TMPDIR and env cover it exactly as the first.
     result = await guard.around(
       async () => {
+        if (standardsFirst)
+          await runStandardsReview(runner, {
+            context,
+            built,
+            beforeHead,
+            logPath: standardsLogPath,
+            modelLogging,
+            invocationFailure,
+            agent: (recorder) => agentFor(recorder, true, undefined, undefined),
+          });
         const first = (turn = await (observeCodexTurn as ObserveTurn)(
           context.observation,
-          1,
+          standardsFirst ? 2 : 1,
           async () =>
             runner
               .sandbox!.run({
                 name: `factory-${phase}`,
                 // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
-                agent: finalMessages.record(
+                agent: await agentFor(
+                  finalMessages,
                   prReview,
-                  runner.modelSelection.provider === "claude"
-                    ? factoryClaudeAgent(
-                        runner.model,
-                        runner.claudeSessionStorage,
-                        agentTempDirectory!,
-                        (await runner.readClaudeToken())!,
-                        resultSchema,
-                        phase,
-                      )
-                    : codex(runner.model, {
-                        captureSessions: true,
-                        sessionStorage: runner.codexSessionStorage,
-                        ...(codexSchemaPath
-                          ? { extraArgs: ["--output-schema", codexSchemaPath] }
-                          : {}),
-                        ...(agentTempDirectory
-                          ? { env: agentTempEnvironment(agentTempDirectory) }
-                          : {}),
-                      }),
+                  resultSchema,
+                  codexSchemaPath,
                 ),
                 promptFile: built.promptFile,
                 promptArgs: built.arguments,

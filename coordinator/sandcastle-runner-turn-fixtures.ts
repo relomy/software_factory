@@ -1,5 +1,8 @@
 import { readFile, stat } from "node:fs/promises";
-import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import {
+  agentPhaseHarness,
+  isStandardsEvidence,
+} from "./agent-phase-harness.ts";
 import type { Provider } from "./agent-phase-harness.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 
@@ -39,7 +42,10 @@ export async function committedModelHarness(
   const evidencePath =
     "/state/evidence/check-retention-test/implementation-attempt-001-x.json";
   harness.context.captureEvidence = async (item) => {
-    harness.evidence.push(item);
+    (isStandardsEvidence(item)
+      ? harness.standardsEvidence
+      : harness.evidence
+    ).push(item);
     return {
       path: "evidence/check-retention-test/implementation-attempt-001-x.json",
       absolutePath: evidencePath,
@@ -114,8 +120,11 @@ export async function continuationHarness({
     harness.sandbox.head = committed;
   };
   harness.context.captureEvidence = async (item) => {
-    harness.evidence.push(item);
-    numbered += 1;
+    (isStandardsEvidence(item)
+      ? harness.standardsEvidence
+      : harness.evidence
+    ).push(item);
+    if (!isStandardsEvidence(item)) numbered += 1;
     return {
       path: `evidence/check-retention-test/implementation-attempt-001-${numbered}.json`,
       absolutePath: `/state/evidence/check-retention-test/implementation-attempt-001-${numbered}.json`,

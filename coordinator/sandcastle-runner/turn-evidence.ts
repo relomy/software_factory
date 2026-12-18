@@ -123,6 +123,7 @@ export async function captureTurnEvidence(
   built: unknown,
   context: EvidenceContext,
   read: ResultRead | undefined,
+  extra: Record<string, unknown> = {},
 ) {
   const sessionId = turn.iterations?.find(
     (iteration) => iteration.sessionId,
@@ -160,6 +161,7 @@ export async function captureTurnEvidence(
     promptEvidence,
     modelCommands,
     ...(read ? { resultRead: resultReadEvidence(read) } : {}),
+    ...extra,
   });
 }
 

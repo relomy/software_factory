@@ -1,0 +1,36 @@
+// The standards review (ADR 0020) as the review comment shows it: one collapsed section with the verdict in its title,
+// or one line saying it did not run. Its text is the model's, so it is redacted and its markers neutralised.
+import { homedir } from "node:os";
+import { neutralizeMarkers } from "./markers.ts";
+import { redact } from "./redaction.ts";
+
+/** What the standards review session left: its verdict and final message, or that it did not run. */
+export interface StandardsReviewRecord {
+  ran: boolean;
+  verdict?: string;
+  text?: string;
+}
+
+const HOME_DIRECTORY = /\/(?:Users|home)\/[^/\s]+/gu;
+
+function shown(text: string) {
+  const withoutHome = homedir() ? text.replaceAll(homedir(), "~") : text;
+  return neutralizeMarkers(
+    redact(withoutHome, [])
+      .replaceAll(HOME_DIRECTORY, "~")
+      .replaceAll(/<\/details>/giu, "<\\/details>"),
+  );
+}
+
+export function standardsReviewSection(record: StandardsReviewRecord) {
+  if (!record.ran)
+    return "The standards review did not run, so the review checked `CODING_STANDARDS.md` itself.";
+  return [
+    "<details>",
+    `<summary>Standards review: ${record.verdict ?? "no verdict"}</summary>`,
+    "",
+    shown(record.text ?? ""),
+    "",
+    "</details>",
+  ].join("\n");
+}

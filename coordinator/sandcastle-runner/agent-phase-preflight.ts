@@ -39,7 +39,6 @@ interface ProbeRunner {
 interface PreflightRunner {
   readHead: () => Promise<string>;
   readWorkingTreeStatus: () => Promise<string>;
-  readStandards: () => Promise<string>;
   task: { id: string };
   checks: string[];
   phaseCounts: Map<string, number>;
@@ -78,9 +77,7 @@ export async function prepareAgentPhase(
   const built = await buildPhasePrompt(
     phase,
     runner.task as Parameters<typeof buildPhasePrompt>[1],
-    phase === "review"
-      ? { ...context, repositoryStandards: await runner.readStandards() }
-      : context,
+    context,
     runner.checks,
   );
   const count =

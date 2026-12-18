@@ -39,6 +39,9 @@ export interface HarnessContext {
   correctionAddendum?: CorrectionAddendum;
 }
 
+export const isStandardsEvidence = (item: unknown) =>
+  (item as { standardsReview?: boolean } | undefined)?.standardsReview === true;
+
 const task = {
   id: "check-retention-test",
   request: "Run the configured check.",
@@ -56,9 +59,12 @@ export async function agentPhaseHarness(
   runResult: ModelTurn,
   {
     provider = "claude",
+    scriptedStandards = false,
     ...extra
   }: Partial<RunnerOptions> & {
     provider?: Provider;
+    // `runResult` also scripts the standards review session of an implement run's review (ADR 0020).
+    scriptedStandards?: boolean;
   } = {},
 ) {
   const repositoryPath = await mkdtemp(
@@ -104,6 +110,7 @@ export async function agentPhaseHarness(
     head,
     answer: (command: string) => state.probeResult(command),
     run: runResult,
+    scriptedStandards,
   });
   const runner = new SandcastlePhaseRunner({
     task: { ...task, input: { head } },
@@ -120,10 +127,13 @@ export async function agentPhaseHarness(
     ...extra,
   });
   const evidence: unknown[] = [];
+  const standardsEvidence: unknown[] = [];
   const context: HarnessContext = {
     currentHead: head,
     phaseAttempt: 1,
-    captureEvidence: async (item: unknown) => evidence.push(item),
+    // The standards review's evidence (ADR 0020) is kept apart, so `evidence` lists the review session's own turns.
+    captureEvidence: async (item: unknown) =>
+      (isStandardsEvidence(item) ? standardsEvidence : evidence).push(item),
   };
   return {
     runner,
@@ -136,6 +146,7 @@ export async function agentPhaseHarness(
     claudeToken: provider === "claude" ? FAKE_CLAUDE_TOKEN : undefined,
     context,
     evidence,
+    standardsEvidence,
     execCommands: sandbox.commands,
     state,
     runtimeDirectory,
