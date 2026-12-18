@@ -23,11 +23,11 @@ export const REASON_PLACEHOLDER = "<why this execution is stranded>";
 export const ABANDON_USAGE =
   "Usage: node coordinator/cli.ts abandon --task-id <id> --reason <text> [--evidence <reference>] --attest-stopped --expected-digest <sha256 from status> [--expected-run-id <id from status; required when status shows one>] [--state-dir <path>]";
 
-export function contentDigest(text) {
+export function contentDigest(text: string) {
   return createHash("sha256").update(text).digest("hex");
 }
 
-function requireText(value, name) {
+function requireText(value: unknown, name: string) {
   if (
     typeof value !== "string" ||
     value.trim().length === 0 ||
@@ -39,6 +39,18 @@ function requireText(value, name) {
   return value.trim();
 }
 
+export interface AbandonInput {
+  stateDirectory?: string;
+  taskId?: unknown;
+  reason?: unknown;
+  evidence?: unknown;
+  attestStopped?: unknown;
+  expectedDigest?: unknown;
+  expectedRunId?: unknown;
+  now?: () => Date;
+  save?: (path: string, contents: string) => Promise<void>;
+}
+
 /**
  * Locally retires one retained execution without touching GitHub, models, reporters, publication or storage.
  * The selected record's outcome is kept; a running engine record becomes the existing `failed`, and an
@@ -46,7 +58,6 @@ function requireText(value, name) {
  * appended `operator-abandoned` event saved together with the end facts in a single atomic write.
  * Any existing lease refuses the command: it never takes one over.
  * The operator's fields are each checked below, so every one is optional and `unknown` until it is.
- * @param {{ stateDirectory?: string, taskId?: unknown, reason?: unknown, evidence?: unknown, attestStopped?: unknown, expectedDigest?: unknown, expectedRunId?: unknown, now?: () => Date, save?: (path: string, contents: string) => Promise<void> }} input
  */
 export async function abandonExecution({
   stateDirectory = defaultStateDirectory(),
@@ -58,7 +69,7 @@ export async function abandonExecution({
   expectedRunId,
   now = () => new Date(),
   save = saveRecordAtomically,
-}) {
+}: AbandonInput) {
   if (typeof taskId !== "string" || !TASK_ID.test(taskId))
     throw new Error("Abandonment requires a valid --task-id");
   const operatorReason = requireText(reason, "reason");
@@ -212,9 +223,9 @@ export async function abandonExecution({
   }
 }
 
-function parseAbandonArguments(args) {
-  const options = {};
-  const names = {
+function parseAbandonArguments(args: string[]) {
+  const options: Record<string, unknown> = {};
+  const names: Record<string, string> = {
     "--task-id": "taskId",
     "--reason": "reason",
     "--evidence": "evidence",
@@ -223,23 +234,26 @@ function parseAbandonArguments(args) {
     "--state-dir": "stateDirectory",
   };
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
+    const arg = args[i] as string;
     if (arg === "--attest-stopped" && options.attestStopped === undefined)
       options.attestStopped = true;
     else if (
       names[arg] &&
-      options[names[arg]] === undefined &&
+      options[names[arg]!] === undefined &&
       args[i + 1] !== undefined &&
-      !args[i + 1].startsWith("--")
+      !args[i + 1]!.startsWith("--")
     )
-      options[names[arg]] = args[++i];
+      options[names[arg]!] = args[++i];
     else throw new Error(ABANDON_USAGE);
   }
   return options;
 }
 
-export async function runAbandonCommand(args, dependencies = {}) {
-  let options;
+export async function runAbandonCommand(
+  args: string[],
+  dependencies: AbandonInput = {},
+) {
+  let options: Record<string, unknown>;
   try {
     options = parseAbandonArguments(args);
   } catch {

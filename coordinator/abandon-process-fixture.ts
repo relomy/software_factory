@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { TestContext } from "node:test";
-import { contentDigest } from "./abandon.mjs";
+import { contentDigest } from "./abandon.ts";
 import { savedRecord } from "./abandon-record-fixtures.ts";
 import type { Fields } from "./shape-parsers.ts";
 
@@ -32,7 +32,7 @@ interface HolderConfiguration {
 
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const holderScript = fileURLToPath(
-  new URL("./fixtures/barrier-process.mjs", import.meta.url),
+  new URL("./fixtures/barrier-process.ts", import.meta.url),
 );
 export const taskId = "barrier-task";
 

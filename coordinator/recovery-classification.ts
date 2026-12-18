@@ -7,6 +7,9 @@ export interface RecordedEvent {
   base?: string;
   retainedRef?: string;
   at?: string;
+  reason?: string;
+  attestation?: { evidence?: string };
+  prior?: { outcome?: string; phase?: string; error?: string };
 }
 
 /** The fields of a saved run state that the recovery classifications read. */
@@ -27,7 +30,7 @@ export interface RecoveryState {
   publicationNeedsAttention?: boolean;
 }
 
-/** The operator's recorded decision to abandon a saved execution (see abandon.mjs), if any. */
+/** The operator's recorded decision to abandon a saved execution (see abandon.ts), if any. */
 export function operatorAbandonment(state?: RecoveryState) {
   return Array.isArray(state?.events)
     ? state.events.find((event) => event?.type === "operator-abandoned")

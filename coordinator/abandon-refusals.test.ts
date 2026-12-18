@@ -7,7 +7,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
-import { abandonExecution, contentDigest } from "./abandon.mjs";
+import { abandonExecution, contentDigest } from "./abandon.ts";
 import {
   abandon,
   exists,

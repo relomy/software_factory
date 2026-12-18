@@ -9,7 +9,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { exploreResolved } from "./activity.ts";
 import { fakeTracker, operations } from "./activity-fixtures.ts";
-import { abandonSaved } from "./activity-repair-fixtures.mjs";
+import { abandonSaved } from "./activity-repair-fixtures.ts";
 import { LABEL, withExploreFixture } from "./explore-activity-fixtures.ts";
 
 const stuck = (labels = ["bug"]) =>

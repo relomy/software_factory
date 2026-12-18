@@ -1,7 +1,8 @@
 import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { operatorAbandonment } from "./recovery-classification.ts";
-import { REASON_PLACEHOLDER } from "./abandon.mjs";
+import type { RecoveryState } from "./recovery-classification.ts";
+import { REASON_PLACEHOLDER } from "./abandon.ts";
 import {
   TERMINAL_STATUSES,
   executionRun,
@@ -14,6 +15,42 @@ import { assessOwnership } from "./status-ownership.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
 import { isMissing } from "./missing-file.ts";
 
+/** The fields of a saved record that `inspect` reads; every one is checked before it is used. */
+interface InspectedState extends Omit<RecoveryState, "history"> {
+  kind?: string;
+  runId?: unknown;
+  diagnosticsRunIds?: unknown;
+  startedAt?: string;
+  terminationReason?: string | null;
+  candidateIssues?: unknown;
+  candidateFilingError?: unknown;
+  reviewIssueClosed?: unknown;
+  reviewCloseError?: unknown;
+  investigationOutcome?: string;
+  currentPhase?: string;
+  inputIdentity?: unknown;
+  coordinatorIdentity?: unknown;
+  executionConfig?: unknown;
+  history?: {
+    phase?: string;
+    status?: string;
+    result?: { result?: string };
+    evidence?: { path?: unknown }[];
+  }[];
+}
+
+interface InspectionRequest {
+  state: InspectedState;
+  taskId: string;
+  path: string;
+  digest: string;
+  directory: string;
+  lease?: Parameters<typeof assessOwnership>[0]["lease"];
+  leaseErrors: unknown[];
+  errors: unknown[];
+  observe: Parameters<typeof assessOwnership>[0]["observe"];
+}
+
 export async function inspect({
   state,
   taskId,
@@ -24,7 +61,7 @@ export async function inspect({
   leaseErrors,
   errors,
   observe,
-}) {
+}: InspectionRequest) {
   const before = errors.length;
   const isExplore = state.kind === "explore";
   const { awaitsHuman } = outcomeFacts(readRunOutcome(state));
@@ -38,7 +75,12 @@ export async function inspect({
     taskId,
     "coordinator-lifecycle.jsonl",
   );
-  let records = [];
+  let records: {
+    taskId?: unknown;
+    runId?: unknown;
+    event?: string;
+    at?: string;
+  }[] = [];
   let lifecycleExists = false;
   try {
     const content = await readFile(lifecyclePath, "utf8");
@@ -120,7 +162,7 @@ export async function inspect({
   });
   const isTerminal = isExplore
     ? state.terminationReason !== null && state.terminationReason !== undefined
-    : TERMINAL_STATUSES.has(state.status);
+    : TERMINAL_STATUSES.has(state.status as string);
   const reasons = [];
   if (awaitsHuman) reasons.push("Saved outcome requires human action");
   if (
@@ -164,7 +206,7 @@ export async function inspect({
     digest,
     ...(runId ? ["--expected-run-id", runId] : []),
   ];
-  const present = (condition, limitation) => ({
+  const present = (condition: boolean, limitation: string) => ({
     assessment: condition ? "present" : "missing",
     path,
     limitation,
@@ -261,7 +303,7 @@ export async function inspect({
 }
 
 // The operator's decision as saved, shown beside (never instead of) the original outcome.
-function abandonmentView(state) {
+function abandonmentView(state: InspectedState) {
   const event = operatorAbandonment(state);
   if (!event) return null;
   return {

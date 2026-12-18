@@ -1,8 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
-import { contentDigest } from "./abandon.mjs";
-import { inspect } from "./status-inspection.mjs";
+import { contentDigest } from "./abandon.ts";
+import { inspect } from "./status-inspection.ts";
 import { isMissing } from "./missing-file.ts";
 
 export async function runStatusCommand(args, dependencies = {}) {

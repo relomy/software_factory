@@ -18,7 +18,7 @@ type Observed = OwnershipObservation | null | undefined;
 
 interface OwnershipFacts {
   taskId?: string;
-  runId?: string;
+  runId?: string | null;
   start?: OwnershipStart | null;
   selected: { event?: string }[];
   lease?: OwnershipLease | null;

@@ -14,7 +14,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { abandonExecution, contentDigest } from "./abandon.mjs";
+import { abandonExecution, contentDigest } from "./abandon.ts";
+import type { AbandonInput } from "./abandon.ts";
 import { executionRun } from "./execution-run.ts";
 import { runTask } from "./engine.ts";
 import {
@@ -26,7 +27,16 @@ import {
 
 export const LABEL = "agent:in-progress";
 
-export async function withCanonical(body) {
+interface CanonicalPaths {
+  root: string;
+  canonical: string;
+  aliases: string[];
+  alternate: string;
+}
+
+export async function withCanonical(
+  body: (paths: CanonicalPaths) => Promise<unknown>,
+) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "factory-abandonment-")),
   );
@@ -76,7 +86,7 @@ const stuckTracker = (labels = ["bug"]) =>
  * started (running, activity accepted, label added) and its label removal impossible. No `run-ended` is recorded.
  */
 export async function crashedRun(
-  state,
+  state: string,
   {
     id = "task-a",
     source = SOURCE,
@@ -86,7 +96,7 @@ export async function crashedRun(
 ) {
   const runId = `run-${id}-${Math.random().toString(16).slice(2)}`;
   const path = join(state, `${id}.json`);
-  let snapshot;
+  let snapshot!: string;
   await runTask(
     taskNamed(id),
     {
@@ -114,7 +124,11 @@ export async function crashedRun(
 }
 
 /** The operator's explicit local abandonment of one saved record, as the `abandon` command records it. */
-export async function abandonSaved(state, id, extra = {}) {
+export async function abandonSaved(
+  state: string,
+  id: string,
+  extra: AbandonInput = {},
+) {
   const path = join(state, `${id}.json`);
   const raw = await readFile(path, "utf8");
   const record = JSON.parse(raw);

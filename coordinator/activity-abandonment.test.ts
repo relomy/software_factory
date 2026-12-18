@@ -12,11 +12,7 @@ import {
   scenario,
   taskNamed,
 } from "./activity-fixtures.ts";
-import {
-  LABEL,
-  abandonSaved,
-  crashedRun,
-} from "./activity-repair-fixtures.mjs";
+import { LABEL, abandonSaved, crashedRun } from "./activity-repair-fixtures.ts";
 import { fakeTracker, withCanonical } from "./activity-typed-fixtures.ts";
 import { savedRecord } from "./activity-record-fixtures.ts";
 import { fields } from "./shape-parsers.ts";
