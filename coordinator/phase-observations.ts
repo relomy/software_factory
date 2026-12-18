@@ -1,11 +1,30 @@
 import { readCodexActions } from "./codex-actions.ts";
 
+type Observe = (observation: Record<string, unknown>) => unknown;
+
+interface SetupRecord {
+  event?: string;
+  commandIndex?: number;
+  startedAt?: string;
+  finishedAt?: string;
+  exitCode?: number | null;
+}
+
+interface TurnResult {
+  iterations?: { sessionId?: string }[];
+}
+
 const now = () => new Date().toISOString();
 
-export async function observeOperation(observe, facts, work, outcome) {
+export async function observeOperation<T>(
+  observe: Observe | undefined | null,
+  facts: Record<string, unknown>,
+  work: () => Promise<T> | T,
+  outcome: (result: T) => string,
+) {
   if (!observe) return work();
   const start = now();
-  let result;
+  let result: T;
   let status = "failed";
   try {
     result = await work();
@@ -16,7 +35,11 @@ export async function observeOperation(observe, facts, work, outcome) {
   }
 }
 
-export function observeSetup(observe, scope, record) {
+export function observeSetup(
+  observe: Observe | undefined | null,
+  scope: string,
+  record: SetupRecord,
+) {
   if (record.event !== "finished") return;
   observe?.({
     kind: "setup",
@@ -29,21 +52,30 @@ export function observeSetup(observe, scope, record) {
   });
 }
 
-export async function observeCodexTurn(observe, sequence, work, findSession) {
+export async function observeCodexTurn<T>(
+  observe: Observe | undefined | null,
+  sequence: number,
+  work: () => Promise<T>,
+  findSession: (sessionId: string) => Promise<{ path?: string } | undefined>,
+) {
   if (!observe) return work();
   const start = now();
-  let actions;
-  let result;
-  let end;
+  let actions: Awaited<ReturnType<typeof readCodexActions>> | undefined;
+  let result: T | undefined;
+  let end: string | undefined;
   try {
     result = await work();
     end = now();
     try {
       const sessions = new Set(
-        result.iterations?.map(({ sessionId }) => sessionId).filter(Boolean),
+        (result as TurnResult).iterations
+          ?.map(({ sessionId }: { sessionId?: string }) => sessionId)
+          .filter(Boolean),
       );
       if (sessions.size === 1) {
-        const session = await findSession(sessions.values().next().value);
+        const session = await findSession(
+          sessions.values().next().value as string,
+        );
         if (session?.path)
           actions = await readCodexActions(session.path, { start, end });
       }

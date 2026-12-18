@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture } from "./explore-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import { acquireLease } from "./lease.ts";
 
 test("uncertain Explore cleanup blocks publication and another acquisition", async (t) => {

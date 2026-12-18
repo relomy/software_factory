@@ -200,7 +200,7 @@ the verdict. `checksNotRun` keeps only what the sandbox cannot do; reading this 
 
 Deviation (#22): `correction.md` has no Sandcastle counterpart, and its findings now carry a coordinator-verified
 label per finding: `[introduced]`, `[pre-existing]`, `[unknown]` (check failures, attributed by re-running the checks on
-the starting commit; see `check-attribution.mjs`) or `[hook gate]` (a hook the model's commits skipped). The Blocking
+the starting commit; see `check-attribution.ts`) or `[hook gate]` (a hook the model's commits skipped). The Blocking
 findings section gained a short legend telling the model to fix introduced, unknown and hook-gate findings and to leave
 pre-existing ones alone. Only an `introduced` failure or a hook-gate failure triggers correction; once it does, every labelled
 finding reaches the prompt, so the legend covers `[unknown]` ones that ride along (see

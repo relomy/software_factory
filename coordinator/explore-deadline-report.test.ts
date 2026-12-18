@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import { acquireLease } from "./lease.ts";
 
 test("deadline abort rejection and unconfirmed close cannot publish a report or release exclusion", async (t) => {

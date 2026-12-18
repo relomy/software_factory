@@ -1,7 +1,7 @@
 // The check-attribution tests' fake runner and checks results, shared by check-attribution.test.ts and
 // check-attribution-unknown.test.ts.
 import assert from "node:assert/strict";
-import { runChecksAndAttribute as attribute } from "./check-attribution.mjs";
+import { runChecksAndAttribute as attribute } from "./check-attribution.ts";
 
 interface AttributedFailure {
   check: string;
@@ -11,10 +11,7 @@ interface AttributedFailure {
   evidence?: unknown;
 }
 
-interface AttributionRunner {
-  head: (commit: string) => Promise<unknown>;
-  baseline: (commit: string) => Promise<unknown>;
-}
+type AttributionRunner = Parameters<typeof attribute>[1]["runner"];
 
 interface AttributedChecks {
   result?: unknown;
@@ -54,7 +51,9 @@ export const base = "a".repeat(40);
 export const head = "b".repeat(40);
 
 // What the fake runner resolves to (or throws) for one commit.
-export type Outcome = Error | Record<string, unknown>;
+export type Outcome =
+  | Error
+  | (Awaited<ReturnType<AttributionRunner["head"]>> & Record<string, unknown>);
 
 interface RunnerCall {
   kind: string;
@@ -68,7 +67,7 @@ export function fakeRunner(outcomes: Record<string, Outcome>) {
     calls.push({ kind, commit });
     const outcome = outcomes[commit];
     if (outcome instanceof Error) throw outcome;
-    return outcome;
+    return outcome as Exclude<Outcome, Error>;
   };
   return { runner: { head: run("head"), baseline: run("baseline") }, calls };
 }

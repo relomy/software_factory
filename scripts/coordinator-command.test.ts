@@ -56,7 +56,7 @@ test("a set Langfuse env file wraps the coordinator with the loader", () => {
   assert.deepEqual(
     coordinatorArgs({ ...env, LANGFUSE_ENV_FILE: "/synthetic/env" }),
     [
-      "scripts/with-langfuse-env.mjs",
+      "scripts/with-langfuse-env.ts",
       "/synthetic/env",
       "--",
       "node",

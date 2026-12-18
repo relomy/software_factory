@@ -8,7 +8,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 
 const REVIEW_FOOTER =
   "Filed by factory_ops job `weekly-review` · Explore prompt: `architecture-review`";

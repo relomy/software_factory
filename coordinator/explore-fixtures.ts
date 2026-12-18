@@ -1,11 +1,11 @@
-// Typed view of `fixtures/explore.mjs` for the `explore-*.test.ts` files that drive `runExploreCommand` through `main`.
+// Typed view of `fixtures/explore.ts` for the `explore-*.test.ts` files that drive `runExploreCommand` through `main`.
 // The fixture itself is untyped JavaScript whose results are `any`; this gives the tests the shapes they read. Not a
 // test file.
 import type { TestContext } from "node:test";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { createExploreGithub } from "./explore.ts";
 import type { ActiveWriterIdentity } from "./writer-session.ts";
-import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.mjs";
+import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.ts";
 import { parseReferenceState } from "./explore-reference.ts";
 import { fields, list, text } from "./shape-parsers.ts";
 

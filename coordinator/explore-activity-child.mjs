@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { runAbandonCommand } from "./abandon.mjs";
 import { main } from "./cli.ts";
 import { runExploreCommand } from "./explore.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import { createFileBarrier } from "./file-barrier.ts";
 import { saveRecordAtomically } from "./save-record.ts";
 import { errorMessageText } from "./error-output.ts";

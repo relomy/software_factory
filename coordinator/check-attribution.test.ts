@@ -3,7 +3,7 @@
 // check-attribution-unknown.test.ts.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { correctionRequest } from "./check-attribution.mjs";
+import { correctionRequest } from "./check-attribution.ts";
 import {
   base,
   failed,

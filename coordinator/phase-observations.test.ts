@@ -2,17 +2,29 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import {
   observeCodexTurn,
   observeOperation,
   observeSetup,
-} from "./phase-observations.mjs";
+} from "./phase-observations.ts";
 
-const facts = [];
+type Fact = {
+  kind: string;
+  scope?: string;
+  sequence?: number;
+  turn?: number;
+  action?: string;
+  outcome?: string;
+  coverage?: string;
+  start: string;
+  end: string;
+};
+
+const facts: Fact[] = [];
 const collect = () => {
   facts.length = 0;
-  return (fact) => facts.push(fact);
+  return (fact: Record<string, unknown>) => facts.push(fact as Fact);
 };
 
 test("an operation is measured around its work and reports the outcome its result implies", async () => {
@@ -21,11 +33,12 @@ test("an operation is measured around its work and reports the outcome its resul
     observe,
     { kind: "check", scope: "head", sequence: 2 },
     async () => ({ exitCode: 3 }),
-    ({ exitCode }) => (exitCode === 0 ? "completed" : "failed"),
+    ({ exitCode }: { exitCode: number }) =>
+      exitCode === 0 ? "completed" : "failed",
   );
   assert.deepEqual(result, { exitCode: 3 });
   assert.equal(facts.length, 1);
-  const [fact] = facts;
+  const [fact] = facts as [Fact];
   assert.deepEqual(
     [fact.kind, fact.scope, fact.sequence, fact.outcome],
     ["check", "head", 2, "failed"],
@@ -46,7 +59,7 @@ test("an operation that throws is observed as failed and its error propagates", 
     ),
     /boom/,
   );
-  assert.equal(facts[0].outcome, "failed");
+  assert.equal(facts[0]!.outcome, "failed");
 });
 
 test("an operation without an observer just runs its work", async () => {
@@ -98,7 +111,7 @@ test("setup observation reports only finished records with their exit code", () 
 });
 
 const stamp = () => new Date().toISOString();
-const exec = (id, command) => [
+const exec = (id: string, command: string) => [
   {
     timestamp: stamp(),
     type: "response_item",
@@ -129,19 +142,28 @@ const exec = (id, command) => [
     payload: { type: "custom_tool_call_output", call_id: id, output: [] },
   },
 ];
-const tool = (name) => ({
+const tool = (name: string) => ({
   timestamp: stamp(),
   type: "response_item",
   payload: { type: "custom_tool_call", name, call_id: `${name}-1`, input: "" },
 });
 
 // Runs one observed turn whose model writes `records` to its rollout during the turn.
-async function turnWith(t, records, { sessions = ["s1"], find } = {}) {
+interface TurnOptions {
+  sessions?: string[];
+  find?: () => Promise<{ path?: string }>;
+}
+
+async function turnWith(
+  t: TestContext,
+  records: () => unknown[],
+  { sessions = ["s1"], find }: TurnOptions = {},
+) {
   const directory = await mkdtemp(join(tmpdir(), "factory-turn-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "rollout.jsonl");
   const observe = collect();
-  const lookups = [];
+  const lookups: string[] = [];
   const result = await observeCodexTurn(
     observe,
     1,
@@ -155,14 +177,14 @@ async function turnWith(t, records, { sessions = ["s1"], find } = {}) {
       return { iterations: sessions.map((sessionId) => ({ sessionId })) };
     },
     find ??
-      (async (id) => {
+      (async (id: string) => {
         lookups.push(id);
         return { path };
       }),
   );
   return { result, lookups };
 }
-const turnFact = () => facts.find(({ kind }) => kind === "turn");
+const turnFact = () => facts.find(({ kind }) => kind === "turn") as Fact;
 const actionFacts = () => facts.filter(({ kind }) => kind === "action");
 
 test("a turn with a readable rollout reports its actions under available coverage", async (t) => {
@@ -210,7 +232,7 @@ for (const [name, options] of [
     },
   ],
   ["a session without a rollout path", { find: async () => ({}) }],
-])
+] as [string, TurnOptions][])
   test(`${name} reports unknown coverage and no actions`, async (t) => {
     const { result } = await turnWith(t, () => exec("a", "npm test"), options);
     assert.ok(result);

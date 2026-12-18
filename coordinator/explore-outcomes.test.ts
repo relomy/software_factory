@@ -6,7 +6,7 @@ import test from "node:test";
 import { main } from "./cli.ts";
 import { buildPhasePrompt } from "./prompts.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 
 // `buildPhasePrompt` types `arguments` as a string record; this is the shape the tests read.
 interface BuiltPrompt {

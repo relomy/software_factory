@@ -50,7 +50,7 @@ Pull request text, with writers enabled:
 
 ## Check attribution
 
-`runChecksAndAttribute({ head, baseCommit }, { runner })` in `coordinator/check-attribution.mjs` takes the starting commit as `baseCommit`.
+`runChecksAndAttribute({ head, baseCommit }, { runner })` in `coordinator/check-attribution.ts` takes the starting commit as `baseCommit`.
 
 - It returns the checks result plus `failures: [{ check, finding, attribution }]`, with `reason` and `evidence` added for `unknown`.
 - A failure is identified by its check name (`check-NN`, or `setup`).

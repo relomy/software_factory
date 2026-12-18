@@ -8,7 +8,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
-import { report as exploreOutput } from "./fixtures/explore.mjs";
+import { report as exploreOutput } from "./fixtures/explore.ts";
 import {
   buildRunReport,
   exploreSummaryLines,

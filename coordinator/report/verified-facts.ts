@@ -23,7 +23,7 @@ interface VerifiedFactsEntry {
   modelWork?: { head?: string | null; reviewedHead?: string | null } | null;
 }
 
-/** What check-attribution.mjs records beside an `unknown` attribution. */
+/** What check-attribution.ts records beside an `unknown` attribution. */
 interface UnknownEvidence {
   commit?: string;
   command?: string;
@@ -32,7 +32,7 @@ interface UnknownEvidence {
   message?: string;
 }
 
-/** A failing check and where it came from, as check-attribution.mjs recorded it. */
+/** A failing check and where it came from, as check-attribution.ts recorded it. */
 interface AttributedFailure {
   check: string;
   attribution: string;
@@ -208,7 +208,7 @@ function taskCommits(state: VerifiedFactsState) {
   return { lines, head: last };
 }
 
-// Why an `unknown` failure has no baseline, in plain words with the evidence (recorded by check-attribution.mjs).
+// Why an `unknown` failure has no baseline, in plain words with the evidence (recorded by check-attribution.ts).
 // Empty for a state recorded before reasons existed. It never claims the starting commit is red: unknown means no
 // check result on it says anything.
 function unknownReasonText(

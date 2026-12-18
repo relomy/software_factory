@@ -5,7 +5,7 @@ import {
   fakeTracker as untypedFakeTracker,
   operations as untypedOperations,
 } from "./activity-fixtures.ts";
-import { withExploreFixture as untypedWithExploreFixture } from "./explore-activity-fixtures.mjs";
+import { withExploreFixture as untypedWithExploreFixture } from "./explore-activity-fixtures.ts";
 
 type Operation = "read" | "add" | "remove";
 

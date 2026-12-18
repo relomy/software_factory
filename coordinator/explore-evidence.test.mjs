@@ -14,7 +14,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { buildPhasePrompt } from "./prompts.ts";
-import { exploreFixture, report } from "./fixtures/explore.mjs";
+import { exploreFixture, report } from "./fixtures/explore.ts";
 
 const experiment = {
   name: "Allow empty input",

@@ -17,17 +17,38 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
 import { fakeTracker } from "./activity-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
+type Dependencies = Parameters<typeof main>[1];
+type Tracker = ReturnType<typeof fakeTracker>;
+type LabelRequest = Parameters<Tracker["readIssueLabels"]>[0];
+
+interface SeamOptions {
+  tracker?: Tracker;
+  createComment?: (issue: number, body: string) => unknown;
+  run?: (phase: unknown, context: unknown) => unknown;
+  close?: () => unknown;
+  reportsReadiness?: boolean;
+  githubOverrides?: Record<string, unknown>;
+  runnerFailure?: Error;
+}
+
+interface Capture {
+  out: string[];
+  err: string[];
+  code?: unknown;
+  thrown?: unknown;
+}
+
 export const LABEL = "agent:in-progress";
 export const EXPLORE_SOURCE = { repo: "owner/project", issue: 9 };
 
 // The canonical directory is derived from the home directory, so the fixture points HOME at a temporary root.
-export async function withExploreFixture(body) {
+export async function withExploreFixture(body: (fixture: unknown) => unknown) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-expl-")));
   const home = process.env.HOME;
   try {
@@ -87,14 +108,17 @@ export async function withExploreFixture(body) {
         reportsReadiness = false,
         githubOverrides = {},
         runnerFailure,
-      } = {}) {
-        const published = [];
-        const comments = [];
+      }: SeamOptions = {}) {
+        const published: string[] = [];
+        const comments: unknown[] = [];
         const github = {
           identity: { mode: "gh-fallback", login: "operator" },
-          readIssueLabels: (request) => tracker.readIssueLabels(request),
-          addIssueLabel: (request) => tracker.addIssueLabel(request),
-          removeIssueLabel: (request) => tracker.removeIssueLabel(request),
+          readIssueLabels: (request: LabelRequest) =>
+            tracker.readIssueLabels(request),
+          addIssueLabel: (request: LabelRequest) =>
+            tracker.addIssueLabel(request),
+          removeIssueLabel: (request: LabelRequest) =>
+            tracker.removeIssueLabel(request),
           async getIssue() {
             return {
               number: 9,
@@ -111,7 +135,7 @@ export async function withExploreFixture(body) {
           async lockConversation() {
             return "locked";
           },
-          async createComment(issue, commentBody) {
+          async createComment(issue: number, commentBody: string) {
             if (createComment) await createComment(issue, commentBody);
             published.push(commentBody);
             const comment = {
@@ -125,7 +149,7 @@ export async function withExploreFixture(body) {
           },
           ...githubOverrides,
         };
-        const phaseRunners = [];
+        const phaseRunners: boolean[] = [];
         return {
           tracker,
           github,
@@ -138,7 +162,7 @@ export async function withExploreFixture(body) {
               phaseRunners.push(true);
               return {
                 ...(reportsReadiness ? { reportsReadiness: true } : {}),
-                run: (phase, context) =>
+                run: (phase: unknown, context: unknown) =>
                   (run ?? (async () => report))(phase, context),
                 ...(close ? { close } : {}),
               };
@@ -163,8 +187,15 @@ export async function withExploreFixture(body) {
         ];
       },
       // Runs `call` (default: the production CLI), capturing console output.
-      async run(args, dependencies, { rejects = false, call = main } = {}) {
-        const lines = { out: [], err: [] };
+      async run(
+        args: string[],
+        dependencies: Dependencies,
+        {
+          rejects = false,
+          call = main,
+        }: { rejects?: boolean; call?: typeof main } = {},
+      ) {
+        const lines: Capture = { out: [], err: [] };
         const { log, error } = console;
         console.log = (...parts) => lines.out.push(parts.join(" "));
         console.error = (...parts) => lines.err.push(parts.join(" "));
@@ -186,7 +217,9 @@ export async function withExploreFixture(body) {
         );
         if (names.length !== 1)
           throw new Error(`expected one Explore record, found ${names.length}`);
-        return JSON.parse(await readFile(join(directory, names[0]), "utf8"));
+        return JSON.parse(
+          await readFile(join(directory, names[0] as string), "utf8"),
+        ) as unknown;
       },
       async savedExploreOrNull(directory = canonical) {
         try {

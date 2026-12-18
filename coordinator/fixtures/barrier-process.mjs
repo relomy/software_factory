@@ -8,7 +8,7 @@ import { abandonExecution } from "../abandon.mjs";
 import { saveRecordAtomically } from "../save-record.ts";
 import { runTask } from "../engine.ts";
 import { main } from "../cli.ts";
-import { exploreFixture } from "./explore.mjs";
+import { exploreFixture } from "./explore.ts";
 
 const [mode, rawConfiguration] = process.argv.slice(2);
 const configuration = JSON.parse(rawConfiguration);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { createExploreGithub } from "./explore.ts";
-import { exploreFixture } from "./fixtures/explore.mjs";
+import { exploreFixture } from "./fixtures/explore.ts";
 import { fakeWriterSession } from "./writer-session-fake.ts";
 
 interface GhCallOptions {

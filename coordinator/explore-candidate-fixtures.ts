@@ -12,7 +12,7 @@ import {
   type FiledIssue,
 } from "./explore-fixtures.ts";
 import { publishArgs } from "./explore-publish-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 
 export const REVIEW_FOOTER =
   "Filed by factory_ops job `weekly-review` · Explore prompt: `architecture-review`";

@@ -18,18 +18,6 @@
   "coordinator/activity-review-pr.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/agent-result-reading.ts": {
-    "typescript(no-unsafe-assignment)": 1
-  },
-  "coordinator/check-attribution.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/check-correction.ts": {
-    "typescript(no-unsafe-assignment)": 3,
-    "typescript(no-unsafe-call)": 1,
-    "typescript(no-unsafe-member-access)": 4,
-    "typescript(no-unsafe-return)": 1
-  },
   "coordinator/check-temp-seatbelt.test.mjs": {
     "typescript-only": 1
   },
@@ -172,9 +160,6 @@
   "coordinator/explore-activity-child.mjs": {
     "typescript-only": 1
   },
-  "coordinator/explore-activity-fixtures.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/explore-evidence.test.mjs": {
     "typescript-only": 1
   },
@@ -183,9 +168,6 @@
     "typescript(no-unsafe-return)": 1
   },
   "coordinator/fixtures/barrier-process.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/fixtures/explore.mjs": {
     "typescript-only": 1
   },
   "coordinator/independent-acceptance.mjs": {
@@ -223,12 +205,6 @@
     "typescript(no-unsafe-assignment)": 13,
     "typescript(no-unsafe-call)": 1,
     "typescript(no-unsafe-member-access)": 13
-  },
-  "coordinator/phase-observations.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/phase-observations.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/readiness-retirement.test.mjs": {
     "typescript-only": 1
@@ -451,12 +427,6 @@
     "typescript-only": 1
   },
   "scripts/test-portability.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/with-langfuse-env.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/with-langfuse-env.test.mjs": {
     "typescript-only": 1
   }
 }

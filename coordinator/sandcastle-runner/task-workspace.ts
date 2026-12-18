@@ -12,7 +12,7 @@ import {
   hostDarwinTempDirectory,
   nativeSandboxOptions,
 } from "../native-sandbox-options.ts";
-import { observeSetup } from "../phase-observations.mjs";
+import { observeSetup } from "../phase-observations.ts";
 import type { PhaseContext } from "../run-task-types.ts";
 import { openTaskSandboxes } from "../task-sandboxes.mjs";
 import type { Diagnostics } from "./diagnostics.ts";
@@ -208,7 +208,11 @@ export class TaskWorkspace<Sandbox> {
         recordSetup: (record: SetupRecord) =>
           this.#diagnostics.writeSetupRecord(record),
         recordModelSetup: (record: unknown) =>
-          observeSetup(recorders.observation, "model", record),
+          observeSetup(
+            recorders.observation as Parameters<typeof observeSetup>[0],
+            "model",
+            record as Parameters<typeof observeSetup>[2],
+          ),
         prepareWorktree: (worktreePath: string) =>
           prepareSandboxHooks(
             this.#checkout(),

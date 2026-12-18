@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import { buildPhasePrompt } from "./prompts-fixture.ts";
 
 const REVIEW_FOOTER =

@@ -10,7 +10,7 @@ import test from "node:test";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { runExploreCommand } from "./explore.ts";
 import { exploreFinalEnded } from "./activity.ts";
-import { EXPLORE_SOURCE, LABEL } from "./explore-activity-fixtures.mjs";
+import { EXPLORE_SOURCE, LABEL } from "./explore-activity-fixtures.ts";
 import {
   fakeTracker,
   gitConfig,

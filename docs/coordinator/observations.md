@@ -61,7 +61,7 @@ Group by parent observation ID and order action children by their sequence. Subt
 
 ## Factory requests
 
-The operator provisions one private file outside every checkout, `~/.software-factory-langfuse/env`, mode 0600 in a 0700 directory. It holds `KEY=value` lines for `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_BASE_URL`. The repository variable `FACTORY_LANGFUSE_ENV_FILE` holds its absolute path (a path, not a secret). The [factory_ops receiver](https://github.com/relomy/factory_ops/blob/main/docs/factory-receiver.md) reads that variable and passes it to its coordinator step only, and `scripts/with-langfuse-env.mjs` wraps the coordinator command:
+The operator provisions one private file outside every checkout, `~/.software-factory-langfuse/env`, mode 0600 in a 0700 directory. It holds `KEY=value` lines for `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_BASE_URL`. The repository variable `FACTORY_LANGFUSE_ENV_FILE` holds its absolute path (a path, not a secret). The [factory_ops receiver](https://github.com/relomy/factory_ops/blob/main/docs/factory-receiver.md) reads that variable and passes it to its coordinator step only, and `scripts/with-langfuse-env.ts` wraps the coordinator command:
 
 - The file is parsed as data and never executed or sourced. Only the three keys are read; other lines are ignored. A line may start with `export `. One pair of matching quotes around a value is removed; a `#` after a value is part of the value, and only a line starting with `#` is a comment. An empty value counts as missing. The wrapper sets `LANGFUSE_ENABLED=1` for the coordinator and nothing else.
 - Values are never printed. The wrapper does not trace the shell.

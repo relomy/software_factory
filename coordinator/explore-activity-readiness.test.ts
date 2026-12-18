@@ -6,7 +6,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { exploreFinalEnded } from "./activity.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import {
   fakeTracker,
   gitConfig,
