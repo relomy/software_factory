@@ -262,6 +262,7 @@ export async function runAgentTurns(
                         agentTempDirectory!,
                         (await runner.readClaudeToken())!,
                         resultSchema,
+                        phase,
                       )
                     : codex(runner.model, {
                         captureSessions: true,
