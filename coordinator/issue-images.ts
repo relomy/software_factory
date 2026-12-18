@@ -122,6 +122,8 @@ function checkAddress(raw: string, hosts: Set<string>): URL {
     throw new Refusal("the host is not a GitHub image host");
   if (url.username || url.password)
     throw new Refusal("the address carries a login");
+  // `URL` drops the default port, so any port left is not 443.
+  if (url.port) throw new Refusal("the address names a port");
   return url;
 }
 
@@ -157,6 +159,18 @@ function addressFor(reference: URL, sources: URL[]) {
   return rendered ?? reference;
 }
 
+// The promise's answer, or a rejection when the signal fires first; the promise's own late answer is dropped.
+function withinSignal<T>(promise: Promise<T>, signal: AbortSignal) {
+  promise.catch(() => {});
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) return reject(new Error("timed out"));
+    signal.addEventListener("abort", () => reject(new Error("timed out")), {
+      once: true,
+    });
+    promise.then(resolve, reject);
+  });
+}
+
 async function readLimited(response: Response, maxBytes: number) {
   const declared = Number(response.headers.get("content-length"));
   if (declared > maxBytes) throw new Refusal(`larger than ${maxBytes} bytes`);
@@ -171,14 +185,15 @@ async function readLimited(response: Response, maxBytes: number) {
   return Buffer.concat(chunks);
 }
 
-// One image, with no credential: every redirect is checked against the allowlist before it is followed.
+// One image, with no credential. The one place an address is checked before it is fetched: the first (a rendered or the
+// body's own) and every redirect must be HTTPS, on an allowlisted host, on the default port, with no login.
 async function download(
-  start: URL,
+  first: URL,
   fetch: typeof globalThis.fetch,
   signal: AbortSignal,
   maxBytes: number,
 ) {
-  let url = start;
+  let url = checkAddress(first.href, REDIRECT_HOSTS);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Each hop depends on the previous answer.
     const response = await fetch(url, { redirect: "manual", signal });
@@ -245,7 +260,7 @@ export async function downloadIssueImages({
   let sources: URL[] = [];
   let unreadable = false;
   try {
-    sources = renderedSources(await readHtml());
+    sources = renderedSources(await withinSignal(readHtml(), signal));
   } catch {
     unreadable = true;
   }
@@ -290,7 +305,14 @@ export async function downloadIssueImages({
   return result;
 }
 
-const quote = (text: string) => JSON.stringify(text);
+// One line that can neither close nor open a tag: JSON escapes newlines and quotes, and the angle brackets and the
+// Unicode line separators are escaped too.
+const quote = (text: string) =>
+  JSON.stringify(text).replaceAll(
+    /[<>\u2028\u2029\u0085]/gu,
+    (character) =>
+      `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 
 /**
  * The prompt's section for the images: task data, each file with its alt text and place, each failure with its reason,
@@ -314,7 +336,7 @@ export function renderIssueImages(images: IssueImages | undefined): string {
       "<issue-images>",
       ...images.images.map(
         (image) =>
-          `- path: ${image.path}; alt text: ${quote(image.alt)}; place: ${image.place}`,
+          `- path: ${image.path}; alt text: ${quote(image.alt)}; place: ${quote(image.place)}`,
       ),
       "</issue-images>",
     );
@@ -327,7 +349,7 @@ export function renderIssueImages(images: IssueImages | undefined): string {
       "<issue-images-missing>",
       ...images.failures.map(
         (failure) =>
-          `- ${failure.source}; alt text: ${quote(failure.alt)}; place: ${failure.place}; reason: ${failure.reason}`,
+          `- source: ${quote(failure.source)}; alt text: ${quote(failure.alt)}; place: ${quote(failure.place)}; reason: ${quote(failure.reason)}`,
       ),
       "</issue-images-missing>",
     );
