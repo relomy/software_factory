@@ -32,7 +32,9 @@ type PrintingAgent = Parameters<ModelTurn>[0]["agent"] & {
   buildPrintCommand: (options: {
     prompt: string;
     dangerouslySkipPermissions: boolean;
-  }) => { command: string };
+  }) => {
+    command: string;
+  };
 };
 
 interface Script {
@@ -113,11 +115,11 @@ async function reviewHarness({ replies }: Script) {
       discards.push(discarded);
     },
   };
-  const run = async () =>
-    (await harness.runner.run("review", context as never)) as Record<
-      string,
-      unknown
-    >;
+  const run = async (signal?: AbortSignal) =>
+    (await harness.runner.run("review", {
+      ...context,
+      ...(signal ? { signal } : {}),
+    } as never)) as Record<string, unknown>;
   return Object.assign(harness, {
     prompts,
     agents,
@@ -300,6 +302,24 @@ for (const [name, reply] of [
         assert.equal(harness.discards.length, 1);
       },
     ));
+
+test("the run's own abort during the fix turn ends the phase instead of leaving the findings unresolved", () => {
+  const controller = new AbortController();
+  return withHarness(
+    {
+      replies: [
+        list(finding()),
+        () => {
+          controller.abort();
+          return new Error("aborted");
+        },
+      ],
+    },
+    async (current) => {
+      await assert.rejects(current.run(controller.signal));
+    },
+  );
+});
 
 test("a fix turn that leaves uncommitted changes has its commits discarded", () =>
   withHarness(

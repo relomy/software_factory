@@ -18,7 +18,7 @@ import type { SavedRun } from "./saved-run-resume.ts";
 import { prTextFields } from "./pull-request-text-fixtures.ts";
 
 /** The pull request review and publication of a saved PR-head run, which the saved-run type leaves unchecked. */
-interface ReviewedRun {
+export interface ReviewedRun {
   pullRequestReview: Record<string, unknown>;
   publication: Record<string, unknown> & {
     pullRequest: Record<string, unknown>;

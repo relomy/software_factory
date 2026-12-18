@@ -17,7 +17,8 @@ import {
   pullRequest,
   task,
 } from "./pr-review-fixture.ts";
-import type { PrReviewEnvironment } from "./pr-review-fixture.ts";
+import type { PrReviewEnvironment, ReviewedRun } from "./pr-review-fixture.ts";
+import type { SavedRun } from "./saved-run-resume.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const finding = (extra: Record<string, unknown> = {}) => ({
@@ -39,16 +40,25 @@ interface Options {
   checksPass?: boolean;
   draft?: boolean;
   factoryOwned?: boolean;
+  // The run's own abort arrives while the fix commit is being checked.
+  abortInFixChecks?: boolean;
 }
 
 async function review(
   findings: unknown[],
-  { fix = false, checksPass = true, ...pr }: Options = {},
+  {
+    fix = false,
+    checksPass = true,
+    abortInFixChecks = false,
+    ...pr
+  }: Options = {},
 ) {
+  const controller = new AbortController();
   const events: unknown[] = [];
   const comments: string[] = [];
   const checked: string[] = [];
   let ended: Awaited<ReturnType<typeof runTask>> | undefined;
+  let thrown: unknown;
   let environmentSeen: PrReviewEnvironment | undefined;
   let fixCommit: string | undefined;
   let remoteHead = "";
@@ -62,6 +72,10 @@ async function review(
         if (phase === "checks") {
           const at = context.head ?? context.currentHead;
           checked.push(at);
+          if (abortInFixChecks && at === fixCommit) {
+            controller.abort(new Error("Run exceeded its deadline"));
+            return { result: "failed" };
+          }
           return {
             result: checksPass || at !== fixCommit ? "passed" : "failed",
           };
@@ -78,7 +92,8 @@ async function review(
         };
       },
     };
-    ended = await runTask(task, runner, env.stateDirectory, {
+    const started = runTask(task, runner, env.stateDirectory, {
+      signal: controller.signal,
       coordinatorIdentity,
       reviewPullRequest: {
         ...pullRequest(env.prHead, env.comparisonFor()),
@@ -92,12 +107,19 @@ async function review(
         tracker: fakeTracker(events, comments),
       },
     });
+    if (abortInFixChecks)
+      await started.catch((error: unknown) => {
+        thrown = error;
+      });
+    else ended = await started;
     remoteHead = git(env.remote, "rev-parse", "refs/heads/factory/original");
   });
-  const state = ended!;
-  assertReviewedRun(state);
+  // `ended` is unset only when the run's own abort threw.
+  const state = ended as SavedRun & ReviewedRun;
+  if (ended) assertReviewedRun(ended);
   return {
     state,
+    thrown,
     remoteHead,
     events,
     comments,
@@ -215,6 +237,16 @@ test("fix commits whose checks fail are discarded, nothing is pushed, and the fi
     (state.reviewGate as { requiredUnresolved: number }).requiredUnresolved,
     1,
   );
+});
+
+test("the run's own abort while the fix commit is checked ends the run, not the findings as unresolved", async () => {
+  const { thrown, comments, remoteHead, env } = await review(
+    [finding({ disposition: "fixed", reason: undefined })],
+    { fix: true, abortInFixChecks: true },
+  );
+  assert.match(String(thrown), /Run exceeded its deadline/u);
+  assert.equal(remoteHead, env.prHead);
+  assert.equal(comments.length, 0);
 });
 
 test("a pull request the factory does not own is never marked ready or edited, and the body line is never printed", async () => {
