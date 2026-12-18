@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
   lstatSync,
   mkdirSync,
@@ -15,11 +16,9 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
   createMissingCheckout,
-  fetchFailureMessage,
   prepareSourceCheckout,
   standardCheckoutPath,
 } from "./forwarded-request.ts";
-import { fixtureRepo } from "./test-inventory-fixture.ts";
 import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
 
 test("the standard checkout path is the home directory plus owner/repo", () => {
@@ -165,38 +164,151 @@ for (const [name, spoil] of [
     assert.deepEqual(activeChecks, [checkout]);
   });
 
-test("a failed fetch says the writer token may lack access to the repository", () => {
-  const message = fetchFailureMessage("relomy/dk_results");
-  assert.match(message, /writer token may lack access to relomy\/dk_results/u);
-  assert.doesNotMatch(message, /ghp_|github_pat_|Authorization|token file/u);
+// A `git` in front of the real one on PATH: it logs each call, may hang or fail on chosen calls, then runs the real git.
+function fakeGit(t: TestContext, script: string) {
+  const dir = scratchDirectory(t);
+  const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+  writeFileSync(
+    join(dir, "git"),
+    `#!/bin/sh\nREAL=${real}\nLOG=${dir}/calls\nif [ "$1" = fetch ]; then\necho x >> "$LOG"\nN=$(wc -l < "$LOG" | tr -d ' ')\n${script}\nfi\nexec "$REAL" "$@"\n`,
+    { mode: 0o755 },
+  );
+  return { PATH: `${dir}:${process.env.PATH}`, calls: join(dir, "calls") };
+}
+
+function fetchHarness(t: TestContext, script: string) {
+  const { checkout, activeChecks, upstream } = createdCheckout(t);
+  const fake = fakeGit(t, script);
+  const rejections: string[] = [];
+  const waits: number[] = [];
+  const env = {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: `url.${upstream}.insteadOf`,
+    GIT_CONFIG_VALUE_0: "https://github.com/relomy/dk_results.git",
+    PATH: fake.PATH,
+  };
+  const prepare = (options = {}) =>
+    prepareSourceCheckout(
+      "relomy/dk_results",
+      checkout,
+      {
+        assertActive: (path: string) => {
+          activeChecks.push(path);
+        },
+        env,
+        reject: (reason: string) => {
+          rejections.push(reason);
+          return new Error(`rejected: ${reason}`);
+        },
+      },
+      {
+        wait: async (ms: number) => {
+          waits.push(ms);
+        },
+        ...options,
+      },
+    );
+  const fetches = () =>
+    readFileSync(fake.calls, "utf8").split("\n").filter(Boolean).length;
+  return { checkout, activeChecks, rejections, waits, prepare, fetches };
+}
+
+const failWith = (stderr: string) => `echo '${stderr}' >&2; exit 128`;
+
+test("a fetch that fails with a retryable reason and then succeeds prepares the checkout", async (t) => {
+  const h = fetchHarness(
+    t,
+    `if [ "$N" -lt 3 ]; then ${failWith("fatal: unable to access: Could not resolve host: github.com")}; fi`,
+  );
+  await h.prepare();
+  assert.equal(h.fetches(), 3);
+  assert.deepEqual(h.waits, [1_000, 3_000]);
+  assert.equal(h.activeChecks.length, 3);
+  assert.ok(git(h.checkout, "rev-parse", "main"));
 });
 
-test("preparing the source checkout throws the access message when the fetch fails", async () => {
-  const repository = "relomy/dk_results";
-  const fixture = fixtureRepo({});
-  try {
-    fixture.run("git", [
-      "remote",
-      "add",
-      "origin",
-      `https://github.com/${repository}.git`,
-    ]);
-    // Redirect the GitHub URL to a path that does not exist: no network access.
-    const env = {
-      GIT_CONFIG_COUNT: "1",
-      GIT_CONFIG_KEY_0: "url./nonexistent/forwarded-source/.insteadOf",
-      GIT_CONFIG_VALUE_0: "https://github.com/",
-    };
-    await assert.rejects(
-      prepareSourceCheckout(repository, fixture.root, {
-        assertActive: () => undefined,
-        env,
-        reject: () =>
-          assert.fail("a missing path is not a credential rejection"),
-      }),
-      (error: Error) => error.message === fetchFailureMessage(repository),
+test("a fetch that outlasts its limit is stopped and retried", async (t) => {
+  const h = fetchHarness(t, `if [ "$N" -lt 2 ]; then sleep 30; fi`);
+  await h.prepare({ firstFetchTimeoutMs: 300 });
+  assert.equal(h.fetches(), 2);
+});
+
+test("when every attempt fails the error names the reason and the attempts, not token access", async (t) => {
+  const h = fetchHarness(
+    t,
+    failWith("fatal: unable to access: Could not resolve host: github.com"),
+  );
+  await assert.rejects(h.prepare(), (error: Error) => {
+    assert.match(error.message, /host could not be resolved \(3 attempts\)/u);
+    assert.doesNotMatch(error.message, /token/u);
+    assert.equal(error.cause, undefined);
+    return true;
+  });
+  assert.equal(h.fetches(), 3);
+});
+
+test("when every attempt times out the error says so with the attempts", async (t) => {
+  const h = fetchHarness(t, "sleep 30");
+  await assert.rejects(
+    h.prepare({ firstFetchTimeoutMs: 200 }),
+    (error: Error) => {
+      assert.match(error.message, /timed out after 0\.2s \(3 attempts\)/u);
+      assert.doesNotMatch(error.message, /token/u);
+      return true;
+    },
+  );
+});
+
+test("a checkout with origin/main gets the shorter limit and one without gets the longer", async (t) => {
+  const h = fetchHarness(t, `if [ "$N" -lt 2 ]; then sleep 30; fi`);
+  await h.prepare({ timeoutMs: 100, firstFetchTimeoutMs: 400 });
+  assert.equal(h.fetches(), 2);
+  git(h.checkout, "update-ref", "-d", "refs/remotes/origin/main");
+  const second = fetchHarness(t, "sleep 1");
+  await second.prepare({ timeoutMs: 100, firstFetchTimeoutMs: 5_000 });
+  assert.equal(second.fetches(), 1);
+  await assert.rejects(
+    second.prepare({ timeoutMs: 100, firstFetchTimeoutMs: 5_000 }),
+    /timed out after 0\.1s/u,
+  );
+});
+
+test("HTTP 401 is rejected through access on the first attempt", async (t) => {
+  const h = fetchHarness(
+    t,
+    failWith("error: The requested URL returned error: 401"),
+  );
+  await assert.rejects(h.prepare(), /rejected: HTTP status 401/u);
+  assert.deepEqual(h.rejections, ["HTTP status 401"]);
+  assert.equal(h.fetches(), 1);
+});
+
+for (const status of ["403", "404"])
+  test(`HTTP ${status} fails on the first attempt and mentions access`, async (t) => {
+    const h = fetchHarness(
+      t,
+      failWith(`error: The requested URL returned error: ${status}`),
     );
-  } finally {
-    fixture.dispose();
-  }
+    await assert.rejects(
+      h.prepare(),
+      new RegExp(
+        `HTTP status ${status} \\(1 attempt\\); the writer token may lack access to relomy/dk_results`,
+        "u",
+      ),
+    );
+    assert.equal(h.fetches(), 1);
+  });
+
+test("a credential in git's output stays out of the error", async (t) => {
+  const h = fetchHarness(
+    t,
+    failWith(
+      "fatal: unable to access https://x-access-token:ghs_SECRET@github.com/: The requested URL returned error: 403",
+    ),
+  );
+  await assert.rejects(h.prepare(), (error: Error) => {
+    assert.doesNotMatch(error.message, /ghs_SECRET/u);
+    assert.equal(error.cause, undefined);
+    return true;
+  });
 });

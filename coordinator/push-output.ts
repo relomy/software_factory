@@ -143,3 +143,11 @@ export function appendPushRejections(error: Error & { stdout?: unknown }) {
     .filter((line) => line.startsWith("!\t"));
   if (rejections.length) error.message += `\n${rejections.join("\n")}`;
 }
+
+// A 5xx, a network reason or no recognised reason may pass on its own; a credential or another HTTP status will not.
+export function isRetryableReason(reason: string | undefined) {
+  if (reason === undefined) return true;
+  const status = /^HTTP status (\d{3})$/u.exec(reason)?.[1];
+  if (status) return status.startsWith("5");
+  return !/credential rejection$/u.test(reason);
+}
