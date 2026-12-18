@@ -2,8 +2,13 @@
 // comment once, and mark it ready. Private to `coordinator/gh.ts`.
 import { findByMarker } from "../markers.ts";
 import { bodyAsOfHead, type BodyEdit } from "../pull-request-body-history.ts";
-import { restAuthor, type RestEntry } from "../trusted-text.ts";
+import {
+  restAuthor,
+  type RestEntry,
+  type TrustPolicy,
+} from "../trusted-text.ts";
 import type { GhCall } from "./issue-labels.ts";
+import { diffLinesOf, type GhPullRequestFile } from "./pull-request-diff.ts";
 
 /** `gh` with JSON output: resolves with the parsed stdout, unvalidated; `T` is the shape the caller reads. */
 export type GhJson = <T>(args: string[], operation?: string) => Promise<T>;
@@ -21,6 +26,18 @@ interface PullRequestDependencies {
   json: GhJson;
   listComments: (issue: number) => Promise<GhComment[]>;
   postComment: (issue: number, body: string) => Promise<{ id: number | null }>;
+  /** Every page of a list endpoint. */
+  pages: <T>(path: string, operation?: string) => Promise<T[]>;
+  /** Who is trusted: a pull request review carrying the marker counts as the factory's only when the App wrote it. */
+  trust?: TrustPolicy;
+}
+
+/** One inline comment of a review: a line on the right side of the diff. */
+export interface InlineComment {
+  path: string;
+  line: number;
+  side: "RIGHT";
+  body: string;
 }
 
 /** One entry of `gh pr list --json`, with the recovery fields when they were asked for. */
@@ -60,6 +77,8 @@ export function pullRequestOperations({
   json,
   listComments,
   postComment,
+  pages,
+  trust = {},
 }: PullRequestDependencies) {
   async function findPullRequest({
     branch,
@@ -289,6 +308,70 @@ export function pullRequestOperations({
     };
   }
 
+  /** The right-side lines of the diff, by path: every page of the pull request's files. Reads only. */
+  async function readPullRequestDiffLines({
+    pullRequest: { number },
+  }: {
+    pullRequest: PullRequestReference;
+  }): Promise<Map<string, Set<number>>> {
+    return diffLinesOf(
+      await pages<GhPullRequestFile>(
+        `repos/${repo}/pulls/${number}/files`,
+        "pull request files list",
+      ),
+    );
+  }
+
+  /**
+   * One `COMMENT` review at `commit` holding `comments`, unless a review by the factory already carries `marker`.
+   * -> `{ posted: false }` for an existing review, `{ posted: true, id }` for a new one.
+   */
+  async function postInlineReview({
+    pullRequest: { number },
+    commit,
+    marker,
+    body,
+    comments,
+  }: {
+    pullRequest: PullRequestReference;
+    commit: string;
+    marker: string;
+    body: string;
+    comments: InlineComment[];
+  }) {
+    const reviews = await pages<{
+      body?: string | null;
+      user?: { login?: string | null } | null;
+    }>(`repos/${repo}/pulls/${number}/reviews`, "pull request review list");
+    const ours = reviews.filter(
+      (review) =>
+        !trust.appLogin ||
+        review.user?.login?.toLowerCase() === trust.appLogin.toLowerCase(),
+    );
+    if (findByMarker(ours, marker)) return { posted: false as const };
+    const created = JSON.parse(
+      (await call(
+        [
+          "api",
+          "--method",
+          "POST",
+          `repos/${repo}/pulls/${number}/reviews`,
+          "--input",
+          "-",
+        ],
+        JSON.stringify({
+          commit_id: commit,
+          event: "COMMENT",
+          body,
+          comments,
+        }),
+        undefined,
+        "pull request review post",
+      )) || "null",
+    ) as { id?: number } | null;
+    return { posted: true as const, id: created?.id ?? null };
+  }
+
   async function markReady<PullRequest extends PullRequestReference>({
     pullRequest,
   }: {
@@ -321,6 +404,8 @@ export function pullRequestOperations({
     createDraftPullRequest,
     updatePullRequest,
     postReviewComment,
+    readPullRequestDiffLines,
+    postInlineReview,
     markReady,
     markDraft,
   };

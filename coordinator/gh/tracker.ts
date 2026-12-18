@@ -160,9 +160,19 @@ export function createGhTracker({
     createDraftPullRequest,
     updatePullRequest,
     postReviewComment,
+    readPullRequestDiffLines,
+    postInlineReview,
     markReady,
     markDraft,
-  } = pullRequestOperations({ repo, call, json, listComments, postComment });
+  } = pullRequestOperations({
+    repo,
+    call,
+    json,
+    listComments,
+    postComment,
+    pages,
+    trust,
+  });
   const { readDiscussion } = createDiscussionReader({
     repo,
     json,
@@ -187,6 +197,8 @@ export function createGhTracker({
     createDraftPullRequest,
     updatePullRequest,
     postReviewComment,
+    readPullRequestDiffLines,
+    postInlineReview,
     markReady,
     markDraft,
     readDiscussion,
