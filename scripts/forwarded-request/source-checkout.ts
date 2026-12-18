@@ -1,7 +1,8 @@
 // Prepares the forwarded repository's source checkout: a clean `main` with its canonical HTTPS origin, fast-forwarded
 // to GitHub's `main` with the writer credential and holding a valid factory config. Private to
 // `scripts/forwarded-request.ts`.
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import {
   existsSync,
   mkdirSync,
@@ -18,10 +19,66 @@ import {
 } from "../../coordinator/factory-config.ts";
 import { gitChildEnv } from "../../coordinator/git-env.ts";
 import { hostGit } from "../../coordinator/host-git.ts";
-import { gitFailureReason } from "../../coordinator/push-output.ts";
+import {
+  gitFailureReason,
+  isRetryableReason,
+} from "../../coordinator/push-output.ts";
+import {
+  pauseBetweenAttempts,
+  RETRY_DELAYS_MS,
+  type Wait,
+} from "../../coordinator/retry-delays.ts";
 
-export function fetchFailureMessage(repository: string) {
-  return `Could not fetch forwarded source main with the factory writer credential; the writer token may lack access to ${repository}`;
+const execFileAsync = promisify(execFile);
+
+// One fetch attempt may run this long. The first fetch of a served repository downloads all of it, so it gets longer.
+export const FETCH_TIMEOUT_MS = 60_000;
+export const FIRST_FETCH_TIMEOUT_MS = 300_000;
+
+export interface FetchRetryOptions {
+  wait?: Wait;
+  timeoutMs?: number;
+  firstFetchTimeoutMs?: number;
+}
+
+function hasOriginMain(checkout: string) {
+  try {
+    hostGit(
+      checkout,
+      "rev-parse",
+      "--verify",
+      "-q",
+      "refs/remotes/origin/main",
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// A limit of whole minutes reads as minutes ("5 minutes"), any other as seconds ("0.2s").
+export function describeLimit(limitMs: number) {
+  const minutes = limitMs / 60_000;
+  if (Number.isInteger(minutes) && minutes >= 1)
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return `${limitMs / 1000}s`;
+}
+
+function fetchFailureText(
+  repository: string,
+  reason: string | undefined,
+  timedOut: boolean,
+  limit: number,
+  attempt: number,
+) {
+  const plural = attempt === 1 ? "attempt" : "attempts";
+  const cause = timedOut
+    ? `the fetch timed out after ${describeLimit(limit)}`
+    : (reason ?? "git fetch failed");
+  const base = `Could not fetch forwarded source main for ${repository}: ${cause} (${attempt} ${plural})`;
+  return reason === "HTTP status 403" || reason === "HTTP status 404"
+    ? `${base}; the writer token may lack access to ${repository}`
+    : base;
 }
 
 // Where a served repository's source checkout lives on the runner: one per repository, derived from the home
@@ -64,6 +121,7 @@ export async function prepareSourceCheckout(
     env: NodeJS.ProcessEnv;
     reject: (reason: string) => Error;
   },
+  options: FetchRetryOptions = {},
 ) {
   const origin = `https://github.com/${repository}.git`;
   if (
@@ -79,30 +137,47 @@ export async function prepareSourceCheckout(
       "Forwarded source must be a clean main checkout with its canonical HTTPS origin",
     );
 
-  access.assertActive(checkout);
-  try {
-    execFileSync(
-      "git",
-      [
-        "fetch",
-        "--no-tags",
-        "--no-recurse-submodules",
-        origin,
-        "refs/heads/main:refs/remotes/origin/main",
-      ],
-      {
-        cwd: checkout,
-        env: { ...gitChildEnv(), ...access.env },
-        stdio: "pipe",
-      },
-    );
-  } catch (error) {
-    const reason = gitFailureReason(error);
+  const wait = options.wait ?? pauseBetweenAttempts;
+  const limit = hasOriginMain(checkout)
+    ? (options.timeoutMs ?? FETCH_TIMEOUT_MS)
+    : (options.firstFetchTimeoutMs ?? FIRST_FETCH_TIMEOUT_MS);
+  for (let attempt = 1; ; attempt += 1) {
+    access.assertActive(checkout);
+    let reason: string | undefined;
+    let timedOut = false;
+    try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each retry waits for the attempt before it.
+      await execFileAsync(
+        "git",
+        [
+          "fetch",
+          "--no-tags",
+          "--no-recurse-submodules",
+          origin,
+          "refs/heads/main:refs/remotes/origin/main",
+        ],
+        {
+          cwd: checkout,
+          env: { ...gitChildEnv(), ...access.env },
+          timeout: limit,
+        },
+      );
+      break;
+    } catch (error) {
+      timedOut = (error as { killed?: unknown })?.killed === true;
+      reason = timedOut ? undefined : gitFailureReason(error);
+    }
     if (reason === "HTTP status 401" || reason === "HTTP credential rejection")
       throw access.reject(reason);
-    // The underlying error can contain the transport credential.
-    // oxlint-disable-next-line eslint/preserve-caught-error -- Do not retain credential-bearing errors.
-    throw new Error(fetchFailureMessage(repository));
+    const delay = RETRY_DELAYS_MS[attempt - 1];
+    if (delay === undefined || !(timedOut || isRetryableReason(reason))) {
+      // Git's own error can contain the transport credential, so only the fixed reason is kept.
+      throw new Error(
+        fetchFailureText(repository, reason, timedOut, limit, attempt),
+      );
+    }
+    // oxlint-disable-next-line eslint/no-await-in-loop -- The pause before the next attempt.
+    await wait(delay);
   }
   hostGit(checkout, "merge", "--ff-only", "refs/remotes/origin/main");
   const commit = hostGit(checkout, "rev-parse", "refs/heads/main");

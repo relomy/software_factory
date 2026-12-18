@@ -5,7 +5,11 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { gitChildEnv } from "../git-env.ts";
-import { appendPushRejections, gitFailureReason } from "../push-output.ts";
+import {
+  appendPushRejections,
+  gitFailureReason,
+  isRetryableReason,
+} from "../push-output.ts";
 import {
   pauseBetweenAttempts,
   RETRY_DELAYS_MS,
@@ -167,14 +171,6 @@ export function createGuardedGit({
     }
   };
   return run;
-}
-
-// A 5xx, a network reason or no recognised reason may pass on its own; a credential or another HTTP status will not.
-function isRetryableReason(reason: string | undefined) {
-  if (reason === undefined) return true;
-  const status = /^HTTP status (\d{3})$/u.exec(reason)?.[1];
-  if (status) return status.startsWith("5");
-  return !/credential rejection$/u.test(reason);
 }
 
 function failureMessage(

@@ -15,7 +15,7 @@ import {
 } from "../coordinator/writer-session.ts";
 import {
   createMissingCheckout,
-  fetchFailureMessage,
+  describeLimit,
   prepareSourceCheckout,
   standardCheckoutPath,
 } from "./forwarded-request/source-checkout.ts";
@@ -23,7 +23,7 @@ import { isRepositoryName } from "./repository-name.ts";
 
 export {
   createMissingCheckout,
-  fetchFailureMessage,
+  describeLimit,
   prepareSourceCheckout,
   standardCheckoutPath,
 };
