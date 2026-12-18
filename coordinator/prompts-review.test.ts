@@ -339,3 +339,25 @@ test("the review prompt names redRun as its own bullet, checked against the comm
     /Read the full diff, test files included:[^\n]*The coordinator checks that you read the test files\./u,
   );
 });
+
+test("the review prompt corrects a wrong body claim in the three fields whether or not the branch changed", async () => {
+  const { template } = await buildPhasePrompt("review", task, context, []);
+  assert.match(
+    template,
+    /A wrong claim in the PR body is corrected in `prSummary`, `prEvidence` and `prMergeDanger` whether or not the branch changed/u,
+  );
+  assert.match(template, /`audit\.claims` as `refuted`/u);
+  // The three fields replace the whole body, so a correction must carry the rest over.
+  assert.match(
+    template,
+    /copy every correct part over unchanged, pasted test output included/u,
+  );
+  // The model is never told who owns the pull request; the coordinator adds that note itself.
+  assert.doesNotMatch(template, /does not own the pull request/u);
+  assert.doesNotMatch(template, /in your reviewer commit's `prSummary`/u);
+  assert.doesNotMatch(template, /If your review commit changes the branch/u);
+  assert.doesNotMatch(
+    template,
+    /and, if the review commit changes the branch, gives/u,
+  );
+});
