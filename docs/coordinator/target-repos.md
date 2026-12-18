@@ -2,7 +2,7 @@ How a repository the factory works on declares its setup and check commands, and
 
 ## `.factory.json`
 
-A run takes its commands from `.factory.json` at the root of the source repository, read from a commit (never the working tree) and, for Implement and Review, strictly validated before any writer, phase runner, worktree or sandbox is created. Explore reads only `setup` and degrades instead ([explore.md](explore.md#setup)). No command-line option supplies check commands.
+A run takes its commands from `.factory.json` at the root of the source repository, read from a commit (never the working tree) and, for Implement and Review, strictly validated before any writer, phase runner, worktree or sandbox is created. Explore uses only `setup`, but it validates the whole file too and degrades instead of refusing ([explore.md](explore.md#setup)). No command-line option supplies check commands.
 
 ```json
 {
@@ -12,7 +12,7 @@ A run takes its commands from `.factory.json` at the root of the source reposito
 ```
 
 - The file is a JSON object with only `setup`, `checks` and `handoff`. `checks` is required: a non-empty array of non-blank strings. `setup` is optional: an array of non-blank strings. `handoff` is optional ([Handoff tier rules](#handoff-tier-rules)).
-- For Implement and Review, a missing or invalid file ends the command with a non-zero exit and a message naming the file, the short commit and the field. No run state is written and nothing is written to GitHub. Explore does not end this way: it runs with no setup and adds a limitation ([explore.md](explore.md#setup)).
+- For Implement and Review, a missing or invalid file ends the command with a non-zero exit and a message naming the file, the short commit and the field. No run state is written and nothing is written to GitHub. Explore does not end this way: for a missing file it runs with no setup and adds nothing, and for an invalid or unreadable one it runs with no setup and adds a limitation ([explore.md](explore.md#setup)).
 - Setup commands are recorded in the run state (`executionConfig.setupCommands`). Check commands feed the phase runner, the prompts' `{{checks}}` and `executionConfig.checkCommands`. `executionConfig.factoryConfigCommit` records the commit the file was read from.
 - The model's own commits never change a run's commands or handoff rules: they are fixed at the starting commit.
 
@@ -24,7 +24,7 @@ Which commit the file is read from:
 | `run --task <file> --repo`          | the task's `input.head`                                                                                                            |
 | `run --review-pr`                   | the tip of the pull request's target (base) branch, fetched from `origin`; never the PR head (the checks still run on the PR head) |
 | `run --resume-checks`               | not re-read: what the run state saved is used; a state with no `setupCommands` or no check commands is refused                     |
-| `explore`                           | the run's pinned starting commit (the checkout's HEAD, or `--starting-commit`), read for `setup` only                              |
+| `explore`                           | the run's pinned starting commit (the checkout's HEAD, or `--starting-commit`), validated whole, `setup` used only                 |
 
 The fixture runner without `--repo` loads nothing.
 
@@ -64,7 +64,7 @@ Patterns are globs matched against the whole repository path (`path.matchesGlob`
 
 Failures:
 
-- Model sandbox failures occur on the starting commit. The run ends `checks-failed` (exit code 2) before any model call. An Explore run does not end this way: a failed setup degrades to reading only ([explore.md](explore.md#setup)). The report names the failing command and its outcome. For a uv Git fetch failure with a hint, it shows the hint and advises checking dependency access and retrying. For other failures, it reports that main is red and advises fixing main before rerunning. `--resume-checks` requires a completed failed check attempt.
+- Model sandbox failures occur on the starting commit. For Implement and Review, the run ends `checks-failed` (exit code 2) before any model call. The report names the failing command and its outcome. For a uv Git fetch failure with a hint, it shows the hint and advises checking dependency access and retrying. For other failures, it reports that main is red and advises fixing main before rerunning. `--resume-checks` requires a completed failed check attempt. An Explore run does not end this way: a failed setup degrades to reading only ([explore.md](explore.md#setup)).
 - Checks or baseline sandbox failures stop setup before any check command runs. The failed result has one finding that begins with `setup exited with code N: <command>` or `setup timed out after Nms: <command>`, followed by the hint when present or the captured output when available. The structured `setupFailure` carries `command`, `exitCode`, `timedOut`, `output`, and optional `timeoutMs` and `hint`. Attribution treats `setup` as a pseudo-check and reads `setupFailure` for `baseline-setup-failed` evidence. See [check attribution](run-lifecycle.md#check-attribution).
 - When setup recognizes a uv Git fetch failure for an origin without a prepared input, it adds a safe `hint` and stores an empty `output` in `setupFailure`. Setup findings, run reports and publication setup errors show that hint with the command and its outcome. Failures for prepared origins retain the usual output.
 
