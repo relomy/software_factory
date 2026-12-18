@@ -80,3 +80,11 @@ test("the result example in each follow-up prompt is accepted by the reader", as
     assert.equal(readAgentResult(example, turns[index]!).kind, "valid");
   }
 });
+
+test("the list turn lists only what asks for a change or for a check by the owner", async () => {
+  const list = await prReviewFollowUp("pr-review-list");
+  assert.match(
+    list,
+    /List only what asks for a change, or for a check by the owner; leave out anything your review said needs no change/u,
+  );
+});

@@ -52,7 +52,8 @@ export function createDiscussionReader({
   // author and never by content.
   const trusted = (source: string, entries: GhDiscussionEntry[]) =>
     readTrusted(source, entries, trust).filter(visible);
-  // Human discussion for the reviewer: the issue and, once it exists, its pull request.
+  // Human discussion for the reviewer: the comments of the issue and, once it exists, of its pull request, and the
+  // pull request's reviews. Not the issue's own body, which the prompt already shows as the request.
   async function readDiscussion({ issue, pullRequest }: DiscussionRequest) {
     const lines: string[] = [];
     if (issue !== undefined && issue !== null) {
@@ -67,12 +68,13 @@ export function createDiscussionReader({
         ...(body ? [body] : []),
         ...comments,
       ]);
+      // The body is the prompt's `{{request}}`; it goes through the trust filter so an untrusted one is still
+      // reported, but the discussion holds only the comments.
       for (const entry of kept)
-        lines.push(
-          entry === body
-            ? `issue #${issue} (${who(entry)}): ${entry.body.trim()}`
-            : `issue #${issue} comment (${who(entry)}): ${entry.body.trim()}`,
-        );
+        if (entry !== body)
+          lines.push(
+            `issue #${issue} comment (${who(entry)}): ${entry.body.trim()}`,
+          );
     }
     if (pullRequest?.number !== undefined) {
       const n = pullRequest.number;

@@ -4,7 +4,7 @@ Give exactly one `<factory-result>` block holding JSON, and nothing after it:
 
 <factory-result>{"result":"reviewed","findings":[{"axis":"spec","title":"One line","path":"src/file.ts","line":12,"body":"What triggers it and what goes wrong.","severity":"required","confirmed":true}]}</factory-result>
 
-- `findings` holds one entry for each problem and each suspicion you wrote, and is `[]` when you found nothing.
+- `findings` holds one entry for each problem and each suspicion you wrote, and is `[]` when you found nothing. List only what asks for a change, or for a check by the owner; leave out anything your review said needs no change, since it stays in the review text.
 - `axis` is `spec` for a failure to do what the issue asks or to behave correctly, and `standards` for a breach of `CODING_STANDARDS.md`.
 - `line` is the line number, or `null` when no line applies.
 - `severity` is `required` when you wrote that it must change before merging, and `optional` otherwise.

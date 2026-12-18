@@ -348,7 +348,7 @@ test("a repeated unparsed review leaves one comment through the real tracker, po
 // Entries of these fakes are written by an owner, whose text is trusted.
 const owner = { author_association: "OWNER" };
 
-test("tracker discussion: issue body+comments and PR comments/reviews, factory markers excluded", async () => {
+test("tracker discussion: issue comments, not its body, and PR comments/reviews, factory markers excluded", async () => {
   const gh = fakeGh({
     "repos/o/r/issues/7/comments": [
       [
@@ -387,7 +387,6 @@ test("tracker discussion: issue body+comments and PR comments/reviews, factory m
   assert.deepEqual(
     await tracker.readDiscussion({ issue: 7, pullRequest: { number: 12 } }),
     [
-      "issue #7 (alice): issue body",
       "issue #7 comment (bob): use X",
       "pull request #12 comment (carol): pr talk",
       "pull request #12 inline comment (dave) on a.js: inline",
@@ -489,4 +488,40 @@ test("tracker label path: the session secret is redacted from an Error cause", a
   const cause = (await lockFailure("hunter2-not-a-token-shape")).cause as Error;
   assert.equal(cause.message, "inner [REDACTED]");
   assert.ok(!cause.stack?.includes("hunter2-not-a-token-shape"));
+});
+
+test("tracker discussion: with no comment the issue body is not repeated, and an untrusted body is still reported", async (t) => {
+  const gh = fakeGh({
+    "repos/o/r/issues/7/comments": [[]],
+    "repos/o/r/issues/7": {
+      user: { login: "mallory" },
+      author_association: "NONE",
+      body: "untrusted body",
+    },
+  });
+  const errors: string[] = [];
+  t.mock.method(console, "error", (...line: unknown[]) => {
+    errors.push(line.join(" "));
+  });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  assert.deepEqual(await tracker.readDiscussion({ issue: 7 }), []);
+  assert.deepEqual(errors, [
+    "Dropped 1 comment from untrusted authors on issue #7: mallory (1)",
+  ]);
+  const trusted = fakeGh({
+    "repos/o/r/issues/8/comments": [[]],
+    "repos/o/r/issues/8": {
+      user: { login: "alice" },
+      ...owner,
+      body: "trusted body",
+    },
+  });
+  assert.deepEqual(
+    await createGhTracker({
+      secrets: () => [],
+      repo: "o/r",
+      gh: trusted,
+    }).readDiscussion({ issue: 8 }),
+    [],
+  );
 });

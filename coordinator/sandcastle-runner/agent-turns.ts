@@ -18,6 +18,7 @@ import { discardLeftBehind, runFixTurn } from "./pr-review-turns.ts";
 import { writePrivate } from "../private-files.ts";
 import { phaseResultSchema } from "../result-schema.ts";
 import { factoryClaudeAgent } from "./claude-agent.ts";
+import { finalMessageRecorder } from "./final-message.ts";
 import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
 import {
   correctionFailure,
@@ -176,20 +177,19 @@ export async function runAgentTurns(
   // The final turn's evidence record, once captured.
   let finalEvidence: Evidence | undefined;
   let agentTempDirectory: string | undefined;
-  // An architecture-review turn's result is held to that prompt's members too.
   const shape = { architectureReview: built.architectureReview };
   // A pull request review (ADR 0019): prose with no result schema, then resumed turns read as `<factory-result>` blocks.
   const prReview = context.prReview === true && phase === "review";
-  // What the provider holds the model's final result to; see `result-schema.ts`.
   const resultSchema = prReview ? undefined : phaseResultSchema(phase);
   // What a read is checked against: the phase, or a pull request review's list or fix reply.
   let readPhase = phase;
   // The first turn's prose, and the result built from it, the list and the fix turn.
   let prose = "";
   let prReviewOutput: unknown;
-  // The number of the model turn about to run, for the observation.
+  const finalMessages = finalMessageRecorder();
+  // The number of the model turn about to run.
   let turnCount = 1;
-  // Codex reads its schema from a file, written once for both turns; Claude takes it inline.
+  // Codex reads its schema from a file; Claude takes it inline.
   let codexSchemaPath: string | undefined;
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
   // rule, or a result still invalid after the Continuation), or else when `context.extraCorrection` asks for it, the
@@ -308,8 +308,8 @@ export async function runAgentTurns(
   // turn) and, for a confirmed finding, the fix turn. Whatever the first two leave is discarded; the list is handed over
   // to be saved before the fix turn runs.
   const prReviewTurns = async (first: ModelTurn): Promise<ModelTurn> => {
-    prose = first.stdout.trim();
-    // Its list would be empty too, and read as a review that found nothing.
+    prose = finalMessages.of(first.stdout).trim();
+    // An empty list would read as a review that found nothing.
     if (!prose) throw new Error("The pull request review wrote no review");
     const resumeFrom = (from: ModelTurn, prompt: string, file: string) =>
       (observeCodexTurn as ObserveTurn)(
@@ -469,7 +469,8 @@ export async function runAgentTurns(
               .sandbox!.run({
                 name: `factory-${phase}`,
                 // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
-                agent:
+                agent: finalMessages.record(
+                  prReview,
                   runner.modelSelection.provider === "claude"
                     ? factoryClaudeAgent(
                         runner.model,
@@ -489,6 +490,7 @@ export async function runAgentTurns(
                           ? { env: agentTempEnvironment(agentTempDirectory) }
                           : {}),
                       }),
+                ),
                 promptFile: built.promptFile,
                 promptArgs: built.arguments,
                 maxIterations: 1,

@@ -81,7 +81,6 @@ test("discussion uses the source repository and PR repository independently", as
       pullRequest: { number: 12 },
     }),
     [
-      "issue #7 (unknown): source body",
       "issue #7 comment (unknown): source comment",
       "pull request #12 comment (unknown): PR comment",
     ],
@@ -171,7 +170,6 @@ test("the reviewer's discussion drops untrusted authors' text, keeps the App's, 
       pullRequest: { number: 12 },
     }),
     [
-      "issue #7 (alice): issue body",
       "issue #7 comment (alice): owner note",
       `issue #7 comment (${APP}[bot]): earlier Explore findings`,
       "pull request #12 inline comment (bob): inline note",
