@@ -541,3 +541,15 @@ test("a first turn that sends working messages posts only its final message, and
       assert.match(harness.prompts[0]!, /List the findings you already wrote/u);
     },
   ));
+
+test("a first turn with working messages and no final message fails the phase", () =>
+  withHarness(
+    {
+      messages: ["I'm adding a temporary log line to the fake.", ""],
+      replies: [list()],
+    },
+    async (harness) => {
+      await assert.rejects(harness.run(), /wrote no review/u);
+      assert.equal(harness.prompts.length, 0);
+    },
+  ));

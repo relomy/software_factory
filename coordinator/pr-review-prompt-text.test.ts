@@ -81,7 +81,7 @@ test("the result example in each follow-up prompt is accepted by the reader", as
   }
 });
 
-test("the list turn lists only what asks for a change or a check, and README describes the review's reading and posting", async () => {
+test("the list turn lists only what asks for a change or for a check by the owner", async () => {
   const list = await prReviewFollowUp("pr-review-list");
   assert.match(
     list,
