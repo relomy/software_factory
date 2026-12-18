@@ -123,7 +123,7 @@ test("the macOS job selects the Command Line Tools before the tests", () => {
   assert.match(job, /timeout-minutes: 20\n/u);
 });
 
-test("the macOS workflow runs on main pushes, nightly and dispatch, not on pull requests", () => {
+test("the macOS workflow runs nightly and on dispatch, not on pushes or pull requests", () => {
   const directory = fileURLToPath(
     new URL("../.github/workflows", import.meta.url),
   );
@@ -132,7 +132,7 @@ test("the macOS workflow runs on main pushes, nightly and dispatch, not on pull 
     workflow.indexOf("\non:\n"),
     workflow.indexOf("\npermissions:"),
   );
-  assert.match(triggers, /^ {2}push:\n {4}branches: \[main\]$/mu);
+  assert.doesNotMatch(triggers, /^ {2}push:/mu);
   assert.match(triggers, /^ {2}schedule:$/mu);
   assert.match(triggers, /^ {2}workflow_dispatch:$/mu);
   assert.doesNotMatch(workflow, /pull_request/u);
