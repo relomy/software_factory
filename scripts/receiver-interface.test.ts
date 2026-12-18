@@ -334,11 +334,19 @@ test("exit 3 with a human-question record is green with a warning naming the run
   assert.match(line, /agent:needs-attention/u);
 });
 
-test("the warning escapes workflow-command characters", (t) => {
+test("the warning escapes %, carriage return and newline even from a hand-written record value", (t) => {
+  // composeRunRecord keeps only closed repository names; the escape is the second line of defence.
   const record = recordFor({ status: "needs-human", reasonKind: "question" });
-  const { result } = exitThree(t, `${runRecordOutputLine(record)}\n`);
-  const line = result.stdout.split("\n").find((x) => x.startsWith("::warning"));
-  assert.doesNotMatch(line ?? "", /[\r%](?![0-9A-F]{2})/u);
+  const forged = {
+    ...record,
+    target: { repository: "owner/re%po\r\nname", number: 12 },
+  };
+  const { result } = exitThree(t, `${runRecordOutputLine(forged)}\n`);
+  assert.equal(result.status, 0, result.stderr);
+  const lines = result.stdout.split("\n").filter((x) => x !== "");
+  assert.equal(lines.length, 1, result.stdout);
+  assert.match(lines[0] ?? "", /^::warning title=[^:]*::/u);
+  assert.match(lines[0] ?? "", /owner\/re%25po%0D%0Aname#12/u);
 });
 
 const NEEDS_HUMAN_KINDS = [
