@@ -12,7 +12,7 @@ import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import { linkedContext } from "./explore-fixtures.ts";
 import { exploreFixture, publishArgs } from "./explore-publish-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import { fakeGithubApp, type FakeGithubAppOptions } from "./github-app-fake.ts";
 import { privateDirectory } from "./writer-session-fixtures.ts";
 

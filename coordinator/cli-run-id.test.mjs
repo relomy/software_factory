@@ -18,7 +18,7 @@ import test from "node:test";
 import { main } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { describeEndedRun } from "./cli-output.ts";
-import { withExploreFixture } from "./explore-activity-fixtures.mjs";
+import { withExploreFixture } from "./explore-activity-fixtures.ts";
 import { runExploreCommand } from "./explore.ts";
 import {
   createScratchRepo,

@@ -18,7 +18,7 @@ import { notifyFinalChecksFailed } from "./publication.ts";
 import {
   correctionRequest,
   runChecksAndAttribute,
-} from "./check-attribution.mjs";
+} from "./check-attribution.ts";
 import type { checkCommitHooks } from "./hook-gate.ts";
 import { errorMessageText } from "./error-output.ts";
 
@@ -67,7 +67,7 @@ export function makeCheckCorrection({
   recordSourceGitNotes,
 }: CheckCorrectionScope) {
   // Checks at one head, with each failure attributed (introduced / pre-existing / unknown) by re-running the
-  // checks once on the starting commit (see check-attribution.mjs). The baseline run is the same checks
+  // checks once on the starting commit (see check-attribution.ts). The baseline run is the same checks
   // phase on another commit; it is not a run phase, so it adds no history or check attempt. Its result does
   // not depend on the head, so it is kept for the rest of the run.
   let baselineChecks: Promise<CheckResult> | undefined;
@@ -189,7 +189,7 @@ export function makeCheckCorrection({
       });
     // Nothing introduced is left but the checks still fail: main is already red (or the baseline is
     // unknown), so nothing is corrected or published.
-    if (!request && checks?.failures?.length > 0)
+    if (!request && (checks?.failures?.length as number) > 0)
       return {
         ended: await finish(
           statePath,
@@ -229,7 +229,12 @@ export function makeCheckCorrection({
     await persist(statePath, state);
     if (!state.hookBypass.detected) verifiedHead = state.currentHead;
     return state.hookBypass.detected
-      ? correctionRequest({ checks, hookBypass: state.hookBypass })
+      ? correctionRequest({
+          checks: checks as Parameters<typeof correctionRequest>[0]["checks"],
+          hookBypass: state.hookBypass as Parameters<
+            typeof correctionRequest
+          >[0]["hookBypass"],
+        })
       : null;
   };
 

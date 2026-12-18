@@ -6,7 +6,7 @@ import {
   invalidResultPrompt,
   readAgentResult,
 } from "../agent-result-reading.ts";
-import { observeCodexTurn } from "../phase-observations.mjs";
+import { observeCodexTurn } from "../phase-observations.ts";
 import { writePrivate } from "../private-files.ts";
 import { phaseResultSchema } from "../result-schema.ts";
 import { factoryClaudeAgent } from "./claude-agent.ts";

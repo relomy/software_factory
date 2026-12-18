@@ -7,7 +7,7 @@ import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 // Telemetry is best-effort: any problem warns (by path or key name, never a
 // value) and the command runs without it.
 //
-//   node scripts/with-langfuse-env.mjs <env-file> -- <command> [args...]
+//   node scripts/with-langfuse-env.ts <env-file> -- <command> [args...]
 
 const KEYS = [
   "LANGFUSE_SECRET_KEY",
@@ -20,8 +20,8 @@ const KEYS = [
 // `=` are ignored; one pair of matching quotes around a value is removed. A
 // `#` after the value is part of the value, not a comment: only whole lines
 // starting with `#` are comments.
-function parseLangfuseEnv(text) {
-  const found = {};
+function parseLangfuseEnv(text: string) {
+  const found: Record<string, string> = {};
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim().replace(/^export\s+/, "");
     const at = line.indexOf("=");
@@ -38,10 +38,10 @@ function parseLangfuseEnv(text) {
 
 // The environment overlay for `path`, or `{}` plus a warning when telemetry
 // cannot be enabled.
-function langfuseEnvFor(path, warn) {
-  let text;
-  let mode;
-  let owner;
+function langfuseEnvFor(path: string, warn: (message: string) => unknown) {
+  let text: string;
+  let mode: number;
+  let owner: number;
   try {
     // One open file: the mode and owner checked are those of the content read.
     const fd = openSync(path, "r");
@@ -80,15 +80,15 @@ function langfuseEnvFor(path, warn) {
   return { ...found, LANGFUSE_ENABLED: "1" };
 }
 
-function main(argv) {
+function main(argv: string[]) {
   const [file, separator, command, ...args] = argv;
   if (!file || separator !== "--" || !command) {
     process.stderr.write(
-      "usage: with-langfuse-env.mjs <env-file> -- <command> [args...]\n",
+      "usage: with-langfuse-env.ts <env-file> -- <command> [args...]\n",
     );
     return 2;
   }
-  const overlay = langfuseEnvFor(file, (message) =>
+  const overlay = langfuseEnvFor(file, (message: string) =>
     process.stderr.write(`${message}\n`),
   );
   // Inherited LANGFUSE_* variables never reach the command: with a usable file
@@ -103,7 +103,7 @@ function main(argv) {
     env: { ...inherited, ...overlay },
   });
   // The coordinator handles these itself; forward them rather than dying first.
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.on(signal, () => child.kill(signal));
   child.on("error", () => {
     process.stderr.write(`error: could not start ${command}\n`);

@@ -58,7 +58,7 @@ export function coordinatorArgs(env: NodeJS.ProcessEnv) {
   // gives only this command the Langfuse keys.
   return env.LANGFUSE_ENV_FILE
     ? [
-        "scripts/with-langfuse-env.mjs",
+        "scripts/with-langfuse-env.ts",
         env.LANGFUSE_ENV_FILE,
         "--",
         "node",

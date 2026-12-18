@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { exploreFixture } from "./explore-fixtures.ts";
 import { readModelCommands } from "./model-commands.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import {
   countRevisionResolutions,
   dropped,

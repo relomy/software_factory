@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 
 test("deadline publication failures retain the report and deadline reason without reinvestigating", async (t) => {
   for (const mode of ["rejected", "unconfirmed", "hung"]) {

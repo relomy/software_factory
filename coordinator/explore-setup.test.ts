@@ -12,7 +12,7 @@ import {
   requestFixture,
 } from "./explore-candidate-fixtures.ts";
 import { exploreFixture, type ExploreFixture } from "./explore-fixtures.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import { fields, list } from "./shape-parsers.ts";
 import { tagHostPreparationFailure } from "./sandbox-setup.ts";
 import { taskWorktreeRoot } from "./run-repository.ts";

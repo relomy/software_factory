@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture } from "./explore-fixtures.ts";
-import { report as exploreReport } from "./fixtures/explore.mjs";
+import { report as exploreReport } from "./fixtures/explore.ts";
 import { implemented, runReview, summary } from "./review-report-fixture.ts";
 import { parseRunComment } from "./run-comment.ts";
 import { withStopCode } from "./stop-code.ts";

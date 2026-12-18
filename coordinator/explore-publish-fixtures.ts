@@ -2,7 +2,7 @@ import type { TestContext } from "node:test";
 import { join } from "node:path";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { ActiveWriterIdentity } from "./writer-session.ts";
-import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.mjs";
+import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.ts";
 
 interface FixtureComment {
   id?: number;

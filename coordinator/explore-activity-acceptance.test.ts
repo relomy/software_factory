@@ -8,7 +8,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { exploreFinalEnded } from "./activity.ts";
-import { EXPLORE_SOURCE } from "./explore-activity-fixtures.mjs";
+import { EXPLORE_SOURCE } from "./explore-activity-fixtures.ts";
 import {
   fakeTracker,
   operations,

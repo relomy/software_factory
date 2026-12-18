@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 // Shared by the with-langfuse-env tests. Synthetic values only.
 
 export const wrapper = fileURLToPath(
-  new URL("./with-langfuse-env.mjs", import.meta.url),
+  new URL("./with-langfuse-env.ts", import.meta.url),
 );
 
 // The child checks the values and exits 0 or 1 without printing, so a leaking

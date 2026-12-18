@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { main } from "./cli.ts";
 import { exploreFixture } from "./explore-fixtures.ts";
 import { fields } from "./shape-parsers.ts";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("Explore's run-started records the coordinator's commit, while startingCommit stays the target's head", async (t) => {

@@ -24,7 +24,35 @@
 import { sourceGitChangesFrom } from "./source-git-guard.ts";
 import { errorMessageText } from "./error-output.ts";
 
-export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
+interface SetupFailure {
+  command?: unknown;
+  exitCode?: unknown;
+  timedOut?: boolean;
+  timeoutMs?: unknown;
+}
+
+interface ChecksResult {
+  result?: string;
+  findings?: string[];
+  setupFailure?: SetupFailure;
+}
+
+interface Runner {
+  head: (commit: string) => Promise<ChecksResult>;
+  baseline: (commit: string) => Promise<ChecksResult>;
+}
+
+interface Baseline {
+  unknown?: { reason: string; evidence: Record<string, unknown> };
+  names?: Set<string>;
+  commit?: string;
+  setupFailure?: SetupFailure;
+}
+
+export async function runChecksAndAttribute(
+  { head, baseCommit }: { head: string; baseCommit: string },
+  { runner }: { runner: Runner },
+) {
   const checks = await runner.head(head);
   if (checks.result !== "failed") return { ...checks, failures: [] };
 
@@ -34,7 +62,7 @@ export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
   const baseline = await baselineOutcome({ head, baseCommit, runner });
   return {
     ...checks,
-    failures: findings.map((finding) =>
+    failures: findings.map((finding: string) =>
       attributeFailure(checkName(finding), finding, baseline),
     ),
   };
@@ -42,10 +70,18 @@ export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
 
 // What the starting commit says about the failures: `{ names, setupFailure }` (the failing check names, and the
 // structured setup failure when setup was what failed), or `{ unknown }` with the reason there is no usable baseline.
-async function baselineOutcome({ head, baseCommit, runner }) {
+async function baselineOutcome({
+  head,
+  baseCommit,
+  runner,
+}: {
+  head: string;
+  baseCommit: string;
+  runner: Runner;
+}): Promise<Baseline> {
   if (head === baseCommit)
     return { unknown: { reason: "no-baseline", evidence: { commit: head } } };
-  let baseline;
+  let baseline: ChecksResult;
   try {
     baseline = await runner.baseline(baseCommit);
   } catch (error) {
@@ -74,7 +110,7 @@ async function baselineOutcome({ head, baseCommit, runner }) {
 
 // The label, plus for `unknown` the reason and evidence. A failure that is not `setup` was not run on a baseline
 // whose setup failed, so that baseline says nothing about it.
-function attributeFailure(check, finding, baseline) {
+function attributeFailure(check: string, finding: string, baseline: Baseline) {
   if (baseline.unknown)
     return {
       check,
@@ -82,7 +118,7 @@ function attributeFailure(check, finding, baseline) {
       attribution: "unknown",
       ...baseline.unknown,
     };
-  if (baseline.names.has(check))
+  if (baseline.names!.has(check))
     return { check, finding, attribution: "pre-existing" };
   if (check !== "setup" && baseline.setupFailure !== undefined)
     return {
@@ -99,13 +135,18 @@ function attributeFailure(check, finding, baseline) {
 }
 
 // The setup command and how it failed, from the structured `setupFailure` the runner returns with the result.
-function setupEvidence({ command, exitCode, timedOut, timeoutMs }) {
+function setupEvidence({
+  command,
+  exitCode,
+  timedOut,
+  timeoutMs,
+}: SetupFailure) {
   return timedOut
     ? { command, timedOutAfterMs: timeoutMs }
     : { command, exitCode };
 }
 
-function checkName(finding) {
+function checkName(finding: string) {
   return /^(?:check-\d+|setup)(?![\w-])/u.exec(finding)?.[0] ?? finding;
 }
 
@@ -113,11 +154,21 @@ function checkName(finding) {
 // Returns `{ findings }` (labelled, for the correction prompt) when something introduced or a hook-gate
 // failure needs fixing, otherwise null. Pre-existing and unknown failures alone never request correction;
 // they ride along as labelled context when a correction happens anyway.
-/**
- * @param {{ checks: unknown, hookBypass?: unknown }} decision `hookBypass` is absent before the hook gate has run.
- * @returns {{ findings: string[] } | null}
- */
-export function correctionRequest({ checks, hookBypass }) {
+// `hookBypass` is absent before the hook gate has run.
+export function correctionRequest({
+  checks,
+  hookBypass,
+}: {
+  checks?: {
+    failures?: {
+      attribution?: string;
+      finding?: string;
+      [field: string]: unknown;
+    }[];
+    [field: string]: unknown;
+  } | null;
+  hookBypass?: { detected?: boolean; evidence: string[] };
+}) {
   const failures = checks?.failures ?? [];
   const hookFailed = hookBypass?.detected === true;
   const needsWork = failures.some(

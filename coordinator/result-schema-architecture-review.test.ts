@@ -2,7 +2,7 @@
 // wants every property required, so an ordinary result gives null for them.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import { schemaAccepts } from "./json-schema-subset-fixtures.ts";
 import { phaseResultSchema, unwrapReport } from "./result-schema.ts";
 import { resultShapeError } from "./result-shape.ts";

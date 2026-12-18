@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import type { TestContext } from "node:test";
 import { join } from "node:path";
 import { main } from "../cli.ts";
+import type { MainDependencies } from "../cli-dependencies.ts";
 import {
   createScratchRepo,
   git,
@@ -38,7 +40,15 @@ export const report = {
 // The fixture's issue and comments are written by the operator, an owner, unless a test names another author.
 const operator = { user: { login: "operator" }, author_association: "OWNER" };
 
-export async function exploreFixture(t) {
+// The fake adapter, in place of the factory `main` takes.
+interface FixtureDependencies extends Omit<
+  MainDependencies,
+  "createExploreGithub"
+> {
+  createExploreGithub: () => Promise<object>;
+}
+
+export async function exploreFixture(t: TestContext) {
   // A comment's Actions link reads the run's environment; a CI run's would otherwise show in every comment.
   for (const name of [
     "GITHUB_SERVER_URL",
@@ -61,18 +71,18 @@ export async function exploreFixture(t) {
   const comments = [
     { body: "<!-- software-factory-report --> Earlier evidence", id: 1 },
   ];
-  const published = [];
-  const tasks = [];
-  const locked = [];
+  const published: string[] = [];
+  const tasks: unknown[] = [];
+  const locked: number[] = [];
   // The issues the run created, numbered after the request issue.
-  const filed = [];
+  const filed: { title: string; body: string; labels: string[] }[] = [];
   // The issues the run closed.
-  const closed = [];
+  const closed: number[] = [];
   // What the run wrote, in order.
-  const writes = [];
+  const writes: string[] = [];
   const github = {
     identity: { mode: "gh-fallback", login: "operator" },
-    async lockConversation({ number }) {
+    async lockConversation({ number }: { number: number }) {
       locked.push(number);
       return "locked";
     },
@@ -92,7 +102,7 @@ export async function exploreFixture(t) {
         ...comment,
       }));
     },
-    async createComment(issue, body) {
+    async createComment(issue: number, body: string) {
       assert.equal(issue, 9);
       published.push(body);
       writes.push("comment");
@@ -100,18 +110,22 @@ export async function exploreFixture(t) {
       comments.push(comment);
       return structuredClone(comment);
     },
-    async createIssue(issue) {
+    async createIssue(issue: {
+      title: string;
+      body: string;
+      labels: string[];
+    }) {
       filed.push(structuredClone(issue));
       writes.push("issue");
       return { number: 9 + filed.length };
     },
-    async closeIssue(issue) {
+    async closeIssue(issue: number) {
       closed.push(issue);
       writes.push("close");
       return { state: "closed" };
     },
     // Every issue the fixture creates is the operator's.
-    async listIssuesCreatedBy(login) {
+    async listIssuesCreatedBy(login: string) {
       if (login !== "operator") return [];
       return filed.map(({ title, body }, at) => ({
         number: 10 + at,
@@ -121,13 +135,12 @@ export async function exploreFixture(t) {
     },
   };
   // The fake adapter has no `getReference` or label methods, so only this annotation lets a typed test pass the dependencies to `main`.
-  /** @type {import("../cli-dependencies.ts").MainDependencies} */
-  const dependencies = {
+  const dependencies: FixtureDependencies = {
     createExploreGithub: async () => github,
     createPhaseRunner: async (_options, task) => {
       tasks.push(task);
       return {
-        async run(phase, context) {
+        async run(phase: unknown, context: { currentHead?: string }) {
           assert.equal(phase, "exploration");
           assert.equal(context.currentHead, head);
           return report;
@@ -163,7 +176,7 @@ export async function exploreFixture(t) {
         name.endsWith(".json"),
       );
       return JSON.parse(
-        await readFile(join(repositoryPath, "state", file), "utf8"),
+        await readFile(join(repositoryPath, "state", file as string), "utf8"),
       );
     },
   };

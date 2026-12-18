@@ -5,7 +5,7 @@ import { describeLimit } from "../check-timeout.ts";
 import type { CheckTimeoutDiagnostic } from "../check-timeout.ts";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { observeOperation, observeSetup } from "../phase-observations.mjs";
+import { observeOperation, observeSetup } from "../phase-observations.ts";
 import { setupFinding } from "../sandbox-setup.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 import { errorMessageText } from "../error-output.ts";
@@ -117,7 +117,12 @@ export async function runChecks(
   observation: unknown,
 ) {
   const scope = context.baseline ? "baseline" : "head";
-  const setup = (record: unknown) => observeSetup(observation, scope, record);
+  const setup = (record: unknown) =>
+    observeSetup(
+      observation as Parameters<typeof observeSetup>[0],
+      scope,
+      record as Parameters<typeof observeSetup>[2],
+    );
   const run = (sandbox: CheckSandbox) =>
     runChecksIn(runner, context, sandbox, observation, scope);
   try {
@@ -167,7 +172,7 @@ export async function runChecksIn(
       try {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
         result = (await observeOperation(
-          observation,
+          observation as Parameters<typeof observeOperation>[0],
           { kind: "check", scope, sequence: index + 1 },
           () =>
             runner.execWithDeadline(

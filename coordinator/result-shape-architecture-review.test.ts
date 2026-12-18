@@ -1,7 +1,7 @@
 // The fields an architecture review adds to an exploration result: its proposed candidates and Areas examined.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { report } from "./fixtures/explore.mjs";
+import { report } from "./fixtures/explore.ts";
 import { resultShapeError } from "./result-shape.ts";
 
 const OPTION = { option: "Merge the loaders", tradeOffs: "One larger module" };

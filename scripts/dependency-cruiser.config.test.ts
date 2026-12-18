@@ -259,7 +259,7 @@ const testOnlyFiles = [
   "scripts/ratchet-fakes.ts",
   "coordinator/agent-phase-harness.ts",
   "coordinator/explore-activity-child.mjs",
-  "coordinator/fixtures/explore.mjs",
+  "coordinator/fixtures/explore.ts",
   "scripts/fixtures/unit-test-hang.ts",
   "scripts/test-support/scratch-git-repo.ts",
   "coordinator/test-git-env.ts",
@@ -273,9 +273,7 @@ test("production code fails on each kind of test-only file, test-only files pass
     "coordinator/production-types.ts": importingType("./engine-fixtures.ts"),
   };
   for (const file of testOnlyFiles) files[file] = leaf;
-  files["coordinator/fixtures/explore.mjs"] = importing(
-    "../engine-fixtures.ts",
-  );
+  files["coordinator/fixtures/explore.ts"] = importing("../engine-fixtures.ts");
   files["coordinator/other.test.ts"] = importing("./engine-fixtures.ts");
   assert.deepEqual(
     await violatingImporters(
