@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { abandonExecution, contentDigest } from "./abandon.mjs";
+import { abandonExecution, contentDigest } from "./abandon.ts";
 import { savedRecord } from "./abandon-record-fixtures.ts";
 import { runTask } from "./engine.ts";
 import {

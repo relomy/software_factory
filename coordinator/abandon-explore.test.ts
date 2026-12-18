@@ -8,7 +8,7 @@ import { join } from "node:path";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import { main } from "./cli.ts";
-import { abandonExecution } from "./abandon.mjs";
+import { abandonExecution } from "./abandon.ts";
 import {
   exists,
   lockPathOf,

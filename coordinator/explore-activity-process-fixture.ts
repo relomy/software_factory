@@ -19,7 +19,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { contentDigest } from "./abandon.mjs";
+import { contentDigest } from "./abandon.ts";
 import { waitForFile } from "./file-barrier.ts";
 import { fields, list, text, type Fields } from "./shape-parsers.ts";
 import {
@@ -78,7 +78,7 @@ function parseExploreRecord(raw: string): ExploreRecord {
   };
 }
 
-const exploreChild = new URL("./explore-activity-child.mjs", import.meta.url)
+const exploreChild = new URL("./explore-activity-child.ts", import.meta.url)
   .pathname;
 const engineChild = new URL("./activity-process-child.ts", import.meta.url)
   .pathname;

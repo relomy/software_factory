@@ -1,7 +1,7 @@
 // The usage text an operator sees must agree with what each command enforces; nothing here touches state or GitHub.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ABANDON_USAGE } from "./abandon.mjs";
+import { ABANDON_USAGE } from "./abandon.ts";
 import { main } from "./cli.ts";
 
 const commandUsage = (usage) =>

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { main } from "./cli.ts";
-import { contentDigest, runAbandonCommand } from "./abandon.mjs";
+import { contentDigest, runAbandonCommand } from "./abandon.ts";
 import {
   abandon,
   exists,

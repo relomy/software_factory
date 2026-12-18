@@ -6,7 +6,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import test from "node:test";
-import { contentDigest } from "./abandon.mjs";
+import { contentDigest } from "./abandon.ts";
 import {
   abandonCommand,
   abandonedEvents,

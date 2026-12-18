@@ -258,7 +258,7 @@ const testOnlyFiles = [
   "coordinator/factory-config-fake.ts",
   "scripts/ratchet-fakes.ts",
   "coordinator/agent-phase-harness.ts",
-  "coordinator/explore-activity-child.mjs",
+  "coordinator/explore-activity-child.ts",
   "coordinator/fixtures/explore.ts",
   "scripts/fixtures/unit-test-hang.ts",
   "scripts/test-support/scratch-git-repo.ts",

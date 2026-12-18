@@ -1,6 +1,9 @@
 {
-  "coordinator/abandon.mjs": {
-    "typescript-only": 1
+  "coordinator/abandon.ts": {
+    "typescript(no-unsafe-argument)": 4,
+    "typescript(no-unsafe-assignment)": 16,
+    "typescript(no-unsafe-call)": 1,
+    "typescript(no-unsafe-member-access)": 34
   },
   "coordinator/activity-admission.test.mjs": {
     "typescript-only": 1
@@ -12,8 +15,10 @@
   "coordinator/activity-process-fixture.ts": {
     "typescript(no-unsafe-return)": 1
   },
-  "coordinator/activity-repair-fixtures.mjs": {
-    "typescript-only": 1
+  "coordinator/activity-repair-fixtures.ts": {
+    "typescript(no-unsafe-argument)": 3,
+    "typescript(no-unsafe-assignment)": 2,
+    "typescript(no-unsafe-member-access)": 1
   },
   "coordinator/activity-review-pr.test.mjs": {
     "typescript-only": 1
@@ -157,8 +162,11 @@
   "coordinator/explore-abandonment.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/explore-activity-child.mjs": {
-    "typescript-only": 1
+  "coordinator/explore-activity-child.ts": {
+    "typescript(no-unsafe-assignment)": 4,
+    "typescript(no-unsafe-call)": 3,
+    "typescript(no-unsafe-member-access)": 5,
+    "typescript(no-unsafe-return)": 3
   },
   "coordinator/explore-evidence.test.mjs": {
     "typescript-only": 1
@@ -166,9 +174,6 @@
   "coordinator/factory-config.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
-  },
-  "coordinator/fixtures/barrier-process.mjs": {
-    "typescript-only": 1
   },
   "coordinator/independent-acceptance.mjs": {
     "typescript-only": 1
@@ -334,8 +339,8 @@
     "typescript(no-unsafe-member-access)": 30,
     "typescript(no-unsafe-return)": 1
   },
-  "coordinator/status-inspection.mjs": {
-    "typescript-only": 1
+  "coordinator/status-inspection.ts": {
+    "typescript(no-unsafe-argument)": 1
   },
   "coordinator/status.mjs": {
     "typescript-only": 1

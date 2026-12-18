@@ -20,7 +20,7 @@ import { repositorySlug } from "./host-git.ts";
 
 import { runStatusCommand } from "./status.mjs";
 import { observeStatusProcess } from "./status-process.ts";
-import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
+import { ABANDON_USAGE, runAbandonCommand } from "./abandon.ts";
 import {
   createActivityTracker as createProductionActivityTracker,
   createGhRunner,

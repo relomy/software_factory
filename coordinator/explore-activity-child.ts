@@ -8,7 +8,7 @@
 // Not a test.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runAbandonCommand } from "./abandon.mjs";
+import { runAbandonCommand } from "./abandon.ts";
 import { main } from "./cli.ts";
 import { runExploreCommand } from "./explore.ts";
 import { report } from "./fixtures/explore.ts";
@@ -16,36 +16,38 @@ import { createFileBarrier } from "./file-barrier.ts";
 import { saveRecordAtomically } from "./save-record.ts";
 import { errorMessageText } from "./error-output.ts";
 
-const shared = process.env.ACTIVITY_SHARED;
-const name = process.env.ACTIVITY_NAME;
+const shared = process.env.ACTIVITY_SHARED as string;
+const name = process.env.ACTIVITY_NAME as string;
 const barriers = new Set(
   (process.env.ACTIVITY_BARRIERS ?? "").split(",").filter(Boolean),
 );
 const labelsPath = join(shared, "labels.json");
 const commentsPath = join(shared, "comments.json");
-const log = (operation) =>
+const log = (operation: string) =>
   appendFileSync(join(shared, "calls.log"), `${name} ${operation}\n`);
 
 const barrier = createFileBarrier({ shared, name, points: barriers });
 
-const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 const tracker = {
   async readIssueLabels() {
     log("read");
     return readJson(labelsPath);
   },
-  async addIssueLabel({ label }) {
+  async addIssueLabel({ label }: { label: string }) {
     log("add");
     const labels = readJson(labelsPath);
     if (!labels.includes(label)) labels.push(label);
     writeFileSync(labelsPath, JSON.stringify(labels));
   },
-  async removeIssueLabel({ label }) {
+  async removeIssueLabel({ label }: { label: string }) {
     await barrier("final-sync");
     log("remove");
     writeFileSync(
       labelsPath,
-      JSON.stringify(readJson(labelsPath).filter((item) => item !== label)),
+      JSON.stringify(
+        readJson(labelsPath).filter((item: string) => item !== label),
+      ),
     );
   },
 };
@@ -54,34 +56,35 @@ const issueArgument = process.argv.indexOf("--issue");
 const issue = Number(process.argv[issueArgument + 1]);
 
 const deps = {
-  createExploreGithub: async () => ({
-    identity: { mode: "gh-fallback", login: "operator" },
-    ...tracker,
-    async getIssue() {
-      return {
-        number: issue,
-        title: "Parser",
-        body: "Question",
-        comments: 0,
-        user: { login: "operator" },
-        author_association: "OWNER",
-      };
-    },
-    async listComments() {
-      return readJson(commentsPath);
-    },
-    async lockConversation() {
-      return "locked";
-    },
-    async createComment(_issue, body) {
-      await barrier("early-save");
-      log("comment");
-      const comments = readJson(commentsPath);
-      const comment = { id: 100 + comments.length, body };
-      writeFileSync(commentsPath, JSON.stringify([...comments, comment]));
-      return comment;
-    },
-  }),
+  createExploreGithub: async () =>
+    ({
+      identity: { mode: "gh-fallback", login: "operator" },
+      ...tracker,
+      async getIssue() {
+        return {
+          number: issue,
+          title: "Parser",
+          body: "Question",
+          comments: 0,
+          user: { login: "operator" },
+          author_association: "OWNER",
+        };
+      },
+      async listComments() {
+        return readJson(commentsPath);
+      },
+      async lockConversation() {
+        return "locked";
+      },
+      async createComment(_issue: number, body: string) {
+        await barrier("early-save");
+        log("comment");
+        const comments = readJson(commentsPath);
+        const comment = { id: 100 + comments.length, body };
+        writeFileSync(commentsPath, JSON.stringify([...comments, comment]));
+        return comment;
+      },
+    }) as never,
   createPhaseRunner: async () => ({
     async run() {
       await barrier("accepted");
@@ -96,7 +99,7 @@ const deps = {
 // The final-end save is the first save whose record carries `finalEndedAt`. The label synchronization, and its budget,
 // start only after this save returns, so a pause here outlasts no budget.
 // Later saves that still carry it pass straight through, since a released barrier returns at once.
-async function saveRecord(path, contents) {
+async function saveRecord(path: string, contents: string) {
   await saveRecordAtomically(path, contents);
   if (JSON.parse(contents).finalEndedAt === undefined) return;
   await barrier("final-save");

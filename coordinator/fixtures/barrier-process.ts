@@ -1,17 +1,17 @@
 // A fixture process for the two-process abandonment tests. It holds the real directory lease (running an
 // engine task, an Explore run, or an abandonment) and stops at one deterministic barrier: it prints `ready`,
 // then waits for a line on stdin. `go` continues; `crash` kills the process with no cleanup at all.
-// Usage: node barrier-process.mjs <engine|explore|abandon> '<json configuration>'
+// Usage: node barrier-process.ts <engine|explore|abandon> '<json configuration>'
 import "../test-git-env.ts";
 import { createInterface } from "node:readline";
-import { abandonExecution } from "../abandon.mjs";
+import { abandonExecution } from "../abandon.ts";
 import { saveRecordAtomically } from "../save-record.ts";
 import { runTask } from "../engine.ts";
 import { main } from "../cli.ts";
 import { exploreFixture } from "./explore.ts";
 
 const [mode, rawConfiguration] = process.argv.slice(2);
-const configuration = JSON.parse(rawConfiguration);
+const configuration = JSON.parse(rawConfiguration as string);
 const input = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 
 async function barrier() {
@@ -33,7 +33,7 @@ async function engine() {
       input: { head },
     },
     {
-      async run(phase, context) {
+      async run(phase: string, context: { currentHead?: string }) {
         if (!held) {
           held = true;
           await barrier();
@@ -47,20 +47,20 @@ async function engine() {
     configuration.stateDirectory,
     {
       coordinatorIdentity: { commit: head, dirty: false, dirtyDigest: null },
-      hookGate: async () => ({ detected: false, evidence: [] }),
+      hookGate: async () => ({ detected: false, evidence: [] }) as never,
     },
   );
   return state.status;
 }
 
 async function explore() {
-  const fixture = await exploreFixture({ after() {} });
+  const fixture = await exploreFixture({ after() {} } as never);
   process.stdout.write(`repo ${fixture.args[2]}\n`);
   process.stdout.write(`state ${fixture.args[fixture.args.length - 1]}\n`);
   const run = fixture.dependencies.createPhaseRunner;
   if (configuration.at === "run")
     fixture.dependencies.createPhaseRunner = async (...args) => {
-      const runner = await run(...args);
+      const runner = await run!(...args);
       return {
         async run(...phaseArguments) {
           await barrier();
@@ -75,7 +75,7 @@ async function explore() {
       return create(...args);
     };
   }
-  return main(fixture.args, fixture.dependencies);
+  return main(fixture.args, fixture.dependencies as never);
 }
 
 async function abandon() {
@@ -91,10 +91,12 @@ async function abandon() {
 }
 
 try {
-  const result = await { engine, explore, abandon }[mode]();
+  const result = await { engine, explore, abandon }[
+    mode as "engine" | "explore" | "abandon"
+  ]();
   process.stdout.write(`done ${result}\n`);
 } catch (error) {
-  process.stdout.write(`error ${error.message}\n`);
+  process.stdout.write(`error ${(error as Error).message}\n`);
   process.exitCode = 1;
 }
 process.exit(process.exitCode ?? 0);
