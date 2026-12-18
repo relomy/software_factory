@@ -262,6 +262,15 @@ export function forbiddenDetail(
   return parts.join("; ").slice(0, MAX_DETAIL_LENGTH);
 }
 
+/** Whether GitHub refused the credential or the request (401, 403, a credential rejection), not merely failed it. */
+export function isRefusedAccess(error: WriterFailureInput) {
+  return (
+    error?.status === 401 ||
+    error?.status === 403 ||
+    writerFailureReason(error) === "credential rejection"
+  );
+}
+
 // Extract only a closed reason category from a GitHub command failure.
 export function writerFailureReason(error: WriterFailureInput) {
   const status =
