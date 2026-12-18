@@ -98,9 +98,10 @@ function unverifiedGap(
 }
 
 /** The review as the coordinator holds it: a `tested` criterion without a proven red run becomes `inferred`, with
- * the reason it was downgraded; an `unverified` row whose attempt the audit does not prove becomes `partial` with the reason it is unproven (the self-report alone never proves one, so an unavailable command record downgrades
- * every `tested` criterion), a review that recorded no test files over a diff that has some is marked, and so is a
- * diff whose test files could not be listed. The audit's flags are raised here too (flag-only). */
+ * the reason it was downgraded (the self-report alone never proves one, so an unavailable command record downgrades
+ * every `tested` criterion); an `unverified` row whose attempt the audit does not prove becomes `partial`, with the
+ * reason it is unproven. A review that recorded no test files over a diff that has some is marked, and so is a diff
+ * whose test files could not be listed. The audit's flags are raised here too (flag-only). */
 export function assessReview(
   review: ReviewFindingSet,
   {

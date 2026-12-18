@@ -18,7 +18,7 @@ import { commentAt } from "./final-review-calls-fixture.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import { resultShapeError } from "./result-shape.ts";
 import { assessReview } from "./review-evidence.ts";
-import { reviewOutcome } from "./review-gate.ts";
+import { checkBeforeMergingLines, reviewOutcome } from "./review-gate.ts";
 import type { ReviewAudit } from "./review-audit.ts";
 import type { ReviewCriterion } from "./review-findings.ts";
 import {
@@ -403,5 +403,24 @@ test("the shape check accepts unverified with barrier and command and the schema
       criteria,
     }),
     undefined,
+  );
+});
+
+test("a row rewritten to partial shows as an unmet criterion with its unproven text, ahead of the Could not verify lines", () => {
+  const review = assessReview({
+    criteria: [
+      unverifiedRow({ barrier: "human-step", criterion: "After merge" }),
+      unverifiedRow({ barrier: "sandbox", command: "npm run ci" }),
+    ],
+    audit: auditWith({}),
+  });
+  const lines = checkBeforeMergingLines(review);
+  assert.match(
+    lines[0] ?? "",
+    /^- Unmet criterion \(partial\): Runs in CI: no CI here \(not proven: .*`npm run ci`.*\)$/u,
+  );
+  assert.equal(
+    lines[1],
+    "- Could not verify (human-step): After merge: no CI here",
   );
 });
