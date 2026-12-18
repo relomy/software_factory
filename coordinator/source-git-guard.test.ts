@@ -313,8 +313,7 @@ test("a change set longer than any preview is reported in full, never summarized
   await withGuard(async ({ repo, guard }) => {
     const main = git(repo, "rev-parse", "main");
     const { changes } = await guarded(guard, async () => {
-      for (let i = 0; i < 12; i += 1)
-        git(repo, "tag", `t${String(i).padStart(2, "0")}`, main);
+      for (let i = 0; i < 12; i += 1) git(repo, "tag", `t${i}`, main);
       git(repo, "pack-refs", "--all");
     });
     const packed = changes.filter((line) => line.startsWith("packed-refs: "));
