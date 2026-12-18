@@ -11,9 +11,9 @@ import { captureTurnEvidence, type EvidenceContext } from "./turn-evidence.ts";
 
 type Recorder = ReturnType<typeof finalMessageRecorder>;
 
-// The verdict the standards review ends with, or undefined when its lines name none.
+// The verdict the standards review ends with, or undefined when its lines name none. Words after it are allowed.
 const standardsVerdict = (answer: string) =>
-  [...answer.matchAll(/^\W*Standards:\s*(PASS|CHANGES REQUESTED)\W*$/gmu)].at(
+  [...answer.matchAll(/^\W*Standards:\s*(PASS|CHANGES REQUESTED)\b/gmu)].at(
     -1,
   )?.[1];
 

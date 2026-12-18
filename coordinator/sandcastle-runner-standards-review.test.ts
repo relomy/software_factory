@@ -288,3 +288,15 @@ for (const provider of PROVIDERS)
         for (const name of files) assert.match(name, /-review-standards-1-/u);
       },
     ));
+
+test("a verdict line with words after it still gives the verdict", () =>
+  withHarness(
+    { standards: "1. Rule A holds.\n\n**Standards: PASS** (no breaches)" },
+    async (harness) => {
+      await harness.run();
+      assert.equal(
+        (harness.recorded[0] as { verdict?: string }).verdict,
+        "PASS",
+      );
+    },
+  ));
