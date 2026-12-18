@@ -61,6 +61,7 @@ conditional prose.
 - Added to the SPEC stage: criteria that claim something about the whole repository (uniqueness, "only", "every", "no other") are checked by a search of the whole repository at the head under review, and the search and its result are cited as the evidence (#1123).
 - Added to the pull request claims check: names, files, test counts and behaviour in the body are claims to confirm, and a wrong claim is fixed in the body or the code (#1123).
 - Added to the CORRECTNESS stage: docs and comments the diff touches, or that name a symbol it renames or removes, are checked for stale names, with a whole-repository search for the old name as evidence (#1123).
+- Review criteria gain an `unverified` level with a `barrier` (`sandbox`, `human-step` or `input`) and a `command`, and the prompt says to use it, not `partial`, when the reviewer could not run or reach something (#1214).
 - Added to the report's `details` description: the whole-repository search for a repository-wide criterion and each pull request body claim checked are recorded under `details` Spec, with their results (#1123).
 - Single-pass restructure (experiment context #44): the Sandcastle process (understand,
   improve, check correctness, balance, standards, preserve) is reordered into stages in one model call and one

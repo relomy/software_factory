@@ -23,7 +23,10 @@ export const CRITERION_EVIDENCE = [
   "partial",
   "missing",
   "wrong",
+  "unverified",
 ] as const;
+/** Why an `unverified` criterion could not be checked: from the sandbox, by a person, or for want of an input. */
+export const CRITERION_BARRIERS = ["sandbox", "human-step", "input"] as const;
 
 export interface ReviewFinding {
   axis: (typeof FINDING_AXES)[number];
@@ -50,6 +53,12 @@ export interface ReviewCriterion {
   location: string;
   reason?: string;
   redRun?: RedRun;
+  /** For `unverified`: why it could not be checked. Any other text is read as no barrier by `assessReview`. */
+  barrier?: string;
+  /** For an `unverified` row with barrier `sandbox`: the command the reviewer could not run. */
+  command?: string;
+  /** Set by the coordinator on an `unverified` row it rewrote to `partial`: why the attempt is not proven. */
+  unproven?: string;
   /** Set by the coordinator on a criterion the reviewer marked `tested` that it downgraded to `inferred`: why. */
   downgraded?: string;
 }
@@ -117,6 +126,13 @@ function criterionError(item: unknown, index: number): string | undefined {
     return `${at} location must be a string`;
   if (item.evidence !== "tested" && !hasReason(item))
     return `${at} is ${item.evidence} and needs a non-empty reason`;
+  for (const member of ["barrier", "command"] as const)
+    if (
+      item[member] !== undefined &&
+      item[member] !== null &&
+      typeof item[member] !== "string"
+    )
+      return `${at} ${member} must be a string or null`;
   if (item.redRun !== undefined && item.redRun !== null) {
     const run = item.redRun;
     if (
@@ -198,6 +214,8 @@ export function readReviewFindings(value: Record<string, unknown>): {
         evidence: item.evidence,
         location: String(item.location),
         ...reasonOf(item),
+        ...(isText(item.barrier) ? { barrier: item.barrier } : {}),
+        ...(isText(item.command) ? { command: item.command } : {}),
         ...(isRecord(item.redRun)
           ? {
               redRun: {

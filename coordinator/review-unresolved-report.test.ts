@@ -47,3 +47,46 @@ for (const mode of ["review", "implementation", "local"] as const)
         "no ready claim",
       );
   });
+
+test("a ready pull request's comment lists Could not verify lines before the declined and deferred lines", async () => {
+  const { comments, status } = await runReview({
+    result: "reviewed",
+    summary,
+    findings: [
+      {
+        axis: "spec",
+        title: "Rename helper",
+        path: "src/a.ts",
+        line: 3,
+        body: "A clearer name exists.",
+        severity: "optional",
+        disposition: "declined",
+        reason: "Not worth the churn",
+      },
+    ],
+    criteria: [
+      {
+        criterion: "Runs on a person's machine",
+        evidence: "unverified",
+        location: "none",
+        reason: "only after merge",
+        barrier: "human-step",
+        command: null,
+      },
+      {
+        criterion: "Handles repeats",
+        evidence: "inferred",
+        location: "src/a.ts",
+        reason: "only reachable through the live service",
+      },
+    ],
+  });
+  assert.notEqual(status, "needs-human");
+  const comment = comments.join("\n");
+  const verify = comment.indexOf(
+    "- Could not verify (human-step): Runs on a person's machine: only after merge",
+  );
+  assert.ok(verify >= 0, "a Could not verify line");
+  assert.ok(verify < comment.indexOf("- Declined"));
+  assert.ok(verify < comment.indexOf("- Deferred (inferred)"));
+});

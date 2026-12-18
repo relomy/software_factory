@@ -107,6 +107,8 @@ const EXAMPLES: Record<string, Record<string, Record<string, unknown>>> = {
             exitCode: 1,
             reverted: "removed the guard",
           },
+          barrier: null,
+          command: null,
         },
       ],
       audit: {

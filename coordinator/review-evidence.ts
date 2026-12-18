@@ -3,8 +3,8 @@
 
 import { commandFailed, type ModelCommand } from "./model-commands.ts";
 import type { ReviewCriterion, ReviewFindingSet } from "./review-findings.ts";
-import { auditFlags } from "./review-audit.ts";
-import type { TestFileCheck } from "./review-gate.ts";
+import { auditFlags, sameCommand, type ReviewAudit } from "./review-audit.ts";
+import { BARRIER_WORD, type TestFileCheck } from "./review-gate.ts";
 
 /** Whether a path is a test file: a `.test.` or `.spec.` file, a `_test` or `test_` file, or one under a test directory. */
 export const isTestPath = (path: string) =>
@@ -68,8 +68,37 @@ function redRunGap(
     : `the command record shows no failing run of \`${wanted}\` followed by a passing run`;
 }
 
+// Why an `unverified` row is not proven, or undefined when it is. `sandbox` needs the audit to show the attempt: a
+// `couldNotRun` row for the same command whose error names a barrier, or a failed `commandsRun` row for it.
+function unverifiedGap(
+  item: ReviewCriterion,
+  audit: ReviewAudit | undefined,
+): string | undefined {
+  if (item.barrier === undefined || item.barrier === null)
+    return "no barrier named";
+  if (item.barrier === "human-step" || item.barrier === "input")
+    return undefined;
+  if (item.barrier !== "sandbox") return `unknown barrier "${item.barrier}"`;
+  const command = item.command;
+  if (command === undefined || command.trim() === "")
+    return "a sandbox barrier names no command";
+  const proven =
+    audit?.couldNotRun.some(
+      (row) =>
+        sameCommand(row.command, command) && BARRIER_WORD.test(row.error),
+    ) ||
+    audit?.commandsRun.some(
+      (row) =>
+        sameCommand(row.command, command) &&
+        (row.result === "failed" || row.result === "error"),
+    );
+  return proven
+    ? undefined
+    : `no couldNotRun row naming a barrier, and no failed commandsRun row, for \`${command}\``;
+}
+
 /** The review as the coordinator holds it: a `tested` criterion without a proven red run becomes `inferred`, with
- * the reason it was downgraded (the self-report alone never proves one, so an unavailable command record downgrades
+ * the reason it was downgraded; an `unverified` row whose attempt the audit does not prove becomes `partial` with the reason it is unproven (the self-report alone never proves one, so an unavailable command record downgrades
  * every `tested` criterion), a review that recorded no test files over a diff that has some is marked, and so is a
  * diff whose test files could not be listed. The audit's flags are raised here too (flag-only). */
 export function assessReview(
@@ -82,6 +111,12 @@ export function assessReview(
   }: ReviewEvidence = {},
 ): ReviewFindingSet & { criteria: ReviewCriterion[] } {
   const assess = (item: ReviewCriterion): ReviewCriterion => {
+    if (item.evidence === "unverified") {
+      const unproven = unverifiedGap(item, review.audit);
+      return unproven === undefined
+        ? item
+        : { ...item, evidence: "partial", unproven };
+    }
     const gap =
       item.evidence === "tested" ? redRunGap(item, commands) : undefined;
     return gap === undefined

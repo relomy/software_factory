@@ -361,3 +361,22 @@ test("the review prompt corrects a wrong body claim in the three fields whether 
     /and, if the review commit changes the branch, gives/u,
   );
 });
+
+test("the review prompt tells the reviewer when to use unverified and which barrier to name", async () => {
+  const { template } = await buildPhasePrompt("review", task, context, []);
+  assert.ok(
+    template.includes(
+      "If your reason says you did not or could not run or reach something, use `unverified`, not `partial`.",
+    ),
+  );
+  assert.ok(
+    template.includes(
+      "Use `partial` only when the code, the tests or the pull request body fall short of the criterion.",
+    ),
+  );
+  assert.ok(
+    template.includes(
+      "`unverified` needs a `barrier`: `sandbox` (you could not run or reach it from this sandbox; name the command in `command` and give it a `couldNotRun` row with the exact error, or a failed `commandsRun` row), `human-step` (the issue assigns it to a person, or it can only happen after merge) or `input` (a source or data the issue names was unreadable). `input` holds the pull request, and so does a `sandbox` row without that proof.",
+    ),
+  );
+});

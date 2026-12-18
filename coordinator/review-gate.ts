@@ -8,7 +8,11 @@ import {
   type AuditFlag,
   type AuditFlagKind,
 } from "./review-audit.ts";
-import type { ReviewFinding, ReviewFindingSet } from "./review-findings.ts";
+import type {
+  ReviewCriterion,
+  ReviewFinding,
+  ReviewFindingSet,
+} from "./review-findings.ts";
 
 /** What the coordinator found when it checked the review against the diff's test files: `read` (the diff has none, or
  * the review recorded reading them), `unread` (the diff has some and the review recorded none read) or `unlisted` (the
@@ -166,7 +170,7 @@ export function reviewGateSentence(gate: NormalisedReviewGate) {
 // ("only", "through", "requires", "harness", "credentials", "network" ...). A reason that says neither is not flagged.
 const MISSING_TEST =
   /\b(?:no|without|lacks?|missing|not)\b[^.]*\b(?:tests?|tested|coverage|covered)\b|\buntested\b/iu;
-const BARRIER_WORD =
+export const BARRIER_WORD =
   /\b(?:only|through|via|behind|requires?|needs?|depends?|cannot|can't|unreachable|reachable|harness|credentials?|network|external|live|sandbox|environment|inaccessible)\b/iu;
 const reasonNamesNoBarrier = (reason: string | undefined) =>
   reason !== undefined &&
@@ -174,6 +178,14 @@ const reasonNamesNoBarrier = (reason: string | undefined) =>
   !BARRIER_WORD.test(reason);
 
 const UNMET_EVIDENCE: readonly string[] = ["partial", "missing", "wrong"];
+// An `unverified` row with one of these barriers does not hold the pull request; any other (`input`, none, unknown) does.
+const RELEASING_BARRIERS: readonly (string | undefined)[] = [
+  "sandbox",
+  "human-step",
+];
+const isUnverified = (item: ReviewCriterion) => item.evidence === "unverified";
+const isReleased = (item: ReviewCriterion) =>
+  isUnverified(item) && RELEASING_BARRIERS.includes(item.barrier);
 
 /** What the review left: the unresolved required findings and unmet criteria that hold the pull request, and what it
  * declined or deferred with a reason. */
@@ -187,9 +199,12 @@ export function reviewOutcome({
     (finding) =>
       finding.severity === "required" && finding.disposition === "unresolved",
   );
-  const unmetCriteria = criteria.filter((item) =>
-    UNMET_EVIDENCE.includes(item.evidence),
+  const unmetCriteria = criteria.filter(
+    (item) =>
+      UNMET_EVIDENCE.includes(item.evidence) ||
+      (isUnverified(item) && !isReleased(item)),
   );
+  const unverifiedCriteria = criteria.filter(isReleased);
   const fixedFindings = findings.filter(
     (finding) => finding.disposition === "fixed",
   );
@@ -212,6 +227,7 @@ export function reviewOutcome({
     fixedFindings,
     unresolvedFindings,
     unmetCriteria,
+    unverifiedCriteria,
     declinedFindings,
     deferredCriteria,
     downgradedCriteria,
@@ -282,7 +298,7 @@ export function unresolvedLines(review: ReviewFindingSet): string[] {
     ),
     ...unmetCriteria.map(
       (item) =>
-        `- Unmet criterion (${item.evidence}): ${item.criterion}${item.reason ? `: ${item.reason}` : ""}`,
+        `- Unmet criterion (${item.evidence}): ${item.criterion}${item.reason ? `: ${item.reason}` : ""}${item.unproven ? ` (not proven: ${item.unproven})` : ""}`,
     ),
   ];
 }
@@ -291,6 +307,7 @@ export function unresolvedLines(review: ReviewFindingSet): string[] {
  * their reasons, then deferred `inferred` criteria with their reasons. An empty review says so. */
 export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
   const {
+    unverifiedCriteria,
     declinedFindings,
     plainDeferredCriteria,
     downgradedCriteria,
@@ -301,6 +318,10 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
   } = reviewOutcome(review);
   const lines = [
     ...unresolvedLines(review),
+    ...unverifiedCriteria.map(
+      (item) =>
+        `- Could not verify (${item.barrier}): ${item.criterion}: ${item.reason}`,
+    ),
     ...downgradedCriteria.map(
       (item) =>
         `- Downgraded from tested to inferred: ${item.criterion} (${item.location}): ${item.downgraded}`,

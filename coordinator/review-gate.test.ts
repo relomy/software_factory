@@ -17,6 +17,10 @@ import type { TrackerEvent } from "./final-review-fixture.ts";
 import { commentAt } from "./final-review-calls-fixture.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import { resultShapeError } from "./result-shape.ts";
+import { assessReview } from "./review-evidence.ts";
+import { reviewOutcome } from "./review-gate.ts";
+import type { ReviewAudit } from "./review-audit.ts";
+import type { ReviewCriterion } from "./review-findings.ts";
 import {
   invalidReview,
   MODES,
@@ -275,4 +279,129 @@ test("a required finding marked declined is invalid after the resume: the run en
   assert.equal(saved.reasonKind, "invalid-result");
   assert.ok(!fake.calls.includes("ready"));
   assert.ok(!fake.calls.includes("update"));
+});
+
+// The `unverified` level (#1214): `assessReview` decides the proof and saves it on the row; the gate reads the row.
+
+const unverifiedRow = (extra: Partial<ReviewCriterion>): ReviewCriterion => ({
+  criterion: "Runs in CI",
+  evidence: "unverified",
+  location: "-",
+  reason: "no CI here",
+  ...extra,
+});
+const auditWith = (part: Partial<ReviewAudit>): ReviewAudit => ({
+  commandsRun: [],
+  red: [],
+  claims: [],
+  risks: [],
+  defects: [],
+  couldNotRun: [],
+  ...part,
+});
+const assessedRow = (row: ReviewCriterion, audit?: ReviewAudit) =>
+  assessReview({ criteria: [row], ...(audit ? { audit } : {}) }).criteria[0];
+
+test("unverified/sandbox is kept with a couldNotRun row whose error names a barrier, matched by normalized command", () => {
+  const row = assessedRow(
+    unverifiedRow({ barrier: "sandbox", command: "npm  run ci" }),
+    auditWith({
+      couldNotRun: [
+        { command: "cd x && npm run ci", error: "needs network access" },
+      ],
+    }),
+  );
+  assert.equal(row?.evidence, "unverified");
+  assert.equal(row?.unproven, undefined);
+});
+
+test("unverified/sandbox is kept with a failed commandsRun row", () => {
+  for (const result of ["failed", "error"] as const) {
+    const row = assessedRow(
+      unverifiedRow({ barrier: "sandbox", command: "npm run ci" }),
+      auditWith({
+        commandsRun: [{ command: "npm run ci", result, output: "boom" }],
+      }),
+    );
+    assert.equal(row?.evidence, "unverified");
+  }
+});
+
+test("unverified/sandbox becomes partial with unproven when the row names no barrier, matches nothing or the run passed", () => {
+  const audits = [
+    auditWith({
+      couldNotRun: [{ command: "npm run ci", error: "Not run in this review" }],
+    }),
+    auditWith({
+      couldNotRun: [{ command: "other", error: "needs network" }],
+    }),
+    auditWith({
+      commandsRun: [{ command: "npm run ci", result: "passed", output: "" }],
+    }),
+    undefined,
+  ];
+  for (const audit of audits) {
+    const row = assessedRow(
+      unverifiedRow({ barrier: "sandbox", command: "npm run ci" }),
+      audit,
+    );
+    assert.equal(row?.evidence, "partial");
+    assert.equal(row?.reason, "no CI here");
+    assert.ok(row?.unproven);
+  }
+});
+
+test("unverified/human-step is kept without a row; input is kept and holds; no barrier, an unknown one or no command is partial", () => {
+  assert.equal(
+    assessedRow(unverifiedRow({ barrier: "human-step" }))?.evidence,
+    "unverified",
+  );
+  const input = assessReview({
+    criteria: [unverifiedRow({ barrier: "input" })],
+  });
+  assert.equal(input.criteria[0]?.evidence, "unverified");
+  assert.equal(reviewOutcome(input).held, true);
+  for (const extra of [
+    {},
+    { barrier: "weather" },
+    { barrier: "sandbox" },
+  ] as const)
+    assert.equal(assessedRow(unverifiedRow(extra))?.evidence, "partial");
+});
+
+test("the gate: partial, missing and wrong hold; a released unverified row alone does not; an unassessed one without a barrier does", () => {
+  for (const evidence of ["partial", "missing", "wrong"] as const)
+    assert.equal(
+      reviewOutcome({ criteria: [unverifiedRow({ evidence })] }).held,
+      true,
+    );
+  for (const barrier of ["sandbox", "human-step"])
+    assert.equal(
+      reviewOutcome({ criteria: [unverifiedRow({ barrier })] }).held,
+      false,
+    );
+  assert.equal(reviewOutcome({ criteria: [unverifiedRow({})] }).held, true);
+});
+
+test("the shape check accepts unverified with barrier and command and the schema carries both members", () => {
+  const criteria = [
+    {
+      criterion: "c",
+      evidence: "unverified",
+      location: "",
+      reason: "r",
+      redRun: null,
+      barrier: "sandbox",
+      command: "npm test",
+    },
+  ];
+  assert.equal(
+    resultShapeError("review", {
+      result: "reviewed",
+      summary: "s",
+      findings: [],
+      criteria,
+    }),
+    undefined,
+  );
 });

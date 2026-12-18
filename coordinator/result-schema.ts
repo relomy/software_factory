@@ -15,6 +15,7 @@ import {
   REVIEW_LIMITS,
 } from "./architecture-review-result.ts";
 import {
+  CRITERION_BARRIERS,
   CRITERION_EVIDENCE,
   FINDING_AXES,
   FINDING_DISPOSITIONS,
@@ -184,6 +185,8 @@ const reviewCriteria: ResultSchema = {
         reverted: nonBlank,
       }),
     ),
+    barrier: nullable(enumOf(CRITERION_BARRIERS)),
+    command: nullable(text),
   }),
 };
 
