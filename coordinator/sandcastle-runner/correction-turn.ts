@@ -67,10 +67,7 @@ export function correctionProblem(
   const reason = pullRequestTextProblem(
     phase,
     read.output as Record<string, unknown>,
-    {
-      required,
-      committed,
-    },
+    { required, committed },
   );
   return reason === undefined
     ? undefined
