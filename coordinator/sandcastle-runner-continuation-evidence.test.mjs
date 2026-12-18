@@ -189,25 +189,30 @@ for (const provider of PROVIDERS) {
       provider === "codex"
         ? harness.runner.codexSessionStorage.hostSessionsDir
         : harness.runner.claudeSessionStorage.hostProjectsDir;
-    const nested = join(sessions, "2026", "11", "11");
+    // Codex files its rollouts by date; Claude files a transcript under a directory for its project.
+    const levels = provider === "codex" ? ["2026", "11", "11"] : ["project"];
+    const nested = join(sessions, ...levels);
+    const fileName = provider === "codex" ? "rollout.jsonl" : "session.jsonl";
     const run = harness.sandbox.run;
     harness.sandbox.run = async (options) => {
       await mkdir(nested, { recursive: true, mode: 0o755 });
       await chmod(sessions, 0o755);
-      await writeFile(join(nested, "rollout.jsonl"), "{}\n", { mode: 0o644 });
+      await writeFile(join(nested, fileName), "{}\n", { mode: 0o644 });
       await chmod(nested, 0o755);
-      await chmod(join(nested, "rollout.jsonl"), 0o644);
+      await chmod(join(nested, fileName), 0o644);
       return run(options);
     };
     try {
       await harness.runner.run("implementation", harness.context);
-      for (const directory of [sessions, join(sessions, "2026"), nested])
+      for (const directory of [
+        sessions,
+        ...levels.map((_, index) =>
+          join(sessions, ...levels.slice(0, index + 1)),
+        ),
+      ])
         // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         assert.equal((await stat(directory)).mode & 0o777, 0o700, directory);
-      assert.equal(
-        (await stat(join(nested, "rollout.jsonl"))).mode & 0o777,
-        0o600,
-      );
+      assert.equal((await stat(join(nested, fileName))).mode & 0o777, 0o600);
     } finally {
       await harness.cleanup();
     }
