@@ -111,9 +111,23 @@ test("implementation prompt follows the target repo's commit conventions without
     [],
   );
   assert.doesNotMatch(template, /RALPH:/u);
-  assert.match(template, /commit conventions/iu);
+  assert.match(template, /repository's own format/iu);
   assert.match(template, /hooks/iu);
   assert.match(template, /recent (?:commit )?history/iu);
+});
+
+test("implementation prompt runs touched tests, reads all standards, leaves unrelated code and has one stuck rule", async () => {
+  const { template } = await buildPhasePrompt(
+    "implementation",
+    task,
+    context,
+    [],
+  );
+  assert.match(template, /Run the tests for everything you touched/u);
+  assert.match(template, /all of `CODING_STANDARDS\.md`/u);
+  assert.match(template, /Leave unrelated code and comments as they are/u);
+  assert.equal(template.match(/commit what you have/gu)?.length, 1);
+  assert.doesNotMatch(template, /commit any edits you made/u);
 });
 
 test("implementation and review prompts include the pinned PR template", async () => {
@@ -249,7 +263,7 @@ test("implementation step 3 and the correction prompt end on a checkable criteri
   );
   assert.match(
     implementation.template,
-    /Done when each changed behaviour has a test you saw fail and the configured checks pass\./u,
+    /Done when each changed behaviour has a test you saw fail and then pass\./u,
   );
   const correction = await buildPhasePrompt("correction", task, context, []);
   assert.match(

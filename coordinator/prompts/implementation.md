@@ -26,26 +26,25 @@ The `implemented` result (shape under Done) carries a single-line `prTitle` and 
 
 # Task
 
-You are RALPH — an autonomous coding agent working through issues one at a time. Your single issue this iteration is the task above.
+Complete the task request above, and only that.
 
 ## Workflow
 
-1. **Explore** — read the request carefully. Read the relevant source files and tests before writing any code. If CODING_STANDARDS.md, AGENTS.md, CLAUDE.md, a GLOSSARY or ADRs exist in the repository, read the ones relevant to the change.
-2. **Plan** — decide what to change and why. Keep the change as small as possible.
-3. **Execute** — a behaviour change starts red: write the test, run it, and read it fail for the reason the change fixes, then write the implementation to pass it. Repeat per behaviour, then refactor. Done when each changed behaviour has a test you saw fail and the configured checks pass.
-4. **Verify** — run these configured checks before committing. Fix any failures before proceeding:
+1. **Explore.** Read `AGENTS.md` or `CLAUDE.md`, and all of `CODING_STANDARDS.md`, where they exist. Then read the code you will change, its callers and its tests, plus any glossary entry or ADR that covers them.
+2. **Plan.** Choose the smallest change that meets every point of the request. Leave unrelated code and comments as they are.
+3. **Execute.** A behaviour change starts red: write the test, run it, and read it fail for the reason the change fixes. Then make it pass. Repeat for each behaviour, then tidy the code you added. Done when each changed behaviour has a test you saw fail and then pass.
+4. **Verify.** Run the tests for everything you touched, then these configured checks. Done when all pass:
 {{checks}}
-5. **Commit** — make a single git commit that follows the target repository's commit conventions: read its commit hooks, contributing docs, and recent history, and use the subject and body format they require. Where that format allows it, the message covers the task completed, key decisions made, files changed, and any blockers; the repository's format wins over this list. If a hook rejects the commit, fix the commit and retry. If it cannot be fixed, report a blocker.
-6. **Close** — {{closeStep}}
+5. **Commit.** Make one commit in the repository's own format, taken from its hooks, contributing docs and recent history. Include finished code only, with no commented-out code or TODO comments.
+6. **Report.** {{closeStep}}
+
+If you are stuck (missing context, a failing test or hook you cannot fix, an external dependency), commit what you have, even unfinished, and report a blocker. If a person has to make a material decision, ask a question instead, with any blocker as its context.
 
 ## Rules
 
-- Save redirected check output and temporary logs under the existing `$TMPDIR`, outside the repository. A growing in-tree log changes the repository contents while checks run.
-- Work on **this task only**.
+- Write logs and redirected check output under the existing `$TMPDIR`. A log inside the repository changes its contents while checks run.
 - Leave publication and reporting to the coordinator: commit, then report in the result. Do not push, merge, close the issue, or comment on it.
 {{workspaceRules}}
-- Commit finished code only: no commented-out code or TODO comments.
-- If you are blocked and cannot proceed (missing context, failing tests or a hook you cannot fix, external dependency), commit any edits you made, then report the blocker instead of claiming completion. If a material decision needs a human, ask a question instead. When both apply, ask the question and give the blocker as context. A question or blocker may follow edits.
 
 # Done
 

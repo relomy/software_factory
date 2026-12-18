@@ -11,11 +11,11 @@ conditional prose.
 ## Deviations from the Sandcastle text (implementation.md)
 
 - Branch rule (#675), through `workspace-rules.md`: commit only on the current branch, never create, switch or delete branches or tags, ignore branch names in issue or pull request text.
-- Kept the RALPH persona line; the second sentence names the single task.
+- Removed the RALPH persona line; the task opens with "Complete the task request above, and only that."
 - Removed the `RALPH:` commit prefix requirement:
   the prefix conflicted with a source repository's commit-msg hook, and the model resolved the conflict by bypassing hooks (#25).
-  Step 5 now tells the model to follow the source repository's commit conventions (hooks, contributing docs, recent history); the
-  content list (task completed, key decisions, files changed, blockers) stays as guidance that yields to the repo's format.
+  Step 5 now tells the model to commit in the source repository's own format (hooks, contributing docs, recent history); the
+  content list (task completed, key decisions, files changed, blockers) is dropped.
 - Added a rule forbidding hook bypass (`--no-verify`, `core.hooksPath` override, or any other way of disabling hooks) and saying
   to fix the commit, or report a blocker, when a hook rejects it. `correction.md` (no Sandcastle counterpart) carries the same rule.
 - Added a rule that the repository's setup already ran in the workspace, so the model must not re-run it, and that a husky or Git config-write denial in setup output is expected sandbox behavior (Git config is read-only, the coordinator installed the hooks). Hooks are verified through `core.hooksPath` and the hooks directory, and the model commits normally; the no-bypass rule is unchanged. Without it a model read the harmless denial as "hooks unconfigured" and stopped before committing (#209; see #1). The text is generic, with no repository- or run-specific content. `correction.md` carries the same rule.
@@ -28,15 +28,14 @@ conditional prose.
 - Added `prTitle`, `prSummary`, `prEvidence` and `prMergeDanger` to successful implementation results, with the pinned `/pr` template as `{{prTemplate}}`. The three strings are one per template section; the coordinator writes the headings and renders the body (`pull-request-text.ts`), and takes the first line of a multi-line title. The title follows the source repository's own title or commit-subject convention; the coordinator does not check it against this coordinator repo's format, but a target's `commit-msg` hook that rejects it ends the run `needs-human` with `invalid-pr-title` before the draft is created. PR text that is still unusable after one correction turn (the validation error, sent in the same session; see "Continuation prompts") ends the run `needs-human` with the `invalid-pr-text` reason kind before creating a draft (a reviewer's, `failed` with the same kind); it is a mechanical error in the model's own text, not a question. `prSummary` must contain a fenced sketch (a ``` block, opened, non-empty and closed by a fence at least as long, since an unclosed fence swallows the rest of the body on GitHub); prose alone gets the same correction turn and then `invalid-pr-text`. The `implemented` example in "Done" carries all four fields, its `prSummary` with a fence, and `sandcastle-runner-prompt-examples.test.mjs` runs each phase prompt's result example through the real runner and the engine, so an example the engine would reject fails a test.
 - The pinned `/pr` template's closing-keyword sentence is replaced in `{{prTemplate}}` by `FACTORY_CLOSING_SENTENCE` (`factoryPrTemplate` in `prompts.ts`): the coordinator's footer owns closure, and other issue mentions use `Refs #N` or `Part of #N`. Issue references stay optional. The template file keeps its sentence for this repository's human and agent PR authors. The same replacement applies in `review.md`.
 - Step 3 uses the reviewer's `red` term ("a behaviour change starts red") in place of Sandcastle's RGR wording.
-- Commit message: PRD reference dropped.
 - Dropped "Pull in the parent PRD".
-- Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.ts`: record the summary in the result's `summary`; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
-- Blocked rule: report the blocker in the result instead of commenting on the issue.
+- Step 6 is "Report", not "Close"; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.ts`: record the summary in the result's `summary`; the coordinator posts the issue report. The no push, merge, close or comment rule is stated once, under Rules.
+- Workflow rewritten (#1246): Explore reads all of `CODING_STANDARDS.md` and `AGENTS.md` or `CLAUDE.md` where they exist, not "the relevant ones"; Plan says to leave unrelated code and comments as they are, in place of "as small as possible"; Verify runs the tests for everything touched before the configured checks; Commit is one commit in the repository's own format with finished code only; the stuck rule is stated once after the steps (commit what you have, even unfinished, then report a blocker, or ask a question with the blocker as context). Rules keep the `$TMPDIR` rule, the publication rule and `{{workspaceRules}}`.
 - "Done" `<promise>COMPLETE</promise>` replaced by one result, the `report` member of the final output the provider's result schema describes (#865)
   (`implemented` with summary/choices, `blocked` with blocker, or `question` with questions and an optional blocker).
   `blocked` (the model could not proceed) and `question` (a human decision is needed) are exclusive; when both apply,
   the model asks the question and gives the blocker as context. `correction.md` offers the same three results.
-- Added a conditional pointer to CODING_STANDARDS.md, AGENTS.md, CLAUDE.md, GLOSSARY and ADRs.
+- Explore names `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md`, the glossary and ADRs (see the workflow entry above).
 - Added a `{{noBrowserNotice}}` argument after `{{prTemplate}}` (#1015). It is empty except for a repository on the browser validation allowlist, where the coordinator fills it from `implementation-no-browser.md`: the phase has no browser, and required screenshots are written as pending review.
 - Added a `{{setupNotice}}` argument to `exploration.md` and `architecture-review.md`. It is empty unless the target's setup ran in the Explore sandbox, where it says the workspace was set up and not to re-run dependency installs (#1087).
 
