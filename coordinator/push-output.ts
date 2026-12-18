@@ -109,7 +109,7 @@ const NETWORK_FAILURES: [RegExp, string][] = [
     "TLS failure",
   ],
   [
-    /remote end hung up unexpectedly|early eof|rpc failed; curl (?:18|52|55|56)\b/iu,
+    /remote end hung up unexpectedly|early eof|unexpected eof while reading|was not closed cleanly|rpc failed; curl (?:18|52|55|56)\b/iu,
     "connection closed by the remote",
   ],
 ];

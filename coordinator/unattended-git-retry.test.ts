@@ -245,3 +245,15 @@ test("a repository name that holds a TLS word is not read as a TLS failure", () 
     undefined,
   );
 });
+
+test("OpenSSL 3's early end of file and an HTTP/2 stream closed uncleanly are a connection the remote closed", () => {
+  for (const stderr of [
+    "fatal: unable to access 'https://h/': SSL_read: error:0A000126:SSL routines::unexpected eof while reading, errno 0",
+    "fatal: unable to access 'https://h/': HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)",
+  ])
+    assert.equal(
+      gitFailureReason({ stderr }),
+      "connection closed by the remote",
+      stderr,
+    );
+});
