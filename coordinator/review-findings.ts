@@ -59,6 +59,9 @@ export interface ReviewCriterion {
   command?: string;
   /** Set by the coordinator on an `unverified` row it rewrote to `partial`: why the attempt is not proven. */
   unproven?: string;
+  /** Set by the coordinator on an `unverified` row with barrier `sandbox` whose attempt the audit proves; the gate
+   * releases such a row only with it. A value in the reviewer's result is dropped (`assessReview`). */
+  proven?: boolean;
   /** Set by the coordinator on a criterion the reviewer marked `tested` that it downgraded to `inferred`: why. */
   downgraded?: string;
 }

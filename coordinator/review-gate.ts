@@ -170,7 +170,7 @@ export function reviewGateSentence(gate: NormalisedReviewGate) {
 // ("only", "through", "requires", "harness", "credentials", "network" ...). A reason that says neither is not flagged.
 const MISSING_TEST =
   /\b(?:no|without|lacks?|missing|not)\b[^.]*\b(?:tests?|tested|coverage|covered)\b|\buntested\b/iu;
-export const BARRIER_WORD =
+const BARRIER_WORD =
   /\b(?:only|through|via|behind|requires?|needs?|depends?|cannot|can't|unreachable|reachable|harness|credentials?|network|external|live|sandbox|environment|inaccessible)\b/iu;
 const reasonNamesNoBarrier = (reason: string | undefined) =>
   reason !== undefined &&
@@ -178,14 +178,13 @@ const reasonNamesNoBarrier = (reason: string | undefined) =>
   !BARRIER_WORD.test(reason);
 
 const UNMET_EVIDENCE: readonly string[] = ["partial", "missing", "wrong"];
-// An `unverified` row with one of these barriers does not hold the pull request; any other (`input`, none, unknown) does.
-const RELEASING_BARRIERS: readonly (string | undefined)[] = [
-  "sandbox",
-  "human-step",
-];
+// An `unverified` row does not hold the pull request when its barrier is `human-step`, or `sandbox` with the
+// coordinator's `proven` mark; any other (`input`, none, unknown, an unproven `sandbox`) does.
 const isUnverified = (item: ReviewCriterion) => item.evidence === "unverified";
 const isReleased = (item: ReviewCriterion) =>
-  isUnverified(item) && RELEASING_BARRIERS.includes(item.barrier);
+  isUnverified(item) &&
+  (item.barrier === "human-step" ||
+    (item.barrier === "sandbox" && item.proven === true));
 
 /** What the review left: the unresolved required findings and unmet criteria that hold the pull request, and what it
  * declined or deferred with a reason. */

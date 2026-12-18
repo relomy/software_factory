@@ -4,7 +4,7 @@
 import { commandFailed, type ModelCommand } from "./model-commands.ts";
 import type { ReviewCriterion, ReviewFindingSet } from "./review-findings.ts";
 import { auditFlags, sameCommand, type ReviewAudit } from "./review-audit.ts";
-import { BARRIER_WORD, type TestFileCheck } from "./review-gate.ts";
+import type { TestFileCheck } from "./review-gate.ts";
 
 /** Whether a path is a test file: a `.test.` or `.spec.` file, a `_test` or `test_` file, or one under a test directory. */
 export const isTestPath = (path: string) =>
@@ -68,8 +68,15 @@ function redRunGap(
     : `the command record shows no failing run of \`${wanted}\` followed by a passing run`;
 }
 
+// What an environment block looks like in the text an audit row gives for a command that did not run: a denied
+// permission, a missing tool, no network, DNS or connection, a missing or refused credential, or the sandbox itself.
+// A test failure, a skim or a bare "not run" is none of these.
+const ENVIRONMENT_BLOCK =
+  /permission denied|operation not permitted|\b(?:EPERM|EACCES)\b|command not found|\b(?:missing|no|without) (?:tool|binary|executable|credentials?|token|network|internet|access)\b|\bnot installed\b|\bnetwork\b|\bDNS\b|\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b|\bconnection (?:refused|reset|timed out|failed)\b|\b(?:could not|couldn't|unable to|cannot|can't) (?:resolve|connect|reach)\b|\bunauthori[sz]ed\b|\bsandbox\b/iu;
+
 // Why an `unverified` row is not proven, or undefined when it is. `sandbox` needs the audit to show the attempt: a
-// `couldNotRun` row for the same command whose error names a barrier, or a failed `commandsRun` row for it.
+// `couldNotRun` row for the same command whose error says what blocked it, or a failed or errored `commandsRun` row
+// for it whose output does.
 function unverifiedGap(
   item: ReviewCriterion,
   audit: ReviewAudit | undefined,
@@ -85,16 +92,22 @@ function unverifiedGap(
   const proven =
     audit?.couldNotRun.some(
       (row) =>
-        sameCommand(row.command, command) && BARRIER_WORD.test(row.error),
+        sameCommand(row.command, command) && ENVIRONMENT_BLOCK.test(row.error),
     ) ||
     audit?.commandsRun.some(
       (row) =>
         sameCommand(row.command, command) &&
-        (row.result === "failed" || row.result === "error"),
+        (row.result === "failed" || row.result === "error") &&
+        ENVIRONMENT_BLOCK.test(row.output),
     );
   return proven
     ? undefined
-    : `no couldNotRun row naming a barrier, and no failed commandsRun row, for \`${command}\``;
+    : `no couldNotRun row whose error says what blocked it, and no failed commandsRun row whose output does, for \`${command}\``;
+}
+
+// The reviewer's own `proven` is never read: only the coordinator marks a row.
+function withoutProvenMark({ proven: _claimed, ...rest }: ReviewCriterion) {
+  return rest;
 }
 
 /** The review as the coordinator holds it: a `tested` criterion without a proven red run becomes `inferred`, with
@@ -111,12 +124,13 @@ export function assessReview(
     pullRequestBody,
   }: ReviewEvidence = {},
 ): ReviewFindingSet & { criteria: ReviewCriterion[] } {
-  const assess = (item: ReviewCriterion): ReviewCriterion => {
+  const assess = (claimed: ReviewCriterion): ReviewCriterion => {
+    const item = withoutProvenMark(claimed);
     if (item.evidence === "unverified") {
       const unproven = unverifiedGap(item, review.audit);
-      return unproven === undefined
-        ? item
-        : { ...item, evidence: "partial", unproven };
+      if (unproven !== undefined)
+        return { ...item, evidence: "partial", unproven };
+      return item.barrier === "sandbox" ? { ...item, proven: true } : item;
     }
     const gap =
       item.evidence === "tested" ? redRunGap(item, commands) : undefined;

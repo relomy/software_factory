@@ -315,16 +315,92 @@ test("unverified/sandbox is kept with a couldNotRun row whose error names a barr
   assert.equal(row?.unproven, undefined);
 });
 
-test("unverified/sandbox is kept with a failed commandsRun row", () => {
+test("unverified/sandbox is kept with a failed commandsRun row whose output names what blocked it", () => {
   for (const result of ["failed", "error"] as const) {
     const row = assessedRow(
       unverifiedRow({ barrier: "sandbox", command: "npm run ci" }),
       auditWith({
-        commandsRun: [{ command: "npm run ci", result, output: "boom" }],
+        commandsRun: [
+          {
+            command: "npm run ci",
+            result,
+            output: "EPERM: operation not permitted",
+          },
+        ],
       }),
     );
     assert.equal(row?.evidence, "unverified");
+    assert.equal(row?.proven, true);
   }
+});
+
+test("unverified/sandbox is proven by what an environment block looks like, in either audit row", () => {
+  for (const text of [
+    "permission denied",
+    "sh: tsc: command not found",
+    "EACCES: cannot open the socket",
+    "getaddrinfo ENOTFOUND registry.example",
+    "Could not resolve host: github.com",
+    "connection refused",
+    "missing credential: GH_TOKEN unset",
+    "401 Unauthorized",
+    "the sandbox blocks writes to .git",
+    "needs network access",
+  ]) {
+    const couldNotRun = assessedRow(
+      unverifiedRow({ barrier: "sandbox", command: "npm run ci" }),
+      auditWith({ couldNotRun: [{ command: "npm run ci", error: text }] }),
+    );
+    assert.equal(couldNotRun?.evidence, "unverified", text);
+    assert.equal(couldNotRun?.proven, true, text);
+    const failed = assessedRow(
+      unverifiedRow({ barrier: "sandbox", command: "npm run ci" }),
+      auditWith({
+        commandsRun: [{ command: "npm run ci", result: "error", output: text }],
+      }),
+    );
+    assert.equal(failed?.evidence, "unverified", text);
+  }
+});
+
+test("unverified/sandbox is not proven by a real test failure, a skim or a failed row with no output", () => {
+  for (const text of [
+    "1 failing: expected 3 got 4",
+    "I only skimmed it",
+    "Not run in this review",
+    "",
+  ]) {
+    for (const audit of [
+      auditWith({ couldNotRun: [{ command: "npm run ci", error: text }] }),
+      auditWith({
+        commandsRun: [
+          { command: "npm run ci", result: "failed", output: text },
+        ],
+      }),
+    ]) {
+      const row = assessedRow(
+        unverifiedRow({ barrier: "sandbox", command: "npm run ci" }),
+        audit,
+      );
+      assert.equal(row?.evidence, "partial", text);
+      assert.equal(row?.proven, undefined, text);
+    }
+  }
+});
+
+test("a model-supplied proven mark is ignored: the coordinator sets it only on a proven sandbox row", () => {
+  const claimed = { barrier: "sandbox", command: "npm run ci", proven: true };
+  const row = assessedRow(unverifiedRow(claimed));
+  assert.equal(row?.evidence, "partial");
+  assert.equal(row?.proven, undefined);
+  const humanStep = assessedRow(
+    unverifiedRow({ barrier: "human-step", proven: true }),
+  );
+  assert.equal(humanStep?.proven, undefined);
+  assert.equal(
+    reviewOutcome({ criteria: [row as ReviewCriterion] }).held,
+    true,
+  );
 });
 
 test("unverified/sandbox becomes partial with unproven when the row names no barrier, matches nothing or the run passed", () => {
@@ -375,11 +451,23 @@ test("the gate: partial, missing and wrong hold; a released unverified row alone
       reviewOutcome({ criteria: [unverifiedRow({ evidence })] }).held,
       true,
     );
-  for (const barrier of ["sandbox", "human-step"])
-    assert.equal(
-      reviewOutcome({ criteria: [unverifiedRow({ barrier })] }).held,
-      false,
-    );
+  assert.equal(
+    reviewOutcome({
+      criteria: [unverifiedRow({ barrier: "human-step" })],
+    }).held,
+    false,
+  );
+  assert.equal(
+    reviewOutcome({
+      criteria: [unverifiedRow({ barrier: "sandbox", proven: true })],
+    }).held,
+    false,
+  );
+  // An unproven sandbox row holds on its own, so a review the coordinator never assessed cannot release one.
+  assert.equal(
+    reviewOutcome({ criteria: [unverifiedRow({ barrier: "sandbox" })] }).held,
+    true,
+  );
   assert.equal(reviewOutcome({ criteria: [unverifiedRow({})] }).held, true);
 });
 

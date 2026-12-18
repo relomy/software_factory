@@ -33,8 +33,9 @@ interface ReviewReply {
   details?: string;
   questions?: string[];
   blocker?: string;
-  findings?: object[];
-  criteria?: object[];
+  findings?: readonly object[];
+  criteria?: readonly object[];
+  audit?: object;
 }
 
 interface ReviewFixtureOptions {
@@ -76,6 +77,7 @@ export async function runReview(
   const reports: string[] = [];
   const comments: string[] = [];
   const pushes: string[] = [];
+  let readied = 0;
   let resuming = false;
   const pullRequest = {
     number: 7,
@@ -134,6 +136,7 @@ export async function runReview(
         return { id: 1, bodyPresent: true };
       },
       async markReady() {
+        readied += 1;
         if (failReady && !resuming) throw readyError;
         return { ...pullRequest, draft: false };
       },
@@ -262,7 +265,7 @@ export async function runReview(
       assert.ok(typeof report.body === "string");
       assert.equal(reports.length, 0);
       assert.equal(comments.length, 0);
-      return { report: report.body, status, comments, pushes, state };
+      return { report: report.body, status, comments, pushes, state, readied };
     }
     assert.equal(reports.length, resume ? 2 : 1);
     const report = reports.at(-1);
@@ -270,7 +273,16 @@ export async function runReview(
     const saved: unknown = JSON.parse(
       await readFile(join(dir, `${taskId}.json`), "utf8"),
     );
-    return { report, firstReport, status, comments, pushes, state, saved };
+    return {
+      report,
+      firstReport,
+      status,
+      comments,
+      pushes,
+      state,
+      saved,
+      readied,
+    };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

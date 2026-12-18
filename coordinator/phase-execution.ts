@@ -453,9 +453,11 @@ export function makePhaseExecution({
       historyEntry.status = "completed";
       historyEntry.result = result;
       historyEntry.completedAt = new Date().toISOString();
-      if (review)
-        recordReviewNarrative(
-          review,
+      // The review the run goes on with is the assessed one: the hold decision reads the criteria the coordinator
+      // proved or downgraded, never the reviewer's own. The history keeps the review as the reviewer returned it.
+      let assessedReview: PhaseResult | undefined;
+      if (review) {
+        const assessed =
           review.result === "reviewed"
             ? assessReview(review, {
                 commands: reviewCommands(historyEntry.modelCommands),
@@ -463,9 +465,15 @@ export function makePhaseExecution({
                 movedTestFiles: reviewMovedTestFiles(review.head),
                 pullRequestBody: reviewBody(),
               })
-            : undefined,
+            : undefined;
+        recordReviewNarrative(
+          review,
+          assessed,
           historyEntry.correctionTurn ? 1 : 0,
         );
+        if (assessed && review.result === "reviewed")
+          assessedReview = { ...review, criteria: [...assessed.criteria] };
+      }
       if (checks) {
         state.checkAttempts.push({
           attempt: state.checkAttempts.length + 1,
@@ -499,7 +507,7 @@ export function makePhaseExecution({
               ? "unknown"
               : "not-observed",
       });
-      return result;
+      return assessedReview ?? result;
       // oxlint-disable-next-line typescript/no-explicit-any -- the handler probes the thrown value with `?.` and no check narrows it, until #371
     } catch (error: any) {
       const evidenceRef = await writePhaseEvidence(

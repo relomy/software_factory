@@ -82,7 +82,7 @@ test("every phase prompt's result example is accepted through the real runner an
       assert.match(rendered, /Flag a wrong title as a finding/u, name);
       assert.match(
         rendered,
-        /A criterion at `partial`, `missing` or `wrong` that you did not fix holds the pull request as a draft/u,
+        /A criterion at `partial`, `missing`, `wrong` or `unverified` with barrier `input` that you did not fix holds the pull request as a draft/u,
         name,
       );
       assert.match(
