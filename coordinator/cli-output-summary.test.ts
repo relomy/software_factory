@@ -11,7 +11,7 @@ import {
   describeEndedRun as describeEndedRunInferred,
   sandcastleWorktree,
 } from "./cli-output.ts";
-import { describeSandboxHooks } from "./sandbox-hooks.mjs";
+import { describeSandboxHooks } from "./sandbox-hooks.ts";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import {
   createScratchRepo,

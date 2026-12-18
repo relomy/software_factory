@@ -167,7 +167,7 @@ export function fakeWorktrees(
     });
     const index = created.length - 1;
     events.push(`createWorktree ${index}`);
-    // What the runner gets when a worktree has no path of its own: the `cwd` it asked for, as `task-sandboxes.mjs` reads
+    // What the runner gets when a worktree has no path of its own: the `cwd` it asked for, as `task-sandboxes.ts` reads
     // `worktreePath ?? cwd`. `""` stands in only when a test passes no `cwd` either.
     const path = (index === 0 && worktreePath) || options.cwd || "";
     return {

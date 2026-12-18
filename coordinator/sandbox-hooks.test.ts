@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { describeSandboxHooks } from "./sandbox-hooks.mjs";
+import { describeSandboxHooks } from "./sandbox-hooks.ts";
 import { fixture, generatedHooks, shims } from "./sandbox-hooks-fixture.ts";
 import { text } from "./shape-parsers.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";

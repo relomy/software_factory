@@ -4,7 +4,7 @@
 import type { RunHandoff } from "../handoff-tier.ts";
 import { describeCheckTimeout } from "../check-timeout.ts";
 import type { RecordedCheckAttempt } from "../phase-execution-types.ts";
-import { describeSandboxHooks } from "../sandbox-hooks.mjs";
+import { describeSandboxHooks } from "../sandbox-hooks.ts";
 import { describeSandcastleIgnore } from "../sandcastle-ignore.ts";
 import {
   parseSavedWriterIdentity,

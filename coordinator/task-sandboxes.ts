@@ -1,5 +1,24 @@
 import { closeExecution } from "./execution-cleanup.ts";
-import { runSetupCommand, tagHostPreparationFailure } from "./sandbox-setup.ts";
+import type { privateGitSetup } from "./private-git-setup.ts";
+import {
+  runSetupCommand,
+  tagHostPreparationFailure,
+  type SetupDiagnostic,
+} from "./sandbox-setup.ts";
+
+type SetupPreparer = ReturnType<typeof privateGitSetup>;
+type PreparedSetup = NonNullable<Awaited<ReturnType<SetupPreparer>>>;
+type Mount = { hostPath: string; sandboxPath: string; readonly?: boolean };
+// What `open` reads of a sandbox's options and adds to; the rest passes through to `sandboxProvider`.
+type MountedOptions = object & { mounts?: Mount[] };
+type SetupSandbox = Parameters<typeof runSetupCommand>[0];
+export type OpenSandbox = SetupSandbox & object;
+// A worktree as this module reads it: `worktreePath` is absent for one that has no path of its own.
+export interface TaskWorktree<S extends OpenSandbox> {
+  worktreePath?: string;
+  createSandbox(options: { sandbox: unknown }): Promise<S>;
+  close(): Promise<unknown>;
+}
 
 // One task worktree, with Sandcastle sandboxes on it: `model` for every model phase and git/status read, a checks
 // sandbox per checks attempt (`withChecks`) for deterministic check commands, and a review sandbox for a review that
@@ -17,7 +36,10 @@ import { runSetupCommand, tagHostPreparationFailure } from "./sandbox-setup.ts";
 // run through `exec`, not Sandcastle's `createSandbox` hooks: probed on Seatbelt, 0.14.0 hooks ignore a non-zero
 // exit and `timeoutMs` and run entries in parallel. The model and checks sandboxes share the task worktree, so
 // setup's files are visible across them; the baseline sandbox has its own worktree and gets its own setup.
-export async function openTaskSandboxes({
+export async function openTaskSandboxes<
+  S extends OpenSandbox,
+  O extends MountedOptions,
+>({
   createWorktree,
   worktree: { cwd, branch, baseBranch },
   sandboxProvider,
@@ -34,10 +56,33 @@ export async function openTaskSandboxes({
   preserveBaselineWorktree = false,
   onCleanupFailure,
   recordTaskWorkspace,
+}: {
+  createWorktree: (options: {
+    cwd: string;
+    branchStrategy: { type: "branch"; branch: string; baseBranch?: string };
+  }) => Promise<TaskWorktree<S>>;
+  worktree: { cwd: string; branch: string; baseBranch?: string };
+  sandboxProvider: (options: O) => unknown;
+  optionsFor: (scope: string) => O;
+  discardWorktree?: (target: {
+    worktreePath: string;
+    branch: string;
+  }) => unknown;
+  setupCommands?: string[];
+  setupTimeoutMs?: number;
+  recordSetup?: (record: SetupDiagnostic) => unknown;
+  recordModelSetup?: (record: SetupDiagnostic) => unknown;
+  prepareWorktree?: (worktreePath: string) => unknown;
+  prepareSetup?: SetupPreparer;
+  signal?: AbortSignal;
+  preserveWorktree?: boolean;
+  preserveBaselineWorktree?: boolean;
+  onCleanupFailure?: (error: unknown) => unknown;
+  recordTaskWorkspace?: (worktreePath: string) => unknown;
 }) {
   if (
     setupCommands.length > 0 &&
-    !(Number.isFinite(setupTimeoutMs) && setupTimeoutMs > 0)
+    !(Number.isFinite(setupTimeoutMs) && setupTimeoutMs! > 0)
   )
     throw new Error(
       "Setup commands require a positive setupTimeoutMs time limit",
@@ -49,16 +94,16 @@ export async function openTaskSandboxes({
   // Host-side work on the new task worktree, before any sandbox opens or setup runs in it (for example the hooks
   // the sandbox's commits need). Not run for a baseline worktree, which no model commits in.
   try {
-    await recordTaskWorkspace?.(worktree.worktreePath);
-    await prepareWorktree?.(worktree.worktreePath);
+    await recordTaskWorkspace?.(worktree.worktreePath!);
+    await prepareWorktree?.(worktree.worktreePath!);
   } catch (error) {
     if (!preserveWorktree) await worktree.close();
     throw error;
   }
   let setupAttempt = 0;
-  let cleanupFailure;
-  const preparedInputs = new WeakMap();
-  const closeSandbox = async (sandbox) => {
+  let cleanupFailure: unknown;
+  const preparedInputs = new WeakMap<S, PreparedSetup>();
+  const closeSandbox = async (sandbox: S) => {
     try {
       await closeExecution(sandbox);
       await preparedInputs.get(sandbox)?.cleanup();
@@ -70,21 +115,21 @@ export async function openTaskSandboxes({
   };
   // A sandbox on `on` with the setup already run in it; a setup failure closes it before rethrowing.
   const open = async (
-    scope,
-    on,
-    observeSetup,
+    scope: string,
+    on: TaskWorktree<S>,
+    observeSetup: ((record: SetupDiagnostic) => unknown) | undefined,
     revision = "HEAD",
-    grant = (options) => options,
+    grant: (options: O) => O = (options) => options,
   ) => {
     const options = grant(optionsFor(scope));
-    let input;
+    let input: PreparedSetup | undefined;
     if (setupCommands.length)
       try {
         input = await prepareSetup?.({
           cwd: on.worktreePath ?? cwd,
           revision,
           signal,
-          sandboxRoots: options.mounts?.map((mount) => mount.hostPath),
+          sandboxRoots: options.mounts?.map((mount: Mount) => mount.hostPath),
         });
       } catch (error) {
         // Tagged so a caller that can go on without setup knows the host failed, not the sandbox or the model.
@@ -99,7 +144,7 @@ export async function openTaskSandboxes({
           readonly: true,
         },
       ];
-    let sandbox;
+    let sandbox: S;
     try {
       sandbox = await on.createSandbox({ sandbox: sandboxProvider(options) });
     } catch (error) {
@@ -118,7 +163,7 @@ export async function openTaskSandboxes({
           workingDirectory: on.worktreePath ?? cwd,
           gitConfig: input?.gitConfig,
           preparedGitOrigins: input?.gitOrigins,
-          setupTimeoutMs,
+          setupTimeoutMs: setupTimeoutMs!,
           signal,
           recordSetup(record) {
             observeSetup?.(record);
@@ -132,7 +177,7 @@ export async function openTaskSandboxes({
     return sandbox;
   };
 
-  let model;
+  let model: S;
   try {
     model = await open("model", worktree, recordModelSetup, baseBranch);
   } catch (error) {
@@ -141,21 +186,18 @@ export async function openTaskSandboxes({
     throw error;
   }
 
-  let activeChecks;
-  let activeReview;
+  let activeChecks: S | undefined;
+  let activeReview: S | undefined;
   return {
     model,
     // A sandbox for one review phase, on the task worktree, whose options are `grant`ed what no other sandbox of the
     // run has. Closed when `use` settles, and by the host as soon as `signal` aborts: the run's deadline does not
     // rely on the native run stopping its own processes.
-    /**
-     * @template Sandbox, Result
-     * @param {unknown} grant
-     * @param {(sandbox: Sandbox) => Promise<Result>} use
-     * @param {{ reviewSignal?: AbortSignal }} [options]
-     * @returns {Promise<Result>}
-     */
-    async withReviewSandbox(grant, use, { reviewSignal } = {}) {
+    async withReviewSandbox<Result>(
+      grant: (options: O) => O,
+      use: (sandbox: S) => Promise<Result>,
+      { reviewSignal }: { reviewSignal?: AbortSignal } = {},
+    ): Promise<Result> {
       const sandbox = await open("review", worktree, undefined, "HEAD", grant);
       activeReview = sandbox;
       // The outcome is cached, so `closeSandbox` below sees and records a failure of this close.
@@ -175,7 +217,10 @@ export async function openTaskSandboxes({
     // A fresh checks sandbox (setup run in it) for one checks attempt, closed when `use` settles. Nothing is
     // cached: a failed open leaves nothing behind, and the next attempt sets up again against the current head.
     // Opened only for checks, so model phases never get a /tmp-capable sandbox.
-    async withChecks(use, observeSetup) {
+    async withChecks<Result>(
+      use: (sandbox: S) => Promise<Result>,
+      observeSetup?: (record: SetupDiagnostic) => unknown,
+    ): Promise<Result> {
       const sandbox = await open("checks", worktree, observeSetup);
       activeChecks = sandbox;
       try {
@@ -193,12 +238,13 @@ export async function openTaskSandboxes({
     // commits and files are untouched. `aroundChecks` covers setup, use and sandbox close, after host ref
     // creation and before host disposal. Retained baseline refs remain protected during sandbox execution.
     // Unless preservation is requested, `discardWorktree` removes the worktree and branch after use.
-    async withBaselineChecks(
-      commit,
-      use,
-      aroundChecks = (work) => work(),
-      observeSetup,
-    ) {
+    async withBaselineChecks<Result>(
+      commit: string,
+      use: (sandbox: S) => Promise<Result>,
+      aroundChecks: (work: () => Promise<Result>) => Promise<Result> = (work) =>
+        work(),
+      observeSetup?: (record: SetupDiagnostic) => unknown,
+    ): Promise<Result> {
       const baselineBranch = `${branch}-baseline`;
       const baseline = await createWorktree({
         cwd,
@@ -223,7 +269,7 @@ export async function openTaskSandboxes({
             await baseline.close();
           } finally {
             await discardWorktree?.({
-              worktreePath: baseline.worktreePath,
+              worktreePath: baseline.worktreePath!,
               branch: baselineBranch,
             });
           }
@@ -232,16 +278,16 @@ export async function openTaskSandboxes({
     },
     // `discard` also removes the task worktree and branch that Sandcastle keeps when the worktree is dirty, for a
     // run that will not use them again.
-    async close({ discard = false } = {}) {
-      const failures = [];
-      const attempt = async (close) => {
+    async close({ discard = false }: { discard?: boolean } = {}) {
+      const failures: unknown[] = [];
+      const attempt = async (close: () => unknown) => {
         try {
           await close();
         } catch (error) {
           failures.push(error);
         }
       };
-      const scoped = [activeChecks, activeReview].filter(Boolean);
+      const scoped = [activeChecks, activeReview].filter(Boolean) as S[];
       await Promise.all(
         [...scoped, model].map((sandbox) =>
           attempt(() => closeSandbox(sandbox)),
@@ -253,7 +299,7 @@ export async function openTaskSandboxes({
       if (!preserveWorktree) await attempt(() => worktree.close());
       if (discard && !preserveWorktree && failures.length === 0)
         await attempt(async () =>
-          discardWorktree?.({ worktreePath: worktree.worktreePath, branch }),
+          discardWorktree?.({ worktreePath: worktree.worktreePath!, branch }),
         );
       if (failures.length > 0) throw failures[0];
     },

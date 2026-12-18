@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { describeSandboxHooks } from "./sandbox-hooks.mjs";
+import { describeSandboxHooks } from "./sandbox-hooks.ts";
 import {
   realGitRunner,
   sourceWithGeneratedHooks,

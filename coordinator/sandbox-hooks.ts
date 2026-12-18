@@ -29,7 +29,27 @@ import { isMissing } from "./missing-file.ts";
 // (`describeSandboxHooks` also takes { outcome: "not-run" }, which the run summary reports when the sandbox never
 // opened and so nothing was provisioned.)
 // `git` is `(cwd, ...args) => trimmed stdout`, throwing on a non-zero exit.
-export async function provisionSandboxHooks({ sourcePath, worktreePath, git }) {
+type Git = (cwd: string, ...args: string[]) => string;
+interface HooksFacts {
+  sourcePath: string;
+  worktreePath: string;
+  git: Git;
+}
+// The outcomes above share `outcome`; each carries only the fields listed for it.
+export type HooksResult = {
+  outcome: string;
+  directory?: string;
+  files?: number;
+  location?: string;
+  reason?: string;
+  generated?: false;
+};
+
+export async function provisionSandboxHooks({
+  sourcePath,
+  worktreePath,
+  git,
+}: HooksFacts): Promise<HooksResult> {
   try {
     return await copyHooksIfNeeded({ sourcePath, worktreePath, git });
   } catch (error) {
@@ -40,7 +60,11 @@ export async function provisionSandboxHooks({ sourcePath, worktreePath, git }) {
   }
 }
 
-async function copyHooksIfNeeded({ sourcePath, worktreePath, git }) {
+async function copyHooksIfNeeded({
+  sourcePath,
+  worktreePath,
+  git,
+}: HooksFacts): Promise<HooksResult> {
   const topLevel = await realpath(
     git(sourcePath, "rev-parse", "--show-toplevel"),
   );
@@ -109,7 +133,7 @@ async function copyHooksIfNeeded({ sourcePath, worktreePath, git }) {
   return { outcome: "copied", directory: trackedPath, files: files.length };
 }
 
-const unavailable = (directory, reason) => ({
+const unavailable = (directory: string, reason: string) => ({
   outcome: "unavailable",
   directory,
   reason,
@@ -118,13 +142,13 @@ const unavailable = (directory, reason) => ({
 // Why `destination` must not be written, or null. Every existing component below the worktree must be a real
 // directory (a link could lead out of the worktree, and `cp` would write through it), and the deepest existing
 // ancestor must resolve inside the worktree.
-async function destinationProblem(worktreePath, destination) {
+async function destinationProblem(worktreePath: string, destination: string) {
   const parts = relative(worktreePath, destination).split(sep);
   let current = worktreePath;
   let deepestExisting = worktreePath;
   for (const part of parts) {
     current = join(current, part);
-    let entry;
+    let entry: Awaited<ReturnType<typeof lstat>>;
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Resolve each parent before checking the next directory.
       entry = await lstat(current);
@@ -144,7 +168,7 @@ async function destinationProblem(worktreePath, destination) {
 }
 
 // The first symlink in or at `directory` (paths relative to it, "." for the directory itself), not following any.
-async function firstSymlink(directory) {
+async function firstSymlink(directory: string) {
   if ((await lstat(directory)).isSymbolicLink()) return ".";
   const entries = await readdir(directory, {
     recursive: true,
@@ -154,14 +178,14 @@ async function firstSymlink(directory) {
   return link ? relative(directory, join(link.parentPath, link.name)) : null;
 }
 
-export async function copyNativeHooks(directory, destination) {
+export async function copyNativeHooks(directory: string, destination: string) {
   if (await firstSymlink(directory))
     throw new Error("Publication native hooks contain a symlink");
   await cp(directory, destination, {
     recursive: true,
     errorOnExist: true,
     force: false,
-    async filter(path) {
+    async filter(path: string) {
       const entry = await lstat(path);
       if (!entry.isDirectory() && !entry.isFile())
         throw new Error(
@@ -173,7 +197,10 @@ export async function copyNativeHooks(directory, destination) {
 }
 
 // Native hooks live in the repository's git directory, which the task worktree shares and the sandbox reads.
-async function nativeHooks(topLevel, directory) {
+async function nativeHooks(
+  topLevel: string,
+  directory: string,
+): Promise<HooksResult> {
   const hooks = (await listFiles(directory)).filter(
     (file) => !file.endsWith(".sample"),
   );
@@ -187,7 +214,7 @@ async function nativeHooks(topLevel, directory) {
 }
 
 // Every file under `directory` (absolute paths); none when it does not exist.
-async function listFiles(directory) {
+async function listFiles(directory: string) {
   try {
     const entries = await readdir(directory, {
       recursive: true,
@@ -203,7 +230,7 @@ async function listFiles(directory) {
 }
 
 // `git check-ignore -q` fails for a path git does not ignore; a tracked path is never ignored.
-function allIgnored(git, topLevel, paths) {
+function allIgnored(git: Git, topLevel: string, paths: string[]) {
   return paths.every((path) => {
     try {
       git(topLevel, "check-ignore", "-q", "--", path);
@@ -214,12 +241,12 @@ function allIgnored(git, topLevel, paths) {
   });
 }
 
-async function namesPath(file, candidates) {
+async function namesPath(file: string, candidates: string[]) {
   const contents = await readFile(file, "utf8").catch(() => "");
   return candidates.some((candidate) => contents.includes(candidate));
 }
 
-const LINES = {
+const LINES: Record<string, (result: HooksResult) => string> = {
   copied: ({ directory, files }) =>
     `Git hooks: copied the generated ${directory} (${files} file${files === 1 ? "" : "s"}) from the source checkout into the sandbox worktree, so commits there run the repository's hooks`,
   present: ({ directory, location }) =>
@@ -234,6 +261,6 @@ const LINES = {
 };
 
 // One line for the run report and summary.
-export function describeSandboxHooks(result) {
-  return LINES[result.outcome](result);
+export function describeSandboxHooks(result: HooksResult) {
+  return LINES[result.outcome]!(result);
 }

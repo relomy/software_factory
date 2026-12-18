@@ -63,7 +63,7 @@ Pull request text, with writers enabled:
 Baseline run:
 
 - It is the same checks phase (`context.baseline`, `context.head` = starting commit) in a throwaway worktree on a `<branch>-baseline` branch.
-- It uses a checks sandbox with the same options, source-git guard and `/tmp` mount (`withBaselineChecks` in `coordinator/task-sandboxes.mjs`).
+- It uses a checks sandbox with the same options, source-git guard and `/tmp` mount (`withBaselineChecks` in `coordinator/task-sandboxes.ts`).
 - Afterwards the sandbox, worktree and branch are removed. The task workspace never moves.
 - The fixture runner answers the baseline from its checks outcomes keyed by the starting commit.
 

@@ -6,7 +6,7 @@
 //   client.updateComment(issue, id, body) -> { id }
 // The reporter itself only enforces the writer-credential policy (`writer-session.ts`); it never shells out to
 // `gh` and never reads ambient credentials.
-import { describeSandboxHooks } from "./sandbox-hooks.mjs";
+import { describeSandboxHooks } from "./sandbox-hooks.ts";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { RUN_UUID, TASK_ID } from "./execution-run.ts";
 import { retryReportLines } from "./retry-text.ts";

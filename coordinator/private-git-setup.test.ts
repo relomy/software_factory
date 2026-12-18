@@ -20,7 +20,7 @@ import {
 } from "../scripts/test-support/scratch-git-repo.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 import { validatePublication } from "./publication-validation.ts";
-import { openRecordedSetup, recorder } from "./task-sandboxes-fixtures.mjs";
+import { openRecordedSetup, recorder } from "./task-sandboxes-fixtures.ts";
 import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";
 test("private setup prepares exactly the tracked pin for the matching grant without retaining credentials", async (t) => {
   const root = await mkdtemp(join(homedir(), ".factory-private-git-test-"));

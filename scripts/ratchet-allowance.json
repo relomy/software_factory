@@ -59,13 +59,6 @@
     "typescript(no-unsafe-member-access)": 10,
     "typescript(no-unsafe-return)": 3
   },
-  "coordinator/cli-output-summary.test.ts": {
-    "typescript(no-unsafe-argument)": 1,
-    "typescript(no-unsafe-assignment)": 2
-  },
-  "coordinator/cli-output.ts": {
-    "typescript(no-unsafe-assignment)": 1
-  },
   "coordinator/cli-recovery-isolation.test.mjs": {
     "typescript-only": 1
   },
@@ -202,9 +195,6 @@
   "coordinator/reason-kind.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/report.ts": {
-    "typescript(no-unsafe-argument)": 1
-  },
   "coordinator/resolved-model-observation.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
@@ -253,9 +243,6 @@
   },
   "coordinator/runner-result-validation.ts": {
     "quality(no-object-parameters)": 2
-  },
-  "coordinator/sandbox-hooks.mjs": {
-    "typescript-only": 1
   },
   "coordinator/sandcastle-runner-agent-preflight.test.mjs": {
     "typescript-only": 1
@@ -341,16 +328,7 @@
   "coordinator/task-sandboxes-checks.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/task-sandboxes-fixtures.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/task-sandboxes-setup.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/task-sandboxes.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/task-sandboxes.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/writer-identity.test.mjs": {

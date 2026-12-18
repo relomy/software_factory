@@ -24,7 +24,7 @@ import {
   writeHookOutputTail,
   writePrivateOutputTail,
 } from "./push-output.ts";
-import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.mjs";
+import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.ts";
 import { runSetupCommand, setupFailureOf } from "./sandbox-setup.ts";
 import { isMissing } from "./missing-file.ts";
 

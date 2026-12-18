@@ -3,13 +3,13 @@
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
+import { provisionSandboxHooks } from "./sandbox-hooks.ts";
 import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
-// `provisionSandboxHooks` is untyped JavaScript whose outcomes do not share their fields; the tests read each
+// `provisionSandboxHooks` outcomes do not share their fields; the tests read each
 // field as `unknown`.
 export type HooksOutcome = Record<string, unknown>;
 

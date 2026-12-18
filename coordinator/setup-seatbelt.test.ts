@@ -22,7 +22,7 @@ import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { skipReason, withRunner } from "./setup-seatbelt-fixture.ts";
 import { fields, type Fields } from "./shape-parsers.ts";
-import { openTaskSandboxes } from "./task-sandboxes.mjs";
+import { openTaskSandboxes } from "./task-sandboxes.ts";
 import {
   createScratchRepo,
   git,
