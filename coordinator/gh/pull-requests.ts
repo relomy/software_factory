@@ -7,6 +7,7 @@ import {
   type RestEntry,
   type TrustPolicy,
 } from "../trusted-text.ts";
+import { INLINE_REVIEW_OPERATIONS } from "../writer-failure.ts";
 import type { GhCall } from "./issue-labels.ts";
 import { diffLinesOf, type GhPullRequestFile } from "./pull-request-diff.ts";
 
@@ -317,7 +318,7 @@ export function pullRequestOperations({
     return diffLinesOf(
       await pages<GhPullRequestFile>(
         `repos/${repo}/pulls/${number}/files`,
-        "pull request files list",
+        INLINE_REVIEW_OPERATIONS.files,
       ),
     );
   }
@@ -342,7 +343,10 @@ export function pullRequestOperations({
     const reviews = await pages<{
       body?: string | null;
       user?: { login?: string | null } | null;
-    }>(`repos/${repo}/pulls/${number}/reviews`, "pull request review list");
+    }>(
+      `repos/${repo}/pulls/${number}/reviews`,
+      INLINE_REVIEW_OPERATIONS.reviews,
+    );
     const ours = reviews.filter(
       (review) =>
         !trust.appLogin ||
@@ -366,7 +370,7 @@ export function pullRequestOperations({
           comments,
         }),
         undefined,
-        "pull request review post",
+        INLINE_REVIEW_OPERATIONS.post,
       )) || "null",
     ) as { id?: number } | null;
     return { posted: true as const, id: created?.id ?? null };

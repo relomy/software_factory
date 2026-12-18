@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
 import { createGhTracker } from "./gh.ts";
 import { fakeGh } from "./gh-fake.ts";
 import { completeReview } from "./publication.ts";
 import { neutralizeMarkers } from "./markers.ts";
+import type { Gh } from "./cli-dependencies.ts";
+import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
 const PATCH = [
   "@@ -1,3 +1,4 @@",
@@ -114,20 +118,27 @@ async function complete(
     head = "abc",
     taskId = "run",
     failPost = undefined as Error | undefined,
+    // The `gh` the tracker calls: the fake itself, or a writer session's guarded runner over it.
+    through = async (gh: Gh): Promise<Gh> => gh,
+    failOn = "POST" as "POST" | "files" | "reviews",
   } = {},
 ) {
   const gh = fakeGh({
-    "pulls/7/files --paginate": [FILES],
-    "pulls/7/reviews --paginate": [reviews],
-    "--method POST repos/o/r/pulls/7/reviews": () => {
-      if (failPost) return failPost;
-      return { id: 5 };
-    },
+    "pulls/7/files --paginate": () =>
+      failPost && failOn === "files" ? failPost : [FILES],
+    "pulls/7/reviews --paginate": () =>
+      failPost && failOn === "reviews" ? failPost : [reviews],
+    "--method POST repos/o/r/pulls/7/reviews": () =>
+      failPost && failOn === "POST" ? failPost : { id: 5 },
     "issues/7/comments --paginate": [[]],
     "--method POST repos/o/r/issues/7/comments": { id: 9 },
     "pr ready": "",
   });
-  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  const tracker = createGhTracker({
+    secrets: () => [],
+    repo: "o/r",
+    gh: await through(gh),
+  });
   const pullRequest = { number: 7, url: "u", draft: true };
   const publication = {
     tracker,
@@ -290,3 +301,61 @@ test("an inline comment and the inline review body, read back as the App's own, 
   assert.equal(lines.length, 1);
   assert.match(lines[0]!, /human note/);
 });
+
+// The unattended session stops all GitHub access on a failed call, so the verdict after a failed inline call needs it open.
+for (const [failOn, status] of [
+  ["POST", 403],
+  ["POST", 404],
+  ["POST", 422],
+  ["POST", 502],
+  ["files", 403],
+  ["reviews", 403],
+] as const)
+  test(`under the App session, an inline ${failOn} call failing with HTTP ${status} still lets the verdict post`, () =>
+    fixture(async ({ fetch, args, state }) => {
+      const { gh, result } = await complete([finding({})], {
+        failOn,
+        failPost: Object.assign(new Error(`gh: HTTP ${status}`), {
+          status,
+          exitCode: 1,
+        }),
+        through: async (inner) =>
+          (
+            await unattendedWriterAccess(args, {
+              stateDirectory: state,
+              fetch,
+              gh: inner,
+              wait: async () => {},
+            })
+          ).gh,
+      });
+      const verdict = gh.calls.find((c) =>
+        c.args.join(" ").includes("--method POST repos/o/r/issues/7/comments"),
+      );
+      assert.match(
+        (JSON.parse(verdict!.input!) as { body: string }).body,
+        new RegExp(`Inline comments not posted: .*HTTP status ${status}`, "u"),
+      );
+      assert.equal(result.review.inline.status, "failed");
+    }));
+
+test("under the App session, an inline post rejected for its credential (HTTP 401) still stops GitHub access", () =>
+  fixture(async ({ fetch, args, state }) => {
+    await assert.rejects(
+      complete([finding({})], {
+        failPost: Object.assign(new Error("gh: HTTP 401"), {
+          status: 401,
+          exitCode: 1,
+        }),
+        through: async (inner) =>
+          (
+            await unattendedWriterAccess(args, {
+              stateDirectory: state,
+              fetch,
+              gh: inner,
+            })
+          ).gh,
+      }),
+      /Unattended GitHub access stopped after HTTP status 401/u,
+    );
+  }));
