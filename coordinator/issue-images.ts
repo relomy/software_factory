@@ -123,6 +123,10 @@ function checkAddress(raw: string, hosts: Set<string>): URL {
 }
 
 // The signed addresses of the issue's rendered HTML, with the `&amp;` of its attributes undone.
+// Writer: GitHub's REST "Get an issue" with the `application/vnd.github.html+json` media type, whose documented field is
+// `body_html` (https://docs.github.com/en/rest/issues/issues#get-an-issue, "Custom media types"). Observed, not
+// documented: an `img` `src` there is a signed `private-user-images.githubusercontent.com` address whose file name is
+// `<number>-<attachment id>.<ext>`, valid for about 300 seconds (checked 2026-12-18, #1252; docs/coordinator/issue-images.md).
 function renderedSources(html: string) {
   const sources: URL[] = [];
   for (const match of html.matchAll(/<img\b[^>]*>/giu)) {

@@ -71,6 +71,8 @@ export const issueFetcher =
       images && inputsDirectory && typeof read.body === "string"
         ? await downloadIssueImages({
             body: read.body,
+            // The documented `body_html` of the `application/vnd.github.html+json` media type of "Get an issue"
+            // (https://docs.github.com/en/rest/issues/issues#get-an-issue); `issue-images.ts` names what it relies on.
             readHtml: async () =>
               (
                 JSON.parse(

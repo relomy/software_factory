@@ -9,6 +9,8 @@ An issue that holds a mock-up or a screenshot reaches the agents as a link, and 
 3. Each is matched to a signed address in `body_html` on `private-user-images.githubusercontent.com`. The file name there is `<number>-<attachment id>.<ext>`, so the match is on the whole id after the number, never on a prefix. An address with no signed match (a public repository's) is fetched from its own address.
 4. The address is fetched at once, with no credential. A signed address expires after about five minutes, so none is stored, printed or recorded.
 
+Documented by GitHub ([Get an issue](https://docs.github.com/en/rest/issues/issues#get-an-issue), custom media types): the `application/vnd.github.html+json` media type and the `body_html` field. Observed on 2026-12-18 and not documented: the `img` addresses in `body_html` are signed `private-user-images.githubusercontent.com` addresses named `<number>-<attachment id>.<ext>` that expire after about 300 seconds, and a public repository's attachment may keep its own `github.com` address. The tests build their `body_html` by hand from that observed shape, not from a captured response.
+
 ## The inputs folder
 
 `<state directory>/inputs/<task id>/`, replaced each time the issue is read. The coordinator names the files `image-<n>.png` or `image-<n>.jpg`; no name comes from the issue, and the files are mode 0444.
