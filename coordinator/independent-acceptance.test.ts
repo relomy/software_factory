@@ -5,8 +5,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
+import type { TestContext } from "node:test";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
-import { runIndependentAcceptance } from "./independent-acceptance.mjs";
+import { runIndependentAcceptance } from "./independent-acceptance.ts";
 import { createGitPublisher } from "./publication.ts";
 import {
   createScratchRepo,
@@ -14,7 +15,7 @@ import {
 } from "../scripts/test-support/scratch-git-repo.ts";
 
 // A source checkout with no hooks of its own: the gate supplies the fixture pre-push hook (#437).
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "factory-acceptance-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   // The hook's nested `node --test` must act as a top-level run, not as a child of this test runner.
@@ -34,7 +35,7 @@ async function fixture(t) {
     sourcePath: source,
     directory: join(root, "runtime"),
     remote,
-    git: (cwd, ...args) => git(cwd, ...args),
+    git: (cwd: string, ...args: string[]) => git(cwd, ...args),
     createPublisher: createGitPublisher,
     setupCommands: [],
   };
@@ -48,18 +49,18 @@ async function fixture(t) {
 
 // A publisher that pushes the way a publication path would if it ignored the target's pre-push hook.
 // `skipFor` names the branch suffixes whose push skips the hook.
-function hooklessPublisher(f, skipFor) {
-  return (publisher) => {
+function hooklessPublisher(f: { remote: string }, skipFor: string[]) {
+  return (publisher: Parameters<typeof createGitPublisher>[0]) => {
     const real = createGitPublisher(publisher);
     return {
       changedFiles: real.changedFiles,
       remoteBranchSha: real.remoteBranchSha,
-      async publishBranch(call) {
+      async publishBranch(call: Parameters<typeof real.publishBranch>[0]) {
         const { branch, commit, runRepository } = call;
-        if (!skipFor.some((suffix) => branch.endsWith(suffix)))
+        if (!skipFor.some((suffix: string) => branch.endsWith(suffix)))
           return real.publishBranch(call);
         git(
-          runRepository.repositoryPath,
+          runRepository!.repositoryPath,
           "push",
           "--no-verify",
           f.remote,

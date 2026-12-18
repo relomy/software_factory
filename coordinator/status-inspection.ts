@@ -17,6 +17,7 @@ import { isMissing } from "./missing-file.ts";
 
 /** The fields of a saved record that `inspect` reads; every one is checked before it is used. */
 interface InspectedState extends Omit<RecoveryState, "history"> {
+  taskId?: string;
   kind?: string;
   runId?: unknown;
   diagnosticsRunIds?: unknown;

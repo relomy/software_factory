@@ -374,7 +374,7 @@ Review is the final step.
 
 ### Release gate
 
-`npm run acceptance` is the release gate. It runs `format:check`, then `npm test`, then `npm run acceptance:independent` (`scripts/independent-acceptance.mjs`).
+`npm run acceptance` is the release gate. It runs `format:check`, then `npm test`, then `npm run acceptance:independent` (`scripts/independent-acceptance.ts`).
 
 The last step:
 
@@ -387,7 +387,7 @@ The last step:
 - fails when the source repository's refs or configuration changed;
 - prints JSON evidence: pinned source and approved SHAs, remote head, hook runs, environment, setup and storage cost.
 
-`coordinator/independent-acceptance.test.mjs` covers the gate's own logic. Only a real `npm run acceptance:independent` pass satisfies the gate.
+`coordinator/independent-acceptance.test.ts` covers the gate's own logic. Only a real `npm run acceptance:independent` pass satisfies the gate.
 
 ## Reviewing an existing factory pull request
 

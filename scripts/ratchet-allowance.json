@@ -175,12 +175,6 @@
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
   },
-  "coordinator/independent-acceptance.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/independent-acceptance.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/independent-phases-seatbelt.test.mjs": {
     "typescript-only": 1
   },
@@ -342,11 +336,16 @@
   "coordinator/status-inspection.ts": {
     "typescript(no-unsafe-argument)": 1
   },
-  "coordinator/status.mjs": {
-    "typescript-only": 1
+  "coordinator/status.test.ts": {
+    "typescript(no-unsafe-argument)": 1,
+    "typescript(no-unsafe-assignment)": 4,
+    "typescript(no-unsafe-call)": 5,
+    "typescript(no-unsafe-member-access)": 28
   },
-  "coordinator/status.test.mjs": {
-    "typescript-only": 1
+  "coordinator/status.ts": {
+    "typescript(no-unsafe-assignment)": 5,
+    "typescript(no-unsafe-member-access)": 1,
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/task-sandboxes-checks.test.mjs": {
     "typescript-only": 1
@@ -380,8 +379,9 @@
     "typescript(no-unsafe-member-access)": 3,
     "typescript(no-unsafe-return)": 4
   },
-  "scripts/independent-acceptance.mjs": {
-    "typescript-only": 1
+  "scripts/independent-acceptance.ts": {
+    "typescript(no-unsafe-assignment)": 2,
+    "typescript(no-unsafe-member-access)": 1
   },
   "scripts/langfuse-live-smoke.mjs": {
     "typescript-only": 1
