@@ -3,7 +3,9 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
@@ -47,6 +49,9 @@ interface Script {
   // The messages the first turn sends, as the provider's stream reports them; the last is its final message. The turn's
   // `stdout` is then all of them joined, as Sandcastle joins them.
   messages?: string[];
+  // A stream line the provider prints after its last message.
+  lastLine?: string;
+  provider?: "claude" | "codex";
   // The replies of the turns after the first, in order; a function runs inside the turn.
   replies: Array<
     | string
@@ -88,7 +93,30 @@ function streamLines(name: string, messages: string[]) {
   ];
 }
 
-async function reviewHarness({ prose = PROSE, messages, replies }: Script) {
+// What makes the harness run Claude instead of its default, Codex: the model, and a token file that holds no token.
+async function claudeOptions() {
+  const directory = await mkdtemp(join(tmpdir(), "factory-claude-token-"));
+  const claudeTokenFile = join(directory, "token");
+  await writeFile(claudeTokenFile, "not-a-real-token", { mode: 0o600 });
+  return {
+    options: {
+      model: "sonnet",
+      modelSelection: { provider: "claude", model: "sonnet" },
+      codexHome: undefined,
+      claudeTokenFile,
+    },
+    remove: () => rm(directory, { recursive: true, force: true }),
+  };
+}
+
+async function reviewHarness({
+  prose = PROSE,
+  messages,
+  lastLine,
+  provider = "codex",
+  replies,
+}: Script) {
+  const claude = provider === "claude" ? await claudeOptions() : undefined;
   const prompts: string[] = [];
   const agents: string[] = [];
   const order: string[] = [];
@@ -112,26 +140,30 @@ async function reviewHarness({ prose = PROSE, messages, replies }: Script) {
       return turn(reply, remaining.slice(1));
     },
   });
-  const harness = await agentPhaseHarness((async (
-    options: Parameters<ModelTurn>[0],
-  ) => {
-    agents.push(
-      (options.agent as PrintingAgent).buildPrintCommand({
-        prompt: "P",
-        dangerouslySkipPermissions: true,
-      }).command,
-    );
-    agents.push(await readFile(options.promptFile, "utf8"));
-    if (!messages) return turn(prose, replies);
-    const agent = options.agent as PrintingAgent;
-    const texts = streamLines(agent.name, messages).flatMap((line) =>
-      agent
-        .parseStreamLine(line)
-        .filter((event) => event.type === "text")
-        .map((event) => event.text),
-    );
-    return turn(texts.join(""), replies);
-  }) as ModelTurn);
+  const harness = await agentPhaseHarness(
+    (async (options: Parameters<ModelTurn>[0]) => {
+      agents.push(
+        (options.agent as PrintingAgent).buildPrintCommand({
+          prompt: "P",
+          dangerouslySkipPermissions: true,
+        }).command,
+      );
+      agents.push(await readFile(options.promptFile, "utf8"));
+      if (!messages) return turn(prose, replies);
+      const agent = options.agent as PrintingAgent;
+      const texts = [
+        ...streamLines(provider, messages),
+        ...(lastLine ? [lastLine] : []),
+      ].flatMap((line) =>
+        agent
+          .parseStreamLine(line)
+          .filter((event) => event.type === "text")
+          .map((event) => event.text),
+      );
+      return turn(texts.join(""), replies);
+    }) as ModelTurn,
+    claude?.options,
+  );
   const moveHead = (to = FIXED) => {
     harness.sandbox.head = to;
   };
@@ -178,6 +210,7 @@ async function reviewHarness({ prose = PROSE, messages, replies }: Script) {
     discards,
     run,
     moveHead,
+    removeToken: claude?.remove,
   });
 }
 
@@ -195,6 +228,7 @@ const withHarness = async (
     await body(harness);
   } finally {
     await harness.cleanup();
+    await harness.removeToken?.();
   }
 };
 
@@ -524,32 +558,54 @@ test("the screenshot follow-up asks only for the screenshots, not for a result",
     assert.equal(current.prompts[0], "Take them.");
   }));
 
-test("a first turn that sends working messages posts only its final message, and the list turn resumes the same session", () =>
+for (const provider of ["claude", "codex"] as const) {
+  test(`${provider}: a first turn that sends working messages posts only its final message, and the list turn resumes the same session`, () =>
+    withHarness(
+      {
+        provider,
+        messages: [
+          "I'm adding a temporary log line to the fake.",
+          "Now running the focused test.",
+          PROSE,
+        ],
+        replies: [list(finding({ confirmed: false }))],
+      },
+      async (harness) => {
+        const result = await harness.run();
+        assert.equal(result.details, PROSE);
+        assert.equal(harness.prompts.length, 1);
+        assert.match(
+          harness.prompts[0]!,
+          /List the findings you already wrote/u,
+        );
+      },
+    ));
+
+  test(`${provider}: a first turn with working messages and no final message fails the phase`, () =>
+    withHarness(
+      {
+        provider,
+        messages: ["I'm adding a temporary log line to the fake.", ""],
+        replies: [list()],
+      },
+      async (harness) => {
+        await assert.rejects(harness.run(), /wrote no review/u);
+        assert.equal(harness.prompts.length, 0);
+      },
+    ));
+}
+
+test("codex: an error line after the final message does not replace the review", () =>
   withHarness(
     {
-      messages: [
-        "I'm adding a temporary log line to the fake.",
-        "Now running the focused test.",
-        PROSE,
-      ],
+      messages: ["Now running the focused test.", PROSE],
+      lastLine: JSON.stringify({
+        type: "error",
+        message: "Reconnecting... 2/5",
+      }),
       replies: [list(finding({ confirmed: false }))],
     },
     async (harness) => {
-      const result = await harness.run();
-      assert.equal(result.details, PROSE);
-      assert.equal(harness.prompts.length, 1);
-      assert.match(harness.prompts[0]!, /List the findings you already wrote/u);
-    },
-  ));
-
-test("a first turn with working messages and no final message fails the phase", () =>
-  withHarness(
-    {
-      messages: ["I'm adding a temporary log line to the fake.", ""],
-      replies: [list()],
-    },
-    async (harness) => {
-      await assert.rejects(harness.run(), /wrote no review/u);
-      assert.equal(harness.prompts.length, 0);
+      assert.equal((await harness.run()).details, PROSE);
     },
   ));
