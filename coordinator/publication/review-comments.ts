@@ -11,6 +11,11 @@ import type { ReportTarget } from "../report.ts";
 import { repairedBody } from "./pull-request-body.ts";
 import { buildReviewCommentBody } from "../review-comment-body.ts";
 import { errorMessageText } from "../error-output.ts";
+import {
+  inlineFailureLine,
+  postInlineFindings,
+  type InlineReviewTracker,
+} from "./inline-review.ts";
 
 interface ReviewComment {
   id?: number | string | null;
@@ -28,7 +33,7 @@ interface CommentTracker {
   }) => Promise<ReviewComment | null | undefined>;
 }
 
-interface ReviewTracker extends CommentTracker {
+interface ReviewTracker extends CommentTracker, InlineReviewTracker {
   markReady: (request: {
     pullRequest: PullRequest | null | undefined;
   }) => Promise<PullRequest | null | undefined>;
@@ -263,9 +268,23 @@ export async function completeReview({
     ? await tracker.markDraft!({ pullRequest: published.pullRequest })
     : published.pullRequest;
   const marker = reviewMarker(task.id);
+  const screenshotText = await screenshotSection(
+    publication,
+    published.pullRequest,
+    screenshots,
+  );
+  // Just before the verdict, so it can report a failure; the run's end never depends on it.
+  const inline = await postInlineFindings({
+    tracker,
+    pullRequest: published.pullRequest,
+    commit: published.commit,
+    task,
+    findings: state.reviewFindings,
+  });
   const body =
     buildReviewCommentBody({ marker, state, published, task, unmetNote }) +
-    (await screenshotSection(publication, published.pullRequest, screenshots));
+    screenshotText +
+    inlineFailureLine(inline);
   const comment = await tracker.postReviewComment({
     pullRequest: published.pullRequest,
     marker,
@@ -282,6 +301,7 @@ export async function completeReview({
     review: {
       commit: published.commit,
       commentId: comment?.id ?? null,
+      inline,
       ...(hold ? {} : { readyAt: new Date().toISOString() }),
     },
   };

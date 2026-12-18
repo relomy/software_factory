@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import type { Gh } from "../cli-dependencies.ts";
 import { hostGit, repositorySlug } from "../host-git.ts";
 import {
+  isFailedInlineReview,
   isLabelCleanupAfterStop,
   UNATTENDED_ACCESS_PREFIX,
   isMissingActivityLabel,
@@ -322,6 +323,12 @@ export async function openAppSession({
           secretsOf(token),
         );
         const detail = forbidden ? `${reason}; ${forbidden}` : reason;
+        if (
+          !options.signal?.aborted &&
+          isFailedInlineReview(error as WriterFailureInput, operation)
+        )
+          // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
+          throw new Error(`GitHub inline review call failed (${detail})`);
         // Report this cleanup failure without replacing the reason the session first stopped.
         if (cleanup)
           // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.

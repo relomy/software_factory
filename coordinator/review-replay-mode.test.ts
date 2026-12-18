@@ -92,6 +92,7 @@ const TRACKER_WRITES = [
   "createDraftPullRequest",
   "updatePullRequest",
   "postReviewComment",
+  "postInlineReview",
   "markReady",
   "markDraft",
   "lockConversation",
@@ -103,6 +104,7 @@ const TRACKER_READS = [
   "findPullRequest",
   "getPullRequest",
   "getPullRequestBodyAsOfHead",
+  "readPullRequestDiffLines",
   "readDiscussion",
 ];
 

@@ -6,6 +6,12 @@ export const CONVERSATION_LOCK_OPERATIONS = {
   read: "read conversation lock",
   lock: "lock conversation",
 } as const;
+/** The operation labels of a review's inline comments, as `gh/pull-requests.ts` attaches them. */
+export const INLINE_REVIEW_OPERATIONS = {
+  files: "pull request files list",
+  reviews: "pull request review list",
+  post: "pull request review post",
+} as const;
 const ACTIVITY_LABEL_OPERATIONS = [
   "activity label read",
   "activity label existence read",
@@ -36,6 +42,8 @@ const API_OPERATION_LABELS = [
   "delete label",
   // A request's conversation lock (`request-lock.ts`).
   ...Object.values(CONVERSATION_LOCK_OPERATIONS),
+  // A review's inline comments (`publication/inline-review.ts`).
+  ...Object.values(INLINE_REVIEW_OPERATIONS),
 ];
 // GitHub refusing the lock itself: no permission, a gone or archived conversation, or a conversation it cannot lock.
 // The credential still works, so the run goes on; any other status (401, 5xx, a transport failure) still stops it.
@@ -138,6 +146,18 @@ export function isMissingIssueRead(
   return (
     operation === "read source issue" &&
     MISSING_ISSUE_STATUSES.includes(error?.status as number)
+  );
+}
+// A review's inline comments are best-effort, and its verdict is posted right after them: any failure of theirs leaves
+// the session open, except one that rejects the credential itself.
+export function isFailedInlineReview(
+  error: WriterFailureInput,
+  operation: string,
+) {
+  return (
+    (Object.values(INLINE_REVIEW_OPERATIONS) as string[]).includes(operation) &&
+    error?.status !== 401 &&
+    writerFailureReason(error) !== "credential rejection"
   );
 }
 export function refusedConversationLockError(error: WriterFailureInput) {
