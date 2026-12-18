@@ -172,4 +172,6 @@ export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pu
   --pure-move   without --pair, one pair of all scoped files at base and head,
                 each side in path order
   no paths      compares the whole unit suite (a --pair alone scopes to its files)
-  output ends with a RESULT line stating PASS, FAIL with reasons, or ERROR`;
+  output ends with a RESULT line stating PASS, FAIL with reasons, or ERROR; with
+                an advisory, the line before it, "advisory by kind: 7 <label>, 4 <label>",
+                counts every advisory by label (most first, then by label)`;
