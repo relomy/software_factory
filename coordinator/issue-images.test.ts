@@ -11,11 +11,11 @@ const ID = "3f9a1c52-8d7e-4b0a-9c11-2e5d6a7b8c90";
 const OTHER_ID = "0b2c4d6e-1111-4222-8333-944455566677";
 const PRIVATE_HOST = "private-user-images.githubusercontent.com";
 const signed = (id: string, ext = "png") =>
-  `https://${PRIVATE_HOST}/1234567/749016408-${id}.${ext}?jwt=SECRET-SIGNATURE`;
+  `https://${PRIVATE_HOST}/1234567/612345678-${id}.${ext}?jwt=SECRET-SIGNATURE`;
 const attachment = (id: string) =>
   `https://github.com/user-attachments/assets/${id}`;
 // The `body_html` of a private repository's issue, in the form captured from GitHub on 2026-12-18 (samples of the
-// `gh api repos/<repo>/issues/<n> -H "Accept: application/vnd.github.html+json"` call, only the `jwt` value changed;
+// `gh api repos/<repo>/issues/<n> -H "Accept: application/vnd.github.html+json"` call, with the private identifiers and every `jwt` value changed;
 // see the PR for #1252): the link and the image both carry the signed address.
 const htmlOf = (...pairs: [string, string][]) =>
   pairs
@@ -24,9 +24,9 @@ const htmlOf = (...pairs: [string, string][]) =>
       return `<p dir="auto"><a target="_blank" rel="noopener noreferrer" href="${address}"><img src="${address}" alt="x" style="max-width: 100%;"></a></p>`;
     })
     .join("\n");
-// The captured private sample, whole (alt text and numbers were changed in the capture).
-const CAPTURED_PRIVATE_ID = "8e434e4e-f902-46aa-812e-15f21d983322";
-const CAPTURED_PRIVATE_HTML = `<p dir="auto"><a target="_blank" rel="noopener noreferrer" href="https://private-user-images.githubusercontent.com/1234567/749016408-${CAPTURED_PRIVATE_ID}.png?jwt=REDACTED"><img src="https://private-user-images.githubusercontent.com/1234567/749016408-${CAPTURED_PRIVATE_ID}.png?jwt=REDACTED" alt="Mock-up" style="max-width: 100%;"></a></p>`;
+// The captured private sample, whole (alt text, id and numbers were changed in the capture).
+const CAPTURED_PRIVATE_ID = "5c0d7e2a-41b6-4f93-a8de-7b1290c4e3f6";
+const CAPTURED_PRIVATE_HTML = `<p dir="auto"><a target="_blank" rel="noopener noreferrer" href="https://private-user-images.githubusercontent.com/1234567/612345678-${CAPTURED_PRIVATE_ID}.png?jwt=REDACTED"><img src="https://private-user-images.githubusercontent.com/1234567/612345678-${CAPTURED_PRIVATE_ID}.png?jwt=REDACTED" alt="Mock-up" style="max-width: 100%;"></a></p>`;
 // The captured public sample (cli/cli#13233): a public repository's issue renders the same signed form.
 const CAPTURED_PUBLIC_ID = "a252dcc8-5316-446d-8970-3b1fe20d0ef1";
 const CAPTURED_PUBLIC_HTML = `<a target="_blank" rel="noopener noreferrer" href="https://private-user-images.githubusercontent.com/173604331/580551372-${CAPTURED_PUBLIC_ID}.png?jwt=REDACTED"><img width="959" height="359" alt="Image" src="https://private-user-images.githubusercontent.com/173604331/580551372-${CAPTURED_PUBLIC_ID}.png?jwt=REDACTED" style="max-width: 100%; height: auto; max-height: 359px;; aspect-ratio: 959 / 359; background-color: var(--bgColor-muted); border-radius: 6px" class="js-gh-image-fallback"></a>`;
@@ -130,7 +130,7 @@ test("the captured private sample is matched and fetched at its signed address",
   assert.deepEqual(
     calls.map((call) => call.url),
     [
-      `https://${PRIVATE_HOST}/1234567/749016408-${CAPTURED_PRIVATE_ID}.png?jwt=REDACTED`,
+      `https://${PRIVATE_HOST}/1234567/612345678-${CAPTURED_PRIVATE_ID}.png?jwt=REDACTED`,
     ],
   );
 });
@@ -372,8 +372,8 @@ test("the prompt text lists each file with its alt text and place, and each fail
 
 test("a rendered address on another port, or with a login, is refused and never fetched", async () => {
   for (const rendered of [
-    `https://${PRIVATE_HOST}:8443/1234567/749016408-${ID}.png?jwt=S`,
-    `https://user:pw@${PRIVATE_HOST}/1234567/749016408-${ID}.png?jwt=S`,
+    `https://${PRIVATE_HOST}:8443/1234567/612345678-${ID}.png?jwt=S`,
+    `https://user:pw@${PRIVATE_HOST}/1234567/612345678-${ID}.png?jwt=S`,
   ]) {
     const { fetch, calls } = fakeFetch(() => bytes(PNG));
     // oxlint-disable-next-line eslint/no-await-in-loop -- One case at a time.
@@ -421,13 +421,19 @@ test("a redirect to an allowed host on another port, or with a login, is refused
 });
 
 test("an html read that never answers is bounded by the time limit and the images are named as missing", async () => {
+  let given: AbortSignal | undefined;
   const result = await downloadIssueImages({
     body: `![a](${attachment(ID)})\n![b](${attachment(OTHER_ID)})`,
-    readHtml: () => new Promise<string>(() => {}),
+    readHtml: (signal) => {
+      given = signal;
+      return new Promise<string>(() => {});
+    },
     directory: await inputs(),
     fetch: fakeFetch(() => bytes(PNG)).fetch,
     limits: { totalMs: 30 },
   });
+  // The reader is told to stop, so a hung `gh` does not outlive the limit.
+  assert.equal(given?.aborted, true);
   assert.deepEqual(result?.images, []);
   assert.equal(result?.failures.length, 2);
   assert.ok(

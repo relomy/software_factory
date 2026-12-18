@@ -73,7 +73,7 @@ export const issueFetcher =
             body: read.body,
             // The documented `body_html` of the `application/vnd.github.html+json` media type of "Get an issue"
             // (https://docs.github.com/en/rest/issues/issues#get-an-issue); `issue-images.ts` names what it relies on.
-            readHtml: async () =>
+            readHtml: async (signal) =>
               (
                 JSON.parse(
                   await run(
@@ -83,7 +83,7 @@ export const issueFetcher =
                       "Accept: application/vnd.github.html+json",
                       `repos/${repo}/issues/${issue}`,
                     ],
-                    { operation: "read issue images" },
+                    { operation: "read issue images", signal },
                   ),
                 ) as { body_html?: string }
               ).body_html ?? "",

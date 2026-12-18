@@ -228,7 +228,7 @@ async function download(
 /**
  * Downloads the images `body` refers to into `directory`, which is replaced. Resolves to `undefined` for a body with no
  * image. `readHtml` returns the issue's `body_html` (read with the run's token, which this function never sees); it
- * is called once, and only when the body has an image. A failed image or a failed read is named in `failures`.
+ * is called once, with the time limit's signal, and only when the body has an image. A failed image or a failed read is named in `failures`.
  */
 export async function downloadIssueImages({
   body,
@@ -238,7 +238,7 @@ export async function downloadIssueImages({
   limits = {},
 }: {
   body: string;
-  readHtml: () => Promise<string>;
+  readHtml: (signal: AbortSignal) => Promise<string>;
   directory: string;
   fetch: typeof globalThis.fetch;
   limits?: Partial<IssueImageLimits>;
@@ -260,7 +260,7 @@ export async function downloadIssueImages({
   let sources: URL[] = [];
   let unreadable = false;
   try {
-    sources = renderedSources(await withinSignal(readHtml(), signal));
+    sources = renderedSources(await withinSignal(readHtml(signal), signal));
   } catch {
     unreadable = true;
   }
