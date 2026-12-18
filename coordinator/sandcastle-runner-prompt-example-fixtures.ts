@@ -78,6 +78,7 @@ export async function runWithRealRunner(
   let advances = 1;
   const nextHead = () => String(advances++).repeat(40);
   let pending: ModelReply | undefined;
+  const resumePrompts: string[] = [];
   const turnFor = (turn: ModelReply): Record<string, unknown> => {
     const commit = turn.commit ? nextHead() : undefined;
     if (commit) setHead(commit);
@@ -87,7 +88,14 @@ export async function runWithRealRunner(
         `<factory-result>${JSON.stringify(turn.result)}</factory-result>`,
       commits: commit ? [{ sha: commit }] : [],
       iterations: [{}],
-      ...(turn.then ? { resume: async () => turnFor(turn.then!) } : {}),
+      ...(turn.then
+        ? {
+            resume: async (prompt: string) => {
+              resumePrompts.push(prompt);
+              return turnFor(turn.then!);
+            },
+          }
+        : {}),
     };
   };
   const model = async () => turnFor(pending!);
@@ -238,6 +246,7 @@ export async function runWithRealRunner(
         ) as Record<string, unknown>,
         calls,
         exitCode,
+        resumePrompts,
       };
     }
     const state = await runTask(
@@ -251,7 +260,7 @@ export async function runWithRealRunner(
       stateDirectory,
       { coordinatorIdentity, publication },
     );
-    return { state, calls };
+    return { state, calls, resumePrompts };
   } finally {
     await harness.cleanup();
     if (real !== harness) await real.cleanup();

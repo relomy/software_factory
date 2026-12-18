@@ -36,8 +36,8 @@ async function runWithRealRunnerTyped(
   phase: string,
   reply: (context: PhaseContext) => ModelReply,
 ) {
-  const { state, calls } = await runWithRealRunner(phase, reply);
-  return { state: asRunState(state), calls: calls as Call[] };
+  const { state, calls, resumePrompts } = await runWithRealRunner(phase, reply);
+  return { state: asRunState(state), calls: calls as Call[], resumePrompts };
 }
 
 const implemented = (extra = {}) => ({
@@ -121,6 +121,37 @@ test("a reviewer commit's PR text that breaks a rule is corrected in-session and
   const edit = editOf(calls);
   assert.match(edit.body, /## Merge Danger\n\nFixed danger\n/u);
   assert.equal(entry(state, "review").correctionTurn?.kind, "pr-text");
+});
+
+test("a review's correction turn does not ask for a prTitle, and the corrected result is accepted", async () => {
+  const { state, resumePrompts } = await runWithRealRunnerTyped(
+    "review",
+    () => ({
+      ...reviewed({ prMergeDanger: "Closes #5" }),
+      then: reviewed({ prMergeDanger: "Fixed danger" }),
+    }),
+  );
+  assert.equal(state.status, "human-review");
+  assert.equal(resumePrompts.length, 1);
+  assert.doesNotMatch(resumePrompts[0] ?? "", /prTitle/u);
+  assert.match(
+    resumePrompts[0] ?? "",
+    /prSummary, prEvidence and prMergeDanger/u,
+  );
+});
+
+test("an implementation's correction turn asks for a one-line prTitle and the three sections", async () => {
+  const { resumePrompts } = await runWithRealRunnerTyped(
+    "implementation",
+    () => ({
+      ...implemented({ prEvidence: "" }),
+      then: implemented(),
+    }),
+  );
+  assert.match(
+    resumePrompts[0] ?? "",
+    /prTitle, prSummary, prEvidence and prMergeDanger as plain strings \(prTitle on one line/u,
+  );
 });
 
 test("a reviewer commit without PR text is sent back once, and ends invalid-pr-text if it still has none", async () => {
