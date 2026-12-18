@@ -82,7 +82,10 @@ const escapeData = (text: string) =>
 /**
  * The `::warning` line for an exit 3 that means "needs you", or undefined when
  * the exit must stay as it is. Only a `needs-human` record whose stop category
- * is `human-question` qualifies; any doubt keeps the child's code.
+ * is `human-question` qualifies; any doubt keeps the child's code. The record
+ * is the `run-record=` line `writeRunRecordOutput` (coordinator/actions-summary.ts)
+ * appends to `GITHUB_OUTPUT`, with the fields of `composeRunRecord`
+ * (coordinator/run-record.ts).
  */
 export function needsOwnerWarning(code: number | null, env: NodeJS.ProcessEnv) {
   if (code !== NEEDS_HUMAN_EXIT) return undefined;
@@ -131,7 +134,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.on(signal, () => child.kill(signal));
   child.on("exit", (code, signal) => {
     const warning = needsOwnerWarning(code, process.env);
-    if (warning !== undefined) console.log(warning);
+    // GitHub reads an annotation only at the start of a line, and the child's output may end without a newline.
+    if (warning !== undefined) console.log(`\n${warning}`);
     process.exitCode = warning !== undefined ? 0 : (code ?? (signal ? 128 : 1));
   });
 }

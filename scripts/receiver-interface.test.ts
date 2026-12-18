@@ -223,6 +223,7 @@ function stubCoordinator(dir: string) {
     `import { writeFileSync } from "node:fs";
 writeFileSync("argv.json", JSON.stringify(process.argv.slice(2)));
 process.on("SIGTERM", () => process.exit(7));
+if (process.env.STUB_STDOUT) process.stdout.write(process.env.STUB_STDOUT);
 if (process.env.STUB_EXIT) process.exit(Number(process.env.STUB_EXIT));
 console.log("ready");
 setInterval(() => {}, 1000);
@@ -332,6 +333,15 @@ test("exit 3 with a human-question record is green with a warning naming the run
   assert.match(line, /owner\/served-repo#12/u);
   assert.match(line, /report comment/u);
   assert.match(line, /agent:needs-attention/u);
+});
+
+test("the warning starts its own line when the coordinator's output ends without a newline", (t) => {
+  const record = recordFor({ status: "needs-human", reasonKind: "question" });
+  const { result } = exitThree(t, `${runRecordOutputLine(record)}\n`, {
+    STUB_STDOUT: "last words",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^last words\n::warning title=/u);
 });
 
 test("the warning escapes %, carriage return and newline even from a hand-written record value", (t) => {

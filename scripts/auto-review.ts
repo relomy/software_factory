@@ -108,7 +108,11 @@ export function publishedPullRequest(
   return number === null ? undefined : (number as number);
 }
 
-/** Whether the Implement run's record says it ended `needs-human`: the run needs the owner, so no review is planned. */
+/**
+ * Whether the Implement run's record, as `composeRunRecord` writes it
+ * (coordinator/run-record.ts, `status`), says it ended `needs-human`: the run
+ * needs the owner, so no review is planned, whatever its stop category.
+ */
 export function needsOwner(recordText: string) {
   try {
     return (
