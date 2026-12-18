@@ -1,27 +1,44 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { coordinatorArgs } from "./coordinator-command.ts";
 import { childEnv } from "./test-support/child-env.ts";
 
-// The interface the receiver workflow (factory_ops 954eb1e) calls these two scripts through, so the workflow can run
-// them unchanged: the CLI verbs, the environment variable names, the `pr=` step output, the `::warning::`
-// annotations, the ledger path and its row fields, and the exit codes. The scripts run as the workflow runs them: a
-// subprocess in the checkout, with only these variables set.
+// The interface the receiver workflow (`factory.yml` in relomy/factory_ops) runs from this checkout: the script paths
+// below, then for the two helpers the CLI verbs, the environment variable names, the `pr=` step output, the
+// `::warning::` annotations, the ledger path and its row fields, and the exit codes. The scripts run as the workflow
+// runs them: a subprocess in the checkout, with only these variables set.
+const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
+// String literals on purpose, not derived from an import or a `new URL`: a rename that rewrites every importer must
+// still fail here.
+const RECEIVER_SCRIPT_PATHS = [
+  "scripts/factory-checkout-refresh.ts",
+  "scripts/forwarded-request.ts",
+  "scripts/coordinator-command.ts",
+  "scripts/auto-review.ts",
+];
 const COORDINATOR_COMMAND = fileURLToPath(
   new URL("./coordinator-command.ts", import.meta.url),
 );
 const AUTO_REVIEW = fileURLToPath(new URL("./auto-review.ts", import.meta.url));
 const repo = "owner/served-repo";
+const factoryOpsFirst = (what: string) =>
+  `${what}: factory_ops' receiver runs it by path from this checkout, so factory_ops must change first. ` +
+  "To remove it, stop the workflow calling it, merge that, then delete it here and drop it from RECEIVER_SCRIPT_PATHS. " +
+  "To rename it, add the new path to RECEIVER_SCRIPT_PATHS beside the old one, switch factory_ops to the new path, " +
+  "then remove the old path and drop it from the list.";
 const implementRecord = JSON.stringify({
   schema: 2,
   operation: "implement",
@@ -271,4 +288,38 @@ test("coordinator-command forwards SIGTERM to the coordinator and exits with its
   child.kill("SIGTERM");
   const code = await new Promise((resolve) => child.on("exit", resolve));
   assert.equal(code, 7);
+});
+
+test("every script path factory_ops' receiver runs, and its npm setup script, exists in this checkout", () => {
+  for (const path of RECEIVER_SCRIPT_PATHS) {
+    const file = join(repositoryRoot, path);
+    assert.ok(
+      existsSync(file) && statSync(file).isFile(),
+      factoryOpsFirst(path),
+    );
+  }
+  const manifest = JSON.parse(
+    readFileSync(join(repositoryRoot, "package.json"), "utf8"),
+  ) as { scripts?: Record<string, string> };
+  assert.ok(
+    typeof manifest.scripts?.setup === "string",
+    factoryOpsFirst("package.json script `setup` (npm run setup)"),
+  );
+});
+
+test("every script path coordinator-command spawns exists, with and without the Langfuse wrapper", (t) => {
+  const env = coordinatorEnv(scratch(t));
+  const scriptPaths = (args: string[]) =>
+    args.filter((arg) => /^(scripts|coordinator)\/.*\.[cm]?[jt]s$/u.test(arg));
+  const plain = scriptPaths(coordinatorArgs(env));
+  const wrapped = scriptPaths(
+    coordinatorArgs({ ...env, LANGFUSE_ENV_FILE: "/langfuse.env" }),
+  );
+  assert.ok(plain.length >= 1, "the plain call names no script path");
+  assert.equal(wrapped.length, plain.length + 1);
+  for (const path of wrapped)
+    assert.ok(
+      existsSync(join(repositoryRoot, path)),
+      `${path} is spawned by coordinatorArgs but is not a file in this checkout`,
+    );
 });
