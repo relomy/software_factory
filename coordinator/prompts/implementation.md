@@ -38,7 +38,7 @@ Complete the task request above, and only that.
 5. **Commit.** Make one commit in the repository's own format, taken from its hooks, contributing docs and recent history. Include finished code only, with no commented-out code or TODO comments.
 6. **Report.** {{closeStep}}
 
-If you are stuck (missing context, a failing test or hook you cannot fix, an external dependency), commit what you have, even unfinished, and report a blocker. If a person has to make a material decision, ask a question instead, with any blocker as its context.
+If you are stuck (missing context, a failing test or hook you cannot fix, an external dependency), commit what you have, even unfinished, and report a blocker. If a person has to make a material decision, commit the same way and ask a question instead, with any blocker as its context.
 
 ## Rules
 

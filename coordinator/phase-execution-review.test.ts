@@ -101,8 +101,8 @@ test("the review prompt checks repository-wide criteria, body claims and stale n
     /criteria that make a claim about the whole repository \(uniqueness, "only", "every", "no other"\)/u,
     /search the whole repository at the head under review, not just the diff, and cite the search and its result as the evidence/u,
     /Flag any claim you cannot confirm, or that contradicts the code \(names, files, test counts, behaviour\), as a finding, and fix a wrong claim in the body or the code/u,
-    /cite the whole-repository search and its result in that criterion's `evidence` entry under `details` Spec/u,
-    /Record each pull request body claim you checked, and its result, under `details` Spec/u,
+    /Spec: each criterion with its evidence, naming the test, or the whole-repository search and its result/u,
+    /each pull request body claim you checked and its result/u,
     /docs and comments the diff touches, and any that name a symbol the diff renames or removes, for stale names\. A whole-repository search for the old name counts as evidence/u,
   ])
     assert.match(prompt.template, instruction);

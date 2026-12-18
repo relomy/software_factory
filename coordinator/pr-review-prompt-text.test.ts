@@ -57,6 +57,11 @@ test("the list prompt asks for nothing new and the fix prompt names the confirme
     /Add nothing new: run no commands and do no further review/u,
   );
   assert.doesNotMatch(list, /\bfix|commit|push/iu);
+  // The review cannot change the description, so a problem only there never holds the pull request (#1247).
+  assert.match(
+    list,
+    /only in the pull request's title or description is always `optional`/u,
+  );
   const fix = await prReviewFollowUp(
     "pr-review-fix",
     "1. [required, spec] T (a.ts:1)",

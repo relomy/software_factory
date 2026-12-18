@@ -76,7 +76,10 @@ test("review prompt receives the existing pull request text", async () => {
   );
   assert.equal(built.arguments.currentPrTitle, existing.title);
   assert.equal(built.arguments.currentPrBody, existing.body);
-  assert.match(built.template, /preserves the existing footer identity/u);
+  assert.match(
+    built.template,
+    /the coordinator adds the headings, the footer/u,
+  );
   assert.doesNotMatch(built.template, /prTitle/u);
   assert.match(built.template, /implementation owns the read-only PR title/u);
 });
@@ -128,6 +131,8 @@ test("implementation prompt runs touched tests, reads all standards, leaves unre
   assert.match(template, /Leave unrelated code and comments as they are/u);
   assert.equal(template.match(/commit what you have/gu)?.length, 1);
   assert.doesNotMatch(template, /commit any edits you made/u);
+  // A question may follow edits, which are committed too.
+  assert.match(template, /commit the same way and ask a question instead/u);
 });
 
 test("implementation and review prompts include the pinned PR template", async () => {

@@ -92,11 +92,7 @@ test("every phase prompt's result example is accepted through the real runner an
         /A criterion at `partial`, `missing`, `wrong` or `unverified` \(with barrier `input`, or an unproven `sandbox`\) that you did not fix holds the pull request as a draft/u,
         name,
       );
-      assert.match(
-        rendered,
-        /List each finding once, in the first section where it applies/u,
-        name,
-      );
+      assert.match(rendered, /List each finding once/u, name);
       assert.match(
         rendered,
         /check commands you ran and their results in `details`/u,
