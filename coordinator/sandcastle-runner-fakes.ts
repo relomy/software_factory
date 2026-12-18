@@ -53,6 +53,8 @@ export type ModelTurn = (options: {
     onAgentStreamEvent?: (event: { type: string; line: string }) => void;
   };
   promptArgs: Record<string, string>;
+  // The template file Sandcastle renders the first turn's prompt from.
+  promptFile: string;
 }) => Promise<unknown>;
 
 export interface FakeSandbox {

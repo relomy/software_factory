@@ -25,7 +25,6 @@ test("the reviewer's prompt gets the PR's own diff and log while the run still s
     // Review comparison base: the branch point, not the head.
     assert.notEqual(result.baseCommit, env.prHead);
     assert.equal(result.baseCommit, env.branchPoint);
-    assert.equal(result.built.arguments.currentCommit, env.prHead);
     // Real commits in the range: both PR commits, the changed lines, nothing from the base's later commit.
     assert.deepEqual(
       result.log.split("\n").map((line) => line.slice(8)),

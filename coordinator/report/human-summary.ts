@@ -25,6 +25,7 @@ export interface HumanSummaryState {
   hookBypass?: { detected?: boolean } | null;
   setupFailure?: unknown;
   reviewFindings?: ReviewFinding[] | null;
+  reviewPrReview?: boolean;
   reviewCriteria?: ReviewCriterion[] | null;
   reviewAuditFlags?: AuditFlag[] | null;
   reviewGate?: SavedReviewGate | null;
@@ -167,22 +168,27 @@ function reviewText(state: HumanSummaryState) {
   const fixes = review.findings.filter(
     (finding) => finding.disposition === "fixed",
   ).length;
+  const prReview = state.reviewPrReview === true;
   const outcome = reviewOutcome({
     ...review,
     testFileCheck: savedReviewGate(state.reviewGate)?.testFileCheck,
+    prReview,
   });
   // Downgraded and unnamed-barrier criteria are inferred, so the deferred count holds them; the other flags add a
   // line of their own to the review comment, and count here so the number is never 0 while a flag shows.
-  const toCheck =
-    outcome.unresolvedFindings.length +
-    outcome.unmetCriteria.length +
-    outcome.declinedFindings.length +
-    outcome.deferredCriteria.length +
-    outcome.auditFlags.length +
-    (outcome.allInferred ? 1 : 0) +
-    (outcome.testFileCheck === "unread" || outcome.testFileCheck === "unlisted"
-      ? 1
-      : 0);
+  // A pull request review lists each finding it did not fix, whatever it is called there.
+  const toCheck = prReview
+    ? review.findings.length - fixes
+    : outcome.unresolvedFindings.length +
+      outcome.unmetCriteria.length +
+      outcome.declinedFindings.length +
+      outcome.deferredCriteria.length +
+      outcome.auditFlags.length +
+      (outcome.allInferred ? 1 : 0) +
+      (outcome.testFileCheck === "unread" ||
+      outcome.testFileCheck === "unlisted"
+        ? 1
+        : 0);
   return `Review: ${fixes} fix${fixes === 1 ? "" : "es"}, ${toCheck} to check before merging`;
 }
 

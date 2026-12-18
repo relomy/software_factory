@@ -34,6 +34,8 @@ interface PromptContext {
   repositoryStandards?: string;
   noBrowserNotice?: string;
   setupRan?: boolean;
+  // A pull request review: the review is `pr-review.md`, one page, not `review.md`.
+  prReview?: boolean;
 }
 
 type PromptArguments = Record<string, string | null | undefined>;
@@ -136,6 +138,18 @@ export function explorationResultMembers(architectureReview: boolean): string {
   }, so ${quoted(nulls)} must each be present with the value \`null\`.`;
 }
 
+// The follow-up prompts of a pull request review's second and third turns, filled in by the runner (the resumed turn
+// is not a Sandcastle prompt file).
+export async function prReviewFollowUp(
+  name: "pr-review-list" | "pr-review-fix",
+  confirmedFindings?: string,
+) {
+  const text = await readFile(join(PROMPT_DIRECTORY, `${name}.md`), "utf8");
+  return text
+    .trimEnd()
+    .replace("{{confirmedFindings}}", () => confirmedFindings ?? "");
+}
+
 // Phase prompts are Sandcastle native prompt files. The runner hands `promptFile` and `promptArgs`
 // to Sandcastle, which substitutes {{name}} once and never expands or executes argument text
 // (validated model-free in native-templating.test.ts). Only arguments the template references are passed.
@@ -222,7 +236,9 @@ export async function buildPhasePrompt(
   const promptName =
     phase === "exploration"
       ? selectExplorePrompt(task.input.issue).prompt
-      : phase;
+      : phase === "review" && context.prReview
+        ? "pr-review"
+        : phase;
   const architectureReview = promptName === "architecture-review";
   const promptFile = join(PROMPT_DIRECTORY, `${promptName}.md`);
   const template = await readFile(promptFile, "utf8");

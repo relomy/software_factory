@@ -214,3 +214,11 @@ model's own claims never decide a label.
 - `implementation.md` and `correction.md` take their setup and hook rules from `workspace-rules.md` through `{{workspaceRules}}`, so the two cannot differ. It also carries the branch rule (#675): commit only on the current branch, never create, switch or delete branches or tags, ignore branch names in issue text.
 - `exploration.md` takes its linked-context and draft paragraphs from `exploration-linked-context.md` and `exploration-drafts.md`, only when the run has linked references or a draft directory.
 - Step 3 of `implementation.md` and `correction.md` end on a checkable criterion; Explore stops when every competing explanation has a cited observation or a named reason it could not be tested.
+
+## The pull request review prompts (`pr-review.md`, `pr-review-list.md`, `pr-review-fix.md`)
+
+`--review-pr` and a review asked for with `agent:review` do not use `review.md`: they run up to three turns of one session ([ADR 0019](../../docs/adr/0019-a-pull-request-review-is-prose-then-a-list-then-a-fix.md)). The implement run's review keeps `review.md`.
+
+- `pr-review.md` is the first turn: one page, no result schema and no mention of a result format or of fixing. It takes `{{request}}`, `{{discussion}}`, `{{currentPrTitle}}`, `{{currentPrBody}}`, `{{baseCommit}}` (the merge-base with the pull request's target branch) and, last, `{{browserValidation}}`, empty unless the repository is opted in to browser validation. The browser text was written for `review.md`; it still names `details` and the audit, which this review has not.
+- `pr-review-list.md` is the second turn, a resumed turn that asks for the findings already written as one `<factory-result>` block, with nothing new and no mention of fixing. The first turn was launched with no result schema and a resumed turn keeps its flags, so the reply is read by the existing result reader, not enforced by the provider.
+- `pr-review-fix.md` is the third turn, run only for a `confirmed` finding and given only those, numbered. `{{confirmedFindings}}` is filled by the runner (`prReviewFollowUp` in `prompts.ts`), because a resumed turn is not a Sandcastle prompt file.

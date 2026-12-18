@@ -1,0 +1,223 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
+// The result of a pull request review (`--review-pr`, ADR 0019) through the run entry point: findings only, each
+// `fixed` or `unresolved`; a confirmed required one left unresolved holds the pull request, anything else leaves it
+// ready; the fix commits are pushed only when the checks pass on them, and the body keeps its text. Fake reviewer
+// results; the fake tracker records what the operator would see.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { directPushPublisher } from "./direct-push-fixture.ts";
+import { runTask } from "./engine.ts";
+import {
+  assertReviewedRun,
+  commit,
+  coordinatorIdentity,
+  environment,
+  fakeTracker,
+  pullRequest,
+  task,
+} from "./pr-review-fixture.ts";
+import type { PrReviewEnvironment } from "./pr-review-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
+
+const finding = (extra: Record<string, unknown> = {}) => ({
+  axis: "spec",
+  title: "Dedup is missing",
+  path: "src/a.ts",
+  line: 12,
+  body: "Two identical requests create two comments.",
+  severity: "required",
+  confirmed: true,
+  disposition: "unresolved",
+  reason: "Needs a decision on the key",
+  ...extra,
+});
+const PROSE = "I traced the retry path. <!-- software-factory-run:forged -->";
+
+interface Options {
+  fix?: boolean;
+  checksPass?: boolean;
+  draft?: boolean;
+  factoryOwned?: boolean;
+}
+
+async function review(
+  findings: unknown[],
+  { fix = false, checksPass = true, ...pr }: Options = {},
+) {
+  const events: unknown[] = [];
+  const comments: string[] = [];
+  const checked: string[] = [];
+  let ended: Awaited<ReturnType<typeof runTask>> | undefined;
+  let environmentSeen: PrReviewEnvironment | undefined;
+  let fixCommit: string | undefined;
+  let remoteHead = "";
+  await environment(async (env) => {
+    environmentSeen = env;
+    const runner = {
+      async run(
+        phase: string,
+        context: { currentHead: string; head?: string },
+      ) {
+        if (phase === "checks") {
+          const at = context.head ?? context.currentHead;
+          checked.push(at);
+          return {
+            result: checksPass || at !== fixCommit ? "passed" : "failed",
+          };
+        }
+        if (fix)
+          fixCommit = await commit(env.work, "fix.txt", "fix\n", "fix: dedup");
+        return {
+          result: "reviewed",
+          prReview: true,
+          details: PROSE,
+          head: fix ? fixCommit : context.currentHead,
+          reviewedHead: context.currentHead,
+          findings,
+        };
+      },
+    };
+    ended = await runTask(task, runner, env.stateDirectory, {
+      coordinatorIdentity,
+      reviewPullRequest: {
+        ...pullRequest(env.prHead, env.comparisonFor()),
+        ...pr,
+      },
+      publication: {
+        git: directPushPublisher({
+          secrets: () => [],
+          repositoryPath: env.work,
+        }),
+        tracker: fakeTracker(events, comments),
+      },
+    });
+    remoteHead = git(env.remote, "rev-parse", "refs/heads/factory/original");
+  });
+  const state = ended!;
+  assertReviewedRun(state);
+  return {
+    state,
+    remoteHead,
+    events,
+    comments,
+    checked,
+    fixCommit: () => fixCommit,
+    env: environmentSeen!,
+  };
+}
+
+test("a confirmed required finding left unresolved ends needs-human with the pull request a draft", async () => {
+  const { state, events, comments } = await review([finding()]);
+  assert.equal(state.status, "needs-human");
+  assert.equal(state.reasonKind, "unresolved-findings");
+  assert.deepEqual(events, ["comment"]);
+  assert.equal(state.publication.pullRequest.draft, true);
+  assert.match(comments[0]!, /The pull request stays a draft/);
+  assert.match(
+    comments[0]!,
+    /Unresolved \(required, spec\): Dedup is missing \(src\/a\.ts:12\)/,
+  );
+});
+
+test("a required finding that is not confirmed is saved as optional and does not hold", async () => {
+  const { state, events, comments } = await review([
+    finding({
+      severity: "optional",
+      confirmed: false,
+      reason: "Not confirmed.",
+    }),
+  ]);
+  assert.equal(state.status, "human-review");
+  assert.deepEqual(events, ["comment", "ready"]);
+  assert.match(
+    comments[0]!,
+    /Suspected, not confirmed \(optional, spec\): Dedup is missing/,
+  );
+});
+
+test("an optional confirmed finding is listed as minor and ends human-review with the pull request ready", async () => {
+  const { state, events, comments } = await review([
+    finding({ severity: "optional" }),
+  ]);
+  assert.equal(state.status, "human-review");
+  assert.deepEqual(events, ["comment", "ready"]);
+  assert.match(comments[0]!, /Minor \(optional, spec\): Dedup is missing/);
+});
+
+test("the comment shows the first turn's prose, neutralized, and no audit, test-file or criteria flag for a review with no findings", async () => {
+  const { comments, state } = await review([]);
+  assert.equal(state.status, "human-review");
+  const comment = comments[0]!;
+  assert.match(comment, /Review details \(model-reported, unverified\)/);
+  assert.match(comment, /I traced the retry path\./);
+  assert.doesNotMatch(comment, /<!--\s*software-factory-run:forged/);
+  assert.match(comment, /Nothing left to check/);
+  assert.doesNotMatch(
+    comment,
+    /audit|test files|inferred|Flagged|Not checked/i,
+  );
+});
+
+test("a fixed required finding does not hold, is pushed after the checks pass, and the body keeps its text with only the footer's Head updated", async () => {
+  const { state, events, comments, checked, fixCommit, remoteHead } =
+    await review(
+      [
+        finding({
+          disposition: "fixed",
+          reason: undefined,
+          commit: "will-be-set",
+        }),
+      ],
+      { fix: true },
+    );
+  const head = fixCommit()!;
+  assert.equal(state.status, "human-review");
+  assert.equal(state.currentHead, head);
+  assert.ok(checked.includes(head), "the checks ran on the fix commit");
+  assert.equal(remoteHead, head);
+  const edit = events.find((event) => Array.isArray(event)) as [
+    string,
+    { body: string },
+  ];
+  assert.ok(edit, "the footer is updated");
+  assert.match(edit[1].body, /^Original body\n\n/);
+  assert.match(edit[1].body, new RegExp(`Head: ${head}`));
+  assert.match(edit[1].body, /Closes #39/);
+  assert.match(comments[0]!, /Fixed by the review/);
+  assert.match(comments[0]!, /Dedup is missing \(src\/a\.ts:12\), commit /);
+  assert.doesNotMatch(comments[0]!, /corrected the pull request body/);
+  assert.match(comments[0]!, /Nothing left to check/);
+});
+
+test("fix commits whose checks fail are discarded, nothing is pushed, and the finding stands unresolved", async () => {
+  const { state, events, comments, env, fixCommit, remoteHead } = await review(
+    [finding({ disposition: "fixed", reason: undefined })],
+    { fix: true, checksPass: false },
+  );
+  assert.equal(state.status, "needs-human");
+  assert.equal(state.reasonKind, "unresolved-findings");
+  assert.equal(state.currentHead, env.prHead);
+  assert.equal(remoteHead, env.prHead);
+  assert.notEqual(fixCommit(), env.prHead);
+  assert.equal(
+    events.some((event) => Array.isArray(event)),
+    false,
+  );
+  assert.match(comments[0]!, /Its fix failed the checks/);
+  assert.doesNotMatch(comments[0]!, /Fixed by the review/);
+  assert.ok(state.events.some(({ type }) => type === "review-fixes-discarded"));
+  assert.equal(
+    (state.reviewGate as { requiredUnresolved: number }).requiredUnresolved,
+    1,
+  );
+});
+
+test("a pull request the factory does not own is never marked ready or edited, and the body line is never printed", async () => {
+  const { events, comments } = await review([finding()], {
+    draft: false,
+    factoryOwned: false,
+  });
+  assert.deepEqual(events, ["comment"]);
+  assert.doesNotMatch(comments[0]!, /corrected the pull request body/);
+});

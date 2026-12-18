@@ -21,7 +21,14 @@ import { task } from "./sandcastle-runner-fixtures.ts";
 test("every phase prompt's result example is accepted through the real runner and coordinator, and its PR text reaches the run state", async () => {
   const phases = [];
   for (const file of await readdir(promptDirectory)) {
-    if (!file.endsWith(".md") || file === "README.md") continue;
+    // The pull request review's follow-up prompts are resumed turns, not phases (`pr-review-prompt-text.test.ts`).
+    if (
+      !file.endsWith(".md") ||
+      file === "README.md" ||
+      file === "pr-review-list.md" ||
+      file === "pr-review-fix.md"
+    )
+      continue;
     if (
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       (await readFile(join(promptDirectory, file), "utf8")).includes(

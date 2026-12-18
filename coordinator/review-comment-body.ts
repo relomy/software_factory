@@ -7,6 +7,7 @@ import { neutralizeMarkers } from "./markers.ts";
 import type { ReviewCriterion, ReviewFinding } from "./review-findings.ts";
 import {
   checkBeforeMergingLines,
+  fixedFindingLines,
   reviewOutcome,
   savedReviewGate,
   type SavedReviewGate,
@@ -31,6 +32,8 @@ export function buildReviewCommentBody({
     reviewFindings?: ReviewFinding[] | null;
     reviewCriteria?: ReviewCriterion[] | null;
     reviewAuditFlags?: AuditFlag[] | null;
+    // Set for a pull request review (ADR 0019): findings only, and the fixes it made are listed beside them.
+    reviewPrReview?: boolean;
     reviewGate?: SavedReviewGate | null;
     sourceAssociation?: unknown;
     prEditRequired?: boolean;
@@ -59,6 +62,7 @@ export function buildReviewCommentBody({
       criteria: state.reviewCriteria ?? [],
       auditFlags: state.reviewAuditFlags ?? [],
       testFileCheck: savedReviewGate(state.reviewGate)?.testFileCheck,
+      prReview: state.reviewPrReview === true,
     };
     const held = reviewOutcome(result).held;
     // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
@@ -76,9 +80,20 @@ export function buildReviewCommentBody({
         ...checkBeforeMergingLines(result).map(neutralizeMarkers),
       ].join("\n"),
     );
+    const fixed = result.prReview ? fixedFindingLines(result) : [];
+    if (fixed.length)
+      review.push(
+        ["**Fixed by the review:**", ...fixed.map(neutralizeMarkers)].join(
+          "\n",
+        ),
+      );
   }
   // The result carried a corrected body that the factory could not apply to a pull request it does not own.
-  if (state.prEditRequired && state.pullRequestReview?.factoryOwned === false)
+  if (
+    state.prEditRequired &&
+    !state.reviewPrReview &&
+    state.pullRequestReview?.factoryOwned === false
+  )
     review.push(
       "The review corrected the pull request body, but the factory does not own this pull request, so the corrected body was not applied.",
     );

@@ -3,7 +3,11 @@
 // (`pr-text`), or the result is still `invalid` after the Continuation (`invalid-result`). When neither applies, the
 // caller's `ExtraCorrection` may claim the turn (`extra`). It is separate from the Continuation, which keeps its own
 // one turn, so a phase has at most two in-session correction turns. Private to `agent-turns.ts`.
-import { invalidResultPrompt } from "../agent-result-reading.ts";
+import {
+  invalidBlockPrompt,
+  invalidResultPrompt,
+} from "../agent-result-reading.ts";
+import { PR_REVIEW_LIST } from "../pr-review-result.ts";
 import { pullRequestTextProblem } from "../pull-request-text.ts";
 import type { CorrectionAddendum, ExtraCorrection } from "../run-task-types.ts";
 import type { Evidence, ResultRead } from "./turn-evidence.ts";
@@ -40,6 +44,13 @@ export function correctionProblem(
   read: ResultRead,
   { required, committed }: { required: boolean; committed: boolean },
 ): CorrectionProblem | undefined {
+  // A pull request review's list is asked for after the prose, so a reply without its block is corrected as well.
+  if (phase === PR_REVIEW_LIST && read.kind !== "valid")
+    return {
+      kind: "invalid-result",
+      reason: read.error,
+      prompt: invalidBlockPrompt(read, "list of findings"),
+    };
   if (read.kind === "invalid")
     return {
       kind: "invalid-result",

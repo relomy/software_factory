@@ -193,10 +193,14 @@ export function reviewOutcome({
   criteria = [],
   testFileCheck,
   auditFlags = [],
+  prReview = false,
 }: ReviewFindingSet) {
+  // A pull request review holds only for a finding it confirmed; the coordinator saves an unconfirmed one as optional.
   const unresolvedFindings = findings.filter(
     (finding) =>
-      finding.severity === "required" && finding.disposition === "unresolved",
+      finding.severity === "required" &&
+      finding.disposition === "unresolved" &&
+      (!prReview || finding.confirmed === true),
   );
   const unmetCriteria = criteria.filter(
     (item) =>
@@ -238,6 +242,7 @@ export function reviewOutcome({
     allInferred,
     testFileCheck: testFileCheckOf(testFileCheck),
     auditFlags,
+    prReview,
     held: unresolvedFindings.length + unmetCriteria.length > 0,
   };
 }
@@ -302,9 +307,44 @@ export function unresolvedLines(review: ReviewFindingSet): string[] {
   ];
 }
 
+/** The "Check before merging" lines of a pull request review: every finding it did not fix, the ones that hold first,
+ * then the suspicions, then the minor ones. It was never asked for an audit, test files or criteria, so none is flagged. */
+function prReviewCheckLines(review: ReviewFindingSet): string[] {
+  const { unresolvedFindings } = reviewOutcome(review);
+  const open = (review.findings ?? []).filter(
+    (finding) =>
+      finding.disposition !== "fixed" && !unresolvedFindings.includes(finding),
+  );
+  const line = (label: string, finding: ReviewFinding) =>
+    `- ${label} (${finding.severity}, ${finding.axis}): ${finding.title} (${place(finding)}): ${finding.body}${finding.reason ? ` Not fixed: ${finding.reason}` : ""}`;
+  const lines = [
+    ...unresolvedLines(review),
+    ...open
+      .filter((finding) => finding.confirmed !== true)
+      .map((finding) => line("Suspected, not confirmed", finding)),
+    ...open
+      .filter((finding) => finding.confirmed === true)
+      .map((finding) => line("Minor", finding)),
+  ];
+  return lines.length
+    ? lines
+    : ["Nothing left to check: the review found nothing it did not fix."];
+}
+
+/** The findings a pull request review fixed, one line each with the commit that fixed it. */
+export function fixedFindingLines(review: ReviewFindingSet): string[] {
+  return (review.findings ?? [])
+    .filter((finding) => finding.disposition === "fixed")
+    .map(
+      (finding) =>
+        `- ${finding.title} (${place(finding)})${finding.commit ? `, commit ${finding.commit}` : ""}`,
+    );
+}
+
 /** The "Check before merging" lines, built from the structured result: unresolved items, then declined findings with
  * their reasons, then deferred `inferred` criteria with their reasons. An empty review says so. */
 export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
+  if (review.prReview) return prReviewCheckLines(review);
   const {
     unverifiedCriteria,
     declinedFindings,

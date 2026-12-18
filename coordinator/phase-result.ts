@@ -80,6 +80,8 @@ export type ReviewResult = ReviewNarrative &
         testFilesRead?: string[];
         /** The structured audit the reviewer returned, checked by `review-audit.ts`. */
         audit?: ReviewAudit;
+        /** A pull request review (ADR 0019): findings only, each with its disposition, and no pull request text. */
+        prReview?: true;
       })
     | (ReviewerHead & {
         result: "blocked";
@@ -288,6 +290,7 @@ function normalizeReview(value: RawResult): ReviewResult {
       ...optionalReviewedHead(value),
       ...narrative,
       ...readReviewFindings(value),
+      ...(value.prReview === true ? { prReview: true as const } : {}),
       ...(carriesReviewText(value) ? optionalReviewBody(value) : {}),
     };
   if (stop?.result === "question" && value.reviewedHead === undefined)

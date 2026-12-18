@@ -209,3 +209,13 @@ test("a review that is missing its block after the resume still ends failed", as
   assert.equal(saved.unreadableReview, undefined);
   assert.equal(fake.comments.length, 0);
 });
+
+test("--review-pr: a list that is unusable after its correction ends as an unreadable review does, and the first turn's prose is kept", async () => {
+  const error = invalidReview(undefined);
+  Object.assign(error, { modelWork: { details: "I traced the retry path." } });
+  const { state, saved, fake } = await run(MODES["--review-pr"], error);
+  assert.equal(state?.status, "human-review");
+  assert.equal(saved.reviewDetails, "I traced the retry path.");
+  assert.equal(fake.comments.length, 1);
+  assert.equal(reviewEntry(saved).status, "invalid-result");
+});

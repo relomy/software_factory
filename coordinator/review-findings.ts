@@ -37,6 +37,10 @@ export interface ReviewFinding {
   severity: (typeof FINDING_SEVERITIES)[number];
   disposition: (typeof FINDING_DISPOSITIONS)[number];
   reason?: string;
+  /** A pull request review only: true when the review reproduced the finding or traced the whole path. */
+  confirmed?: boolean;
+  /** A pull request review only: the commit that fixed a `fixed` finding. */
+  commit?: string;
 }
 
 /** A criterion's red run, as the reviewer reports it: the command, its failing exit status, and what it reverted or
@@ -79,6 +83,9 @@ export interface ReviewFindingSet {
   audit?: ReviewAudit;
   /** Set by the coordinator once it has assessed the review: the flags raised over the audit. Flag-only. */
   auditFlags?: readonly AuditFlag[];
+  /** A pull request review (`--review-pr`, ADR 0019): findings only, no criteria, audit or test files. Only a confirmed
+   * required finding holds, and the comment's lines differ. */
+  prReview?: boolean;
 }
 
 type Raw = Record<string, unknown>;
@@ -111,6 +118,10 @@ function findingError(item: unknown, index: number): string | undefined {
     return `${at} severity must be one of ${FINDING_SEVERITIES.join(", ")}`;
   if (!isOneOf(FINDING_DISPOSITIONS, item.disposition))
     return `${at} disposition must be one of ${FINDING_DISPOSITIONS.join(", ")}`;
+  if (item.confirmed !== undefined && typeof item.confirmed !== "boolean")
+    return `${at} confirmed must be true or false`;
+  if (item.commit !== undefined && typeof item.commit !== "string")
+    return `${at} commit must be a string`;
   if (item.severity === "required" && item.disposition === "declined")
     return `${at} is required, so it cannot be declined: fix it or leave it unresolved with a reason`;
   if (item.disposition !== "fixed" && !hasReason(item))
@@ -208,6 +219,10 @@ export function readReviewFindings(value: Record<string, unknown>): {
         severity: item.severity,
         disposition: item.disposition,
         ...reasonOf(item),
+        ...(typeof item.confirmed === "boolean"
+          ? { confirmed: item.confirmed }
+          : {}),
+        ...(isText(item.commit) ? { commit: item.commit } : {}),
       });
   const criteria: ReviewCriterion[] = [];
   for (const item of (value.criteria ?? []) as Raw[])

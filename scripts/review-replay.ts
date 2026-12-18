@@ -159,10 +159,14 @@ const asRecord = (value: unknown): Raw => (isRecord(value) ? value : {});
 // the writer gives an enforced turn's final object (`RESULT_ENVELOPE_KEY`, coordinator/result-schema.ts); a submission
 // without the envelope is read as the result itself.
 function submittedReview(summary: Raw): Raw | undefined {
-  const phases = Array.isArray(summary.phases) ? summary.phases : [];
-  const submissions = phases
+  const reviews = (Array.isArray(summary.phases) ? summary.phases : [])
     .map(asRecord)
-    .filter(({ kind }) => kind === "review")
+    .filter(({ kind }) => kind === "review");
+  const built = asRecord(
+    reviews.findLast(({ builtReview }) => builtReview)?.builtReview,
+  );
+  if (built.result === "reviewed") return built;
+  const submissions = reviews
     .flatMap(({ submissions: found }) => {
       const { available, attempts } = asRecord(found);
       return available === true && Array.isArray(attempts)
@@ -229,9 +233,11 @@ export function entryFromRun(facts: RunFacts): ReplayEntry {
     };
   const findings = (review.findings ?? []) as ReviewFinding[];
   const criteria = (review.criteria ?? []) as ReviewCriterion[];
-  const toCheck = checkBeforeMergingLines({ findings, criteria }).filter(
-    (line) => line.startsWith("- "),
-  );
+  const toCheck = checkBeforeMergingLines({
+    findings,
+    criteria,
+    prReview: review.prReview === true,
+  }).filter((line) => line.startsWith("- "));
   const gate = asRecord(runRecordReview);
   // Only text the review produced is scored: a criterion's name and text come from the issue, so a criterion that
   // echoes a defect's wording must not count as the review finding it.

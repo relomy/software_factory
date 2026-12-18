@@ -86,25 +86,31 @@ export async function driveRun({
       phaseObservation,
     });
 
-  const { attributedChecks, correctIfNeeded, rangeRejected, finalChecks } =
-    makeCheckCorrection({
-      phaseRunner: checkedRunner,
-      task,
-      state,
-      statePath,
-      signal,
-      hookGate,
-      publication,
-      phase,
-      phaseObservation,
-      recordSourceGitNotes,
-    });
+  const {
+    attributedChecks,
+    correctIfNeeded,
+    rangeRejected,
+    finalChecks,
+    fixChecks,
+  } = makeCheckCorrection({
+    phaseRunner: checkedRunner,
+    task,
+    state,
+    statePath,
+    signal,
+    hookGate,
+    publication,
+    phase,
+    phaseObservation,
+    recordSourceGitNotes,
+  });
 
   const { finalReview } = makeFinalReview({
     state,
     statePath,
     phase,
     finalChecks,
+    fixChecks,
     publication,
     task,
   });

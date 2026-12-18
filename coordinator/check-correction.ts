@@ -276,10 +276,25 @@ export function makeCheckCorrection({
       covered = false;
     }
   };
+  // Whether the checks, and the hook gate, pass on a commit the pull request review's fix turn made (ADR 0019). There is
+  // no correction cycle: a commit that fails is discarded by the caller, and the run's own abort still ends the run.
+  const fixChecks = async (head: string) => {
+    const previous = state.currentHead;
+    state.currentHead = head;
+    try {
+      const checks = await attributedChecks(head);
+      signal?.throwIfAborted();
+      if (checks.failures.length > 0) return false;
+      return !(await rangeRejected(checks));
+    } finally {
+      state.currentHead = previous;
+    }
+  };
   return {
     attributedChecks,
     correctIfNeeded,
     rangeRejected,
     finalChecks,
+    fixChecks,
   };
 }
