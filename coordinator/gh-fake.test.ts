@@ -21,6 +21,7 @@ for (const status of [403, 404, 422, 500, undefined]) {
 
 const tolerated: [string, string, number | undefined, string?][] = [
   ["a refused conversation lock", CONVERSATION_LOCK_OPERATIONS.lock, 403],
+  ["a refused conversation lock read", CONVERSATION_LOCK_OPERATIONS.read, 410],
   ["a refused reference read", "explore reference read", 404],
   ["a missing source issue", "read source issue", 404],
   ["a failed inline review post", INLINE_REVIEW_OPERATIONS.post, 422],
