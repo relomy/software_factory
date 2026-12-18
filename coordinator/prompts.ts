@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectExplorePrompt } from "./explore-prompt-selection.ts";
 import { errorMessageText } from "./error-output.ts";
+import { renderIssueImages, type IssueImages } from "./issue-images.ts";
 import {
   EXPLORATION_NULL_MEMBERS,
   phaseResultSchema,
@@ -18,6 +19,7 @@ interface PromptTask {
     linkedContext?: unknown;
     head?: string;
     comments?: unknown[];
+    images?: IssueImages;
   };
 }
 
@@ -202,6 +204,8 @@ export async function buildPhasePrompt(
       task.input.head,
     currentCommit: context.currentHead,
     request: task.request,
+    // Empty for an issue without images, so its prompt is unchanged.
+    issueImages: renderIssueImages(task.input.images),
     discussion:
       [...(task.input.comments ?? []), ...(context.discussion ?? [])]
         .map(

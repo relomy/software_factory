@@ -4,6 +4,7 @@
 // reported by author (`trusted-text.ts`). What it returns is `unknown`; `taskFromIssue` reads the issue's fields and
 // refuses what is missing.
 import type { FetchIssue, Gh } from "./cli-dependencies.ts";
+import { downloadIssueImages } from "./issue-images.ts";
 import {
   assertTrustedRequestAuthor,
   readTrusted,
@@ -14,6 +15,7 @@ import {
 
 interface RestIssue extends RestEntry {
   html_url?: string;
+  body?: string | null;
 }
 
 export const issueFetcher =
@@ -23,6 +25,7 @@ export const issueFetcher =
       trust,
       report,
       operation = "read issue",
+      images,
     }: {
       /** The run's own identity, resolved when the issue is read. */
       trust: () => Promise<TrustPolicy>;
@@ -30,9 +33,14 @@ export const issueFetcher =
       report?: (line: string) => void;
       /** The label the issue read carries, so a failure names it and a caller can tell its own read apart. */
       operation?: "read issue" | "read source issue";
+      /**
+       * Downloads the images of the issue body into the run's inputs folder, for a read that names one. The `fetch`
+       * carries no credential: the token stays in `run`, which reads the issue's rendered HTML (`issue-images.ts`).
+       */
+      images?: { fetch: typeof globalThis.fetch };
     },
   ): FetchIssue =>
-  async (repo, issue) => {
+  async (repo, issue, { inputsDirectory } = {}) => {
     const read = JSON.parse(
       await run(["api", `repos/${repo}/issues/${issue}`], {
         operation,
@@ -59,5 +67,32 @@ export const issueFetcher =
       policy,
       report,
     );
-    return { ...read, url: read.html_url, comments: kept };
+    const downloaded =
+      images && inputsDirectory && typeof read.body === "string"
+        ? await downloadIssueImages({
+            body: read.body,
+            readHtml: async () =>
+              (
+                JSON.parse(
+                  await run(
+                    [
+                      "api",
+                      "-H",
+                      "Accept: application/vnd.github.html+json",
+                      `repos/${repo}/issues/${issue}`,
+                    ],
+                    { operation: "read issue images" },
+                  ),
+                ) as { body_html?: string }
+              ).body_html ?? "",
+            directory: inputsDirectory,
+            fetch: images.fetch,
+          })
+        : undefined;
+    return {
+      ...read,
+      url: read.html_url,
+      comments: kept,
+      ...(downloaded ? { images: downloaded } : {}),
+    };
   };

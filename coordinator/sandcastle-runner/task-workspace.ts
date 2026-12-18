@@ -258,6 +258,11 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
             originalSourceCommonDirectory:
               this.#runRepository?.sourceCommonDirectory,
             diffBase: settings.diffBase,
+            // Checks run the repository's own commands, which never read the images.
+            inputsDirectory:
+              scope !== "checks" && settings.task.input.images?.images.length
+                ? settings.task.input.images.directory
+                : undefined,
           }),
       });
       this.#sandbox = this.#taskSandboxes.model;

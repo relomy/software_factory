@@ -311,13 +311,14 @@ Refusals (an interruption before the implementation result, a model-sandbox setu
 
 ## Where the rest lives
 
-| Branch                                       | File                                                                                |
-| -------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `.factory.json`, setup and check semantics   | [docs/coordinator/target-repos.md](../docs/coordinator/target-repos.md)             |
-| Phases, correction, end statuses, publishing | [docs/coordinator/run-lifecycle.md](../docs/coordinator/run-lifecycle.md)           |
-| Mounts, guards, hooks, evidence              | [docs/coordinator/sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md) |
-| Explore                                      | [docs/coordinator/explore.md](../docs/coordinator/explore.md)                       |
-| Prompt text and deviations                   | [coordinator/prompts/README.md](prompts/README.md)                                  |
+| Branch                                            | File                                                                                |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `.factory.json`, setup and check semantics        | [docs/coordinator/target-repos.md](../docs/coordinator/target-repos.md)             |
+| Phases, correction, end statuses, publishing      | [docs/coordinator/run-lifecycle.md](../docs/coordinator/run-lifecycle.md)           |
+| Mounts, guards, hooks, evidence                   | [docs/coordinator/sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md) |
+| Issue images: the inputs folder, limits, refusals | [docs/coordinator/issue-images.md](../docs/coordinator/issue-images.md)             |
+| Explore                                           | [docs/coordinator/explore.md](../docs/coordinator/explore.md)                       |
+| Prompt text and deviations                        | [coordinator/prompts/README.md](prompts/README.md)                                  |
 
 ## Claude subscription
 

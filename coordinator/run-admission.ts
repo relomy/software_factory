@@ -14,6 +14,7 @@ import {
 } from "./implement-routing.ts";
 import type { FetchOpenBlockers } from "./issue-blockers.ts";
 import { issueTaskId, taskFromIssue } from "./issue-task.ts";
+import { inputsDirectoryOf } from "./run-storage-directory.ts";
 import { publicationBranch } from "./publication.ts";
 import { retainedPublicationCommit } from "./publication-summary.ts";
 import type { RequestRefusalFacts } from "./request-refusal.ts";
@@ -138,7 +139,11 @@ export async function admitRun(
         issue: options.issue,
         noWriters: options.noWriters,
       },
-      { fetchIssue },
+      {
+        fetchIssue,
+        // One folder per task beside the state, outside every worktree and the runtime and evidence directories.
+        inputsDirectory: (id) => inputsDirectoryOf(stateDirectory, id),
+      },
     );
   if (options.routeSavedState) {
     requestRoute = routeImplementRequest(savedRecord);

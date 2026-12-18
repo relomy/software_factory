@@ -37,6 +37,7 @@ Mounts are Sandcastle's native `mounts` option for Seatbelt (`nativeSandboxOptio
 
 - Writable: the task-owned runtime directory, the task uv cache (which also holds the dotnet paths below) and the task-owned Codex home.
 - Read-only: the run repository root's `pyproject.toml` (uv's ancestor workspace discovery reads it from the nested worktree), the host's `xcrun_db` cache file when it exists, and the git files listed under "Source git guard".
+- Every sandbox but the checks sandbox, when the issue had images: the run's inputs folder, read-only ([issue-images.md](issue-images.md)).
 - Checks sandbox only: the host `/tmp`, writable.
 - Review sandbox only: the provisioned browser tooling, read-only, with `PLAYWRIGHT_BROWSERS_PATH`. Its Mach grant reaches Seatbelt through Sandcastle's native `machServices` option ([ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md)); it holds sandbox-wide for matching Mach names.
 

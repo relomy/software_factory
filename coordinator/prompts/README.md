@@ -8,6 +8,10 @@ conditional prose.
 `implementation.md` derives from `sequential-reviewer/implement-prompt.md` and `review.md` from
 `sequential-reviewer/review-prompt.md`. `correction.md` has no Sandcastle counterpart.
 
+## Issue images
+
+`implementation.md`, `review.md` and `correction.md` take `{{issueImages}}` straight after `</task-request>`: empty for an issue without images, so that prompt is unchanged, otherwise the files of the run's inputs folder and the images that could not be downloaded ([issue-images.md](../../docs/coordinator/issue-images.md)).
+
 ## Deviations from the Sandcastle text (implementation.md)
 
 - Branch rule (#675), through `workspace-rules.md`: commit only on the current branch, never create, switch or delete branches or tags, ignore branch names in issue or pull request text.

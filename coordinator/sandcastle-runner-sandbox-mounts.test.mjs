@@ -349,3 +349,72 @@ test("fixture: both sandboxes mount the source HEAD, packed-refs and description
     await rm(fixture.root, { recursive: true, force: true });
   }
 });
+
+test("fixture: the run's inputs folder is mounted read-only, and no inputs folder adds no mount", () => {
+  const base = {
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+  };
+  const { mounts } = nativeSandboxOptions({
+    ...base,
+    inputsDirectory: "/state/inputs/task",
+  });
+  assert.deepEqual(
+    mounts.filter((mount) => mount.hostPath === "/state/inputs/task"),
+    [
+      {
+        hostPath: "/state/inputs/task",
+        sandboxPath: "/state/inputs/task",
+        readonly: true,
+      },
+    ],
+  );
+  assert.equal(nativeSandboxOptions(base).mounts.length, mounts.length - 1);
+});
+
+for (const provider of PROVIDERS)
+  test(`fixture: ${provider} model sandbox mounts the task's downloaded images read-only and the checks sandbox does not`, async (t) => {
+    withoutClaudeCodeTmpdir(t);
+    const fixture = await nativeFixture();
+    try {
+      const created = [];
+      const sandbox = {
+        async exec(command) {
+          if (command === "git rev-parse HEAD")
+            return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+          return {
+            exitCode: 0,
+            stdout: command.startsWith("git") ? "" : "[]",
+            stderr: "",
+          };
+        },
+        async close() {},
+      };
+      const inputs = join(fixture.root, "inputs", "task");
+      const runner = nativeRunner(
+        fixture,
+        async (options) => {
+          created.push(options.sandbox.options);
+          return sandbox;
+        },
+        [],
+        { provider },
+      );
+      runner.task.input.images = {
+        directory: inputs,
+        images: [{ path: join(inputs, "image-1.png"), alt: "", place: "" }],
+        failures: [],
+      };
+      await runner.open();
+      await runner.taskSandboxes.withChecks(async () => {});
+      const mounted = (options) =>
+        options.mounts.filter((mount) => mount.hostPath === inputs);
+      assert.deepEqual(mounted(created[0]), [
+        { hostPath: inputs, sandboxPath: inputs, readonly: true },
+      ]);
+      assert.deepEqual(mounted(created[1]), []);
+      await runner.close();
+    } finally {
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
