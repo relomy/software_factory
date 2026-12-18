@@ -101,12 +101,17 @@ test("files retention would drop do not satisfy the requirement", () =>
     assert.deepEqual(run.screenshots, []);
   }));
 
-test("a review-only run without screenshots gets the Correction turn and the note", () =>
+// A pull request review (ADR 0019) is prose, so the screenshot follow-up comes before the list of findings.
+test("a review-only run without screenshots gets the follow-up turn before the list, and the note", () =>
   withDashboard(async (dashboard) => {
-    const run = await dashboard.reviewPullRequest(TOUCHES_UI);
+    const run = await dashboard.reviewPullRequest({
+      ...TOUCHES_UI,
+      resume: async () => ({ result: "reviewed", findings: [] }),
+    });
 
     assert.equal(run.state.status, "human-review", run.state.error);
-    assert.equal(run.resumePrompts.length, 1);
+    assert.equal(run.resumePrompts.length, 2);
+    assert.match(run.resumePrompts[1]!, /List the findings you already wrote/);
     assert.match(run.comments.at(-1)!, NOTE_ON_TOP);
   }));
 

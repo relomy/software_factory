@@ -15,6 +15,7 @@ interface ModelOutput {
   criteria?: unknown;
   testFilesRead?: unknown;
   audit?: unknown;
+  prReview?: unknown;
   prTitle?: unknown;
   prSummary?: unknown;
   prEvidence?: unknown;
@@ -83,6 +84,7 @@ export async function finishPhase(
             "testFilesRead",
             "audit",
           ]),
+          ...(output.prReview === true ? { prReview: true } : {}),
           ...fieldsOf(output, REVIEW_PULL_REQUEST_TEXT_FIELDS),
         };
   }

@@ -47,6 +47,7 @@ interface StatusExplanationState extends UnusableResultState, RefusedRun {
   error?: unknown;
   questions?: string[];
   reviewFindings?: ReviewFinding[] | null;
+  reviewPrReview?: boolean;
   reviewCriteria?: ReviewCriterion[] | null;
   reviewAuditFlags?: AuditFlag[] | null;
   reviewGate?: SavedReviewGate | null;
@@ -267,6 +268,7 @@ function unresolvedFindingsLines(state: StatusExplanationState) {
     criteria: state.reviewCriteria ?? [],
     auditFlags: state.reviewAuditFlags ?? [],
     testFileCheck: gate?.testFileCheck,
+    prReview: state.reviewPrReview === true,
   };
   const outcome = reviewOutcome(review);
   // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.

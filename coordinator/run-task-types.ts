@@ -44,7 +44,12 @@ export type ExtraCorrection = (
 ) => ExtraCorrectionAnswer | Promise<ExtraCorrectionAnswer>;
 
 type ExtraCorrectionAnswer =
-  | { prompt: string; onUnusableReply?: () => void }
+  | {
+      prompt: string;
+      /** The same request without asking for a result, for a pull request review, whose findings are listed later. */
+      capturePrompt?: string;
+      onUnusableReply?: () => void;
+    }
   | undefined;
 
 // The context the engine passes to `run`, as a phase runner reads it: phase-execution.ts builds it for a phase, and
@@ -66,6 +71,16 @@ export interface PhaseContext {
   ): Promise<{ path?: string; absolutePath?: string } | undefined>;
   recordContinuation?: (record: unknown) => Promise<void>;
   recordCorrectionTurn?: (record: unknown) => Promise<void>;
+  // A pull request review (`--review-pr`, ADR 0019): the prompt, the turns and the result differ.
+  prReview?: boolean;
+  // The review's list of findings, handed over to be saved before the fix turn runs.
+  recordReviewList?: (list: unknown) => Promise<void>;
+  // What the review's first two turns left behind and the runner discarded: commits, changed or untracked files.
+  recordReviewDiscard?: (discarded: {
+    commits: string[];
+    files: string[];
+    after: "review" | "fix";
+  }) => Promise<void>;
   // Whether the run publishes, so the phase's PR text must be usable (the correction turn applies the rules).
   requirePullRequestText?: boolean;
   extraCorrection?: ExtraCorrection;

@@ -16,7 +16,10 @@ type Agent = Parameters<ModelTurn>[0]["agent"] & {
 };
 
 // The command of the first agent a phase's turn received. The turn's reply is unusable; only the agent is read.
-async function firstTurnCommand(phase: string): Promise<string> {
+async function firstTurnCommand(
+  phase: string,
+  extra: { prReview?: boolean } = {},
+): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "factory-effort-test-"));
   const claudeTokenFile = join(directory, "token");
   await writeFile(claudeTokenFile, "not-a-real-token", { mode: 0o600 });
@@ -37,7 +40,10 @@ async function firstTurnCommand(phase: string): Promise<string> {
     await harness.runner
       .run(
         phase,
-        phaseContext(harness.head, { captureEvidence: async () => undefined }),
+        phaseContext(harness.head, {
+          captureEvidence: async () => undefined,
+          ...extra,
+        }),
       )
       .catch(() => undefined);
     return agent!.buildPrintCommand({
@@ -51,6 +57,17 @@ async function firstTurnCommand(phase: string): Promise<string> {
 }
 
 describe("the Claude effort of a phase turn", () => {
+  // The pull request review (ADR 0019): high effort, and no result schema on the prose turn, which its resumed turns keep.
+  test("a pull request review's first turn runs at --effort high with no result schema", async () => {
+    const command = await firstTurnCommand("review", { prReview: true });
+    assert.match(command, /'--effort' 'high'|--effort high/u);
+    assert.doesNotMatch(command, /json-schema/u);
+  });
+
+  test("the implement run's review turn is still given its result schema", async () => {
+    assert.match(await firstTurnCommand("review"), /json-schema/u);
+  });
+
   test("a Review turn runs claude with --effort high", async () => {
     assert.match(
       await firstTurnCommand("review"),

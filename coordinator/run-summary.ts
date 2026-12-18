@@ -31,6 +31,9 @@ export interface PhaseSummary {
   usage: TokenUsage | null;
   /** Every submission attempt in the transcripts, in order; never the runner's rebuilt result. */
   submissions: Submissions;
+  /** A pull request review's result as the runner built it from its turns (ADR 0019), which has no schema-enforced
+   * submission in the transcript to read it from. Absent for every other phase. */
+  builtReview?: Record<string, unknown>;
 }
 
 /** The summary's field layout. Renaming or removing a field, or changing a value's shape, bumps it. */
@@ -208,6 +211,9 @@ function statusOf(records: ModelCommandsRecord[]): SessionStatus {
   return records.some(({ partial }) => partial) ? "partial" : "ok";
 }
 
+const isPrReviewResult = (value: unknown): value is Record<string, unknown> =>
+  asRecord(value).prReview === true;
+
 async function phaseSummary(
   facts: PhaseFacts,
   diagnosticsDirectory: string,
@@ -278,6 +284,7 @@ async function phaseSummary(
       usages.length && usages.every((usage) => usage !== undefined)
         ? sumUsage(usages as TokenUsage[])
         : null,
+    ...(isPrReviewResult(facts.result) ? { builtReview: facts.result } : {}),
     submissions: !records.length
       ? { available: false, reason: "no-session" }
       : submissionsUnreadable

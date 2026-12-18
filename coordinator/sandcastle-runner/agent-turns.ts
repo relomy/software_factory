@@ -7,6 +7,14 @@ import {
   readAgentResult,
 } from "../agent-result-reading.ts";
 import { observeCodexTurn } from "../phase-observations.ts";
+import {
+  PR_REVIEW_LIST,
+  confirmedOf,
+  listedFindings,
+  prReviewResult,
+} from "../pr-review-result.ts";
+import { prReviewFollowUp } from "../prompts.ts";
+import { discardLeftBehind, runFixTurn } from "./pr-review-turns.ts";
 import { writePrivate } from "../private-files.ts";
 import { phaseResultSchema } from "../result-schema.ts";
 import { factoryClaudeAgent } from "./claude-agent.ts";
@@ -69,6 +77,13 @@ interface TurnsContext extends FailureContext {
   extraCorrection?: ExtraCorrection;
   correctionAddendum?: CorrectionAddendum;
   recordCorrectionTurn?: (record: unknown) => Promise<void>;
+  prReview?: boolean;
+  recordReviewList?: (list: unknown) => Promise<void>;
+  recordReviewDiscard?: (discarded: {
+    commits: string[];
+    files: string[];
+    after: "review" | "fix";
+  }) => Promise<void>;
   recordSourceGitNotes: (notes: unknown) => void;
 }
 
@@ -87,6 +102,7 @@ type TurnsRunner = Parameters<typeof cleanupAgentPhase>[0] &
       ) => Promise<T>;
     }>;
     readClaudeToken: () => Promise<string | undefined>;
+    exec: (command: string) => Promise<{ stdout: string }>;
     createAgentTempDirectory: () => Promise<string>;
     probeAgentSandbox: (tempDirectory: string) => Promise<void>;
   };
@@ -162,8 +178,17 @@ export async function runAgentTurns(
   let agentTempDirectory: string | undefined;
   // An architecture-review turn's result is held to that prompt's members too.
   const shape = { architectureReview: built.architectureReview };
+  // A pull request review (ADR 0019): prose with no result schema, then resumed turns read as `<factory-result>` blocks.
+  const prReview = context.prReview === true && phase === "review";
   // What the provider holds the model's final result to; see `result-schema.ts`.
-  const resultSchema = phaseResultSchema(phase);
+  const resultSchema = prReview ? undefined : phaseResultSchema(phase);
+  // What a read is checked against: the phase, or a pull request review's list or fix reply.
+  let readPhase = phase;
+  // The first turn's prose, and the result built from it, the list and the fix turn.
+  let prose = "";
+  let prReviewOutput: unknown;
+  // The number of the model turn about to run, for the observation.
+  let turnCount = 1;
   // Codex reads its schema from a file, written once for both turns; Claude takes it inline.
   let codexSchemaPath: string | undefined;
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
@@ -176,10 +201,14 @@ export async function runAgentTurns(
     if (typeof latest.resume !== "function") return latest;
     const required = context.requirePullRequestText === true;
     const problem =
-      correctionProblem(phase, read, {
+      correctionProblem(readPhase, read, {
         required,
         committed: latest.commits.length > 0,
-      }) ?? (await extraCorrectionProblem(read, context.extraCorrection));
+      }) ??
+      (await extraCorrectionProblem(
+        read,
+        prReview ? undefined : context.extraCorrection,
+      ));
     if (problem?.kind === "pr-text")
       problem.prompt = await withAddendum(
         problem.prompt,
@@ -208,7 +237,8 @@ export async function runAgentTurns(
       evidence: [priorEvidence?.path],
     });
     // The correction is the phase's last turn: after the first turn and, when it ran, the Continuation.
-    const turnNumber = continuation ? 3 : 2;
+    turnCount += 1;
+    const turnNumber = turnCount;
     // What the branch looks like before the turn, to tell afterwards whether a failed extra turn left anything behind.
     // Unreadable means unchecked, and an unchecked failure is not forgiven.
     const before =
@@ -254,14 +284,14 @@ export async function runAgentTurns(
       throw correctionFailure(error, problem, priorEvidence);
     }
     turn = corrected;
-    read = readAgentResult(corrected.stdout, phase, shape) as ResultRead;
+    read = readAgentResult(corrected.stdout, readPhase, shape) as ResultRead;
     correction.resumed = true;
     const commits = [...latest.commits, ...corrected.commits];
     // The extra correction only asked more of a usable result, so a reply that cannot be used costs nothing.
     if (
       problem.kind === "extra" &&
       (read.kind !== "valid" ||
-        correctionProblem(phase, read, {
+        correctionProblem(readPhase, read, {
           required,
           committed: commits.length > 0,
         }))
@@ -271,6 +301,138 @@ export async function runAgentTurns(
       problem.onUnusableReply?.();
     }
     return { ...corrected, commits };
+  };
+  const extraLogPath = (name: string) =>
+    correctionLogPath.replace(/\.log$/, `-${name}.log`);
+  // A pull request review's later turns (ADR 0019): an optional screenshot follow-up, the list (with the one correction
+  // turn) and, for a confirmed finding, the fix turn. Whatever the first two leave is discarded; the list is handed over
+  // to be saved before the fix turn runs.
+  const prReviewTurns = async (first: ModelTurn): Promise<ModelTurn> => {
+    prose = first.stdout.trim();
+    // Its list would be empty too, and read as a review that found nothing.
+    if (!prose) throw new Error("The pull request review wrote no review");
+    const resumeFrom = (from: ModelTurn, prompt: string, file: string) =>
+      (observeCodexTurn as ObserveTurn)(
+        context.observation,
+        (turnCount += 1),
+        () =>
+          from.resume!(prompt, {
+            logging: modelLogging(file.replace(/\.log$/, ".raw.log")),
+          }).catch(invocationFailure),
+        runner.findCodexSession,
+      );
+    if (typeof first.resume !== "function")
+      throw new Error(
+        "The review's session cannot be resumed, so its findings cannot be listed",
+      );
+    let latest = first;
+    const extra = await context.extraCorrection?.({ result: "reviewed" });
+    if (extra) {
+      try {
+        latest = await resumeFrom(
+          latest,
+          extra.capturePrompt ?? extra.prompt,
+          extraLogPath("screenshots"),
+        );
+      } catch (error) {
+        if (context.signal?.aborted) throw error;
+        extra.onUnusableReply?.();
+      }
+    }
+    const firstRead = {
+      kind: "prose",
+      error:
+        "the review is prose, and its findings are listed in a second turn",
+      blocks: [],
+    } as ResultRead;
+    const firstEvidence = await captureTurnEvidence(
+      runner,
+      first,
+      built,
+      context,
+      firstRead,
+    );
+    continuation = {
+      kind: firstRead.kind,
+      reason: firstRead.error,
+      firstRead,
+      firstEvidence,
+      resumed: false,
+    };
+    await context.recordContinuation?.({
+      kind: continuation.kind,
+      reason: continuation.reason,
+      evidence: [firstEvidence?.path],
+    });
+    let listed: ModelTurn;
+    try {
+      listed = await resumeFrom(
+        latest,
+        await prReviewFollowUp("pr-review-list"),
+        continuationLogPath,
+      );
+    } catch (error) {
+      if (context.signal?.aborted) throw error;
+      throw resumeFailure(error, firstRead, firstEvidence);
+    }
+    turn = listed;
+    readPhase = PR_REVIEW_LIST;
+    read = readAgentResult(listed.stdout, readPhase, shape) as ResultRead;
+    continuation.resumed = true;
+    latest = await correctTurn({
+      ...listed,
+      commits: [...first.commits, ...listed.commits],
+    });
+    const early = await discardLeftBehind(runner, beforeHead);
+    if (early) {
+      await context.recordReviewDiscard?.({ ...early, after: "review" });
+      latest = { ...latest, commits: [] };
+    }
+    // An unreadable list is the tail's failure, which keeps the prose.
+    if (read.kind !== "valid") return latest;
+    const list = read.output as Record<string, unknown>;
+    if (list.result === "blocked") {
+      prReviewOutput = {
+        result: "blocked",
+        blocker: list.blocker,
+        details: prose,
+      };
+      return latest;
+    }
+    const findings = listedFindings(list);
+    const confirmed = confirmedOf(findings);
+    if (confirmed.length === 0) {
+      prReviewOutput = prReviewResult({ prose, findings });
+      return latest;
+    }
+    await context.recordReviewList?.(prReviewResult({ prose, findings }));
+    const fix = await runFixTurn(runner, {
+      from: latest,
+      findings,
+      confirmed,
+      beforeHead,
+      signal: context.signal,
+      shape,
+      send: async (prompt) => {
+        const fixed = await (observeCodexTurn as ObserveTurn)(
+          context.observation,
+          (turnCount += 1),
+          () =>
+            latest.resume!(prompt, {
+              logging: modelLogging(
+                extraLogPath("fix").replace(/\.log$/, ".raw.log"),
+              ),
+            }).catch(invocationFailure),
+          runner.findCodexSession,
+        );
+        turn = fixed;
+        return fixed;
+      },
+      recordDiscard: (discarded) =>
+        context.recordReviewDiscard?.({ ...discarded, after: "fix" }),
+    });
+    prReviewOutput = prReviewResult({ prose, findings, fix });
+    return latest;
   };
   try {
     agentTempDirectory = await runner.createAgentTempDirectory();
@@ -291,6 +453,9 @@ export async function runAgentTurns(
       writePrivate(logPath.replace(/\.log$/, ".raw.log"), "");
       writePrivate(continuationLogPath.replace(/\.log$/, ".raw.log"), "");
       writePrivate(correctionLogPath.replace(/\.log$/, ".raw.log"), "");
+      if (prReview)
+        for (const name of ["screenshots", "fix"])
+          writePrivate(extraLogPath(name).replace(/\.log$/, ".raw.log"), "");
     }
     // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git
     // guard, the sandbox (hooks included) and the agent's TMPDIR and env cover it exactly as the first.
@@ -336,6 +501,7 @@ export async function runAgentTurns(
               .catch(invocationFailure),
           runner.findCodexSession,
         ));
+        if (prReview) return await prReviewTurns(first);
         const firstRead = (read = readAgentResult(
           first.stdout,
           phase,
@@ -366,7 +532,7 @@ export async function runAgentTurns(
         try {
           resumed = await (observeCodexTurn as ObserveTurn)(
             context.observation,
-            2,
+            (turnCount += 1),
             () =>
               first.resume!(
                 firstRead.kind === "invalid"
@@ -457,7 +623,7 @@ export async function runAgentTurns(
         });
       throw readFailure(standing, evidence);
     }
-    output = standing.output;
+    output = prReview ? prReviewOutput : standing.output;
     accepted = true;
   } catch (error) {
     await recordAgentTurnFailure(runner, {
@@ -472,7 +638,9 @@ export async function runAgentTurns(
       read,
       continuation,
       correction,
-      output: kept?.output ?? output,
+      // The first turn's prose is kept for a review whose list could not be used.
+      output:
+        kept?.output ?? output ?? (prose ? { details: prose } : undefined),
       finalEvidence,
     });
     throw error;

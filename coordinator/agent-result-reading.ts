@@ -5,6 +5,7 @@
 import { RESULT_ENVELOPE_KEY, unwrapReport } from "./result-schema.ts";
 import { resultShapeError } from "./result-shape.ts";
 import type { ResultValue } from "./result-shape.ts";
+import { isPrReviewTurn, prReviewShapeError } from "./pr-review-result.ts";
 
 const RESULT_OPEN = "<factory-result>";
 const RESULT_CLOSE = "</factory-result>";
@@ -69,6 +70,18 @@ function findEnforcedObject(stdout: string) {
   return undefined;
 }
 
+// The shape error of a result: a pull request review's list and fix replies have their own shapes, any other phase's is
+// `resultShapeError`.
+function shapeErrorOf(
+  phase: string,
+  value: ResultValue,
+  shape: { architectureReview?: boolean },
+) {
+  return isPrReviewTurn(phase)
+    ? prReviewShapeError(phase, value)
+    : resultShapeError(phase, value, shape);
+}
+
 // Reads one turn's output into exactly one kind: `missing` (no <factory-result> block), `invalid` (several blocks, one
 // whose content is not valid JSON, or JSON that is the wrong shape for `phase`; `error` is the exact text) or `valid`
 // (`output` is the parsed result). `blocks` is the raw text of every block found. `shape` is what `resultShapeError`
@@ -84,7 +97,7 @@ export function readAgentResult(
     const unwrapped = unwrapReport(enforced.value);
     if ("error" in unwrapped)
       return { kind: "invalid", error: unwrapped.error, blocks };
-    const error = resultShapeError(phase, unwrapped.result, shape);
+    const error = shapeErrorOf(phase, unwrapped.result, shape);
     return error
       ? { kind: "invalid", error, blocks }
       : { kind: "valid", output: unwrapped.result, blocks };
@@ -121,7 +134,7 @@ export function readAgentResult(
       cause,
     };
   }
-  const error = resultShapeError(phase, output, shape);
+  const error = shapeErrorOf(phase, output, shape);
   return error
     ? { kind: "invalid", error, blocks }
     : { kind: "valid", output, blocks };
@@ -143,18 +156,32 @@ export function resultReadEvidence({
 // Parser errors can quote arbitrary output, and unsupported result values are model text.
 // Keep exact errors in evidence; only bounded validation feedback reaches the repair instruction.
 export function invalidResultPrompt(read: { error: string; cause?: unknown }) {
-  let feedback = read.error;
-  if (read.cause) {
-    feedback =
-      read.error.match(
-        /^Unexpected non-whitespace character after JSON at position [0-9]+/,
-      )?.[0] ?? "The block content is not valid JSON";
-  } else if (feedback.startsWith("Unsupported ")) {
+  let feedback = boundedFeedback(read);
+  if (!read.cause && feedback.startsWith("Unsupported "))
     feedback =
       "Unsupported phase result; use a result value allowed by the phase instructions";
-  }
   return String.raw`Your result could not be used: ${feedback}. Give exactly one corrected result as your final output, in its "report" member, with no other change to the task.
 Do not repeat the review or other task work, make new changes, or replace your report with the example. Preserve the report content, findings, verdict, questions, choices and any required pr* fields. For a review, use summary for the outcome and concerns, and details for the full findings and evidence.
 Complete valid review output (illustrative content only):
 {"report":{"result":"reviewed","summary":"**Code changed:** 1 fix\n- The warning now clears when polling stops.","details":"Spec\n- The warning clears when polling stops: tested by “stopping polling clears the warning”, which failed without the fix. Fixed at src/polling.ts:57 by resetting the warning.\n\nCorrectness\n- None. Checked repeated stops and timer cleanup.\n\nStandards\n- None. Checked naming and the repository’s test rules.\n\nSimplification\n- None. Checked whether warning resets could share a single path.\n\nChecks: npm test passed.","prSummary":"Clear the warning on stop.\n\n${"```"}text\non(stop)\n  clear warning\n${"```"}","prEvidence":"The regression test failed before the fix and passed afterward.","prMergeDanger":"The change is limited to polling shutdown."}}`;
+}
+
+// The same feedback for the pull request review's list and fix replies, which are `<factory-result>` blocks (the turn
+// has no result schema) and have no review example to copy.
+export function invalidBlockPrompt(
+  read: { error: string; cause?: unknown },
+  what: string,
+) {
+  const feedback = boundedFeedback(read);
+  return `Your ${what} could not be used: ${feedback}. Give it again as exactly one <factory-result> block holding JSON, in the form you were asked for, and nothing after it. Do not run commands, change anything, or add to what you already reported.`;
+}
+
+function boundedFeedback(read: { error: string; cause?: unknown }) {
+  if (read.cause)
+    return (
+      read.error.match(
+        /^Unexpected non-whitespace character after JSON at position [0-9]+/,
+      )?.[0] ?? "The block content is not valid JSON"
+    );
+  return read.error;
 }

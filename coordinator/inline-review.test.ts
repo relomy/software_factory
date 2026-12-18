@@ -121,6 +121,8 @@ async function complete(
     // The `gh` the tracker calls: the fake itself, or a writer session's guarded runner over it.
     through = async (gh: Gh): Promise<Gh> => gh,
     failOn = "POST" as "POST" | "files" | "reviews",
+    // The files a pull request review's fix commits changed.
+    fixedPaths = undefined as string[] | undefined,
   } = {},
 ) {
   const gh = fakeGh({
@@ -163,6 +165,7 @@ async function complete(
     },
     publication: { branch: "b", commit: head, pullRequest },
     reviewFindings: findings as Finding,
+    ...(fixedPaths ? { reviewFixedPaths: fixedPaths } : {}),
     events: [],
   };
   const result = await completeReview({
@@ -363,3 +366,13 @@ test("under the App session, an inline post rejected for its credential (HTTP 40
       /Unattended GitHub access stopped after HTTP status 401/u,
     );
   }));
+
+test("a pull request review's unresolved finding on a file its fix commits changed stays in the summary, and one on an untouched file is posted", async () => {
+  const { gh, result } = await complete(
+    [finding({ line: 2 }), finding({ path: "src/b.ts", line: 2 })],
+    { fixedPaths: ["src/a.ts"] },
+  );
+  // Only src/a.ts is in the fake diff, and its finding is held back: nothing is left to post.
+  assert.equal(postedReview(gh), undefined);
+  assert.equal(result.review.inline.status, "none");
+});

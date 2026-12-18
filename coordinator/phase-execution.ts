@@ -29,55 +29,8 @@ import { reviewGateOf } from "./review-gate.ts";
 import { diffTestFiles, movedTestFiles } from "./review-diff-tests.ts";
 import { hostGit } from "./host-git.ts";
 import { upsertSession, type ModelCommandsRecord } from "./model-commands.ts";
-import { pullRequestBody } from "./publication.ts";
-import type { SavedRun } from "./saved-run-resume.ts";
+import { closesOf, reviewPullRequest } from "./review-pull-request.ts";
 import type { ExtraCorrection, WorkspaceRecord } from "./run-task-types.ts";
-
-// `closes` is on the production publication but not on the narrower writer types `runTask` carries, which
-// review-publication.ts owns; the read stays an unknown narrowing until those types name it.
-function closesOf(publication: unknown) {
-  const closes = (publication as { closes?: unknown } | undefined)?.closes;
-  return typeof closes === "string" ? closes : undefined;
-}
-
-// The pull request as the review prompt shows it. A draft pull request fresh from `createDraftPullRequest` carries
-// no title or body, so the implementation's own text is rendered with the footer publication wrote. A pull request
-// that already has a body (`--review-pr`) is shown as read. When the text cannot be rebuilt the bare pull request is
-// returned and the run records why, so the empty prompt fields are not silent.
-function reviewPullRequest(
-  state: SavedRun,
-  task: { id: string },
-  closes: string | undefined,
-) {
-  const pullRequest = state.publication?.pullRequest ?? undefined;
-  if (!pullRequest || pullRequest.body !== undefined) return pullRequest;
-  const { prTitle, prBody, startingCommit } = state;
-  const commit = state.publication?.commit;
-  const missing = [
-    typeof prTitle === "string" ? "" : "prTitle",
-    typeof prBody === "string" ? "" : "prBody",
-    startingCommit ? "" : "startingCommit",
-    commit ? "" : "publication.commit",
-  ].filter(Boolean);
-  if (
-    typeof prTitle !== "string" ||
-    typeof prBody !== "string" ||
-    !startingCommit ||
-    !commit
-  ) {
-    state.events.push({
-      type: "review-pull-request-text-unavailable",
-      missing,
-      at: new Date().toISOString(),
-    });
-    return pullRequest;
-  }
-  return {
-    ...pullRequest,
-    title: prTitle,
-    body: pullRequestBody({ prBody, task, closes, startingCommit, commit }),
-  };
-}
 
 export function makePhaseExecution({
   state,
@@ -107,6 +60,7 @@ export function makePhaseExecution({
       state.reviewFindings = [...(reviewed.findings ?? [])];
       state.reviewCriteria = [...(reviewed.criteria ?? [])];
       state.reviewGate = reviewGateOf(reviewed, repairs);
+      if (reviewed.prReview) state.reviewPrReview = true;
       if (reviewed.audit) state.reviewAudit = reviewed.audit;
       state.reviewAuditFlags = [...(reviewed.auditFlags ?? [])];
     }
@@ -290,6 +244,8 @@ export function makePhaseExecution({
       delete state.reviewGate;
       delete state.reviewAudit;
       delete state.reviewAuditFlags;
+      delete state.reviewPrReview;
+      delete state.reviewFixedPaths;
       delete state.reviewCommentPosted;
       delete state.reviewScreenshots;
       delete state.unmetVisualEvidenceNote;
@@ -305,6 +261,8 @@ export function makePhaseExecution({
     state.history.push(historyEntry);
     await persist(statePath, state);
 
+    // A review of a pull request (`--review-pr`, ADR 0019) is one page of prose, a list and a fix, not the audit.
+    const prReview = name === "review" && Boolean(state.pullRequestReview);
     try {
       let discussion;
       if (name === "review" && discussionReader) {
@@ -406,6 +364,30 @@ export function makePhaseExecution({
           await persist(statePath, state);
         },
         requirePullRequestText: Boolean(publication),
+        ...(prReview
+          ? {
+              prReview: true,
+              // The list is saved before the fix turn runs, so a fix turn that fails never loses it.
+              recordReviewList: async (
+                list: ReviewFindingSet & { details?: string },
+              ) => {
+                recordReviewNarrative({ details: list.details }, list);
+                await persist(statePath, state);
+              },
+              recordReviewDiscard: async (discarded: {
+                commits: string[];
+                files: string[];
+                after: string;
+              }) => {
+                state.events.push({
+                  type: "review-changes-discarded",
+                  ...discarded,
+                  at: new Date().toISOString(),
+                });
+                await persist(statePath, state);
+              },
+            }
+          : {}),
         recordSourceGitNotes,
         recordSandboxHooks,
         recordSandcastleIgnore,
@@ -415,7 +397,7 @@ export function makePhaseExecution({
           : {}),
         signal,
         ...context,
-        ...(name === "review"
+        ...(name === "review" && !prReview
           ? {
               correctionAddendum: auditPromptOf,
               extraCorrection: auditCorrection(
@@ -458,21 +440,45 @@ export function makePhaseExecution({
       let assessedReview: PhaseResult | undefined;
       if (review) {
         const assessed =
-          review.result === "reviewed"
-            ? assessReview(review, {
-                commands: reviewCommands(historyEntry.modelCommands),
-                diffTestFiles: reviewDiffTestFiles(review.head),
-                movedTestFiles: reviewMovedTestFiles(review.head),
-                pullRequestBody: reviewBody(),
-              })
-            : undefined;
+          review.result === "reviewed" && review.prReview
+            ? review
+            : review.result === "reviewed"
+              ? assessReview(review, {
+                  commands: reviewCommands(historyEntry.modelCommands),
+                  diffTestFiles: reviewDiffTestFiles(review.head),
+                  movedTestFiles: reviewMovedTestFiles(review.head),
+                  pullRequestBody: reviewBody(),
+                })
+              : undefined;
         recordReviewNarrative(
           review,
           assessed,
           historyEntry.correctionTurn ? 1 : 0,
         );
         if (assessed && review.result === "reviewed")
-          assessedReview = { ...review, criteria: [...assessed.criteria] };
+          assessedReview = review.prReview
+            ? review
+            : { ...review, criteria: [...(assessed.criteria ?? [])] };
+        // The files the fix commits changed: a finding on one of them is no longer on the line it names, so it is not
+        // posted inline.
+        if (
+          review.result === "reviewed" &&
+          review.prReview &&
+          review.head &&
+          review.head !== (context.head ?? state.currentHead)
+        ) {
+          const range = reviewDiffRange(review.head);
+          if (range)
+            state.reviewFixedPaths = hostGit(
+              range.repository,
+              "diff",
+              "--name-only",
+              context.head ?? state.currentHead,
+              review.head,
+            )
+              .split("\n")
+              .filter(Boolean);
+        }
       }
       if (checks) {
         state.checkAttempts.push({
@@ -552,7 +558,7 @@ export function makePhaseExecution({
             blocker,
             edited: head !== undefined,
           };
-        } else if (name === "review" && !invalidResult) {
+        } else if (name === "review" && (!invalidResult || prReview)) {
           const { summary, details } = error.modelWork;
           if (typeof summary === "string" || typeof details === "string")
             recordReviewNarrative({

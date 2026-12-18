@@ -4,6 +4,7 @@
 import { persist } from "./run-persistence.ts";
 import { finish, humanStop } from "./run-outcome.ts";
 import type { ReviewResult } from "./phase-result.ts";
+import type { ReviewFinding } from "./review-findings.ts";
 import type { PhaseCall } from "./phase-execution-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import {
@@ -12,7 +13,7 @@ import {
   completeReview,
 } from "./publication.ts";
 import type { TitleCheck } from "./invalid-pr-title.ts";
-import { reviewOutcome } from "./review-gate.ts";
+import { reviewGateOf, reviewOutcome } from "./review-gate.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 
 // The end of a review the gate held: the findings and counts are already in the run record.
@@ -26,6 +27,8 @@ interface FinalReviewScope {
   phase: PhaseCall;
   // The ended run when the checks end it, otherwise undefined.
   finalChecks: (request: { covered: boolean }) => Promise<SavedRun | undefined>;
+  // Whether the checks pass on a commit the pull request review's fix turn made; no correction cycle.
+  fixChecks: (head: string) => Promise<boolean>;
   publication: unknown;
   task: { id: string };
 }
@@ -62,14 +65,61 @@ type PublicationStarted = {
   retainedRef?: unknown;
 };
 
+// A finding as it stands once its fix commits are discarded: a fixed one is unresolved again, with the reason.
+function unfixed(finding: ReviewFinding): ReviewFinding {
+  if (finding.disposition !== "fixed") return finding;
+  const { commit: _commit, ...rest } = finding;
+  return {
+    ...rest,
+    disposition: "unresolved",
+    reason: "Its fix failed the checks, so the fix commits were discarded.",
+  };
+}
+
 export function makeFinalReview({
   state,
   statePath,
   phase,
   finalChecks,
+  fixChecks,
   publication,
   task,
 }: FinalReviewScope) {
+  // A pull request review's fix commits (ADR 0019): checked on their own, with no correction cycle. When the checks fail
+  // on them they are discarded, nothing is pushed, and every finding stands unresolved.
+  // The fix head the checks and the hook gate already passed on, so the final checks do not run them again.
+  let fixesChecked: string | undefined;
+  const keepPassingFixes = async (
+    review: Extract<ReviewResult, { result: "reviewed" }>,
+    publishedHead: string,
+  ) => {
+    if (!review.head || review.head === publishedHead) return review;
+    if (await fixChecks(review.head)) {
+      fixesChecked = review.head;
+      return review;
+    }
+    state.events.push({
+      type: "review-fixes-discarded",
+      head: review.head,
+      reason: "checks-failed",
+      at: new Date().toISOString(),
+    });
+    const unfixedReview = {
+      ...review,
+      head: publishedHead,
+      findings: (review.findings ?? []).map(unfixed),
+    };
+    state.reviewFindings = [...unfixedReview.findings];
+    state.reviewGate = reviewGateOf(
+      unfixedReview,
+      (state.reviewGate as { repairs?: number | null } | undefined)?.repairs ??
+        0,
+    );
+    delete state.reviewFixedPaths;
+    await persist(statePath, state);
+    return unfixedReview;
+  };
+
   // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
   // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
   // the guarded update, review comment, and ready transition.
@@ -105,6 +155,9 @@ export function makeFinalReview({
         );
       }
     }
+    // The fix turn's commits are kept only when the checks pass on them.
+    if (review.result === "reviewed" && review.prReview)
+      review = await keepPassingFixes(review, publishedHead);
     const localQuestionOnReviewedHead =
       !publish &&
       review.result === "question" &&
@@ -129,7 +182,11 @@ export function makeFinalReview({
         ...(!publish ? { findings: [] } : {}),
       });
     }
-    if (reviewerCommit && publish) {
+    if (
+      reviewerCommit &&
+      publish &&
+      !(review.result === "reviewed" && review.prReview)
+    ) {
       if (review.prTextError || !review.prBody) {
         state.currentHead = reviewerHead;
         await persist(statePath, state);
@@ -152,7 +209,9 @@ export function makeFinalReview({
 
     // Checks cover one exact commit: an unchanged head is already covered by the passing pre-review run.
     const ended = await finalChecks({
-      covered: state.currentHead === publishedHead,
+      covered:
+        state.currentHead === publishedHead ||
+        state.currentHead === fixesChecked,
     });
     if (ended) return ended;
 

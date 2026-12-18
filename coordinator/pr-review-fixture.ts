@@ -18,7 +18,7 @@ import type { SavedRun } from "./saved-run-resume.ts";
 import { prTextFields } from "./pull-request-text-fixtures.ts";
 
 /** The pull request review and publication of a saved PR-head run, which the saved-run type leaves unchecked. */
-interface ReviewedRun {
+export interface ReviewedRun {
   pullRequestReview: Record<string, unknown>;
   publication: Record<string, unknown> & {
     pullRequest: Record<string, unknown>;
@@ -216,13 +216,13 @@ interface BuiltPrompt {
 export function runPromptCommands(built: BuiltPrompt, work: string) {
   const { baseCommit } = built.arguments;
   assert.ok(
-    built.template.includes("git diff {{baseCommit}}...HEAD") &&
-      built.template.includes("git log {{baseCommit}}..HEAD --oneline"),
+    built.template.includes("git diff {{baseCommit}}...HEAD"),
     "the review prompt no longer tells the reviewer how to read the range",
   );
   return {
     baseCommit,
     diff: git(work, "diff", `${baseCommit}...HEAD`),
+    // The pull request review's one-page prompt (ADR 0019) names the diff only; the log is the test's own read.
     log: git(work, "log", `${baseCommit}..HEAD`, "--oneline"),
   };
 }

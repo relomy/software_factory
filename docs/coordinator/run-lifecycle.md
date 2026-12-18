@@ -406,8 +406,8 @@ Eligibility: the pull request is open and GitHub confirms both its head and base
 Sequence, complete when the pull request is ready or the run has ended:
 
 - The run executes the checks on that head.
-- It then runs the final review sequence: fresh review, re-checks of any reviewer commit, a guarded expected-SHA push to the pull request's branch and one review comment. Only verified factory publications receive body updates and automatic readiness; other PRs keep their body byte-for-byte and their draft status.
-- The reviewer receives the current PR title read-only and the body with the task and discussion. A reviewer who thinks the title is wrong reports it in `summary`.
+- It then runs the final review sequence: fresh review, re-checks of any reviewer commit, a guarded expected-SHA push to the pull request's branch and one review comment. This review is not the implement run's: it is up to three turns of one session, prose (`prompts/pr-review.md`), a list of findings, and a fix of the confirmed ones ([ADR 0019](../adr/0019-a-pull-request-review-is-prose-then-a-list-then-a-fix.md)). The fix commits are re-checked with no correction cycle and pushed only when the checks pass; otherwise they are discarded and every finding stands unresolved. A confirmed required finding left unresolved holds the pull request as a draft. Only verified factory publications receive body updates and automatic readiness; other PRs keep their body byte-for-byte and their draft status.
+- The reviewer receives the current PR title and body as the author's claims, with the task and discussion. A wrong claim is an ordinary finding; the review never rewrites the body text, and the coordinator updates only the footer's `Head`.
 - A pull request whose diff is empty gets a comment saying there was nothing to review, and verified factory publications still go ready.
 - The run reports to the pull request itself and follows the same writer identity rules.
 

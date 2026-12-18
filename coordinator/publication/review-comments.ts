@@ -58,6 +58,7 @@ type ReviewState = PublishState &
   Parameters<typeof buildReviewCommentBody>[0]["state"] & {
     prEditRequired?: boolean;
     pullRequestReview?: { factoryOwned?: boolean } | null;
+    reviewFixedPaths?: string[];
   };
 
 interface ReviewedPublication {
@@ -65,6 +66,13 @@ interface ReviewedPublication {
   commit: string;
   startingCommit?: string;
   pullRequest: PullRequest;
+}
+
+// The text of a pull request body before its coordinator-owned footer.
+function bodyText(body: string | undefined) {
+  if (body === undefined) return "";
+  const marker = body.search(/<!--[ \t]*software-factory-run:/iu);
+  return (marker < 0 ? body : body.slice(0, marker)).trimEnd();
 }
 
 export function reviewMarker(taskId: string) {
@@ -252,7 +260,11 @@ export async function completeReview({
       pullRequest: published.pullRequest,
       body: repairedBody(
         reviewedPullRequestBody({
-          prBody: state.prBody as string,
+          // A pull request review never rewrites the text (ADR 0019): only the footer's `Head` is updated.
+          prBody:
+            typeof state.prBody === "string"
+              ? state.prBody
+              : bodyText(published.pullRequest.body),
           pullRequest: published.pullRequest,
           task,
           closes: publication.closes,
@@ -279,7 +291,10 @@ export async function completeReview({
     pullRequest: published.pullRequest,
     commit: published.commit,
     task,
-    findings: state.reviewFindings,
+    // A finding on a file the review's fix commits changed may no longer be on the line it names: it stays in the summary.
+    findings: state.reviewFindings?.filter(
+      ({ path }) => !state.reviewFixedPaths?.includes(path),
+    ),
   });
   const body =
     buildReviewCommentBody({ marker, state, published, task, unmetNote }) +
