@@ -5,8 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
 import type { ReportTarget } from "./report.ts";
-
-export const localReport: ReportTarget = { local: true };
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import {
   createScratchRepo,
@@ -33,6 +31,8 @@ type ReviewPrEnvironment = {
 };
 
 export const factoryJson = (config: unknown) => JSON.stringify(config);
+
+export const localReport: ReportTarget = { local: true };
 
 export async function commitFile(
   repository: string,
