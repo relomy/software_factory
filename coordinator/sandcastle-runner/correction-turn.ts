@@ -34,8 +34,13 @@ export interface CorrectionProblem {
 
 // The text the model sees for pull request text it must fix. `reason` is coordinator-owned wording that names fields
 // and rules, never model text.
-function pullRequestTextPrompt(reason: string) {
-  return `The pull request text in your result could not be used: ${reason}. Give exactly one corrected result as your final output, in its \`report\` member, that keeps the same result, with prTitle, prSummary, prEvidence and prMergeDanger as plain strings (prTitle on one line, no headings or issue-closing directives in the others; the coordinator writes the template headings). Do not repeat the task or make new changes.`;
+function pullRequestTextPrompt(phase: string, reason: string) {
+  // A review does not own the title: its result has no `prTitle`.
+  const fields =
+    phase === "review"
+      ? "prSummary, prEvidence and prMergeDanger as plain strings (no headings or issue-closing directives; the coordinator writes the template headings)"
+      : "prTitle, prSummary, prEvidence and prMergeDanger as plain strings (prTitle on one line, no headings or issue-closing directives in the others; the coordinator writes the template headings)";
+  return `The pull request text in your result could not be used: ${reason}. Give exactly one corrected result as your final output, in its \`report\` member, that keeps the same result, with ${fields}. Do not repeat the task or make new changes.`;
 }
 
 // What, if anything, is wrong with `read` beyond what the Continuation handles. A `missing` result is not corrected: it
@@ -66,7 +71,7 @@ export function correctionProblem(
   );
   return reason === undefined
     ? undefined
-    : { kind: "pr-text", reason, prompt: pullRequestTextPrompt(reason) };
+    : { kind: "pr-text", reason, prompt: pullRequestTextPrompt(phase, reason) };
 }
 
 // The caller's claim on the turn, asked only when `correctionProblem` found nothing. The prompt is opaque here, so the
