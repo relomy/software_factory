@@ -7,6 +7,8 @@ import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import {
   codexAgentMessage,
+  codexErrorEventWithBareError,
+  codexErrorEventWithErrorData,
   codexStreamError,
 } from "./provider-stream-fixtures.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
@@ -54,6 +56,27 @@ test("Codex: a failed invocation's message gains the error event text beside std
     await harness.cleanup();
   }
 });
+
+// The reader takes the message the way Sandcastle's own parser does, which accepts shapes `codex exec --json` does not
+// document: `error` as a string, and `error.data.message`.
+for (const [shape, event] of [
+  ["a bare string", codexErrorEventWithBareError],
+  ["error.data.message", codexErrorEventWithErrorData],
+] as const)
+  test(`Codex: an error event whose error is ${shape} gains its text beside stderr`, async () => {
+    const harness = await codexHarness(async (options) => {
+      raw(options, event(USAGE));
+      throw new Error(BANNER);
+    });
+    try {
+      const error = await failure(harness);
+      assert.match(error.message, /^codex exited with code 1:/u);
+      assert.match(error.message, new RegExp(USAGE, "u"));
+      assert.doesNotMatch(error.message, /"type":"error"/u);
+    } finally {
+      await harness.cleanup();
+    }
+  });
 
 test("Codex: an unusable result keeps its typed error, head and commits when stream output was captured", async () => {
   const harness = await codexHarness(async (options) => {

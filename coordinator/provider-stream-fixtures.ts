@@ -125,6 +125,15 @@ export function codexStreamError(message: string) {
   return line({ type: "error", message });
 }
 
+// Two shapes of an error event that `exec_events.rs` does not write but Sandcastle's parser reads (`extractErrorMessage`
+// in `@ai-hero/sandcastle` 0.18.0, `dist/chunk-JD3BLYJH.js`): `error` as a bare string, and `error.data.message`.
+export function codexErrorEventWithBareError(message: string) {
+  return line({ type: "error", error: message });
+}
+export function codexErrorEventWithErrorData(message: string) {
+  return line({ type: "error", error: { data: { message } } });
+}
+
 // `turn.failed`: a turn that ended with an error, `{"type":"turn.failed","error":{"message":"..."}}`.
 export function codexTurnFailed(message: string) {
   return line({ type: "turn.failed", error: { message } });
