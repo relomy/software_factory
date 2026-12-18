@@ -160,7 +160,7 @@ In `summary`, start with whether you changed code and the number of fixes, for e
 
 In `details`, use four sections headed `Spec`, `Correctness`, `Standards` and `Simplification`:
 
-- Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`), then any negative or uncovered cases and scope creep.
+- Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`, `unverified`), then any negative or uncovered cases and scope creep.
   - For a criterion about the whole repository, cite the whole-repository search and its result in that criterion's `evidence` entry under `details` Spec.
   - Record each pull request body claim you checked, and its result, under `details` Spec.
 - Correctness: the changed-value trace table (or "none" and what you checked), then correctness, security and missing-test findings, or "none" and what you checked.
