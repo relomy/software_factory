@@ -32,6 +32,8 @@ const fixed = (...outcomes: unknown[]) =>
   block(JSON.stringify({ result: "fixed", outcomes }));
 
 type PrintingAgent = Parameters<ModelTurn>[0]["agent"] & {
+  name: string;
+  parseStreamLine: (line: string) => Array<{ type: string; text?: string }>;
   buildPrintCommand: (options: {
     prompt: string;
     dangerouslySkipPermissions: boolean;
@@ -42,6 +44,9 @@ type PrintingAgent = Parameters<ModelTurn>[0]["agent"] & {
 
 interface Script {
   prose?: string;
+  // The messages the first turn sends, as the provider's stream reports them; the last is its final message. The turn's
+  // `stdout` is then all of them joined, as Sandcastle joins them.
+  messages?: string[];
   // The replies of the turns after the first, in order; a function runs inside the turn.
   replies: Array<
     | string
@@ -63,7 +68,27 @@ function history(range: string, reviewed: string) {
   return answers[range] ? `${answers[range]}\n` : "";
 }
 
-async function reviewHarness({ prose = PROSE, replies }: Script) {
+// The stream lines a provider prints for a turn that sends `messages`; the last is the final message.
+function streamLines(name: string, messages: string[]) {
+  if (name === "codex")
+    return messages.map((text) =>
+      JSON.stringify({
+        type: "item.completed",
+        item: { type: "agent_message", text },
+      }),
+    );
+  return [
+    ...messages.map((text) =>
+      JSON.stringify({
+        type: "assistant",
+        message: { content: [{ type: "text", text }] },
+      }),
+    ),
+    JSON.stringify({ type: "result", result: messages.at(-1) }),
+  ];
+}
+
+async function reviewHarness({ prose = PROSE, messages, replies }: Script) {
   const prompts: string[] = [];
   const agents: string[] = [];
   const order: string[] = [];
@@ -97,7 +122,15 @@ async function reviewHarness({ prose = PROSE, replies }: Script) {
       }).command,
     );
     agents.push(await readFile(options.promptFile, "utf8"));
-    return turn(prose, replies);
+    if (!messages) return turn(prose, replies);
+    const agent = options.agent as PrintingAgent;
+    const texts = streamLines(agent.name, messages).flatMap((line) =>
+      agent
+        .parseStreamLine(line)
+        .filter((event) => event.type === "text")
+        .map((event) => event.text),
+    );
+    return turn(texts.join(""), replies);
   }) as ModelTurn);
   const moveHead = (to = FIXED) => {
     harness.sandbox.head = to;
@@ -490,3 +523,21 @@ test("the screenshot follow-up asks only for the screenshots, not for a result",
     });
     assert.equal(current.prompts[0], "Take them.");
   }));
+
+test("a first turn that sends working messages posts only its final message, and the list turn resumes the same session", () =>
+  withHarness(
+    {
+      messages: [
+        "I'm adding a temporary log line to the fake.",
+        "Now running the focused test.",
+        PROSE,
+      ],
+      replies: [list(finding({ confirmed: false }))],
+    },
+    async (harness) => {
+      const result = await harness.run();
+      assert.equal(result.details, PROSE);
+      assert.equal(harness.prompts.length, 1);
+      assert.match(harness.prompts[0]!, /List the findings you already wrote/u);
+    },
+  ));
