@@ -341,13 +341,21 @@ export function fixedFindingLines(review: ReviewFindingSet): string[] {
     );
 }
 
-/** The "Check before merging" lines, built from the structured result: unresolved items, then declined findings with
- * their reasons, then deferred `inferred` criteria with their reasons. An empty review says so. */
-export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
-  if (review.prReview) return prReviewCheckLines(review);
+/** The review's "Check before merging" lines in two parts: `open` holds what a person acts on (unresolved findings and
+ * unmet criteria, criteria that could not be verified, declined findings, refuted claims and unresolved defects, and one
+ * line summing up the `inferred` criteria), `process` how the review was carried out (downgraded, deferred and
+ * barrier-less criteria, the all-inferred and test-file lines, every other audit flag). */
+export function checkBeforeMergingParts(review: ReviewFindingSet): {
+  open: string[];
+  summary: string | null;
+  process: string[];
+} {
+  if (review.prReview)
+    return { open: prReviewCheckLines(review), summary: null, process: [] };
   const {
     unverifiedCriteria,
     declinedFindings,
+    deferredCriteria,
     plainDeferredCriteria,
     downgradedCriteria,
     unnamedBarriers,
@@ -355,12 +363,26 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
     testFileCheck,
     auditFlags,
   } = reviewOutcome(review);
-  const lines = [
+  const heldKinds: readonly AuditFlagKind[] = [
+    "refutedClaim",
+    "unresolvedDefect",
+  ];
+  const criteriaCount = review.criteria?.length ?? 0;
+  const open = [
     ...unresolvedLines(review),
     ...unverifiedCriteria.map(
       (item) =>
         `- Could not verify (${item.barrier}): ${item.criterion}: ${item.reason}`,
     ),
+    ...auditFlags
+      .filter((item) => heldKinds.includes(item.kind))
+      .map((item) => item.line),
+    ...declinedFindings.map(
+      (finding) =>
+        `- Declined (${finding.severity}, ${finding.axis}): ${finding.title} (${place(finding)}): ${finding.reason}`,
+    ),
+  ];
+  const process = [
     ...downgradedCriteria.map(
       (item) =>
         `- Downgraded from tested to inferred: ${item.criterion} (${item.location}): ${item.downgraded}`,
@@ -380,23 +402,33 @@ export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
           "- Not checked: could not list the diff's test files, so whether the review read them is unknown.",
         ]
       : []),
-    ...auditFlags.map((item) => item.line),
+    ...auditFlags
+      .filter((item) => !heldKinds.includes(item.kind))
+      .map((item) => item.line),
     ...unnamedBarriers.map(
       (item) =>
         `- Flagged (inferred, names no barrier): ${item.criterion} (${item.location}): ${item.reason}`,
-    ),
-    ...declinedFindings.map(
-      (finding) =>
-        `- Declined (${finding.severity}, ${finding.axis}): ${finding.title} (${place(finding)}): ${finding.reason}`,
     ),
     ...plainDeferredCriteria.map(
       (item) =>
         `- Deferred (inferred): ${item.criterion} (${item.location}): ${item.reason}`,
     ),
   ];
-  return lines.length
-    ? lines
-    : [
-        "Nothing to check: the review left nothing unresolved, declined or deferred.",
-      ];
+  return {
+    open,
+    summary: deferredCriteria.length
+      ? `- ${deferredCriteria.length} of ${criteriaCount} criteria have no proven failing test.`
+      : null,
+    process,
+  };
+}
+
+export const NOTHING_TO_CHECK =
+  "Nothing to check: the review left nothing unresolved, declined or deferred.";
+
+/** Every "Check before merging" line, open ones first and then the process flags, without the summary line. */
+export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
+  const { open, process } = checkBeforeMergingParts(review);
+  const lines = [...open, ...process];
+  return lines.length ? lines : [NOTHING_TO_CHECK];
 }
