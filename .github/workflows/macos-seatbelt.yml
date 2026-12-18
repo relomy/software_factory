@@ -2,12 +2,10 @@ name: macOS Seatbelt
 
 # Advisory, not a merge gate: the Linux `CI` workflow gates merges and pull
 # requests. The Seatbelt tests need macOS, and hosted macOS arm64 runners queue
-# or are not acquired at times, so this workflow does not run on pull requests:
-# it runs after each push to main, nightly and on manual dispatch
+# or are not acquired at times, so this workflow runs neither on pull requests
+# nor on pushes: it runs nightly and on manual dispatch
 # (docs/ci.md, macOS Seatbelt job).
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "17 7 * * *"
   workflow_dispatch:
