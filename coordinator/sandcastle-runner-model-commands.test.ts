@@ -90,7 +90,10 @@ for (const provider of PROVIDERS) {
         }[]
       ).find((item) => item.modelCommands)?.modelCommands;
       assert.ok(record);
-      assert.match(record.sessionPath, /sess-1\.jsonl$/u);
+      assert.match(
+        record.sessionPath,
+        provider === "codex" ? /rollout-.*-sess-1\.jsonl$/u : /sess-1\.jsonl$/u,
+      );
       assert.equal(record.commands.length, 40);
       assert.deepEqual(record.commands[7], {
         command: "npx husky",
