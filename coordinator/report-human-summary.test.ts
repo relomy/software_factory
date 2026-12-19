@@ -150,6 +150,30 @@ test("a blocked end shows the recorded blocker, including in What happened", () 
   );
 });
 
+test("a question or blocker that ends a run with a hook bypass is shown with the bypass", () => {
+  const end = (change: Record<string, unknown>) =>
+    lead(
+      buildRunReport({
+        ...base,
+        status: "needs-human",
+        hookBypass: { detected: true, evidence: ["abc1234 rejected"] },
+        ...change,
+      }),
+    );
+  const question = end({ reasonKind: "question", questions: ["Which?"] });
+  assert.match(question[0]!, /a hook bypass was detected/u);
+  assert.match(question[1]!, /Judge the commits.+items below/u);
+  assert.deepEqual(question.slice(4).filter(Boolean), ["- Which?"]);
+  assert.deepEqual(
+    end({ reasonKind: "blocked", blocker: "No access" })
+      .slice(4)
+      .filter(Boolean),
+    ["- No access"],
+  );
+  // Saved without a reason kind, the bypass is the whole reason.
+  assert.deepEqual(end({ questions: ["Old?"] }).slice(4), []);
+});
+
 test("a held review shows its required unresolved findings first and then the criteria that held it", () => {
   const finding = {
     disposition: "unresolved",
@@ -229,7 +253,18 @@ test("a question keeps its routes and links readable, and cannot start a heading
     shown("Should /health return 200? See https://example.invalid/a_b"),
     "- Should /health return 200? See https://example.invalid/a_b",
   );
-  assert.equal(shown("See /private/tmp/x/y.log"), "- See (host path)");
+  assert.equal(
+    shown("Read https://example.invalid/home/help and /opt/in?"),
+    "- Read https://example.invalid/home/help and (host path)",
+  );
+  for (const path of [
+    "/private/tmp/x/y.log",
+    "/opt/service/run-state.json",
+    "/Volumes/data/a",
+  ])
+    assert.equal(shown(`See ${path}`), "- See (host path)");
+  assert.equal(shown("See file:///tmp/x/y.txt"), "- See file://(host path)");
+  assert.equal(shown("See src/tmp/a.ts"), "- See src/tmp/a.ts");
   assert.equal(shown("# Which?"), "- \\# Which?");
   assert.equal(shown("- Which?"), "- \\- Which?");
   assert.equal(shown("1. Which?"), "- 1\\. Which?");

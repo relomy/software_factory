@@ -61,7 +61,14 @@ function failed(reason: string, action: string) {
   return { outcome: `❌ Failed: ${reason}`, action };
 }
 
-function outcomeAndAction(state: HumanSummaryState, items: number) {
+// What the run came to, what the owner does next and, where the run stopped for them, the items that action is about.
+interface Ending {
+  outcome: string;
+  action: string;
+  items?: string[];
+}
+
+function outcomeAndAction(state: HumanSummaryState): Ending {
   const outcome = readRunOutcome(state);
   const hasPullRequest = Boolean(state.publication?.pullRequest);
   switch (outcome.status) {
@@ -83,7 +90,7 @@ function outcomeAndAction(state: HumanSummaryState, items: number) {
           : "Review the result.",
       };
     case "needs-human":
-      return needsHuman(state, items);
+      return needsHuman(state);
     case "checks-failed":
       return failed(
         state.setupFailure
@@ -110,7 +117,7 @@ function outcomeAndAction(state: HumanSummaryState, items: number) {
       const checkTimeout = lastCheckTimeout(state);
       return failed(
         checkTimeout
-          ? `the check ${plainCommentLine(checkTimeout.command, 120)} hit its ${describeLimit(checkTimeout.limitMs)} limit`
+          ? `${checkTimeout.check} (${plainCommentLine(checkTimeout.command, 120)}) hit its ${describeLimit(checkTimeout.limitMs)} limit`
           : "a technical failure",
         "Read the error in the details below, then re-run once the cause is fixed.",
       );
@@ -122,34 +129,69 @@ function outcomeAndAction(state: HumanSummaryState, items: number) {
   }
 }
 
-function needsHuman(state: HumanSummaryState, items: number) {
-  if (state.hookBypass?.detected)
-    return needsYou(
+function needsHuman(state: HumanSummaryState): Ending {
+  const bypass = state.hookBypass?.detected === true;
+  // Saved without a reason kind, a detected bypass is the whole reason.
+  const kind =
+    state.reasonKind ?? (bypass ? "correction-exhausted" : "question");
+  const ending = needsHumanEnding(kind, state);
+  if (!bypass) return ending;
+  return {
+    ...needsYou(
       "a hook bypass was detected",
-      "Judge the commits the run made, then re-run or discard them.",
-    );
-  switch (state.reasonKind ?? "question") {
-    case "question":
-      return needsYou(
-        "the run stopped on a product question",
-        items
-          ? `Answer the question${items === 1 ? "" : "s"} below, then re-run.`
-          : "Answer the question in the details below, then re-run.",
-      );
-    case "blocked":
-      return needsYou(
-        "the run stopped on a blocker it could not resolve",
-        items
-          ? "Resolve the blocker below, then re-run."
-          : "Read the blocker in the details below, resolve it, then re-run.",
-      );
-    case "unresolved-findings":
-      return needsYou(
-        "the review left problems unresolved",
-        items
-          ? "Resolve the review items below."
-          : "Resolve the findings under Check before merging on the pull request.",
-      );
+      ending.items?.length
+        ? "Judge the commits the run made and settle the items below, then re-run or discard the commits."
+        : "Judge the commits the run made, then re-run or discard them.",
+    ),
+    items: ending.items,
+  };
+}
+
+function needsHumanEnding(
+  kind: ReasonKind | FaultKind,
+  state: HumanSummaryState,
+): Ending {
+  switch (kind) {
+    case "question": {
+      const items = state.questions ?? [];
+      return {
+        ...needsYou(
+          "the run stopped on a product question",
+          items.length
+            ? `Answer the question${items.length === 1 ? "" : "s"} below, then re-run.`
+            : "Answer the question in the details below, then re-run.",
+        ),
+        items,
+      };
+    }
+    case "blocked": {
+      const blocker = blockerOf(state);
+      return {
+        ...needsYou(
+          "the run stopped on a blocker it could not resolve",
+          blocker
+            ? "Resolve the blocker below, then re-run."
+            : "Read the blocker in the details below, resolve it, then re-run.",
+        ),
+        items: blocker ? [blocker] : [],
+      };
+    }
+    case "unresolved-findings": {
+      const items = unresolvedLines({
+        findings: state.reviewFindings ?? [],
+        criteria: state.reviewCriteria ?? [],
+        prReview: state.reviewPrReview === true,
+      }).map((line) => line.slice(2));
+      return {
+        ...needsYou(
+          "the review left problems unresolved",
+          items.length
+            ? "Resolve the review items below."
+            : "Resolve the findings under Check before merging on the pull request.",
+        ),
+        items,
+      };
+    }
     case "invalid-pr-title":
       return needsYou(
         "the target's commit-msg hook rejected the pull request title",
@@ -195,30 +237,6 @@ function reviewText(state: HumanSummaryState) {
   return `Review: ${fixes} fix${fixes === 1 ? "" : "es"}, ${needsAction.length} to check before merging${flags ? `, ${flags} process flag${flags === 1 ? "" : "s"}` : ""}`;
 }
 
-function ownerItems(state: HumanSummaryState): string[] {
-  if (
-    readRunOutcome(state).status !== "needs-human" ||
-    state.hookBypass?.detected
-  )
-    return [];
-  switch (state.reasonKind ?? "question") {
-    case "question":
-      return state.questions ?? [];
-    case "blocked": {
-      const blocker = blockerOf(state);
-      return blocker ? [blocker] : [];
-    }
-    case "unresolved-findings":
-      return unresolvedLines({
-        findings: state.reviewFindings ?? [],
-        criteria: state.reviewCriteria ?? [],
-        prReview: state.reviewPrReview === true,
-      }).map((line) => line.slice(2));
-    default:
-      return [];
-  }
-}
-
 /** The four summary lines and, where applicable, the items that need the owner. */
 export function humanSummaryLines(
   state: HumanSummaryState,
@@ -226,13 +244,16 @@ export function humanSummaryLines(
   attention = false,
 ) {
   // Publication needing attention has its own neutral wording: the saved error is not shown above the details.
-  const items = attention ? [] : ownerItems(state);
-  const { outcome, action } = attention
+  const {
+    outcome,
+    action,
+    items = [],
+  }: Ending = attention
     ? needsYou(
         "publication needs operator attention",
         "See the Actions job summary for the outcome and next steps.",
       )
-    : outcomeAndAction(state, items.length);
+    : outcomeAndAction(state);
   const pullRequest = state.publication?.pullRequest;
   const summary = summaryLines(
     outcome,

@@ -5,7 +5,10 @@
 import { neutralizeMarkers, fenceFor } from "./markers.ts";
 import { commandFailed, type ModelCommandsRecord } from "./model-commands.ts";
 import type { RunRecord, RunRecordCost } from "./run-record.ts";
-import { textWithoutHostPaths } from "./run-comment/host-paths.ts";
+import {
+  textWithoutAnyHostPath,
+  textWithoutHostPaths,
+} from "./run-comment/host-paths.ts";
 import {
   parseRunRecordBlock,
   renderRunRecordBlock,
@@ -59,14 +62,9 @@ export function tokensLine({ run, phases }: RunRecordCost) {
   return `Tokens: ${tokenCount(read)} in (${tokenCount(run.cacheRead)} cached) · ${tokenCount(run.output)} out · peak context ${tokenCount(run.peakContext)}${partial}`;
 }
 
-// A path in a scratch directory of the host. A route such as `/health` is no host path and stays.
-const HOST_SCRATCH_PATH =
-  /(?<![\w.:/-])(?:\/private)?\/(?:tmp|var\/(?:tmp|folders))\/[^\s'"`<>()]*/gu;
-
 /** One line of untrusted text for the visible part of a comment, bounded including its Markdown escapes. */
 export function plainCommentLine(text: string, limit: number) {
-  const line = textWithoutHostPaths(text)
-    .replace(HOST_SCRATCH_PATH, "(host path)")
+  const line = textWithoutAnyHostPath(text)
     .replace(/\s+/gu, " ")
     .trim()
     .replaceAll("&", "&amp;")
