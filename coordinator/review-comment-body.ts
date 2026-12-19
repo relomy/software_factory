@@ -93,8 +93,8 @@ export function buildReviewCommentBody({
     const owned = state.pullRequestReview?.factoryOwned !== false;
     const parts = checkBeforeMergingParts(result);
     const openLines = [
-      ...parts.open,
-      ...(parts.summary ? [parts.summary] : []),
+      ...parts.needsAction,
+      ...(parts.summaryLine ? [parts.summaryLine] : []),
     ];
     review.push(
       [
@@ -111,7 +111,8 @@ export function buildReviewCommentBody({
         ),
       ].join("\n"),
     );
-    if (parts.process.length) review.push(processFlagsSection(parts.process));
+    if (parts.processFlags.length)
+      review.push(processFlagsSection(parts.processFlags));
     const fixed = result.prReview ? fixedFindingLines(result) : [];
     if (fixed.length)
       review.push(

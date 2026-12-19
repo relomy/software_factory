@@ -341,17 +341,21 @@ export function fixedFindingLines(review: ReviewFindingSet): string[] {
     );
 }
 
-/** The review's "Check before merging" lines in two parts: `open` holds what a person acts on (unresolved findings and
+/** The review's "Check before merging" lines in two parts: `needsAction` holds what a person acts on (unresolved findings and
  * unmet criteria, criteria that could not be verified, declined findings, refuted claims and unresolved defects, and one
- * line summing up the `inferred` criteria), `process` how the review was carried out (downgraded, deferred and
+ * line summing up the `inferred` criteria), `processFlags` how the review was carried out (downgraded, deferred and
  * barrier-less criteria, the all-inferred and test-file lines, every other audit flag). */
 export function checkBeforeMergingParts(review: ReviewFindingSet): {
-  open: string[];
-  summary: string | null;
-  process: string[];
+  needsAction: string[];
+  summaryLine: string | null;
+  processFlags: string[];
 } {
   if (review.prReview)
-    return { open: prReviewCheckLines(review), summary: null, process: [] };
+    return {
+      needsAction: prReviewCheckLines(review),
+      summaryLine: null,
+      processFlags: [],
+    };
   const {
     unverifiedCriteria,
     declinedFindings,
@@ -368,7 +372,7 @@ export function checkBeforeMergingParts(review: ReviewFindingSet): {
     "unresolvedDefect",
   ];
   const criteriaCount = review.criteria?.length ?? 0;
-  const open = [
+  const needsAction = [
     ...unresolvedLines(review),
     ...unverifiedCriteria.map(
       (item) =>
@@ -382,7 +386,7 @@ export function checkBeforeMergingParts(review: ReviewFindingSet): {
         `- Declined (${finding.severity}, ${finding.axis}): ${finding.title} (${place(finding)}): ${finding.reason}`,
     ),
   ];
-  const process = [
+  const processFlags = [
     ...downgradedCriteria.map(
       (item) =>
         `- Downgraded from tested to inferred: ${item.criterion} (${item.location}): ${item.downgraded}`,
@@ -415,11 +419,11 @@ export function checkBeforeMergingParts(review: ReviewFindingSet): {
     ),
   ];
   return {
-    open,
-    summary: deferredCriteria.length
+    needsAction,
+    summaryLine: deferredCriteria.length
       ? `- ${deferredCriteria.length} of ${criteriaCount} criteria have no proven failing test.`
       : null,
-    process,
+    processFlags,
   };
 }
 
@@ -428,7 +432,7 @@ export const NOTHING_TO_CHECK =
 
 /** Every "Check before merging" line, open ones first and then the process flags, without the summary line. */
 export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
-  const { open, process } = checkBeforeMergingParts(review);
-  const lines = [...open, ...process];
+  const { needsAction, processFlags } = checkBeforeMergingParts(review);
+  const lines = [...needsAction, ...processFlags];
   return lines.length ? lines : [NOTHING_TO_CHECK];
 }
