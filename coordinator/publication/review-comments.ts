@@ -218,7 +218,7 @@ export async function completeReview({
   publication: Publication & { tracker: ReviewTracker };
   task: { id: string };
   state: ReviewState;
-  onPost?: () => Promise<void> | void;
+  onPost?: (commentId: number | string | null) => Promise<void> | void;
   onPush?: () => Promise<void>;
   // The review's retained screenshots, published to the pull request when the publication can.
   screenshots?: { name: string; path: string }[];
@@ -305,7 +305,7 @@ export async function completeReview({
     marker,
     body,
   });
-  if (comment?.bodyPresent === true) await onPost?.();
+  if (comment?.bodyPresent === true) await onPost?.(comment.id ?? null);
   const pullRequest =
     factoryOwned && !hold
       ? await tracker.markReady({ pullRequest: published.pullRequest })

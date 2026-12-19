@@ -254,7 +254,7 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
     lines.push(
       "",
       "Questions:",
-      ...state.questions.map((question) => `- ${question}`),
+      ...state.questions.map((question) => `- ${neutralizeMarkers(question)}`),
     );
   return lines;
 }

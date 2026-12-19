@@ -1,7 +1,5 @@
 // The per-check timeout as the run record shows it. A timeout ends the run `failed` (ADR 0009: a thrown error, not a
 // failed check), so the report and the terminal JSON name the check from the structured diagnostic, never from text.
-import type { RecordedCheckAttempt } from "./phase-execution-types.ts";
-
 /** The diagnostic written for a check that hit the per-check limit; the run record and both ended-run outputs read it. */
 export interface CheckTimeoutDiagnostic {
   result: "error";
@@ -56,14 +54,25 @@ function listNames(names: string[]) {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
-/** The check that hit the per-check limit in the last check attempt, or null when the last attempt had no timeout. */
-export function describeCheckTimeout(state: {
-  checkAttempts?: RecordedCheckAttempt[];
-}): CheckTimeout | null {
+interface CheckAttempts {
+  checkAttempts?: { result?: string; diagnostic?: unknown }[];
+}
+
+/** The coordinator's timeout diagnostic for the last attempt, if that attempt timed out. */
+export function lastCheckTimeout(state: CheckAttempts) {
   const attempt = state.checkAttempts?.at(-1);
-  if (attempt?.result !== "error" || !isCheckTimeout(attempt.diagnostic))
-    return null;
-  const { check, limitMs, command, skippedChecks } = attempt.diagnostic;
+  return attempt?.result === "error" && isCheckTimeout(attempt.diagnostic)
+    ? attempt.diagnostic
+    : null;
+}
+
+/** The check that hit the per-check limit in the last check attempt, or null when the last attempt had no timeout. */
+export function describeCheckTimeout(
+  state: CheckAttempts,
+): CheckTimeout | null {
+  const diagnostic = lastCheckTimeout(state);
+  if (!diagnostic) return null;
+  const { check, limitMs, command, skippedChecks } = diagnostic;
   const skipped =
     skippedChecks.length > 0
       ? `${listNames(skippedChecks)} ${skippedChecks.length === 1 ? "was" : "were"} skipped and `

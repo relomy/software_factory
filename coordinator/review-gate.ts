@@ -326,9 +326,7 @@ function prReviewCheckLines(review: ReviewFindingSet): string[] {
       .filter((finding) => finding.confirmed === true)
       .map((finding) => line("Minor", finding)),
   ];
-  return lines.length
-    ? lines
-    : ["Nothing left to check: the review found nothing it did not fix."];
+  return lines;
 }
 
 /** The findings a pull request review fixed, one line each with the commit that fixed it. */
@@ -343,17 +341,21 @@ export function fixedFindingLines(review: ReviewFindingSet): string[] {
 
 /** The review's "Check before merging" lines in two parts: `needsAction` holds what a person acts on (unresolved findings and
  * unmet criteria, criteria that could not be verified, declined findings, refuted claims and unresolved defects, and one
- * line summing up the `inferred` criteria), `processFlags` how the review was carried out (downgraded, deferred and
+ * line summing up the `inferred` criteria by default), `processFlags` how the review was carried out (downgraded, deferred and
  * barrier-less criteria, the all-inferred and test-file lines, every other audit flag). */
-export function checkBeforeMergingParts(review: ReviewFindingSet): {
+export function checkBeforeMergingParts(
+  review: ReviewFindingSet,
+  includeInferredSummary = true,
+): {
   needsAction: string[];
-  summaryLine: string | null;
+  emptyLine: string;
   processFlags: string[];
 } {
   if (review.prReview)
     return {
       needsAction: prReviewCheckLines(review),
-      summaryLine: null,
+      emptyLine:
+        "Nothing left to check: the review found nothing it did not fix.",
       processFlags: [],
     };
   const {
@@ -419,20 +421,25 @@ export function checkBeforeMergingParts(review: ReviewFindingSet): {
     ),
   ];
   return {
-    needsAction,
-    summaryLine: deferredCriteria.length
-      ? `- ${deferredCriteria.length} of ${criteriaCount} criteria have no proven failing test.`
-      : null,
+    needsAction:
+      includeInferredSummary && deferredCriteria.length
+        ? [
+            ...needsAction,
+            `- ${deferredCriteria.length} of ${criteriaCount} criteria have no proven failing test.`,
+          ]
+        : needsAction,
+    emptyLine:
+      "Nothing to check: the review left nothing unresolved, declined or deferred.",
     processFlags,
   };
 }
 
-export const NOTHING_TO_CHECK =
-  "Nothing to check: the review left nothing unresolved, declined or deferred.";
-
 /** Every "Check before merging" line, open ones first and then the process flags, without the summary line. */
 export function checkBeforeMergingLines(review: ReviewFindingSet): string[] {
-  const { needsAction, processFlags } = checkBeforeMergingParts(review);
+  const { needsAction, processFlags, emptyLine } = checkBeforeMergingParts(
+    review,
+    false,
+  );
   const lines = [...needsAction, ...processFlags];
-  return lines.length ? lines : [NOTHING_TO_CHECK];
+  return lines.length ? lines : [emptyLine];
 }

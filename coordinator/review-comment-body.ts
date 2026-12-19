@@ -7,7 +7,6 @@ import { neutralizeMarkers } from "./markers.ts";
 import type { ReviewCriterion, ReviewFinding } from "./review-findings.ts";
 import {
   checkBeforeMergingParts,
-  NOTHING_TO_CHECK,
   fixedFindingLines,
   reviewOutcome,
   savedReviewGate,
@@ -91,11 +90,8 @@ export function buildReviewCommentBody({
     const held = reviewOutcome(result).held;
     // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
     const owned = state.pullRequestReview?.factoryOwned !== false;
-    const parts = checkBeforeMergingParts(result);
-    const openLines = [
-      ...parts.needsAction,
-      ...(parts.summaryLine ? [parts.summaryLine] : []),
-    ];
+    const { needsAction, processFlags, emptyLine } =
+      checkBeforeMergingParts(result);
     review.push(
       [
         "**Check before merging:**",
@@ -106,13 +102,12 @@ export function buildReviewCommentBody({
                 : "The review left a required finding unresolved or a criterion unmet. The factory does not own this pull request, so it left its draft state as it was.",
             ]
           : []),
-        ...(openLines.length ? openLines : [NOTHING_TO_CHECK]).map(
+        ...(needsAction.length ? needsAction : [emptyLine]).map(
           neutralizeMarkers,
         ),
       ].join("\n"),
     );
-    if (parts.processFlags.length)
-      review.push(processFlagsSection(parts.processFlags));
+    if (processFlags.length) review.push(processFlagsSection(processFlags));
     const fixed = result.prReview ? fixedFindingLines(result) : [];
     if (fixed.length)
       review.push(
@@ -147,8 +142,8 @@ export function buildReviewCommentBody({
   // from the same facts. A review-only run has no tier.
   const opening = comparison ? top : `${top}\n\n${handoffLine(state)}`;
   const body = nothingToReview
-    ? `${top}\n\nNothing to review in this PR: its diff against \`${comparison.targetBranch}\` (merge-base ${comparison.mergeBase}, head ${comparison.head}) is empty, so no changes were reviewed. Final checks of run \`${task.id}\` passed on commit ${published.commit}.\n${narrative}`
-    : `${opening}\n\nFinal review of run \`${task.id}\` completed on commit ${published.commit}; final checks passed on that commit.\n${narrative}`;
+    ? `${top}\n\nNothing to review in this PR: its diff against \`${comparison.targetBranch}\` (merge-base ${comparison.mergeBase}, head ${comparison.head}) is empty, so no changes were reviewed. The factory's checks for run \`${task.id}\` passed on commit ${published.commit}.\n${narrative}`
+    : `${opening}\n\nFinal review of run \`${task.id}\` completed on commit ${published.commit}; the factory's checks passed on that commit.\n${narrative}`;
   return body;
 }
 

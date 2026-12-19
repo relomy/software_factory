@@ -243,6 +243,12 @@ test("each row's exit code, job conclusion, stop category, Retried and Your acti
           ? invalidResultState({ published: true })
           : BASE_RUN),
         ...record,
+        questions: key === "needs-human/question" ? ["Which option?"] : [],
+        blocker: key === "needs-human/blocked" ? "Missing input" : null,
+        reviewCriteria:
+          key === "needs-human/unresolved-findings"
+            ? [{ criterion: "Preserves saved settings", evidence: "partial" }]
+            : undefined,
         hookBypass:
           key === "needs-human/correction-exhausted"
             ? { detected: true, evidence: ["hook bypassed"], hookChanges: [] }

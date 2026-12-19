@@ -59,6 +59,22 @@ export function tokensLine({ run, phases }: RunRecordCost) {
   return `Tokens: ${tokenCount(read)} in (${tokenCount(run.cacheRead)} cached) · ${tokenCount(run.output)} out · peak context ${tokenCount(run.peakContext)}${partial}`;
 }
 
+/** One line of untrusted text for the visible part of a comment, bounded including its Markdown escapes. */
+export function plainCommentLine(text: string, limit: number) {
+  const line = textWithoutHostPaths(text)
+    .replace(/(?<![\w./:<~-])\/[^\s'"`<>()/][^\s'"`<>()]*/gu, "(host path)")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("@", "@\u200b")
+    .replace(/[\\`~*_![\]|]/gu, "\\$&");
+  if (line.length <= limit) return line;
+  const end = line.lastIndexOf(" ", limit - 1);
+  return end < 0 ? "…" : `${line.slice(0, end)}…`;
+}
+
 const FAILURES_SHOWN = 5;
 
 // A command the model wrote, as one line the comment can carry: no host path and no tag that closes or opens a section.

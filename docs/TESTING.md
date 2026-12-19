@@ -47,6 +47,6 @@ The runner counts the processes each test file starts (`scripts/run-unit-tests/s
 
 ## Unit-test time budgets
 
-The factory also runs `npm test` inside its Seatbelt checks sandbox. macOS does not allow nested Seatbelt sandboxes. Tests that launch a native sandbox use the capability probe in `coordinator/test-capabilities.ts` and skip when that launch is unavailable. They still run in the macOS CI job ([ci-macos-seatbelt.md](ci-macos-seatbelt.md)), where `FACTORY_LIST_SKIPS=1` lists each skipped test with its reason; the browser Seatbelt tests run by `npm test` on a Mac with browser tooling.
+When tests run inside a Seatbelt checks sandbox, macOS does not allow them to launch another Seatbelt sandbox. Tests that launch a native sandbox use the capability probe in `coordinator/test-capabilities.ts` and skip when that launch is unavailable. They still run in the macOS CI job ([ci-macos-seatbelt.md](ci-macos-seatbelt.md)), where `FACTORY_LIST_SKIPS=1` lists each skipped test with its reason; the browser Seatbelt tests run by `npm test` on a Mac with browser tooling.
 
 The unit tests assume a heavily loaded shared host: the Mac that runs CI also runs agents' `npm test` runs and the factory, and spawning `npm` there took 1.2 to 3 s per call. A test file that is a mutation subject and spawns `npm` or other processes takes its bounds from `hangBounds` (`scripts/hang-bounds.ts`, which sets the ordinary and the mutation-run policy); do not hard-code a short bound.
