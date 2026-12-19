@@ -215,6 +215,26 @@ test("an untrusted question stays one inert line at most 300 characters and leav
   assert.equal(parseRunComment(body).record?.stopCategory, "human-question");
 });
 
+test("a question keeps its routes and links readable, and cannot start a heading or a nested list", () => {
+  const shown = (question: string) =>
+    lead(
+      buildRunReport({
+        ...base,
+        status: "needs-human",
+        reasonKind: "question",
+        questions: [question],
+      }),
+    ).at(-1);
+  assert.equal(
+    shown("Should /health return 200? See https://example.invalid/a_b"),
+    "- Should /health return 200? See https://example.invalid/a_b",
+  );
+  assert.equal(shown("See /private/tmp/x/y.log"), "- See (host path)");
+  assert.equal(shown("# Which?"), "- \\# Which?");
+  assert.equal(shown("- Which?"), "- \\- Which?");
+  assert.equal(shown("1. Which?"), "- 1\\. Which?");
+});
+
 test("the Links line labels the pull request the same way with or without one", () => {
   const linksOf = (body: string) =>
     body.split("\n").find((line) => line.startsWith("**Links:**"));

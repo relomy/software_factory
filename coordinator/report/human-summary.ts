@@ -110,7 +110,7 @@ function outcomeAndAction(state: HumanSummaryState, items: number) {
       const checkTimeout = lastCheckTimeout(state);
       return failed(
         checkTimeout
-          ? `${checkTimeout.check} hit its ${describeLimit(checkTimeout.limitMs)} limit`
+          ? `the check ${plainCommentLine(checkTimeout.command, 120)} hit its ${describeLimit(checkTimeout.limitMs)} limit`
           : "a technical failure",
         "Read the error in the details below, then re-run once the cause is fixed.",
       );

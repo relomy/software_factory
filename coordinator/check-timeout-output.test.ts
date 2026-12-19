@@ -137,7 +137,7 @@ test("a timed-out check reaches the ended run's report and terminal JSON through
   const report = buildRunReport(state);
   assert.match(
     report,
-    /^\*\*Outcome:\*\* ❌ Failed: check-02 hit its 5-minute limit$/mu,
+    /^\*\*Outcome:\*\* ❌ Failed: the check npm test hit its 5-minute limit$/mu,
   );
   assert.ok(report.includes(expected));
   const summary = describeEndedRun({ state, stateDirectory });

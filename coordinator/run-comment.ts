@@ -59,17 +59,24 @@ export function tokensLine({ run, phases }: RunRecordCost) {
   return `Tokens: ${tokenCount(read)} in (${tokenCount(run.cacheRead)} cached) · ${tokenCount(run.output)} out · peak context ${tokenCount(run.peakContext)}${partial}`;
 }
 
+// A path in a scratch directory of the host. A route such as `/health` is no host path and stays.
+const HOST_SCRATCH_PATH =
+  /(?<![\w.:/-])(?:\/private)?\/(?:tmp|var\/(?:tmp|folders))\/[^\s'"`<>()]*/gu;
+
 /** One line of untrusted text for the visible part of a comment, bounded including its Markdown escapes. */
 export function plainCommentLine(text: string, limit: number) {
   const line = textWithoutHostPaths(text)
-    .replace(/(?<![\w./:<~-])\/[^\s'"`<>()/][^\s'"`<>()]*/gu, "(host path)")
+    .replace(HOST_SCRATCH_PATH, "(host path)")
     .replace(/\s+/gu, " ")
     .trim()
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll("@", "@\u200b")
-    .replace(/[\\`~*_![\]|]/gu, "\\$&");
+    // An underscore inside a word starts no emphasis, and escaping it would break a link.
+    .replace(/[\\`~*![\]|]|(?<!\w)_|_(?!\w)/gu, "\\$&")
+    // A heading or list marker at the start would nest in the bullet.
+    .replace(/^(\d*)([#+=.)-])/u, "$1\\$2");
   if (line.length <= limit) return line;
   const end = line.lastIndexOf(" ", limit - 1);
   return end < 0 ? "…" : `${line.slice(0, end)}…`;
