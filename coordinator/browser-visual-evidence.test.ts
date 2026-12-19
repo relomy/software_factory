@@ -25,7 +25,41 @@ async function guidanceOf(
 }
 
 const listedPaths = (guidance: string) =>
-  [...guidance.matchAll(/^- `(src\/.*)`$/gmu)].map(([, path]) => path);
+  [...guidance.matchAll(/^- `((?:web\/)?src\/.*)`$/gmu)].map(
+    ([, path]) => path,
+  );
+
+const THEME_TOGGLE = "web/src/components/ThemeToggle.tsx";
+
+test("a FantasyFootballTracker ThemeToggle change requires screenshots from the mock server", () =>
+  withDashboard(
+    async (fixture) => {
+      const guidance = await guidanceOf(fixture.reviewPullRequest, {
+        changes: { add: [THEME_TOGGLE] },
+      });
+      assert.match(
+        guidance,
+        /npm --prefix web run dev:mock -- --host 127\.0\.0\.1/u,
+      );
+      assert.ok(guidance.includes(REQUIRED), guidance);
+      assert.deepEqual(listedPaths(guidance), [THEME_TOGGLE]);
+    },
+    { repository: "relomy/FantasyFootballTracker" },
+  ));
+
+test("a FantasyFootballTracker API change gets browser guidance without requiring screenshots", () =>
+  withDashboard(
+    async (fixture) => {
+      const guidance = await guidanceOf(fixture.reviewPullRequest, {
+        changes: {
+          add: ["FantasyFootball.Api/Composition/ActivityEndpoint.cs"],
+        },
+      });
+      assert.match(guidance, /## Browser validation/u);
+      assert.ok(!guidance.includes(REQUIRED), guidance);
+    },
+    { repository: "relomy/FantasyFootballTracker" },
+  ));
 
 test("the review of an implementation run that touches UI paths is told up front that screenshots are required, and which paths matched", () =>
   withDashboard(async (dashboard) => {

@@ -16,6 +16,21 @@ export interface BrowserTarget {
 // Keys are lower case: GitHub slugs are case-insensitive.
 const TARGETS = new Map<string, BrowserTarget>([
   [
+    "relomy/fantasyfootballtracker",
+    {
+      repository: "relomy/FantasyFootballTracker",
+      fixture: "FantasyFootballTracker synthetic fixtures (Vite mock mode)",
+      serverCommand: "npm --prefix web run dev:mock -- --host 127.0.0.1",
+      uiPaths: [
+        "web/src/",
+        "web/public/",
+        "web/index.html",
+        "web/vite.config.ts",
+        "web/.env.mock",
+      ],
+    },
+  ],
+  [
     "relomy/dk_dashboard",
     {
       repository: "relomy/dk_dashboard",
