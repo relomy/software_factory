@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { reviewMarker } from "./publication.ts";
-import { reportMarker } from "./report.ts";
+import { buildRunReport, reportMarker } from "./report.ts";
 import {
   edited,
   prText,
@@ -16,8 +16,10 @@ const labelledReview =
   summary +
   "\n\nReview details (model-reported, unverified)\n\n" +
   details;
+const reviewLink =
+  /\[Review comment\]\(https:\/\/example\.invalid\/pull\/7#issuecomment-1\)/u;
 
-test("the review comment publishes both parts and the report keeps the review summary", async () => {
+test("the report links to the posted review comment in place of both review parts", async () => {
   const { comments, report, status } = await runReview({
     result: "reviewed",
     summary,
@@ -25,8 +27,10 @@ test("the review comment publishes both parts and the report keeps the review su
   });
   assert.equal(status, "human-review");
   assert.equal(comments.length, 1);
+  assert.match(comments[0]!, /the factory's checks passed on that commit\./u);
   assert.ok(comments[0]?.includes(labelledReview));
-  assert.ok(report.includes(summary));
+  assert.match(report, reviewLink);
+  assert.ok(!report.includes(summary));
   assert.ok(!report.includes(details));
 });
 
@@ -36,7 +40,8 @@ test("a failed ready transition still records the review comment as posted", asy
     { failReady: true },
   );
   assert.ok(comments[0]?.includes(labelledReview));
-  assert.ok(report.includes(summary));
+  assert.match(report, reviewLink);
+  assert.ok(!report.includes(summary));
   assert.ok(!report.includes(details));
 });
 
@@ -80,7 +85,7 @@ for (const reviewedHead of [undefined, start]) {
   });
 }
 
-test("details without a summary appear in both comments with factory markers neutralized", async () => {
+test("details without a summary appear in the linked comment with factory markers neutralized", async () => {
   const reviewTag = reviewMarker("stopped-review");
   const reportTag = reportMarker("stopped-review");
   const { comments, report, status } = await runReview({
@@ -90,17 +95,43 @@ test("details without a summary appear in both comments with factory markers neu
   assert.equal(status, "human-review");
   const [comment] = comments;
   assert.ok(comment);
-  for (const body of [report, comment]) {
-    assert.ok(
-      body.includes(
-        "Review details (model-reported, unverified)\n\n" +
-          details +
-          "\n<\\!-- software-factory-review:stopped-review -->" +
-          "\n<\\!-- software-factory-run-report:stopped-review -->",
-      ),
-    );
-    assert.doesNotMatch(body, /No summary was provided/u);
-  }
+  assert.match(report, reviewLink);
+  assert.doesNotMatch(report, /Review details \(model-reported/u);
+  assert.ok(
+    comment.includes(
+      "Review details (model-reported, unverified)\n\n" +
+        details +
+        "\n<\\!-- software-factory-review:stopped-review -->" +
+        "\n<\\!-- software-factory-run-report:stopped-review -->",
+    ),
+  );
   assert.equal(comment.split(reviewTag).length, 2);
   assert.equal(report.split(reportTag).length, 2);
+});
+
+test("a saved report keeps both review parts when the posted comment address is unknown", () => {
+  const report = buildRunReport({
+    taskId: "saved-review",
+    status: "human-review",
+    reviewSummary: summary,
+    reviewDetails: details,
+    reviewCommentPosted: true,
+  });
+  assert.ok(report.includes(labelledReview));
+  assert.doesNotMatch(report, /\[Review comment\]/u);
+});
+
+test("a saved run can link to a confirmed review comment using its saved PR and comment ID", () => {
+  const report = buildRunReport({
+    taskId: "saved-review",
+    status: "human-review",
+    reviewSummary: summary,
+    reviewDetails: details,
+    reviewCommentPosted: true,
+    review: { commentId: 1 },
+    publication: { pullRequest: { url: "https://example.invalid/pull/7" } },
+  } as Parameters<typeof buildRunReport>[0]);
+  assert.match(report, reviewLink);
+  assert.ok(!report.includes(summary));
+  assert.ok(!report.includes(details));
 });

@@ -10,6 +10,15 @@ export function formatReviewDetails(details: string) {
   return `Review details (model-reported, unverified)\n\n${neutralizeMarkers(details)}`;
 }
 
+function reviewCommentLink(prUrl: string | undefined, commentId: unknown) {
+  if (!prUrl || !/^https:\/\/[\w.:-]+\/(?:[\w.-]+\/)*pull\/\d+$/iu.test(prUrl))
+    return null;
+  if (typeof commentId !== "string" && typeof commentId !== "number")
+    return null;
+  const id = String(commentId);
+  return /^[1-9]\d*$/u.test(id) ? `${prUrl}#issuecomment-${id}` : null;
+}
+
 // `state` names its status, which the run outcome reads with the reason kind: only a `needs-human` end saves
 // `invalid-result`.
 export function appendRunReportSummary(
@@ -20,7 +29,12 @@ export function appendRunReportSummary(
     reasonKind?: EndDetails["reasonKind"] | null;
     reviewSummary?: string | null;
     reviewDetails?: string | null;
+    // review-publication.ts saves the confirmed ID before marking the PR ready.
+    // Older states saved only the confirmation, then the ID under review after completing publication.
+    reviewCommentId?: number | string | null;
     reviewCommentPosted?: boolean;
+    review?: { commentId?: number | string | null } | null;
+    publication?: { pullRequest?: { url?: string } | null } | null;
     unpushedReviewCommit?: string;
     // Each repair of the pull request body's issue references, as a warning.
     prBodyRepairs?: string[];
@@ -32,13 +46,19 @@ export function appendRunReportSummary(
       `Implementation summary (model-reported, unverified)\n\n${neutralizeMarkers(model.summary)}`,
     );
   }
-  if (state.reviewSummary)
-    summaries.push(formatReviewSummary(state.reviewSummary));
-  if (
-    state.reviewDetails &&
-    (!state.reviewCommentPosted || !state.reviewSummary)
-  )
-    summaries.push(formatReviewDetails(state.reviewDetails));
+  const reviewLink = reviewCommentLink(
+    state.publication?.pullRequest?.url,
+    state.reviewCommentId ??
+      (state.reviewCommentPosted === true ? state.review?.commentId : null),
+  );
+  if (reviewLink) {
+    summaries.push(`[Review comment](${reviewLink})`);
+  } else {
+    if (state.reviewSummary)
+      summaries.push(formatReviewSummary(state.reviewSummary));
+    if (state.reviewDetails)
+      summaries.push(formatReviewDetails(state.reviewDetails));
+  }
   if (summaries.length === 0) {
     summaries.push(
       endedOnInvalidResult(readRunOutcome(state))

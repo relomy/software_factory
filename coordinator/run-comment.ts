@@ -5,7 +5,10 @@
 import { neutralizeMarkers, fenceFor } from "./markers.ts";
 import { commandFailed, type ModelCommandsRecord } from "./model-commands.ts";
 import type { RunRecord, RunRecordCost } from "./run-record.ts";
-import { textWithoutHostPaths } from "./run-comment/host-paths.ts";
+import {
+  textWithoutAnyHostPath,
+  textWithoutHostPaths,
+} from "./run-comment/host-paths.ts";
 import {
   parseRunRecordBlock,
   renderRunRecordBlock,
@@ -57,6 +60,24 @@ export function tokensLine({ run, phases }: RunRecordCost) {
       ? ` (${reported.length} of ${phases.length} phases reported)`
       : "";
   return `Tokens: ${tokenCount(read)} in (${tokenCount(run.cacheRead)} cached) · ${tokenCount(run.output)} out · peak context ${tokenCount(run.peakContext)}${partial}`;
+}
+
+/** One line of untrusted text for the visible part of a comment, bounded including its Markdown escapes. */
+export function plainCommentLine(text: string, limit: number) {
+  const line = textWithoutAnyHostPath(text)
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("@", "@\u200b")
+    // An underscore inside a word starts no emphasis, and escaping it would break a link.
+    .replace(/[\\`~*![\]|]|(?<!\w)_|_(?!\w)/gu, "\\$&")
+    // A heading or list marker at the start would nest in the bullet.
+    .replace(/^(\d*)([#+=.)-])/u, "$1\\$2");
+  if (line.length <= limit) return line;
+  const end = line.lastIndexOf(" ", limit - 1);
+  return end < 0 ? "…" : `${line.slice(0, end)}…`;
 }
 
 const FAILURES_SHOWN = 5;

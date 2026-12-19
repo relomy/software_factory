@@ -233,8 +233,8 @@ export function makeFinalReview({
           | undefined) ?? [],
       unmetNote: state.unmetVisualEvidenceNote,
       hold: held,
-      onPost: async () => {
-        state.reviewCommentPosted = true;
+      onPost: async (commentId) => {
+        state.reviewCommentId = commentId;
         await persist(statePath, state);
       },
     });

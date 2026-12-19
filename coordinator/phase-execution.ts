@@ -247,6 +247,7 @@ export function makePhaseExecution({
       delete state.standardsReview;
       delete state.reviewFixedPaths;
       delete state.reviewCommentPosted;
+      delete state.reviewCommentId;
       delete state.reviewScreenshots;
       delete state.unmetVisualEvidenceNote;
     }

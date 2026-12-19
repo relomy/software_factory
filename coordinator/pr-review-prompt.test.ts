@@ -85,6 +85,10 @@ test("a legitimately empty PR diff is reported as nothing to review, not as a su
       assert.equal(result.state.status, "human-review");
       assert.ok(comments[0] !== undefined);
       assert.match(comments[0], /Nothing to review in this PR/);
+      assert.match(
+        comments[0],
+        /The factory's checks for run .* passed on commit/u,
+      );
       assert.match(comments[0], new RegExp(env.prHead));
       assert.doesNotMatch(comments[0], /Final review of run/);
       assert.doesNotMatch(comments[0], /completed/);

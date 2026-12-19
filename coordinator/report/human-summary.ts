@@ -1,13 +1,16 @@
 // The ended-run report's fixed human summary: four lines, always in this order (Outcome, Your action, Links, Checks and
-// review), above every collapsed section. Read from the saved run, never from the model's text, so nothing a model
-// wrote can reach the lines above the first collapse. Private to `coordinator/report.ts`.
+// review), followed by bounded excerpts of any items that caused the run to stop for the owner.
+// Private to `coordinator/report.ts`.
 import type { AuditFlag } from "../review-audit.ts";
-import { type FaultKind, type ReasonKind } from "../reason-kind.ts";
+import { describeLimit, lastCheckTimeout } from "../check-timeout.ts";
+import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
+import { plainCommentLine } from "../run-comment.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
 import type { ReviewCriterion, ReviewFinding } from "../review-findings.ts";
 import {
-  reviewOutcome,
+  checkBeforeMergingParts,
   savedReviewGate,
+  unresolvedLines,
   type SavedReviewGate,
 } from "../review-gate.ts";
 import {
@@ -24,6 +27,9 @@ export interface HumanSummaryState {
   publicationRecovered?: boolean;
   hookBypass?: { detected?: boolean } | null;
   setupFailure?: unknown;
+  questions?: string[];
+  blocker?: string | null;
+  implementationReport?: { blocker?: string | null } | null;
   reviewFindings?: ReviewFinding[] | null;
   reviewPrReview?: boolean;
   reviewCriteria?: ReviewCriterion[] | null;
@@ -31,7 +37,7 @@ export interface HumanSummaryState {
   reviewGate?: SavedReviewGate | null;
   pullRequestReview?: unknown;
   sourceAssociation?: unknown;
-  checkAttempts?: { result: string }[];
+  checkAttempts?: { result: string; diagnostic?: unknown }[];
   publication?: {
     pullRequest?: { url?: string; number?: number } | null;
   } | null;
@@ -55,7 +61,14 @@ function failed(reason: string, action: string) {
   return { outcome: `❌ Failed: ${reason}`, action };
 }
 
-function outcomeAndAction(state: HumanSummaryState) {
+// What the run came to, what the owner does next and, where the run stopped for them, the items that action is about.
+interface Ending {
+  outcome: string;
+  action: string;
+  items?: string[];
+}
+
+function outcomeAndAction(state: HumanSummaryState): Ending {
   const outcome = readRunOutcome(state);
   const hasPullRequest = Boolean(state.publication?.pullRequest);
   switch (outcome.status) {
@@ -73,7 +86,7 @@ function outcomeAndAction(state: HumanSummaryState) {
       return {
         outcome: "✅ Ready for review",
         action: hasPullRequest
-          ? "Review the pull request and merge it, or send it back."
+          ? "Review the pull request. Merge it once any CI is green, or send it back."
           : "Review the result.",
       };
     case "needs-human":
@@ -101,8 +114,11 @@ function outcomeAndAction(state: HumanSummaryState) {
           "the change touches workflow files the factory may not publish",
           "Apply the workflow change yourself.",
         );
+      const checkTimeout = lastCheckTimeout(state);
       return failed(
-        "a technical failure",
+        checkTimeout
+          ? `${checkTimeout.check} (${plainCommentLine(checkTimeout.command, 120)}) hit its ${describeLimit(checkTimeout.limitMs)} limit`
+          : "a technical failure",
         "Read the error in the details below, then re-run once the cause is fixed.",
       );
     default:
@@ -113,28 +129,69 @@ function outcomeAndAction(state: HumanSummaryState) {
   }
 }
 
-function needsHuman(state: HumanSummaryState) {
-  if (state.hookBypass?.detected)
-    return needsYou(
+function needsHuman(state: HumanSummaryState): Ending {
+  const bypass = state.hookBypass?.detected === true;
+  // Saved without a reason kind, a detected bypass is the whole reason.
+  const kind =
+    state.reasonKind ?? (bypass ? "correction-exhausted" : "question");
+  const ending = needsHumanEnding(kind, state);
+  if (!bypass) return ending;
+  return {
+    ...needsYou(
       "a hook bypass was detected",
-      "Judge the commits the run made, then re-run or discard them.",
-    );
-  switch (state.reasonKind ?? "question") {
-    case "question":
-      return needsYou(
-        "the run stopped on a product question",
-        "Answer the question in the details below, then re-run.",
-      );
-    case "blocked":
-      return needsYou(
-        "the run stopped on a blocker it could not resolve",
-        "Read the blocker in the details below, resolve it, then re-run.",
-      );
-    case "unresolved-findings":
-      return needsYou(
-        "the review left problems unresolved",
-        "Resolve the findings under Check before merging on the pull request.",
-      );
+      ending.items?.length
+        ? "Judge the commits the run made and settle the items below, then re-run or discard the commits."
+        : "Judge the commits the run made, then re-run or discard them.",
+    ),
+    items: ending.items,
+  };
+}
+
+function needsHumanEnding(
+  kind: ReasonKind | FaultKind,
+  state: HumanSummaryState,
+): Ending {
+  switch (kind) {
+    case "question": {
+      const items = state.questions ?? [];
+      return {
+        ...needsYou(
+          "the run stopped on a product question",
+          items.length
+            ? `Answer the question${items.length === 1 ? "" : "s"} below, then re-run.`
+            : "Answer the question in the details below, then re-run.",
+        ),
+        items,
+      };
+    }
+    case "blocked": {
+      const blocker = blockerOf(state);
+      return {
+        ...needsYou(
+          "the run stopped on a blocker it could not resolve",
+          blocker
+            ? "Resolve the blocker below, then re-run."
+            : "Read the blocker in the details below, resolve it, then re-run.",
+        ),
+        items: blocker ? [blocker] : [],
+      };
+    }
+    case "unresolved-findings": {
+      const items = unresolvedLines({
+        findings: state.reviewFindings ?? [],
+        criteria: state.reviewCriteria ?? [],
+        prReview: state.reviewPrReview === true,
+      }).map((line) => line.slice(2));
+      return {
+        ...needsYou(
+          "the review left problems unresolved",
+          items.length
+            ? "Resolve the review items below."
+            : "Resolve the findings under Check before merging on the pull request.",
+        ),
+        items,
+      };
+    }
     case "invalid-pr-title":
       return needsYou(
         "the target's commit-msg hook rejected the pull request title",
@@ -153,7 +210,9 @@ function needsHuman(state: HumanSummaryState) {
 function checksText(state: HumanSummaryState) {
   const check = state.checkAttempts?.at(-1);
   if (!check) return "Checks not run";
-  return check.result === "passed" ? "Checks passed" : `Checks ${check.result}`;
+  return check.result === "passed"
+    ? "Factory checks passed"
+    : `Checks ${check.result}`;
 }
 
 function reviewText(state: HumanSummaryState) {
@@ -169,44 +228,34 @@ function reviewText(state: HumanSummaryState) {
     (finding) => finding.disposition === "fixed",
   ).length;
   const prReview = state.reviewPrReview === true;
-  const outcome = reviewOutcome({
+  const { needsAction, processFlags } = checkBeforeMergingParts({
     ...review,
     testFileCheck: savedReviewGate(state.reviewGate)?.testFileCheck,
     prReview,
   });
-  // Downgraded and unnamed-barrier criteria are inferred, so the deferred count holds them; the other flags add a
-  // line of their own to the review comment, and count here so the number is never 0 while a flag shows.
-  // A pull request review lists each finding it did not fix, whatever it is called there.
-  const toCheck = prReview
-    ? review.findings.length - fixes
-    : outcome.unresolvedFindings.length +
-      outcome.unmetCriteria.length +
-      outcome.declinedFindings.length +
-      outcome.deferredCriteria.length +
-      outcome.auditFlags.length +
-      (outcome.allInferred ? 1 : 0) +
-      (outcome.testFileCheck === "unread" ||
-      outcome.testFileCheck === "unlisted"
-        ? 1
-        : 0);
-  return `Review: ${fixes} fix${fixes === 1 ? "" : "es"}, ${toCheck} to check before merging`;
+  const flags = processFlags.length;
+  return `Review: ${fixes} fix${fixes === 1 ? "" : "es"}, ${needsAction.length} to check before merging${flags ? `, ${flags} process flag${flags === 1 ? "" : "s"}` : ""}`;
 }
 
-/** The four summary lines, in their fixed order. */
+/** The four summary lines and, where applicable, the items that need the owner. */
 export function humanSummaryLines(
   state: HumanSummaryState,
   env: Record<string, string | undefined>,
   attention = false,
 ) {
   // Publication needing attention has its own neutral wording: the saved error is not shown above the details.
-  const { outcome, action } = attention
+  const {
+    outcome,
+    action,
+    items = [],
+  }: Ending = attention
     ? needsYou(
         "publication needs operator attention",
         "See the Actions job summary for the outcome and next steps.",
       )
     : outcomeAndAction(state);
   const pullRequest = state.publication?.pullRequest;
-  return summaryLines(
+  const summary = summaryLines(
     outcome,
     action,
     [
@@ -217,6 +266,14 @@ export function humanSummaryLines(
     ],
     `${checksText(state)} · ${reviewText(state)}${reviewHadNoSource(state) ? ` · ${NO_SOURCE_ISSUE_SUMMARY}` : ""}`,
   );
+  if (items.length === 0) return summary;
+  const more = items.length - 3;
+  return [
+    ...summary,
+    "",
+    ...items.slice(0, 3).map((item) => `- ${plainCommentLine(item, 298)}`),
+    ...(more > 0 ? ["", `${more} more in the details.`] : []),
+  ];
 }
 
 /** The summary lines every run comment opens with. Explore passes no checks line: it runs none. */

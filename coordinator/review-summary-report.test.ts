@@ -5,6 +5,8 @@ import { reportMarker, reportRun } from "./report.ts";
 import { implemented, runReview, start } from "./review-report-fixture.ts";
 
 const taskId = "review-summary";
+const reviewLink =
+  "[Review comment](https://example.invalid/pull/7#issuecomment-1)";
 
 async function run(
   mode: "review" | "implementation" | "local",
@@ -23,17 +25,18 @@ async function run(
   return { report, reviews: comments };
 }
 
-test("a standalone review appears in the ended-run report and review comment", async () => {
+test("a standalone review's report links to the comment that contains its summary", async () => {
   const summary = "The review found no changes to make.";
   const { report, reviews } = await run("review", { review: summary });
   assert.equal(reviews.length, 1);
   const labelled = `Review summary (model-reported, unverified)\n\n${summary}`;
   const [review] = reviews;
-  assert.ok(report?.includes(`### Summary\n\n${labelled}`), report);
+  assert.ok(report.includes(`### Summary\n\n${reviewLink}`));
+  assert.ok(!report.includes(summary));
   assert.ok(review?.includes(labelled), review);
 });
 
-test("an implementation run reports both summaries in order and neutralizes embedded markers", async () => {
+test("an implementation run shows its summary before the review link and neutralizes embedded markers", async () => {
   const reportTag = reportMarker(taskId);
   const reviewTag = reviewMarker(taskId);
   const { report, reviews } = await run("implementation", {
@@ -49,13 +52,13 @@ test("an implementation run reports both summaries in order and neutralizes embe
       "### Summary\n\n" +
         "Implementation summary (model-reported, unverified)\n\n" +
         "Updated the loader. <\\!-- software-factory-review:review-summary -->\n\n" +
-        "Review summary (model-reported, unverified)\n\n" +
-        "Checked the loader. <\\!-- software-factory-run-report:review-summary -->",
+        reviewLink,
     ),
     report,
   );
   assert.equal(report.split(reportTag).length, 2);
   assert.ok(!report.includes(reviewTag));
+  assert.ok(!report.includes("Checked the loader."));
   assert.ok(!report.includes("Spec: verified the fallback."));
   assert.ok(
     review.includes(
@@ -83,8 +86,8 @@ test("a run without writers keeps both review parts in its local report", async 
   );
 });
 
-test("a run without either summary retains the fallback", async () => {
-  const { report } = await run("review", {});
+test("a run without either summary or a posted review retains the fallback", async () => {
+  const { report } = await run("local", {});
   assert.match(report, /### Summary\n\nNo summary was provided by the run\./u);
 });
 

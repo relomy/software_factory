@@ -1,6 +1,8 @@
 // The fixed human summary above the collapsed sections of an ended-run report, at the `buildRunReport` seam.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { buildReviewCommentBody } from "./review-comment-body.ts";
+import { parseRunComment } from "./run-comment.ts";
 import { buildRunReport } from "./report.ts";
 
 const SESSION_PATH = "/Users/factory/.claude/projects/x/session.jsonl";
@@ -53,8 +55,22 @@ const ENDS: [string, Record<string, unknown>, RegExp][] = [
     /^\*\*Outcome:\*\* ⚠️ Needs you: .+/u,
   ],
   [
+    "invalid title",
+    {
+      status: "needs-human",
+      reasonKind: "invalid-pr-title",
+      questions: ["Do not show"],
+    },
+    /^\*\*Outcome:\*\* ⚠️ Needs you: .+/u,
+  ],
+  [
     "failed",
-    { status: "failed", error: "boom" },
+    {
+      status: "failed",
+      error: "boom",
+      questions: ["Stale question"],
+      blocker: "Stale blocker",
+    },
     /^\*\*Outcome:\*\* ❌ Failed: .+/u,
   ],
   [
@@ -72,9 +88,9 @@ const ENDS: [string, Record<string, unknown>, RegExp][] = [
   ],
 ];
 
-// The report as a reader sees it before opening anything: the text outside every collapsed section.
-const visible = (body: string) =>
-  body.replaceAll(/<details>[\s\S]*?<\/details>/gu, "");
+// Read only the summary and any bullets before the first collapse.
+const lead = (body: string) =>
+  body.split("<details>")[0]!.trim().split("\n").slice(2);
 
 for (const [name, change, outcome] of ENDS)
   test(`a ${name} report leads with the four summary lines and nothing else above the first details`, () => {
@@ -90,21 +106,174 @@ for (const [name, change, outcome] of ENDS)
     );
     assert.match(
       lines[5]!,
-      /^\*\*Checks and review:\*\* Checks \w+ · Review: /u,
+      /^\*\*Checks and review:\*\* (?:Factory )?Checks \w+ · Review: /iu,
     );
+    if (!["needs-human", "needs-human blocked"].includes(name))
+      assert.deepEqual(lead(body).slice(4), []);
   });
 
-test("model text in a summary or question never reaches the lines above the first details", () => {
-  const hostile = "@octocat <!-- software-factory-run-record:x -->";
+test("a saved question end shows three questions, an overflow count and all questions in What happened", () => {
+  const body = buildRunReport({
+    ...base,
+    status: "needs-human",
+    questions: ["Which?", "Why?", "When?", "Who?"],
+  });
+  const lines = lead(body);
+  assert.match(lines[1]!, /Answer the questions below/u);
+  assert.deepEqual(lines.slice(4).filter(Boolean), [
+    "- Which?",
+    "- Why?",
+    "- When?",
+    "1 more in the details.",
+  ]);
+  assert.match(
+    body,
+    /<summary>What happened<\/summary>[\s\S]+Questions:\n- Which\?\n- Why\?\n- When\?\n- Who\?/u,
+  );
+});
+
+test("a blocked end shows the recorded blocker, including in What happened", () => {
+  const body = buildRunReport({
+    ...base,
+    status: "needs-human",
+    reasonKind: "blocked",
+    blocker: "An account is required",
+    questions: ["Unused question"],
+  });
+  assert.match(lead(body)[1]!, /Resolve the blocker below/u);
+  assert.deepEqual(lead(body).slice(4).filter(Boolean), [
+    "- An account is required",
+  ]);
+  assert.match(
+    body,
+    /<summary>What happened<\/summary>[\s\S]+could not resolve: An account is required/u,
+  );
+});
+
+test("a question or blocker that ends a run with a hook bypass is shown with the bypass", () => {
+  const end = (change: Record<string, unknown>) =>
+    lead(
+      buildRunReport({
+        ...base,
+        status: "needs-human",
+        hookBypass: { detected: true, evidence: ["abc1234 rejected"] },
+        ...change,
+      }),
+    );
+  const question = end({ reasonKind: "question", questions: ["Which?"] });
+  assert.match(question[0]!, /a hook bypass was detected/u);
+  assert.match(question[1]!, /Judge the commits.+items below/u);
+  assert.deepEqual(question.slice(4).filter(Boolean), ["- Which?"]);
+  assert.deepEqual(
+    end({ reasonKind: "blocked", blocker: "No access" })
+      .slice(4)
+      .filter(Boolean),
+    ["- No access"],
+  );
+  // Saved without a reason kind, the bypass is the whole reason.
+  assert.deepEqual(end({ questions: ["Old?"] }).slice(4), []);
+});
+
+test("a held review shows its required unresolved findings first and then the criteria that held it", () => {
+  const finding = {
+    disposition: "unresolved",
+    severity: "required",
+    axis: "correctness",
+    confirmed: true,
+    title: "Loader drops a setting",
+    path: "loader.ts",
+    line: 8,
+    body: "Keep the saved setting.",
+  };
+  const body = buildRunReport({
+    ...base,
+    status: "needs-human",
+    reasonKind: "unresolved-findings",
+    reviewFindings: [
+      { ...finding, severity: "optional", title: "Optional follow-up" },
+      finding,
+    ],
+    reviewCriteria: [
+      {
+        criterion: "Reload keeps settings",
+        evidence: "partial",
+        reason: "Reload still clears them",
+      },
+      { criterion: "Works in CI", evidence: "inferred" },
+    ],
+  } as never);
+  assert.match(lead(body)[1]!, /Resolve the review items below/u);
+  assert.deepEqual(lead(body).slice(4).filter(Boolean), [
+    "- Unresolved (required, correctness): Loader drops a setting (loader.ts:8): Keep the saved setting.",
+    "- Unmet criterion (partial): Reload keeps settings: Reload still clears them",
+  ]);
+});
+
+test("an untrusted question stays one inert line at most 300 characters and leaves the real end record readable", () => {
+  const hostile = [
+    "Check @octocat",
+    "<!-- software-factory-run-report:other -->",
+    "<details>",
+    "```",
+    "/Users/example/private/file",
+    "/tmp/example/private/file",
+    "word ".repeat(400),
+  ].join("\r");
   const body = buildRunReport({
     ...base,
     status: "needs-human",
     reasonKind: "question",
     questions: [hostile],
-    blocker: hostile,
-    implementationReport: { summary: hostile, blocker: hostile },
-  } as never);
-  assert.ok(!visible(body).includes("octocat"));
+    implementationReport: { summary: "Only in the collapsed summary" },
+  });
+  const bullets = lead(body).slice(4).filter(Boolean);
+  assert.equal(bullets.length, 1);
+  const [bullet] = bullets;
+  assert.ok(bullet!.length <= 300);
+  assert.match(bullet!, /word…$/u);
+  assert.doesNotMatch(
+    bullet!,
+    /[\r\n]|@octocat|<!--|<details>|```|\/(?:Users|tmp)\/example|Only in the collapsed summary/u,
+  );
+  assert.ok(!body.includes("<!-- software-factory-run-report:other -->"));
+  assert.equal(parseRunComment(body).record?.stopCategory, "human-question");
+});
+
+test("a question keeps its routes and links readable, and cannot start a heading or a nested list", () => {
+  const shown = (question: string) =>
+    lead(
+      buildRunReport({
+        ...base,
+        status: "needs-human",
+        reasonKind: "question",
+        questions: [question],
+      }),
+    ).at(-1);
+  assert.equal(
+    shown("Should /health return 200? See https://example.invalid/a_b"),
+    "- Should /health return 200? See https://example.invalid/a_b",
+  );
+  assert.equal(
+    shown("Read https://example.invalid/home/help and /opt/in?"),
+    "- Read https://example.invalid/home/help and (host path)",
+  );
+  for (const path of [
+    "/private/tmp/x/y.log",
+    "/opt/service/run-state.json",
+    "/Volumes/data/a",
+  ])
+    assert.equal(shown(`See ${path}`), "- See (host path)");
+  assert.equal(shown("See file:///tmp/x/y.txt"), "- See file://(host path)");
+  assert.equal(shown("See src/tmp/a.ts"), "- See src/tmp/a.ts");
+  // A shell separator ends the address, so a path after it is cleaned.
+  for (const separator of ["|", ";", ",", "&&"])
+    assert.doesNotMatch(
+      shown(`https://example.invalid/a${separator}/home/someone/bin/x`)!,
+      /someone/u,
+    );
+  assert.equal(shown("# Which?"), "- \\# Which?");
+  assert.equal(shown("- Which?"), "- \\- Which?");
+  assert.equal(shown("1. Which?"), "- 1\\. Which?");
 });
 
 test("the Links line labels the pull request the same way with or without one", () => {
@@ -116,6 +285,17 @@ test("the Links line labels the pull request the same way with or without one", 
     publication: undefined,
   } as never);
   assert.match(linksOf(without)!, /^\*\*Links:\*\* PR: none · /u);
+});
+
+test("a ready report names the factory checks and waits for CI before merge", () => {
+  const lines = lead(buildRunReport({ ...base, status: "human-review" }));
+  assert.deepEqual(
+    [lines[1], lines[3]],
+    [
+      "**Your action:** Review the pull request. Merge it once any CI is green, or send it back.",
+      "**Checks and review:** Factory checks passed · Review: none",
+    ],
+  );
 });
 
 test("the Actions run link comes from the env the caller passes, not from the process", () => {
@@ -134,36 +314,54 @@ test("the Actions run link comes from the env the caller passes, not from the pr
   );
 });
 
-test("the to-check count includes the review flags, so it cannot read 0 while a flag shows", () => {
-  const gate = {
-    requiredUnresolved: 0,
-    optionalDeclined: 0,
-    inferredDeferred: 0,
-    downgradedTested: 0,
-    unnamedBarriers: 0,
-    allInferred: false,
-    testFileCheck: "unread",
-    held: false,
+test("the report counts the open review items and counts process flags separately", () => {
+  const inferred = {
+    criterion: "Can configure the clock",
+    evidence: "inferred",
+    location: "clock.ts:1",
+    reason: "only reachable through the live API",
   };
-  const line = (reviewGate: typeof gate, criteria: unknown[] = []) =>
-    buildRunReport({
+  for (const [review, openCount, wording] of [
+    [{ reviewCriteria: [] }, 0, "0 to check before merging, 1 process flag"],
+    [
+      { reviewCriteria: [inferred] },
+      1,
+      "1 to check before merging, 3 process flags",
+    ],
+    [
+      { reviewCriteria: [], reviewPrReview: true },
+      0,
+      "0 to check before merging",
+    ],
+  ] as const) {
+    const state = {
       ...base,
       status: "human-review",
       reviewFindings: [],
-      reviewCriteria: criteria,
-      reviewGate,
-    } as never).split("\n")[5]!;
-  assert.match(line(gate), /Review: 0 fixes, 1 to check before merging$/u);
-  const inferred = {
-    criterion: "c",
-    evidence: "inferred",
-    location: "l",
-    reason: "only reachable through the live API",
-  };
-  assert.match(
-    line({ ...gate, testFileCheck: "read", allInferred: true }, [inferred]),
-    /Review: 0 fixes, 2 to check before merging$/u,
-  );
+      pullRequestReview: {
+        targetBranch: "main",
+        head: base.currentHead,
+        mergeBase: base.startingCommit,
+      },
+      reviewGate: { held: false, testFileCheck: "unlisted" },
+      ...review,
+    };
+    const comment = buildReviewCommentBody({
+      marker: "<!-- review -->",
+      state: state as never,
+      published: { commit: base.currentHead },
+      task: { id: base.taskId },
+    });
+    const open = comment
+      .split("**Check before merging:**")[1]!
+      .split("<details>")[0]!;
+    assert.equal(
+      open.split("\n").filter((line) => line.startsWith("- ")).length,
+      openCount,
+    );
+    const report = buildRunReport(state as never);
+    assert.ok(report.split("\n")[5]!.includes(`Review: 0 fixes, ${wording} ·`));
+  }
 });
 
 test("a review gate saved before the review flags existed prints no undefined", () => {
@@ -182,26 +380,6 @@ test("a review gate saved before the review flags existed prints no undefined", 
   } as never);
   assert.match(body, /Required findings unresolved: 1;/u);
   assert.doesNotMatch(body, /undefined/u);
-});
-
-test("the to-check count includes a diff whose test files could not be listed", () => {
-  const body = buildRunReport({
-    ...base,
-    status: "human-review",
-    reviewFindings: [],
-    reviewCriteria: [],
-    reviewGate: {
-      requiredUnresolved: 0,
-      optionalDeclined: 0,
-      inferredDeferred: 0,
-      downgradedTested: 0,
-      unnamedBarriers: 0,
-      allInferred: false,
-      testFileCheck: "unlisted",
-      held: false,
-    },
-  } as never);
-  assert.match(body, /Review: 0 fixes, 1 to check before merging$/mu);
 });
 
 test("a review of a pull request with no source issue says no acceptance criteria were checked in its summary line", () => {

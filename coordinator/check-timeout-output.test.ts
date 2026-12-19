@@ -134,7 +134,12 @@ test("a timed-out check reaches the ended run's report and terminal JSON through
   assert.equal(state.status, "failed");
   const expected =
     "check-02 (`npm test`) hit the 5-minute limit; check-03 and check-04 were skipped and the run ended failed.";
-  assert.ok(buildRunReport(state).includes(expected));
+  const report = buildRunReport(state);
+  assert.match(
+    report,
+    /^\*\*Outcome:\*\* ❌ Failed: check-02 \(npm test\) hit its 5-minute limit$/mu,
+  );
+  assert.ok(report.includes(expected));
   const summary = describeEndedRun({ state, stateDirectory });
   assert.equal(summary.status, "failed");
   assert.deepEqual(summary.checkTimeout, {
@@ -166,5 +171,7 @@ test("an errored check that did not time out reports no timeout", async () => {
     reason: why,
   });
   assert.equal(describeEndedRun({ state, stateDirectory }).checkTimeout, null);
-  assert.doesNotMatch(buildRunReport(state), /hit the .* limit/);
+  const report = buildRunReport(state);
+  assert.match(report, /^\*\*Outcome:\*\* ❌ Failed: a technical failure$/mu);
+  assert.doesNotMatch(report, /hit the .* limit/);
 });

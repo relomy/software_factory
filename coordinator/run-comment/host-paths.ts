@@ -15,6 +15,27 @@ export function withoutSessionPath(observation: unknown) {
 const HOME = /\/(?:Users|home)\/[^/\s'"`]+|(?<![^\s'"`=:])\/root(?![\w.-])/gu;
 const TEMPORARY = /(?:\/private)?\/var\/folders\/[^/\s]+\/[^/\s]+\/[TC]\b/gu;
 
+// The path part of a web address can look like a home directory (`/home/help`), so an address is left as written.
+// It ends at a shell separator, so a path joined to it in a command is still cleaned.
+const WEB_ADDRESS = /(https?:\/\/(?:(?!&&)[^\s<>"'`|;,])+)/giu;
+const outsideWebAddresses = (text: string, clean: (part: string) => string) =>
+  text
+    .split(WEB_ADDRESS)
+    .map((part, index) => (index % 2 ? part : clean(part)))
+    .join("");
+
 /** Text as the comment shows it, without the host's home or temporary directory. */
 export const textWithoutHostPaths = (text: string) =>
-  text.replace(TEMPORARY, "$TMPDIR").replace(HOME, "~");
+  outsideWebAddresses(text, (part) =>
+    part.replace(TEMPORARY, "$TMPDIR").replace(HOME, "~"),
+  );
+
+// An absolute path under a system directory. A route such as `/health` is no host path and stays.
+const SYSTEM_PATH =
+  /(?<![\w.~-])(?:\/private)?\/(?:Volumes|etc|mnt|opt|srv|tmp|usr|var)\/[^\s'"`<>()]*/gu;
+
+/** Text for the visible part of a comment, which shows no path of the host at all. */
+export const textWithoutAnyHostPath = (text: string) =>
+  outsideWebAddresses(textWithoutHostPaths(text), (part) =>
+    part.replace(SYSTEM_PATH, "(host path)"),
+  );
