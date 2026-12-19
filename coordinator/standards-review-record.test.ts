@@ -130,16 +130,20 @@ test("the comment has one collapsed section with the verdict in its title, and n
     comment,
     /<details>\n<summary>Standards review: CHANGES REQUESTED<\/summary>/u,
   );
-  assert.equal(comment.match(/<details>/gu)?.length, 1);
+  // From the standards section on: the process flags have a collapsed section of their own before it.
+  const section = comment.slice(
+    comment.indexOf("<details>\n<summary>Standards review"),
+  );
+  assert.equal(section.match(/<details>/gu)?.length, 1);
   assert.doesNotMatch(comment, /ghp_a|\/Users\/someone/u);
   assert.equal(comment.match(/<!-- software-factory-review:x -->/gu), null);
-  assert.equal(comment.match(/<\/details>/gu)?.length, 1);
+  assert.equal(section.match(/<\/details>/gu)?.length, 1);
 });
 
 test("the comment says so when the standards review did not run", async () => {
   const { comment } = await review({ ran: false });
   assert.match(comment, /The standards review did not run/u);
-  assert.doesNotMatch(comment, /<details>/u);
+  assert.doesNotMatch(comment, /<summary>Standards review/u);
 });
 
 test("a review without a standards review, as a pull request review, shows no section", async () => {

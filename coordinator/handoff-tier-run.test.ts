@@ -269,7 +269,7 @@ test("a review-only run posts its review comment with no tier line", async () =>
     { changedFiles: small },
   );
   assert.deepEqual(comments, [
-    `${reviewMarker("stopped-review")}\n\n**No source issue was found for this pull request, so no acceptance criteria were checked.**\n\nFinal review of run \`stopped-review\` completed on commit ${head}; final checks passed on that commit.\n\n**Check before merging:**\n- Not checked: could not list the diff's test files, so whether the review read them is unknown.\n- Flagged: the review returned no audit.\n`,
+    `${reviewMarker("stopped-review")}\n\n**No source issue was found for this pull request, so no acceptance criteria were checked.**\n\nFinal review of run \`stopped-review\` completed on commit ${head}; final checks passed on that commit.\n\n**Check before merging:**\nNothing to check: the review left nothing unresolved, declined or deferred.\n\n<details>\n<summary>Review process flags (2)</summary>\n\n- Not checked: could not list the diff's test files, so whether the review read them is unknown.\n- Flagged: the review returned no audit.\n\n</details>\n`,
   ]);
 });
 
