@@ -6,7 +6,8 @@ import {
 import { neutralizeMarkers } from "./markers.ts";
 import type { ReviewCriterion, ReviewFinding } from "./review-findings.ts";
 import {
-  checkBeforeMergingLines,
+  checkBeforeMergingParts,
+  NOTHING_TO_CHECK,
   fixedFindingLines,
   reviewOutcome,
   savedReviewGate,
@@ -21,6 +22,23 @@ import {
   type StandardsReviewRecord,
 } from "./standards-review-comment.ts";
 import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
+
+// The lines are the model's text. One line each, and no `</details>` or `<summary` in them, so they cannot close the
+// section early or open another; the standards review's section follows this one.
+function processFlagsSection(lines: string[]) {
+  const safe = (line: string) =>
+    neutralizeMarkers(line)
+      .replaceAll(/\s*[\r\n]\s*/gu, " ")
+      .replaceAll(/<(\/?)(details|summary)/giu, "<\\$1$2");
+  return [
+    "<details>",
+    `<summary>Review process flags (${lines.length})</summary>`,
+    "",
+    ...lines.map(safe),
+    "",
+    "</details>",
+  ].join("\n");
+}
 
 export function buildReviewCommentBody({
   marker,
@@ -73,6 +91,11 @@ export function buildReviewCommentBody({
     const held = reviewOutcome(result).held;
     // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
     const owned = state.pullRequestReview?.factoryOwned !== false;
+    const parts = checkBeforeMergingParts(result);
+    const openLines = [
+      ...parts.needsAction,
+      ...(parts.summaryLine ? [parts.summaryLine] : []),
+    ];
     review.push(
       [
         "**Check before merging:**",
@@ -83,9 +106,13 @@ export function buildReviewCommentBody({
                 : "The review left a required finding unresolved or a criterion unmet. The factory does not own this pull request, so it left its draft state as it was.",
             ]
           : []),
-        ...checkBeforeMergingLines(result).map(neutralizeMarkers),
+        ...(openLines.length ? openLines : [NOTHING_TO_CHECK]).map(
+          neutralizeMarkers,
+        ),
       ].join("\n"),
     );
+    if (parts.processFlags.length)
+      review.push(processFlagsSection(parts.processFlags));
     const fixed = result.prReview ? fixedFindingLines(result) : [];
     if (fixed.length)
       review.push(

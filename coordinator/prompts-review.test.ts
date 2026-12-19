@@ -302,9 +302,13 @@ test("the review prompt names redRun as its own bullet, checked against the comm
     /checks `redRun` against its own record of your commands/u,
   );
   assert.match(bullet, /`null` for every other level/u);
-  assert.match(
-    bullet,
-    /bare, the same both times, without pipes or chained commands, because a pipeline reports the last command's exit code/u,
+  assert.doesNotMatch(bullet, /pipe/u);
+  const rule =
+    /Run each command you will cite on its own, with no pipe, chain or loop/gu;
+  assert.equal(template.match(rule)?.length, 1);
+  assert.ok(
+    template.indexOf("Run each command you will cite on its own") <
+      template.indexOf("\n# REPORT"),
   );
   assert.match(
     template,
