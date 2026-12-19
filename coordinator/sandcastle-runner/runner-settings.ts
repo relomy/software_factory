@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { createWorktree, findCodexSessionOnHost } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { resolveCommandLineToolsGit } from "../host-git-tool.ts";
+import type { IssueImages } from "../issue-images.ts";
 import {
   assertModelSelection,
   resolveModelSelection,
@@ -71,7 +72,7 @@ type RunnerTask = {
   // `currentHead`), and publication-recovery tasks leave `input.head` unset. With neither `head` nor
   // `expectedHead`, `workspace-checks.ts` throws; the `origin/<branch>` fallback in `ensureLocalBranch` does not
   // rescue that.
-  input: { head?: string };
+  input: { head?: string; images?: IssueImages };
 };
 
 type TaskWithRequest = RunnerTask & { request: string };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import { quiet, withSource } from "./cli-independent-task-fixtures.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
@@ -89,7 +89,20 @@ test("without writer access the issue is read through the given gh and an inject
       }),
       /injected fetch used/u,
     );
-    assert.deepEqual(fetched, [["example/fixture", 7]]);
+    // The read names the run's inputs folder, beside the state, for the images of the issue.
+    assert.deepEqual(fetched, [
+      [
+        "example/fixture",
+        7,
+        {
+          inputsDirectory: join(
+            resolve(stateDir),
+            "inputs",
+            "github-example-fixture-issue-7",
+          ),
+        },
+      ],
+    ]);
     assert.deepEqual(injected.calls, []);
   }));
 

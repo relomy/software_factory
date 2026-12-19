@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import type { FetchIssue } from "./cli-dependencies.ts";
+import type { IssueImages } from "./issue-images.ts";
 
 // The fields of an issue the task reads: `FetchIssue`'s result (`issue-fetcher.ts`), the REST issue with its trusted comments.
 interface CapturedIssue {
@@ -6,6 +8,7 @@ interface CapturedIssue {
   body?: string | null;
   comments?: (string | { body?: string | null })[] | null;
   url?: string;
+  images?: IssueImages;
 }
 
 export async function taskFromIssue(
@@ -16,20 +19,27 @@ export async function taskFromIssue(
   }: { repo: string; issue: number | undefined; noWriters?: boolean },
   {
     fetchIssue,
-  }: { fetchIssue?: (repo: string, issue: number) => Promise<unknown> },
+    inputsDirectory,
+  }: {
+    fetchIssue?: FetchIssue;
+    /** The run's inputs folder for the task `id`; a read that is given none downloads no images. */
+    inputsDirectory?: (id: string) => string;
+  },
 ) {
   if (!fetchIssue) throw new Error("An issue fetch adapter is required");
   const number = Number(issue);
   if (!Number.isSafeInteger(number) || number < 1)
     throw new Error("Issue number must be positive");
-  const captured = (await fetchIssue(repo, number)) as CapturedIssue;
+  const id = issueTaskId(repo.replaceAll("/", "-"), number, { noWriters });
+  const captured = (await fetchIssue(repo, number, {
+    inputsDirectory: inputsDirectory?.(id),
+  })) as CapturedIssue;
   // GitHub numbers issues and pull requests in one sequence; `run --issue` implements an issue, so a pull
   // request number is refused before any state, writer or runner exists.
   if (isPullRequest(captured))
     throw new Error(
       `#${number} is a pull request, not an issue; run --issue implements an issue (review a pull request with --review-pr)`,
     );
-  const id = issueTaskId(repo.replaceAll("/", "-"), number, { noWriters });
   return {
     id,
     title: captured.title,
@@ -39,6 +49,7 @@ export async function taskFromIssue(
       comments: (captured.comments ?? []).map((comment) =>
         typeof comment === "string" ? comment : (comment.body ?? ""),
       ),
+      ...(captured.images ? { images: captured.images } : {}),
     },
   };
 }

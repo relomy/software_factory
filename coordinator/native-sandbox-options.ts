@@ -26,6 +26,8 @@ interface NativeSandboxFacts {
   originalSourcePath?: string;
   originalSourceCommonDirectory?: string;
   diffBase?: string;
+  /** The run's downloaded issue images; mounted read-only, never writable (`issue-images.ts`). */
+  inputsDirectory?: string;
 }
 
 // The per-user Darwin temp directory, where xcrun keeps its cache; "/nonexistent" off macOS so nothing is found.
@@ -92,6 +94,7 @@ export function nativeSandboxOptions({
   originalSourcePath,
   originalSourceCommonDirectory,
   diffBase = "",
+  inputsDirectory,
 }: NativeSandboxFacts) {
   const options: {
     env: Record<string, string>;
@@ -125,6 +128,17 @@ export function nativeSandboxOptions({
       // The source checkout's HEAD, packed-refs and description: the task never writes them, and a write there
       // can redirect or break the operator's checkout. Both sandboxes, since checks run model-authored code.
       ...sourceGitMounts,
+      // Images of the issue, outside the worktree and the writable runtime directory, so the agent can read them
+      // and nothing it does can change them or publish them as evidence.
+      ...(inputsDirectory
+        ? [
+            {
+              hostPath: inputsDirectory,
+              sandboxPath: inputsDirectory,
+              readonly: true,
+            },
+          ]
+        : []),
       ...[
         ...workspaceMetadataPaths,
         ...(xcrunCachePath ? [xcrunCachePath] : []),

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { issueFetcher } from "./issue-fetcher.ts";
 import { taskFromIssue } from "./issue-task.ts";
@@ -106,4 +109,83 @@ test("a pull request number is still refused as an issue", async () => {
     }),
     /is a pull request, not an issue/u,
   );
+});
+
+const ATTACHMENT = "3f9a1c52-8d7e-4b0a-9c11-2e5d6a7b8c90";
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+const withImage = (body: string) => ({
+  ...issue("alice", "OWNER"),
+  body,
+});
+
+async function imageRun(
+  body: string,
+  { inputsDirectory }: { inputsDirectory: boolean },
+) {
+  const directory = join(await mkdtemp(join(tmpdir(), "issue-fetch-")), "in");
+  const calls: string[][] = [];
+  const fetched: { url: string; init: RequestInit | undefined }[] = [];
+  let htmlSignal: AbortSignal | undefined;
+  const gh = async (args: string[], options?: { signal?: AbortSignal }) => {
+    calls.push(args);
+    if (args.includes("--paginate")) return "[[]]";
+    if (args.includes("Accept: application/vnd.github.html+json")) {
+      htmlSignal = options?.signal;
+      return JSON.stringify({
+        body_html: `<a href="https://github.com/user-attachments/assets/${ATTACHMENT}"><img src="https://private-user-images.githubusercontent.com/1/2-${ATTACHMENT}.png?jwt=SECRET" alt="m"></a>`,
+      });
+    }
+    return JSON.stringify(withImage(body));
+  };
+  const task = await taskFromIssue(
+    { repo: "o/r", issue: 7 },
+    {
+      fetchIssue: issueFetcher(gh, {
+        trust: async () => ({ appLogin: APP }),
+        images: {
+          fetch: (async (url: unknown, init?: RequestInit) => {
+            fetched.push({ url: String(url), init });
+            return new Response(PNG);
+          }) as typeof globalThis.fetch,
+        },
+      }),
+      ...(inputsDirectory ? { inputsDirectory: () => directory } : {}),
+    },
+  );
+  return { task, calls, fetched, directory, htmlSignal };
+}
+
+test("an issue with an image has it downloaded into the run's inputs folder, the token used only through gh", async () => {
+  const { task, calls, fetched, directory, htmlSignal } = await imageRun(
+    `Mock-up: ![Home](https://github.com/user-attachments/assets/${ATTACHMENT})`,
+    { inputsDirectory: true },
+  );
+  assert.deepEqual(
+    calls.find((call) =>
+      call.includes("Accept: application/vnd.github.html+json"),
+    ),
+    [
+      "api",
+      "-H",
+      "Accept: application/vnd.github.html+json",
+      "repos/o/r/issues/7",
+    ],
+  );
+  assert.ok(htmlSignal instanceof AbortSignal);
+  assert.equal(fetched.length, 1);
+  assert.equal(fetched[0]!.init?.headers, undefined);
+  assert.equal(task.input.images?.directory, directory);
+  assert.equal(task.input.images?.images[0]?.alt, "Home");
+});
+
+test("an issue without images, or a read that names no inputs folder, makes no further read", async () => {
+  const plain = await imageRun("Just text", { inputsDirectory: true });
+  assert.equal(plain.task.input.images, undefined);
+  assert.equal(plain.calls.length, 2);
+  const unplaced = await imageRun(
+    `![Home](https://github.com/user-attachments/assets/${ATTACHMENT})`,
+    { inputsDirectory: false },
+  );
+  assert.equal(unplaced.task.input.images, undefined);
+  assert.equal(unplaced.fetched.length, 0);
 });

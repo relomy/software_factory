@@ -330,6 +330,16 @@ export async function openAppSession({
           throw new Error(
             `GitHub activity label call cancelled (${detail}); access stays active`,
           );
+        // The rendered issue text only finds images (`issue-images.ts`): its failure costs the images, never the run. A
+        // refused credential still stops, as every later call would be refused too.
+        if (
+          operation === "read issue images" &&
+          !isRefusedAccess(error as WriterFailureInput)
+        )
+          // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
+          throw new Error(
+            `GitHub issue image read failed (${detail}); access stays active`,
+          );
         const rejected = reject(detail);
         // The Actions summary takes a 403's detail from this field of the access signal's reason, never from error text.
         if (forbidden)

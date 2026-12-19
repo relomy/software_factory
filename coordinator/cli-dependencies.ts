@@ -18,7 +18,12 @@ export type Gh = (
 ) => Promise<string>;
 /** What `main` hands a GitHub factory: the factory's own options and the run's writer session, the same for all of them. */
 export type WithSession<Options> = Options & { session: ActiveWriterSession };
-export type FetchIssue = (repo: string, issue: number) => Promise<unknown>;
+/** `inputsDirectory` is the run's inputs folder, named by a read whose images the run's agents are to open. */
+export type FetchIssue = (
+  repo: string,
+  issue: number,
+  options?: { inputsDirectory?: string },
+) => Promise<unknown>;
 
 // What a label tracker factory hands back: a bare tracker, or `{ tracker, identity }`.
 type MadeTracker = Parameters<typeof normalizeCreatedTracker>[0];

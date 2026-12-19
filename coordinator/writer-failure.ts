@@ -35,6 +35,8 @@ const API_OPERATION_LABELS = [
   ...ACTIVITY_LABEL_OPERATIONS,
   // The forwarded-request receiver's calls (`scripts/forwarded-request.ts`).
   "read issue",
+  // The same issue's rendered HTML, whose signed image addresses the run's inputs folder is downloaded from (`issue-images.ts`).
+  "read issue images",
   // Review admission's read of the issue its pull request closes (`issue-fetcher.ts`).
   "read source issue",
   "read pull request",

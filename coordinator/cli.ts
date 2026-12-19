@@ -188,14 +188,19 @@ export async function main(
   const issueReader = (operation: "read issue" | "read source issue") => {
     switch (session.mode) {
       case "github-app":
-        return issueFetcher(session.gh, { trust, operation });
+        return issueFetcher(session.gh, {
+          trust,
+          operation,
+          images: { fetch },
+        });
       case "explicit-credential":
       case "gh-fallback":
       case "none":
         // `injectedFetchIssue` is a test hook: production never injects it, so the issue is read through the
         // session's runner and the trusted-text guard applies.
         return (
-          injectedFetchIssue ?? issueFetcher(session.gh, { trust, operation })
+          injectedFetchIssue ??
+          issueFetcher(session.gh, { trust, operation, images: { fetch } })
         );
       default: {
         const unhandled: never = session;
