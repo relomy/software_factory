@@ -265,6 +265,12 @@ test("a question keeps its routes and links readable, and cannot start a heading
     assert.equal(shown(`See ${path}`), "- See (host path)");
   assert.equal(shown("See file:///tmp/x/y.txt"), "- See file://(host path)");
   assert.equal(shown("See src/tmp/a.ts"), "- See src/tmp/a.ts");
+  // A shell separator ends the address, so a path after it is cleaned.
+  for (const separator of ["|", ";", ",", "&&"])
+    assert.doesNotMatch(
+      shown(`https://example.invalid/a${separator}/home/someone/bin/x`)!,
+      /someone/u,
+    );
   assert.equal(shown("# Which?"), "- \\# Which?");
   assert.equal(shown("- Which?"), "- \\- Which?");
   assert.equal(shown("1. Which?"), "- 1\\. Which?");

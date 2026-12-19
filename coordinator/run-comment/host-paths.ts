@@ -16,7 +16,8 @@ const HOME = /\/(?:Users|home)\/[^/\s'"`]+|(?<![^\s'"`=:])\/root(?![\w.-])/gu;
 const TEMPORARY = /(?:\/private)?\/var\/folders\/[^/\s]+\/[^/\s]+\/[TC]\b/gu;
 
 // The path part of a web address can look like a home directory (`/home/help`), so an address is left as written.
-const WEB_ADDRESS = /(https?:\/\/[^\s<>"'`]+)/giu;
+// It ends at a shell separator, so a path joined to it in a command is still cleaned.
+const WEB_ADDRESS = /(https?:\/\/(?:(?!&&)[^\s<>"'`|;,])+)/giu;
 const outsideWebAddresses = (text: string, clean: (part: string) => string) =>
   text
     .split(WEB_ADDRESS)
