@@ -28,7 +28,7 @@ import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 function processFlagsSection(lines: string[]) {
   const safe = (line: string) =>
     neutralizeMarkers(line)
-      .replaceAll(/\s*\n\s*/gu, " ")
+      .replaceAll(/\s*[\r\n]\s*/gu, " ")
       .replaceAll(/<(\/?)(details|summary)/giu, "<\\$1$2");
   return [
     "<details>",

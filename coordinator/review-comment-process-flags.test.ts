@@ -76,3 +76,10 @@ test("model text cannot close the collapsed section early", () => {
   assert.equal(text.match(/<\/details>/giu)?.length, 2);
   assert.equal(text.match(/<details>/giu)?.length, 2);
 });
+
+test("a lone carriage return in model text cannot start a code fence that hides what follows", () => {
+  const text = comment({
+    reviewAuditFlags: [{ kind: "missing", line: "- x\r```\ry" }],
+  });
+  assert.match(text, /\n- x ``` y\n\n<\/details>/u);
+});
