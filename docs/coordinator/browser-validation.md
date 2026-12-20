@@ -6,7 +6,9 @@ The implementation phase has no browser. For an allowlisted repository its promp
 
 ## Opt-in
 
-The allowlist is coordinator code, `coordinator/browser-review-runner/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. Today it holds `relomy/dk_dashboard` and `relomy/factory_ops`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.
+The allowlist is coordinator code, `coordinator/browser-review-runner/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. It includes `relomy/dk_dashboard`, `relomy/factory_ops` and `relomy/FantasyFootballTracker`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.
+
+FantasyFootballTracker starts with `npm --prefix web run dev:mock -- --host 127.0.0.1`. Vite serves the synthetic API fixtures from the web checkout. Changes to the web source, public assets, HTML entry point, Vite configuration or mock environment require screenshots.
 
 If the installed Sandcastle lacks the native `machServices` option, an opted-in run stops before its first phase, an implementation run before implementation, with an error that says to run `npm run setup` ([ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md)). It stops there too when the browser tooling is not [provisioned](#provisioning).
 

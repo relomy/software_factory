@@ -36,6 +36,7 @@ test("a checkout whose origin is relomy/factory_ops gets its fixture-only dashbo
 
 test("every allowlisted UI path is a directory or a filename prefix, or names one file", async () => {
   const origins = [
+    "https://github.com/relomy/FantasyFootballTracker.git",
     "https://github.com/relomy/factory_ops.git",
     "https://github.com/relomy/dk_dashboard.git",
   ];
