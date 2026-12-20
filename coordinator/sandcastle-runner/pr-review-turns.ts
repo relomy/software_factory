@@ -16,6 +16,7 @@ import {
   type ListedFinding,
 } from "../pr-review-result.ts";
 import { prReviewFollowUp } from "../prompts.ts";
+import { workflowPaths } from "../workflow-files-need-human.ts";
 import type { PhaseContext } from "../run-task-types.ts";
 import {
   REPAIR_MINIMUM_MS,
@@ -43,6 +44,23 @@ async function commitsSince(runner: WorktreeRunner, from: string, to: string) {
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
+}
+
+// Whether any commit in `from..to` adds, changes or deletes a workflow file, even one a later commit reverts: the push
+// carries every commit.
+async function changesWorkflowFiles(
+  runner: WorktreeRunner,
+  from: string,
+  to: string,
+) {
+  if (!SHA.test(from) || !SHA.test(to))
+    throw new Error("The task worktree's head is not a commit id");
+  const { stdout } = await runner.exec(
+    `git log -m --name-only --no-renames --format= ${from}..${to}`,
+  );
+  return (
+    workflowPaths(stdout.split("\n").map((line) => line.trim())).length > 0
+  );
 }
 
 /** What the worktree holds beyond `beforeHead`: the commits made, the files changed or left untracked, and whether the
@@ -224,6 +242,19 @@ export async function runFixTurn(
   }
   if (failure) return { failure: `${failure} Its changes were discarded.` };
   let commits = anyFixed ? left.commits : [];
+  if (
+    commits.length > 0 &&
+    (await changesWorkflowFiles(runner, beforeHead, await runner.readHead()))
+  ) {
+    const discarded = await discardLeftBehind(runner, beforeHead);
+    if (discarded) await recordDiscard?.({ ...discarded, after: "fix" });
+    return {
+      outcomes: outcomes!,
+      commits: [],
+      discarded:
+        "The fix changes a workflow file, which the factory cannot push. Its changes were discarded.",
+    };
+  }
   const checkFixes = checking?.checkFixes;
   if (checking && checkFixes && commits.length > 0) {
     const checked = await checkFixCommits(runner, {
@@ -333,7 +364,8 @@ async function checkFixCommits(
     sent &&
     left.files.length === 0 &&
     !left.rewritten &&
-    left.commits.length > 0;
+    left.commits.length > 0 &&
+    !(await changesWorkflowFiles(runner, fixHead, await runner.readHead()));
   const againHead = clean ? await runner.readHead() : undefined;
   const again = againHead ? await checkFixes(againHead) : undefined;
   const passed = again?.passed === true;

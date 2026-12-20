@@ -61,10 +61,13 @@ async function reviewWith(
     signal,
     list = LIST,
     fix = FIX,
+    log = () => "",
   }: {
     chain?: string[];
     list?: string;
     fix?: string;
+    // The paths `git log --name-only` prints for a range, given as `from..to`.
+    log?: (range: string) => string;
     repair?: Reply;
     context?: Partial<PhaseContext>;
     signal?: AbortSignal;
@@ -118,6 +121,12 @@ async function reviewWith(
       const between = a >= 0 && b > a ? line.slice(a + 1, b + 1) : [];
       return { exitCode: 0, stdout: `${between.join("\n")}\n`, stderr: "" };
     }
+    if (command.startsWith("git log -m --name-only"))
+      return {
+        exitCode: 0,
+        stdout: log(command.split(" ").at(-1)!),
+        stderr: "",
+      };
     if (command.startsWith("git reset --hard"))
       move(command.split(" ").at(-1)!);
     return { exitCode: 0, stdout: "factory-heredoc-probe\n", stderr: "" };
@@ -518,4 +527,36 @@ test("the run's own abort while stepping back ends the phase", async () => {
     }),
     /aborted/u,
   );
+});
+
+const WORKFLOW = ".github/workflows/ci.yml";
+const WORKFLOW_REASON =
+  "The fix changes a workflow file, which the factory cannot push. Its changes were discarded.";
+
+test("a fix commit that changes a workflow file is discarded before any check runs", async () => {
+  const run = await reviewWith([], { log: () => `${WORKFLOW}\n` });
+  assert.deepEqual(run.asked, []);
+  assert.equal(run.result.head, run.reviewed);
+  assert.deepEqual(run.dispositions, ["unresolved"]);
+  assert.deepEqual(run.reasons, [WORKFLOW_REASON]);
+  assert.ok(run.commands.includes(`git reset --hard ${run.reviewed}`));
+});
+
+test("a workflow change that a later fix commit reverts still discards the fixes", async () => {
+  const run = await reviewWith([], {
+    chain: [FIXED, REPAIRED],
+    log: () => `src/a.ts\n\n${WORKFLOW}\n\n${WORKFLOW}\n`,
+  });
+  assert.deepEqual(run.asked, []);
+  assert.deepEqual(run.reasons, [WORKFLOW_REASON]);
+});
+
+test("a repair commit that changes a workflow file is not kept, and the run steps back to the fix commit that passes", async () => {
+  const run = await reviewWith([failure(), { passed: true }], {
+    chain: [FIXED, REPAIRED],
+    log: (range) => (range.endsWith(REPAIRED) ? `${WORKFLOW}\n` : "src/a.ts\n"),
+  });
+  assert.equal(run.prompts.length, 3);
+  assert.notEqual(run.result.head, REPAIRED);
+  assert.deepEqual(run.asked.includes(REPAIRED), false);
 });

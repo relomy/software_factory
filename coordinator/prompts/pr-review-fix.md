@@ -2,7 +2,7 @@ Now fix the confirmed findings listed below on this branch.
 
 {{confirmedFindings}}
 
-Fix everything a person does not have to decide. Leave a finding unresolved when the fix needs a product decision, goes against what the issue asks, is much larger than the change itself, or lies only in the pull request's title or description, which you cannot edit, and say which. Do not fix suspicions or anything not listed.
+Fix everything a person does not have to decide. Leave a finding unresolved when the fix needs a product decision, goes against what the issue asks, is much larger than the change itself, needs a change to a file under `.github/workflows/`, which the factory cannot push, or lies only in the pull request's title or description, which you cannot edit, and say which. Do not fix suspicions or anything not listed.
 
 For each fix, add a test that fails without it where a test is practical, and see it fail. Make the smallest change that solves the problem. Commit each fix on its own, following the repository's commit conventions. Before each commit, run the tests for what you touched, then these configured checks. Done when all pass:
 {{checks}}
