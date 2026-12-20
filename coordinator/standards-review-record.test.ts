@@ -140,6 +140,21 @@ test("the comment has one collapsed section with the verdict in its title, and n
   assert.equal(section.match(/<\/details>/gu)?.length, 1);
 });
 
+test("every form of the details and summary tags is neutralised, so model text cannot open or end a section", async () => {
+  const { comment } = await review({
+    ran: true,
+    verdict: "PASS",
+    text: "<details> x </details > y </ details> <DETAILS open> <summary>s</summary > </SUMMARY>\nStandards: PASS",
+  });
+  const section = comment.slice(
+    comment.indexOf("<details>\n<summary>Standards review"),
+  );
+  assert.equal(section.match(/<details/giu)?.length, 1);
+  assert.equal(section.match(/<\/\s*details/giu)?.length, 1);
+  assert.equal(section.match(/<summary/giu)?.length, 1);
+  assert.equal(section.match(/<\/\s*summary/giu)?.length, 1);
+});
+
 test("the comment says so when the standards review did not run", async () => {
   const { comment } = await review({ ran: false });
   assert.match(comment, /The standards review did not run/u);

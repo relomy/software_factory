@@ -204,6 +204,10 @@ function reportLocation(
   return `The run report target is ${target}.`;
 }
 
+// A pull request review never rewrites the text (ADR 0019), so only an implement run's text is repaired.
+const repairedUnlessReview = (body: string, state: ReviewState) =>
+  state.pullRequestReview ? body : repairedBody(body, state);
+
 // Update the reviewed branch under its lease before editing, commenting or marking ready.
 export async function completeReview({
   publication,
@@ -258,7 +262,7 @@ export async function completeReview({
   if (editRequired) {
     await tracker.updatePullRequest!({
       pullRequest: published.pullRequest,
-      body: repairedBody(
+      body: repairedUnlessReview(
         reviewedPullRequestBody({
           // A pull request review never rewrites the text (ADR 0019): only the footer's `Head` is updated.
           prBody:

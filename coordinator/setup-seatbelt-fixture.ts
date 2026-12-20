@@ -13,6 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { providerOptions } from "./sandcastle-runner-fakes.ts";
+import type { Provider } from "./sandcastle-runner-fakes.ts";
 import {
   createScratchRepo,
   git,
@@ -48,6 +50,8 @@ export function skipReason() {
 export async function withRunner(
   setup: string[],
   body: (fixture: RunnerFixture) => Promise<void>,
+  // Claude, the factory's default, unless a test names Codex.
+  { provider = "claude" }: { provider?: Provider } = {},
 ) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "factory-setup-seatbelt-test-")),
@@ -68,12 +72,13 @@ export async function withRunner(
     await mkdir(codexHome, { mode: 0o700 });
     await chmod(codexHome, 0o700);
     await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+    const claudeTokenFile = join(root, "claude-token");
+    await writeFile(claudeTokenFile, "not-a-real-token", { mode: 0o600 });
     runner = new SandcastlePhaseRunner({
       task: { id: "setup-seatbelt", request: "x", input: { head } },
       repositoryPath: source,
       branch: "factory/setup-seatbelt",
-      model: "none",
-      codexHome,
+      ...providerOptions(provider, { codexHome, claudeTokenFile }),
       checks: ["true"],
       setup,
       runId: "test-run-id",
