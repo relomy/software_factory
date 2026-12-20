@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { observeOperation, observeSetup } from "../phase-observations.ts";
 import { setupFinding } from "../sandbox-setup.ts";
 import type { Diagnostics } from "./diagnostics.ts";
+import { checkOutputExcerpt } from "../check-output-excerpt.ts";
 import { errorMessageText } from "../error-output.ts";
 
 export const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
@@ -240,7 +241,7 @@ export async function runChecksIn(
       if (result.exitCode !== 0) {
         const output = `${result.stdout}\n${result.stderr}`.trim();
         failures.push(
-          `${name} exited with code ${result.exitCode}${output ? `\n${output.slice(-4000)}` : ""}`,
+          `${name} exited with code ${result.exitCode}${output ? `\n${checkOutputExcerpt(output)}` : ""}`,
         );
       }
     } finally {
