@@ -303,7 +303,7 @@ test("a failed check with short output keeps it whole with no marker", async () 
     const result = await runner.run("checks", { checkAttempt: 1 });
 
     assert.equal(result.result, "failed");
-    assert.deepEqual((result as { findings: string[] }).findings, [
+    assert.deepEqual(result.findings, [
       `check-01 exited with code 1\n${"x".repeat(3990)}`,
     ]);
   } finally {
@@ -317,9 +317,8 @@ test("a failed check with no output reads as before", async () => {
   try {
     const result = await runner.run("checks", { checkAttempt: 1 });
 
-    assert.deepEqual((result as { findings: string[] }).findings, [
-      "check-01 exited with code 1",
-    ]);
+    assert.equal(result.result, "failed");
+    assert.deepEqual(result.findings, ["check-01 exited with code 1"]);
   } finally {
     await runner.close();
     await root.cleanup();
@@ -331,9 +330,8 @@ test("a failed check with stderr-only output keeps it", async () => {
   try {
     const result = await runner.run("checks", { checkAttempt: 1 });
 
-    assert.deepEqual((result as { findings: string[] }).findings, [
-      "check-01 exited with code 1\nboom",
-    ]);
+    assert.equal(result.result, "failed");
+    assert.deepEqual(result.findings, ["check-01 exited with code 1\nboom"]);
   } finally {
     await runner.close();
     await root.cleanup();
@@ -352,7 +350,8 @@ test("a failed check with long output keeps its start and end, marks the cut and
   const { root, runner, diagnostic } = await checksRunner(failedCheck(stdout));
   try {
     const result = await runner.run("checks", { checkAttempt: 1 });
-    const [finding] = (result as { findings: string[] }).findings;
+    assert.equal(result.result, "failed");
+    const [finding] = result.findings;
 
     assert.ok(finding!.startsWith("check-01 exited with code 1\n"));
     assert.ok(

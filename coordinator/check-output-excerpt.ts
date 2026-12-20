@@ -1,6 +1,6 @@
 // What a failed check's finding keeps of the output the check printed: the start and the end, since the cause is
 // printed first as often as last. Output that fits is kept whole.
-export const CHECK_OUTPUT_LIMIT = 4000;
+const CHECK_OUTPUT_LIMIT = 4000;
 const HEAD_LIMIT = 1500;
 const TAIL_LIMIT = 2500;
 
