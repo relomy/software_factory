@@ -66,7 +66,8 @@ async function reviewWith(
     chain?: string[];
     list?: string;
     fix?: string;
-    // The paths `git log --name-only` prints for a range, given as `from..to`.
+    // The paths `git log --name-only -z` prints for a range, given as `from..to`: each path ends with a NUL, and a commit
+    // without a path adds nothing.
     log?: (range: string) => string;
     repair?: Reply;
     context?: Partial<PhaseContext>;
@@ -121,7 +122,7 @@ async function reviewWith(
       const between = a >= 0 && b > a ? line.slice(a + 1, b + 1) : [];
       return { exitCode: 0, stdout: `${between.join("\n")}\n`, stderr: "" };
     }
-    if (command.startsWith("git log -m --name-only"))
+    if (command.startsWith("git log --diff-merges=separate --name-only"))
       return {
         exitCode: 0,
         stdout: log(command.split(" ").at(-1)!),
@@ -534,7 +535,7 @@ const WORKFLOW_REASON =
   "The fix changes a workflow file, which the factory cannot push. Its changes were discarded.";
 
 test("a fix commit that changes a workflow file is discarded before any check runs", async () => {
-  const run = await reviewWith([], { log: () => `${WORKFLOW}\n` });
+  const run = await reviewWith([], { log: () => `${WORKFLOW}\0` });
   assert.deepEqual(run.asked, []);
   assert.equal(run.result.head, run.reviewed);
   assert.deepEqual(run.dispositions, ["unresolved"]);
@@ -545,7 +546,7 @@ test("a fix commit that changes a workflow file is discarded before any check ru
 test("a workflow change that a later fix commit reverts still discards the fixes", async () => {
   const run = await reviewWith([], {
     chain: [FIXED, REPAIRED],
-    log: () => `src/a.ts\n\n${WORKFLOW}\n\n${WORKFLOW}\n`,
+    log: () => `src/a.ts\0${WORKFLOW}\0${WORKFLOW}\0`,
   });
   assert.deepEqual(run.asked, []);
   assert.deepEqual(run.reasons, [WORKFLOW_REASON]);
@@ -554,9 +555,17 @@ test("a workflow change that a later fix commit reverts still discards the fixes
 test("a repair commit that changes a workflow file is not kept, and the run steps back to the fix commit that passes", async () => {
   const run = await reviewWith([failure(), { passed: true }], {
     chain: [FIXED, REPAIRED],
-    log: (range) => (range.endsWith(REPAIRED) ? `${WORKFLOW}\n` : "src/a.ts\n"),
+    log: (range) => (range.endsWith(REPAIRED) ? `${WORKFLOW}\0` : "src/a.ts\0"),
   });
   assert.equal(run.prompts.length, 3);
   assert.notEqual(run.result.head, REPAIRED);
   assert.deepEqual(run.asked.includes(REPAIRED), false);
+});
+
+test("a workflow file whose name has a non-ASCII character is found, as git -z prints it unquoted", async () => {
+  const run = await reviewWith([], {
+    log: () => "src/a.ts\0.github/workflows/é.yml\0",
+  });
+  assert.deepEqual(run.asked, []);
+  assert.deepEqual(run.reasons, [WORKFLOW_REASON]);
 });

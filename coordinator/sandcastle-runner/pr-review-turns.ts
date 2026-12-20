@@ -36,10 +36,15 @@ export interface WorktreeRunner {
 
 const SHA = /^[0-9a-f]{7,64}$/u;
 
-// The commits after `from`, oldest first. A `from` that is not a commit id is refused before it reaches a shell.
-async function commitsSince(runner: WorktreeRunner, from: string, to: string) {
+// A `from` or `to` that is not a commit id is refused before it reaches a shell.
+function assertCommitRange(from: string, to: string) {
   if (!SHA.test(from) || !SHA.test(to))
     throw new Error("The task worktree's head is not a commit id");
+}
+
+// The commits after `from`, oldest first.
+async function commitsSince(runner: WorktreeRunner, from: string, to: string) {
+  assertCommitRange(from, to);
   return (await runner.exec(`git rev-list --reverse ${from}..${to}`)).stdout
     .split("\n")
     .map((line) => line.trim())
@@ -47,20 +52,19 @@ async function commitsSince(runner: WorktreeRunner, from: string, to: string) {
 }
 
 // Whether any commit in `from..to` adds, changes or deletes a workflow file, even one a later commit reverts: the push
-// carries every commit.
+// carries every commit. `-z` ends each path with a NUL and leaves it unquoted (git-log, `--name-only` and `-z`); without
+// it git C-quotes a path with a non-ASCII character, which would slip past the path test. The publisher lists the same
+// way (publication/git-publisher.ts).
 async function changesWorkflowFiles(
   runner: WorktreeRunner,
   from: string,
   to: string,
 ) {
-  if (!SHA.test(from) || !SHA.test(to))
-    throw new Error("The task worktree's head is not a commit id");
+  assertCommitRange(from, to);
   const { stdout } = await runner.exec(
-    `git log -m --name-only --no-renames --format= ${from}..${to}`,
+    `git log --diff-merges=separate --name-only --no-renames -z --format= ${from}..${to}`,
   );
-  return (
-    workflowPaths(stdout.split("\n").map((line) => line.trim())).length > 0
-  );
+  return workflowPaths(stdout.split("\0")).length > 0;
 }
 
 /** What the worktree holds beyond `beforeHead`: the commits made, the files changed or left untracked, and whether the
