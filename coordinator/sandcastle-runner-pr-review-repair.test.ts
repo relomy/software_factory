@@ -8,7 +8,7 @@ import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
-import type { FixChecksRecord } from "./review-fix-checks.ts";
+import { fixChecksNote, type FixChecksRecord } from "./review-fix-checks.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 
 const FIXED = "9".repeat(40);
@@ -61,10 +61,14 @@ async function reviewWith(
     signal,
     list = LIST,
     fix = FIX,
+    log = () => "",
   }: {
     chain?: string[];
     list?: string;
     fix?: string;
+    // The paths `git log --name-only -z` prints for a range, given as `from..to`: each path ends with a NUL, and a commit
+    // without a path adds nothing.
+    log?: (range: string) => string;
     repair?: Reply;
     context?: Partial<PhaseContext>;
     signal?: AbortSignal;
@@ -118,6 +122,12 @@ async function reviewWith(
       const between = a >= 0 && b > a ? line.slice(a + 1, b + 1) : [];
       return { exitCode: 0, stdout: `${between.join("\n")}\n`, stderr: "" };
     }
+    if (command.startsWith("git log --diff-merges=separate --name-only"))
+      return {
+        exitCode: 0,
+        stdout: log(command.split(" ").at(-1)!),
+        stderr: "",
+      };
     if (command.startsWith("git reset --hard"))
       move(command.split(" ").at(-1)!);
     return { exitCode: 0, stdout: "factory-heredoc-probe\n", stderr: "" };
@@ -517,5 +527,59 @@ test("the run's own abort while stepping back ends the phase", async () => {
       },
     }),
     /aborted/u,
+  );
+});
+
+const WORKFLOW = ".github/workflows/ci.yml";
+const WORKFLOW_REASON =
+  "The fix changes a workflow file, which the factory cannot push. Its changes were discarded.";
+
+test("a fix commit that changes a workflow file is discarded before any check runs", async () => {
+  const run = await reviewWith([], { log: () => `${WORKFLOW}\0` });
+  assert.deepEqual(run.asked, []);
+  assert.equal(run.result.head, run.reviewed);
+  assert.deepEqual(run.dispositions, ["unresolved"]);
+  assert.deepEqual(run.reasons, [WORKFLOW_REASON]);
+  assert.ok(run.commands.includes(`git reset --hard ${run.reviewed}`));
+});
+
+test("a workflow change that a later fix commit reverts still discards the fixes", async () => {
+  const run = await reviewWith([], {
+    chain: [FIXED, REPAIRED],
+    log: () => `src/a.ts\0${WORKFLOW}\0${WORKFLOW}\0`,
+  });
+  assert.deepEqual(run.asked, []);
+  assert.deepEqual(run.reasons, [WORKFLOW_REASON]);
+});
+
+test("a repair commit that changes a workflow file is not kept, and the run steps back to the fix commit that passes", async () => {
+  const run = await reviewWith([failure(), pass], {
+    chain: [C1, C2, REPAIRED],
+    log: (range) => (range.endsWith(REPAIRED) ? `${WORKFLOW}\0` : "src/a.ts\0"),
+  });
+  assert.equal(run.prompts.length, 3);
+  assert.deepEqual(run.asked, [C2, C1]);
+  assert.equal(run.result.head, C1);
+  assert.deepEqual(run.records[0]!.steppedBack, {
+    head: C1,
+    dropped: [C2],
+    checked: [{ commit: C1, passed: true }],
+  });
+});
+
+test("a repair commit that changes a workflow file is recorded as dropped for it, with no commit, and the comment says so", async () => {
+  const run = await reviewWith([failure()], {
+    chain: [FIXED, REPAIRED],
+    log: (range) => (range.endsWith(REPAIRED) ? `${WORKFLOW}\0` : "src/a.ts\0"),
+  });
+  const [recorded] = run.records;
+  assert.deepEqual(recorded!.repair, {
+    ran: true,
+    passed: false,
+    workflowFiles: true,
+  });
+  assert.match(
+    fixChecksNote(recorded!),
+    /repair, which changed a workflow file the factory cannot push and was dropped/u,
   );
 });

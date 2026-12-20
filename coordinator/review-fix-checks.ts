@@ -47,7 +47,7 @@ export interface FixChecksRecord {
   head: string;
   failure: FixChecksFailure;
   repair:
-    | { ran: true; commit?: string; passed: boolean }
+    | { ran: true; commit?: string; passed: boolean; workflowFiles?: true }
     | { ran: false; why: NoRepairReason };
   kept: boolean;
   // Set when the repair failed and the run kept the fix commits up to `head`: each commit checked on the way back, and
@@ -102,9 +102,14 @@ export function fixChecksNote({
   kept,
   steppedBack,
 }: FixChecksRecord) {
+  // A repair that changed a workflow file was dropped for it, whatever the checks said of it.
+  const afterRepair =
+    repair.ran && repair.workflowFiles
+      ? "after one repair, which changed a workflow file the factory cannot push and was dropped"
+      : "after one repair";
   if (steppedBack)
     return withLine(
-      `Kept the fixes up to ${steppedBack.head.slice(0, 7)} and dropped the later ones: ${named(failure)} still failed after one repair.`,
+      `Kept the fixes up to ${steppedBack.head.slice(0, 7)} and dropped the later ones: ${named(failure)} still failed ${afterRepair}.`,
       failure,
     );
   if (kept) {
@@ -116,7 +121,7 @@ export function fixChecksNote({
     return "Fixes discarded: a commit skipped the repository's hooks.";
   if (repair.ran)
     return withLine(
-      `Fixes discarded: ${named(failure)} still failed after one repair.`,
+      `Fixes discarded: ${named(failure)} still failed ${afterRepair}.`,
       failure,
     );
   switch (repair.why) {

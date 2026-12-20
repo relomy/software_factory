@@ -16,6 +16,7 @@ import {
   type ListedFinding,
 } from "../pr-review-result.ts";
 import { prReviewFollowUp } from "../prompts.ts";
+import { workflowPaths } from "../workflow-files-need-human.ts";
 import type { PhaseContext } from "../run-task-types.ts";
 import {
   REPAIR_MINIMUM_MS,
@@ -35,14 +36,35 @@ export interface WorktreeRunner {
 
 const SHA = /^[0-9a-f]{7,64}$/u;
 
-// The commits after `from`, oldest first. A `from` that is not a commit id is refused before it reaches a shell.
-async function commitsSince(runner: WorktreeRunner, from: string, to: string) {
+// A `from` or `to` that is not a commit id is refused before it reaches a shell.
+function assertCommitRange(from: string, to: string) {
   if (!SHA.test(from) || !SHA.test(to))
     throw new Error("The task worktree's head is not a commit id");
+}
+
+// The commits after `from`, oldest first.
+async function commitsSince(runner: WorktreeRunner, from: string, to: string) {
+  assertCommitRange(from, to);
   return (await runner.exec(`git rev-list --reverse ${from}..${to}`)).stdout
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
+}
+
+// Whether any commit in `from..to` adds, changes or deletes a workflow file, even one a later commit reverts: the push
+// carries every commit. `-z` ends each path with a NUL and leaves it unquoted (git-log, `--name-only` and `-z`); without
+// it git C-quotes a path with a non-ASCII character, which would slip past the path test. The publisher lists the same
+// way (publication/git-publisher.ts).
+async function changesWorkflowFiles(
+  runner: WorktreeRunner,
+  from: string,
+  to: string,
+) {
+  assertCommitRange(from, to);
+  const { stdout } = await runner.exec(
+    `git log --diff-merges=separate --name-only --no-renames -z --format= ${from}..${to}`,
+  );
+  return workflowPaths(stdout.split("\0")).length > 0;
 }
 
 /** What the worktree holds beyond `beforeHead`: the commits made, the files changed or left untracked, and whether the
@@ -224,6 +246,19 @@ export async function runFixTurn(
   }
   if (failure) return { failure: `${failure} Its changes were discarded.` };
   let commits = anyFixed ? left.commits : [];
+  if (
+    commits.length > 0 &&
+    (await changesWorkflowFiles(runner, beforeHead, await runner.readHead()))
+  ) {
+    const discarded = await discardLeftBehind(runner, beforeHead);
+    if (discarded) await recordDiscard?.({ ...discarded, after: "fix" });
+    return {
+      outcomes: outcomes!,
+      commits: [],
+      discarded:
+        "The fix changes a workflow file, which the factory cannot push. Its changes were discarded.",
+    };
+  }
   const checkFixes = checking?.checkFixes;
   if (checking && checkFixes && commits.length > 0) {
     const checked = await checkFixCommits(runner, {
@@ -329,16 +364,23 @@ async function checkFixCommits(
     sent = false;
   }
   const left = await leftBehind(runner, fixHead);
-  const clean =
+  const tidy =
     sent &&
     left.files.length === 0 &&
     !left.rewritten &&
     left.commits.length > 0;
+  const workflowFiles =
+    tidy &&
+    (await changesWorkflowFiles(runner, fixHead, await runner.readHead()));
+  const clean = tidy && !workflowFiles;
   const againHead = clean ? await runner.readHead() : undefined;
   const again = againHead ? await checkFixes(againHead) : undefined;
   const passed = again?.passed === true;
   const remaining = again && !again.passed ? again : verdict;
-  const repair = { ran: true as const, commit: left.commits.at(-1), passed };
+  // A repair dropped for a workflow file names no commit: it is not kept, and the note says why.
+  const repair = workflowFiles
+    ? { ran: true as const, passed, workflowFiles: true as const }
+    : { ran: true as const, commit: left.commits.at(-1), passed };
   if (!passed && remaining.kind === "introduced") {
     // A repair with no head to check leaves nothing to keep: the walk starts from the fix turn's own commits.
     if (!againHead) await discardLeftBehind(runner, fixHead);
