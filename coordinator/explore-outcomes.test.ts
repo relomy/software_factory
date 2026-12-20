@@ -122,9 +122,10 @@ test("production investigation prompt preserves data and requires bounded autono
   assert.match(built.arguments.draftSection!, /: \/private\/runtime\/drafts/);
   assert.match(built.arguments.draftSection!, /meaningful.*milestones/);
   assert.match(built.arguments.draftSection!, /atomic rename/);
+  // The verdicts are their own section, between the field list and the example.
   const verdictLine =
-    built.template.match(/^- verdict: [\s\S]*?(?=^- verdictReason:)/mu)?.[0] ??
-    "";
+    built.template.match(/^## Verdict\n[\s\S]*?(?=^Example of )/mu)?.[0] ?? "";
+  assert.notEqual(verdictLine, "");
   assert.doesNotMatch(built.template, /needs-a-human/u);
   for (const pattern of [
     /"easy-call": the right change is clear.*you would expect its pull request to need only a glance/u,

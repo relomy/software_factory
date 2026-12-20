@@ -198,7 +198,7 @@ model response and worktree disposal. On deadline the host selects the latest us
 publishes it as partial, or posts a failure notice; it never starts a rescue agent (#134).
 
 Questions (#1080): the prompt reserves a question for something the owner must decide (scope, priority, trade-offs, policy).
-The `verdict` definition says a fact that reading or searching this repository at the starting revision can establish is
+The Verdict section says a fact that reading or searching this repository at the starting revision can establish is
 established with a file and line citation, and the verdict is chosen from the answer; a verdict is never a request
 for the operator to verify it. The six values are defined in `GLOSSARY.md` and the prompt; a test pins the wording, and the retired `needs-a-human` still renders for saved results. A fact only partly checked is reported as unverified in `limitations` and does not settle
 the verdict. `checksNotRun` keeps only what the sandbox cannot do; reading this repository is never one of them.
@@ -219,6 +219,19 @@ model's own claims never decide a label.
 - `implementation.md` and `correction.md` take their setup and hook rules from `workspace-rules.md` through `{{workspaceRules}}`, so the two cannot differ. It also carries the branch rule (#675): commit only on the current branch, never create, switch or delete branches or tags, ignore branch names in issue text.
 - `exploration.md` takes its linked-context and draft paragraphs from `exploration-linked-context.md` and `exploration-drafts.md`, only when the run has linked references or a draft directory.
 - Step 3 of `implementation.md` and `correction.md` end on a checkable criterion; Explore stops when every competing explanation has a cited observation or a named reason it could not be tested.
+
+## Explore prompt dedupe (#1268, 2026-12-19)
+
+`exploration.md` is reordered and shortened (11,521 to about 10,700 characters rendered, ordinary run with evidence and draft directories); `architecture-review.md` shares only the evidence paragraph, and the shared draft paragraph is `exploration-drafts.md`. The result schema is unchanged. A reading of the file, not yet compared on live runs.
+
+- Order is Steps (investigate, save evidence, save drafts), then Report (publication line, field list), then Verdict, then the example. The `verdict` bullet is now a Verdict section with the six values as a flat list; `explore-outcomes.test.ts` reads that section in place of the old bullet.
+- Each rule once: the evidence-fidelity rule (inline commands, results, snippets; artifact paths only as extra) is one sentence under Report, replacing the evidence paragraph, three field texts and the closing "never substitute a private artifact path" line. "Save before another expensive experiment" stays in the evidence paragraph, out of `exploration-drafts.md`. The question rule (recommended answer, reason, confidence) is in `keyPoints` only; `nextAction` points to concrete questions. "When part is already done" and "settle repository-checkable facts first" are said once, in Verdict.
+- `checksNotRun`: the four `kind` values and their meaning are one list. The bounds (10 checks, 2,000 characters) stay in the prose because `prompts.test.ts` pins them and the provider may not enforce `maxLength`.
+- Cut: "Exhaustive proof and reproduction are not required" (it weakened the "Done when" criterion), "Do not wait for interactive answers", "These are findings, not claims of a delivered fix", "An exhaustive command recorder is not required". The publication paragraph leads with "put your findings in the result; the host publishes the report".
+- Defined once: baseline, hypothesis, experiment; "falsify" replaces "cited observation for or against".
+- Shapes: the final output is the `report` member (Report); a draft is the same object without the wrapper (`exploration-drafts.md`); the example is "the report object itself".
+- The example's verdict is `needs-info`, not `needs-decision`, to fit an `inconclusive` result.
+- `architecture-review.md`: the evidence paragraph is the same text as `exploration.md`'s (a test holds the line equal); its duplicate "Do not wait for interactive answers" is cut.
 
 ## The pull request review prompts (`pr-review.md`, `pr-review-list.md`, `pr-review-fix.md`)
 
