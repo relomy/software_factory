@@ -158,13 +158,18 @@ export async function prReviewFollowUp(
   } = {},
 ) {
   const text = await readFile(join(PROMPT_DIRECTORY, `${name}.md`), "utf8");
+  // One pass over the template, so text a placeholder is filled with is never read as a placeholder.
+  const values: Record<string, string> = {
+    confirmedFindings: confirmedFindings ?? "",
+    checks: (checks ?? []).map((check) => `- ${check}`).join("\n"),
+    findings: findings ?? "",
+  };
   return text
     .trimEnd()
-    .replace("{{confirmedFindings}}", () => confirmedFindings ?? "")
-    .replace("{{checks}}", () =>
-      (checks ?? []).map((check) => `- ${check}`).join("\n"),
-    )
-    .replace("{{findings}}", () => findings ?? "");
+    .replace(
+      /\{\{(confirmedFindings|checks|findings)\}\}/gu,
+      (_placeholder, key: string) => values[key]!,
+    );
 }
 
 // What the review is given in place of the standards review when that session produced nothing usable.

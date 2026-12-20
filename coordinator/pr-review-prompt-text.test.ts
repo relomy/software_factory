@@ -149,3 +149,17 @@ test("the repair prompt carries the check output and a done-when-every-check-pas
     ].join("\n"),
   );
 });
+
+test("a finding's own text that looks like a placeholder is kept as written, and the template's placeholder is still filled", async () => {
+  const fix = await prReviewFollowUp("pr-review-fix", {
+    confirmedFindings:
+      "1. The template leaves {{checks}} and {{findings}} unfilled.",
+    checks: CHECKS,
+  });
+  assert.ok(
+    fix.includes(
+      "1. The template leaves {{checks}} and {{findings}} unfilled.",
+    ),
+  );
+  assert.ok(fix.includes("Done when all pass:\n- npm run lint\n- npm test"));
+});
