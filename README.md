@@ -12,6 +12,7 @@ Put the pinned standalone pnpm on `PATH` ([the pnpm pin](coordinator/README.md#t
 
 | Doc                                                                              | Read it when                                              |
 | -------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| [docs/how-a-run-works.md](docs/how-a-run-works.md)                               | Seeing which agents start fresh and which continue        |
 | [docs/architecture.md](docs/architecture.md)                                     | Learning how a run flows, before touching the coordinator |
 | [coordinator/README.md](coordinator/README.md)                                   | Running a command or recovering a run                     |
 | [docs/coordinator/target-repos.md](docs/coordinator/target-repos.md)             | Configuring `.factory.json` for a source repository       |
