@@ -3,6 +3,7 @@
 // rules are in `review-evidence.ts`; the verdict and its wording are in `review-gate.ts`.
 // Defined in GLOSSARY.md under "Review finding", "Required finding" and "Disposition".
 
+import { inertLine } from "./markers.ts";
 import {
   auditError,
   readAudit,
@@ -59,7 +60,7 @@ export interface ReviewFinding {
 export function unsettledNote(finding: ReviewFinding): string | undefined {
   if (finding.confirmed === true) return undefined;
   if (finding.settle?.status === "blocked")
-    return `Could not settle: ${finding.settle.reason ?? "no reason given"}`;
+    return `Could not settle: ${inertLine(finding.settle.reason ?? "no reason given")}`;
   if (finding.settle?.status === "unanswered")
     return "The settle turn gave no answer.";
   return undefined;

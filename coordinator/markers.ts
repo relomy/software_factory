@@ -38,3 +38,11 @@ export function codeSpan(text: string) {
   const pad = flat.startsWith("`") || flat.endsWith("`") ? " " : "";
   return `${delimiter}${pad}${flat}${pad}${delimiter}`;
 }
+
+// A model's text as one line of a comment: no factory marker, no line break, and no `<details>` or `<summary>` tag that
+// could close a folded section early or open another.
+export function inertLine(text: string): string {
+  return neutralizeMarkers(text)
+    .replaceAll(/\s*[\r\n]\s*/gu, " ")
+    .replaceAll(/<(\/?)(details|summary)/giu, "<\\$1$2");
+}

@@ -225,6 +225,27 @@ test("a suspicion the settle turn could not settle is listed with what stopped i
   );
 });
 
+test("a blocked reason that holds line breaks, a closing details tag or a summary tag stays on its one line", async () => {
+  const { comments } = await review([
+    finding({
+      severity: "optional",
+      confirmed: false,
+      reason: "Not confirmed by the review, so it was not fixed.",
+      settle: {
+        status: "blocked",
+        reason: "No token.\n</details>\n## Heading <summary>x</summary>",
+      },
+    }),
+  ]);
+  const line = comments[0]!
+    .split("\n")
+    .findIndex((text) => text.includes("Could not settle: No token."));
+  const row = comments[0]!.split("\n")[line]!;
+  assert.doesNotMatch(row, /<\/?(details|summary)/iu);
+  assert.match(row, /No token\. <\\\/details> ## Heading <\\summary>x/u);
+  assert.doesNotMatch(comments[0]!, /^## Heading/mu);
+});
+
 test("a ruled-out suspicion is kept in folded details with its reason and is not listed under Check before merging", async () => {
   const { state, comments } = await review([
     finding({

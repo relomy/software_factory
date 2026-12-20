@@ -3,7 +3,7 @@ import {
   formatReviewDetails,
   formatReviewSummary,
 } from "./run-report-summary.ts";
-import { neutralizeMarkers } from "./markers.ts";
+import { inertLine, neutralizeMarkers } from "./markers.ts";
 import type { ReviewCriterion, ReviewFinding } from "./review-findings.ts";
 import {
   checkBeforeMergingParts,
@@ -26,15 +26,11 @@ import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 // The lines are the model's text. One line each, and no `</details>` or `<summary` in them, so they cannot close the
 // section early or open another; the standards review's section follows this one.
 function foldedSection(title: string, lines: string[]) {
-  const safe = (line: string) =>
-    neutralizeMarkers(line)
-      .replaceAll(/\s*[\r\n]\s*/gu, " ")
-      .replaceAll(/<(\/?)(details|summary)/giu, "<\\$1$2");
   return [
     "<details>",
     `<summary>${title} (${lines.length})</summary>`,
     "",
-    ...lines.map(safe),
+    ...lines.map(inertLine),
     "",
     "</details>",
   ].join("\n");
