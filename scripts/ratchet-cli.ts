@@ -16,6 +16,7 @@ import {
 } from "./ratchet-base-allowance.ts";
 import {
   seedConversion,
+  seededMessage,
   typeScriptTransferRefusal,
 } from "./ratchet-transfer.ts";
 import {
@@ -159,10 +160,13 @@ function main(argv: string[], git: GitRun): number {
         return 1;
       }
       delete allowance[from!];
-      writeAllowance(seedFor(allowance));
+      const seeded = seedFor(allowance);
+      writeAllowance(seeded);
       console.log(
         `Dropped ${typescriptRule} for ${from} after Git detected the rename to ${to}. Later staged and committed checks cannot verify the pairing.`,
       );
+      const note = seededMessage(allowance, seeded, to!);
+      if (note) console.log(note);
       return 0;
     }
     const paths = mode === "--transfer" ? [] : trackedJavaScript(git);
@@ -192,16 +196,15 @@ function main(argv: string[], git: GitRun): number {
         }),
       );
     } else if (result.nextAllowance) {
-      writeAllowance(
+      const merged =
         mode === "--transfer"
-          ? seedFor(
-              mergeAllowances(
-                result.nextAllowance,
-                transferredTypeScript(allowance, from!, to!),
-              ),
+          ? mergeAllowances(
+              result.nextAllowance,
+              transferredTypeScript(allowance, from!, to!),
             )
-          : result.nextAllowance,
-      );
+          : result.nextAllowance;
+      const next = mode === "--transfer" ? seedFor(merged) : merged;
+      writeAllowance(next);
       console.log(
         mode === "--transfer"
           ? `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
@@ -211,6 +214,9 @@ function main(argv: string[], git: GitRun): number {
               .join(", ")}. ${transferNote}`
           : "Shrank ratchet allowance.",
       );
+      const note =
+        mode === "--transfer" ? seededMessage(merged, next, to!) : undefined;
+      if (note) console.log(note);
     }
     return 0;
   }

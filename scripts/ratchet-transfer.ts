@@ -54,3 +54,17 @@ export function seedConversion(
     ? allowance
     : mergeAllowances(allowance, { [to]: { ...allowance[to], ...counts } });
 }
+
+// The message `--transfer` adds after seeding, or undefined when it seeded nothing.
+export function seededMessage(
+  before: Allowance,
+  after: Allowance,
+  to: string,
+): string | undefined {
+  const typed = (allowance: Allowance) =>
+    typedRules.reduce((sum, rule) => sum + (allowance[to]?.[rule] ?? 0), 0);
+  const seeded = typed(after) - typed(before);
+  return seeded > 0
+    ? `seeded ${seeded} typed entries on ${to}; step 3 aims for none`
+    : undefined;
+}

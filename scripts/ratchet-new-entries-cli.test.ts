@@ -46,6 +46,13 @@ test("a conversion renamed from .mjs seeds its typed counts and passes every com
   assert.equal(transfer.status, 0, transfer.stderr);
   const seeded = stored(cwd)["new.ts"] ?? {};
   assert.ok((seeded[call] ?? 0) >= 1, JSON.stringify(seeded));
+  const total = Object.values(seeded).reduce((sum, n) => sum + n, 0);
+  assert.match(
+    transfer.stdout,
+    new RegExp(
+      `seeded ${total} typed entries on new\\.ts; step 3 aims for none`,
+    ),
+  );
   assert.equal(stored(cwd)["old.mjs"], undefined);
   git("add", allowance);
   ok(run("--staged"));

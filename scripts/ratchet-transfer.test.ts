@@ -42,6 +42,7 @@ test("one transfer converts a file whose only entry is typescript-only", (t) => 
   git("mv", "old.mjs", "new.ts");
   const transfer = run("--transfer", "old.mjs", "new.ts");
   assert.equal(transfer.status, 0, transfer.stderr);
+  assert.doesNotMatch(transfer.stdout, /seeded/);
   assert.equal(stored()["old.mjs"], undefined);
   assert.equal(stored()["new.ts"], undefined);
   git("add", allowance);
