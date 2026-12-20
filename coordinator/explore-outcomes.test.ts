@@ -214,6 +214,17 @@ test("investigation receives the issue summary and retains private runner eviden
   assert.equal((await f.saved()).evidence.length, 1);
 });
 
+test("the context envelope counts the issue summary, not the REST payload around it", async (t) => {
+  const f = await exploreFixture(t);
+  const getIssue = f.github.getIssue;
+  f.github.getIssue = async () => ({
+    ...((await getIssue(9)) as object),
+    timeline_url: "https://api.github.com/".repeat(4000),
+  });
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.equal(f.tasks.length, 1);
+});
+
 test("an existing issue with an empty body can still be investigated", async (t) => {
   const f = await exploreFixture(t);
   f.github.getIssue = async () => ({

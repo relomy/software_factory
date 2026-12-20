@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPhasePrompt } from "./prompts.ts";
 
+// The fixture mirrors GitHub's documented "Get an issue" response (https://docs.github.com/en/rest/issues/issues#get-an-issue).
+// `summarizeIssue` (issue-details.ts) is tested here through the prompt it feeds.
 const BODY = "Unique body sentence zq91.";
 const issue = {
   number: 441,

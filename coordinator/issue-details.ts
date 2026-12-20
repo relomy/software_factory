@@ -1,5 +1,8 @@
 // The issue fields an Explore prompt renders in `<issue-data>`: the few a reader can use. The body is left to
 // `{{request}}`, which already shows it once, and the REST API's URL, node id, avatar and reaction fields are dropped.
+// It reads the documented fields of GitHub's "Get an issue" response
+// (https://docs.github.com/en/rest/issues/issues#get-an-issue): `user.login`, `author_association`, `labels` (each a
+// string or an object with a `name`), `created_at`, `updated_at` and `html_url`.
 function text(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
