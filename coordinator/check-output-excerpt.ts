@@ -11,11 +11,14 @@ export function checkOutputExcerpt(output: string): string {
   if (headBreak > 0 && output[HEAD_LIMIT] !== "\n") {
     head = head.slice(0, headBreak);
   }
+  // A cut inside a surrogate pair would leave a lone half in the finding.
+  if (/[\ud800-\udbff]$/.test(head)) head = head.slice(0, -1);
   let tail = output.slice(-TAIL_LIMIT);
   const tailBreak = tail.indexOf("\n");
   if (tailBreak >= 0 && output[output.length - TAIL_LIMIT - 1] !== "\n") {
     tail = tail.slice(tailBreak + 1);
   }
+  if (/^[\udc00-\udfff]/.test(tail)) tail = tail.slice(1);
   const cut = output.length - head.length - tail.length;
   return `${head}\n[... ${cut} characters cut ...]\n${tail}`;
 }

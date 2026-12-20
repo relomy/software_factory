@@ -369,3 +369,19 @@ test("a failed check with long output keeps its start and end, marks the cut and
     await root.cleanup();
   }
 });
+
+test("a failed check with long output of emoji keeps the finding well formed", async () => {
+  const stdout = `a${"😀".repeat(3000)}`;
+  const { root, runner } = await checksRunner(failedCheck(stdout));
+  try {
+    const result = await runner.run("checks", { checkAttempt: 1 });
+    assert.equal(result.result, "failed");
+    const [finding] = result.findings;
+
+    assert.ok(finding!.isWellFormed());
+    assert.equal(finding!.match(/characters cut/g)?.length, 1);
+  } finally {
+    await runner.close();
+    await root.cleanup();
+  }
+});
