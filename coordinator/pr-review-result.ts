@@ -373,11 +373,23 @@ export function prReviewResult({
         };
       return { ...base, disposition: "fixed", commit: kept };
     }
+    // Only a description problem, which is always optional, can be fixed with no commit.
+    if (
+      outcome.status === "fixed" &&
+      finding.severity === "required" &&
+      fix.commits.length === 0
+    )
+      return {
+        ...base,
+        disposition: "unresolved",
+        reason: "The fix turn made no commit.",
+      };
     if (outcome.status === "fixed") {
+      const byDescription =
+        fix.description && !outcome.commit && finding.severity === "optional";
       const commit =
-        outcome.commit && fix.commits.includes(outcome.commit)
-          ? outcome.commit
-          : fix.commits.at(-1);
+        keptCommit(outcome.commit, fix.commits) ??
+        (byDescription ? undefined : fix.commits.at(-1));
       return {
         ...base,
         disposition: "fixed",

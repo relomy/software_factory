@@ -6,6 +6,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PROVIDERS } from "./agent-phase-harness.ts";
+import { listedFindings, prReviewResult } from "./pr-review-result.ts";
 import {
   finding,
   FIXED,
@@ -229,13 +230,18 @@ test("a first turn that lists nothing fails the phase", () =>
     },
   ));
 
-test("a corrected description comes back with the result, with and without a commit", () =>
+test("a corrected description comes back with the result when no commit was needed", () =>
   withHarness(
     {
       implement: true,
       replies: [
         CHECK,
-        list(finding({ title: "The description claims a test" })),
+        list(
+          finding({
+            title: "The description claims a test",
+            severity: "optional",
+          }),
+        ),
         fixed({ number: 1, status: "fixed" }).replace(
           '"outcomes"',
           `"prSummary":${JSON.stringify(DESCRIPTION.prSummary)},"prEvidence":${JSON.stringify(DESCRIPTION.prEvidence)},"prMergeDanger":${JSON.stringify(DESCRIPTION.prMergeDanger)},"outcomes"`,
@@ -382,3 +388,61 @@ test("a settle reply is never asked for", () =>
       assert.equal(harness.prompts.length, 2);
     },
   ));
+
+test("a required finding reported fixed with no commit stands unresolved, though the description was corrected", () =>
+  withHarness(
+    {
+      implement: true,
+      replies: [
+        CHECK,
+        list(
+          finding(),
+          finding({ title: "The description is wrong", severity: "optional" }),
+        ),
+        block(
+          JSON.stringify({
+            result: "fixed",
+            outcomes: [
+              { number: 1, status: "fixed" },
+              { number: 2, status: "fixed" },
+            ],
+            ...DESCRIPTION,
+          }),
+        ),
+      ],
+    },
+    async (harness) => {
+      const result = await harness.run(undefined, CONTEXT as never);
+      const [code, description] = result.findings as Array<
+        Record<string, unknown>
+      >;
+      assert.equal(code!.disposition, "unresolved");
+      assert.match(String(code!.reason), /made no commit/u);
+      assert.equal(description!.disposition, "fixed");
+      assert.equal(result.prSummary, DESCRIPTION.prSummary);
+    },
+  ));
+
+test("each finding is credited to the commit its short id names, and a description fix to none", () => {
+  const first = "a".repeat(40);
+  const second = "b".repeat(40);
+  const { findings } = prReviewResult({
+    prose: CHECK,
+    findings: listedFindings({
+      findings: [finding(), finding(), finding({ severity: "optional" })],
+    }),
+    fix: {
+      outcomes: new Map([
+        [1, { number: 1, status: "fixed", commit: first.slice(0, 7) }],
+        [2, { number: 2, status: "fixed", commit: second.slice(0, 7) }],
+        [3, { number: 3, status: "fixed" }],
+      ]),
+      commits: [first, second],
+      description: DESCRIPTION,
+    },
+  });
+  assert.deepEqual(
+    findings.map((item) => item.commit),
+    [first, second, undefined],
+  );
+});

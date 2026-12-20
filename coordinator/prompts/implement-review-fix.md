@@ -7,7 +7,7 @@ Fix everything a person does not have to decide. Leave a finding unresolved when
 For each fix, add a test that fails without it where a test is practical, and see it fail. Make the smallest change that solves the problem. Commit each fix on its own, following the repository's commit conventions. Before each commit, run the tests for what you touched, then these configured checks. Done when all pass:
 {{checks}}
 
-Do not push.
+The coordinator already ran the repository's setup in this workspace, so skip setup. Commit with the hooks enabled. Do not push.
 
 ## Pull request description
 

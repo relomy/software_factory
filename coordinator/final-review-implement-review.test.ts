@@ -170,6 +170,8 @@ test("a standards breach held as a required finding keeps the draft, and a smell
 test("the comment names a standards review that did not run, and shows one that did", async () => {
   const none = await implementRun({ findings: [], standards: { ran: false } });
   assert.match(none.comment, /did not run/iu);
+  // Nothing else in the run reads the standards, so the comment does not claim it.
+  assert.doesNotMatch(none.comment, /the review checked/u);
   const ran = await implementRun({
     findings: [],
     standards: {
@@ -206,7 +208,7 @@ test("a description corrected with a fix commit is pushed with the commit", asyn
     commitText: "three\n",
     fix: {
       outcomes: new Map([[1, { number: 1, status: "fixed" as const }]]),
-      commits: [],
+      commits: ["c".repeat(40)],
       description: DESCRIPTION,
     },
   });
@@ -222,9 +224,27 @@ test("a fix commit that fails the final checks enters correction as before", asy
     checksFailOnReviewed: true,
     fix: {
       outcomes: new Map([[1, { number: 1, status: "fixed" as const }]]),
-      commits: [],
+      commits: ["c".repeat(40)],
     },
   });
   assert.equal(run.state.correctionCycles, 1);
   assert.equal(run.state.status, "human-review");
+});
+
+test("an issue-closing directive in a corrected description does not reach the pull request", async () => {
+  const run = await implementRun({
+    findings: [finding({ severity: "optional" })],
+    fix: {
+      outcomes: new Map([[1, { number: 1, status: "fixed" as const }]]),
+      commits: [],
+      description: {
+        ...DESCRIPTION,
+        prEvidence: `${DESCRIPTION.prEvidence}\nCloses #5`,
+      },
+    },
+  });
+  assert.equal(run.state.status, "human-review");
+  const { body } = editAt(run.events, 1);
+  assert.match(body, /Stops the retry loop\./u);
+  assert.doesNotMatch(body, /#5/u);
 });
