@@ -154,8 +154,7 @@ test("an unknown failure is reported in plain words with its reason and evidence
     [
       "baseline-setup-failed",
       { commit, command: "npm ci", exitCode: 1 },
-      "- Failing check check-02: unknown at commit " +
-        "3".repeat(40) +
+      "- check-02 fails on 3333333. Whether this run broke it is unknown" +
         ": setup failed on 1111111 (`npm ci` exited 1), so no check ran on the starting commit",
     ],
     [
@@ -189,7 +188,10 @@ test("a recorded unknown attribution without a reason still reports as unknown",
   delete state.checkAttempts[0]!.attribution[0]!.reason;
   delete state.checkAttempts[0]!.attribution[0]!.evidence;
   const body = buildRunReport(state as RunReportState);
-  assert.match(body, /- Failing check check-02: unknown at commit 3{40}$/m);
+  assert.match(
+    body,
+    /- check-02 fails on 3333333\. Whether this run broke it is unknown$/m,
+  );
 });
 
 // Checks no longer return a question, so no run records `baseline-question`; a record saved before reads as one with
@@ -200,6 +202,110 @@ test("a recorded baseline-question reason reports as unknown with no reason", ()
       commit: "1".repeat(40),
     }) as RunReportState,
   );
-  assert.match(body, /- Failing check check-02: unknown at commit 3{40}$/m);
+  assert.match(
+    body,
+    /- check-02 fails on 3333333\. Whether this run broke it is unknown$/m,
+  );
   assert.doesNotMatch(body, /asked a question/u);
+});
+
+// A checks-failed state with the configured commands and the given attributions, as the engine records them.
+function attributedState(
+  attribution: ChecksFailedRun["checkAttempts"][number]["attribution"],
+  checkCommands?: string[],
+) {
+  return {
+    ...unknownState(undefined, undefined),
+    ...(checkCommands ? { executionConfig: { checkCommands } } : {}),
+    checkAttempts: [
+      { attempt: 1, head: "3".repeat(40), result: "failed", attribution },
+    ],
+  } as RunReportState;
+}
+
+test("a failing check is named by its command and says who broke it", () => {
+  const commands = ["npm run lint", "npm run check"];
+  const line = (attribution: string, reason?: string) =>
+    buildRunReport(
+      attributedState([{ check: "check-02", attribution, reason }], commands),
+    )
+      .split("\n")
+      .filter((text) => text.startsWith("- ") && text.includes("fails on"))
+      .join("\n");
+  assert.equal(
+    line("introduced"),
+    '- "npm run check" fails on 3333333 and passes on the starting commit, so this run broke it.',
+  );
+  assert.equal(
+    line("pre-existing"),
+    '- "npm run check" fails on 3333333 and already failed on the starting commit, so it was not corrected.',
+  );
+  assert.ok(
+    line("unknown").startsWith(
+      '- "npm run check" fails on 3333333. Whether this run broke it is unknown',
+    ),
+  );
+});
+
+test("an unknown failure keeps its reason beside the command", () => {
+  const body = buildRunReport(
+    attributedState(
+      [
+        {
+          check: "check-01",
+          attribution: "unknown",
+          reason: "no-baseline",
+          evidence: { commit: "1".repeat(40) },
+        },
+      ],
+      ["npm run check"],
+    ),
+  );
+  assert.ok(
+    body.includes(
+      '- "npm run check" fails on 3333333. Whether this run broke it is unknown: the head is the starting commit 1111111',
+    ),
+    body,
+  );
+});
+
+test("a failed setup is named as setup, not as a check command", () => {
+  const body = buildRunReport(
+    attributedState(
+      [{ check: "setup", attribution: "introduced" }],
+      ["npm run check"],
+    ),
+  );
+  assert.ok(
+    body.includes(
+      "- Setup fails on 3333333 and passes on the starting commit, so this run broke it.",
+    ),
+    body,
+  );
+});
+
+test("two failing checks each get their own command", () => {
+  const body = buildRunReport(
+    attributedState(
+      [
+        { check: "check-01", attribution: "introduced" },
+        { check: "check-02", attribution: "pre-existing" },
+      ],
+      ["npm run lint", "npm test"],
+    ),
+  );
+  assert.match(body, /^- "npm run lint" fails on 3333333 and passes/m);
+  assert.match(body, /^- "npm test" fails on 3333333 and already failed/m);
+});
+
+test("a saved run without the commands names the check by its number", () => {
+  const body = buildRunReport(
+    attributedState([{ check: "check-01", attribution: "introduced" }]),
+  );
+  assert.ok(
+    body.includes(
+      "- check-01 fails on 3333333 and passes on the starting commit, so this run broke it.",
+    ),
+    body,
+  );
 });

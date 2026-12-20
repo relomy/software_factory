@@ -78,7 +78,7 @@ Each `unknown` failure carries one `reason`:
 Recording:
 
 - Run state keeps attribution per check attempt (`checkAttempts[].attribution`, entries `{ check, attribution }`, plus `reason` and `evidence` for `unknown`) and the baseline outcome as `baselineChecks`.
-- The ended-run report lists it under Verified facts in plain words, for example ``Failing check check-02: unknown at commit <head>: setup failed on 1111111 (`npm ci` exited 1), so no check ran on the starting commit``.
+- The ended-run report lists it under Verified facts in plain words, for example ``"npm run check" fails on 3333333. Whether this run broke it is unknown: setup failed on 1111111 (`npm ci` exited 1), so no check ran on the starting commit``.
 - For `unknown`, the report states only what ran and never says main is red.
 
 ## Correction

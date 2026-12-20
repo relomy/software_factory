@@ -154,7 +154,10 @@ test("model prose cannot change the reported check status", () =>
       body,
       new RegExp(`- Checks failed for commit ${"5".repeat(40)}`),
     );
-    assert.match(body, /- Failing check check-01: introduced at commit/);
+    assert.match(
+      body,
+      /- check-01 fails on 5{7} and passes on the starting commit, so this run broke it\./,
+    );
     assert.doesNotMatch(body, /- Checks passed/);
     assert.doesNotMatch(body, /- Review /);
   }));

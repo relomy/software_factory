@@ -54,7 +54,12 @@ interface VerifiedFactsState {
   writerIdentity?: unknown;
   startingCommit?: string;
   currentHead?: string;
-  executionConfig?: { runner?: string; branch?: string } | null;
+  executionConfig?: {
+    runner?: string;
+    branch?: string;
+    /** The configured check commands, in order; `check-NN` is the NNth. Absent from runs saved before they were kept. */
+    checkCommands?: unknown;
+  } | null;
   sandboxHooks?: { outcome: string } | null;
   sandcastleIgnore?: { outcome: string } | null;
   workspace?: {
@@ -133,9 +138,11 @@ export function appendVerifiedFacts(
       evidence,
     } of attempt.attribution ?? [])
       lines.push(
-        attribution === "unknown"
-          ? `- Failing check ${checkResult}: unknown at commit ${attempt.head}${unknownReasonText(reason, evidence)}`
-          : `- Failing check ${checkResult}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`,
+        `- ${failingCheckText(state, {
+          check: checkResult,
+          attribution,
+          head: attempt.head,
+        })}${attribution === "unknown" ? unknownReasonText(reason, evidence) : ""}`,
       );
   const review = [...(state.history ?? [])]
     .reverse()
@@ -144,6 +151,37 @@ export function appendVerifiedFacts(
     lines.push(
       `- Review ${review.result!.result} commit ${review.result!.reviewedHead}`,
     );
+}
+
+/** What a failing check is called: its quoted command, `Setup`, or its recorded name when the commands are not saved. */
+function checkLabel(state: VerifiedFactsState, check: string) {
+  if (check === "setup") return "Setup";
+  const number = /^check-(\d+)$/u.exec(check)?.[1];
+  const commands = state.executionConfig?.checkCommands;
+  const command =
+    number && Array.isArray(commands)
+      ? (commands as unknown[])[Number(number) - 1]
+      : undefined;
+  return typeof command === "string" ? `"${command}"` : check;
+}
+
+/** The line for one failing check: what failed on the checked commit and how the starting commit compared. */
+function failingCheckText(
+  state: VerifiedFactsState,
+  failure: { check: string; attribution: string; head: string },
+) {
+  const label = checkLabel(state, failure.check);
+  const fails = `${label} fails on ${failure.head.slice(0, 7)}`;
+  switch (failure.attribution) {
+    case "introduced":
+      return `${fails} and passes on the starting commit, so this run broke it.`;
+    case "pre-existing":
+      return `${fails} and already failed on the starting commit, so it was not corrected.`;
+    case "unknown":
+      return `${fails}. Whether this run broke it is unknown`;
+    default:
+      return `${fails} (${failure.attribution})`;
+  }
 }
 
 /** How the last check attempt relates to the attempt before it, for the "Checks" line. */
