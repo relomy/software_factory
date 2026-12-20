@@ -157,7 +157,13 @@ export function fixOutcomes(value: Raw, count: number) {
 
 /** What became of the fix turn, for the findings it was asked about: its outcomes, or why it has none. */
 export type FixReport =
-  | { outcomes: Map<number, FixOutcome>; commits: readonly string[] }
+  | {
+      outcomes: Map<number, FixOutcome>;
+      commits: readonly string[];
+      // Set when the commits were discarded after the fix turn reported on its findings: a finding it reported fixed
+      // stands unresolved with this reason, and one it left unresolved keeps its own.
+      discarded?: string;
+    }
   | { failure: string };
 
 /** The result of a pull request review: the first turn's prose as `details`, and each listed finding with its
@@ -200,6 +206,8 @@ export function prReviewResult({
         disposition: "unresolved",
         reason: "The fix turn did not report on it.",
       };
+    if (outcome.status === "fixed" && fix.discarded)
+      return { ...base, disposition: "unresolved", reason: fix.discarded };
     if (outcome.status === "fixed") {
       const commit =
         outcome.commit && fix.commits.includes(outcome.commit)

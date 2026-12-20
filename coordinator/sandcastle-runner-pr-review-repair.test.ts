@@ -57,7 +57,11 @@ async function reviewWith(
     },
     context = {},
     signal,
+    list = LIST,
+    fix = FIX,
   }: {
+    list?: string;
+    fix?: string;
     repair?: Reply;
     context?: Partial<PhaseContext>;
     signal?: AbortSignal;
@@ -70,10 +74,10 @@ async function reviewWith(
   const records: FixChecksRecord[] = [];
   const commands: string[] = [];
   const replies: Array<Reply> = [
-    () => LIST,
+    () => list,
     (move) => {
       move(FIXED);
-      return FIX;
+      return fix;
     },
     repair,
   ];
@@ -128,7 +132,7 @@ async function reviewWith(
       ...(signal ? { signal } : {}),
     } as never)) as {
       head: string;
-      findings: Array<{ disposition: string }>;
+      findings: Array<{ disposition: string; reason?: string }>;
     };
     return {
       result,
@@ -139,6 +143,7 @@ async function reviewWith(
       commands,
       reviewed: harness.head,
       dispositions: result.findings.map(({ disposition }) => disposition),
+      reasons: result.findings.map(({ reason }) => reason),
     };
   } finally {
     await harness.cleanup();
@@ -293,4 +298,28 @@ test("the run's own abort during the repair ends the phase", async () => {
       },
     }),
   );
+});
+
+test("a finding the fix turn itself left unresolved keeps its own reason when the fix commits are discarded", async () => {
+  const second = { ...finding, title: "Token is logged", line: 30 };
+  const run = await reviewWith([failure({ kind: "not-introduced" })], {
+    list: block(
+      JSON.stringify({ result: "reviewed", findings: [finding, second] }),
+    ),
+    fix: block(
+      JSON.stringify({
+        result: "fixed",
+        outcomes: [
+          { number: 1, status: "fixed", commit: FIXED },
+          { number: 2, status: "unresolved", reason: "Needs a schema change." },
+        ],
+      }),
+    ),
+  });
+  assert.equal(run.result.head, run.reviewed);
+  assert.deepEqual(run.dispositions, ["unresolved", "unresolved"]);
+  assert.deepEqual(run.reasons, [
+    "The fix commits failed the configured checks. Its changes were discarded.",
+    "Needs a schema change.",
+  ]);
 });

@@ -175,7 +175,9 @@ export async function runFixTurn(
       const discarded = await discardLeftBehind(runner, beforeHead);
       if (discarded) await recordDiscard({ ...discarded, after: "checks" });
       return {
-        failure:
+        outcomes: outcomes!,
+        commits: [],
+        discarded:
           "The fix commits failed the configured checks. Its changes were discarded.",
       };
     }
