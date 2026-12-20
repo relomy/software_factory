@@ -142,7 +142,8 @@ async function run(scenario: Scenario) {
           const again = await context.checkFixes!(repairCommit);
           record = {
             head: fixCommit,
-            failure: verdict,
+            // The failure that remains, as the runner records it.
+            failure: again.passed ? verdict : again,
             repair: { ran: true, commit: repairCommit, passed: again.passed },
             kept: again.passed,
           };
@@ -230,7 +231,7 @@ test("fix commits whose checks failed because of them, repaired once, are pushed
   assert.match(
     done.comments[0]!,
     new RegExp(
-      `The fixes first failed "${COMMAND}"; the review repaired them in ${done.repairCommit.slice(0, 7)}\\.`,
+      `The fixes first failed \`${COMMAND}\`; the review repaired them in ${done.repairCommit.slice(0, 7)}\\.`,
     ),
   );
   assert.match(done.comments[0]!, /Fixed by the review/);
@@ -264,7 +265,7 @@ test("fix commits whose checks still fail after the one repair are discarded, wi
   assert.match(
     done.comments[0]!,
     new RegExp(
-      `Fixes discarded: "${COMMAND}" still failed after one repair\\. src/a\\.ts uses 5170 tokens`,
+      `Fixes discarded: \`${COMMAND}\` still failed after one repair\\. src/a\\.ts uses 5170 tokens`,
     ),
   );
   assert.doesNotMatch(done.comments[0]!, /Fixed by the review/);
@@ -297,7 +298,7 @@ test("a check that times out discards the fixes, still posts the finished review
   assert.match(
     done.comments[0]!,
     new RegExp(
-      `Fixes discarded: "${COMMAND}" ran longer than its 5-minute limit\\.`,
+      `Fixes discarded: \`${COMMAND}\` ran longer than its 5-minute limit\\.`,
     ),
   );
   assert.equal(done.records[0]!.failure.kind, "timeout");
@@ -327,11 +328,25 @@ test("a Hook gate failure discards the fixes with no repair", async () => {
   assert.equal(done.remoteHead, done.state.currentHead);
 });
 
+test("a repair whose commit fails the Hook gate is discarded with the hook gate line, not a failed check", async () => {
+  const done = await run(
+    scenario({ failFix: true, hookGate: true, repair: "passes" }),
+  );
+  assert.equal(done.records[0]!.repair.ran, true);
+  assert.equal(done.records[0]!.failure.kind, "hook-gate");
+  assert.match(
+    done.comments[0]!,
+    /Fixes discarded: a commit skipped the repository's hooks\./,
+  );
+  assert.doesNotMatch(done.comments[0]!, /still failed after one repair/);
+  assert.equal(done.remoteHead, done.state.currentHead);
+});
+
 test("the command falls back to the check's name when the run records no configured command", async () => {
   const done = await run({ failFix: true, repair: "fails" });
   assert.match(
     done.comments[0]!,
-    /Fixes discarded: "check-01" still failed after one repair\./,
+    /Fixes discarded: `check-01` still failed after one repair\./,
   );
 });
 

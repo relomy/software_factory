@@ -2,7 +2,12 @@
 // checks on a review's fix commits (ADR 0019).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { firstErrorLine, fixChecksNote } from "./review-fix-checks.ts";
+import {
+  firstErrorLine,
+  fixChecksNote,
+  type FixChecksFailure,
+  type FixChecksRecord,
+} from "./review-fix-checks.ts";
 
 test("the first error line is the first line after the last script banner, skipping progress lines", () => {
   const lint =
@@ -16,14 +21,10 @@ test("the first error line is the first line after the last script banner, skipp
   assert.equal(firstErrorLine(format), "coordinator/a.ts");
 });
 
-test("output with no banner gives its first line, a long line is cut, and no output gives none", () => {
+test("output with no banner gives its first line, and no output gives none", () => {
   assert.equal(
     firstErrorLine("check-02 exited with code 2\nboom\nmore"),
     "boom",
-  );
-  assert.equal(
-    firstErrorLine(`check-02 exited with code 2\n${"x".repeat(500)}`).length,
-    201,
   );
   assert.equal(firstErrorLine("check-02 exited with code 2"), "");
 });
@@ -43,6 +44,74 @@ test("a repaired run names the repair commit by its first seven characters", () 
       repair: { ran: true, commit: "abc1234def", passed: true },
       kept: true,
     }),
-    'The fixes first failed "npm run check"; the review repaired them in abc1234.',
+    "The fixes first failed `npm run check`; the review repaired them in abc1234.",
+  );
+});
+
+const failed = (
+  finding: string,
+  command = "npm run check",
+): FixChecksFailure => ({
+  passed: false,
+  kind: "introduced",
+  check: "check-01",
+  command,
+  finding,
+  output: "",
+});
+const discarded = (
+  failure: FixChecksFailure,
+  repair: FixChecksRecord["repair"] = {
+    ran: true,
+    commit: "abc1234",
+    passed: false,
+  },
+) => fixChecksNote({ head: "f".repeat(40), failure, repair, kept: false });
+
+test("the first error line is public text: a host path, a mention, an image, a closing tag and a marker are neutralised", () => {
+  const note = discarded(
+    failed(
+      "check-01 exited with code 1\n> npm run check\n/Users/alice/work/src/a.ts: @octocat ![x](https://evil.example/a.png) </details> <!-- factory:run -->",
+    ),
+  );
+  assert.doesNotMatch(note, /\/Users\/alice/u);
+  assert.doesNotMatch(note, /@octocat/u);
+  assert.doesNotMatch(note, /!\[x\]\(/u);
+  assert.doesNotMatch(note, /<\/details>/u);
+  assert.doesNotMatch(note, /<!--/u);
+  assert.match(
+    note,
+    /^Fixes discarded: `npm run check` still failed after one repair\. /u,
+  );
+});
+
+test("a long first error line is cut, escapes included", () => {
+  const note = discarded(
+    failed(`check-01 exited with code 1\n${"word ".repeat(200)}`),
+  );
+  assert.ok(note.length < 300, String(note.length));
+  assert.match(note, /…$/u);
+});
+
+test("the command is named in a code span a backtick in it cannot close", () => {
+  const note = discarded(
+    failed("check-01 exited with code 1\nboom", "echo `date` && npm test"),
+  );
+  assert.match(
+    note,
+    /^Fixes discarded: ``echo `date` && npm test`` still failed/u,
+  );
+});
+
+test("a repair whose commit fails the hook gate gets the hook gate line, not a failed check", () => {
+  const hook: FixChecksFailure = {
+    passed: false,
+    kind: "hook-gate",
+    finding: "",
+    output: "",
+  };
+  assert.equal(
+    discarded(hook),
+    "Fixes discarded: a commit skipped the repository's hooks.",
   );
 });

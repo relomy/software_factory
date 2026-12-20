@@ -3,6 +3,8 @@
 // the review comment carries for it. The coordinator runs the checks and builds the failure; the runner decides on the
 // repair and records the outcome.
 import { describeLimit } from "./check-timeout.ts";
+import { codeSpan } from "./markers.ts";
+import { plainCommentLine } from "./run-comment.ts";
 
 /** Why a failed run of the checks is, or is not, worth a repair. `introduced`: every failing check passes on the
  * starting commit, so the fix commits broke it. `not-introduced`: some failure is `pre-existing` or `unknown`. */
@@ -53,28 +55,33 @@ export interface FixChecksRecord {
 /** A repair starts only when at least this much of the run remains. */
 export const REPAIR_MINIMUM_MS = 5 * 60_000;
 
+// The first error line goes in the public comment, so it is cut and escaped as the comment's other untrusted lines are.
 const ERROR_LINE_LIMIT = 200;
 
 /** The line of a failed check's finding that says what failed: the first non-blank line after the last script banner (a
  * line starting with `>`), skipping progress lines that end in `...`. The finding's own first line (`check-01 exited with
- * code 1`) is not part of the output. A match on "error" would find the lint command's banner. */
+ * code 1`) is not part of the output. A match on "error" would find the lint command's banner. It is raw text: the comment
+ * line passes it through `plainCommentLine`. */
 export function firstErrorLine(finding: string) {
   const output = finding.split("\n").slice(1);
   const banner = output.findLastIndex((line) => line.startsWith(">"));
-  const line = output
-    .slice(banner + 1)
-    .map((text) => text.trim())
-    .find((text) => text !== "" && !text.endsWith("..."));
-  if (!line) return "";
-  return line.length > ERROR_LINE_LIMIT
-    ? `${line.slice(0, ERROR_LINE_LIMIT)}…`
-    : line;
+  return (
+    output
+      .slice(banner + 1)
+      .map((text) => text.trim())
+      .find((text) => text !== "" && !text.endsWith("...")) ?? ""
+  );
 }
 
-const named = (failure: FixChecksFailure) =>
-  `"${failure.command ?? failure.check ?? "the checks"}"`;
+const named = (failure: FixChecksFailure) => {
+  const name = failure.command ?? failure.check;
+  return name === undefined ? "the checks" : codeSpan(name);
+};
 const withLine = (text: string, failure: FixChecksFailure) => {
-  const line = firstErrorLine(failure.finding);
+  const line = plainCommentLine(
+    firstErrorLine(failure.finding),
+    ERROR_LINE_LIMIT,
+  );
   return line ? `${text} ${line}` : text;
 };
 
@@ -84,6 +91,9 @@ export function fixChecksNote({ failure, repair, kept }: FixChecksRecord) {
     const commit = repair.ran ? (repair.commit?.slice(0, 7) ?? "") : "";
     return `The fixes first failed ${named(failure)}; the review repaired them in ${commit}.`;
   }
+  // A repair whose commit fails the hook gate is the same fault as a fix commit that does: no commit clears it.
+  if (failure.kind === "hook-gate")
+    return "Fixes discarded: a commit skipped the repository's hooks.";
   if (repair.ran)
     return withLine(
       `Fixes discarded: ${named(failure)} still failed after one repair.`,

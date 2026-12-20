@@ -3,6 +3,7 @@
 // each read from the run record, never from the model's text. Private to `coordinator/report.ts`.
 import type { RunHandoff } from "../handoff-tier.ts";
 import { describeCheckTimeout } from "../check-timeout.ts";
+import { codeSpan } from "../markers.ts";
 import type { RecordedCheckAttempt } from "../phase-execution-types.ts";
 import { describeSandboxHooks } from "../sandbox-hooks.ts";
 import { describeSandcastleIgnore } from "../sandcastle-ignore.ts";
@@ -156,20 +157,6 @@ function checkLabel(state: VerifiedFactsState, check: string) {
       ? commands[Number(number) - 1]
       : undefined;
   return typeof command === "string" ? codeSpan(command) : check;
-}
-
-// A code span the text cannot close early: its delimiter is one backtick longer than the longest backtick run in
-// the text, padded with a space when the text starts or ends with a backtick. A line break would end the line, so
-// control characters become spaces.
-function codeSpan(text: string) {
-  const flat = text.replaceAll(/\p{Cc}/gu, " ");
-  const longest = Math.max(
-    0,
-    ...(flat.match(/`+/gu) ?? []).map((run) => run.length),
-  );
-  const delimiter = "`".repeat(longest + 1);
-  const pad = flat.startsWith("`") || flat.endsWith("`") ? " " : "";
-  return `${delimiter}${pad}${flat}${pad}${delimiter}`;
 }
 
 /** The line for one failing check: what failed on the checked commit and how the starting commit compared. */
