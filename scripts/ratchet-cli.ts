@@ -196,27 +196,26 @@ function main(argv: string[], git: GitRun): number {
         }),
       );
     } else if (result.nextAllowance) {
-      const merged =
-        mode === "--transfer"
-          ? mergeAllowances(
-              result.nextAllowance,
-              transferredTypeScript(allowance, from!, to!),
-            )
-          : result.nextAllowance;
-      const next = mode === "--transfer" ? seedFor(merged) : merged;
-      writeAllowance(next);
-      console.log(
-        mode === "--transfer"
-          ? `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
-              result.moved ?? {},
-            )
-              .map(([rule, amount]) => `${rule}=${amount}`)
-              .join(", ")}. ${transferNote}`
-          : "Shrank ratchet allowance.",
-      );
-      const note =
-        mode === "--transfer" ? seededMessage(merged, next, to!) : undefined;
-      if (note) console.log(note);
+      if (mode === "--transfer") {
+        const merged = mergeAllowances(
+          result.nextAllowance,
+          transferredTypeScript(allowance, from!, to!),
+        );
+        const next = seedFor(merged);
+        writeAllowance(next);
+        console.log(
+          `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
+            result.moved ?? {},
+          )
+            .map(([rule, amount]) => `${rule}=${amount}`)
+            .join(", ")}. ${transferNote}`,
+        );
+        const note = seededMessage(merged, next, to!);
+        if (note) console.log(note);
+      } else {
+        writeAllowance(result.nextAllowance);
+        console.log("Shrank ratchet allowance.");
+      }
     }
     return 0;
   }
