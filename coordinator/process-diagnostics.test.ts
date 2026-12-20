@@ -183,7 +183,7 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
     process.emit("SIGTERM");
     assert.equal(await running, 1);
 
-    const events = readJsonLines(
+    const lines = readJsonLines(
       await readFile(
         join(
           stateDirectory,
@@ -193,7 +193,13 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
         ),
         "utf8",
       ),
-    ).filter(isRecord);
+    );
+    const events = lines.filter(isRecord);
+    assert.equal(
+      events.length,
+      lines.length,
+      "every lifecycle line is an object",
+    );
     assert.deepEqual(
       events.map(({ event }) => event),
       ["run-started", "signal-received", "run-error", "run-ended"],
