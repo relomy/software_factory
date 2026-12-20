@@ -4,19 +4,16 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import {
+  isRecord,
+  readJsonLines,
+} from "../scripts/test-support/json-reader.ts";
 import { main } from "./cli.ts";
 import {
   createProcessDiagnostics,
   installProcessReporters,
   type ProcessEventDetails,
 } from "./process-diagnostics.ts";
-
-interface LifecycleLine {
-  event: string;
-  runId: string;
-  signal?: string;
-  exitCode?: number;
-}
 
 test("process diagnostics correlate phase lifecycle events and retain signal and exit details", () => {
   const lines: unknown[] = [];
@@ -186,7 +183,7 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
     process.emit("SIGTERM");
     assert.equal(await running, 1);
 
-    const events = (
+    const lines = readJsonLines(
       await readFile(
         join(
           stateDirectory,
@@ -195,11 +192,14 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
           "coordinator-lifecycle.jsonl",
         ),
         "utf8",
-      )
-    )
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line) as LifecycleLine);
+      ),
+    );
+    const events = lines.filter(isRecord);
+    assert.equal(
+      events.length,
+      lines.length,
+      "every lifecycle line is an object",
+    );
     assert.deepEqual(
       events.map(({ event }) => event),
       ["run-started", "signal-received", "run-error", "run-ended"],
