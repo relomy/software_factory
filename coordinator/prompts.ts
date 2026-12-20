@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectExplorePrompt } from "./explore-prompt-selection.ts";
 import { errorMessageText } from "./error-output.ts";
+import { summarizeIssue } from "./issue-details.ts";
 import { renderIssueImages, type IssueImages } from "./issue-images.ts";
 import {
   EXPLORATION_NULL_MEMBERS,
@@ -194,7 +195,7 @@ export async function buildPhasePrompt(
     draftDirectory: context.draftDirectory ?? "",
     evidenceDirectory: context.evidenceDirectory ?? "",
     title: task.title ?? "Untitled",
-    issueDetails: JSON.stringify(task.input.issue ?? {}),
+    issueDetails: JSON.stringify(summarizeIssue(task.input.issue)),
     linkedContext: JSON.stringify(task.input.linkedContext ?? {}),
     // A PR-head review compares against the merge-base with the PR's target branch (`reviewBase`); the
     // starting commit there is the PR head itself, which would make every range empty.

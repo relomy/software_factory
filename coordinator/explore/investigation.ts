@@ -29,6 +29,7 @@ import {
   trustPolicyOf,
 } from "../trusted-text.ts";
 import { fileCandidates } from "./candidate-filing.ts";
+import { summarizeIssue } from "../issue-details.ts";
 import { validateExploreTarget } from "./github.ts";
 import {
   HOST_PREPARATION_NOTE,
@@ -199,7 +200,12 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     request: issue.body || "(Empty issue body)",
     input: { head, issue, comments },
   };
-  if (Buffer.byteLength(JSON.stringify(task), "utf8") > CONTEXT_BYTES)
+  // The prompt renders the issue's summary and the body once, so the envelope counts that, not the REST payload.
+  const rendered = {
+    ...task,
+    input: { ...task.input, issue: summarizeIssue(issue) },
+  };
+  if (Buffer.byteLength(JSON.stringify(rendered), "utf8") > CONTEXT_BYTES)
     throw new Error(
       `Complete originating discussion exceeds Explore's ${CONTEXT_BYTES}-byte context envelope`,
     );
