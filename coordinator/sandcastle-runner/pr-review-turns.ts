@@ -339,11 +339,14 @@ async function checkFixCommits(
   const passed = again?.passed === true;
   const remaining = again && !again.passed ? again : verdict;
   const repair = { ran: true as const, commit: left.commits.at(-1), passed };
-  if (!passed && againHead && remaining.kind === "introduced") {
+  if (!passed && remaining.kind === "introduced") {
+    // A repair with no head to check leaves nothing to keep: the walk starts from the fix turn's own commits.
+    if (!againHead) await discardLeftBehind(runner, fixHead);
+    const failedHead = againHead ?? fixHead;
     const stepped = await stepBack(runner, {
       checkFixes,
-      skip: [fixHead, againHead],
-      from: againHead,
+      skip: [fixHead, failedHead],
+      from: failedHead,
       beforeHead,
     });
     if (stepped.record) {
@@ -369,7 +372,7 @@ async function checkFixCommits(
   return { kept: passed, repairCommits: passed ? left.commits : [] };
 }
 
-// The repair failed: the commits before the head that failed the re-check, newest first, each checked as the first check
+// The repair failed: the commits before the last head that failed the checks, newest first, each checked as the first check
 // was, with no model turn. The first that passes is the new head; a commit already checked is not checked again. A check
 // that times out ends the walk with nothing kept; the checks it ran are returned either way. The checks run in
 // sequence: each verdict decides the next step.

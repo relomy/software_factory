@@ -273,7 +273,7 @@ const unclean: Array<[string, Reply]> = [
   ],
 ];
 for (const [name, repair] of unclean)
-  test(`a repair that ${name} has everything discarded and is not checked`, async () => {
+  test(`a repair that ${name} is not checked, and the only fix commit is discarded`, async () => {
     const run = await reviewWith([failure(), { passed: true }], { repair });
     assert.equal(run.result.head, run.reviewed);
     assert.deepEqual(run.dispositions, ["unresolved"]);
@@ -379,6 +379,40 @@ test("a failed repair steps back to the newest fix commit that passes, keeps the
     ],
   });
 });
+
+const uncleanRepairs: Array<[string, Reply]> = [
+  [
+    "leaves uncommitted changes",
+    (move) => {
+      move(C5, " M src/a.ts");
+      return "done";
+    },
+  ],
+  ["fails", () => new Error("the model failed")],
+  ["makes no commit", () => "done"],
+];
+for (const [name, repair] of uncleanRepairs)
+  test(`a repair that ${name} still steps back to the newest fix commit that passes`, async () => {
+    const run = await reviewWith([failure(), failure(), pass], {
+      ...twoFindings,
+      repair,
+    });
+    assert.deepEqual(
+      run.asked,
+      [C4, C3, C2],
+      "nothing of the repair is checked",
+    );
+    assert.equal(run.result.head, C2);
+    assert.deepEqual(run.dispositions, ["fixed", "unresolved"]);
+    assert.deepEqual(run.records[0]!.steppedBack, {
+      head: C2,
+      dropped: [C3, C4],
+      checked: [
+        { commit: C3, passed: false },
+        { commit: C2, passed: true },
+      ],
+    });
+  });
 
 test("a finding whose commit is not one the fix turn made reads as unresolved after a step back", async () => {
   const run = await reviewWith([failure(), failure(), pass], {
