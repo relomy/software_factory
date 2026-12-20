@@ -32,7 +32,7 @@ The issue body above may list earlier proposals and the areas examined by recent
 - No other skill, tool or document is needed. Everything you need for this review is in this prompt and in the repository.
 
 Material evidence directory (private, already created in the existing writable runtime mount): {{evidenceDirectory}}
-Save material command output, relevant source snippets, patches (including untracked experimental files), and useful supporting artifacts here before reverting changes or disposing of an experiment. Use descriptive filenames and relative artifact paths within this directory. Preserve earlier experiments; do not overwrite their evidence with a later condition. Save evidence before writing a milestone draft and before another expensive experiment. Files outside this directory, especially the experimental worktree and temporary directories, may be removed at cleanup. Do not copy credentials or unrelated sensitive data. An exhaustive command recorder is not required.
+Save material command output, relevant source snippets, patches (including untracked experimental files) and useful supporting artifacts here, with descriptive filenames and relative artifact paths, before reverting a change or disposing of an experiment. Keep each earlier experiment's files; a later condition gets new files. Save evidence before writing a milestone draft and before another expensive experiment. Files outside this directory, especially the experimental worktree and temporary directories, may be removed at cleanup. Leave out credentials and unrelated sensitive data.
 
 Do not commit, push, create pull requests, handoffs or deployments, make production changes, change labels or triage, or deliver implementation. Do not create tickets yourself, access GitHub credentials or publish anything: the host coordinator publishes your report and then files each entry of `candidates` as its own issue, so each brief must make sense without the report.
 
@@ -87,7 +87,7 @@ Classify what a candidate depends on, because it decides how the deepened module
 
 ### The reading floor
 
-Before you conclude, you must have read the instructions, standards, `GLOSSARY.md` and `docs/adr/` (those that exist), and then at least **5 areas**, or all of them if the repository has fewer. An **area** is a module- or directory-sized part of the repository whose main files you read closely enough to judge its interface, its callers and its tests. Listing a file, or seeing it in `git log`, does not count as examining it. Do not stop merely because the first explanation seems plausible, because the first pass found only mechanical churn, or because the first area looks fine; look in the code itself. Stop when you have met the floor and the evidence supports your ranking, or when the budget expires. Do not wait for interactive answers.
+Before you conclude, you must have read the instructions, standards, `GLOSSARY.md` and `docs/adr/` (those that exist), and then at least **5 areas**, or all of them if the repository has fewer. An **area** is a module- or directory-sized part of the repository whose main files you read closely enough to judge its interface, its callers and its tests. Listing a file, or seeing it in `git log`, does not count as examining it. Do not stop merely because the first explanation seems plausible, because the first pass found only mechanical churn, or because the first area looks fine; look in the code itself. Stop when you have met the floor and the evidence supports your ranking, or when the budget expires.
 
 ## Ranking ideas
 
