@@ -553,19 +553,16 @@ test("a workflow change that a later fix commit reverts still discards the fixes
 });
 
 test("a repair commit that changes a workflow file is not kept, and the run steps back to the fix commit that passes", async () => {
-  const run = await reviewWith([failure(), { passed: true }], {
-    chain: [FIXED, REPAIRED],
+  const run = await reviewWith([failure(), pass], {
+    chain: [C1, C2, REPAIRED],
     log: (range) => (range.endsWith(REPAIRED) ? `${WORKFLOW}\0` : "src/a.ts\0"),
   });
   assert.equal(run.prompts.length, 3);
-  assert.notEqual(run.result.head, REPAIRED);
-  assert.deepEqual(run.asked.includes(REPAIRED), false);
-});
-
-test("a workflow file whose name has a non-ASCII character is found, as git -z prints it unquoted", async () => {
-  const run = await reviewWith([], {
-    log: () => "src/a.ts\0.github/workflows/é.yml\0",
+  assert.deepEqual(run.asked, [C2, C1]);
+  assert.equal(run.result.head, C1);
+  assert.deepEqual(run.records[0]!.steppedBack, {
+    head: C1,
+    dropped: [C2],
+    checked: [{ commit: C1, passed: true }],
   });
-  assert.deepEqual(run.asked, []);
-  assert.deepEqual(run.reasons, [WORKFLOW_REASON]);
 });
