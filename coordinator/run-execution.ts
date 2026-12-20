@@ -151,6 +151,7 @@ export async function executeAdmittedRun(
   };
   process.once("SIGINT", onInterrupt);
   process.once("SIGTERM", onTerminate);
+  const deadlineAt = Date.now() + options.deadlineMinutes * 60_000;
   const deadline = setTimeout(
     () =>
       controller.abort(
@@ -167,6 +168,7 @@ export async function executeAdmittedRun(
       signal: hostAccess
         ? AbortSignal.any([controller.signal, hostAccess.signal])
         : controller.signal,
+      deadlineAt,
       resumeChecks: options.resumeChecks,
       resumePublication,
       retryEnded,

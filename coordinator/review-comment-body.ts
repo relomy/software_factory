@@ -55,6 +55,8 @@ export function buildReviewCommentBody({
     reviewAuditFlags?: AuditFlag[] | null;
     // Set for a pull request review (ADR 0019): findings only, and the fixes it made are listed beside them.
     reviewPrReview?: boolean;
+    // The one line about the checks the review's fix commits failed, and what became of them.
+    reviewFixChecksNote?: string | null;
     reviewGate?: SavedReviewGate | null;
     // The implement run's standards review (ADR 0020); absent for a run that had none, such as a pull request review.
     standardsReview?: StandardsReviewRecord | null;
@@ -116,6 +118,8 @@ export function buildReviewCommentBody({
         ),
       );
   }
+  if (state.reviewFixChecksNote)
+    review.push(neutralizeMarkers(state.reviewFixChecksNote));
   // The result carried a corrected body that the factory could not apply to a pull request it does not own.
   if (
     state.prEditRequired &&

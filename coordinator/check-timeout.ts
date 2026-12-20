@@ -55,6 +55,8 @@ function listNames(names: string[]) {
 }
 
 interface CheckAttempts {
+  status?: string;
+  failedPhase?: string;
   checkAttempts?: { result?: string; diagnostic?: unknown }[];
 }
 
@@ -66,10 +68,15 @@ export function lastCheckTimeout(state: CheckAttempts) {
     : null;
 }
 
-/** The check that hit the per-check limit in the last check attempt, or null when the last attempt had no timeout. */
+/** The check that hit the per-check limit in the last check attempt, or null when the last attempt had no timeout or the
+ * timeout did not end the run: the run did not end failed, or it failed in a later step (a pull request review's fix
+ * commits whose check timed out are discarded, and the review is still posted). */
 export function describeCheckTimeout(
   state: CheckAttempts,
 ): CheckTimeout | null {
+  if (state.status !== undefined && state.status !== "failed") return null;
+  if (state.failedPhase !== undefined && state.failedPhase !== "checks")
+    return null;
   const diagnostic = lastCheckTimeout(state);
   if (!diagnostic) return null;
   const { check, limitMs, command, skippedChecks } = diagnostic;

@@ -30,7 +30,11 @@ import {
   withAddendum,
   type Correction,
 } from "./correction-turn.ts";
-import type { CorrectionAddendum, ExtraCorrection } from "../run-task-types.ts";
+import type {
+  CorrectionAddendum,
+  ExtraCorrection,
+  PhaseContext,
+} from "../run-task-types.ts";
 import {
   recordAgentTurnFailure,
   type Continuation,
@@ -69,7 +73,10 @@ interface ModelTurn extends Turn {
 }
 
 // The phase context members the turns read; the coordinator passes more.
-interface TurnsContext extends FailureContext {
+interface TurnsContext
+  extends
+    FailureContext,
+    Pick<PhaseContext, "checkFixes" | "recordFixChecks" | "deadlineAt"> {
   observation: unknown;
   signal?: AbortSignal;
   readyForFirstTurn?: () => Promise<void>;
@@ -83,7 +90,7 @@ interface TurnsContext extends FailureContext {
   recordReviewDiscard?: (discarded: {
     commits: string[];
     files: string[];
-    after: "review" | "fix" | "standards";
+    after: "review" | "fix" | "checks" | "standards";
   }) => Promise<void>;
   // The standards review session's outcome (ADR 0020): its verdict and final message, or `ran: false`.
   recordStandardsReview?: (record: StandardsReviewRecord) => Promise<void>;
@@ -96,6 +103,7 @@ type TurnsRunner = Parameters<typeof cleanupAgentPhase>[0] &
   Parameters<typeof invalidResultError>[0] & {
     sandbox: { run: (options: unknown) => Promise<ModelTurn> } | undefined;
     model: string;
+    checks: readonly string[];
     codexSessionStorage: unknown;
     nativeExecutionStarted: boolean;
     sourceGitGuard: () => Promise<{
@@ -390,6 +398,8 @@ export async function runAgentTurns(
       return latest;
     }
     await context.recordReviewList?.(prReviewResult({ prose, findings }));
+    // The repair turn resumes the fix turn's own session, not the list turn's.
+    let fixSession: ModelTurn = latest;
     const fix = await runFixTurn(runner, {
       from: latest,
       findings,
@@ -397,23 +407,15 @@ export async function runAgentTurns(
       beforeHead,
       signal: context.signal,
       shape,
-      send: async (prompt) => {
-        const fixed = await (observeCodexTurn as ObserveTurn)(
-          context.observation,
-          (turnCount += 1),
-          () =>
-            latest.resume!(prompt, {
-              logging: modelLogging(
-                extraLogPath("fix").replace(/\.log$/, ".raw.log"),
-              ),
-            }).catch(invocationFailure),
-          runner.findCodexSession,
-        );
-        turn = fixed;
-        return fixed;
-      },
-      recordDiscard: (discarded) =>
-        context.recordReviewDiscard?.({ ...discarded, after: "fix" }),
+      checks: runner.checks,
+      send: async (prompt, name) =>
+        (fixSession = turn = await resumeFrom(
+          fixSession,
+          prompt,
+          extraLogPath(name),
+        )),
+      recordDiscard: (discarded) => context.recordReviewDiscard?.(discarded),
+      checking: context,
     });
     prReviewOutput = prReviewResult({ prose, findings, fix });
     return latest;
@@ -454,7 +456,7 @@ export async function runAgentTurns(
       if (standardsFirst)
         writePrivate(standardsLogPath.replace(/\.log$/, ".raw.log"), "");
       if (prReview)
-        for (const name of ["screenshots", "fix"])
+        for (const name of ["screenshots", "fix", "repair"])
           writePrivate(extraLogPath(name).replace(/\.log$/, ".raw.log"), "");
     }
     // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git

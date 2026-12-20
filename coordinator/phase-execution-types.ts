@@ -1,6 +1,7 @@
 import type { ModelCommandsRecord } from "./model-commands.ts";
 // The views `makePhaseExecution` takes of the run: its scope, a phase's history entry and its normalized result. Types
 // only, so the factory stays under the file limit.
+import type { FixChecker } from "./review-fix-checks.ts";
 import type { CheckedPhaseRunner } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import type {
@@ -73,7 +74,11 @@ export interface PhaseExecutionScope {
   options: {
     modelSelection?: unknown;
     inspectTaskWorkspace?: TaskWorkspaceInspector;
+    // When the run's deadline falls, as a time in milliseconds since the epoch.
+    deadlineAt?: number;
   };
+  // A pull request review's checks on its fix commits (ADR 0019), run inside the review phase.
+  checkFixes?: FixChecker;
   phaseRunner: CheckedPhaseRunner;
   discussionReader?: (request: {
     sourceIssue?: { repo: string; issue: number };

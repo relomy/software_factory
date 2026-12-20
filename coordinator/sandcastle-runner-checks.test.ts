@@ -122,6 +122,29 @@ test("each check runs under a 5-minute limit", async (t) => {
   }
 });
 
+test("a check that times out inside a pull request review's fix check stops only its own sandbox, so the review's sandbox still answers", async () => {
+  const { root, runner, sandboxes } = await checksRunner(
+    () => new Promise(() => {}),
+    { extra: { commandTimeoutMs: 5 } },
+  );
+  try {
+    await assert.rejects(
+      runner.run("checks", {
+        checkAttempt: 1,
+        keepWorkspaceOnTimeout: true,
+      }),
+      /exceeded its 5 ms limit/,
+    );
+    const [model, checks] = sandboxes.map(({ sandbox }) => sandbox);
+    assert.equal(model!.closes, 0, "the review's sandbox stays open");
+    assert.equal(checks!.closes, 1, "the check is stopped");
+    assert.equal(await runner.readHead(), root.head);
+  } finally {
+    await runner.close().catch(() => {});
+    await root.cleanup();
+  }
+});
+
 test("timed out checks retain streamed stdout while the sandbox closes", async () => {
   const { root, runner, sandboxes, diagnostic } = await checksRunner(
     (_command, { onLine }) => {

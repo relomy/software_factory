@@ -23,7 +23,10 @@ See the change with `git diff {{baseCommit}}...HEAD`. The repository's rules are
 3. Try to make each one happen. Trace the real path from start to finish, or write a small throwaway test. The pull request's own tests passing does not settle it: they only cover what the author thought of.
 4. Check that the change does everything the issue asks, and nothing it does not.
 
-Do not run lint, type checks or the full test suite; that is done separately. Leave the code as you found it.
+These configured checks already passed on this commit:
+{{checks}}
+
+Spend the review on what they cannot catch. Leave the code as you found it.
 
 Report each problem with its file and line, what triggers it, what goes wrong, how you confirmed it, and whether it must be fixed before merging. List separately anything you suspect but could not confirm. If you find nothing, say what you tried.
 

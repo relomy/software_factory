@@ -145,13 +145,35 @@ export function explorationResultMembers(architectureReview: boolean): string {
 // The follow-up prompts of a pull request review's second and third turns, filled in by the runner (the resumed turn
 // is not a Sandcastle prompt file).
 export async function prReviewFollowUp(
-  name: "pr-review-list" | "pr-review-fix",
-  confirmedFindings?: string,
+  name: "pr-review-list" | "pr-review-fix" | "pr-review-repair",
+  {
+    confirmedFindings,
+    checks,
+    findings,
+  }: {
+    confirmedFindings?: string;
+    checks?: readonly string[] | null;
+    // The failing checks' output, for the repair turn.
+    findings?: string;
+  } = {},
 ) {
   const text = await readFile(join(PROMPT_DIRECTORY, `${name}.md`), "utf8");
+  // One pass over the template, so text a placeholder is filled with is never read as a placeholder.
+  const values: Record<string, string> = {
+    confirmedFindings: confirmedFindings ?? "",
+    checks: (checks ?? []).map((check) => `- ${check}`).join("\n"),
+    // Check output cannot close the block it is shown in.
+    findings: (findings ?? "").replace(
+      /<\/check-output\s*>/giu,
+      "<\\/check-output>",
+    ),
+  };
   return text
     .trimEnd()
-    .replace("{{confirmedFindings}}", () => confirmedFindings ?? "");
+    .replace(
+      /\{\{(confirmedFindings|checks|findings)\}\}/gu,
+      (_placeholder, key: string) => values[key]!,
+    );
 }
 
 // What the review is given in place of the standards review when that session produced nothing usable.

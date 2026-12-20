@@ -167,13 +167,16 @@ A linked reference in an Explore discussion whose repository differs from the ru
 The checks re-run on the starting commit, in a throwaway worktree, when a check fails. Its results label each failure.
 
 **Attribution**:
-The label a failed check gets from comparing head to the baseline, by check name. Only these values exist: `introduced` (fails at head, not at the baseline), `pre-existing` (fails at both), `unknown` (no baseline result can vouch for it; carries a reason).
+The label a failed check gets from comparing head to the baseline, by check name. Only these values exist: `introduced` (fails at head, not at the baseline), `pre-existing` (fails at both), `unknown` (no baseline result can vouch for it; carries a reason). A pull request review's fix commits get no baseline run: the saved passing check at the starting commit is the baseline, so a failure on them is `introduced`, or `unknown` when none is saved.
 
 **Hook gate**:
 The host-side verification that re-runs the repository's `commit-msg` and `pre-commit` hooks, taken from the starting commit, over every commit the model made. A rejection means a hook was bypassed.
 
 **Correction**:
 The phase in which the model fixes `introduced` and `unknown` check failures, hook-gate rejections and blocking review findings. All correction sites in a run share one budget.
+
+**Repair turn**:
+The one model turn that resumes a pull request review's fix turn's own session, with the output of the configured checks that failed on the fix commits, when every failing check is attributed `introduced` and at least 5 minutes of the run remain. Its reply is not read; the checks run again on its commit. Not a **Correction** (no shared budget) and not a **Correction turn**.
 
 **Source-git guard**:
 The control that keeps model phases from changing the run repository's git data other than the task branch: read-only mounts prevent, ref snapshots detect. A detected change ends the run `failed`.

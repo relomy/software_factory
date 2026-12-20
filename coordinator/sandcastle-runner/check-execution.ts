@@ -10,6 +10,7 @@ import { setupFinding } from "../sandbox-setup.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 import { checkOutputExcerpt } from "../check-output-excerpt.ts";
 import { errorMessageText } from "../error-output.ts";
+import { closeExecution } from "../execution-cleanup.ts";
 
 export const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
@@ -25,6 +26,7 @@ interface CheckSandbox {
     command: string,
     options?: { onLine?: (line: string) => void },
   ) => Promise<CommandResult>;
+  close?: () => Promise<unknown>;
 }
 
 // The attempt a check run belongs to; `head` is the baseline commit, set for a baseline run only.
@@ -34,6 +36,8 @@ interface CheckContext {
   checkAttempt?: number;
   currentHead?: string;
   signal?: AbortSignal;
+  // A check that times out stops its own sandbox only, not the whole task workspace (see `execWithDeadline`).
+  keepWorkspaceOnTimeout?: boolean;
 }
 
 interface SetupFailureError {
@@ -97,6 +101,7 @@ interface ChecksInRunner {
     milliseconds: number,
     signal: AbortSignal | undefined,
     checkSandbox: CheckSandbox,
+    keepWorkspace?: boolean,
   ) => Promise<CommandResult>;
   diagnostics: Pick<Diagnostics, "write" | "checkFiles">;
 }
@@ -183,6 +188,7 @@ export async function runChecksIn(
               runner.commandTimeoutMs,
               context.signal,
               sandbox,
+              context.keepWorkspaceOnTimeout,
             ),
           (execution: CommandResult) =>
             execution.exitCode === 0 ? "completed" : "failed",
@@ -271,6 +277,7 @@ export async function execWithDeadline(
   milliseconds: number,
   signal: AbortSignal | undefined,
   checkSandbox: CheckSandbox,
+  keepWorkspace = false,
 ) {
   let partialStdout = "";
   let partialStdoutTruncated = false;
@@ -309,7 +316,9 @@ export async function execWithDeadline(
     failure.partialStdoutAvailable = true;
     failure.partialStdoutTruncated = partialStdoutTruncated;
     try {
-      await runner.close();
+      // A pull request review's fix check runs while the review's own sandbox is open and still needed: stop the check's
+      // sandbox, not the workspace.
+      await (keepWorkspace ? closeExecution(checkSandbox) : runner.close());
     } catch (closeError) {
       failure.closeError = errorMessageText(closeError);
     }

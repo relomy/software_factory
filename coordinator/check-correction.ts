@@ -21,6 +21,8 @@ import {
 } from "./check-attribution.ts";
 import type { checkCommitHooks } from "./hook-gate.ts";
 import { errorMessageText } from "./error-output.ts";
+import { lastCheckTimeout } from "./check-timeout.ts";
+import type { FixChecksVerdict } from "./review-fix-checks.ts";
 
 export const MAX_CORRECTION_CYCLES = 2;
 
@@ -28,6 +30,7 @@ export const MAX_CORRECTION_CYCLES = 2;
 type CheckResult = BaselineChecksResult;
 interface AttributedFailure {
   check: string;
+  finding: string;
   attribution: string;
   reason?: string;
   evidence?: unknown;
@@ -108,13 +111,16 @@ export function makeCheckCorrection({
     })();
     return baselineChecks;
   };
-  const attributedChecks = async (head: string) => {
+  const attributedChecksWith = async (
+    head: string,
+    baseline: (commit: string) => Promise<CheckResult>,
+  ) => {
     const checks = await runChecksAndAttribute(
       { head, baseCommit: state.startingCommit ?? task.input.head },
       {
         runner: {
           head: (commit: string) => phase("checks", { head: commit }),
-          baseline: baselineAt,
+          baseline,
         },
       },
     );
@@ -136,6 +142,8 @@ export function makeCheckCorrection({
     }
     return checks;
   };
+  const attributedChecks = (head: string) =>
+    attributedChecksWith(head, baselineAt);
 
   // One correction cycle on the current head. Returns the finished state when the run ends (a question or a
   // blocker); otherwise the head and the shared cycle budget advance and it returns undefined.
@@ -276,16 +284,85 @@ export function makeCheckCorrection({
       covered = false;
     }
   };
-  // Whether the checks, and the hook gate, pass on a commit the pull request review's fix turn made (ADR 0019). There is
-  // no correction cycle: a commit that fails is discarded by the caller, and the run's own abort still ends the run.
-  const fixChecks = async (head: string) => {
+  // The command a check name stands for, from the commands the run was configured with; the name itself when the run
+  // records none.
+  const commandOf = (check: string) => {
+    const commands = state.executionConfig?.checkCommands;
+    const index = Number(/^check-(\d+)$/u.exec(check)?.[1]) - 1;
+    const command = Array.isArray(commands)
+      ? (commands[index] as unknown)
+      : undefined;
+    return typeof command === "string" ? command : undefined;
+  };
+
+  // The checks, and the hook gate, on a commit the pull request review's fix turn made (ADR 0019), run while that review
+  // phase is open. A failure says why it failed: the runner repairs only one the commits introduced. It is attributed from
+  // the saved passing checks at the starting commit and never by a baseline run (see `startingCommitPassed`). A check that times
+  // out is a verdict, not a thrown error, so the finished review is still posted. The run's own abort ends the run.
+  let fixHeadPassed: string | undefined;
+  // What the starting commit says about a failure on the fix commits, with no run of the checks on it: a pull request
+  // review starts only after the configured checks passed on the starting commit, and that attempt is saved, so every
+  // check that fails on the fix head was broken by the fix commits. A run that saved no such attempt has no baseline to
+  // vouch for it, and a baseline run here would create the branch `<task branch>-baseline`, which the review turn's
+  // source git guard fails the phase for. The failure is then `unknown`.
+  const startingCommitPassed = async (commit: string): Promise<CheckResult> => {
+    const passed = state.checkAttempts.some(
+      (attempt: { head?: string; result?: string }) =>
+        attempt.head === commit && attempt.result === "passed",
+    );
+    if (!passed)
+      throw new Error(
+        `The saved run records no passing checks at the starting commit ${commit}; a review's fix commits are not checked against a baseline run`,
+      );
+    return { result: "passed", findings: [] } as CheckResult;
+  };
+  const fixChecks = async (head: string): Promise<FixChecksVerdict> => {
     const previous = state.currentHead;
     state.currentHead = head;
     try {
-      const checks = await attributedChecks(head);
+      let checks;
+      try {
+        checks = await attributedChecksWith(head, startingCommitPassed);
+      } catch (error) {
+        const timeout = lastCheckTimeout(state);
+        if (signal?.aborted || !timeout) throw error;
+        return {
+          passed: false,
+          kind: "timeout",
+          check: timeout.check,
+          command: timeout.command,
+          finding: "",
+          output: "",
+          limitMs: timeout.limitMs,
+        };
+      }
       signal?.throwIfAborted();
-      if (checks.failures.length > 0) return false;
-      return !(await rangeRejected(checks));
+      const failures = checks.failures as AttributedFailure[];
+      const [first] = failures;
+      if (first)
+        return {
+          passed: false,
+          kind: failures.every(
+            ({ attribution }) => attribution === "introduced",
+          )
+            ? "introduced"
+            : "not-introduced",
+          check: first.check,
+          command: commandOf(first.check),
+          finding: first.finding,
+          output: failures.map(({ finding }) => finding).join("\n\n"),
+        };
+      const hookBypassBefore = state.hookBypass;
+      if (await rangeRejected(checks)) {
+        // The commits are discarded, so the saved run keeps the bypass result of the head it ends on, not of theirs. No
+        // later run of the gate corrects it when that head was verified before the review.
+        if (hookBypassBefore === undefined) delete state.hookBypass;
+        else state.hookBypass = hookBypassBefore;
+        await persist(statePath, state);
+        return { passed: false, kind: "hook-gate", finding: "", output: "" };
+      }
+      fixHeadPassed = head;
+      return { passed: true };
     } finally {
       state.currentHead = previous;
     }
@@ -296,5 +373,7 @@ export function makeCheckCorrection({
     rangeRejected,
     finalChecks,
     fixChecks,
+    // The fix head the checks and the hook gate passed on, so the final checks do not run it again.
+    fixHeadPassed: () => fixHeadPassed,
   };
 }

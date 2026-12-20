@@ -24,3 +24,17 @@ export function fenceFor(text: string): string {
   );
   return "`".repeat(Math.max(3, longest + 1));
 }
+
+// A code span the text cannot close early: its delimiter is one backtick longer than the longest backtick run in
+// the text, padded with a space when the text starts or ends with a backtick. A line break would end the line, so
+// control characters become spaces.
+export function codeSpan(text: string) {
+  const flat = text.replaceAll(/\p{Cc}/gu, " ");
+  const longest = Math.max(
+    0,
+    ...(flat.match(/`+/gu) ?? []).map((run) => run.length),
+  );
+  const delimiter = "`".repeat(longest + 1);
+  const pad = flat.startsWith("`") || flat.endsWith("`") ? " " : "";
+  return `${delimiter}${pad}${flat}${pad}${delimiter}`;
+}

@@ -35,6 +35,7 @@ import {
   type ModelCommandsRecord,
 } from "./model-commands.ts";
 import { closesOf, reviewPullRequest } from "./review-pull-request.ts";
+import { makeFixChecking } from "./phase-execution/fix-checking.ts";
 import type { ExtraCorrection, WorkspaceRecord } from "./run-task-types.ts";
 
 export function makePhaseExecution({
@@ -51,6 +52,7 @@ export function makePhaseExecution({
   observe,
   observationIdentity,
   phaseObservation,
+  checkFixes,
 }: PhaseExecutionScope) {
   // `reviewed` is the structured part of a `reviewed` result, given for that result only: the findings are kept with the
   // counts the gate is tuned on, zero when it has none.
@@ -166,6 +168,8 @@ export function makePhaseExecution({
     state.runRepository.taskWorkspace = path;
     await persist(statePath, state);
   };
+  const fixChecking = makeFixChecking({ state, statePath, checkFixes });
+
   // One overload per family, as `PhaseCall` states them; the implementation returns the union of them.
   function phase(
     name: "implementation" | "correction",
@@ -205,7 +209,13 @@ export function makePhaseExecution({
   // publication, the review comment and the report are not phases, so they are never retried here.
   async function retryableFault(error: unknown, startHead: string) {
     const cause = transientCauseOf(error);
-    if (!cause || state.automaticRetries?.length || signal?.aborted)
+    // The review's checks on its fix commits spend no retry; the review's own stays unspent.
+    if (
+      !cause ||
+      fixChecking.running() ||
+      state.automaticRetries?.length ||
+      signal?.aborted
+    )
       return undefined;
     return (await leftNothingBehind(startHead)) ? cause : undefined;
   }
@@ -246,6 +256,7 @@ export function makePhaseExecution({
       delete state.reviewPrReview;
       delete state.standardsReview;
       delete state.reviewFixedPaths;
+      delete state.reviewFixChecksNote;
       delete state.reviewCommentPosted;
       delete state.reviewCommentId;
       delete state.reviewScreenshots;
@@ -395,6 +406,8 @@ export function makePhaseExecution({
         ...(prReview
           ? {
               prReview: true,
+              ...fixChecking.reviewContext(historyEntry),
+              deadlineAt: options.deadlineAt,
               // The list is saved before the fix turn runs, so a fix turn that fails never loses it.
               recordReviewList: async (
                 list: ReviewFindingSet & { details?: string },
@@ -404,6 +417,7 @@ export function makePhaseExecution({
               },
             }
           : {}),
+        ...fixChecking.checksContext(name),
         recordSourceGitNotes,
         recordSandboxHooks,
         recordSandcastleIgnore,
