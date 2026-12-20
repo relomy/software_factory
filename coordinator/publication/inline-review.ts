@@ -73,14 +73,16 @@ function failureReason(error: unknown) {
   return neutralizeMarkers(text).slice(0, 200) || "unknown error";
 }
 
-/** The findings that can be posted inline: open ones whose line is on the right side of the diff. */
+/** The findings that can be posted inline: open ones whose line is on the right side of the diff. A suspicion the
+ * settle turn ruled out needs no action, so it stays in the comment's folded details. */
 function inlineFindings(
   findings: readonly ReviewFinding[],
   diffLines: Map<string, Set<number>>,
 ) {
   return findings.filter(
-    ({ disposition, path, line }) =>
+    ({ disposition, path, line, settle }) =>
       (disposition === "unresolved" || disposition === "declined") &&
+      settle?.status !== "ruled-out" &&
       line !== null &&
       diffLines.get(path)?.has(line) === true,
   );

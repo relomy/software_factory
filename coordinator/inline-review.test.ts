@@ -381,3 +381,31 @@ test("a pull request review's unresolved finding on a file its fix commits chang
   assert.equal(postedReview(gh), undefined);
   assert.equal(result.review.inline.status, "none");
 });
+
+const suspicion = (over: Record<string, unknown>) =>
+  finding({
+    confirmed: false,
+    severity: "optional",
+    reason: "Not confirmed by the review, so it was not fixed.",
+    ...over,
+  });
+
+test("a suspicion the settle turn ruled out is not posted inline, and one it did not rule out still is", async () => {
+  const { gh } = await complete([
+    suspicion({
+      line: 2,
+      title: "Ruled",
+      settle: { status: "ruled-out", reason: "Guarded at a.ts:3." },
+    }),
+    suspicion({
+      line: 3,
+      title: "Blocked",
+      settle: { status: "blocked", reason: "No network." },
+    }),
+    suspicion({ line: 4, title: "Never asked" }),
+  ]);
+  assert.deepEqual(
+    postedReview(gh)!.comments.map((c) => c.line),
+    [3, 4],
+  );
+});
