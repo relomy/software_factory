@@ -15,7 +15,7 @@ For people. It shows which agents start fresh and which get another prompt in th
 | **Writing the change**         |                      |                                                                 |
 | Implementer                    | 🔵 Fresh             | The issue and its discussion                                    |
 | Corrector                      | 🔵 Fresh every time  | The issue and what failed                                       |
-| Standards reviewer             | 🔵 Fresh             | The change and the coding standards                             |
+| Standards reviewer             | 🔵 Fresh             | The change; it reads the coding standards itself                |
 | Reviewer                       | 🔵 Fresh             | The issue, the pull request and the standards reviewer's report |
 | **Reviewing the pull request** |                      |                                                                 |
 | 1. Review                      | 🔵 Fresh             | The issue, the pull request and people's comments on both       |
