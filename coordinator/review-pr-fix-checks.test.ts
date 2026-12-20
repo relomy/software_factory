@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { describeCheckTimeout } from "./check-timeout.ts";
 import { directPushPublisher } from "./direct-push-fixture.ts";
 import { runTask } from "./engine.ts";
 import {
@@ -277,6 +278,8 @@ test("a check that times out discards the fixes, still posts the finished review
     ),
   );
   assert.equal(done.records[0]!.failure.kind, "timeout");
+  // The run did not end failed, so no report says it did.
+  assert.equal(describeCheckTimeout(done.state), null);
 });
 
 test("a Hook gate failure discards the fixes with no repair", async () => {
