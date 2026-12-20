@@ -175,3 +175,28 @@ test("an errored check that did not time out reports no timeout", async () => {
   assert.match(report, /^\*\*Outcome:\*\* ❌ Failed: a technical failure$/mu);
   assert.doesNotMatch(report, /hit the .* limit/);
 });
+
+test("a timed-out check is named only when the run failed in the checks, not in a later step", () => {
+  const checkAttempts = [
+    { result: "error", diagnostic: timeoutDiagnostic({ skippedChecks: [] }) },
+  ];
+  assert.equal(
+    describeCheckTimeout({
+      status: "failed",
+      failedPhase: "checks",
+      checkAttempts,
+    })?.check,
+    "check-02",
+  );
+  assert.equal(
+    describeCheckTimeout({ status: "failed", checkAttempts })?.check,
+    "check-02",
+    "a record that saved no failed phase",
+  );
+  for (const failedPhase of ["publication", "review"])
+    assert.equal(
+      describeCheckTimeout({ status: "failed", failedPhase, checkAttempts }),
+      null,
+      `a run that failed in ${failedPhase}`,
+    );
+});
