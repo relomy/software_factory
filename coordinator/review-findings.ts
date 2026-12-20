@@ -54,6 +54,17 @@ export interface ReviewFinding {
   };
 }
 
+/** What the settle turn said of a suspicion it did not settle, in the words the comment and the inline comment share;
+ * undefined for any other finding. */
+export function unsettledNote(finding: ReviewFinding): string | undefined {
+  if (finding.confirmed === true) return undefined;
+  if (finding.settle?.status === "blocked")
+    return `Could not settle: ${finding.settle.reason ?? "no reason given"}`;
+  if (finding.settle?.status === "unanswered")
+    return "The settle turn gave no answer.";
+  return undefined;
+}
+
 /** A criterion's red run, as the reviewer reports it: the command, its failing exit status, and what it reverted or
  * mutated to make the test fail. */
 export interface RedRun {

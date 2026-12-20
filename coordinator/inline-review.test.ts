@@ -409,3 +409,26 @@ test("a suspicion the settle turn ruled out is not posted inline, and one it did
     [3, 4],
   );
 });
+
+test("a blocked suspicion's inline comment gives the settle turn's reason, an unanswered one says so, and an unsettled one keeps its own", async () => {
+  const { gh } = await complete([
+    suspicion({
+      line: 2,
+      title: "Blocked",
+      settle: { status: "blocked", reason: "The test needs a live token." },
+    }),
+    suspicion({ line: 3, title: "Silent", settle: { status: "unanswered" } }),
+    suspicion({ line: 4, title: "Never asked" }),
+  ]);
+  const [blocked, silent, never] = postedReview(gh)!.comments.map(
+    (c) => c.body,
+  );
+  assert.match(
+    blocked!,
+    /Reason: Could not settle: The test needs a live token\./u,
+  );
+  assert.match(silent!, /Reason: The settle turn gave no answer\./u);
+  for (const body of [blocked!, silent!])
+    assert.doesNotMatch(body, /Not confirmed by the review/u);
+  assert.match(never!, /Reason: Not confirmed by the review/u);
+});

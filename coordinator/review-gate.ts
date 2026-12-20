@@ -8,10 +8,11 @@ import {
   type AuditFlag,
   type AuditFlagKind,
 } from "./review-audit.ts";
-import type {
-  ReviewCriterion,
-  ReviewFinding,
-  ReviewFindingSet,
+import {
+  unsettledNote,
+  type ReviewCriterion,
+  type ReviewFinding,
+  type ReviewFindingSet,
 } from "./review-findings.ts";
 
 /** What the coordinator found when it checked the review against the diff's test files: `read` (the diff has none, or
@@ -319,10 +320,8 @@ function prReviewCheckLines(review: ReviewFindingSet): string[] {
   );
   // What the settle turn said of a suspicion it could not settle; any other finding says why it was not fixed.
   const afterBody = (finding: ReviewFinding) => {
-    if (finding.confirmed !== true && finding.settle?.status === "blocked")
-      return ` Could not settle: ${finding.settle.reason ?? "no reason given"}`;
-    if (finding.confirmed !== true && finding.settle?.status === "unanswered")
-      return " The settle turn gave no answer.";
+    const note = unsettledNote(finding);
+    if (note) return ` ${note}`;
     return finding.reason ? ` Not fixed: ${finding.reason}` : "";
   };
   const line = (label: string, finding: ReviewFinding) =>
