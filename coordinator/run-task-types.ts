@@ -89,6 +89,9 @@ export interface PhaseContext {
   recordFixChecks?: (record: FixChecksRecord) => Promise<void>;
   // When the run's deadline falls, as a time in milliseconds since the epoch; absent when the run has none.
   deadlineAt?: number;
+  // A checks phase run inside the review phase (the fix commits' check): a check that times out stops its own sandbox
+  // only, because the review's sandbox is still in use.
+  keepWorkspaceOnTimeout?: boolean;
   // The implement run's standards review session (ADR 0020): its verdict and final message, or that it did not run.
   recordStandardsReview?: (record: StandardsReviewRecord) => Promise<void>;
   // Whether the run publishes, so the phase's PR text must be usable (the correction turn applies the rules).

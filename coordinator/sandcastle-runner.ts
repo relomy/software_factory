@@ -248,6 +248,7 @@ export class SandcastlePhaseRunner {
     milliseconds: number,
     signal: AbortSignal | undefined,
     checkSandbox: Parameters<typeof execWithDeadline>[4],
+    keepWorkspace?: boolean,
   ) {
     return await execWithDeadline(
       this,
@@ -255,6 +256,7 @@ export class SandcastlePhaseRunner {
       milliseconds,
       signal,
       checkSandbox,
+      keepWorkspace,
     );
   }
 

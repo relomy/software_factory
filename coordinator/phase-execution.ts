@@ -406,12 +406,7 @@ export function makePhaseExecution({
         ...(prReview
           ? {
               prReview: true,
-              ...(checkFixes
-                ? {
-                    checkFixes: fixChecking.inReview(historyEntry),
-                    recordFixChecks: fixChecking.record,
-                  }
-                : {}),
+              ...fixChecking.reviewContext(historyEntry),
               deadlineAt: options.deadlineAt,
               // The list is saved before the fix turn runs, so a fix turn that fails never loses it.
               recordReviewList: async (
@@ -422,6 +417,7 @@ export function makePhaseExecution({
               },
             }
           : {}),
+        ...fixChecking.checksContext(name),
         recordSourceGitNotes,
         recordSandboxHooks,
         recordSandcastleIgnore,

@@ -51,12 +51,16 @@ async function run(scenario: Scenario) {
   let fixCommit = "";
   let repairCommit = "";
   const checked: string[] = [];
+  // Whether each head's checks were asked not to close the workspace on a timeout.
+  const keeping = new Map<string, boolean | undefined>();
   await environment(async (env) => {
     const runner = {
       async run(phase: string, context: PhaseContext) {
         if (phase === "checks") {
           const at = context.head ?? context.currentHead!;
           checked.push(at);
+          if (!context.baseline)
+            keeping.set(at, context.keepWorkspaceOnTimeout);
           if (scenario.timeout && at === fixCommit) {
             throw Object.assign(new Error("Deterministic check timed out"), {
               timedOut: true,
@@ -197,6 +201,7 @@ async function run(scenario: Scenario) {
     comments,
     records,
     checked,
+    keeping,
     remoteHead,
     fixCommit,
     repairCommit,
@@ -280,6 +285,17 @@ test("a check that times out discards the fixes, still posts the finished review
   assert.equal(done.records[0]!.failure.kind, "timeout");
   // The run did not end failed, so no report says it did.
   assert.equal(describeCheckTimeout(done.state), null);
+});
+
+test("only the checks inside the review phase are asked to leave the workspace open on a timeout", async () => {
+  const done = await run(scenario({ failFix: true, repair: "passes" }));
+  const asked = (head: string) => done.keeping.get(head);
+  assert.equal(asked(done.fixCommit), true);
+  assert.equal(asked(done.repairCommit), true);
+  const before = [...done.keeping.keys()].find(
+    (head) => head !== done.fixCommit && head !== done.repairCommit,
+  )!;
+  assert.equal(asked(before), undefined, "the checks before the review");
 });
 
 test("a Hook gate failure discards the fixes with no repair", async () => {
