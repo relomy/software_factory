@@ -20,6 +20,7 @@ const TEXT =
 async function updatedBody(
   work: string,
   pullRequestReview: { factoryOwned: boolean } | undefined,
+  live = TEXT,
 ) {
   const main = git(work, "rev-parse", "main");
   git(work, "checkout", "-q", "-b", "factory/issue-8");
@@ -35,7 +36,7 @@ async function updatedBody(
     startingCommit: main,
   });
   const fixed = await commitChange(work, "fixed\n");
-  const pullRequest = { number: 3, url: "u", draft: true, body: TEXT };
+  const pullRequest = { number: 3, url: "u", draft: true, body: live };
   const bodies: string[] = [];
   const tracker = {
     ...fakeTracker([], pullRequest),
@@ -70,4 +71,18 @@ test("an implement run's text still has its issue reference repaired when the he
   environment(async ({ work }) => {
     const body = await updatedBody(work, undefined);
     assert.match(body, /Refs #12\./u);
+  }));
+
+test("a pull request review keeps the text before the footer byte for byte, whitespace included", () =>
+  environment(async ({ work }) => {
+    const text = "## Summary\nSame cause as #12.  \n## Evidence\nE\n";
+    const live = `${text}<!-- software-factory-run:issue-8 -->\nStarting commit: abc\nHead: old\n`;
+    const body = await updatedBody(work, { factoryOwned: true }, live);
+    assert.ok(
+      body.startsWith(`${text}<!-- software-factory-run:issue-8 -->\n`),
+    );
+    assert.match(
+      body,
+      /\n<!-- software-factory-run:issue-8 -->\nStarting commit: abc\nHead: [0-9a-f]{40}\n$/u,
+    );
   }));

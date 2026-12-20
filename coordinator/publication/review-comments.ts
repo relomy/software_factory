@@ -274,6 +274,7 @@ export async function completeReview({
           closes: publication.closes,
           startingCommit: state.startingCommit as string,
           commit: published.commit,
+          keepText: Boolean(state.pullRequestReview),
         }),
         state,
       ),
