@@ -225,6 +225,11 @@ async function describedBy(
   };
 }
 
+/** The names a resumed turn after the list is logged under: the settle turn, the fix turn, its repair and the
+ * correction of the description it gave. */
+export type ReviewTurnName = "settle" | "fix" | "repair" | "description";
+type FixTurnName = Exclude<ReviewTurnName, "settle">;
+
 /** The fix turn (ADR 0019): `send` resumes the review's session with the fix prompt. Its commits are kept only when it
  * ends cleanly, with a usable reply that fixes something, and no uncommitted change; otherwise everything it left is
  * discarded and the report says why. The run's own abort ends the phase. With `implement` (ADR 0021) the prompt is the
@@ -251,10 +256,7 @@ export async function runFixTurn(
     signal: AbortSignal | undefined;
     shape: { architectureReview?: boolean };
     // `fix` resumes the review's session; `repair` and `description` the fix turn's own.
-    send: (
-      prompt: string,
-      name: "fix" | "repair" | "description",
-    ) => Promise<FixSession>;
+    send: (prompt: string, name: FixTurnName) => Promise<FixSession>;
     recordDiscard: PhaseContext["recordReviewDiscard"];
     // Absent when the run has no checks to run on the fix commits.
     checking?: FixChecking;
