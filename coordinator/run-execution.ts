@@ -46,6 +46,27 @@ import { parseRecordedRunRepository } from "./saved-run-validation.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import { issueActivity } from "./source-association-request.ts";
 import { withStopCode } from "./stop-code.ts";
+// The receiver's Actions run, as the optional `actionsRun` of run-started: both values must be positive safe integers.
+function actionsRunFacts({
+  actionsRunId,
+  actionsRunAttempt,
+}: {
+  actionsRunId?: string;
+  actionsRunAttempt?: string;
+}) {
+  const positive = (text?: string) =>
+    text !== undefined &&
+    /^[1-9][0-9]*$/u.test(text) &&
+    Number.isSafeInteger(Number(text))
+      ? Number(text)
+      : undefined;
+  const id = positive(actionsRunId);
+  const attempt = positive(actionsRunAttempt);
+  return id === undefined || attempt === undefined
+    ? {}
+    : { actionsRun: { id, attempt } };
+}
+
 // Two non-null assertions, links the types cannot express (a guard would be new behaviour):
 // `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`), and
 // `options.issue!` in a retry refusal (a retry is routed from `--issue`).
@@ -103,6 +124,7 @@ export async function executeAdmittedRun(
     );
   lifecycle.record("run-started", {
     ...revision,
+    ...actionsRunFacts(options),
     runner: options.runner,
     modelSelection: options.modelSelection,
     model: options.runner === "sandcastle" ? options.model : null,

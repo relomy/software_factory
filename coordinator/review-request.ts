@@ -23,6 +23,8 @@ const VALUE_OPTIONS = new Set([
   "--codex-home",
   "--claude-token-file",
   "--deadline-minutes",
+  "--actions-run-id",
+  "--actions-run-attempt",
 ]);
 
 /**

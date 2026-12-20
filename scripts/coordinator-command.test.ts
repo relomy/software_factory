@@ -79,3 +79,19 @@ test("an unknown operation or a missing input throws", () => {
     /FORWARDED_CHECKOUT/,
   );
 });
+
+test("the receiver's Actions run id and attempt reach the coordinator", () => {
+  assert.deepEqual(
+    coordinatorArgs({ ...env, GITHUB_RUN_ID: "99", GITHUB_RUN_ATTEMPT: "2" }),
+    expected("review", "--pr", [
+      "--actions-run-id",
+      "99",
+      "--actions-run-attempt",
+      "2",
+    ]),
+  );
+});
+
+test("a run outside Actions passes no Actions run", () => {
+  assert.deepEqual(coordinatorArgs(env), expected("review", "--pr"));
+});

@@ -30,6 +30,9 @@ export interface CliOptions {
   replayHead?: string;
   implementFromMain?: boolean;
   intervention?: string;
+  /** The receiver's GitHub Actions run id and attempt, as passed; the lifecycle records them only when both are valid. */
+  actionsRunId?: string;
+  actionsRunAttempt?: string;
 }
 
 export function validateRouteFlagUsage(options: CliOptions) {
@@ -62,6 +65,8 @@ export function parseOptions(args: string[]): CliOptions {
     ["--branch", (value) => (options.branch = value)],
     ["--model", (value) => (options.model = value)],
     ["--provider", (value) => (options.provider = value)],
+    ["--actions-run-id", (value) => (options.actionsRunId = value)],
+    ["--actions-run-attempt", (value) => (options.actionsRunAttempt = value)],
     ["--codex-home", (value) => (options.codexHome = value)],
     ["--claude-token-file", (value) => (options.claudeTokenFile = value)],
     [
