@@ -103,6 +103,9 @@ export async function executeAdmittedRun(
     );
   lifecycle.record("run-started", {
     ...revision,
+    ...(options.actionsRun === undefined
+      ? {}
+      : { actionsRun: options.actionsRun }),
     runner: options.runner,
     modelSelection: options.modelSelection,
     model: options.runner === "sandcastle" ? options.model : null,

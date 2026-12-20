@@ -60,6 +60,15 @@ export function coordinatorArgs(env: NodeJS.ProcessEnv) {
     "--writer-app-slug",
     required(env, "APP_SLUG"),
     ...extra,
+    // The receiver's own Actions run, so the Review's diagnostics name it. Only a Review takes it: Explore's parser rejects it.
+    ...(operation === "review" && env.GITHUB_RUN_ID && env.GITHUB_RUN_ATTEMPT
+      ? [
+          "--actions-run-id",
+          env.GITHUB_RUN_ID,
+          "--actions-run-attempt",
+          env.GITHUB_RUN_ATTEMPT,
+        ]
+      : []),
   ];
   // Optional telemetry: the loader parses the private env file as data and
   // gives only this command the Langfuse keys.

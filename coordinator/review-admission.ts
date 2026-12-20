@@ -82,13 +82,14 @@ export async function prepareReview(
     fetchIssue: (repo: string, issue: number) => Promise<unknown>;
   },
 ) {
-  const { pullRequest, runArguments, replay, head } =
+  const { pullRequest, runArguments, replay, head, actionsRun } =
     parseReviewArguments(args);
   const options = parseOptions([
     ...runArguments,
     "--review-pr",
     String(pullRequest),
   ]);
+  if (actionsRun !== undefined) options.actionsRun = actionsRun;
   if (replay) {
     options.replay = true;
     if (head !== undefined) options.replayHead = head;

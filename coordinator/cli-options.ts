@@ -30,6 +30,8 @@ export interface CliOptions {
   replayHead?: string;
   implementFromMain?: boolean;
   intervention?: string;
+  /** The receiver's GitHub Actions run id and attempt, as passed; the lifecycle records them only when both are valid. */
+  actionsRun?: { id: number; attempt: number };
 }
 
 export function validateRouteFlagUsage(options: CliOptions) {
