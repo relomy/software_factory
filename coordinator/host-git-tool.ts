@@ -22,7 +22,7 @@ export async function captureRepositorySnapshot(
       cwd: repositoryPath,
       encoding: "utf8",
       env: gitChildEnv(),
-    }).trim();
+    }).trimEnd();
   const head = git(["rev-parse", "HEAD"]);
   const status = git(["status", "--porcelain=v1", "--untracked-files=all"]);
   const lines = status ? status.split("\n") : [];
