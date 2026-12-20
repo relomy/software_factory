@@ -438,6 +438,11 @@ test("everything is discarded when no fix commit passes", async () => {
   assert.deepEqual(run.dispositions, ["unresolved", "unresolved"]);
   assert.equal(run.records[0]!.kept, false);
   assert.equal(run.records[0]!.steppedBack, undefined);
+  assert.deepEqual(run.records[0]!.checkedBack, [
+    { commit: C3, passed: false },
+    { commit: C2, passed: false },
+    { commit: C1, passed: false },
+  ]);
 });
 
 test("a check that times out while stepping back discards everything and stops the walk", async () => {
@@ -448,6 +453,9 @@ test("a check that times out while stepping back discards everything and stops t
   assert.deepEqual(run.asked, [C4, C5, C3]);
   assert.equal(run.result.head, run.reviewed);
   assert.equal(run.records[0]!.kept, false);
+  assert.deepEqual(run.records[0]!.checkedBack, [
+    { commit: C3, passed: false },
+  ]);
 });
 
 test("a re-check failure that the fix commits did not introduce discards everything with no walk", async () => {

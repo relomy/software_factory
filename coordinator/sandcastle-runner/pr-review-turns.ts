@@ -304,14 +304,14 @@ async function checkFixCommits(
     repair: FixChecksRecord["repair"],
     kept: boolean,
     failure = verdict,
-    steppedBack?: FixChecksRecord["steppedBack"],
+    walk: Pick<FixChecksRecord, "steppedBack" | "checkedBack"> = {},
   ) =>
     checking.recordFixChecks?.({
       head: fixHead,
       failure,
       repair,
       kept,
-      ...(steppedBack ? { steppedBack } : {}),
+      ...walk,
     });
   const why = noRepairReason(verdict, checking.deadlineAt);
   if (why) {
@@ -346,8 +346,8 @@ async function checkFixCommits(
       from: againHead,
       beforeHead,
     });
-    if (stepped) {
-      await record(repair, true, remaining, stepped.record);
+    if (stepped.record) {
+      await record(repair, true, remaining, { steppedBack: stepped.record });
       return {
         kept: true,
         repairCommits: [],
@@ -355,6 +355,14 @@ async function checkFixCommits(
         keptCommits: stepped.kept,
       };
     }
+    // Nothing is kept, but the checks the walk ran are still recorded.
+    await record(
+      repair,
+      false,
+      remaining,
+      stepped.checked.length > 0 ? { checkedBack: stepped.checked } : {},
+    );
+    return { kept: false, repairCommits: [] };
   }
   // A repair that failed the re-check is recorded with the failure that remains, not the first one.
   await record(repair, passed, remaining);
@@ -363,7 +371,8 @@ async function checkFixCommits(
 
 // The repair failed: the commits before the head that failed the re-check, newest first, each checked as the first check
 // was, with no model turn. The first that passes is the new head; a commit already checked is not checked again. A check
-// that times out ends the walk with nothing kept. The checks run in sequence: each verdict decides the next step.
+// that times out ends the walk with nothing kept; the checks it ran are returned either way. The checks run in
+// sequence: each verdict decides the next step.
 async function stepBack(
   runner: WorktreeRunner,
   {
@@ -389,8 +398,9 @@ async function stepBack(
       return {
         record: { head: commit, dropped: all.slice(index + 1), checked },
         kept: all.slice(0, index + 1),
+        checked,
       };
-    if (verdict.kind === "timeout") return undefined;
+    if (verdict.kind === "timeout") break;
   }
-  return undefined;
+  return { record: undefined, kept: undefined, checked };
 }

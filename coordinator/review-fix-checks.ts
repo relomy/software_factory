@@ -57,6 +57,9 @@ export interface FixChecksRecord {
     dropped: string[];
     checked: Array<{ commit: string; passed: boolean }>;
   };
+  // Set when the run stepped back and no commit passed, or a check timed out: each commit checked on the way back, none
+  // of them kept.
+  checkedBack?: Array<{ commit: string; passed: boolean }>;
 }
 
 /** A repair starts only when at least this much of the run remains. */
