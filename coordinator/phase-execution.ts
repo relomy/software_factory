@@ -559,7 +559,7 @@ export function makePhaseExecution({
             blocker,
             edited: head !== undefined,
           };
-        } else if (name === "review" && (!invalidResult || prReview)) {
+        } else if (name === "review") {
           const { summary, details } = error.modelWork;
           if (typeof summary === "string" || typeof details === "string")
             recordReviewNarrative({
