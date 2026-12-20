@@ -28,6 +28,9 @@ export interface FixChecksFailure {
 
 export type FixChecksVerdict = { passed: true } | FixChecksFailure;
 
+/** Runs the configured checks (and the hook gate) on a head of the fix commits. */
+export type FixChecker = (head: string) => Promise<FixChecksVerdict>;
+
 /** Why no repair ran. */
 export type NoRepairReason =
   | "not-introduced"

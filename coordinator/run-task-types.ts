@@ -1,6 +1,6 @@
 // The views `runTask` takes of its caller: the task, the phase runner and the options. Types only, so the engine stays
 // under the file limit.
-import type { FixChecksRecord, FixChecksVerdict } from "./review-fix-checks.ts";
+import type { FixChecker, FixChecksRecord } from "./review-fix-checks.ts";
 import type { StandardsReviewRecord } from "./standards-review-comment.ts";
 import type { ActivityRequest } from "./activity.ts";
 import type { ExecutionConfig } from "./execution-inputs.ts";
@@ -85,7 +85,7 @@ export interface PhaseContext {
   }) => Promise<void>;
   // A pull request review's fix commits (ADR 0019): the coordinator runs the configured checks on a head while the
   // review phase is open, and the runner records what became of a failed run, including its one repair.
-  checkFixes?: (head: string) => Promise<FixChecksVerdict>;
+  checkFixes?: FixChecker;
   recordFixChecks?: (record: FixChecksRecord) => Promise<void>;
   // When the run's deadline falls, as a time in milliseconds since the epoch; absent when the run has none.
   deadlineAt?: number;

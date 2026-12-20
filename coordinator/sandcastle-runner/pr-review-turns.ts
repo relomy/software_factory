@@ -14,6 +14,7 @@ import { prReviewFollowUp } from "../prompts.ts";
 import type { PhaseContext } from "../run-task-types.ts";
 import {
   REPAIR_MINIMUM_MS,
+  type FixChecker,
   type FixChecksFailure,
   type FixChecksRecord,
   type NoRepairReason,
@@ -162,8 +163,14 @@ export async function runFixTurn(
   }
   if (failure) return { failure: `${failure} Its changes were discarded.` };
   let commits = anyFixed ? left.commits : [];
-  if (checking?.checkFixes && commits.length > 0) {
-    const checked = await checkFixCommits(runner, { checking, send, signal });
+  const checkFixes = checking?.checkFixes;
+  if (checking && checkFixes && commits.length > 0) {
+    const checked = await checkFixCommits(runner, {
+      checking,
+      checkFixes,
+      send,
+      signal,
+    });
     if (!checked.kept) {
       const discarded = await discardLeftBehind(runner, beforeHead);
       if (discarded) await recordDiscard({ ...discarded, after: "checks" });
@@ -195,16 +202,18 @@ async function checkFixCommits(
   runner: WorktreeRunner,
   {
     checking,
+    checkFixes,
     send,
     signal,
   }: {
     checking: FixChecking;
+    checkFixes: FixChecker;
     send: (prompt: string, name: "repair") => Promise<unknown>;
     signal: AbortSignal | undefined;
   },
 ): Promise<{ kept: boolean; repairCommits: string[] }> {
   const fixHead = await runner.readHead();
-  const verdict = await checking.checkFixes!(fixHead);
+  const verdict = await checkFixes(fixHead);
   if (verdict.passed) return { kept: true, repairCommits: [] };
   const record = (repair: FixChecksRecord["repair"], kept: boolean) =>
     checking.recordFixChecks?.({
@@ -234,8 +243,7 @@ async function checkFixCommits(
     left.files.length === 0 &&
     !left.rewritten &&
     left.commits.length > 0;
-  const passed =
-    clean && (await checking.checkFixes!(await runner.readHead())).passed;
+  const passed = clean && (await checkFixes(await runner.readHead())).passed;
   await record({ ran: true, commit: left.commits.at(-1), passed }, passed);
   return { kept: passed, repairCommits: passed ? left.commits : [] };
 }

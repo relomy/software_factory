@@ -4,8 +4,8 @@
 import { persist } from "../run-persistence.ts";
 import {
   fixChecksNote,
+  type FixChecker,
   type FixChecksRecord,
-  type FixChecksVerdict,
 } from "../review-fix-checks.ts";
 import type { HistoryEntry } from "../phase-execution-types.ts";
 import type { SavedRun } from "../saved-run-resume.ts";
@@ -17,7 +17,7 @@ export function makeFixChecking({
 }: {
   state: SavedRun;
   statePath: string;
-  checkFixes: ((head: string) => Promise<FixChecksVerdict>) | undefined;
+  checkFixes: FixChecker | undefined;
 }) {
   // Set while the fix commits are being checked, so the checks phase spends no automatic retry: the review's own is
   // still unspent, and the fix commits would not survive one.

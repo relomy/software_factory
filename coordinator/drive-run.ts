@@ -3,7 +3,7 @@
 // statements were written, inside its lease and cleanup.
 import { checkRunnerResults } from "./runner-result-validation.ts";
 import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
-import type { FixChecksVerdict } from "./review-fix-checks.ts";
+import type { FixChecker } from "./review-fix-checks.ts";
 import { makeCheckCorrection } from "./check-correction.ts";
 import { makePhaseExecution } from "./phase-execution.ts";
 import { runFlow } from "./run-flow.ts";
@@ -71,7 +71,7 @@ export async function driveRun({
   const checkedRunner = checkRunnerResults(phaseRunner);
 
   // The review phase runs the checks on its fix commits, which are built after the phase they run in.
-  let fixChecksOfRun: ((head: string) => Promise<FixChecksVerdict>) | undefined;
+  let fixChecksOfRun: FixChecker | undefined;
   const { phase, recordSourceGitNotes, recordRunRepository } =
     makePhaseExecution({
       state,
