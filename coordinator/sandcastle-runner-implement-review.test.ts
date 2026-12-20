@@ -317,6 +317,46 @@ test("a description that stays unusable keeps the old one and the finding stands
     },
   ));
 
+test("a code fix named by a short commit stays fixed when the description it came with is unusable", () =>
+  withHarness(
+    {
+      implement: true,
+      replies: [
+        CHECK,
+        list(finding()),
+        (moveHead) => {
+          moveHead();
+          return fixed({
+            number: 1,
+            status: "fixed",
+            commit: FIXED.slice(0, 8),
+          }).replace(
+            '"outcomes"',
+            `"prSummary":"no sketch","prEvidence":"x","prMergeDanger":"y","outcomes"`,
+          );
+        },
+        (moveHead) => {
+          moveHead();
+          return fixed({
+            number: 1,
+            status: "fixed",
+            commit: FIXED.slice(0, 8),
+          }).replace(
+            '"outcomes"',
+            `"prSummary":"still no sketch","prEvidence":"x","prMergeDanger":"y","outcomes"`,
+          );
+        },
+      ],
+    },
+    async (harness) => {
+      const result = await harness.run(undefined, CONTEXT as never);
+      assert.equal(result.prSummary, undefined);
+      const [saved] = result.findings as Array<Record<string, unknown>>;
+      assert.equal(saved!.disposition, "fixed");
+      assert.equal(saved!.commit, FIXED);
+    },
+  ));
+
 test("a blocked list ends the review as blocked with the text written so far", () =>
   withHarness(
     {

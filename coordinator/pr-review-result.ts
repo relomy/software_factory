@@ -354,7 +354,7 @@ export function prReviewResult({
     if (
       outcome.status === "fixed" &&
       fix.descriptionFailure &&
-      !(outcome.commit && fix.commits.includes(outcome.commit))
+      !keptCommit(outcome.commit, fix.commits)
     )
       return {
         ...base,
