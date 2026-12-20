@@ -117,61 +117,60 @@ const refreshArgs = [
   "fixture-app",
 ];
 
-for (const [command, entry] of [["explore", "coordinator/cli.ts"]] as const)
-  test(`${command} fast-forwards the factory user's software_factory checkout with the App writer settings first`, () => {
-    const { status, calls, stderr } = run([command, "relomy/dk_results"]);
-    assert.equal(status, 0, stderr);
-    assert.equal(calls.length, 3);
-    const [, refresh, coordinator] = calls as [string[], string[], string[]];
-    for (const call of calls) {
-      assert.equal(call[call.indexOf("-u") + 1], "factory");
-      assert.ok(call.includes(`${factoryRoot}/relomy/software_factory`));
-    }
-    assert.deepEqual(refresh.slice(refresh.indexOf("node")), refreshArgs);
-    assert.equal(coordinator[coordinator.indexOf("node") + 1], entry);
-  });
+test("explore fast-forwards the factory user's software_factory checkout with the App writer settings first", () => {
+  const { status, calls, stderr } = run(["explore", "relomy/dk_results"]);
+  assert.equal(status, 0, stderr);
+  assert.equal(calls.length, 3);
+  const [, refresh, coordinator] = calls as [string[], string[], string[]];
+  for (const call of calls) {
+    assert.equal(call[call.indexOf("-u") + 1], "factory");
+    assert.ok(call.includes(`${factoryRoot}/relomy/software_factory`));
+  }
+  assert.deepEqual(refresh.slice(refresh.indexOf("node")), refreshArgs);
+  assert.equal(
+    coordinator[coordinator.indexOf("node") + 1],
+    "coordinator/cli.ts",
+  );
+});
 
-for (const command of ["explore"])
-  test(`a refused refresh stops ${command} before any command runs, and says why`, () => {
-    const { status, calls, stderr } = run([command, "relomy/dk_results"], {
-      FAKE_REFRESH_STATUS: "1",
-      FAKE_REFRESH_MESSAGE:
-        "Forwarded source must be a clean main checkout with its canonical HTTPS origin",
-    });
-    assert.equal(status, 1);
-    // Only the script check and the refresh ran: no coordinator and no onboarding.
-    assert.equal(calls.length, 2);
-    assert.deepEqual(calls[1]?.slice(calls[1].indexOf("node")), refreshArgs);
-    assert.match(stderr, /clean main checkout/u);
-    assert.match(stderr, /software_factory checkout was not refreshed/u);
-    assert.match(stderr, /nothing ran/u);
+test("a refused refresh stops explore before any command runs, and says why", () => {
+  const { status, calls, stderr } = run(["explore", "relomy/dk_results"], {
+    FAKE_REFRESH_STATUS: "1",
+    FAKE_REFRESH_MESSAGE:
+      "Forwarded source must be a clean main checkout with its canonical HTTPS origin",
   });
+  assert.equal(status, 1);
+  // Only the script check and the refresh ran: no coordinator.
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1]?.slice(calls[1].indexOf("node")), refreshArgs);
+  assert.match(stderr, /clean main checkout/u);
+  assert.match(stderr, /software_factory checkout was not refreshed/u);
+  assert.match(stderr, /nothing ran/u);
+});
 
-for (const command of ["explore"]) {
-  test(`a checkout without the refresh script stops ${command} with the one-time update, before any refresh or command`, () => {
-    const { status, calls, stderr } = run([command, "relomy/dk_results"], {
-      FAKE_SCRIPT: "absent",
-    });
-    assert.equal(status, 1);
-    // Only the probe ran.
-    assert.equal(calls.length, 1);
-    assert.match(stderr, /has no scripts\/factory-checkout-refresh\.ts/u);
-    assert.match(stderr, /update it once by hand/u);
-    assert.match(stderr, /nothing ran/u);
+test("a checkout without the refresh script stops explore with the one-time update, before any refresh or command", () => {
+  const { status, calls, stderr } = run(["explore", "relomy/dk_results"], {
+    FAKE_SCRIPT: "absent",
   });
+  assert.equal(status, 1);
+  // Only the probe ran.
+  assert.equal(calls.length, 1);
+  assert.match(stderr, /has no scripts\/factory-checkout-refresh\.ts/u);
+  assert.match(stderr, /update it once by hand/u);
+  assert.match(stderr, /nothing ran/u);
+});
 
-  test(`a failed sudo call stops ${command} as a sudo failure, not as a missing refresh script`, () => {
-    const { status, calls, stderr } = run([command, "relomy/dk_results"], {
-      FAKE_SCRIPT_STATUS: "1",
-    });
-    assert.equal(status, 1);
-    assert.equal(calls.length, 1);
-    assert.match(stderr, /password is required/u);
-    assert.match(stderr, /could not run as the factory user/u);
-    assert.doesNotMatch(stderr, /no scripts\/factory-checkout-refresh/u);
-    assert.match(stderr, /nothing ran/u);
+test("a failed sudo call stops explore as a sudo failure, not as a missing refresh script", () => {
+  const { status, calls, stderr } = run(["explore", "relomy/dk_results"], {
+    FAKE_SCRIPT_STATUS: "1",
   });
-}
+  assert.equal(status, 1);
+  assert.equal(calls.length, 1);
+  assert.match(stderr, /password is required/u);
+  assert.match(stderr, /could not run as the factory user/u);
+  assert.doesNotMatch(stderr, /no scripts\/factory-checkout-refresh/u);
+  assert.match(stderr, /nothing ran/u);
+});
 
 test("a subcommand and the command's own flags pass through before the injected arguments", () => {
   const { sudoArgs } = run([
