@@ -122,6 +122,7 @@ export function reviewedPullRequestBody({
   closes,
   startingCommit,
   commit,
+  keepText = false,
 }: {
   prBody: string;
   pullRequest: PullRequest | undefined;
@@ -129,6 +130,8 @@ export function reviewedPullRequestBody({
   closes: string | undefined;
   startingCommit: string;
   commit: string;
+  // A pull request review never rewrites the text (ADR 0019): the live text before the footer is kept as it is.
+  keepText?: boolean;
 }) {
   const existingBody = pullRequest?.body;
   const markerIndex =
@@ -140,7 +143,9 @@ export function reviewedPullRequestBody({
   const footer = headLine.test(existingFooter)
     ? existingFooter.replace(headLine, `Head: ${commit}`)
     : `${existingFooter.trimEnd()}\nHead: ${commit}\n`;
-  return `${prBody.trimEnd()}\n\n${footer.trimStart()}`;
+  return keepText
+    ? `${existingBody!.slice(0, markerIndex)}${footer}`
+    : `${prBody.trimEnd()}\n\n${footer.trimStart()}`;
 }
 
 // See the publication adapter contract in docs/architecture.md.

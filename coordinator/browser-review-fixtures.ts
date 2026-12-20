@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { sandcastleRunner } from "./browser-review-runner.ts";
 import type { BrowserTools } from "./browser-tools.ts";
 import {
+  providerOptions,
   STANDARDS_REVIEW_NAME,
   STOCK_STANDARDS_TURN,
 } from "./sandcastle-runner-fakes.ts";
+import type { Provider } from "./sandcastle-runner-fakes.ts";
 import { gitChildEnv } from "./git-env.ts";
 import { hostGit } from "./host-git.ts";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
@@ -73,6 +75,8 @@ export interface Script {
 const ok = (stdout = ""): ExecResult => ({ exitCode: 0, stdout, stderr: "" });
 
 export interface Setup {
+  // The provider the run is: Claude, the factory's default, unless a test names Codex.
+  provider?: Provider;
   origin?: string;
   locateTools?: () => BrowserTools;
   // Whether the installed Sandcastle takes the grant; the fake sandboxes need no patch.
@@ -162,6 +166,7 @@ const afterCheck = (turn: FakeTurn): FakeTurn => ({
 });
 
 async function openHarness({
+  provider = "claude",
   origin = DASHBOARD_ORIGIN,
   locateTools = () => FIXTURE_TOOLS,
   supportsGrant: grantCheck,
@@ -178,18 +183,19 @@ async function openHarness({
     root: string;
     source: string;
     codexHome: string;
+    claudeTokenFile: string;
     head: string;
   };
   const root = await realpath(fixture.root);
   hostGit(fixture.source, "remote", "add", "origin", origin);
   const sandboxes: FakeSandbox[] = [];
   const createSandbox = async ({
-    sandbox: provider,
+    sandbox: sandboxProvider,
   }: {
     sandbox: { options: SandboxOptions };
   }) => {
     const record: FakeSandbox = {
-      options: provider.options,
+      options: sandboxProvider.options,
       commands: [],
       runs: [],
       closed: false,
@@ -279,8 +285,7 @@ async function openHarness({
       },
       repositoryPath: fixture.source,
       branch: "factory/native-test",
-      model: "gpt-6-luna",
-      codexHome: fixture.codexHome,
+      ...providerOptions(provider, fixture),
       checks: ["true"],
       setup: setupCommands,
       diagnosticsDirectory: join(stateDirectory, "diagnostics", taskId),

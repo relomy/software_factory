@@ -21,7 +21,7 @@ function shown(text: string) {
     redact(withoutHome, [])
       .replaceAll(HOME_DIRECTORY, "~")
       .replaceAll(TEMP_DIRECTORY, "<tmp>")
-      .replaceAll(/<\/details>/giu, "<\\/details>"),
+      .replaceAll(/<(\/?\s*(?:details|summary)\b)/giu, "<\\$1"),
   );
 }
 

@@ -316,7 +316,8 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     const result = await this.#exec(
       "git status --porcelain --untracked-files=all",
     );
-    return result.stdout.trim();
+    // Only the end is trimmed: the first line's leading space is part of its status.
+    return result.stdout.trimEnd();
   }
 
   // `discard` also removes the task worktree and branch that Sandcastle would keep (see `open`).
