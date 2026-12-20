@@ -25,7 +25,7 @@ The implement run's review worked from one prompt of 22,000 characters, much of 
 
 ## Amends ADR 0020
 
-[ADR 0020](0020-the-implement-reviews-standards-check-is-a-session-of-its-own.md) said a smell is never a finding. A smell marked **fix** is now a confirmed `optional` `standards` finding, which the fix turn may fix and which never holds the pull request. A smell marked **leave** still changes nothing and is not listed. The standards review keeps its own session and prompt, and the review's findings turn receives it as `{{standardsReview}}`.
+[ADR 0020](0020-the-implement-reviews-standards-check-is-a-session-of-its-own.md) said a smell is never a finding. A smell marked **fix** is now a confirmed `optional` `standards` finding, which the fix turn may fix and which never holds the pull request. A smell marked **leave** still changes nothing and is not listed. The standards review keeps its own session and prompt, and the review's findings turn receives it as `{{standardsReview}}`. When it fails the comment says so, and nothing else in the run checks the standards.
 
 ## Consequences
 

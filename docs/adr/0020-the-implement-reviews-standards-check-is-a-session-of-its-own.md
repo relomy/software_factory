@@ -1,6 +1,6 @@
 # 0020: The implement run's standards check is a session of its own
 
-Status: accepted 2026-12-18 ([#1245](https://github.com/relomy/software_factory/issues/1245)). Amended by [ADR 0021](0021-the-implement-reviews-job-is-to-check-the-issue-in-short-turns.md): the review's turns are now list, check, findings and fix, and a smell marked **fix** is an `optional` standards finding.
+Status: accepted 2026-12-18 ([#1245](https://github.com/relomy/software_factory/issues/1245)). Amended by [ADR 0021](0021-the-implement-reviews-job-is-to-check-the-issue-in-short-turns.md): the review's turns are now list, check, findings and fix, and a smell marked **fix** is an `optional` standards finding. That replaces decision 3, and the part of decision 5 where the review checks `CODING_STANDARDS.md` itself: when the standards review fails, nothing else in the run checks the standards.
 
 ## Context
 
