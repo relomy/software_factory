@@ -13,7 +13,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { providerOptions } from "./sandcastle-runner-fakes.ts";
+import {
+  enterClaudeHarness,
+  leaveClaudeHarness,
+  providerOptions,
+} from "./sandcastle-runner-fakes.ts";
 import type { Provider } from "./sandcastle-runner-fakes.ts";
 import {
   createScratchRepo,
@@ -57,6 +61,8 @@ export async function withRunner(
     await mkdtemp(join(tmpdir(), "factory-setup-seatbelt-test-")),
   );
   let runner: SandcastlePhaseRunner | undefined;
+  // A Claude run refuses the host's ambient `CLAUDE_CODE_TMPDIR`, so it is removed while the runner is open.
+  if (provider === "claude") enterClaudeHarness();
   try {
     const source = join(root, "app");
     const diagnosticsDirectory = join(root, "diagnostics");
@@ -88,7 +94,11 @@ export async function withRunner(
     });
     await body({ runner, source, head });
   } finally {
-    if (runner) await runner.close();
-    await rm(root, { recursive: true, force: true });
+    try {
+      if (runner) await runner.close();
+    } finally {
+      if (provider === "claude") leaveClaudeHarness();
+      await rm(root, { recursive: true, force: true });
+    }
   }
 }
