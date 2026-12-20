@@ -77,11 +77,11 @@ export interface PhaseContext {
   prReview?: boolean;
   // The review's list of findings, handed over to be saved before the fix turn runs.
   recordReviewList?: (list: unknown) => Promise<void>;
-  // What the review's first two turns left behind and the runner discarded: commits, changed or untracked files.
+  // What the review's first three turns left behind and the runner discarded: commits, changed or untracked files.
   recordReviewDiscard?: (discarded: {
     commits: string[];
     files: string[];
-    after: "review" | "fix" | "checks" | "standards";
+    after: "review" | "settle" | "fix" | "checks" | "standards";
   }) => Promise<void>;
   // A pull request review's fix commits (ADR 0019): the coordinator runs the configured checks on a head while the
   // review phase is open, and the runner records what became of a failed run, including its one repair.

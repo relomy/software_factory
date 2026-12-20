@@ -1,12 +1,17 @@
 // What a pull request review's turns leave in the task worktree, and what the coordinator does about it (ADR 0019): the
-// first two turns change nothing, so whatever they leave is discarded, and the fix turn's commits are kept only when it
+// first three turns change nothing, so whatever they leave is discarded, and the fix turn's commits are kept only when it
 // ends cleanly. Private to `coordinator/sandcastle-runner/agent-turns.ts`.
 
 import { readAgentResult } from "../agent-result-reading.ts";
 import {
   PR_REVIEW_FIX,
+  PR_REVIEW_SETTLE,
   confirmedFindingsText,
   fixOutcomes,
+  settleFindings,
+  settleOutcomes,
+  suspicionsOf,
+  suspicionsText,
   type FixReport,
   type ListedFinding,
 } from "../pr-review-result.ts";
@@ -74,6 +79,66 @@ export async function discardLeftBehind(
   return { commits: left.commits, files: left.files };
 }
 
+/** The settle turn must not start with less than this long before the run's deadline. */
+export const SETTLE_MINIMUM_MS = 10 * 60_000;
+
+/** The settle turn (ADR 0019): `send` resumes the review's session with the suspicions, and each gets one answer. A
+ * crash, an unusable reply or too little time leaves every suspicion as it was, with no retry. Whatever the turn left
+ * in the worktree is discarded. The run's own abort ends the phase. Returns the findings; the caller's `send` keeps the session
+ * the fix turn resumes. */
+export async function runSettleTurn(
+  runner: WorktreeRunner,
+  {
+    from,
+    findings,
+    beforeHead,
+    signal,
+    shape,
+    deadlineAt,
+    send,
+    recordDiscard,
+  }: {
+    from: FixSession;
+    findings: readonly ListedFinding[];
+    beforeHead: string;
+    signal: AbortSignal | undefined;
+    shape: { architectureReview?: boolean };
+    deadlineAt: number | undefined;
+    send: (prompt: string) => Promise<FixSession>;
+    recordDiscard: PhaseContext["recordReviewDiscard"];
+  },
+): Promise<{ findings: readonly ListedFinding[] }> {
+  const suspicions = suspicionsOf(findings);
+  if (
+    suspicions.length === 0 ||
+    typeof from.resume !== "function" ||
+    (deadlineAt !== undefined && deadlineAt - Date.now() < SETTLE_MINIMUM_MS)
+  )
+    return { findings };
+  let settled: ReturnType<typeof settleFindings> | undefined;
+  try {
+    const session = await send(
+      await prReviewFollowUp("pr-review-settle", {
+        suspicions: suspicionsText(findings),
+      }),
+    );
+    const read = readAgentResult(session.stdout, PR_REVIEW_SETTLE, shape);
+    if (read.kind === "valid")
+      settled = settleFindings(
+        findings,
+        settleOutcomes(
+          read.output as Record<string, unknown>,
+          suspicions.length,
+        ),
+      );
+  } catch (error) {
+    if (signal?.aborted) throw error;
+  }
+  const discarded = await discardLeftBehind(runner, beforeHead);
+  if (discarded) await recordDiscard?.({ ...discarded, after: "settle" });
+  return { findings: settled ?? findings };
+}
+
 // The coordinator's checks on the fix commits, and what the runner records of them (the phase context's members).
 type FixChecking = Pick<
   PhaseContext,
@@ -111,11 +176,7 @@ export async function runFixTurn(
     shape: { architectureReview?: boolean };
     // `fix` resumes the review's session; `repair` the fix turn's own.
     send: (prompt: string, name: "fix" | "repair") => Promise<FixSession>;
-    recordDiscard: (discarded: {
-      commits: string[];
-      files: string[];
-      after: "fix" | "checks";
-    }) => Promise<void> | undefined;
+    recordDiscard: PhaseContext["recordReviewDiscard"];
     // Absent when the run has no checks to run on the fix commits.
     checking?: FixChecking;
     checks?: readonly string[];
@@ -159,7 +220,7 @@ export async function runFixTurn(
     failure = "The fix turn made no commit.";
   if (failure || !anyFixed) {
     const discarded = await discardLeftBehind(runner, beforeHead);
-    if (discarded) await recordDiscard({ ...discarded, after: "fix" });
+    if (discarded) await recordDiscard?.({ ...discarded, after: "fix" });
   }
   if (failure) return { failure: `${failure} Its changes were discarded.` };
   let commits = anyFixed ? left.commits : [];
@@ -173,7 +234,7 @@ export async function runFixTurn(
     });
     if (!checked.kept) {
       const discarded = await discardLeftBehind(runner, beforeHead);
-      if (discarded) await recordDiscard({ ...discarded, after: "checks" });
+      if (discarded) await recordDiscard?.({ ...discarded, after: "checks" });
       return {
         outcomes: outcomes!,
         commits: [],

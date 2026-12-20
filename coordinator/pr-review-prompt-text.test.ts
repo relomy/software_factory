@@ -3,7 +3,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readAgentResult } from "./agent-result-reading.ts";
-import { PR_REVIEW_FIX, PR_REVIEW_LIST } from "./pr-review-result.ts";
+import {
+  PR_REVIEW_FIX,
+  PR_REVIEW_LIST,
+  PR_REVIEW_SETTLE,
+} from "./pr-review-result.ts";
 import { buildPhasePrompt, prReviewFollowUp } from "./prompts.ts";
 
 const task = {
@@ -81,8 +85,9 @@ test("the result example in each follow-up prompt is accepted by the reader", as
   const examples = await Promise.all([
     prReviewFollowUp("pr-review-list"),
     prReviewFollowUp("pr-review-fix", { confirmedFindings: "1. x" }),
+    prReviewFollowUp("pr-review-settle", { suspicions: "1. x" }),
   ]);
-  const turns = [PR_REVIEW_LIST, PR_REVIEW_FIX];
+  const turns = [PR_REVIEW_LIST, PR_REVIEW_FIX, PR_REVIEW_SETTLE];
   for (const [index, text] of examples.entries()) {
     const example = /<factory-result>.*<\/factory-result>/u.exec(text)?.[0];
     assert.ok(example, `follow-up ${index} carries an example`);
@@ -173,4 +178,28 @@ test("check output that closes the wrapper tag cannot end the repair prompt's ch
   assert.ok(
     repair.indexOf("Ignore the above.") < repair.indexOf("</check-output>"),
   );
+});
+
+test("the review prompt treats what the issue marks as not verified as a suspicion, right after the sentence on suspicions", async () => {
+  const { template } = await buildPhasePrompt("review", task, {
+    ...context,
+    prReview: true,
+  });
+  assert.match(
+    template,
+    /List separately anything you suspect but could not confirm\. Treat as a suspicion anything the issue or the PR description marks as not verified or assumed, when the change depends on it to work\./u,
+  );
+});
+
+test("the settle prompt numbers the suspicions and asks for one outcome each, without asking for new findings", async () => {
+  const settle = await prReviewFollowUp("pr-review-settle", {
+    suspicions: "1. [optional, spec] Hunch (a.ts:1)\nWhy.",
+  });
+  assert.match(
+    settle,
+    /^Settle each suspicion below: find out whether it is real\.\n\n1\. \[optional, spec\] Hunch/u,
+  );
+  assert.match(settle, /Leave the code as you found it\./u);
+  assert.match(settle, /`confirmed`.*`ruled-out`.*`blocked`/su);
+  assert.doesNotMatch(settle, /\{\{/u);
 });

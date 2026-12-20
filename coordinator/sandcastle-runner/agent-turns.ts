@@ -11,10 +11,15 @@ import {
   confirmedOf,
   listedFindings,
   prReviewResult,
+  suspicionsOf,
 } from "../pr-review-result.ts";
 import { prReviewFollowUp } from "../prompts.ts";
 import { runStandardsReview } from "./standards-review-turn.ts";
-import { discardLeftBehind, runFixTurn } from "./pr-review-turns.ts";
+import {
+  discardLeftBehind,
+  runFixTurn,
+  runSettleTurn,
+} from "./pr-review-turns.ts";
 import type { StandardsReviewRecord } from "../standards-review-comment.ts";
 import { writePrivate } from "../private-files.ts";
 import { phaseResultSchema } from "../result-schema.ts";
@@ -76,7 +81,10 @@ interface ModelTurn extends Turn {
 interface TurnsContext
   extends
     FailureContext,
-    Pick<PhaseContext, "checkFixes" | "recordFixChecks" | "deadlineAt"> {
+    Pick<
+      PhaseContext,
+      "checkFixes" | "recordFixChecks" | "deadlineAt" | "recordReviewDiscard"
+    > {
   observation: unknown;
   signal?: AbortSignal;
   readyForFirstTurn?: () => Promise<void>;
@@ -87,11 +95,6 @@ interface TurnsContext
   recordCorrectionTurn?: (record: unknown) => Promise<void>;
   prReview?: boolean;
   recordReviewList?: (list: unknown) => Promise<void>;
-  recordReviewDiscard?: (discarded: {
-    commits: string[];
-    files: string[];
-    after: "review" | "fix" | "checks" | "standards";
-  }) => Promise<void>;
   // The standards review session's outcome (ADR 0020): its verdict and final message, or `ran: false`.
   recordStandardsReview?: (record: StandardsReviewRecord) => Promise<void>;
   recordSourceGitNotes: (notes: unknown) => void;
@@ -296,12 +299,10 @@ export async function runAgentTurns(
   };
   const extraLogPath = (name: string) =>
     correctionLogPath.replace(/\.log$/, `-${name}.log`);
-  // A pull request review's later turns (ADR 0019): an optional screenshot follow-up, the list (with the one correction
-  // turn) and, for a confirmed finding, the fix turn. Whatever the first two leave is discarded; the list is handed over
-  // to be saved before the fix turn runs.
+  // A pull request review's later turns (ADR 0019): screenshots, list, settle, fix. The list is saved before settling.
   const prReviewTurns = async (first: ModelTurn): Promise<ModelTurn> => {
     prose = finalMessages.of(first.stdout).trim();
-    // An empty list would read as a review that found nothing.
+    // An empty one would read as no findings.
     if (!prose) throw new Error("The pull request review wrote no review");
     const resumeFrom = (from: ModelTurn, prompt: string, file: string) =>
       (observeCodexTurn as ObserveTurn)(
@@ -391,30 +392,42 @@ export async function runAgentTurns(
       };
       return latest;
     }
-    const findings = listedFindings(list);
+    // Each turn resumes the one before it.
+    let session: ModelTurn = latest;
+    const common = {
+      beforeHead,
+      signal: context.signal,
+      shape,
+      recordDiscard: context.recordReviewDiscard,
+      send: async (prompt: string, name = "settle") =>
+        (session = turn = await resumeFrom(
+          session,
+          prompt,
+          extraLogPath(name),
+        )),
+    };
+    const asked = listedFindings(list);
+    const save = (found: readonly (typeof asked)[number][]) =>
+      context.recordReviewList?.(prReviewResult({ prose, findings: found }));
+    if (suspicionsOf(asked).length) await save(asked);
+    const { findings } = await runSettleTurn(runner, {
+      ...common,
+      from: latest,
+      findings: asked,
+      deadlineAt: context.deadlineAt,
+    });
     const confirmed = confirmedOf(findings);
     if (confirmed.length === 0) {
       prReviewOutput = prReviewResult({ prose, findings });
       return latest;
     }
-    await context.recordReviewList?.(prReviewResult({ prose, findings }));
-    // The repair turn resumes the fix turn's own session, not the list turn's.
-    let fixSession: ModelTurn = latest;
+    await save(findings);
     const fix = await runFixTurn(runner, {
-      from: latest,
+      ...common,
+      from: session,
       findings,
       confirmed,
-      beforeHead,
-      signal: context.signal,
-      shape,
       checks: runner.checks,
-      send: async (prompt, name) =>
-        (fixSession = turn = await resumeFrom(
-          fixSession,
-          prompt,
-          extraLogPath(name),
-        )),
-      recordDiscard: (discarded) => context.recordReviewDiscard?.(discarded),
       checking: context,
     });
     prReviewOutput = prReviewResult({ prose, findings, fix });
@@ -456,7 +469,7 @@ export async function runAgentTurns(
       if (standardsFirst)
         writePrivate(standardsLogPath.replace(/\.log$/, ".raw.log"), "");
       if (prReview)
-        for (const name of ["screenshots", "fix", "repair"])
+        for (const name of ["screenshots", "settle", "fix", "repair"])
           writePrivate(extraLogPath(name).replace(/\.log$/, ".raw.log"), "");
     }
     // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git

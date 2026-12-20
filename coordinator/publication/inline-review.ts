@@ -3,7 +3,7 @@
 // reason the verdict comment shows in one line.
 import { errorMessageText } from "../error-output.ts";
 import { neutralizeMarkers } from "../markers.ts";
-import type { ReviewFinding } from "../review-findings.ts";
+import { unsettledNote, type ReviewFinding } from "../review-findings.ts";
 import type { PullRequest } from "./pull-request.ts";
 
 interface InlineComment {
@@ -53,8 +53,8 @@ function commentBody(marker: string, finding: ReviewFinding) {
     "",
     neutralizeMarkers(finding.body),
   ];
-  if (finding.reason)
-    lines.push("", `Reason: ${neutralizeMarkers(finding.reason)}`);
+  const reason = unsettledNote(finding) ?? finding.reason;
+  if (reason) lines.push("", `Reason: ${neutralizeMarkers(reason)}`);
   return lines.join("\n");
 }
 
@@ -73,14 +73,16 @@ function failureReason(error: unknown) {
   return neutralizeMarkers(text).slice(0, 200) || "unknown error";
 }
 
-/** The findings that can be posted inline: open ones whose line is on the right side of the diff. */
+/** The findings that can be posted inline: open ones whose line is on the right side of the diff. A suspicion the
+ * settle turn ruled out needs no action, so it stays in the comment's folded details. */
 function inlineFindings(
   findings: readonly ReviewFinding[],
   diffLines: Map<string, Set<number>>,
 ) {
   return findings.filter(
-    ({ disposition, path, line }) =>
+    ({ disposition, path, line, settle }) =>
       (disposition === "unresolved" || disposition === "declined") &&
+      settle?.status !== "ruled-out" &&
       line !== null &&
       diffLines.get(path)?.has(line) === true,
   );

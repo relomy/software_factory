@@ -142,16 +142,22 @@ export function explorationResultMembers(architectureReview: boolean): string {
   }, so ${quoted(nulls)} must each be present with the value \`null\`.`;
 }
 
-// The follow-up prompts of a pull request review's second and third turns, filled in by the runner (the resumed turn
+// The follow-up prompts of a pull request review's later turns, filled in by the runner (the resumed turn
 // is not a Sandcastle prompt file).
 export async function prReviewFollowUp(
-  name: "pr-review-list" | "pr-review-fix" | "pr-review-repair",
+  name:
+    | "pr-review-list"
+    | "pr-review-settle"
+    | "pr-review-fix"
+    | "pr-review-repair",
   {
     confirmedFindings,
+    suspicions,
     checks,
     findings,
   }: {
     confirmedFindings?: string;
+    suspicions?: string;
     checks?: readonly string[] | null;
     // The failing checks' output, for the repair turn.
     findings?: string;
@@ -161,6 +167,7 @@ export async function prReviewFollowUp(
   // One pass over the template, so text a placeholder is filled with is never read as a placeholder.
   const values: Record<string, string> = {
     confirmedFindings: confirmedFindings ?? "",
+    suspicions: suspicions ?? "",
     checks: (checks ?? []).map((check) => `- ${check}`).join("\n"),
     // Check output cannot close the block it is shown in.
     findings: (findings ?? "").replace(
@@ -171,7 +178,7 @@ export async function prReviewFollowUp(
   return text
     .trimEnd()
     .replace(
-      /\{\{(confirmedFindings|checks|findings)\}\}/gu,
+      /\{\{(confirmedFindings|suspicions|checks|findings)\}\}/gu,
       (_placeholder, key: string) => values[key]!,
     );
 }
