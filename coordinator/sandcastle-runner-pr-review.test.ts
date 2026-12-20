@@ -50,7 +50,7 @@ test("a finding that is not confirmed is never fixed, and a required one is save
       // The only turn after the list is the settle turn, which has no scripted reply and so fails.
       assert.equal(harness.prompts.length, 2);
       assert.match(harness.prompts[1]!, /Settle each suspicion/u);
-      assert.deepEqual(harness.lists, []);
+      assert.equal(harness.lists.length, 1);
       const [saved] = result.findings as Array<Record<string, unknown>>;
       assert.equal(saved!.severity, "optional");
       assert.equal(saved!.confirmed, false);
@@ -72,13 +72,14 @@ test("a confirmed finding is saved before the fix turn runs, and the fix turn ge
     },
     async (harness) => {
       const result = await harness.run();
-      assert.deepEqual(harness.order.slice(0, 4), [
+      assert.deepEqual(harness.order.slice(0, 5), [
         "list",
+        "list-saved",
         "resume-2",
         "list-saved",
         "resume-3",
       ]);
-      assert.equal(harness.lists.length, 1);
+      assert.equal(harness.lists.length, 2);
       assert.match(
         harness.prompts[2]!,
         /Now fix the confirmed findings listed below/u,

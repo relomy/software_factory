@@ -49,8 +49,9 @@ test("a suspicion the settle turn confirms is fixed with the settle turn's sever
       assert.match(current.prompts[1]!, /1\. \[optional, spec\] A hunch/u);
       assert.doesNotMatch(current.prompts[1]!, /Proven already/u);
       assert.match(current.prompts[2]!, /2\. \[required, spec\] A hunch/u);
-      assert.deepEqual(current.order.slice(0, 4), [
+      assert.deepEqual(current.order.slice(0, 5), [
         "list",
+        "list-saved",
         "resume-2",
         "list-saved",
         "resume-3",
@@ -116,7 +117,7 @@ test("suspicions that are all ruled out leave no fix turn", () =>
     async (current) => {
       const result = await current.run();
       assert.equal(current.prompts.length, 2);
-      assert.equal(current.lists.length, 0);
+      assert.equal(current.lists.length, 1);
       assert.equal(result.head, current.head);
       assert.deepEqual(dispositions(result), ["unresolved"]);
     },
@@ -230,6 +231,25 @@ test("the run's own abort during the settle turn ends the phase", () => {
     },
     async (current) => {
       await assert.rejects(current.run(controller.signal));
+    },
+  );
+});
+
+test("the list is saved before the settle turn, so an abort during it keeps the list", () => {
+  const controller = new AbortController();
+  return withHarness(
+    {
+      replies: [
+        list(finding(), suspicion()),
+        () => {
+          controller.abort();
+          return new Error("aborted");
+        },
+      ],
+    },
+    async (current) => {
+      await assert.rejects(current.run(controller.signal));
+      assert.equal(current.lists.length, 1);
     },
   );
 });

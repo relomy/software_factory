@@ -11,6 +11,7 @@ import {
   confirmedOf,
   listedFindings,
   prReviewResult,
+  suspicionsOf,
 } from "../pr-review-result.ts";
 import { prReviewFollowUp } from "../prompts.ts";
 import { runStandardsReview } from "./standards-review-turn.ts";
@@ -298,11 +299,11 @@ export async function runAgentTurns(
   };
   const extraLogPath = (name: string) =>
     correctionLogPath.replace(/\.log$/, `-${name}.log`);
-  // A pull request review's later turns (ADR 0019): a screenshot follow-up, the list (with one correction turn), the
-  // settle turn and the fix turn. Whatever the first three leave is discarded; the list is saved before the fix turn.
+  // A pull request review's later turns (ADR 0019): screenshots, list, settle, fix. The first three's leftovers are
+  // discarded; the list is saved before settling.
   const prReviewTurns = async (first: ModelTurn): Promise<ModelTurn> => {
     prose = finalMessages.of(first.stdout).trim();
-    // An empty list would read as a review that found nothing.
+    // An empty one would read as no findings.
     if (!prose) throw new Error("The pull request review wrote no review");
     const resumeFrom = (from: ModelTurn, prompt: string, file: string) =>
       (observeCodexTurn as ObserveTurn)(
@@ -392,7 +393,7 @@ export async function runAgentTurns(
       };
       return latest;
     }
-    // Each turn resumes the session of the turn before it.
+    // Each turn resumes the one before it.
     let session: ModelTurn = latest;
     const common = {
       beforeHead,
@@ -406,10 +407,14 @@ export async function runAgentTurns(
           extraLogPath(name),
         )),
     };
+    const asked = listedFindings(list);
+    const save = (found: readonly (typeof asked)[number][]) =>
+      context.recordReviewList?.(prReviewResult({ prose, findings: found }));
+    if (suspicionsOf(asked).length) await save(asked);
     const { findings } = await runSettleTurn(runner, {
       ...common,
       from: latest,
-      findings: listedFindings(list),
+      findings: asked,
       deadlineAt: context.deadlineAt,
     });
     const confirmed = confirmedOf(findings);
@@ -417,7 +422,7 @@ export async function runAgentTurns(
       prReviewOutput = prReviewResult({ prose, findings });
       return latest;
     }
-    await context.recordReviewList?.(prReviewResult({ prose, findings }));
+    await save(findings);
     const fix = await runFixTurn(runner, {
       ...common,
       from: session,
