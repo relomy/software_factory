@@ -351,8 +351,15 @@ export function makeCheckCorrection({
           finding: first.finding,
           output: failures.map(({ finding }) => finding).join("\n\n"),
         };
-      if (await rangeRejected(checks))
+      const hookBypassBefore = state.hookBypass;
+      if (await rangeRejected(checks)) {
+        // The commits are discarded, so the saved run keeps the bypass result of the head it ends on, not of theirs. No
+        // later run of the gate corrects it when that head was verified before the review.
+        if (hookBypassBefore === undefined) delete state.hookBypass;
+        else state.hookBypass = hookBypassBefore;
+        await persist(statePath, state);
         return { passed: false, kind: "hook-gate", finding: "", output: "" };
+      }
       fixHeadPassed = head;
       return { passed: true };
     } finally {

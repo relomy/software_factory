@@ -35,9 +35,13 @@ interface Scenario {
   // The repair turn makes a commit and the checks pass on it; `false` makes one that still fails.
   repair?: "passes" | "fails";
   timeout?: boolean;
-  hookGate?: boolean;
+  // The hook gate is on; `clean` finds no bypass on any head.
+  hookGate?: boolean | "clean";
   // The review phase throws after the checks ran, with a failure no retry covers.
   throwAfterChecks?: boolean;
+  // The checks on the fix commits fail with a network fault, in a run with a run repository whose task workspace the
+  // fix commits moved on, as every sandcastle run has.
+  networkFaultInChecks?: boolean;
   fixCommands?: boolean;
 }
 
@@ -52,6 +56,8 @@ async function run(scenario: Scenario) {
   let fixCommit = "";
   let repairCommit = "";
   const checked: string[] = [];
+  // The heads the hook gate ran on.
+  const gated: string[] = [];
   // The heads the checks were asked to run on as a baseline.
   const baselines: string[] = [];
   let reviewFaulted = false;
@@ -65,6 +71,10 @@ async function run(scenario: Scenario) {
           checked.push(at);
           if (context.baseline) baselines.push(at);
           else keeping.set(at, context.keepWorkspaceOnTimeout);
+          if (scenario.networkFaultInChecks && at === fixCommit)
+            throw Object.assign(new Error("read ECONNRESET"), {
+              code: "ECONNRESET",
+            });
           if (scenario.timeout && at === fixCommit) {
             throw Object.assign(new Error("Deterministic check timed out"), {
               timedOut: true,
@@ -174,12 +184,37 @@ async function run(scenario: Scenario) {
           ? { executionConfig: { checkCommands: [COMMAND] } }
           : {}),
         reviewPullRequest: pullRequest(env.prHead, env.comparisonFor()),
+        ...(scenario.networkFaultInChecks
+          ? {
+              inspectTaskWorkspace: () => ({
+                head: git(env.work, "rev-parse", "HEAD"),
+                dirty: false,
+              }),
+              async initializeRunRepository({
+                startingCommit,
+                record,
+              }: {
+                startingCommit: string;
+                record: (metadata: Record<string, unknown>) => Promise<unknown>;
+              }) {
+                await record({
+                  version: 1,
+                  repositoryPath: "/run/repository",
+                  currentHead: startingCommit,
+                  status: "initialized",
+                });
+              },
+            }
+          : {}),
         ...(scenario.hookGate
           ? {
               async hookGate({ head }: { head: string }) {
+                gated.push(head);
+                const detected =
+                  scenario.hookGate === "clean" ? false : head !== env.prHead;
                 return {
-                  detected: head !== env.prHead,
-                  evidence: [],
+                  detected,
+                  evidence: detected ? ["a commit skipped the hooks"] : [],
                   hookChanges: [],
                 };
               },
@@ -213,6 +248,7 @@ async function run(scenario: Scenario) {
     comments,
     records,
     checked,
+    gated,
     baselines,
     keeping,
     remoteHead,
@@ -373,5 +409,31 @@ test("the nested checks leave the review as the failed phase, the last history e
     done.saved.history.filter(({ phase }) => phase === "checks").length,
     2,
     "the pre-review checks and the fix commits' checks",
+  );
+});
+
+test("fix commits kept after a clean hook gate are not gated again, and the run records the clean result", async () => {
+  const done = await run(scenario({ hookGate: "clean" }));
+  assert.equal(done.state.status, "human-review");
+  assert.deepEqual(done.gated, [done.state.startingCommit, done.fixCommit]);
+  assert.equal(done.saved.hookBypass?.detected, false);
+});
+
+test("fix commits discarded for a hook gate failure leave no detected bypass in a run whose head is clean", async () => {
+  const done = await run(scenario({ hookGate: true }));
+  assert.equal(done.records[0]!.failure.kind, "hook-gate");
+  assert.equal(done.state.currentHead, done.state.startingCommit);
+  assert.notEqual(done.saved.hookBypass?.detected, true);
+});
+
+test("a network fault thrown by the checks on the fix commits is not retried, once the fix commits exist: the run fails with the review as the failed phase", async () => {
+  const done = await run(scenario({ networkFaultInChecks: true }));
+  assert.match(String(done.thrown), /ECONNRESET/);
+  assert.equal(done.saved.status, "failed");
+  assert.equal(done.saved.failedPhase, "review");
+  assert.equal(done.saved.automaticRetries, undefined);
+  assert.equal(
+    done.saved.history.filter(({ phase }) => phase === "review").length,
+    1,
   );
 });
