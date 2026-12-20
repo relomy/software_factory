@@ -54,14 +54,14 @@ function actionsRunFacts({
   actionsRunId?: string;
   actionsRunAttempt?: string;
 }) {
-  const positive = (text?: string) =>
+  const positiveSafeInteger = (text?: string) =>
     text !== undefined &&
     /^[1-9][0-9]*$/u.test(text) &&
     Number.isSafeInteger(Number(text))
       ? Number(text)
       : undefined;
-  const id = positive(actionsRunId);
-  const attempt = positive(actionsRunAttempt);
+  const id = positiveSafeInteger(actionsRunId);
+  const attempt = positiveSafeInteger(actionsRunAttempt);
   return id === undefined || attempt === undefined
     ? {}
     : { actionsRun: { id, attempt } };
