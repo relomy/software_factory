@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { typedRules } from "./ratchet-new-entries.ts";
+import { isRecord, readJson } from "./test-support/json-reader.ts";
 import {
   allowance,
   entries,
@@ -116,8 +118,35 @@ test("transfer carries every other rule's entry to the new path", (t) => {
   const transfer = run("--transfer", "old.mjs", "new.ts");
   assert.equal(transfer.status, 0, transfer.stderr);
   assert.match(transfer.stdout, /Transferred old\.mjs to new\.ts/);
+  assert.doesNotMatch(transfer.stdout, /seeded/);
   assert.deepEqual(stored()["new.ts"], { [sloppy]: 2 });
   assert.equal(stored()["old.mjs"], undefined);
   git("add", allowance);
   ok(run("--staged"));
+});
+
+test("transfer of a file with other entries reports the typed entries it seeded", (t) => {
+  const unsafe =
+    'const parsed = JSON.parse("1");\nexport const n = parsed.x;\n';
+  const { git, run, cwd } = oldMjs(t, twoViolations(2) + unsafe, {
+    [only]: 1,
+    [sloppy]: 2,
+  });
+  git("mv", "old.mjs", "new.ts");
+  const transfer = run("--transfer", "old.mjs", "new.ts");
+  assert.equal(transfer.status, 0, transfer.stderr);
+  assert.match(transfer.stdout, /Transferred old\.mjs to new\.ts/);
+  const file = readJson(readFileSync(join(cwd, allowance), "utf8"));
+  const entry = isRecord(file) ? file["new.ts"] : undefined;
+  assert.ok(isRecord(entry), JSON.stringify(file));
+  const total = Object.entries(entry)
+    .filter(([rule]) => typedRules.includes(rule))
+    .reduce((sum, [, n]) => sum + (typeof n === "number" ? n : 0), 0);
+  assert.ok(total >= 1, JSON.stringify(entry));
+  assert.match(
+    transfer.stdout,
+    new RegExp(
+      `seeded ${total} typed entries on new\\.ts; step 3 aims for none`,
+    ),
+  );
 });
