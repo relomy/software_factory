@@ -6,6 +6,7 @@
 - Write the body from [pr-template.md](../coordinator/prompts/pr-template.md).
 - Check the draft body before `gh pr create` and before each body-only edit, which CI does not re-check: save it to a file and run `GITHUB_REPOSITORY=relomy/software_factory GITHUB_TOKEN="$(gh auth token)" node scripts/pr-issue-references.ts --body-file <path>` (see [ci.md](ci.md#pr-issue-references)). Every `#N` needs a keyword: `Fixes`, `Closes`, `Resolves`, `Refs`, `Part of` or `Blocked by`. Each takes one reference, except the `Blocked by: #<n>, #<n>` line from [issue-tracker.md](agents/issue-tracker.md), which takes a list; GitHub closes only the first issue of `Fixes #1, #2`.
 - In a Claude Code session, a repo-scoped hook (`.claude/settings.json`) also checks the body on `gh pr create`, `gh pr edit` and `gh pr merge`, and blocks an unmarked `#N`; merge re-reads the PR's current body. It does not cover Codex agents, a terminal `gh` or the web UI, and it allows the command, with a warning, when it cannot check. See [ci.md](ci.md#claude-code-hook).
+- A PR that adds, removes or reorders an agent step updates [how-a-run-works.md](how-a-run-works.md): one diagram per kind of run, a box only when an agent step or a main outcome changes.
 - End at a ready-for-review PR. CI is the gate; the operator merges, only on a green CI check.
 
 ## Reviewing a PR
