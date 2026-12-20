@@ -48,6 +48,7 @@ export function makeFixChecking({
       kind: record.failure.kind,
       repair: record.repair,
       kept: record.kept,
+      ...(record.steppedBack ? { steppedBack: record.steppedBack } : {}),
       at,
     });
     if (!record.kept)

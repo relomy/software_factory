@@ -260,6 +260,10 @@ export type FixReport =
       // Set when the commits were discarded after the fix turn reported on its findings: a finding it reported fixed
       // stands unresolved with this reason, and one it left unresolved keeps its own.
       discarded?: string;
+      // Commits dropped when the run kept the fix commits up to an earlier one: a finding whose commit is among them
+      // stands unresolved with `droppedReason`.
+      dropped?: readonly string[];
+      droppedReason?: string;
     }
   | { failure: string };
 
@@ -306,6 +310,16 @@ export function prReviewResult({
       };
     if (outcome.status === "fixed" && fix.discarded)
       return { ...base, disposition: "unresolved", reason: fix.discarded };
+    if (
+      outcome.status === "fixed" &&
+      outcome.commit &&
+      fix.dropped?.includes(outcome.commit)
+    )
+      return {
+        ...base,
+        disposition: "unresolved",
+        reason: fix.droppedReason ?? "Its fix commit was dropped.",
+      };
     if (outcome.status === "fixed") {
       const commit =
         outcome.commit && fix.commits.includes(outcome.commit)

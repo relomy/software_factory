@@ -51,8 +51,10 @@ const failure = (extra: Record<string, unknown> = {}) => ({
 async function reviewWith(
   verdicts: unknown[],
   {
+    // The commits above the reviewed one, oldest first: the fix turn commits all but the last, the repair the last.
+    chain = [FIXED, REPAIRED],
     repair = (move) => {
-      move(REPAIRED);
+      move(chain.at(-1)!);
       return "done";
     },
     context = {},
@@ -60,6 +62,7 @@ async function reviewWith(
     list = LIST,
     fix = FIX,
   }: {
+    chain?: string[];
     list?: string;
     fix?: string;
     repair?: Reply;
@@ -76,7 +79,7 @@ async function reviewWith(
   const replies: Array<Reply> = [
     () => list,
     (move) => {
-      move(FIXED);
+      move(chain.at(-2)!);
       return fix;
     },
     repair,
@@ -106,15 +109,17 @@ async function reviewWith(
   harness.state.probeResult = (command) => {
     commands.push(command);
     if (command.startsWith("git rev-list")) {
-      const range = command.split(" ").at(-1)!;
-      const answers: Record<string, string> = {
-        [`${harness.head}..${FIXED}`]: FIXED,
-        [`${harness.head}..${REPAIRED}`]: `${FIXED}\n${REPAIRED}`,
-        [`${FIXED}..${REPAIRED}`]: REPAIRED,
-      };
-      return { exitCode: 0, stdout: `${answers[range] ?? ""}\n`, stderr: "" };
+      const [from, to] = command.split(" ").at(-1)!.split("..") as [
+        string,
+        string,
+      ];
+      const line = [harness.head, ...chain];
+      const [a, b] = [line.indexOf(from), line.indexOf(to)];
+      const between = a >= 0 && b > a ? line.slice(a + 1, b + 1) : [];
+      return { exitCode: 0, stdout: `${between.join("\n")}\n`, stderr: "" };
     }
-    if (command.startsWith("git reset --hard")) move(harness.head);
+    if (command.startsWith("git reset --hard"))
+      move(command.split(" ").at(-1)!);
     return { exitCode: 0, stdout: "factory-heredoc-probe\n", stderr: "" };
   };
   try {
@@ -322,4 +327,119 @@ test("a finding the fix turn itself left unresolved keeps its own reason when th
     "The fix commits failed the configured checks. Its changes were discarded.",
     "Needs a schema change.",
   ]);
+});
+
+// Four fix commits and one repair commit above the reviewed one.
+const CHAIN = ["1", "2", "3", "4", "5"].map((c) => c.repeat(40)) as [
+  string,
+  string,
+  string,
+  string,
+  string,
+];
+const [C1, C2, C3, C4, C5] = CHAIN;
+const pass = { passed: true };
+const twoFindings = {
+  list: block(
+    JSON.stringify({
+      result: "reviewed",
+      findings: [finding, { ...finding, title: "Token is logged", line: 30 }],
+    }),
+  ),
+  fix: block(
+    JSON.stringify({
+      result: "fixed",
+      outcomes: [
+        { number: 1, status: "fixed", commit: C1 },
+        { number: 2, status: "fixed", commit: C4 },
+      ],
+    }),
+  ),
+  chain: CHAIN,
+};
+
+test("a failed repair steps back to the newest fix commit that passes, keeps the findings it carries and drops the rest", async () => {
+  const run = await reviewWith([failure(), failure(), failure(), pass], {
+    ...twoFindings,
+  });
+  assert.deepEqual(run.asked, [C4, C5, C3, C2]);
+  assert.equal(run.prompts.length, 3, "no model turn for the walk");
+  assert.equal(run.result.head, C2);
+  assert.ok(run.commands.includes(`git reset --hard ${C2}`));
+  assert.deepEqual(run.dispositions, ["fixed", "unresolved"]);
+  assert.match(run.reasons[1]!, /dropped/u);
+  assert.equal(run.records.length, 1);
+  assert.equal(run.records[0]!.kept, true);
+  assert.deepEqual(run.records[0]!.steppedBack, {
+    head: C2,
+    dropped: [C3, C4, C5],
+    checked: [
+      { commit: C3, passed: false },
+      { commit: C2, passed: true },
+    ],
+  });
+});
+
+test("a finding whose commit is not named by the fix turn follows the last kept commit", async () => {
+  const run = await reviewWith([failure(), failure(), pass], {
+    ...twoFindings,
+    fix: block(
+      JSON.stringify({
+        result: "fixed",
+        outcomes: [{ number: 1, status: "fixed", commit: "f".repeat(40) }],
+      }),
+    ),
+  });
+  assert.equal(run.result.head, C3);
+  assert.equal(run.dispositions[0], "fixed");
+});
+
+test("everything is discarded when no fix commit passes", async () => {
+  const run = await reviewWith(
+    [failure(), failure(), failure(), failure(), failure()],
+    { ...twoFindings },
+  );
+  assert.deepEqual(run.asked, [C4, C5, C3, C2, C1]);
+  assert.equal(run.result.head, run.reviewed);
+  assert.deepEqual(run.dispositions, ["unresolved", "unresolved"]);
+  assert.equal(run.records[0]!.kept, false);
+  assert.equal(run.records[0]!.steppedBack, undefined);
+});
+
+test("a check that times out while stepping back discards everything and stops the walk", async () => {
+  const run = await reviewWith(
+    [failure(), failure(), failure({ kind: "timeout" }), pass],
+    { ...twoFindings },
+  );
+  assert.deepEqual(run.asked, [C4, C5, C3]);
+  assert.equal(run.result.head, run.reviewed);
+  assert.equal(run.records[0]!.kept, false);
+});
+
+test("a re-check failure that the fix commits did not introduce discards everything with no walk", async () => {
+  const run = await reviewWith(
+    [failure(), failure({ kind: "not-introduced" }), pass],
+    { ...twoFindings },
+  );
+  assert.deepEqual(run.asked, [C4, C5]);
+  assert.equal(run.result.head, run.reviewed);
+});
+
+test("the run's own abort while stepping back ends the phase", async () => {
+  await assert.rejects(
+    reviewWith([failure(), failure()], {
+      ...twoFindings,
+      context: {
+        checkFixes: (() => {
+          let calls = 0;
+          return async () => {
+            calls += 1;
+            if (calls > 2) throw new Error("aborted");
+            return failure() as never;
+          };
+        })(),
+      },
+    }),
+    /aborted/u,
+  );
 });

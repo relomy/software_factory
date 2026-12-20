@@ -115,3 +115,27 @@ test("a repair whose commit fails the hook gate gets the hook gate line, not a f
     "Fixes discarded: a commit skipped the repository's hooks.",
   );
 });
+
+test("a run that stepped back names the kept commit, the command and the first error line", () => {
+  const failure = {
+    passed: false as const,
+    kind: "introduced" as const,
+    command: "npm run check",
+    finding: "check-01 exited with code 1\n> npm run check\nsrc/a.ts is long",
+    output: "",
+  };
+  assert.equal(
+    fixChecksNote({
+      head: "f".repeat(40),
+      failure,
+      repair: { ran: true, commit: "e".repeat(40), passed: false },
+      kept: true,
+      steppedBack: {
+        head: "abc1234" + "0".repeat(33),
+        dropped: ["d".repeat(40)],
+        checked: [{ commit: "abc1234" + "0".repeat(33), passed: true }],
+      },
+    }),
+    "Kept the fixes up to abc1234 and dropped the later ones: `npm run check` still failed after one repair. src/a.ts is long",
+  );
+});
