@@ -77,7 +77,11 @@ test("the list prompt asks for nothing new and the fix prompt names the confirme
   // A finding about the description stays for the owner: the fix turn cannot edit it (#1247).
   assert.match(
     fix,
-    /Leave a finding unresolved when [^.]*only in the pull request's title or description, which you cannot edit/u,
+    /Leave a finding unresolved when [^\n]*only in the pull request's title or description, which you cannot edit/u,
+  );
+  assert.match(
+    fix,
+    /Leave a finding unresolved when [^\n]*needs a change to a file under `\.github\/workflows\/`, which the factory cannot push/u,
   );
 });
 

@@ -26,7 +26,7 @@
     "onboard": "node scripts/onboard-cli.ts",
     "test:unit": "npm run test:unit:inner",
     "test:unit:inner": "node scripts/run-unit-tests.mjs $(node scripts/unit-test-files.ts general)",
-    "test:contract": "node scripts/run-unit-tests.mjs scripts/unit-test-files.test.ts coordinator/sandcastle-runner-prompt-examples.test.mjs",
+    "test:contract": "node scripts/run-unit-tests.mjs scripts/unit-test-files.test.ts coordinator/sandcastle-runner-prompt-examples.test.mjs coordinator/prompts-review-audit.test.ts coordinator/result-schema.test.ts coordinator/explore-prompt-schema.test.ts coordinator/pr-review-prompt-text.test.ts",
     "test:mutation-tool": "node scripts/run-unit-tests.mjs $(node scripts/unit-test-files.ts mutation-tool)",
     "mutation:staged": "npm run test:mutation-tool && node scripts/mutation.ts staged",
     "mutation:diff": "npm run test:mutation-tool && node scripts/mutation.ts diff",
