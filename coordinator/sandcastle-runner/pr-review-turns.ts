@@ -244,14 +244,9 @@ export async function runFixTurn(
       };
     }
     commits = [...commits, ...checked.repairCommits];
-    if (checked.steppedBack) {
+    if (checked.steppedBack && checked.keptCommits) {
       const kept = checked.steppedBack.head;
-      const all = await commitsSince(
-        runner,
-        beforeHead,
-        await runner.readHead(),
-      );
-      commits = all.slice(0, all.indexOf(kept) + 1);
+      commits = checked.keptCommits;
       await runner.exec(`git reset --hard ${kept}`);
       await runner.exec("git clean -fd");
       return {
@@ -299,6 +294,8 @@ async function checkFixCommits(
   kept: boolean;
   repairCommits: string[];
   steppedBack?: NonNullable<FixChecksRecord["steppedBack"]>;
+  // The commits above the reviewed one up to the kept head, when the run stepped back.
+  keptCommits?: string[];
 }> {
   const fixHead = await runner.readHead();
   const verdict = await checkFixes(fixHead);
@@ -350,8 +347,13 @@ async function checkFixCommits(
       beforeHead,
     });
     if (stepped) {
-      await record(repair, true, remaining, stepped);
-      return { kept: true, repairCommits: [], steppedBack: stepped };
+      await record(repair, true, remaining, stepped.record);
+      return {
+        kept: true,
+        repairCommits: [],
+        steppedBack: stepped.record,
+        keptCommits: stepped.kept,
+      };
     }
   }
   // A repair that failed the re-check is recorded with the failure that remains, not the first one.
@@ -384,7 +386,10 @@ async function stepBack(
     const verdict = await checkFixes(commit);
     checked.push({ commit, passed: verdict.passed });
     if (verdict.passed)
-      return { head: commit, dropped: all.slice(index + 1), checked };
+      return {
+        record: { head: commit, dropped: all.slice(index + 1), checked },
+        kept: all.slice(0, index + 1),
+      };
     if (verdict.kind === "timeout") return undefined;
   }
   return undefined;
