@@ -37,3 +37,9 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 ## This repo
 
 When writing issue or ticket text, cite code by symbol name (function, test title, constant), not line number; lines drift when other PRs merge.
+
+### Writing a factory issue
+
+For an issue intended for `agent:implement`, write steps and acceptance criteria that the factory can satisfy through commits to the target repository from inside its sandbox.
+
+Assign work outside the sandbox to the operator or a local agent and say who does it and when, before dispatch or after merge. This includes live probes that need to start a Seatbelt sandbox or use a real provider login, edits to other issues or PRs, host or service changes, and work that needs secrets. Run a prerequisite probe before dispatch and record its result in the issue. List any remaining outside work under a separate heading such as **Operator follow-up**, outside the run's steps and acceptance criteria.
