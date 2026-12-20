@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isRecord, readJsonLines } from "./test-support/json-reader.ts";
+import {
+  isRecord,
+  readJson,
+  readJsonLines,
+} from "./test-support/json-reader.ts";
 
 test("readJsonLines returns one parsed value per non-empty line", () => {
   const values = readJsonLines('{"a":1}\n\n  \n[2]\n"three"\n');
@@ -36,4 +40,15 @@ test("isRecord narrows so a caller reads a field without a cast", () => {
   const [value] = readJsonLines('{"signal":"SIGTERM"}');
   assert.ok(isRecord(value));
   assert.equal(value.signal, "SIGTERM");
+});
+
+test("readJson parses one whole document, multi-line, as unknown", () => {
+  const value = readJson('{\n  "name": "x",\n  "list": [1, 2]\n}\n');
+  assert.ok(isRecord(value));
+  assert.equal(value.name, "x");
+  assert.deepEqual(value.list, [1, 2]);
+});
+
+test("readJson throws on malformed text", () => {
+  assert.throws(() => readJson("{"), SyntaxError);
 });
