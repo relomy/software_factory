@@ -22,7 +22,8 @@ export function summarizeIssue(issue: unknown): Record<string, unknown> {
     login: text(user?.login),
     association: text(raw.author_association),
   };
-  const summary = {
+  // `JSON.stringify` omits the `undefined` members, so an absent field needs no filtering here.
+  return {
     number: raw.number,
     title: raw.title,
     state: raw.state,
@@ -32,7 +33,4 @@ export function summarizeIssue(issue: unknown): Record<string, unknown> {
     updated_at: raw.updated_at,
     html_url: raw.html_url,
   };
-  return Object.fromEntries(
-    Object.entries(summary).filter(([, value]) => value !== undefined),
-  );
 }
