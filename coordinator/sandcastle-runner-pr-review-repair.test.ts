@@ -200,6 +200,26 @@ test("everything is discarded when the checks still fail after the one repair, a
   ]);
 });
 
+test("what is recorded when the re-check still fails is the failure that remains, not the first one", async () => {
+  const remaining = failure({
+    check: "check-02",
+    command: "npm run typecheck",
+    finding: "check-02 exited with code 2\n> tsc\nsrc/a.ts(1,1): bad type",
+    output: "check-02 exited with code 2\n> tsc\nsrc/a.ts(1,1): bad type",
+  });
+  const run = await reviewWith([failure(), remaining]);
+  assert.equal(run.prompts.length, 3);
+  assert.equal(run.records.length, 1);
+  assert.equal(run.records[0]!.failure.check, "check-02");
+  assert.equal(run.records[0]!.failure.command, "npm run typecheck");
+  assert.equal(run.records[0]!.head, FIXED);
+  assert.deepEqual(run.records[0]!.repair, {
+    ran: true,
+    commit: REPAIRED,
+    passed: false,
+  });
+});
+
 for (const kind of ["not-introduced", "hook-gate", "timeout"])
   test(`a ${kind} failure discards the fix commits with no repair`, async () => {
     const run = await reviewWith([failure({ kind })]);

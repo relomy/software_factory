@@ -215,13 +215,11 @@ async function checkFixCommits(
   const fixHead = await runner.readHead();
   const verdict = await checkFixes(fixHead);
   if (verdict.passed) return { kept: true, repairCommits: [] };
-  const record = (repair: FixChecksRecord["repair"], kept: boolean) =>
-    checking.recordFixChecks?.({
-      head: fixHead,
-      failure: verdict,
-      repair,
-      kept,
-    });
+  const record = (
+    repair: FixChecksRecord["repair"],
+    kept: boolean,
+    failure = verdict,
+  ) => checking.recordFixChecks?.({ head: fixHead, failure, repair, kept });
   const why = noRepairReason(verdict, checking.deadlineAt);
   if (why) {
     await record({ ran: false, why }, false);
@@ -243,7 +241,13 @@ async function checkFixCommits(
     left.files.length === 0 &&
     !left.rewritten &&
     left.commits.length > 0;
-  const passed = clean && (await checkFixes(await runner.readHead())).passed;
-  await record({ ran: true, commit: left.commits.at(-1), passed }, passed);
+  const again = clean ? await checkFixes(await runner.readHead()) : undefined;
+  const passed = again?.passed === true;
+  // A repair that failed the re-check is recorded with the failure that remains, not the first one.
+  await record(
+    { ran: true, commit: left.commits.at(-1), passed },
+    passed,
+    again && !again.passed ? again : verdict,
+  );
   return { kept: passed, repairCommits: passed ? left.commits : [] };
 }
