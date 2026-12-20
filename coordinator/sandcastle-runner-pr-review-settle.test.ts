@@ -1,6 +1,8 @@
 // The settle turn of a pull request review (ADR 0019): each suspicion gets one answer between the list and the fix, in the
 // review's own session. Fake model turns; no real model.
 import assert from "node:assert/strict";
+import { readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import {
   dispositions,
@@ -253,3 +255,28 @@ test("the list is saved before the settle turn, so an abort during it keeps the 
     },
   );
 });
+
+test("the settle turn's raw model log is made private before the turns, like the fix turn's", () =>
+  withHarness(
+    {
+      native: true,
+      replies: [
+        list(suspicion()),
+        settled({ number: 1, status: "ruled-out", reason: "Cannot happen." }),
+      ],
+    },
+    async (current) => {
+      await current.run();
+      const directory = join(current.runtimeDirectory, "diagnostics");
+      const logs = (await readdir(directory)).filter((name) =>
+        /-(settle|fix|repair|screenshots)\.raw\.log$/u.test(name),
+      );
+      assert.equal(logs.length, 4);
+      for (const name of logs)
+        assert.equal(
+          // oxlint-disable-next-line eslint/no-await-in-loop -- A handful of files, read in turn.
+          ((await stat(join(directory, name))).mode & 0o777).toString(8),
+          "600",
+        );
+    },
+  ));

@@ -299,8 +299,7 @@ export async function runAgentTurns(
   };
   const extraLogPath = (name: string) =>
     correctionLogPath.replace(/\.log$/, `-${name}.log`);
-  // A pull request review's later turns (ADR 0019): screenshots, list, settle, fix. The first three's leftovers are
-  // discarded; the list is saved before settling.
+  // A pull request review's later turns (ADR 0019): screenshots, list, settle, fix. The list is saved before settling.
   const prReviewTurns = async (first: ModelTurn): Promise<ModelTurn> => {
     prose = finalMessages.of(first.stdout).trim();
     // An empty one would read as no findings.
@@ -470,7 +469,7 @@ export async function runAgentTurns(
       if (standardsFirst)
         writePrivate(standardsLogPath.replace(/\.log$/, ".raw.log"), "");
       if (prReview)
-        for (const name of ["screenshots", "fix", "repair"])
+        for (const name of ["screenshots", "settle", "fix", "repair"])
           writePrivate(extraLogPath(name).replace(/\.log$/, ".raw.log"), "");
     }
     // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git

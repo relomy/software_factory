@@ -59,6 +59,8 @@ interface Script {
   // A stream line the provider prints after its last message.
   lastLine?: string;
   provider?: Provider;
+  // A native sandbox: the runner makes its raw model logs private before the turns.
+  native?: boolean;
   // The replies of the turns after the first, in order; a function runs inside the turn.
   replies: Array<
     | string
@@ -95,6 +97,7 @@ export async function reviewHarness({
   messages,
   lastLine,
   provider = "claude",
+  native = false,
   replies,
 }: Script) {
   const prompts: string[] = [];
@@ -144,7 +147,10 @@ export async function reviewHarness({
       );
       return turn(texts.join(""));
     }) as ModelTurn,
-    { provider },
+    {
+      provider,
+      ...(native ? { requiresTerminationConfirmation: () => true } : {}),
+    },
   );
   const moveHead = (to = FIXED) => {
     harness.sandbox.head = to;
