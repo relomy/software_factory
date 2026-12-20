@@ -20,6 +20,7 @@ refuse() {
   exit 2
 }
 
+[ "${1:-}" != onboard ] || refuse "onboarding is the operator's command, not the factory user's: run 'npm run onboard -- <owner/repo>' from your own account."
 [ "$#" -ge 2 ] || refuse "a command and owner/repo are required."
 command=$1
 repository=$2
@@ -27,7 +28,6 @@ shift 2
 
 case "$command" in
   run | explore | review) ;;
-  onboard) refuse "onboarding is the operator's command, not the factory user's: run 'npm run onboard -- <owner/repo>' from your own account." ;;
   *) refuse "unknown command '$command'." ;;
 esac
 

@@ -192,6 +192,7 @@ test("a subcommand and the command's own flags pass through before the injected 
 
 test("onboard is refused before any sudo call, and names the operator command", () => {
   for (const args of [
+    ["onboard"],
     ["onboard", "relomy/dk_results", "--check"],
     ["onboard", "relomy/dk_results"],
   ]) {
