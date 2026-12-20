@@ -189,7 +189,7 @@ test("Explore rejects implementation and triage options before any external acti
   assert.equal(f.published.length, 0);
 });
 
-test("investigation receives entire issue metadata and retains private runner evidence", async (t) => {
+test("investigation receives the issue summary and retains private runner evidence", async (t) => {
   const f = await exploreFixture(t);
   f.dependencies.createPhaseRunner = async (_options, task) => ({
     async run(_phase, context: PhaseContext) {
