@@ -18,7 +18,6 @@ import {
   fakeSandbox,
   fakeWorktrees,
   type FakeSandbox,
-  type ModelTurn,
 } from "./sandcastle-runner-fakes.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 
@@ -62,19 +61,24 @@ async function review({ failing, passedAtStart = true }: Scenario) {
   const worktrees = fakeWorktrees((worktree) =>
     worktree === 0 ? sandbox! : baseline!,
   );
+  // Each later turn resumes the review's session through `sandbox.run` with its session id.
+  const next = async () => {
+    resumed += 1;
+    if (resumed === 2) move(FIXED);
+    if (resumed === 3) move(REPAIRED);
+    return turn([LIST, FIX, "done"][resumed - 1]!);
+  };
   const turn = (stdout: string): object => ({
     stdout,
     commits: [],
     iterations: [{ sessionId: "sess-1" }],
-    resume: async () => {
-      resumed += 1;
-      if (resumed === 2) move(FIXED);
-      if (resumed === 3) move(REPAIRED);
-      return turn([LIST, FIX, "done"][resumed - 1]!);
-    },
+    resume: next,
   });
   const harness = await agentPhaseHarness(
-    (async () => turn("Reviewed.")) as ModelTurn,
+    (async (options: { resumeSession?: string }) =>
+      options.resumeSession === undefined
+        ? turn("Reviewed.")
+        : next()) as never,
     {
       provider: "claude",
       // A native sandbox: the runner keeps the baseline branch it creates.

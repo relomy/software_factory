@@ -93,9 +93,13 @@ test("the result example in each follow-up prompt is accepted by the reader", as
   ]);
   const turns = [PR_REVIEW_LIST, PR_REVIEW_FIX, PR_REVIEW_SETTLE];
   for (const [index, text] of examples.entries()) {
-    const example = /<factory-result>.*<\/factory-result>/u.exec(text)?.[0];
+    // The example is the enforced object a schema-bound reply ends in, not a block.
+    assert.doesNotMatch(text, /factory-result/u);
+    const example = /^\{"report":.*\}$/mu.exec(text)?.[0];
     assert.ok(example, `follow-up ${index} carries an example`);
-    assert.equal(readAgentResult(example, turns[index]!).kind, "valid");
+    const read = readAgentResult(example, turns[index]!);
+    assert.equal(read.kind, "valid");
+    assert.equal(read.source, "envelope");
   }
 });
 

@@ -274,6 +274,8 @@ async function runCoordinator(
     const head = git(worktree, "rev-parse", "HEAD");
     return {
       commits: head === before ? [] : [{ sha: head }],
+      // Every turn of the session carries its id, as Sandcastle's results do; a later turn resumes it by that id.
+      iterations: [{ sessionId: "sess-fake" }],
       stdout: factoryResult(
         breaksChecks ? { ...result, ...reviewPrTextFields } : result,
       ),

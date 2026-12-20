@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
-import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 import { fixChecksNote, type FixChecksRecord } from "./review-fix-checks.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 
@@ -77,6 +76,8 @@ async function reviewWith(
   const prompts: string[] = [];
   // The depth of each session a turn was resumed from: 0 is the review's own, 1 the list turn's, 2 the fix turn's.
   const resumedFrom: number[] = [];
+  // Whether each resumed turn launched with a result schema.
+  const schemaFlags: boolean[] = [];
   const asked: string[] = [];
   const records: FixChecksRecord[] = [];
   const commands: string[] = [];
@@ -88,22 +89,48 @@ async function reviewWith(
     },
     repair,
   ];
-  const turn = (stdout: string, depth: number): object => ({
+  // Each later turn is a `sandbox.run` that resumes the review's session by its id; the session id is the one id of the
+  // first turn, so the depth only counts the turns before it.
+  const answer = async (prompt: string, depth: number) => {
+    resumedFrom.push(depth);
+    prompts.push(prompt);
+    const reply = replies[prompts.length - 1]?.(move);
+    if (reply === undefined) throw new Error("no turn scripted");
+    if (reply instanceof Error)
+      throw Object.assign(reply, { name: "AgentError" });
+    return turn(reply);
+  };
+  const turn = (stdout: string): object => ({
     stdout,
     commits: [],
     iterations: [{ sessionId: "sess-1" }],
-    resume: async (prompt: string) => {
-      resumedFrom.push(depth);
-      prompts.push(prompt);
-      const reply = replies[prompts.length - 1]?.(move);
-      if (reply === undefined) throw new Error("no turn scripted");
-      if (reply instanceof Error)
-        throw Object.assign(reply, { name: "AgentError" });
-      return turn(reply, depth + 1);
+    // Present because the session can be resumed; a turn that used it would keep the first turn's launch flags.
+    resume: async () => {
+      throw new Error("a later turn must resume through sandbox.run");
     },
   });
   const harness = await agentPhaseHarness(
-    (async () => turn("Reviewed.", 0)) as ModelTurn,
+    (async (options: {
+      agent: {
+        buildPrintCommand: (input: {
+          prompt: string;
+          dangerouslySkipPermissions: boolean;
+        }) => { command: string };
+      };
+      prompt?: string;
+      resumeSession?: string;
+    }) => {
+      if (options.resumeSession === undefined) return turn("Reviewed.");
+      schemaFlags.push(
+        /--json-schema/u.test(
+          options.agent.buildPrintCommand({
+            prompt: "P",
+            dangerouslySkipPermissions: true,
+          }).command,
+        ),
+      );
+      return answer(options.prompt!, resumedFrom.length);
+    }) as never,
     { provider: "claude" },
   );
   const move: Move = (head, status = "") => {
@@ -153,6 +180,7 @@ async function reviewWith(
       result,
       prompts,
       resumedFrom,
+      schemaFlags,
       asked,
       records,
       commands,
@@ -187,6 +215,8 @@ test("a failure the fix commits introduced is sent once to the fix turn's own se
   assert.deepEqual(run.asked, [FIXED, REPAIRED]);
   assert.equal(run.prompts.length, 3);
   assert.deepEqual(run.resumedFrom, [0, 1, 2]);
+  // The list and the fix turn have a result schema; the repair's reply is not read, so it has none.
+  assert.deepEqual(run.schemaFlags, [true, true, false]);
   assert.match(
     run.prompts[2]!,
     /The coordinator ran the configured checks on your commits, and they failed:/u,

@@ -5,6 +5,7 @@
 // one turn, so a phase has at most two in-session correction turns. Private to `agent-turns.ts`.
 import {
   invalidBlockPrompt,
+  invalidReportPrompt,
   invalidResultPrompt,
 } from "../agent-result-reading.ts";
 import { PR_REVIEW_LIST } from "../pr-review-result.ts";
@@ -13,6 +14,12 @@ import type { ExtraCorrection } from "../run-task-types.ts";
 import type { Evidence, ResultRead } from "./turn-evidence.ts";
 import { errorMessageText } from "../error-output.ts";
 import type { WorktreeRunner } from "./pr-review-turns.ts";
+
+// The one follow-up a phase gets when the model's turn had no result. Sandcastle resumes the model's own session with
+// it, so the model keeps its context; a second Sandcastle iteration would start fresh. The provider still holds the
+// resumed turn to the result schema, so the follow-up only asks for the result, not for a format.
+export const CONTINUATION_PROMPT =
+  "You ended without a result. Finish the task and give exactly one result as your final output, in its `report` member.";
 
 // Set once the phase spent its correction turn.
 export interface Correction {
@@ -48,14 +55,22 @@ function pullRequestTextPrompt(phase: string, reason: string) {
 export function correctionProblem(
   phase: string,
   read: ResultRead,
-  { required, committed }: { required: boolean; committed: boolean },
+  {
+    required,
+    committed,
+    enforced = false,
+  }: { required: boolean; committed: boolean; enforced?: boolean },
 ): CorrectionProblem | undefined {
-  // A pull request review's list is asked for after the prose, so a reply without its block is corrected as well.
+  // A pull request review's list is asked for after the prose, so a reply without its result is corrected as well. With
+  // `enforced` the list was launched with its result schema (ADR 0019); the implement run's list is still a block.
   if (phase === PR_REVIEW_LIST && read.kind !== "valid")
     return {
       kind: "invalid-result",
       reason: read.error,
-      prompt: invalidBlockPrompt(read, "list of findings"),
+      prompt: (enforced ? invalidReportPrompt : invalidBlockPrompt)(
+        read,
+        "list of findings",
+      ),
     };
   if (read.kind === "invalid")
     return {

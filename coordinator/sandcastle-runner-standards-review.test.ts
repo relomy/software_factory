@@ -58,7 +58,12 @@ async function standardsHarness({
     },
   });
   const harness = await agentPhaseHarness(
-    (async (options: Options) => {
+    (async (options: Options & { resumeSession?: string; prompt?: string }) => {
+      // A pull request review resumes its session through `sandbox.run`.
+      if (options.resumeSession !== undefined) {
+        prompts.push(options.prompt!);
+        return turn(block(REVIEWED), []);
+      }
       const promptFile = options.promptFile;
       calls.push({
         name: options.name,

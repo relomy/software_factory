@@ -9,8 +9,8 @@ For each fix, add a test that fails without it where a test is practical, and se
 
 Do not push.
 
-When you are done, give exactly one `<factory-result>` block holding JSON, and nothing after it, with one outcome for each numbered finding above:
+When you are done, give your result as your final output, in its `report` member, with one outcome for each numbered finding above:
 
-<factory-result>{"result":"fixed","outcomes":[{"number":1,"status":"fixed","reason":null,"commit":"<sha of the commit>"},{"number":2,"status":"unresolved","reason":"Why it was left."}]}</factory-result>
+{"report":{"result":"fixed","outcomes":[{"number":1,"status":"fixed","reason":null,"commit":"<sha of the commit>"},{"number":2,"status":"unresolved","reason":"Why it was left.","commit":null}]}}
 
 `status` is `fixed` or `unresolved`; an unresolved outcome needs a `reason`.
