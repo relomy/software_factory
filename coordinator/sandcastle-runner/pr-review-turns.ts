@@ -1,5 +1,5 @@
 // What a pull request review's turns leave in the task worktree, and what the coordinator does about it (ADR 0019): the
-// first two turns change nothing, so whatever they leave is discarded, and the fix turn's commits are kept only when it
+// first three turns change nothing, so whatever they leave is discarded, and the fix turn's commits are kept only when it
 // ends cleanly. Private to `coordinator/sandcastle-runner/agent-turns.ts`.
 
 import { readAgentResult } from "../agent-result-reading.ts";

@@ -77,7 +77,7 @@ export interface PhaseContext {
   prReview?: boolean;
   // The review's list of findings, handed over to be saved before the fix turn runs.
   recordReviewList?: (list: unknown) => Promise<void>;
-  // What the review's first two turns left behind and the runner discarded: commits, changed or untracked files.
+  // What the review's first three turns left behind and the runner discarded: commits, changed or untracked files.
   recordReviewDiscard?: (discarded: {
     commits: string[];
     files: string[];

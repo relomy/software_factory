@@ -19,7 +19,7 @@ Measured 2026-12-18 on Sonnet, two runs of each prompt per pull request, on 15 k
 
 ### A resumed turn cannot be given a result schema
 
-The schema is a launch flag (`--json-schema` for Claude, `--output-schema` for Codex), and Sandcastle appends the first turn's flags to the resumed turn's command. So the first turn is launched with no schema, and the second and third replies are read as `<factory-result>` blocks by the existing result reader (`agent-result-reading.ts`) under their own shape checks (`pr-review-result.ts`). The second turn's one existing Correction turn covers an unusable list. The settle and fix turns have no correction: an unusable settle reply leaves the suspicions as they were, and an unusable fix reply is a failed fix.
+The schema is a launch flag (`--json-schema` for Claude, `--output-schema` for Codex), and Sandcastle appends the first turn's flags to the resumed turn's command. So the first turn is launched with no schema, and the list, settle and fix replies are read as `<factory-result>` blocks by the existing result reader (`agent-result-reading.ts`) under their own shape checks (`pr-review-result.ts`). The second turn's one existing Correction turn covers an unusable list. The settle and fix turns have no correction: an unusable settle reply leaves the suspicions as they were, and an unusable fix reply is a failed fix.
 
 ### Disposition and hold
 
