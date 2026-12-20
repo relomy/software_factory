@@ -167,7 +167,7 @@ A linked reference in an Explore discussion whose repository differs from the ru
 The checks re-run on the starting commit, in a throwaway worktree, when a check fails. Its results label each failure.
 
 **Attribution**:
-The label a failed check gets from comparing head to the baseline, by check name. Only these values exist: `introduced` (fails at head, not at the baseline), `pre-existing` (fails at both), `unknown` (no baseline result can vouch for it; carries a reason).
+The label a failed check gets from comparing head to the baseline, by check name. Only these values exist: `introduced` (fails at head, not at the baseline), `pre-existing` (fails at both), `unknown` (no baseline result can vouch for it; carries a reason). A pull request review's fix commits get no baseline run: the saved passing check at the starting commit is the baseline, so a failure on them is `introduced`, or `unknown` when none is saved.
 
 **Hook gate**:
 The host-side verification that re-runs the repository's `commit-msg` and `pre-commit` hooks, taken from the starting commit, over every commit the model made. A rejection means a hook was bypassed.

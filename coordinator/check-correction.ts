@@ -296,7 +296,8 @@ export function makeCheckCorrection({
   };
 
   // The checks, and the hook gate, on a commit the pull request review's fix turn made (ADR 0019), run while that review
-  // phase is open. A failure says why it failed: the runner repairs only one the commits introduced. A check that times
+  // phase is open. A failure says why it failed: the runner repairs only one the commits introduced. It is attributed from
+  // the saved passing checks at the starting commit and never by a baseline run (see `startingCommitPassed`). A check that times
   // out is a verdict, not a thrown error, so the finished review is still posted. The run's own abort ends the run.
   let fixHeadPassed: string | undefined;
   // What the starting commit says about a failure on the fix commits, with no run of the checks on it: a pull request
