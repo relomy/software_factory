@@ -60,8 +60,8 @@ export function coordinatorArgs(env: NodeJS.ProcessEnv) {
     "--writer-app-slug",
     required(env, "APP_SLUG"),
     ...extra,
-    // The receiver's own Actions run, so the Review's diagnostics name it.
-    ...(env.GITHUB_RUN_ID && env.GITHUB_RUN_ATTEMPT
+    // The receiver's own Actions run, so the Review's diagnostics name it. Only a Review takes it: Explore's parser rejects it.
+    ...(operation === "review" && env.GITHUB_RUN_ID && env.GITHUB_RUN_ATTEMPT
       ? [
           "--actions-run-id",
           env.GITHUB_RUN_ID,

@@ -95,3 +95,16 @@ test("the receiver's Actions run id and attempt reach the coordinator", () => {
 test("a run outside Actions passes no Actions run", () => {
   assert.deepEqual(coordinatorArgs(env), expected("review", "--pr"));
 });
+
+test("only a Review carries the receiver's Actions run (Explore's parser rejects the flags)", () => {
+  for (const operation of ["implement", "explore"])
+    assert.ok(
+      !coordinatorArgs({
+        ...env,
+        OPERATION: operation,
+        GITHUB_RUN_ID: "99",
+        GITHUB_RUN_ATTEMPT: "2",
+      }).some((argument) => argument.startsWith("--actions-run")),
+      operation,
+    );
+});
