@@ -49,18 +49,6 @@ const implemented = (extra = {}) => ({
   },
   commit: true,
 });
-const reviewed = (extra = {}) => ({
-  result: {
-    result: "reviewed",
-    summary: "**Code changed:** 1 fix",
-    details: "Spec\n- ok",
-    prSummary: "Reviewed change\n\n```text\nsave\n```",
-    prEvidence: "Reviewed evidence",
-    prMergeDanger: "Reviewed danger",
-    ...extra,
-  },
-  commit: true,
-});
 const BROKEN_BLOCK = {
   stdout: '<factory-result>{"result":"implemented"</factory-result>',
   commit: false,
@@ -70,11 +58,6 @@ const entry = (state: RunState, phase: string): Entry => {
   const found = state.history.find((candidate) => candidate.phase === phase);
   assert.ok(found, `a ${phase} history entry`);
   return found;
-};
-const editOf = (calls: Call[]) => {
-  const call = calls.find(([kind]) => kind === "edit");
-  assert.ok(call, "a PR edit");
-  return call[1];
 };
 
 test("implementation PR text that breaks a rule is corrected in-session and the run publishes", async () => {
@@ -112,44 +95,6 @@ test("implementation PR text that is still broken after the correction turn ends
   assert.equal(entry(state, "implementation").correctionTurn?.kind, "pr-text");
 });
 
-test("a reviewer commit's PR text that breaks a rule is corrected in-session and the PR is edited", async () => {
-  const { state, calls } = await runWithRealRunnerTyped("review", () => ({
-    ...reviewed({ prMergeDanger: "Closes #5" }),
-    then: reviewed({ prMergeDanger: "Fixed danger" }),
-  }));
-  assert.equal(state.status, "human-review");
-  const edit = editOf(calls);
-  assert.match(edit.body, /## Merge Danger\n\nFixed danger\n/u);
-  assert.equal(entry(state, "review").correctionTurn?.kind, "pr-text");
-});
-
-test("a review's correction turn does not ask for a prTitle, and the corrected result is accepted", async () => {
-  const { state, resumePrompts } = await runWithRealRunnerTyped(
-    "review",
-    () => ({
-      ...reviewed({ prMergeDanger: "Closes #5" }),
-      then: reviewed({ prMergeDanger: "Fixed danger" }),
-    }),
-  );
-  assert.equal(state.status, "human-review");
-  assert.equal(resumePrompts.length, 1);
-  assert.doesNotMatch(resumePrompts[0] ?? "", /prTitle/u);
-  assert.match(
-    resumePrompts[0] ?? "",
-    /prSummary, prEvidence and prMergeDanger/u,
-  );
-});
-
-test("a stray prTitle in a review's corrected result is ignored", async () => {
-  const { state, calls } = await runWithRealRunnerTyped("review", () => ({
-    ...reviewed({ prMergeDanger: "Closes #5" }),
-    then: reviewed({ prMergeDanger: "Fixed danger", prTitle: "stray title" }),
-  }));
-  assert.equal(state.status, "human-review");
-  assert.notEqual(state.prTitle, "stray title");
-  assert.doesNotMatch(editOf(calls).body, /stray title/u);
-});
-
 test("an implementation's correction turn asks for a one-line prTitle and the three sections", async () => {
   const { resumePrompts } = await runWithRealRunnerTyped(
     "implementation",
@@ -162,35 +107,6 @@ test("an implementation's correction turn asks for a one-line prTitle and the th
     resumePrompts[0] ?? "",
     /prTitle, prSummary, prEvidence and prMergeDanger as plain strings \(prTitle on one line/u,
   );
-});
-
-test("a reviewer commit without PR text is sent back once, and ends invalid-pr-text if it still has none", async () => {
-  const bare = { ...reviewed(), result: { result: "reviewed", summary: "s" } };
-  const { state, calls } = await runWithRealRunnerTyped("review", () => ({
-    ...bare,
-    then: bare,
-  }));
-  assert.equal(state.status, "failed");
-  assert.equal(state.reasonKind, "invalid-pr-text");
-  assert.equal(state.reasonPhase, "review");
-  assert.equal(
-    calls.some(([kind]) => kind === "edit"),
-    false,
-  );
-  assert.equal(entry(state, "review").correctionTurn?.kind, "pr-text");
-});
-
-test("a reviewer's closing directive is stripped, with no correction turn, and the strip is recorded", async () => {
-  const { state, calls } = await runWithRealRunnerTyped("review", () =>
-    reviewed({ prSummary: "Reviewed change\nCloses #5\n\n```text\nsave\n```" }),
-  );
-  assert.equal(state.status, "human-review");
-  const edit = editOf(calls);
-  assert.doesNotMatch(edit.body, /#5/u);
-  assert.equal(entry(state, "review").correctionTurn, undefined);
-  assert.deepEqual(entry(state, "review").result?.prTextNormalizations, [
-    'prSummary: stripped the issue-closing directive "Closes #5"',
-  ]);
 });
 
 test("an invalid result the Continuation fixes spends no correction turn", async () => {

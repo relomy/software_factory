@@ -38,7 +38,7 @@ interface PromptContext {
   standardsReview?: string;
   noBrowserNotice?: string;
   setupRan?: boolean;
-  // A pull request review: the review is `pr-review.md`, one page, not `review.md`.
+  // A pull request review: the review is `pr-review.md`, one page. Any other review starts with `implement-review-list.md`.
   prReview?: boolean;
 }
 
@@ -52,6 +52,9 @@ interface BuiltPrompt {
   arguments: PromptArguments;
   /** Whether the exploration prompt chosen is the architecture review's: the one answer, from the selection. */
   architectureReview: boolean;
+  /** Every argument the phase could give, referenced or not: the follow-up turns of a review fill their own prompts
+   * from it. Absent from a prompt that has no follow-up. */
+  followUp?: PromptArguments;
 }
 
 // Finds the provider's native session record for a session id.
@@ -142,30 +145,40 @@ export function explorationResultMembers(architectureReview: boolean): string {
   }, so ${quoted(nulls)} must each be present with the value \`null\`.`;
 }
 
-// The follow-up prompts of a pull request review's later turns, filled in by the runner (the resumed turn
-// is not a Sandcastle prompt file).
+// The follow-up prompts of a review's later turns, filled in by the runner (the resumed turn is not a Sandcastle prompt
+// file). A pull request review (ADR 0019) and the implement run's review (ADR 0021) each have their own.
 export async function prReviewFollowUp(
   name:
     | "pr-review-list"
     | "pr-review-settle"
     | "pr-review-fix"
-    | "pr-review-repair",
+    | "pr-review-repair"
+    | "implement-review-check"
+    | "implement-review-findings"
+    | "implement-review-fix",
   {
     confirmedFindings,
     suspicions,
     checks,
     findings,
+    values = {},
   }: {
     confirmedFindings?: string;
     suspicions?: string;
     checks?: readonly string[] | null;
     // The failing checks' output, for the repair turn.
     findings?: string;
+    // The other arguments the implement run's follow-ups name: `baseCommit`, `currentPrTitle`, `currentPrBody`,
+    // `browserValidation`, `prTemplate` and `standardsReview`.
+    values?: Record<string, string | null | undefined>;
   } = {},
 ) {
   const text = await readFile(join(PROMPT_DIRECTORY, `${name}.md`), "utf8");
   // One pass over the template, so text a placeholder is filled with is never read as a placeholder.
-  const values: Record<string, string> = {
+  const filled: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [key, value ?? ""]),
+    ),
     confirmedFindings: confirmedFindings ?? "",
     suspicions: suspicions ?? "",
     checks: (checks ?? []).map((check) => `- ${check}`).join("\n"),
@@ -177,15 +190,17 @@ export async function prReviewFollowUp(
   };
   return text
     .trimEnd()
-    .replace(
-      /\{\{(confirmedFindings|suspicions|checks|findings)\}\}/gu,
-      (_placeholder, key: string) => values[key]!,
+    .replace(/\{\{(\w+)\}\}/gu, (placeholder, key: string) =>
+      Object.hasOwn(filled, key) ? filled[key]! : placeholder,
     );
 }
 
+/** What the model is told when the pull request text in its fix reply cannot be used: the coordinator's own wording. */
+export const descriptionCorrectionPrompt = (reason: string) =>
+  `The pull request text in your reply could not be used: ${reason}. Give your reply again as one \`<factory-result>\` block, with the same outcomes and with prSummary, prEvidence and prMergeDanger as plain strings (no headings or issue-closing directives; the coordinator writes the template headings), or all three \`null\`. Do not repeat the task or make new changes.`;
+
 // What the review is given in place of the standards review when that session produced nothing usable.
-export const NO_STANDARDS_REVIEW =
-  "No standards review is available. If the repository has one, read `CODING_STANDARDS.md` yourself, from first line to last, and check the change against it.";
+export const NO_STANDARDS_REVIEW = "No standards review is available.";
 
 const NO_STANDARDS_FILE_NOTICE =
   "This repository has no `CODING_STANDARDS.md`. Only steps 2, 5 and 6 apply, and the verdict is `Standards: PASS`.";
@@ -294,8 +309,10 @@ export async function buildPhasePrompt(
   const promptName =
     phase === "exploration"
       ? selectExplorePrompt(task.input.issue).prompt
-      : phase === "review" && context.prReview
-        ? "pr-review"
+      : phase === "review"
+        ? context.prReview
+          ? "pr-review"
+          : "implement-review-list"
         : phase;
   const architectureReview = promptName === "architecture-review";
   const promptFile = join(PROMPT_DIRECTORY, `${promptName}.md`);
@@ -311,7 +328,14 @@ export async function buildPhasePrompt(
       throw new Error(`Prompt template references unknown argument ${key}`);
     args[key] = available[key];
   }
-  return { phase, promptFile, template, arguments: args, architectureReview };
+  return {
+    phase,
+    promptFile,
+    template,
+    arguments: args,
+    architectureReview,
+    followUp: available,
+  };
 }
 
 // One line of a provider session record: a message, or a wrapper that carries it as `message` or `payload`.

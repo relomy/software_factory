@@ -50,10 +50,11 @@ const output = {
 
 // One cell per phase. A missing first result is phase-agnostic prompt text (one cell); an invalid one is checked
 // against each phase's allowed results, so every other phase runs its invalid cell.
+// The review has no result schema and no Continuation (ADR 0021); its turns are tested in
+// sandcastle-runner-implement-review.test.ts.
 for (const [phase, firstTurn] of [
   ["exploration", "missing"],
   ["implementation", "invalid"],
-  ["review", "invalid"],
   ["correction", "invalid"],
 ]) {
   test(
@@ -85,7 +86,6 @@ for (const [phase, firstTurn] of [
                 result: "question",
                 questions: ["Fixture product question"],
                 blocker: null,
-                ...(phase === "review" ? { summary: null, details: null } : {}),
               },
         );
         const firstLine = claudeResult(

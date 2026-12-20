@@ -23,7 +23,6 @@ import type {
 } from "./phase-execution-types.ts";
 import { errorMessageText } from "./error-output.ts";
 import { assessReview } from "./review-evidence.ts";
-import { auditRepairPrompt } from "./review-audit.ts";
 import type { ReviewFindingSet } from "./review-findings.ts";
 import { reviewGateOf } from "./review-gate.ts";
 import { diffTestFiles, movedTestFiles } from "./review-diff-tests.ts";
@@ -36,7 +35,7 @@ import {
 } from "./model-commands.ts";
 import { closesOf, reviewPullRequest } from "./review-pull-request.ts";
 import { makeFixChecking } from "./phase-execution/fix-checking.ts";
-import type { ExtraCorrection, WorkspaceRecord } from "./run-task-types.ts";
+import type { WorkspaceRecord } from "./run-task-types.ts";
 
 export function makePhaseExecution({
   state,
@@ -105,29 +104,6 @@ export function makePhaseExecution({
     const body = reviewPullRequest(state, task, closesOf(publication))?.body;
     return typeof body === "string" ? body : undefined;
   };
-
-  // The review's one correction turn is also how a result that lacks its audit, or the red evidence for an added test
-  // file, goes back to the model in the same session (the mechanism the screenshot check uses). A caller's own claim on
-  // the turn is added to the prompt, so neither is lost. What is still missing after it is flagged, not held.
-  const auditPromptOf = (output: unknown) => {
-    const head = (output as { head?: unknown } | null)?.head;
-    return auditRepairPrompt(
-      output,
-      reviewDiffTestFiles(typeof head === "string" ? head : undefined),
-      reviewMovedTestFiles(typeof head === "string" ? head : undefined),
-    );
-  };
-  const auditCorrection =
-    (other: ExtraCorrection | undefined): ExtraCorrection =>
-    async (output) => {
-      const prompt = auditPromptOf(output);
-      const theirs = await other?.(output);
-      if (!prompt) return theirs;
-      return {
-        prompt: theirs ? `${prompt}\n\n${theirs.prompt}` : prompt,
-        onUnusableReply: theirs?.onUnusableReply,
-      };
-    };
 
   const recordSourceGitNotes = async (lines: string[]) => {
     state.sourceGitInformational = [
@@ -408,6 +384,10 @@ export function makePhaseExecution({
               prReview: true,
               ...fixChecking.reviewContext(historyEntry),
               deadlineAt: options.deadlineAt,
+            }
+          : {}),
+        ...(name === "review"
+          ? {
               // The list is saved before the fix turn runs, so a fix turn that fails never loses it.
               recordReviewList: async (
                 list: ReviewFindingSet & { details?: string },
@@ -427,15 +407,6 @@ export function makePhaseExecution({
           : {}),
         signal,
         ...context,
-        ...(name === "review" && !prReview
-          ? {
-              correctionAddendum: auditPromptOf,
-              extraCorrection: auditCorrection(
-                (context as { extraCorrection?: ExtraCorrection })
-                  .extraCorrection,
-              ),
-            }
-          : {}),
       });
       historyEntry.submittedResult = structuredClone(rawResult);
       // Each family is normalized under its own phase name, so the history, the review narrative and the check
@@ -588,7 +559,7 @@ export function makePhaseExecution({
             blocker,
             edited: head !== undefined,
           };
-        } else if (name === "review" && (!invalidResult || prReview)) {
+        } else if (name === "review") {
           const { summary, details } = error.modelWork;
           if (typeof summary === "string" || typeof details === "string")
             recordReviewNarrative({

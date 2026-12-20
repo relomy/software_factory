@@ -31,16 +31,6 @@ export interface PhaseRunner extends ClosableExecution {
   run(name: string, context: object): Promise<unknown>;
 }
 
-// A caller's own reason to spend the correction turn: asked about a valid result only when neither pull request text nor
-// an invalid result claims the turn. A single-adapter seam, against CODING_STANDARDS.md, on purpose (#1008): only the
-// browser review runner needs it, and a browser-specific kind in the generic correction union would carry screenshot,
-// retention and allowlist knowledge into every other review and implementation path. A second caller would make it a
-// real seam; if none appears it is cheap to inline. The result it was asked about stays the phase's result when the
-// reply cannot be used, and `onUnusableReply` tells the caller so.
-export type CorrectionAddendum = (
-  output: unknown,
-) => string | undefined | Promise<string | undefined>;
-
 export type ExtraCorrection = (
   output: unknown,
 ) => ExtraCorrectionAnswer | Promise<ExtraCorrectionAnswer>;
@@ -97,8 +87,6 @@ export interface PhaseContext {
   // Whether the run publishes, so the phase's PR text must be usable (the correction turn applies the rules).
   requirePullRequestText?: boolean;
   extraCorrection?: ExtraCorrection;
-  // Text a phase adds to the correction turn another failure (PR text) already takes, so that turn names both.
-  correctionAddendum?: CorrectionAddendum;
   recordSourceGitNotes: (notes: unknown) => void;
   recordSandboxHooks?: (outcome: unknown) => unknown;
   recordSandcastleIgnore?: (outcome: unknown) => unknown;

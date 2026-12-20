@@ -13,14 +13,7 @@ import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 
 const MOVED = "9".repeat(40);
 const ANSWER = "1. Rule A holds.\n\nStandards: CHANGES REQUESTED";
-const REVIEWED = {
-  result: "reviewed",
-  summary: "Spec",
-  details: "All",
-  prSummary: null,
-  prEvidence: null,
-  prMergeDanger: null,
-};
+const REVIEWED = { result: "reviewed", findings: [] };
 const block = (value: unknown) =>
   `<factory-result>${JSON.stringify(value)}</factory-result>`;
 
@@ -53,6 +46,17 @@ async function standardsHarness({
   noStandardsFile?: boolean;
 }) {
   const calls: Call[] = [];
+  // What the review's later turns were asked: its check, then its findings.
+  const prompts: string[] = [];
+  const turn = (stdout: string, replies: string[]): object => ({
+    stdout,
+    commits: [],
+    iterations: [{ sessionId: "sess-review" }],
+    resume: async (prompt: string) => {
+      prompts.push(prompt);
+      return turn(replies.shift() ?? block(REVIEWED), replies);
+    },
+  });
   const harness = await agentPhaseHarness(
     (async (options: Options) => {
       const promptFile = options.promptFile;
@@ -82,11 +86,7 @@ async function standardsHarness({
           iterations: [{ sessionId: "sess-standards" }],
         };
       }
-      return {
-        stdout: block(REVIEWED),
-        commits: [],
-        iterations: [{ sessionId: "sess-review" }],
-      };
+      return turn("1. Points the issue asks for.", ["Every point is met."]);
     }) as ModelTurn,
     { provider, scriptedStandards: true },
   );
@@ -123,7 +123,14 @@ async function standardsHarness({
         ...extra,
       } as never),
     )) as Record<string, unknown>;
-  return Object.assign(harness, { calls, commands, recorded, discards, run });
+  return Object.assign(harness, {
+    calls,
+    prompts,
+    commands,
+    recorded,
+    discards,
+    run,
+  });
 }
 
 const withHarness = async (
@@ -141,7 +148,7 @@ const withHarness = async (
 };
 
 for (const provider of PROVIDERS) {
-  test(`${provider}: the standards session runs before the review, with no result schema, and the review keeps its own`, () =>
+  test(`${provider}: the standards session runs before the review, and neither has a result schema`, () =>
     withHarness({ provider, standards: ANSWER }, async (harness) => {
       const result = await harness.run();
       assert.equal(result.result, "reviewed");
@@ -152,20 +159,37 @@ for (const provider of PROVIDERS) {
       const [standards, review] = harness.calls;
       assert.match(standards!.promptFile, /standards-review\.md$/u);
       assert.doesNotMatch(standards!.command, /json-schema|output-schema/u);
-      assert.match(review!.command, /json-schema|output-schema/u);
+      assert.match(review!.promptFile, /implement-review-list\.md$/u);
+      assert.doesNotMatch(review!.command, /json-schema|output-schema/u);
       assert.deepEqual(Object.keys(standards!.promptArgs).sort(), [
         "baseCommit",
         "repositoryNotice",
       ]);
     }));
 
-  test(`${provider}: the review prompt holds the standards review's final message and neither the pasted standards nor the smell list`, () =>
+  test(`${provider}: the standards session is given the run's base commit, which the review's first prompt does not name`, () =>
+    withHarness({ provider, standards: ANSWER }, async (harness) => {
+      await harness.run();
+      const [standards, review] = harness.calls;
+      assert.doesNotMatch(review!.template, /baseCommit/u);
+      assert.match(standards!.promptArgs.baseCommit ?? "", /^[0-9a-f]{40}$/u);
+    }));
+
+  test(`${provider}: the findings prompt holds the standards review's final message, and neither it nor the first prompt the pasted standards or the smell list`, () =>
     withHarness({ provider, standards: ANSWER }, async (harness) => {
       await harness.run();
       const review = harness.calls[1]!;
+      // The first prompt holds the issue alone; the findings turn is given the standards review.
       assert.equal(review.promptArgs.standardsReview, ANSWER);
-      assert.equal(review.promptArgs.repositoryStandards, undefined);
-      assert.doesNotMatch(review.template, /\{\{repositoryStandards\}\}/u);
+      assert.doesNotMatch(review.template, /standardsReview/u);
+      assert.match(
+        harness.prompts[1]!,
+        /<standards-review>\n1\. Rule A holds\.\n\nStandards: CHANGES REQUESTED\n<\/standards-review>/u,
+      );
+      assert.doesNotMatch(
+        harness.prompts[1]!,
+        /Mysterious Name|Shotgun Surgery/u,
+      );
       assert.doesNotMatch(review.template, /Mysterious Name|Shotgun Surgery/u);
       assert.match(harness.calls[0]!.template, /Mysterious Name/u);
     }));
@@ -203,19 +227,9 @@ for (const [label, standards] of [
       const result = await harness.run();
       assert.equal(result.result, "reviewed");
       assert.equal(harness.calls.length, 2);
-      assert.match(
-        harness.calls[1]!.promptArgs.standardsReview!,
-        /No standards review is available/u,
-      );
-      assert.match(
-        harness.calls[1]!.promptArgs.standardsReview!,
-        /CODING_STANDARDS\.md/u,
-      );
-      // A repository may have none: the notice does not order a read of a file that is not there.
-      assert.match(
-        harness.calls[1]!.promptArgs.standardsReview!,
-        /If the repository has one/u,
-      );
+      assert.match(harness.prompts[1]!, /No standards review is available/u);
+      // The findings turn runs no commands, so the notice asks for no reading.
+      assert.doesNotMatch(harness.prompts[1]!, /read `CODING_STANDARDS\.md`/u);
       assert.deepEqual(harness.recorded, [{ ran: false }]);
     }));
 
@@ -271,7 +285,7 @@ test("a repository with no CODING_STANDARDS.md still gets the session, with one 
 test("a pull request review starts no standards session", async () => {
   const harness = await standardsHarness({ standards: ANSWER });
   try {
-    await assert.rejects(harness.run({ prReview: true }));
+    await harness.run({ prReview: true });
     assert.ok(
       harness.calls.every((call) => call.name !== "factory-standards-review"),
     );

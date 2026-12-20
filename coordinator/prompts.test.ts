@@ -1,5 +1,5 @@
 // Phase prompts: template files, verbatim arguments and phase guidance, and the prompt evidence kept for a turn.
-// The review prompt's stages are in prompts-review.test.ts.
+// The implement run's review turns are in sandcastle-runner-implement-review.test.ts and pr-review-prompt-text.test.ts.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,6 +15,7 @@ import {
   FACTORY_CLOSING_SENTENCE,
   buildStandardsReviewPrompt,
   factoryPrTemplate,
+  prReviewFollowUp,
 } from "./prompts.ts";
 import { MAX_CHECKS, MAX_CHECK_TEXT, MAX_KEY_POINTS } from "./result-shape.ts";
 import { text as stringAt } from "./shape-parsers.ts";
@@ -46,7 +47,7 @@ test("only the review phase compares against the review base; other phases keep 
     reviewBase: "4".repeat(40),
   };
   const review = await buildPhasePrompt("review", task, reviewContext, []);
-  assert.equal(review.arguments.baseCommit, "4".repeat(40));
+  assert.equal(review.followUp?.baseCommit, "4".repeat(40));
   const correction = await buildPhasePrompt(
     "correction",
     task,
@@ -60,10 +61,10 @@ test("only the review phase compares against the review base; other phases keep 
     { ...reviewContext, reviewBase: undefined },
     [],
   );
-  assert.equal(withoutBase.arguments.baseCommit, "3".repeat(40));
+  assert.equal(withoutBase.followUp?.baseCommit, "3".repeat(40));
 });
 
-test("review prompt receives the existing pull request text", async () => {
+test("the review's check prompt receives the existing pull request text, and its fix prompt the template", async () => {
   const existing = {
     title: "feat: existing",
     body: "Existing body and footer",
@@ -74,14 +75,20 @@ test("review prompt receives the existing pull request text", async () => {
     { ...context, pullRequest: existing },
     [],
   );
-  assert.equal(built.arguments.currentPrTitle, existing.title);
-  assert.equal(built.arguments.currentPrBody, existing.body);
-  assert.match(
-    built.template,
-    /the coordinator adds the headings, the footer/u,
-  );
-  assert.doesNotMatch(built.template, /prTitle/u);
-  assert.match(built.template, /implementation owns the read-only PR title/u);
+  // The list prompt holds the issue alone; the description reaches the follow-up turns.
+  assert.equal(built.arguments.currentPrTitle, undefined);
+  assert.equal(built.followUp?.currentPrTitle, existing.title);
+  assert.equal(built.followUp?.currentPrBody, existing.body);
+  const check = await prReviewFollowUp("implement-review-check", {
+    values: built.followUp,
+  });
+  assert.match(check, /feat: existing\n\nExisting body and footer/u);
+  const fix = await prReviewFollowUp("implement-review-fix", {
+    values: built.followUp,
+  });
+  assert.match(fix, /the coordinator adds the headings, the footer/u);
+  assert.doesNotMatch(fix, /prTitle/u);
+  assert.match(fix, /The title is not yours to change/u);
 });
 
 test("prompt arguments carry no digest or coordinator identity", async () => {
@@ -138,17 +145,22 @@ test("implementation prompt runs touched tests, reads all standards, leaves unre
 test("implementation and review prompts include the pinned PR template", async () => {
   for (const phase of ["implementation", "review"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    const { template, arguments: args } = await buildPhasePrompt(
-      phase,
-      task,
-      context,
-      [],
-    );
+    const built = await buildPhasePrompt(phase, task, context, []);
+    const prTemplate = stringAt(built.followUp?.prTemplate, "prTemplate");
     assert.match(
-      stringAt(args.prTemplate, "prTemplate"),
+      prTemplate,
       /## Summary[\s\S]*## Evidence[\s\S]*## Merge Danger/u,
     );
-    assert.ok(template.includes("{{prTemplate}}"));
+    // The implementation prompt holds the template; the review's fix turn does.
+    if (phase === "implementation")
+      assert.ok(built.template.includes("{{prTemplate}}"));
+    else {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
+      const fix = await prReviewFollowUp("implement-review-fix", {
+        values: built.followUp,
+      });
+      assert.ok(fix.includes(prTemplate));
+    }
   }
   const implementation = await buildPhasePrompt(
     "implementation",
@@ -165,13 +177,8 @@ test("implementation and review prompts include the pinned PR template", async (
 test("implementation and review prompts hand closure to the coordinator and keep issue references optional", async () => {
   for (const phase of ["implementation", "review"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
-    const { arguments: args } = await buildPhasePrompt(
-      phase,
-      task,
-      context,
-      [],
-    );
-    const prTemplate = stringAt(args.prTemplate, "prTemplate");
+    const built = await buildPhasePrompt(phase, task, context, []);
+    const prTemplate = stringAt(built.followUp?.prTemplate, "prTemplate");
     assert.ok(prTemplate.includes(FACTORY_CLOSING_SENTENCE), phase);
     assert.doesNotMatch(prTemplate, /use `Fixes #N`/u, phase);
     assert.match(prTemplate, /without issue references are fine/u, phase);
@@ -236,7 +243,6 @@ test("the commit prompts tell the agent never to touch branches or tags and to i
     for (const pattern of rule) assert.match(rules, pattern, phase);
   }
   const review = await buildPhasePrompt("review", task, context, []);
-  for (const pattern of rule) assert.match(review.template, pattern);
   assert.equal(review.arguments.workspaceRules, undefined);
 });
 
@@ -291,13 +297,8 @@ test("the implementation prompt states the implemented result shape once", async
 test("built implementation and review prompts carry the template's headings and rule without its sketch examples", async () => {
   for (const phase of ["implementation", "review"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
-    const { arguments: args } = await buildPhasePrompt(
-      phase,
-      task,
-      context,
-      [],
-    );
-    const prTemplate = stringAt(args.prTemplate, "prTemplate");
+    const built = await buildPhasePrompt(phase, task, context, []);
+    const prTemplate = stringAt(built.followUp?.prTemplate, "prTemplate");
     assert.match(
       prTemplate,
       /## Summary[\s\S]*## Evidence[\s\S]*## Merge Danger/u,
@@ -438,27 +439,35 @@ test("without a matching native record the template and verbatim arguments are r
   });
 });
 
-test("the review prompt carries the standards review's answer as data, and neither the pasted standards nor the smell list", async () => {
-  const prompt = await buildPhasePrompt(
-    "review",
-    task,
-    { ...context, standardsReview: "Standards: PASS" },
-    [],
+test("the review's findings prompt carries the standards review's answer as data, and neither the pasted standards nor the smell list", async () => {
+  const prompt = await buildPhasePrompt("review", task, context, []);
+  // The list prompt is given the issue alone; the standards review reaches the findings turn.
+  assert.equal(prompt.arguments.standardsReview, undefined);
+  const findings = await prReviewFollowUp("implement-review-findings", {
+    values: { standardsReview: "Standards: PASS" },
+  });
+  assert.match(
+    findings,
+    /<standards-review>\nStandards: PASS\n<\/standards-review>/u,
   );
-  assert.ok(prompt.template.includes("{{standardsReview}}"));
-  assert.equal(prompt.arguments.standardsReview, "Standards: PASS");
-  assert.doesNotMatch(
-    prompt.template,
-    /repositoryStandards|<coding-standards>/u,
-  );
-  assert.doesNotMatch(prompt.template, /Mysterious Name|Shotgun Surgery/u);
+  assert.doesNotMatch(findings, /repositoryStandards|<coding-standards>/u);
+  assert.doesNotMatch(findings, /Mysterious Name|Shotgun Surgery/u);
 });
 
-test("the review prompt acts on the standards review's breaches and says what to do without one", async () => {
-  const prompt = await buildPhasePrompt("review", task, context, []);
-  assert.match(prompt.template, /Take each breach/u);
-  assert.match(prompt.template, /check it against the code before acting/u);
-  assert.match(prompt.template, /says none is available, check the change/u);
+test("the findings prompt makes a breach a required standards finding, a fix smell an optional one, and says what to do without a standards review", async () => {
+  const findings = await prReviewFollowUp("implement-review-findings");
+  assert.match(
+    findings,
+    /Each breach it reports becomes one confirmed `required` finding with axis `standards`\. Each smell it marks \*\*fix\*\* becomes one confirmed `optional` finding with axis `standards`\. Leave out each smell it marks \*\*leave\*\*\./u,
+  );
+  assert.match(
+    findings,
+    /When it says no standards review is available, add nothing from it/u,
+  );
+  assert.match(
+    findings,
+    /Leave out a point that no change on this branch can meet/u,
+  );
 });
 
 test("the standards review prompt is the tested wording with the base commit filled in, and one line when there is no standards file", async () => {

@@ -9,7 +9,7 @@ import {
 } from "../agent-result-reading.ts";
 import { PR_REVIEW_LIST } from "../pr-review-result.ts";
 import { pullRequestTextProblem } from "../pull-request-text.ts";
-import type { CorrectionAddendum, ExtraCorrection } from "../run-task-types.ts";
+import type { ExtraCorrection } from "../run-task-types.ts";
 import type { Evidence, ResultRead } from "./turn-evidence.ts";
 import { errorMessageText } from "../error-output.ts";
 import type { WorktreeRunner } from "./pr-review-turns.ts";
@@ -90,18 +90,6 @@ export async function extraCorrectionProblem(
       onUnusableReply: extra.onUnusableReply,
     }
   );
-}
-
-// The prompt of a pull request text correction with the phase's own addendum, when the result it read has one, so the
-// one correction turn names every gap and no second turn is spent.
-export async function withAddendum(
-  prompt: string,
-  read: ResultRead,
-  addendum: CorrectionAddendum | undefined,
-): Promise<string> {
-  if (read.kind !== "valid") return prompt;
-  const extra = await addendum?.(read.output);
-  return extra ? `${prompt}\n\n${extra}` : prompt;
 }
 
 // A correction resume that threw: the read that called for it stays as the cause.

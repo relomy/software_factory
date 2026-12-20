@@ -225,22 +225,22 @@ The coordinator-written line at the top of the review comment, above the **Revie
 The reviewer's full unverified account behind the review summary, covering its findings, their evidence and what was checked.
 
 **Review finding**:
-One structured problem a reviewer returns in its `reviewed` result: its axis (`standards` or `spec`), title, path, line (null when not tied to a line), body, **Required finding** or **Optional finding** severity, and **Disposition**. The reviewer also returns each acceptance criterion with its evidence (`tested`, `inferred`, `partial`, `missing` or `wrong`), a location, a reason and a **Red run** (null unless `tested`), and lists the `testFilesRead` of the diff. The coordinator validates all of it and decides the gate from it; the run record keeps counts. A `tested` criterion whose **Red run** the coordinator cannot match to the command record (it never checks the revert itself), or whose command record is unavailable, is **downgraded** to `inferred` with the reason, and shows in the review comment as a warning. Further warnings, none of which holds the pull request: no fixes with every criterion `inferred`, no test files read over a diff that has some, an `inferred` reason that names no barrier, and a note when the diff's test files could not be listed. "Finding" stays off **Architecture candidate**.
+One structured problem a reviewer returns in its `reviewed` result: its axis (`standards` or `spec`), title, path, line (null when not tied to a line), body, **Required finding** or **Optional finding** severity, and **Disposition**. The coordinator validates it and decides the gate from it. "Finding" stays off **Architecture candidate**.
 
 **Suspicion**:
 A **Review finding** of a pull request review that the reviewer neither reproduced nor fully traced (not `confirmed`). It is never fixed unless the **Settle turn** confirms it, and it never holds the pull request.
 
+**Implement review**:
+The review that ends an implement run ([ADR 0021](docs/adr/0021-the-implement-reviews-job-is-to-check-the-issue-in-short-turns.md)). It asks whether everything the issue asked for is there, in short turns of one session: list every point of the issue, check the change against the list, findings, fix. It has no settle turn. A pull request review asks how the change could break.
+
 **Settle turn**:
 The turn of a pull request review, between the list and the fix, that resumes the review's session with the numbered **Suspicion**s and gives each one answer: `confirmed` (with a severity), `ruled-out` or `blocked`, each with a reason. A confirmed one is fixed like any confirmed finding; a ruled-out one is kept in the comment's folded details; a blocked or unanswered one stays under "Check before merging". It is skipped when there is no suspicion or less than 10 minutes remain, and a failed one leaves the suspicions as they were.
-
-**Red run**:
-A `tested` criterion's proof that its test fails without the change: the test command, its failing exit status and what the reviewer reverted or mutated, reported as `redRun`. The coordinator accepts it only when the review session's own command record holds that same command (after a leading `cd <dir> &&` and whitespace are stripped; a chained or piped command does not count) failing and, later, passing. A heuristic check against the command record, not proof: the revert itself is not recorded (a revert made with the Edit tool is invisible to it).
 
 **Required finding** / **Optional finding**:
 The severity of a **Review finding**. Required: a correctness bug, a deviation from the spec or an acceptance criterion, or a break of a written rule in the repository's coding standards. Optional: anything else, such as a simplification. A required finding is never declined; an optional one never holds the pull request.
 
 **Disposition**:
-What the reviewer did about a **Review finding**: `fixed`, `declined` (with a reason; optional findings only) or `unresolved` (with a reason). An unresolved required finding, or a criterion at `partial`, `missing` or `wrong`, keeps the pull request a draft and ends the run `needs-human` (`unresolved-findings`). An `inferred` criterion needs a reason and is shown as deferred; it does not hold the pull request.
+What the reviewer did about a **Review finding**: `fixed`, `declined` (with a reason; optional findings only) or `unresolved` (with a reason). A confirmed required finding left unresolved keeps the pull request a draft and ends the run `needs-human` (`unresolved-findings`).
 
 ### Ratchets
 

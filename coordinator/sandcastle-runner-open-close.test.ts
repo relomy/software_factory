@@ -153,7 +153,7 @@ test("C4: an adopted run repository roots the worktree and the preflight boundar
     });
     // The same repository again is accepted.
     await runner.run(
-      "review",
+      "implementation",
       phaseContext(root.head, { runRepository: first }),
     );
     await assert.rejects(

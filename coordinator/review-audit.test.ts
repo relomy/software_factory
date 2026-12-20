@@ -6,7 +6,6 @@ import {
   auditError,
   auditFlags,
   auditGaps,
-  auditRepairPrompt,
   readAudit,
   type ReviewAudit,
 } from "./review-audit.ts";
@@ -436,40 +435,6 @@ test("readAudit returns the validated rows", () => {
   assert.equal(readAudit({}), undefined);
 });
 
-test("the repair prompt names exactly what is missing, and is empty when nothing is", () => {
-  const reviewed = { result: "reviewed" };
-  assert.match(auditRepairPrompt(reviewed, [])!, /`audit` member is missing/);
-  assert.match(
-    auditRepairPrompt({ ...reviewed, audit: audit({ red: [] }) }, [
-      "a.test.ts",
-      "b.test.ts",
-    ])!,
-    /added test file a\.test\.ts; .*added test file b\.test\.ts/,
-  );
-  assert.equal(
-    auditRepairPrompt({ ...reviewed, audit: audit() }, ["a.test.ts"]),
-    undefined,
-  );
-  assert.equal(
-    auditRepairPrompt(
-      {
-        ...reviewed,
-        audit: audit({
-          red: [],
-          couldNotRun: [{ command: RED_COMMAND, error: "e" }],
-        }),
-      },
-      ["a.test.ts"],
-    ),
-    undefined,
-  );
-  assert.equal(auditRepairPrompt({ result: "blocked" }, []), undefined);
-  assert.equal(
-    auditRepairPrompt({ ...reviewed, audit: audit({ red: [] }) }, undefined),
-    undefined,
-  );
-});
-
 test("assessReview raises the flags; the gate counts each and the comment lists them; nothing holds", () => {
   const assessed = assessReview(
     { findings: [], criteria: [], audit: audit({ risks: [], red: [] }) },
@@ -569,10 +534,6 @@ test("auditGaps asks no row for a moved test file, and the repair prompt does no
     movedTestFiles: moved,
   }).filter((item) => item.kind === "noRedEvidence");
   assert.equal(flags.length, 1);
-  assert.equal(
-    auditRepairPrompt({ result: "reviewed", audit: none }, moved, moved),
-    undefined,
-  );
 });
 
 test("a body line with no word of four letters is settled by a couldNotRun row with a barrier", () => {

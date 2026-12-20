@@ -1,3 +1,0 @@
-<factory-result>
-{"result":"reviewed","summary":"Spec\n- Issue 40 is about the completion signal and result parsing. Consider passing `completionSignal: \"</factory-result>\"` while retaining strict result parsing.\n- The reader keeps the whole block."}
-</factory-result>

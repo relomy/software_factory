@@ -67,10 +67,8 @@ export function visualEvidenceRequirement(
     correction: (retainedCount, screenshotDirectory) => {
       if (!unmet(retainedCount)) return undefined;
       const capture = `Screenshots are required for this review and none were retained. The change touches these UI paths:\n\n${listed(matchedPaths)}\n\nTake them now, of each changed route at ${CAPTURE_WIDTHS}, unless the issue asks otherwise, and save them as PNG files in \`${screenshotDirectory}\`.`;
-      return {
-        capturePrompt: `${capture} If the browser or the app does not run, say so. Change nothing else.`,
-        prompt: `${capture} If the browser or the app does not run, return \`blocked\` with that as the \`blocker\`.\n\nThe result you give now replaces your earlier one, so give exactly one complete result as your final output, in its \`report\` member: the verdict, \`summary\` and \`details\`, and, if you committed, \`prSummary\`, \`prEvidence\` and \`prMergeDanger\`.`,
-      };
+      const prompt = `${capture} If the browser or the app does not run, say so. Change nothing else.`;
+      return { capturePrompt: prompt, prompt };
     },
     unmetNote: (retainedCount, correctionTurn) =>
       unmet(retainedCount)

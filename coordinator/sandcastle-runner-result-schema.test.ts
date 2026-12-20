@@ -103,18 +103,9 @@ async function run({
   }
 }
 
-for (const phase of ["implementation", "review", "correction"] as const) {
-  const report =
-    phase === "review"
-      ? {
-          result: "reviewed",
-          summary: "Spec",
-          details: "All",
-          prSummary: null,
-          prEvidence: null,
-          prMergeDanger: null,
-        }
-      : IMPLEMENTED;
+// A review has no result schema (ADR 0019, 0021): its first turn is prose and its later turns are read as blocks.
+for (const phase of ["implementation", "correction"] as const) {
+  const report = IMPLEMENTED;
 
   test(`Codex ${phase}: the schema file is passed on the first turn and on the resumed one, and the resumed result is read`, async () => {
     const { result, commands, files, agent } = await run({

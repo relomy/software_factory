@@ -89,7 +89,11 @@ export function buildReviewCommentBody({
       testFileCheck: savedReviewGate(state.reviewGate)?.testFileCheck,
       prReview: state.reviewPrReview === true,
     };
-    const held = reviewOutcome(result).held;
+    const { held, unmetCriteria } = reviewOutcome(result);
+    // Only a record saved before #1292 has criteria.
+    const left = unmetCriteria.length
+      ? "The review left a required finding unresolved or a criterion unmet."
+      : "The review left a required finding unresolved.";
     // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
     const owned = state.pullRequestReview?.factoryOwned !== false;
     const { needsAction, processFlags, emptyLine } =
@@ -100,8 +104,8 @@ export function buildReviewCommentBody({
         ...(held
           ? [
               owned
-                ? "The pull request stays a draft: the review left a required finding unresolved or a criterion unmet."
-                : "The review left a required finding unresolved or a criterion unmet. The factory does not own this pull request, so it left its draft state as it was.",
+                ? `The pull request stays a draft: ${left.replace("The", "the")}`
+                : `${left} The factory does not own this pull request, so it left its draft state as it was.`,
             ]
           : []),
         ...(needsAction.length ? needsAction : [emptyLine]).map(
@@ -133,7 +137,7 @@ export function buildReviewCommentBody({
       "The review corrected the pull request body, but the factory does not own this pull request, so the corrected body was not applied.",
     );
   // Last, so an unclosed tag or code fence in the model's text cannot hide what comes after it.
-  if (state.standardsReview && !state.reviewPrReview)
+  if (state.standardsReview)
     review.push(standardsReviewSection(state.standardsReview));
   const narrative = review.length ? `\n${review.join("\n\n")}\n` : "";
   // A PR whose diff against its target was empty at the reviewed head has nothing to review. A reviewer commit makes the diff non-empty.

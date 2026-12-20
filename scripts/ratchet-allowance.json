@@ -292,9 +292,6 @@
   "coordinator/sandcastle-runner-turn-logs.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/sandcastle-runner-unreadable-review.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-workspace-setup.test.mjs": {
     "typescript-only": 1
   },

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { makePhaseExecution } from "./phase-execution.ts";
 import { buildPhasePrompt, task } from "./prompts-fixture.ts";
+import { prReviewFollowUp } from "./prompts.ts";
 
 const starting = "a".repeat(40);
 const published = "b".repeat(40);
@@ -60,14 +61,11 @@ async function reviewPhase(state: ReturnType<typeof runState>) {
   }
 }
 
-const framing = [
-  /unverified claims, not evidence/u,
-  /check each factual claim in them against the diff, the tests and the check results/u,
-  /Flag any claim you cannot confirm, or that contradicts the code \(names, files, test counts, behaviour\), as a finding/u,
-  /Summary sketch is a claim too: check that every call, file, state or step it shows matches the diff/u,
-];
+// The check turn shows the description under this heading, with the review's own title and body filled in.
+const framed = async (prompt: Awaited<ReturnType<typeof buildPhasePrompt>>) =>
+  await prReviewFollowUp("implement-review-check", { values: prompt.followUp });
 
-test("the implement flow's review prompt shows the implementation's title and body, framed as unverified claims", async () => {
+test("the implement flow's check prompt shows the implementation's title and body, framed as the author's claims", async () => {
   const { prompt } = await reviewPhase(
     runState({
       prTitle: "feat: implemented",
@@ -78,34 +76,14 @@ test("the implement flow's review prompt shows the implementation's title and bo
       },
     }),
   );
-  assert.equal(prompt.arguments.currentPrTitle, "feat: implemented");
-  const body = String(prompt.arguments.currentPrBody);
+  assert.equal(prompt.arguments.currentPrTitle, undefined);
+  assert.equal(prompt.followUp?.currentPrTitle, "feat: implemented");
+  const body = String(prompt.followUp?.currentPrBody);
   assert.match(body, /What the implementation wrote/u);
   assert.match(body, /Closes #9\nStarting commit: a+\nHead: b+/u);
-  for (const claim of framing) assert.match(prompt.template, claim);
-  assert.doesNotMatch(prompt.template, /For `--review-pr`, the prompt shows/u);
-});
-
-test("the review prompt checks repository-wide criteria, body claims and stale names in docs against the whole repository", async () => {
-  const { prompt } = await reviewPhase(
-    runState({
-      prTitle: "t",
-      prBody: "b",
-      publication: {
-        commit: published,
-        pullRequest: { number: 7, url: "u", draft: true },
-      },
-    }),
-  );
-  for (const instruction of [
-    /criteria that make a claim about the whole repository \(uniqueness, "only", "every", "no other"\)/u,
-    /search the whole repository at the head under review, not just the diff, and cite the search and its result as the evidence/u,
-    /Flag any claim you cannot confirm, or that contradicts the code \(names, files, test counts, behaviour\), as a finding, and fix a wrong claim in the body or the code/u,
-    /Spec: each criterion with its evidence, naming the test, or the whole-repository search and its result/u,
-    /each pull request body claim you checked and its result/u,
-    /docs and comments the diff touches, and any that name a symbol the diff renames or removes, for stale names\. A whole-repository search for the old name counts as evidence/u,
-  ])
-    assert.match(prompt.template, instruction);
+  const check = await framed(prompt);
+  assert.match(check, /## PR description \(the author's claims, not facts\)/u);
+  assert.match(check, /feat: implemented\n\n## Summary/u);
 });
 
 test("a read pull request body (--review-pr) reaches the review prompt unchanged, with the same framing", async () => {
@@ -118,9 +96,9 @@ test("a read pull request body (--review-pr) reaches the review prompt unchanged
     }),
   );
   assert.equal(given.pullRequest, read);
-  assert.equal(prompt.arguments.currentPrTitle, "read title");
-  assert.equal(prompt.arguments.currentPrBody, "read body");
-  for (const claim of framing) assert.match(prompt.template, claim);
+  assert.equal(prompt.followUp?.currentPrTitle, "read title");
+  assert.equal(prompt.followUp?.currentPrBody, "read body");
+  assert.match(await framed(prompt), /read title\n\nread body/u);
 });
 
 test("a publication with no commit still reviews, and the run records why the body is empty", async () => {
@@ -130,7 +108,7 @@ test("a publication with no commit still reviews, and the run records why the bo
     publication: { pullRequest: { number: 7, url: "u", draft: true } },
   });
   const { prompt } = await reviewPhase(state);
-  assert.equal(prompt.arguments.currentPrBody, "");
+  assert.equal(prompt.followUp?.currentPrBody, "");
   const event = state.events.find(
     ({ type }) => type === "review-pull-request-text-unavailable",
   );

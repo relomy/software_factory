@@ -27,7 +27,7 @@ function shown(text: string) {
 
 export function standardsReviewSection(record: StandardsReviewRecord) {
   if (!record.ran)
-    return "The standards review did not run, so the review checked `CODING_STANDARDS.md` itself.";
+    return "The standards review did not run, so nothing in this run checked the change against `CODING_STANDARDS.md`.";
   return [
     "<details>",
     `<summary>Standards review: ${record.verdict ?? "no verdict"}</summary>`,

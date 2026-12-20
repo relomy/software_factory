@@ -4,32 +4,39 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { reviewPrTextFields } from "./pull-request-text-fixtures.ts";
+import { prTextFields } from "./pull-request-text-fixtures.ts";
 import {
   block,
   continuationHarness,
   resumePrompts,
 } from "./sandcastle-runner-turn-fixtures.ts";
 
-const reviewed = (summary: string) =>
-  block(JSON.stringify({ result: "reviewed", summary }));
+const implemented = (summary: string) =>
+  block(JSON.stringify({ result: "implemented", summary }));
+// An implementation must commit, so the first turn does.
+const committing =
+  (summary: string) =>
+  ({ moveHead, committed }: { moveHead: () => void; committed: string }) => {
+    moveHead();
+    return { stdout: implemented(summary), commits: [{ sha: committed }] };
+  };
 const PROMPT = "One more thing before you finish.";
 
 type Harness = Awaited<ReturnType<typeof continuationHarness>>;
 
 const run = async (harness: Harness) =>
-  (await harness.runner.run("review", harness.context as never)) as Record<
-    string,
-    unknown
-  >;
+  (await harness.runner.run(
+    "implementation",
+    harness.context as never,
+  )) as Record<string, unknown>;
 
 const prompts = (harness: Harness) =>
   resumePrompts(harness).map((call) => call.prompt);
 
 test("a prompt from the extra correction hook is sent back in the same session, and the corrected result is used", async () => {
   const harness = await continuationHarness({
-    first: () => ({ stdout: reviewed("first") }),
-    resumed: () => ({ stdout: reviewed("second") }),
+    first: committing("first"),
+    resumed: () => ({ stdout: implemented("second") }),
   });
   const consulted: unknown[] = [];
   harness.context.extraCorrection = (output) => {
@@ -56,8 +63,8 @@ test("a prompt from the extra correction hook is sent back in the same session, 
 
 test("a hook that returns nothing spends no correction turn", async () => {
   const harness = await continuationHarness({
-    first: () => ({ stdout: reviewed("first") }),
-    resumed: () => ({ stdout: reviewed("second") }),
+    first: committing("first"),
+    resumed: () => ({ stdout: implemented("second") }),
   });
   harness.context.extraCorrection = () => undefined;
   try {
@@ -72,9 +79,9 @@ test("a hook that returns nothing spends no correction turn", async () => {
 
 test("the phase gets one correction turn even when the hook still asks after it", async () => {
   const harness = await continuationHarness({
-    first: () => ({ stdout: reviewed("first") }),
-    resumed: () => ({ stdout: reviewed("second") }),
-    corrected: () => ({ stdout: reviewed("third") }),
+    first: committing("first"),
+    resumed: () => ({ stdout: implemented("second") }),
+    corrected: () => ({ stdout: implemented("third") }),
   });
   let consulted = 0;
   harness.context.extraCorrection = () => {
@@ -92,10 +99,10 @@ test("the phase gets one correction turn even when the hook still asks after it"
 });
 
 for (const [kind, stdout] of [
-  // A committed review that carries no pull request text.
-  ["pr-text", reviewed("first")],
+  // A committed change that carries no pull request text.
+  ["pr-text", implemented("first")],
   // Unusable on the first turn and again after the Continuation.
-  ["invalid-result", block('{"result":"reviewed"')],
+  ["invalid-result", block('{"result":"implemented"')],
 ] as const)
   test(`a ${kind} problem takes the correction turn, and the hook is not consulted`, async () => {
     const harness = await continuationHarness({
@@ -123,36 +130,10 @@ for (const [kind, stdout] of [
     }
   });
 
-test("an addendum is added to the prompt of a pull request text correction, which stays the one turn", async () => {
-  const harness = await continuationHarness({
-    first: ({ moveHead, committed }) => {
-      moveHead();
-      return { stdout: reviewed("first"), commits: [{ sha: committed }] };
-    },
-    resumed: () => ({ stdout: reviewed("second") }),
-  });
-  harness.context.requirePullRequestText = true;
-  harness.context.correctionAddendum = () => "Also add the audit.";
-  try {
-    await run(harness);
-    assert.equal(prompts(harness).length, 1);
-    assert.match(
-      prompts(harness)[0]!,
-      /pull request text .*\n\nAlso add the audit\.$/su,
-    );
-    assert.equal(
-      (harness.corrections.at(-1) as { kind: string }).kind,
-      "pr-text",
-    );
-  } finally {
-    await harness.cleanup();
-  }
-});
-
 test("the hook may answer asynchronously", async () => {
   const harness = await continuationHarness({
-    first: () => ({ stdout: reviewed("first") }),
-    resumed: () => ({ stdout: reviewed("second") }),
+    first: committing("first"),
+    resumed: () => ({ stdout: implemented("second") }),
   });
   harness.context.extraCorrection = async () => ({ prompt: PROMPT });
   try {
@@ -169,7 +150,10 @@ test("a turn that cannot be resumed is not offered to the hook", async () => {
   // No `corrected` turn, so the resumed turn has no resume of its own.
   const harness = await continuationHarness({
     first: () => ({ stdout: "no result" }),
-    resumed: () => ({ stdout: reviewed("second") }),
+    resumed: ({ moveHead, committed }) => {
+      moveHead();
+      return { stdout: implemented("second"), commits: [{ sha: committed }] };
+    },
   });
   let consulted = 0;
   harness.context.extraCorrection = () => {
@@ -187,9 +171,9 @@ test("a turn that cannot be resumed is not offered to the hook", async () => {
 
 // The extra correction only asks more of a result that was already usable, so a reply that cannot be used costs nothing.
 for (const [reply, stdout] of [
-  ["cannot be parsed", block('{"result":"reviewed"')],
+  ["cannot be parsed", block('{"result":"implemented"')],
   ["has no result block", "no result"],
-  ["drops the pull request text after a reviewer commit", reviewed("second")],
+  ["drops the pull request text after a commit", implemented("second")],
 ] as const)
   test(`a reply that ${reply} leaves the result the hook was asked about`, async () => {
     const harness = await continuationHarness({
@@ -198,9 +182,9 @@ for (const [reply, stdout] of [
         return {
           stdout: block(
             JSON.stringify({
-              result: "reviewed",
+              result: "implemented",
               summary: "first",
-              ...reviewPrTextFields,
+              ...prTextFields,
             }),
           ),
           commits: [{ sha: committed }],
@@ -219,7 +203,7 @@ for (const [reply, stdout] of [
     try {
       const result = await run(harness);
       assert.equal(result.summary, "first");
-      assert.equal(result.prSummary, reviewPrTextFields.prSummary);
+      assert.equal(result.prSummary, prTextFields.prSummary);
       assert.equal(unusable, 1);
       assert.deepEqual(harness.corrections.at(-1), {
         kind: "extra",
@@ -251,7 +235,7 @@ const failingFollowUp = async (
   },
 ) => {
   const harness = await continuationHarness({
-    first: () => ({ stdout: reviewed("first") }),
+    first: committing("first"),
     resumed,
   });
   let unusable = 0;
@@ -397,8 +381,8 @@ test("a follow-up turn that rejects while the branch cannot be read still fails 
 });
 
 for (const [kind, stdout] of [
-  ["pr-text", reviewed("first")],
-  ["invalid-result", block('{"result":"reviewed"')],
+  ["pr-text", implemented("first")],
+  ["invalid-result", block('{"result":"implemented"')],
 ] as const)
   test(`a needed ${kind} correction whose turn rejects still fails the phase`, async () => {
     const harness = await continuationHarness({

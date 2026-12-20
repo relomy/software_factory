@@ -252,6 +252,31 @@ export function fixOutcomes(value: Raw, count: number) {
   return outcomes;
 }
 
+/** The pull request text the implement run's fix turn corrected: all three sections, as `renderPullRequestText` reads
+ * them. */
+export interface DescriptionFields {
+  prSummary: string;
+  prEvidence: string;
+  prMergeDanger: string;
+}
+
+/** The pull request text fields of a fix reply, or undefined when it gives none of them (all `null` or absent). A reply
+ * with some of the three comes back as it is, for the renderer to refuse. */
+export function descriptionFieldsOf(
+  value: Raw,
+): Record<string, unknown> | undefined {
+  const given = ["prSummary", "prEvidence", "prMergeDanger"].filter(
+    (key) => value[key] !== undefined && value[key] !== null,
+  );
+  return given.length === 0
+    ? undefined
+    : {
+        prSummary: value.prSummary,
+        prEvidence: value.prEvidence,
+        prMergeDanger: value.prMergeDanger,
+      };
+}
+
 /** What became of the fix turn, for the findings it was asked about: its outcomes, or why it has none. */
 export type FixReport =
   | {
@@ -264,6 +289,11 @@ export type FixReport =
       // stands unresolved with `droppedReason`.
       dropped?: readonly string[];
       droppedReason?: string;
+      // The corrected pull request text the fix turn gave (the implement run's review only), kept with the commits.
+      description?: DescriptionFields;
+      // Why the text it gave could not be used, even after one correction: the old description stays, and a finding
+      // the turn fixed with no commit (a description-only fix) stands unresolved with this reason.
+      descriptionFailure?: string;
     }
   | { failure: string };
 
@@ -321,6 +351,18 @@ export function prReviewResult({
       };
     if (outcome.status === "fixed" && fix.discarded)
       return { ...base, disposition: "unresolved", reason: fix.discarded };
+    if (
+      outcome.status === "fixed" &&
+      fix.descriptionFailure &&
+      !keptCommit(outcome.commit, fix.commits) &&
+      // A required finding is never only about the description: with a fix commit it falls back to the last one.
+      (finding.severity === "optional" || fix.commits.length === 0)
+    )
+      return {
+        ...base,
+        disposition: "unresolved",
+        reason: fix.descriptionFailure,
+      };
     if (outcome.status === "fixed" && fix.dropped?.length) {
       // Commits were dropped: a finding stays fixed only when its commit names a kept one, in full or by a prefix. One
       // that names no commit, or a commit that is not kept, falls back to the last fix commit, which was dropped.
@@ -333,11 +375,33 @@ export function prReviewResult({
         };
       return { ...base, disposition: "fixed", commit: kept };
     }
+    // Only a description problem, which is always optional, can be fixed with no commit.
+    if (
+      outcome.status === "fixed" &&
+      finding.severity === "required" &&
+      fix.commits.length === 0
+    )
+      return {
+        ...base,
+        disposition: "unresolved",
+        reason: "The fix turn made no commit.",
+      };
     if (outcome.status === "fixed") {
+      // Only a spec finding can be about the description; a standards finding is fixed in code.
+      const byDescription =
+        fix.description &&
+        !outcome.commit &&
+        finding.severity === "optional" &&
+        finding.axis === "spec";
       const commit =
-        outcome.commit && fix.commits.includes(outcome.commit)
-          ? outcome.commit
-          : fix.commits.at(-1);
+        keptCommit(outcome.commit, fix.commits) ??
+        (byDescription ? undefined : fix.commits.at(-1));
+      if (!commit && !byDescription)
+        return {
+          ...base,
+          disposition: "unresolved",
+          reason: "The fix turn made no commit.",
+        };
       return {
         ...base,
         disposition: "fixed",
@@ -355,5 +419,6 @@ export function prReviewResult({
     prReview: true as const,
     details: prose,
     findings: merged,
+    ...(fix && "description" in fix && fix.description ? fix.description : {}),
   };
 }

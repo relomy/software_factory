@@ -19,9 +19,11 @@ export interface AgentTurn {
   resume?: (prompt: string) => Promise<AgentTurn>;
 }
 
+// `guidance` is the review's `{{browserValidation}}` prompt argument: undefined for the implement run's review, whose first
+// prompt has none (its check prompt does).
 export type Agent = (
   phase: string,
-  guidance: string,
+  guidance: string | undefined,
   worktree: string,
 ) => Promise<AgentTurn>;
 
@@ -82,7 +84,7 @@ export function fakeFileSandbox({
       sandbox.prompts.push(run.promptArgs);
       const turn = await agent(
         phase,
-        run.promptArgs.browserValidation ?? "",
+        run.promptArgs.browserValidation,
         worktree,
       );
       return { iterations: [], ...turn };

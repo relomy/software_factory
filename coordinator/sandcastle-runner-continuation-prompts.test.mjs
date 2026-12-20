@@ -11,29 +11,6 @@ import {
   resumePrompts,
 } from "./sandcastle-runner-turn-fixtures.ts";
 
-test("synthetic: a review block with result approved is invalid, resumed once, and the validation message is in the prompt and the continuation reason", async () => {
-  const harness = await continuationHarness({
-    first: () => ({ stdout: block('{"result":"approved"}') }),
-    resumed: RESUMED_FOR.review,
-  });
-  try {
-    const result = await harness.runner.run("review", harness.context);
-    assert.equal(result.result, "reviewed");
-    const resumes = resumePrompts(harness);
-    assert.equal(resumes.length, 1);
-    assert.match(resumes[0].prompt, BLOCK_PRESENT_PROMPT);
-    assert.ok(resumes[0].prompt.includes("Unsupported phase result"));
-    assert.equal(harness.continuations[0].kind, "invalid");
-    assert.equal(
-      harness.continuations[0].reason,
-      "Unsupported review result: approved",
-    );
-    assert.equal(harness.evidence[0].resultRead.kind, "invalid");
-  } finally {
-    await harness.cleanup();
-  }
-});
-
 test("synthetic: a question block without questions, with an empty array and with an empty string is each invalid, resumed once with its own message", async () => {
   const prompts = [CONTINUATION_PROMPT];
   for (const questions of [
@@ -65,7 +42,7 @@ test("synthetic: a question block without questions, with an empty array and wit
   assert.equal(new Set(prompts).size, 5);
 });
 
-for (const phase of ["implementation", "review", "correction"]) {
+for (const phase of ["implementation", "correction"]) {
   test(`synthetic: non-object JSON ([], "x", null) is invalid for the ${phase} phase and resumed once each`, async () => {
     for (const json of ["[]", '"x"', "null"]) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -108,7 +85,7 @@ for (const phase of ["implementation", "review", "correction"]) {
 }
 
 for (const malformed of [
-  `<factory-result>{"result":"reviewed","summary":"report"}</summary></factory-result>`,
+  `<factory-result>{"result":"implemented","summary":"report"}</summary></factory-result>`,
   `<factory-result>{"result":"${"private-marker".repeat(2000)}"}</factory-result>`,
   `<factory-result>private-marker</factory-result>`,
 ]) {
@@ -117,7 +94,7 @@ for (const malformed of [
       malformed.slice(0, 60),
     async () => {
       const corrected = {
-        result: "reviewed",
+        result: "implemented",
         summary: "original report",
         prTitle: "fix: retain title",
         prSummary: "original summary\n\n```text\nsave\n```",
@@ -127,12 +104,18 @@ for (const malformed of [
       const stdout = `<factory-result>${JSON.stringify(corrected)}</factory-result>`;
       const harness = await continuationHarness({
         first: () => ({ stdout: malformed }),
-        resumed: () => ({ stdout }),
+        resumed: ({ moveHead, committed }) => {
+          moveHead();
+          return { stdout, commits: [{ sha: committed }] };
+        },
       });
       try {
-        const result = await harness.runner.run("review", harness.context);
+        const result = await harness.runner.run(
+          "implementation",
+          harness.context,
+        );
         assert.equal(result.summary, corrected.summary);
-        assert.equal("prTitle" in result, false);
+        assert.equal(result.prTitle, corrected.prTitle);
         assert.equal(result.prSummary, corrected.prSummary);
         const [resume] = resumePrompts(harness);
         assert.equal(resumePrompts(harness).length, 1);
@@ -141,7 +124,6 @@ for (const malformed of [
         assert.match(resume.prompt, /"report" member/u);
         assert.match(resume.prompt, /Do not repeat/);
         assert.match(resume.prompt, /pr\* fields/);
-        assert.doesNotMatch(resume.prompt, /prTitle/);
         const example = resume.prompt.slice(
           resume.prompt.lastIndexOf('{"report":'),
         );

@@ -130,6 +130,37 @@ export async function withBrowserRunner(
   }
 }
 
+// The browser validation text, which ends the review's check prompt.
+export const guidanceOf = (prompt: string) =>
+  prompt.includes("## Browser validation")
+    ? prompt.slice(prompt.indexOf("## Browser validation"))
+    : "";
+
+interface FakeTurn {
+  stdout?: string;
+  resume?: (prompt: string) => Promise<FakeTurn>;
+  [field: string]: unknown;
+}
+
+// What follows the check turn: the findings, none; any other turn is the script's own.
+const afterCheck = (turn: FakeTurn): FakeTurn => ({
+  ...turn,
+  resume: async (prompt) =>
+    /^List what you found above/u.test(prompt)
+      ? {
+          stdout: factoryResult({ result: "reviewed", findings: [] }),
+          commits: [],
+          iterations: [],
+        }
+      : afterCheck(
+          (await turn.resume?.(prompt)) ?? {
+            stdout: "Done.",
+            commits: [],
+            iterations: [],
+          },
+        ),
+});
+
 async function openHarness({
   origin = DASHBOARD_ORIGIN,
   locateTools = () => FIXTURE_TOOLS,
@@ -190,14 +221,32 @@ async function openHarness({
         assertOpen();
         if (run.name === STANDARDS_REVIEW_NAME) return STOCK_STANDARDS_TURN;
         record.runs.push(run);
-        return {
-          stdout: factoryResult({ result: "reviewed", summary: "checked" }),
+        // The review's turns (ADR 0021): the list of the issue's points, the check, which gets the browser validation
+        // at the end of its prompt, then the findings. `script.agent` is the check turn.
+        const listed = {
+          stdout: "1. The points the issue asks for.",
           commits: [],
           iterations: [],
-          ...((await script.agent?.(run, closed.promise)) as
-            | object
-            | undefined),
+          resume: async (prompt: string) => {
+            const checkRun = {
+              ...run,
+              promptArgs: {
+                ...run.promptArgs,
+                browserValidation: guidanceOf(prompt),
+              },
+            };
+            record.runs[record.runs.indexOf(run)] = checkRun;
+            return afterCheck({
+              stdout: "Checked.",
+              commits: [],
+              iterations: [],
+              ...((await script.agent?.(checkRun, closed.promise)) as
+                | object
+                | undefined),
+            });
+          },
         };
+        return listed;
       },
       async close() {
         record.closed = true;
