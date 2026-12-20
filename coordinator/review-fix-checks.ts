@@ -50,6 +50,16 @@ export interface FixChecksRecord {
     | { ran: true; commit?: string; passed: boolean }
     | { ran: false; why: NoRepairReason };
   kept: boolean;
+  // Set when the repair failed and the run kept the fix commits up to `head`: each commit checked on the way back, and
+  // the commits dropped above it.
+  steppedBack?: {
+    head: string;
+    dropped: string[];
+    checked: Array<{ commit: string; passed: boolean }>;
+  };
+  // Set when the run stepped back and no commit passed, or a check timed out: each commit checked on the way back, none
+  // of them kept.
+  checkedBack?: Array<{ commit: string; passed: boolean }>;
 }
 
 /** A repair starts only when at least this much of the run remains. */
@@ -86,7 +96,17 @@ const withLine = (text: string, failure: FixChecksFailure) => {
 };
 
 /** The one line of the review comment for a run of the checks that failed on the fix commits. */
-export function fixChecksNote({ failure, repair, kept }: FixChecksRecord) {
+export function fixChecksNote({
+  failure,
+  repair,
+  kept,
+  steppedBack,
+}: FixChecksRecord) {
+  if (steppedBack)
+    return withLine(
+      `Kept the fixes up to ${steppedBack.head.slice(0, 7)} and dropped the later ones: ${named(failure)} still failed after one repair.`,
+      failure,
+    );
   if (kept) {
     const commit = repair.ran ? (repair.commit?.slice(0, 7) ?? "") : "";
     return `The fixes first failed ${named(failure)}; the review repaired them in ${commit}.`;

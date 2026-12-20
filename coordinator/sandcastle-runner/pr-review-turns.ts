@@ -231,6 +231,7 @@ export async function runFixTurn(
       checkFixes,
       send,
       signal,
+      beforeHead,
     });
     if (!checked.kept) {
       const discarded = await discardLeftBehind(runner, beforeHead);
@@ -243,6 +244,19 @@ export async function runFixTurn(
       };
     }
     commits = [...commits, ...checked.repairCommits];
+    if (checked.steppedBack && checked.keptCommits) {
+      const kept = checked.steppedBack.head;
+      commits = checked.keptCommits;
+      await runner.exec(`git reset --hard ${kept}`);
+      await runner.exec("git clean -fd");
+      return {
+        outcomes: outcomes!,
+        commits,
+        dropped: checked.steppedBack.dropped,
+        droppedReason:
+          "Its fix commit was dropped: the configured checks still failed after one repair, and it comes after the last commit that passes.",
+      };
+    }
   }
   return { outcomes: outcomes!, commits };
 }
@@ -268,13 +282,21 @@ async function checkFixCommits(
     checkFixes,
     send,
     signal,
+    beforeHead,
   }: {
+    beforeHead: string;
     checking: FixChecking;
     checkFixes: FixChecker;
     send: (prompt: string, name: "repair") => Promise<unknown>;
     signal: AbortSignal | undefined;
   },
-): Promise<{ kept: boolean; repairCommits: string[] }> {
+): Promise<{
+  kept: boolean;
+  repairCommits: string[];
+  steppedBack?: NonNullable<FixChecksRecord["steppedBack"]>;
+  // The commits above the reviewed one up to the kept head, when the run stepped back.
+  keptCommits?: string[];
+}> {
   const fixHead = await runner.readHead();
   const verdict = await checkFixes(fixHead);
   if (verdict.passed) return { kept: true, repairCommits: [] };
@@ -282,7 +304,15 @@ async function checkFixCommits(
     repair: FixChecksRecord["repair"],
     kept: boolean,
     failure = verdict,
-  ) => checking.recordFixChecks?.({ head: fixHead, failure, repair, kept });
+    walk: Pick<FixChecksRecord, "steppedBack" | "checkedBack"> = {},
+  ) =>
+    checking.recordFixChecks?.({
+      head: fixHead,
+      failure,
+      repair,
+      kept,
+      ...walk,
+    });
   const why = noRepairReason(verdict, checking.deadlineAt);
   if (why) {
     await record({ ran: false, why }, false);
@@ -304,13 +334,76 @@ async function checkFixCommits(
     left.files.length === 0 &&
     !left.rewritten &&
     left.commits.length > 0;
-  const again = clean ? await checkFixes(await runner.readHead()) : undefined;
+  const againHead = clean ? await runner.readHead() : undefined;
+  const again = againHead ? await checkFixes(againHead) : undefined;
   const passed = again?.passed === true;
+  const remaining = again && !again.passed ? again : verdict;
+  const repair = { ran: true as const, commit: left.commits.at(-1), passed };
+  if (!passed && remaining.kind === "introduced") {
+    // A repair with no head to check leaves nothing to keep: the walk starts from the fix turn's own commits.
+    if (!againHead) await discardLeftBehind(runner, fixHead);
+    const failedHead = againHead ?? fixHead;
+    const stepped = await stepBack(runner, {
+      checkFixes,
+      skip: [fixHead, failedHead],
+      from: failedHead,
+      beforeHead,
+    });
+    if (stepped.record) {
+      await record(repair, true, remaining, { steppedBack: stepped.record });
+      return {
+        kept: true,
+        repairCommits: [],
+        steppedBack: stepped.record,
+        keptCommits: stepped.kept,
+      };
+    }
+    // Nothing is kept, but the checks the walk ran are still recorded.
+    await record(
+      repair,
+      false,
+      remaining,
+      stepped.checked.length > 0 ? { checkedBack: stepped.checked } : {},
+    );
+    return { kept: false, repairCommits: [] };
+  }
   // A repair that failed the re-check is recorded with the failure that remains, not the first one.
-  await record(
-    { ran: true, commit: left.commits.at(-1), passed },
-    passed,
-    again && !again.passed ? again : verdict,
-  );
+  await record(repair, passed, remaining);
   return { kept: passed, repairCommits: passed ? left.commits : [] };
+}
+
+// The repair failed: the commits before the last head that failed the checks, newest first, each checked as the first check
+// was, with no model turn. The first that passes is the new head; a commit already checked is not checked again. A check
+// that times out ends the walk with nothing kept; the checks it ran are returned either way. The checks run in
+// sequence: each verdict decides the next step.
+async function stepBack(
+  runner: WorktreeRunner,
+  {
+    checkFixes,
+    skip,
+    from,
+    beforeHead,
+  }: {
+    checkFixes: FixChecker;
+    skip: string[];
+    from: string;
+    beforeHead: string;
+  },
+) {
+  const all = await commitsSince(runner, beforeHead, from);
+  const checked: Array<{ commit: string; passed: boolean }> = [];
+  for (const [index, commit] of Array.from(all.entries()).reverse()) {
+    if (skip.includes(commit)) continue;
+    // oxlint-disable-next-line no-await-in-loop -- Each verdict decides whether the next older commit is checked.
+    const verdict = await checkFixes(commit);
+    checked.push({ commit, passed: verdict.passed });
+    if (verdict.passed)
+      return {
+        record: { head: commit, dropped: all.slice(index + 1), checked },
+        kept: all.slice(0, index + 1),
+        checked,
+      };
+    if (verdict.kind === "timeout") break;
+  }
+  return { record: undefined, kept: undefined, checked };
 }
