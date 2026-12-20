@@ -43,6 +43,9 @@ interface Scenario {
   // fix commits moved on, as every sandcastle run has.
   networkFaultInChecks?: boolean;
   fixCommands?: boolean;
+  // The fix turn makes a second commit; the checks pass on the first one, fail on the second and on the repair, and the
+  // runner steps back to the first. The second commit's finding has this severity.
+  stepsBack?: "required" | "optional";
 }
 
 async function run(scenario: Scenario) {
@@ -55,6 +58,7 @@ async function run(scenario: Scenario) {
   let remoteHead = "";
   let fixCommit = "";
   let repairCommit = "";
+  let laterCommit = "";
   const checked: string[] = [];
   // The heads the hook gate ran on.
   const gated: string[] = [];
@@ -97,7 +101,7 @@ async function run(scenario: Scenario) {
             });
           }
           const failing =
-            at === env.prHead
+            at === env.prHead || (scenario.stepsBack && at === fixCommit)
               ? false
               : at === repairCommit
                 ? scenario.repair === "fails"
@@ -138,6 +142,36 @@ async function run(scenario: Scenario) {
           reviewedHead: context.currentHead,
           findings,
         });
+        if (scenario.stepsBack) {
+          laterCommit = await commit(env.work, "b.txt", "b\n", "fix: names");
+          const first = await context.checkFixes!(laterCommit);
+          assert.equal(first.passed, false);
+          repairCommit = await commit(env.work, "c.txt", "c\n", "fix: lint");
+          const again = await context.checkFixes!(repairCommit);
+          assert.ok(!again.passed && again.kind === "introduced");
+          assert.ok((await context.checkFixes!(fixCommit)).passed);
+          await context.recordFixChecks!({
+            head: laterCommit,
+            failure: again,
+            repair: { ran: true, commit: repairCommit, passed: false },
+            kept: true,
+            steppedBack: {
+              head: fixCommit,
+              dropped: [laterCommit, repairCommit],
+              checked: [{ commit: fixCommit, passed: true }],
+            },
+          });
+          git(env.work, "reset", "-q", "--hard", fixCommit);
+          return result(fixCommit, [
+            fixed,
+            {
+              ...unfixed,
+              title: "Names are unclear",
+              severity: scenario.stepsBack,
+              reason: "Its fix commit was dropped.",
+            },
+          ]);
+        }
         const verdict = await context.checkFixes!(fixCommit);
         if (scenario.throwAfterChecks) throw new Error("The review broke");
         if (verdict.passed) return result(fixCommit, [fixed]);
@@ -254,6 +288,7 @@ async function run(scenario: Scenario) {
     remoteHead,
     fixCommit,
     repairCommit,
+    laterCommit,
   };
 }
 
@@ -306,6 +341,47 @@ test("fix commits whose checks still fail after the one repair are discarded, wi
   );
   assert.doesNotMatch(done.comments[0]!, /Fixed by the review/);
 });
+
+for (const severity of ["optional", "required"] as const)
+  test(`a step back pushes the kept fix commit with no second check, and a dropped ${severity} finding ${severity === "required" ? "holds" : "does not hold"} the pull request`, async () => {
+    const done = await run(
+      scenario({ failFix: true, repair: "fails", stepsBack: severity }),
+    );
+    assert.equal(done.thrown, undefined);
+    assert.equal(
+      done.state.status,
+      severity === "required" ? "needs-human" : "human-review",
+    );
+    assert.equal(done.remoteHead, done.fixCommit);
+    assert.equal(done.state.currentHead, done.fixCommit);
+    assert.equal(
+      done.checked.filter((at) => at === done.fixCommit).length,
+      1,
+      "the kept head is not checked again",
+    );
+    const comment = done.comments[0]!;
+    assert.match(
+      comment,
+      new RegExp(
+        `Kept the fixes up to ${done.fixCommit.slice(0, 7)} and dropped the later ones: \`${COMMAND}\` still failed after one repair\\. src/a\\.ts uses 5170 tokens`,
+      ),
+    );
+    assert.match(comment, new RegExp(`Dedup is missing.*${done.fixCommit}`));
+    assert.match(comment, /Names are unclear.*Its fix commit was dropped/);
+    assert.doesNotMatch(comment, /Fixes discarded/);
+    const event = done.state.events.find(
+      ({ type }) => type === "review-fix-checks",
+    ) as Record<string, unknown>;
+    assert.deepEqual(event.steppedBack, {
+      head: done.fixCommit,
+      dropped: [done.laterCommit, done.repairCommit],
+      checked: [{ commit: done.fixCommit, passed: true }],
+    });
+    assert.equal(
+      done.state.events.some(({ type }) => type === "review-fixes-discarded"),
+      false,
+    );
+  });
 
 for (const retried of [false, true])
   test(`a failure on the fix commits of a ${retried ? "review phase retried in the same" : "fresh"} run is attributed from the passing checks at the starting commit, with no baseline run`, async () => {
