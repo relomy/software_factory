@@ -84,8 +84,8 @@ export const SETTLE_MINIMUM_MS = 10 * 60_000;
 
 /** The settle turn (ADR 0019): `send` resumes the review's session with the suspicions, and each gets one answer. A
  * crash, an unusable reply or too little time leaves every suspicion as it was, with no retry. Whatever the turn left
- * in the worktree is discarded. The run's own abort ends the phase. Returns the findings and the settle turn's session,
- * which the fix turn resumes; no session when the turn did not complete. */
+ * in the worktree is discarded. The run's own abort ends the phase. Returns the findings; the caller's `send` keeps the session
+ * the fix turn resumes. */
 export async function runSettleTurn(
   runner: WorktreeRunner,
   {
@@ -107,7 +107,7 @@ export async function runSettleTurn(
     send: (prompt: string) => Promise<FixSession>;
     recordDiscard: PhaseContext["recordReviewDiscard"];
   },
-): Promise<{ findings: readonly ListedFinding[]; session?: FixSession }> {
+): Promise<{ findings: readonly ListedFinding[] }> {
   const suspicions = suspicionsOf(findings);
   if (
     suspicions.length === 0 ||
@@ -116,9 +116,8 @@ export async function runSettleTurn(
   )
     return { findings };
   let settled: ReturnType<typeof settleFindings> | undefined;
-  let session: FixSession | undefined;
   try {
-    session = await send(
+    const session = await send(
       await prReviewFollowUp("pr-review-settle", {
         suspicions: suspicionsText(findings),
       }),
@@ -137,7 +136,7 @@ export async function runSettleTurn(
   }
   const discarded = await discardLeftBehind(runner, beforeHead);
   if (discarded) await recordDiscard?.({ ...discarded, after: "settle" });
-  return { findings: settled ?? findings, session };
+  return { findings: settled ?? findings };
 }
 
 // The coordinator's checks on the fix commits, and what the runner records of them (the phase context's members).

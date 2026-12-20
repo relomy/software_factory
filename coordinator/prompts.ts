@@ -142,7 +142,7 @@ export function explorationResultMembers(architectureReview: boolean): string {
   }, so ${quoted(nulls)} must each be present with the value \`null\`.`;
 }
 
-// The follow-up prompts of a pull request review's second and third turns, filled in by the runner (the resumed turn
+// The follow-up prompts of a pull request review's later turns, filled in by the runner (the resumed turn
 // is not a Sandcastle prompt file).
 export async function prReviewFollowUp(
   name:
