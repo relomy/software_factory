@@ -234,16 +234,36 @@ test("a failing check is named by its command and says who broke it", () => {
       .join("\n");
   assert.equal(
     line("introduced"),
-    '- "npm run check" fails on 3333333 and passes on the starting commit, so this run broke it.',
+    "- `npm run check` fails on 3333333 and passes on the starting commit, so this run broke it.",
   );
   assert.equal(
     line("pre-existing"),
-    '- "npm run check" fails on 3333333 and already failed on the starting commit, so it was not corrected.',
+    "- `npm run check` fails on 3333333 and already failed on the starting commit, so it was not corrected.",
   );
   assert.ok(
     line("unknown").startsWith(
-      '- "npm run check" fails on 3333333. Whether this run broke it is unknown',
+      "- `npm run check` fails on 3333333. Whether this run broke it is unknown",
     ),
+  );
+});
+
+test("a command holding @, * and a backtick renders as one intact code span", () => {
+  const command = "npm i @scope/pkg * `date`";
+  const body = buildRunReport(
+    attributedState(
+      [{ check: "check-01", attribution: "introduced" }],
+      [command],
+    ),
+  );
+  assert.ok(
+    body.includes(
+      "- ``" +
+        " " +
+        command +
+        " " +
+        "`` fails on 3333333 and passes on the starting commit, so this run broke it.",
+    ),
+    body,
   );
 });
 
@@ -263,7 +283,7 @@ test("an unknown failure keeps its reason beside the command", () => {
   );
   assert.ok(
     body.includes(
-      '- "npm run check" fails on 3333333. Whether this run broke it is unknown: the head is the starting commit 1111111',
+      "- `npm run check` fails on 3333333. Whether this run broke it is unknown: the head is the starting commit 1111111",
     ),
     body,
   );
@@ -294,8 +314,8 @@ test("two failing checks each get their own command", () => {
       ["npm run lint", "npm test"],
     ),
   );
-  assert.match(body, /^- "npm run lint" fails on 3333333 and passes/m);
-  assert.match(body, /^- "npm test" fails on 3333333 and already failed/m);
+  assert.match(body, /^- `npm run lint` fails on 3333333 and passes/m);
+  assert.match(body, /^- `npm test` fails on 3333333 and already failed/m);
 });
 
 test("a saved run without the commands names the check by its number", () => {
