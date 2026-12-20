@@ -131,10 +131,7 @@ export function prReviewShapeError(phase: string, value: unknown) {
       return `Unsupported settle result: ${String(value.result)}; give "settled"`;
     if (!Array.isArray(value.outcomes))
       return "settle outcomes must be an array";
-    for (const [index, item] of value.outcomes.entries()) {
-      const error = settleOutcomeError(item, index);
-      if (error) return error;
-    }
+    // An answer is checked one by one in `settleOutcomes`: a malformed one costs only its own suspicion.
     return undefined;
   }
   if (value.result !== "fixed")
@@ -192,11 +189,13 @@ export const confirmedFindingsText = (findings: readonly ListedFinding[]) =>
 export const suspicionsText = (findings: readonly ListedFinding[]) =>
   numberedText(suspicionsOf(findings));
 
-/** The settle outcomes of a reply that passed `prReviewShapeError`. A number is read once, the first time; a number that
- * is not one of the `count` suspicions is dropped, so the reply cannot add a finding. */
+/** The settle outcomes of a reply that passed `prReviewShapeError`. A malformed answer is skipped, so its suspicion has
+ * none. A number is read once, the first well-formed time; a number that is not one of the `count` suspicions is
+ * dropped, so the reply cannot add a finding. */
 export function settleOutcomes(value: Raw, count: number) {
   const outcomes = new Map<number, SettleOutcome>();
-  for (const item of value.outcomes as Raw[]) {
+  for (const [index, item] of (value.outcomes as Raw[]).entries()) {
+    if (settleOutcomeError(item, index)) continue;
     const number = item.number as number;
     if (number > count || outcomes.has(number)) continue;
     outcomes.set(number, {

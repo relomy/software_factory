@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import {
   dispositions,
   finding,
@@ -163,7 +164,14 @@ test("an answer for a number that was not asked about is ignored, and a missing 
 for (const [name, reply] of [
   ["a crash", new Error("boom")],
   ["an unusable reply", "no block here"],
-  ["an answer with no reason", settled({ number: 1, status: "ruled-out" })],
+  [
+    "a reply with another result",
+    block(JSON.stringify({ result: "fixed", outcomes: [] })),
+  ],
+  [
+    "a reply whose outcomes are not an array",
+    block(JSON.stringify({ result: "settled", outcomes: "none" })),
+  ],
 ] as const)
   test(`${name} in the settle turn leaves the suspicions as they were and the confirmed findings are still fixed`, () =>
     withHarness(
@@ -280,3 +288,80 @@ test("the settle turn's raw model log is made private before the turns, like the
         );
     },
   ));
+
+const GOOD = { number: 2, status: "ruled-out", reason: "Guarded at a.ts:3." };
+for (const [name, bad] of [
+  ["no reason", { number: 1, status: "ruled-out" }],
+  ["a blank reason", { number: 1, status: "blocked", reason: "  " }],
+  [
+    "confirmed with no severity",
+    { number: 1, status: "confirmed", reason: "Ran it." },
+  ],
+  [
+    "confirmed with an unknown severity",
+    { number: 1, status: "confirmed", severity: "grave", reason: "Ran it." },
+  ],
+  ["an unknown status", { number: 1, status: "maybe", reason: "Ran it." }],
+] as const)
+  test(`a malformed answer (${name}) leaves only its suspicion unanswered, and the valid answers count`, () =>
+    withHarness(
+      {
+        replies: [
+          list(suspicion(), suspicion({ title: "Second hunch" })),
+          settled(bad, GOOD),
+        ],
+      },
+      async (current) => {
+        const result = await current.run();
+        const found = fnd(result);
+        assert.deepEqual(found[0]!.settle, { status: "unanswered" });
+        assert.deepEqual(found[1]!.settle, {
+          status: "ruled-out",
+          reason: "Guarded at a.ts:3.",
+        });
+        assert.equal(current.prompts.length, 2);
+      },
+    ));
+
+test("a malformed answer for a number, then a valid one for the same number, leaves the valid one", () =>
+  withHarness(
+    {
+      replies: [
+        list(suspicion()),
+        settled(
+          { number: 1, status: "blocked" },
+          { number: 1, status: "ruled-out", reason: "Guarded." },
+        ),
+      ],
+    },
+    async (current) => {
+      const result = await current.run();
+      assert.deepEqual(fnd(result)[0]!.settle, {
+        status: "ruled-out",
+        reason: "Guarded.",
+      });
+    },
+  ));
+
+test("a valid answer, then a malformed one for the same number, keeps the first", () =>
+  withHarness(
+    {
+      replies: [
+        list(suspicion()),
+        settled(
+          { number: 1, status: "ruled-out", reason: "Guarded." },
+          { number: 1, status: "confirmed", reason: "No severity." },
+        ),
+      ],
+    },
+    async (current) => {
+      const result = await current.run();
+      assert.equal(
+        (fnd(result)[0]!.settle as { status: string }).status,
+        "ruled-out",
+      );
+    },
+  ));
+
+const fnd = (result: Record<string, unknown>) =>
+  result.findings as Array<Record<string, unknown>>;
