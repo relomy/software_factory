@@ -364,17 +364,23 @@ async function checkFixCommits(
     sent = false;
   }
   const left = await leftBehind(runner, fixHead);
-  const clean =
+  const tidy =
     sent &&
     left.files.length === 0 &&
     !left.rewritten &&
-    left.commits.length > 0 &&
-    !(await changesWorkflowFiles(runner, fixHead, await runner.readHead()));
+    left.commits.length > 0;
+  const workflowFiles =
+    tidy &&
+    (await changesWorkflowFiles(runner, fixHead, await runner.readHead()));
+  const clean = tidy && !workflowFiles;
   const againHead = clean ? await runner.readHead() : undefined;
   const again = againHead ? await checkFixes(againHead) : undefined;
   const passed = again?.passed === true;
   const remaining = again && !again.passed ? again : verdict;
-  const repair = { ran: true as const, commit: left.commits.at(-1), passed };
+  // A repair dropped for a workflow file names no commit: it is not kept, and the note says why.
+  const repair = workflowFiles
+    ? { ran: true as const, passed, workflowFiles: true as const }
+    : { ran: true as const, commit: left.commits.at(-1), passed };
   if (!passed && remaining.kind === "introduced") {
     // A repair with no head to check leaves nothing to keep: the walk starts from the fix turn's own commits.
     if (!againHead) await discardLeftBehind(runner, fixHead);

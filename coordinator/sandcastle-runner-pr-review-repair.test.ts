@@ -8,7 +8,7 @@ import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
-import type { FixChecksRecord } from "./review-fix-checks.ts";
+import { fixChecksNote, type FixChecksRecord } from "./review-fix-checks.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 
 const FIXED = "9".repeat(40);
@@ -565,4 +565,21 @@ test("a repair commit that changes a workflow file is not kept, and the run step
     dropped: [C2],
     checked: [{ commit: C1, passed: true }],
   });
+});
+
+test("a repair commit that changes a workflow file is recorded as dropped for it, with no commit, and the comment says so", async () => {
+  const run = await reviewWith([failure()], {
+    chain: [FIXED, REPAIRED],
+    log: (range) => (range.endsWith(REPAIRED) ? `${WORKFLOW}\0` : "src/a.ts\0"),
+  });
+  const [recorded] = run.records;
+  assert.deepEqual(recorded!.repair, {
+    ran: true,
+    passed: false,
+    workflowFiles: true,
+  });
+  assert.match(
+    fixChecksNote(recorded!),
+    /repair, which changed a workflow file the factory cannot push and was dropped/u,
+  );
 });
