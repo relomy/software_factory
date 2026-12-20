@@ -112,7 +112,7 @@ Publication runs the recorded setup commands again in a disposable Seatbelt vali
 
 ## Advice for repository owners
 
-This is not enforced by code: make `checks` match the CI jobs required to merge, so a factory pull request that passes the factory's checks does not fail CI. This repository follows it: its CI runs `format:check` and `npm test` (see `.github/workflows/ci.yml`), and its `.factory.json` lists both.
+This is not enforced by code: make `checks` match the CI jobs required to merge, so a factory pull request that passes the factory's checks does not fail CI. This repository follows it: its CI runs `format:check` and `npm test` (see `.github/workflows/ci.yml`). Its `.factory.json` lists `format:check` and, in place of `npm test`, `npm run test:contract`, two contract test files; the full suite stays in CI because it ran about three times per pull request and once passed the five-minute check limit (#1169).
 
 A check child that scrubs its environment and runs from `/` should pass `TMPDIR` through to its own children; see [ADR 0004](../adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md).
 
