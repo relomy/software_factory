@@ -62,10 +62,9 @@ test("the list prompt asks for nothing new and the fix prompt names the confirme
     list,
     /only in the pull request's title or description is always `optional`/u,
   );
-  const fix = await prReviewFollowUp(
-    "pr-review-fix",
-    "1. [required, spec] T (a.ts:1)",
-  );
+  const fix = await prReviewFollowUp("pr-review-fix", {
+    confirmedFindings: "1. [required, spec] T (a.ts:1)",
+  });
   assert.match(
     fix,
     /^Now fix the confirmed findings listed below on this branch\.\n\n1\. \[required, spec\] T/u,
@@ -80,8 +79,8 @@ test("the list prompt asks for nothing new and the fix prompt names the confirme
 
 test("the result example in each follow-up prompt is accepted by the reader", async () => {
   const examples = await Promise.all([
-    prReviewFollowUp("pr-review-list", "1. x"),
-    prReviewFollowUp("pr-review-fix", "1. x"),
+    prReviewFollowUp("pr-review-list"),
+    prReviewFollowUp("pr-review-fix", { confirmedFindings: "1. x" }),
   ]);
   const turns = [PR_REVIEW_LIST, PR_REVIEW_FIX];
   for (const [index, text] of examples.entries()) {
@@ -96,5 +95,57 @@ test("the list turn lists only what asks for a change or for a check by the owne
   assert.match(
     list,
     /List only what asks for a change, or for a check by the owner; leave out anything your review said needs no change/u,
+  );
+});
+
+const CHECKS = ["npm run lint", "npm test"];
+
+test("the review prompt lists the configured checks as already passed, and no longer says they are done separately", async () => {
+  const { template, arguments: args } = await buildPhasePrompt(
+    "review",
+    task,
+    { ...context, prReview: true },
+    CHECKS,
+  );
+  assert.ok(
+    template.includes(
+      "These configured checks already passed on this commit:\n{{checks}}\n\nSpend the review on what they cannot catch. Leave the code as you found it.",
+    ),
+  );
+  assert.equal(args.checks, "- npm run lint\n- npm test");
+  assert.doesNotMatch(template, /done separately|Do not run lint/u);
+});
+
+test("the fix prompt tells the model to run the configured checks before each commit", async () => {
+  const fix = await prReviewFollowUp("pr-review-fix", {
+    confirmedFindings: "1. x",
+    checks: CHECKS,
+  });
+  assert.ok(
+    fix.includes(
+      "Before each commit, run the tests for what you touched, then these configured checks. Done when all pass:\n- npm run lint\n- npm test",
+    ),
+  );
+  assert.doesNotMatch(fix, /Run the tests for what you touched\./u);
+});
+
+test("the repair prompt carries the check output and a done-when-every-check-passes test", async () => {
+  const repair = await prReviewFollowUp("pr-review-repair", {
+    findings: "check-01 exited with code 1\nsrc/a.ts is too long",
+  });
+  assert.equal(
+    repair,
+    [
+      "The coordinator ran the configured checks on your commits, and they failed:",
+      "",
+      "<check-output>",
+      "check-01 exited with code 1",
+      "src/a.ts is too long",
+      "</check-output>",
+      "",
+      "Fix the cause and commit it as a new commit. A check can stop at its first failure, so the output may not show them all.",
+      "",
+      "Done when every configured check passes on the committed branch.",
+    ].join("\n"),
   );
 });

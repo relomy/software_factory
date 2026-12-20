@@ -11,6 +11,13 @@ import {
   type ListedFinding,
 } from "../pr-review-result.ts";
 import { prReviewFollowUp } from "../prompts.ts";
+import type { PhaseContext } from "../run-task-types.ts";
+import {
+  REPAIR_MINIMUM_MS,
+  type FixChecksFailure,
+  type FixChecksRecord,
+  type NoRepairReason,
+} from "../review-fix-checks.ts";
 
 // The runner members these functions read; the runner class satisfies this structurally. The git reads go through the
 // runner, because the browser review runner routes them through its own `exec`.
@@ -66,6 +73,12 @@ export async function discardLeftBehind(
   return { commits: left.commits, files: left.files };
 }
 
+// The coordinator's checks on the fix commits, and what the runner records of them (the phase context's members).
+type FixChecking = Pick<
+  PhaseContext,
+  "checkFixes" | "recordFixChecks" | "deadlineAt"
+>;
+
 // What the fix turn needs of a model turn: its reply, and whether the session can be resumed for it.
 interface FixSession {
   stdout: string;
@@ -86,6 +99,8 @@ export async function runFixTurn(
     shape,
     send,
     recordDiscard,
+    checking,
+    checks,
   }: {
     from: FixSession;
     findings: readonly ListedFinding[];
@@ -93,11 +108,16 @@ export async function runFixTurn(
     beforeHead: string;
     signal: AbortSignal | undefined;
     shape: { architectureReview?: boolean };
-    send: (prompt: string) => Promise<FixSession>;
+    // `fix` resumes the review's session; `repair` the fix turn's own.
+    send: (prompt: string, name: "fix" | "repair") => Promise<FixSession>;
     recordDiscard: (discarded: {
       commits: string[];
       files: string[];
+      after: "fix" | "checks";
     }) => Promise<void> | undefined;
+    // Absent when the run has no checks to run on the fix commits.
+    checking?: FixChecking;
+    checks?: readonly string[];
   },
 ): Promise<FixReport> {
   let failure: string | undefined;
@@ -107,10 +127,11 @@ export async function runFixTurn(
   else {
     try {
       const fixed = await send(
-        await prReviewFollowUp(
-          "pr-review-fix",
-          confirmedFindingsText(findings),
-        ),
+        await prReviewFollowUp("pr-review-fix", {
+          confirmedFindings: confirmedFindingsText(findings),
+          checks,
+        }),
+        "fix",
       );
       const read = readAgentResult(fixed.stdout, PR_REVIEW_FIX, shape);
       if (read.kind === "valid")
@@ -137,8 +158,84 @@ export async function runFixTurn(
     failure = "The fix turn made no commit.";
   if (failure || !anyFixed) {
     const discarded = await discardLeftBehind(runner, beforeHead);
-    if (discarded) await recordDiscard(discarded);
+    if (discarded) await recordDiscard({ ...discarded, after: "fix" });
   }
   if (failure) return { failure: `${failure} Its changes were discarded.` };
-  return { outcomes: outcomes!, commits: anyFixed ? left.commits : [] };
+  let commits = anyFixed ? left.commits : [];
+  if (checking?.checkFixes && commits.length > 0) {
+    const checked = await checkFixCommits(runner, { checking, send, signal });
+    if (!checked.kept) {
+      const discarded = await discardLeftBehind(runner, beforeHead);
+      if (discarded) await recordDiscard({ ...discarded, after: "checks" });
+      return {
+        failure:
+          "The fix commits failed the configured checks. Its changes were discarded.",
+      };
+    }
+    commits = [...commits, ...checked.repairCommits];
+  }
+  return { outcomes: outcomes!, commits };
+}
+
+// Why no repair is asked for a failed run of the checks, or undefined when one is.
+function noRepairReason(
+  failure: FixChecksFailure,
+  deadlineAt: number | undefined,
+): NoRepairReason | undefined {
+  if (failure.kind !== "introduced") return failure.kind;
+  return deadlineAt !== undefined && deadlineAt - Date.now() < REPAIR_MINIMUM_MS
+    ? "too-little-time"
+    : undefined;
+}
+
+// The checks on the fix commits, with at most one repair when the fix commits broke them and time remains. The repair
+// resumes the fix turn's own session, follows the fix turn's cleanliness rules, and has its reply ignored: the checks
+// alone judge its commit. Returns whether the commits are kept, and the repair's.
+async function checkFixCommits(
+  runner: WorktreeRunner,
+  {
+    checking,
+    send,
+    signal,
+  }: {
+    checking: FixChecking;
+    send: (prompt: string, name: "repair") => Promise<unknown>;
+    signal: AbortSignal | undefined;
+  },
+): Promise<{ kept: boolean; repairCommits: string[] }> {
+  const fixHead = await runner.readHead();
+  const verdict = await checking.checkFixes!(fixHead);
+  if (verdict.passed) return { kept: true, repairCommits: [] };
+  const record = (repair: FixChecksRecord["repair"], kept: boolean) =>
+    checking.recordFixChecks?.({
+      head: fixHead,
+      failure: verdict,
+      repair,
+      kept,
+    });
+  const why = noRepairReason(verdict, checking.deadlineAt);
+  if (why) {
+    await record({ ran: false, why }, false);
+    return { kept: false, repairCommits: [] };
+  }
+  let sent = true;
+  try {
+    await send(
+      await prReviewFollowUp("pr-review-repair", { findings: verdict.output }),
+      "repair",
+    );
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    sent = false;
+  }
+  const left = await leftBehind(runner, fixHead);
+  const clean =
+    sent &&
+    left.files.length === 0 &&
+    !left.rewritten &&
+    left.commits.length > 0;
+  const passed =
+    clean && (await checking.checkFixes!(await runner.readHead())).passed;
+  await record({ ran: true, commit: left.commits.at(-1), passed }, passed);
+  return { kept: passed, repairCommits: passed ? left.commits : [] };
 }

@@ -18,6 +18,7 @@ import {
   task,
 } from "./pr-review-fixture.ts";
 import type { PrReviewEnvironment, ReviewedRun } from "./pr-review-fixture.ts";
+import type { PhaseContext } from "./run-task-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -65,12 +66,9 @@ async function review(
   await environment(async (env) => {
     environmentSeen = env;
     const runner = {
-      async run(
-        phase: string,
-        context: { currentHead: string; head?: string },
-      ) {
+      async run(phase: string, context: PhaseContext) {
         if (phase === "checks") {
-          const at = context.head ?? context.currentHead;
+          const at = context.head ?? context.currentHead!;
           checked.push(at);
           if (abortInFixChecks && at === fixCommit) {
             controller.abort(new Error("Run exceeded its deadline"));
@@ -80,15 +78,36 @@ async function review(
             result: checksPass || at !== fixCommit ? "passed" : "failed",
           };
         }
-        if (fix)
+        let head = context.currentHead;
+        let reviewed = findings;
+        if (fix) {
           fixCommit = await commit(env.work, "fix.txt", "fix\n", "fix: dedup");
+          head = fixCommit;
+          // The runner has the checks run on its fix commits and discards them when they fail.
+          const verdict = await context.checkFixes!(fixCommit);
+          if (!verdict.passed) {
+            await context.recordFixChecks!({
+              head: fixCommit,
+              failure: verdict,
+              repair: { ran: false, why: "too-little-time" },
+              kept: false,
+            });
+            git(env.work, "reset", "-q", "--hard", env.prHead);
+            head = env.prHead;
+            reviewed = findings.map((item) => ({
+              ...(item as object),
+              disposition: "unresolved",
+              reason: "The fix commits failed the configured checks.",
+            }));
+          }
+        }
         return {
           result: "reviewed",
           prReview: true,
           details: PROSE,
-          head: fix ? fixCommit : context.currentHead,
+          head,
           reviewedHead: context.currentHead,
-          findings,
+          findings: reviewed,
         };
       },
     };
@@ -230,7 +249,7 @@ test("fix commits whose checks fail are discarded, nothing is pushed, and the fi
     events.some((event) => Array.isArray(event)),
     false,
   );
-  assert.match(comments[0]!, /Its fix failed the checks/);
+  assert.match(comments[0]!, /The fix commits failed the configured checks/);
   assert.doesNotMatch(comments[0]!, /Fixed by the review/);
   assert.ok(state.events.some(({ type }) => type === "review-fixes-discarded"));
   assert.equal(

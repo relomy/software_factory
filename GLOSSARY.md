@@ -175,6 +175,9 @@ The host-side verification that re-runs the repository's `commit-msg` and `pre-c
 **Correction**:
 The phase in which the model fixes `introduced` and `unknown` check failures, hook-gate rejections and blocking review findings. All correction sites in a run share one budget.
 
+**Repair turn**:
+The one model turn that resumes a pull request review's fix turn's own session, with the output of the configured checks that failed on the fix commits, when every failing check is attributed `introduced` and at least 5 minutes of the run remain. Its reply is not read; the checks run again on its commit. Not a **Correction** (no shared budget) and not a **Correction turn**.
+
 **Source-git guard**:
 The control that keeps model phases from changing the run repository's git data other than the task branch: read-only mounts prevent, ref snapshots detect. A detected change ends the run `failed`.
 

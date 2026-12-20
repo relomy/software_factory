@@ -145,13 +145,26 @@ export function explorationResultMembers(architectureReview: boolean): string {
 // The follow-up prompts of a pull request review's second and third turns, filled in by the runner (the resumed turn
 // is not a Sandcastle prompt file).
 export async function prReviewFollowUp(
-  name: "pr-review-list" | "pr-review-fix",
-  confirmedFindings?: string,
+  name: "pr-review-list" | "pr-review-fix" | "pr-review-repair",
+  {
+    confirmedFindings,
+    checks,
+    findings,
+  }: {
+    confirmedFindings?: string;
+    checks?: readonly string[] | null;
+    // The failing checks' output, for the repair turn.
+    findings?: string;
+  } = {},
 ) {
   const text = await readFile(join(PROMPT_DIRECTORY, `${name}.md`), "utf8");
   return text
     .trimEnd()
-    .replace("{{confirmedFindings}}", () => confirmedFindings ?? "");
+    .replace("{{confirmedFindings}}", () => confirmedFindings ?? "")
+    .replace("{{checks}}", () =>
+      (checks ?? []).map((check) => `- ${check}`).join("\n"),
+    )
+    .replace("{{findings}}", () => findings ?? "");
 }
 
 // What the review is given in place of the standards review when that session produced nothing usable.

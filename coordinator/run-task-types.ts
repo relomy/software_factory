@@ -1,5 +1,6 @@
 // The views `runTask` takes of its caller: the task, the phase runner and the options. Types only, so the engine stays
 // under the file limit.
+import type { FixChecksRecord, FixChecksVerdict } from "./review-fix-checks.ts";
 import type { StandardsReviewRecord } from "./standards-review-comment.ts";
 import type { ActivityRequest } from "./activity.ts";
 import type { ExecutionConfig } from "./execution-inputs.ts";
@@ -80,8 +81,14 @@ export interface PhaseContext {
   recordReviewDiscard?: (discarded: {
     commits: string[];
     files: string[];
-    after: "review" | "fix" | "standards";
+    after: "review" | "fix" | "checks" | "standards";
   }) => Promise<void>;
+  // A pull request review's fix commits (ADR 0019): the coordinator runs the configured checks on a head while the
+  // review phase is open, and the runner records what became of a failed run, including its one repair.
+  checkFixes?: (head: string) => Promise<FixChecksVerdict>;
+  recordFixChecks?: (record: FixChecksRecord) => Promise<void>;
+  // When the run's deadline falls, as a time in milliseconds since the epoch; absent when the run has none.
+  deadlineAt?: number;
   // The implement run's standards review session (ADR 0020): its verdict and final message, or that it did not run.
   recordStandardsReview?: (record: StandardsReviewRecord) => Promise<void>;
   // Whether the run publishes, so the phase's PR text must be usable (the correction turn applies the rules).
@@ -130,6 +137,8 @@ export type RunTaskOptions = RunModeOptions &
     initializeRunRepository?: RunFlowScope["initializeRunRepository"];
     reopenRunRepository?: ResumeRequest["reopenRunRepository"];
     inspectTaskWorkspace?: PhaseExecutionScope["options"]["inspectTaskWorkspace"];
+    // When the run's deadline falls, as a time in milliseconds since the epoch; the review's repair reads it.
+    deadlineAt?: number;
     activity?: ActivityRequest;
     coordinatorIdentity?: unknown;
     executionConfig?: ExecutionConfig;

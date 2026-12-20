@@ -1,0 +1,325 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
+// The configured checks on a pull request review's fix commits (ADR 0019), through the run entry point: the coordinator
+// runs them while the review phase is open and hands the runner the verdict; the fake runner repairs or discards the way
+// the Sandcastle runner does. The operator sees the end status, what is pushed, the comment and the run record.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { directPushPublisher } from "./direct-push-fixture.ts";
+import { runTask } from "./engine.ts";
+import {
+  commit,
+  coordinatorIdentity,
+  environment,
+  fakeTracker,
+  pullRequest,
+  task,
+} from "./pr-review-fixture.ts";
+import type { FixChecksRecord } from "./review-fix-checks.ts";
+import type { PhaseContext } from "./run-task-types.ts";
+import type { SavedRun } from "./saved-run-resume.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
+
+const COMMAND = "npm run check";
+const OUTPUT = `check-01 exited with code 1\n> ${COMMAND}\n> lint --max-warnings 0\nChecking files...\nsrc/a.ts uses 5170 tokens`;
+
+interface Scenario {
+  // The checks fail on the fix commit, or on every commit that is not the starting one.
+  failFix?: boolean;
+  // The checks fail on the starting commit too, so a failure is not traced to the fixes.
+  failBase?: boolean;
+  // The repair turn makes a commit and the checks pass on it; `false` makes one that still fails.
+  repair?: "passes" | "fails";
+  timeout?: boolean;
+  hookGate?: boolean;
+  // The review phase throws after the checks ran, with a failure no retry covers.
+  throwAfterChecks?: boolean;
+  fixCommands?: boolean;
+}
+
+async function run(scenario: Scenario) {
+  const events: unknown[] = [];
+  const comments: string[] = [];
+  const records: FixChecksRecord[] = [];
+  let ended: SavedRun | undefined;
+  let saved: SavedRun | undefined;
+  let thrown: unknown;
+  let remoteHead = "";
+  let fixCommit = "";
+  let repairCommit = "";
+  const checked: string[] = [];
+  await environment(async (env) => {
+    const runner = {
+      async run(phase: string, context: PhaseContext) {
+        if (phase === "checks") {
+          const at = context.head ?? context.currentHead!;
+          checked.push(at);
+          if (scenario.timeout && at === fixCommit) {
+            throw Object.assign(new Error("Deterministic check timed out"), {
+              timedOut: true,
+              checkDiagnostic: {
+                result: "error",
+                head: at,
+                attempt: 1,
+                check: "check-01",
+                reason: "limit",
+                timedOut: true,
+                limitMs: 300_000,
+                command: COMMAND,
+                skippedChecks: [],
+                partialOutput: {
+                  stdout: "unavailable",
+                  stderr: "unavailable",
+                  stdoutTruncated: false,
+                },
+              },
+            });
+          }
+          const failing =
+            at === env.prHead
+              ? scenario.failBase && context.baseline
+              : at === repairCommit
+                ? scenario.repair === "fails"
+                : scenario.failFix;
+          return failing
+            ? { result: "failed", findings: [OUTPUT] }
+            : { result: "passed" };
+        }
+        fixCommit = await commit(env.work, "fix.txt", "fix\n", "fix: dedup");
+        const fixed = {
+          axis: "spec",
+          title: "Dedup is missing",
+          path: "src/a.ts",
+          line: 12,
+          body: "Two identical requests create two comments.",
+          severity: "required",
+          confirmed: true,
+          disposition: "fixed",
+          commit: fixCommit,
+        };
+        const unfixed = {
+          ...fixed,
+          disposition: "unresolved",
+          reason: "The fix commits failed the configured checks.",
+          commit: undefined,
+        };
+        const result = (head: string, findings: object[]) => ({
+          result: "reviewed",
+          prReview: true,
+          details: "I traced it.",
+          head,
+          reviewedHead: context.currentHead,
+          findings,
+        });
+        const verdict = await context.checkFixes!(fixCommit);
+        if (scenario.throwAfterChecks) throw new Error("The review broke");
+        if (verdict.passed) return result(fixCommit, [fixed]);
+        let record: FixChecksRecord;
+        if (verdict.kind === "introduced" && scenario.repair) {
+          repairCommit = await commit(
+            env.work,
+            "repair.txt",
+            "repair\n",
+            "fix: lint",
+          );
+          const again = await context.checkFixes!(repairCommit);
+          record = {
+            head: fixCommit,
+            failure: verdict,
+            repair: { ran: true, commit: repairCommit, passed: again.passed },
+            kept: again.passed,
+          };
+        } else
+          record = {
+            head: fixCommit,
+            failure: verdict,
+            repair: {
+              ran: false,
+              why:
+                verdict.kind === "introduced"
+                  ? "too-little-time"
+                  : verdict.kind,
+            },
+            kept: false,
+          };
+        records.push(record);
+        await context.recordFixChecks!(record);
+        if (record.kept) return result(repairCommit, [fixed]);
+        git(env.work, "reset", "-q", "--hard", env.prHead);
+        return result(env.prHead, [unfixed]);
+      },
+    };
+    const started = runTask(task, runner, env.stateDirectory, {
+      coordinatorIdentity,
+      ...(scenario.fixCommands
+        ? { executionConfig: { checkCommands: [COMMAND] } }
+        : {}),
+      reviewPullRequest: pullRequest(env.prHead, env.comparisonFor()),
+      ...(scenario.hookGate
+        ? {
+            async hookGate({ head }: { head: string }) {
+              return {
+                detected: head !== env.prHead,
+                evidence: [],
+                hookChanges: [],
+              };
+            },
+          }
+        : {}),
+      publication: {
+        git: directPushPublisher({
+          secrets: () => [],
+          repositoryPath: env.work,
+        }),
+        tracker: fakeTracker(events, comments),
+      },
+    } as never);
+    try {
+      ended = await started;
+    } catch (error) {
+      thrown = error;
+    }
+    remoteHead = git(env.remote, "rev-parse", "refs/heads/factory/original");
+    saved = JSON.parse(
+      await readFile(join(env.stateDirectory, `${task.id}.json`), "utf8"),
+    ) as SavedRun;
+  }).catch((error: unknown) => {
+    thrown ??= error;
+  });
+  return {
+    state: ended!,
+    saved: saved!,
+    thrown,
+    events,
+    comments,
+    records,
+    checked,
+    remoteHead,
+    fixCommit,
+    repairCommit,
+  };
+}
+
+const scenario = (extra: Scenario) => ({ fixCommands: true, ...extra });
+
+test("fix commits whose checks failed because of them, repaired once, are pushed with the repair commit named in one line", async () => {
+  const done = await run(scenario({ failFix: true, repair: "passes" }));
+  assert.equal(done.state.status, "human-review");
+  assert.equal(done.remoteHead, done.repairCommit);
+  assert.equal(done.state.currentHead, done.repairCommit);
+  assert.match(
+    done.comments[0]!,
+    new RegExp(
+      `The fixes first failed "${COMMAND}"; the review repaired them in ${done.repairCommit.slice(0, 7)}\\.`,
+    ),
+  );
+  assert.match(done.comments[0]!, /Fixed by the review/);
+  assert.equal(
+    done.checked.filter((at) => at === done.repairCommit).length,
+    1,
+    "the final checks do not run again on the repaired head",
+  );
+  const event = done.state.events.find(
+    ({ type }) => type === "review-fix-checks",
+  ) as Record<string, unknown>;
+  assert.equal(event.kept, true);
+  assert.equal(event.check, "check-01");
+  assert.equal(event.command, COMMAND);
+  assert.deepEqual(event.repair, {
+    ran: true,
+    commit: done.repairCommit,
+    passed: true,
+  });
+});
+
+test("fix commits whose checks still fail after the one repair are discarded, with the first error line in the comment", async () => {
+  const done = await run(scenario({ failFix: true, repair: "fails" }));
+  assert.equal(done.state.status, "needs-human");
+  assert.equal(done.state.reasonKind, "unresolved-findings");
+  assert.equal(done.remoteHead, done.state.currentHead);
+  assert.equal(
+    done.state.events.some(({ type }) => type === "review-fixes-discarded"),
+    true,
+  );
+  assert.match(
+    done.comments[0]!,
+    new RegExp(
+      `Fixes discarded: "${COMMAND}" still failed after one repair\\. src/a\\.ts uses 5170 tokens`,
+    ),
+  );
+  assert.doesNotMatch(done.comments[0]!, /Fixed by the review/);
+});
+
+test("a failure not traced to the fixes is discarded with no repair, and the comment says so", async () => {
+  const done = await run(scenario({ failFix: true, failBase: true }));
+  assert.equal(done.state.status, "needs-human");
+  assert.equal(done.records[0]!.failure.kind, "not-introduced");
+  assert.match(
+    done.comments[0]!,
+    new RegExp(
+      `Fixes discarded: "${COMMAND}" failed for a reason not traced to the fixes\\. src/a\\.ts uses 5170 tokens`,
+    ),
+  );
+});
+
+test("a check that times out discards the fixes, still posts the finished review, and does not end the run failed", async () => {
+  const done = await run(scenario({ timeout: true }));
+  assert.equal(done.thrown, undefined);
+  assert.equal(done.state.status, "needs-human");
+  assert.equal(done.comments.length, 1);
+  assert.equal(done.remoteHead, done.state.currentHead);
+  assert.match(
+    done.comments[0]!,
+    new RegExp(
+      `Fixes discarded: "${COMMAND}" ran longer than its 5-minute limit\\.`,
+    ),
+  );
+  assert.equal(done.records[0]!.failure.kind, "timeout");
+});
+
+test("a Hook gate failure discards the fixes with no repair", async () => {
+  const done = await run(scenario({ hookGate: true, repair: "passes" }));
+  assert.equal(done.records[0]!.failure.kind, "hook-gate");
+  assert.equal(done.records[0]!.repair.ran, false);
+  assert.match(
+    done.comments[0]!,
+    /Fixes discarded: a commit skipped the repository's hooks\./,
+  );
+  assert.equal(done.remoteHead, done.state.currentHead);
+});
+
+test("the command falls back to the check's name when the run records no configured command", async () => {
+  const done = await run({ failFix: true, repair: "fails" });
+  assert.match(
+    done.comments[0]!,
+    /Fixes discarded: "check-01" still failed after one repair\./,
+  );
+});
+
+test("checks that pass on the fix commits leave no record and no line in the comment", async () => {
+  const done = await run(scenario({}));
+  assert.equal(done.state.status, "human-review");
+  assert.deepEqual(done.records, []);
+  assert.doesNotMatch(done.comments[0]!, /Fixes discarded|repaired them/);
+  assert.equal(
+    done.state.events.some(({ type }) => type === "review-fix-checks"),
+    false,
+  );
+});
+
+test("the nested checks leave the review as the failed phase, the last history entry and the retry count as they were", async () => {
+  const done = await run(scenario({ throwAfterChecks: true }));
+  assert.match(String(done.thrown), /The review broke/);
+  assert.equal(done.saved.status, "failed");
+  assert.equal(done.saved.failedPhase, "review");
+  assert.equal(done.saved.history.at(-1)?.phase, "review");
+  assert.equal(done.saved.history.at(-1)?.status, "failed");
+  assert.equal(done.saved.automaticRetries, undefined);
+  assert.equal(
+    done.saved.history.filter(({ phase }) => phase === "checks").length,
+    2,
+    "the pre-review checks and the fix commits' checks",
+  );
+});
