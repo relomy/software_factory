@@ -27,6 +27,7 @@ export const hookFixturePaths = [
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "lint-staged.config.mts",
+  "oxfmt.config.mts",
   ".oxlintrc.json",
   "tsconfig.scripts.json",
   "scripts/tsconfig.json",
