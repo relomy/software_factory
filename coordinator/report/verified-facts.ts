@@ -131,19 +131,8 @@ export function appendVerifiedFacts(
   if (timeout) lines.push(`- ${timeout.message}`);
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
   for (const attempt of state.checkAttempts ?? [])
-    for (const {
-      check: checkResult,
-      attribution,
-      reason,
-      evidence,
-    } of attempt.attribution ?? [])
-      lines.push(
-        `- ${failingCheckText(state, {
-          check: checkResult,
-          attribution,
-          head: attempt.head,
-        })}${attribution === "unknown" ? unknownReasonText(reason, evidence) : ""}`,
-      );
+    for (const failure of attempt.attribution ?? [])
+      lines.push(`- ${failingCheckText(state, failure, attempt.head)}`);
   const review = [...(state.history ?? [])]
     .reverse()
     .find((entry) => entry.phase === "review" && entry.status === "completed");
@@ -153,14 +142,18 @@ export function appendVerifiedFacts(
     );
 }
 
-/** What a failing check is called: its quoted command, `Setup`, or its recorded name when the commands are not saved. */
+/**
+ * What a failing check is called: its quoted command, `Setup`, or its recorded name when the commands are not saved.
+ * `executionConfig.checkCommands` is written by run-execution.ts; `check-NN` is the 1-based position in that list,
+ * named by checkName in sandcastle-runner/check-execution.ts (docs/coordinator/target-repos.md).
+ */
 function checkLabel(state: VerifiedFactsState, check: string) {
   if (check === "setup") return "Setup";
   const number = /^check-(\d+)$/u.exec(check)?.[1];
   const commands = state.executionConfig?.checkCommands;
-  const command =
+  const command: unknown =
     number && Array.isArray(commands)
-      ? (commands as unknown[])[Number(number) - 1]
+      ? commands[Number(number) - 1]
       : undefined;
   return typeof command === "string" ? `"${command}"` : check;
 }
@@ -168,19 +161,19 @@ function checkLabel(state: VerifiedFactsState, check: string) {
 /** The line for one failing check: what failed on the checked commit and how the starting commit compared. */
 function failingCheckText(
   state: VerifiedFactsState,
-  failure: { check: string; attribution: string; head: string },
+  { check, attribution, reason, evidence }: AttributedFailure,
+  head: string,
 ) {
-  const label = checkLabel(state, failure.check);
-  const fails = `${label} fails on ${failure.head.slice(0, 7)}`;
-  switch (failure.attribution) {
+  const fails = `${checkLabel(state, check)} fails on ${head.slice(0, 7)}`;
+  switch (attribution) {
     case "introduced":
       return `${fails} and passes on the starting commit, so this run broke it.`;
     case "pre-existing":
       return `${fails} and already failed on the starting commit, so it was not corrected.`;
     case "unknown":
-      return `${fails}. Whether this run broke it is unknown`;
+      return `${fails}. Whether this run broke it is unknown${unknownReasonText(reason, evidence)}`;
     default:
-      return `${fails} (${failure.attribution})`;
+      return `${fails} (${attribution})`;
   }
 }
 
