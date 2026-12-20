@@ -162,7 +162,11 @@ export async function prReviewFollowUp(
   const values: Record<string, string> = {
     confirmedFindings: confirmedFindings ?? "",
     checks: (checks ?? []).map((check) => `- ${check}`).join("\n"),
-    findings: findings ?? "",
+    // Check output cannot close the block it is shown in.
+    findings: (findings ?? "").replace(
+      /<\/check-output\s*>/giu,
+      "<\\/check-output>",
+    ),
   };
   return text
     .trimEnd()
