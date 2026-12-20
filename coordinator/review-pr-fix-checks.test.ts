@@ -29,8 +29,9 @@ const OUTPUT = `check-01 exited with code 1\n> ${COMMAND}\n> lint --max-warnings
 interface Scenario {
   // The checks fail on the fix commit, or on every commit that is not the starting one.
   failFix?: boolean;
-  // The checks fail on the starting commit too, so a failure is not traced to the fixes.
-  failBase?: boolean;
+  // The review phase fails once with a network fault and is retried automatically in the same run, which keeps its saved
+  // check attempts (a pull request review is never resumed or retried as a new run with the old record).
+  retried?: boolean;
   // The repair turn makes a commit and the checks pass on it; `false` makes one that still fails.
   repair?: "passes" | "fails";
   timeout?: boolean;
@@ -51,6 +52,9 @@ async function run(scenario: Scenario) {
   let fixCommit = "";
   let repairCommit = "";
   const checked: string[] = [];
+  // The heads the checks were asked to run on as a baseline.
+  const baselines: string[] = [];
+  let reviewFaulted = false;
   // Whether each head's checks were asked not to close the workspace on a timeout.
   const keeping = new Map<string, boolean | undefined>();
   await environment(async (env) => {
@@ -59,8 +63,8 @@ async function run(scenario: Scenario) {
         if (phase === "checks") {
           const at = context.head ?? context.currentHead!;
           checked.push(at);
-          if (!context.baseline)
-            keeping.set(at, context.keepWorkspaceOnTimeout);
+          if (context.baseline) baselines.push(at);
+          else keeping.set(at, context.keepWorkspaceOnTimeout);
           if (scenario.timeout && at === fixCommit) {
             throw Object.assign(new Error("Deterministic check timed out"), {
               timedOut: true,
@@ -84,13 +88,19 @@ async function run(scenario: Scenario) {
           }
           const failing =
             at === env.prHead
-              ? scenario.failBase && context.baseline
+              ? false
               : at === repairCommit
                 ? scenario.repair === "fails"
                 : scenario.failFix;
           return failing
             ? { result: "failed", findings: [OUTPUT] }
             : { result: "passed" };
+        }
+        if (scenario.retried && !reviewFaulted) {
+          reviewFaulted = true;
+          throw Object.assign(new Error("connection reset"), {
+            code: "ECONNRESET",
+          });
         }
         fixCommit = await commit(env.work, "fix.txt", "fix\n", "fix: dedup");
         const fixed = {
@@ -156,33 +166,34 @@ async function run(scenario: Scenario) {
         return result(env.prHead, [unfixed]);
       },
     };
-    const started = runTask(task, runner, env.stateDirectory, {
-      coordinatorIdentity,
-      ...(scenario.fixCommands
-        ? { executionConfig: { checkCommands: [COMMAND] } }
-        : {}),
-      reviewPullRequest: pullRequest(env.prHead, env.comparisonFor()),
-      ...(scenario.hookGate
-        ? {
-            async hookGate({ head }: { head: string }) {
-              return {
-                detected: head !== env.prHead,
-                evidence: [],
-                hookChanges: [],
-              };
-            },
-          }
-        : {}),
-      publication: {
-        git: directPushPublisher({
-          secrets: () => [],
-          repositoryPath: env.work,
-        }),
-        tracker: fakeTracker(events, comments),
-      },
-    } as never);
+    const start = () =>
+      runTask(task, runner, env.stateDirectory, {
+        coordinatorIdentity,
+        ...(scenario.fixCommands
+          ? { executionConfig: { checkCommands: [COMMAND] } }
+          : {}),
+        reviewPullRequest: pullRequest(env.prHead, env.comparisonFor()),
+        ...(scenario.hookGate
+          ? {
+              async hookGate({ head }: { head: string }) {
+                return {
+                  detected: head !== env.prHead,
+                  evidence: [],
+                  hookChanges: [],
+                };
+              },
+            }
+          : {}),
+        publication: {
+          git: directPushPublisher({
+            secrets: () => [],
+            repositoryPath: env.work,
+          }),
+          tracker: fakeTracker(events, comments),
+        },
+      } as never);
     try {
-      ended = await started;
+      ended = await start();
     } catch (error) {
       thrown = error;
     }
@@ -201,6 +212,7 @@ async function run(scenario: Scenario) {
     comments,
     records,
     checked,
+    baselines,
     keeping,
     remoteHead,
     fixCommit,
@@ -258,17 +270,23 @@ test("fix commits whose checks still fail after the one repair are discarded, wi
   assert.doesNotMatch(done.comments[0]!, /Fixed by the review/);
 });
 
-test("a failure not traced to the fixes is discarded with no repair, and the comment says so", async () => {
-  const done = await run(scenario({ failFix: true, failBase: true }));
-  assert.equal(done.state.status, "needs-human");
-  assert.equal(done.records[0]!.failure.kind, "not-introduced");
-  assert.match(
-    done.comments[0]!,
-    new RegExp(
-      `Fixes discarded: "${COMMAND}" failed for a reason not traced to the fixes\\. src/a\\.ts uses 5170 tokens`,
-    ),
-  );
-});
+for (const retried of [false, true])
+  test(`a failure on the fix commits of a ${retried ? "review phase retried in the same" : "fresh"} run is attributed from the passing checks at the starting commit, with no baseline run`, async () => {
+    const done = await run(
+      scenario({ failFix: true, repair: "passes", retried }),
+    );
+    assert.equal(done.thrown, undefined);
+    assert.equal(done.state.status, "human-review");
+    assert.deepEqual(done.baselines, []);
+    assert.equal(done.records[0]!.failure.kind, "introduced");
+    const failed = done.saved.checkAttempts.find(
+      ({ head }) => head === done.fixCommit,
+    );
+    assert.deepEqual(failed?.attribution, [
+      { check: "check-01", attribution: "introduced" },
+    ]);
+    assert.equal(done.saved.automaticRetries?.length ?? 0, retried ? 1 : 0);
+  });
 
 test("a check that times out discards the fixes, still posts the finished review, and does not end the run failed", async () => {
   const done = await run(scenario({ timeout: true }));

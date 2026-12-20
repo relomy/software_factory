@@ -111,13 +111,16 @@ export function makeCheckCorrection({
     })();
     return baselineChecks;
   };
-  const attributedChecks = async (head: string) => {
+  const attributedChecksWith = async (
+    head: string,
+    baseline: (commit: string) => Promise<CheckResult>,
+  ) => {
     const checks = await runChecksAndAttribute(
       { head, baseCommit: state.startingCommit ?? task.input.head },
       {
         runner: {
           head: (commit: string) => phase("checks", { head: commit }),
-          baseline: baselineAt,
+          baseline,
         },
       },
     );
@@ -139,6 +142,8 @@ export function makeCheckCorrection({
     }
     return checks;
   };
+  const attributedChecks = (head: string) =>
+    attributedChecksWith(head, baselineAt);
 
   // One correction cycle on the current head. Returns the finished state when the run ends (a question or a
   // blocker); otherwise the head and the shared cycle budget advance and it returns undefined.
@@ -294,13 +299,29 @@ export function makeCheckCorrection({
   // phase is open. A failure says why it failed: the runner repairs only one the commits introduced. A check that times
   // out is a verdict, not a thrown error, so the finished review is still posted. The run's own abort ends the run.
   let fixHeadPassed: string | undefined;
+  // What the starting commit says about a failure on the fix commits, with no run of the checks on it: a pull request
+  // review starts only after the configured checks passed on the starting commit, and that attempt is saved, so every
+  // check that fails on the fix head was broken by the fix commits. A run that saved no such attempt has no baseline to
+  // vouch for it, and a baseline run here would create the branch `<task branch>-baseline`, which the review turn's
+  // source git guard fails the phase for. The failure is then `unknown`.
+  const startingCommitPassed = async (commit: string): Promise<CheckResult> => {
+    const passed = state.checkAttempts.some(
+      (attempt: { head?: string; result?: string }) =>
+        attempt.head === commit && attempt.result === "passed",
+    );
+    if (!passed)
+      throw new Error(
+        `The saved run records no passing checks at the starting commit ${commit}; a review's fix commits are not checked against a baseline run`,
+      );
+    return { result: "passed", findings: [] } as CheckResult;
+  };
   const fixChecks = async (head: string): Promise<FixChecksVerdict> => {
     const previous = state.currentHead;
     state.currentHead = head;
     try {
       let checks;
       try {
-        checks = await attributedChecks(head);
+        checks = await attributedChecksWith(head, startingCommitPassed);
       } catch (error) {
         const timeout = lastCheckTimeout(state);
         if (signal?.aborted || !timeout) throw error;
