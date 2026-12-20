@@ -267,6 +267,17 @@ export type FixReport =
     }
   | { failure: string };
 
+// The kept commit a finding's commit names: the full id, or an abbreviation of at least 7 characters that only one kept
+// commit starts with.
+function keptCommit(named: string | undefined, kept: readonly string[]) {
+  if (!named) return undefined;
+  if (kept.includes(named)) return named;
+  if (!/^[0-9a-f]{7,}$/iu.test(named)) return undefined;
+  const lower = named.toLowerCase();
+  const matches = kept.filter((commit) => commit.startsWith(lower));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 /** The result of a pull request review: the first turn's prose as `details`, and each listed finding with its
  * disposition. A finding the fix turn did not fix is `unresolved` with a reason, whatever the cause. */
 export function prReviewResult({
@@ -310,16 +321,18 @@ export function prReviewResult({
       };
     if (outcome.status === "fixed" && fix.discarded)
       return { ...base, disposition: "unresolved", reason: fix.discarded };
-    if (
-      outcome.status === "fixed" &&
-      outcome.commit &&
-      fix.dropped?.includes(outcome.commit)
-    )
-      return {
-        ...base,
-        disposition: "unresolved",
-        reason: fix.droppedReason ?? "Its fix commit was dropped.",
-      };
+    if (outcome.status === "fixed" && fix.dropped?.length) {
+      // Commits were dropped: a finding stays fixed only when its commit names a kept one, in full or by a prefix. One
+      // that names no commit, or a commit that is not kept, falls back to the last fix commit, which was dropped.
+      const kept = keptCommit(outcome.commit, fix.commits);
+      if (!kept)
+        return {
+          ...base,
+          disposition: "unresolved",
+          reason: fix.droppedReason ?? "Its fix commit was dropped.",
+        };
+      return { ...base, disposition: "fixed", commit: kept };
+    }
     if (outcome.status === "fixed") {
       const commit =
         outcome.commit && fix.commits.includes(outcome.commit)

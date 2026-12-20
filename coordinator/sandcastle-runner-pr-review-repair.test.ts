@@ -380,7 +380,7 @@ test("a failed repair steps back to the newest fix commit that passes, keeps the
   });
 });
 
-test("a finding whose commit is not named by the fix turn follows the last kept commit", async () => {
+test("a finding whose commit is not one the fix turn made reads as unresolved after a step back", async () => {
   const run = await reviewWith([failure(), failure(), pass], {
     ...twoFindings,
     fix: block(
@@ -391,7 +391,41 @@ test("a finding whose commit is not named by the fix turn follows the last kept 
     ),
   });
   assert.equal(run.result.head, C3);
-  assert.equal(run.dispositions[0], "fixed");
+  assert.equal(run.dispositions[0], "unresolved");
+  assert.match(run.reasons[0]!, /dropped/u);
+});
+
+test("a finding that names no commit reads as unresolved after a step back", async () => {
+  const run = await reviewWith([failure(), failure(), pass], {
+    ...twoFindings,
+    fix: block(
+      JSON.stringify({
+        result: "fixed",
+        outcomes: [
+          { number: 1, status: "fixed" },
+          { number: 2, status: "fixed", commit: C1 },
+        ],
+      }),
+    ),
+  });
+  assert.deepEqual(run.dispositions, ["unresolved", "fixed"]);
+});
+
+test("a finding that names its commit by a short id follows that commit after a step back", async () => {
+  const run = await reviewWith([failure(), failure(), failure(), pass], {
+    ...twoFindings,
+    fix: block(
+      JSON.stringify({
+        result: "fixed",
+        outcomes: [
+          { number: 1, status: "fixed", commit: C1.slice(0, 7) },
+          { number: 2, status: "fixed", commit: C4.slice(0, 7) },
+        ],
+      }),
+    ),
+  });
+  assert.equal(run.result.head, C2);
+  assert.deepEqual(run.dispositions, ["fixed", "unresolved"]);
 });
 
 test("everything is discarded when no fix commit passes", async () => {
