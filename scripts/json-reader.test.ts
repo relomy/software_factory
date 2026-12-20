@@ -15,6 +15,15 @@ test("readJsonLines throws on a malformed line", () => {
   assert.throws(() => readJsonLines('{"a":1}\nnot json'), SyntaxError);
 });
 
+test("readJsonLines throws on a line of only characters JSON does not treat as whitespace", () => {
+  assert.throws(() => readJsonLines('{"a":1}\n\u00a0\n'), SyntaxError);
+  assert.throws(() => readJsonLines('\ufeff\n{"a":1}'), SyntaxError);
+});
+
+test("readJsonLines skips lines of JSON whitespace, including a CRLF ending", () => {
+  assert.deepEqual(readJsonLines('{"a":1}\r\n \t\r\n[2]\r\n'), [{ a: 1 }, [2]]);
+});
+
 test("isRecord accepts plain objects and rejects null, arrays and primitives", () => {
   assert.equal(isRecord({ a: 1 }), true);
   assert.equal(isRecord(null), false);
