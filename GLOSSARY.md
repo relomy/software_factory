@@ -230,6 +230,9 @@ One structured problem a reviewer returns in its `reviewed` result: its axis (`s
 **Suspicion**:
 A **Review finding** of a pull request review that the reviewer neither reproduced nor fully traced (not `confirmed`). It is never fixed unless the **Settle turn** confirms it, and it never holds the pull request.
 
+**Implement review**:
+The review that ends an implement run ([ADR 0021](docs/adr/0021-the-implement-reviews-job-is-to-check-the-issue-in-short-turns.md)). It asks whether everything the issue asked for is there, in short turns of one session: list every point of the issue, check the change against the list, findings, fix. It has no settle turn. A pull request review asks how the change could break.
+
 **Settle turn**:
 The turn of a pull request review, between the list and the fix, that resumes the review's session with the numbered **Suspicion**s and gives each one answer: `confirmed` (with a severity), `ruled-out` or `blocked`, each with a reason. A confirmed one is fixed like any confirmed finding; a ruled-out one is kept in the comment's folded details; a blocked or unanswered one stays under "Check before merging". It is skipped when there is no suspicion or less than 10 minutes remain, and a failed one leaves the suspicions as they were.
 

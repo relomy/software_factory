@@ -6,20 +6,16 @@ import {
   readAgentResult,
 } from "../agent-result-reading.ts";
 import { observeCodexTurn } from "../phase-observations.ts";
-import {
-  PR_REVIEW_LIST,
-  confirmedOf,
-  listedFindings,
-  prReviewResult,
-  suspicionsOf,
-} from "../pr-review-result.ts";
+import { PR_REVIEW_LIST } from "../pr-review-result.ts";
 import { prReviewFollowUp } from "../prompts.ts";
 import { runStandardsReview } from "./standards-review-turn.ts";
 import {
-  discardLeftBehind,
-  runFixTurn,
-  runSettleTurn,
-} from "./pr-review-turns.ts";
+  findingsPrompt,
+  fixArguments,
+  runCheckTurn,
+} from "./implement-review-turns.ts";
+import { discardLeftBehind } from "./pr-review-turns.ts";
+import { settleAndFix } from "./review-findings-turns.ts";
 import type { StandardsReviewRecord } from "../standards-review-comment.ts";
 import { writePrivate } from "../private-files.ts";
 import { phaseResultSchema } from "../result-schema.ts";
@@ -172,9 +168,10 @@ export async function runAgentTurns(
   const shape = { architectureReview: built.architectureReview };
   // A pull request review (ADR 0019): prose with no result schema, then resumed turns read as `<factory-result>` blocks.
   const prReview = context.prReview === true && phase === "review";
-  const resultSchema = prReview ? undefined : phaseResultSchema(phase);
-  // The implement run's review starts with a standards review in its own session (ADR 0020).
-  const standardsFirst = phase === "review" && !prReview;
+  // The implement run's review (ADR 0021): the same turns, its own prompts, after a standards review (ADR 0020).
+  const implementReview = phase === "review" && !prReview;
+  const reviewTurns = prReview || implementReview;
+  const resultSchema = reviewTurns ? undefined : phaseResultSchema(phase);
   const standardsLogPath = logPath.replace(/\.log$/, "-standards.log");
   // What a read is checked against: the phase, or a pull request review's list or fix reply.
   let readPhase = phase;
@@ -183,7 +180,7 @@ export async function runAgentTurns(
   let prReviewOutput: unknown;
   const finalMessages = finalMessageRecorder();
   // The number of the model turn about to run; the standards session, when there is one, is turn 1.
-  let turnCount = standardsFirst ? 2 : 1;
+  let turnCount = implementReview ? 2 : 1;
   // Codex reads its schema from a file; Claude takes it inline.
   let codexSchemaPath: string | undefined;
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
@@ -202,7 +199,7 @@ export async function runAgentTurns(
       }) ??
       (await extraCorrectionProblem(
         read,
-        prReview ? undefined : context.extraCorrection,
+        reviewTurns ? undefined : context.extraCorrection,
       ));
     if (problem?.kind === "pr-text")
       problem.prompt = await withAddendum(
@@ -299,11 +296,11 @@ export async function runAgentTurns(
   };
   const extraLogPath = (name: string) =>
     correctionLogPath.replace(/\.log$/, `-${name}.log`);
-  // A pull request review's later turns (ADR 0019): screenshots, list, settle, fix. The list is saved before settling.
+  // A review's later turns (ADR 0019, 0021): check (implement run), screenshots, list, settle (pull request), fix.
   const prReviewTurns = async (first: ModelTurn): Promise<ModelTurn> => {
     prose = finalMessages.of(first.stdout).trim();
     // An empty one would read as no findings.
-    if (!prose) throw new Error("The pull request review wrote no review");
+    if (!prose) throw new Error("The review wrote no review");
     const resumeFrom = (from: ModelTurn, prompt: string, file: string) =>
       (observeCodexTurn as ObserveTurn)(
         context.observation,
@@ -319,6 +316,33 @@ export async function runAgentTurns(
         "The review's session cannot be resumed, so its findings cannot be listed",
       );
     let latest = first;
+    const firstRead = {
+      kind: "prose",
+      error: "the review is prose, and its findings are listed in a later turn",
+      blocks: [],
+    } as ResultRead;
+    let firstEvidence: Evidence | undefined;
+    if (implementReview) {
+      firstEvidence = await captureTurnEvidence(
+        runner,
+        first,
+        built,
+        context,
+        firstRead,
+      );
+      const checked = await runCheckTurn({
+        resume: (prompt) => resumeFrom(first, prompt, extraLogPath("check")),
+        textOf: (checkTurn) => finalMessages.of(checkTurn.stdout),
+        followUp: built.followUp,
+        checks: runner.checks,
+        signal: context.signal,
+        firstRead,
+        firstEvidence,
+      });
+      turn = checked.turn;
+      latest = checked.turn;
+      prose = `${prose}\n\n${checked.text}`;
+    }
     const extra = await context.extraCorrection?.({ result: "reviewed" });
     if (extra) {
       try {
@@ -332,13 +356,7 @@ export async function runAgentTurns(
         extra.onUnusableReply?.();
       }
     }
-    const firstRead = {
-      kind: "prose",
-      error:
-        "the review is prose, and its findings are listed in a second turn",
-      blocks: [],
-    } as ResultRead;
-    const firstEvidence = await captureTurnEvidence(
+    firstEvidence ??= await captureTurnEvidence(
       runner,
       first,
       built,
@@ -361,7 +379,9 @@ export async function runAgentTurns(
     try {
       listed = await resumeFrom(
         latest,
-        await prReviewFollowUp("pr-review-list"),
+        implementReview
+          ? await findingsPrompt(built.arguments.standardsReview)
+          : await prReviewFollowUp("pr-review-list"),
         continuationLogPath,
       );
     } catch (error) {
@@ -392,45 +412,18 @@ export async function runAgentTurns(
       };
       return latest;
     }
-    // Each turn resumes the one before it.
-    let session: ModelTurn = latest;
-    const common = {
+    prReviewOutput = await settleAndFix(runner, {
+      list,
+      prose,
+      latest,
+      implement: implementReview ? fixArguments(built.followUp) : undefined,
       beforeHead,
       signal: context.signal,
       shape,
-      recordDiscard: context.recordReviewDiscard,
-      send: async (prompt: string, name = "settle") =>
-        (session = turn = await resumeFrom(
-          session,
-          prompt,
-          extraLogPath(name),
-        )),
-    };
-    const asked = listedFindings(list);
-    const save = (found: readonly (typeof asked)[number][]) =>
-      context.recordReviewList?.(prReviewResult({ prose, findings: found }));
-    if (suspicionsOf(asked).length) await save(asked);
-    const { findings } = await runSettleTurn(runner, {
-      ...common,
-      from: latest,
-      findings: asked,
-      deadlineAt: context.deadlineAt,
+      context,
+      resume: async (from, prompt, name) =>
+        (turn = await resumeFrom(from, prompt, extraLogPath(name))),
     });
-    const confirmed = confirmedOf(findings);
-    if (confirmed.length === 0) {
-      prReviewOutput = prReviewResult({ prose, findings });
-      return latest;
-    }
-    await save(findings);
-    const fix = await runFixTurn(runner, {
-      ...common,
-      from: session,
-      findings,
-      confirmed,
-      checks: runner.checks,
-      checking: context,
-    });
-    prReviewOutput = prReviewResult({ prose, findings, fix });
     return latest;
   };
   const agentFor = (
@@ -466,17 +459,24 @@ export async function runAgentTurns(
       writePrivate(logPath.replace(/\.log$/, ".raw.log"), "");
       writePrivate(continuationLogPath.replace(/\.log$/, ".raw.log"), "");
       writePrivate(correctionLogPath.replace(/\.log$/, ".raw.log"), "");
-      if (standardsFirst)
+      if (implementReview)
         writePrivate(standardsLogPath.replace(/\.log$/, ".raw.log"), "");
-      if (prReview)
-        for (const name of ["screenshots", "settle", "fix", "repair"])
+      if (reviewTurns)
+        for (const name of [
+          "screenshots",
+          "check",
+          "settle",
+          "fix",
+          "repair",
+          "description",
+        ])
           writePrivate(extraLogPath(name).replace(/\.log$/, ".raw.log"), "");
     }
     // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git
     // guard, the sandbox (hooks included) and the agent's TMPDIR and env cover it exactly as the first.
     result = await guard.around(
       async () => {
-        if (standardsFirst)
+        if (implementReview)
           await runStandardsReview(runner, {
             context,
             built,
@@ -488,7 +488,7 @@ export async function runAgentTurns(
           });
         const first = (turn = await (observeCodexTurn as ObserveTurn)(
           context.observation,
-          standardsFirst ? 2 : 1,
+          implementReview ? 2 : 1,
           async () =>
             runner
               .sandbox!.run({
@@ -496,7 +496,7 @@ export async function runAgentTurns(
                 // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
                 agent: await agentFor(
                   finalMessages,
-                  prReview,
+                  reviewTurns,
                   resultSchema,
                   codexSchemaPath,
                 ),
@@ -512,7 +512,7 @@ export async function runAgentTurns(
               .catch(invocationFailure),
           runner.findCodexSession,
         ));
-        if (prReview) return await prReviewTurns(first);
+        if (reviewTurns) return await prReviewTurns(first);
         const firstRead = (read = readAgentResult(
           first.stdout,
           phase,
@@ -634,7 +634,7 @@ export async function runAgentTurns(
         });
       throw readFailure(standing, evidence);
     }
-    output = prReview ? prReviewOutput : standing.output;
+    output = reviewTurns ? prReviewOutput : standing.output;
     accepted = true;
   } catch (error) {
     await recordAgentTurnFailure(runner, {

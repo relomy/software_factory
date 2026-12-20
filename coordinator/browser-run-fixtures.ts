@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   factoryResult,
+  guidanceOf,
   type ExecResult,
   type FactoryResult,
   type SandboxOptions,
@@ -50,7 +51,7 @@ import {
 const PR_TEXT = { ...prTextFields, prTitle: "feat: add the feature" };
 
 export interface ReviewTurn {
-  // The `{{browserValidation}}` prompt argument.
+  // The browser validation text, at the end of the review's check prompt.
   guidance: string;
   worktree: string;
   head: string;
@@ -262,10 +263,11 @@ async function runCoordinator(
     guidance: string,
     worktree: string,
     answer: (turn: ReviewTurn) => Promise<FactoryResult>,
+    breaksChecks = script.reviewerBreaksChecks,
   ): Promise<AgentTurn> => {
     const before = git(worktree, "rev-parse", "HEAD");
     const result = await answer({ guidance, worktree, head: before });
-    if (script.reviewerBreaksChecks) {
+    if (breaksChecks) {
       git(worktree, "rm", "-q", "fixed.txt");
       git(worktree, "commit", "-q", "-m", "fix: undo the correction");
     }
@@ -273,9 +275,7 @@ async function runCoordinator(
     return {
       commits: head === before ? [] : [{ sha: head }],
       stdout: factoryResult(
-        script.reviewerBreaksChecks
-          ? { ...result, ...reviewPrTextFields }
-          : result,
+        breaksChecks ? { ...result, ...reviewPrTextFields } : result,
       ),
       resume: async (prompt) => {
         resumePrompts.push(prompt);
@@ -292,6 +292,75 @@ async function runCoordinator(
     git(worktree, "commit", "-q", "-m", `feat: add ${file}`);
     return [{ sha: git(worktree, "rev-parse", "HEAD") }];
   };
+  // The implement run's review (ADR 0021) is the list of the issue's points, then a resumed check turn, which gets the
+  // browser validation text at its end, then the screenshot follow-up when one is owed, then the findings. The script's
+  // `review` answers the check turn and its `resume` the follow-up. The findings list none, unless the script's review
+  // was `blocked`, which the findings turn reports, or `reviewerBreaksChecks`: then one confirmed finding is fixed by a
+  // commit that undoes the correction, so the final checks send the run back to correction.
+  const FINDINGS_PROMPT = /^List what you found above/u;
+  const finding = {
+    axis: "spec",
+    title: "The correction is unneeded",
+    path: "fixed.txt",
+    line: null,
+    body: "fixed.txt should go.",
+    severity: "required",
+    confirmed: true,
+  };
+  const inSession = (
+    turn: AgentTurn,
+    checked: FactoryResult,
+    worktree: string,
+  ): AgentTurn => ({
+    ...turn,
+    resume: async (prompt) => {
+      if (FINDINGS_PROMPT.test(prompt))
+        return {
+          stdout: factoryResult(
+            checked.result === "blocked"
+              ? checked
+              : {
+                  result: "reviewed",
+                  findings: script.reviewerBreaksChecks ? [finding] : [],
+                },
+          ),
+          commits: [],
+          resume: async () => {
+            git(worktree, "rm", "-q", "fixed.txt");
+            git(worktree, "commit", "-q", "-m", "fix: undo the correction");
+            const sha = git(worktree, "rev-parse", "HEAD");
+            return {
+              stdout: factoryResult({
+                result: "fixed",
+                outcomes: [{ number: 1, status: "fixed", commit: sha }],
+              }),
+              commits: [{ sha }],
+            };
+          },
+        };
+      return inSession(await turn.resume!(prompt), checked, worktree);
+    },
+  });
+  const listTurn = async (worktree: string): Promise<AgentTurn> => ({
+    stdout: "1. The points the issue asks for.",
+    commits: [],
+    resume: async (prompt) => {
+      let checked: FactoryResult = { result: "reviewed" };
+      const turn = await reviewTurn(
+        guidanceOf(prompt),
+        worktree,
+        async (t) => {
+          checked = (await script.review?.(t)) ?? {
+            result: "reviewed",
+            summary: "checked",
+          };
+          return checked;
+        },
+        false,
+      );
+      return inSession(turn, checked, worktree);
+    },
+  });
   const agent: Agent = async (phase, guidance, worktree) => {
     if (phase !== "review")
       return {
@@ -300,6 +369,7 @@ async function runCoordinator(
           : commit(worktree, "fixed.txt")),
         stdout: factoryResult({ result: "implemented", ...PR_TEXT }),
       };
+    if (guidance === undefined) return listTurn(worktree);
     return reviewTurn(
       guidance,
       worktree,
@@ -310,7 +380,6 @@ async function runCoordinator(
         },
     );
   };
-
   const log = console.log;
   const error = console.error;
   const stderr: string[] = [];

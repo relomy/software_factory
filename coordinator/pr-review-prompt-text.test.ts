@@ -1,5 +1,5 @@
 // Which review prompt a run gets (ADR 0019): `--review-pr` gets the one-page `pr-review.md`, whose four review steps are
-// pinned here; the review inside an implement run keeps `review.md`.
+// pinned here; the review inside an implement run starts with `implement-review-list.md` (ADR 0021).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readAgentResult } from "./agent-result-reading.ts";
@@ -23,14 +23,14 @@ const context = {
   pullRequest: { title: "feat: x", body: "Body text" },
 };
 
-test("--review-pr renders pr-review.md and the implement run's review renders review.md", async () => {
+test("--review-pr renders pr-review.md and the implement run's review renders implement-review-list.md", async () => {
   const pr = await buildPhasePrompt("review", task, {
     ...context,
     prReview: true,
   });
   const implement = await buildPhasePrompt("review", task, context);
   assert.match(pr.promptFile, /prompts\/pr-review\.md$/u);
-  assert.match(implement.promptFile, /prompts\/review\.md$/u);
+  assert.match(implement.promptFile, /prompts\/implement-review-list\.md$/u);
   assert.equal(pr.arguments.baseCommit, context.reviewBase);
   assert.equal(pr.arguments.currentPrBody, "Body text");
   assert.equal(pr.arguments.browserValidation, "");
@@ -206,4 +206,64 @@ test("the settle prompt numbers the suspicions and asks for one outcome each, wi
   assert.match(settle, /Leave the code as you found it\./u);
   assert.match(settle, /`confirmed`.*`ruled-out`.*`blocked`/su);
   assert.doesNotMatch(settle, /\{\{/u);
+});
+
+test("the implement run's list prompt is the issue, its discussion and the tested instruction, with no diff and no description", async () => {
+  const { template, arguments: args } = await buildPhasePrompt(
+    "review",
+    task,
+    context,
+    CHECKS,
+  );
+  assert.ok(
+    template.includes(
+      [
+        'List every point this issue asks for, numbered, quoting its words. Split a sentence that asks for two things. Include its limits ("only", "once", "no test is removed"), every case it names, and anything out of scope that must stay untouched. Where a later decision changes a point, use the decision.',
+        "",
+        "Work from the issue and discussion alone. The next turn checks the code.",
+      ].join("\n"),
+    ),
+  );
+  assert.deepEqual(Object.keys(args).sort(), [
+    "discussion",
+    "issueImages",
+    "request",
+  ]);
+  assert.doesNotMatch(template, /git diff|PR description|CODING_STANDARDS/u);
+});
+
+test("the check prompt is the tested wording, with the checks and the description, and does not say CI runs the full suite", async () => {
+  const built = await buildPhasePrompt("review", task, context, CHECKS);
+  const check = await prReviewFollowUp("implement-review-check", {
+    checks: CHECKS,
+    values: {
+      ...built.followUp,
+      currentPrTitle: "feat: x",
+      currentPrBody: "Body text",
+      browserValidation: "## Browser validation\n\nShots.",
+    },
+  });
+  assert.ok(
+    check.startsWith(
+      `Now check the change against your list: \`git diff ${built.followUp?.baseCommit}...HEAD\`.\n\nThese configured checks already passed on this commit:\n- npm run lint\n- npm test\n\nSpend the check on what they cannot catch, and run only the tests that settle a point.\n\nFor each point, try to show it is not met. Look for a case it covers that the change misses, a place it applies that the change did not touch, or a path that gets around it. Run a throwaway test where one can show it. The change's own tests show only what the author thought of. Leave the code as you found it.\n\nReport each point that is not met: what breaks it, where, and what would meet it. Report each point you could not settle: what you tried, and what stopped you. Then give the numbers of the points that are met, on one line. You are done when every number on your list appears.\n\n## PR description (the author's claims, not facts)\n\nfeat: x\n\nBody text`,
+    ),
+  );
+  // The browser validation is the end of the check prompt.
+  assert.ok(check.endsWith("## Browser validation\n\nShots."));
+  assert.doesNotMatch(check, /CI runs|full suite/u);
+});
+
+test("the result example in each implement review follow-up is accepted by the reader", async () => {
+  const examples = await Promise.all([
+    prReviewFollowUp("implement-review-findings"),
+    prReviewFollowUp("implement-review-fix", { confirmedFindings: "1. x" }),
+  ]);
+  for (const [index, text] of examples.entries()) {
+    const example = /<factory-result>.*<\/factory-result>/u.exec(text)?.[0];
+    assert.ok(example, `follow-up ${index} carries an example`);
+    assert.equal(
+      readAgentResult(example, [PR_REVIEW_LIST, PR_REVIEW_FIX][index]!).kind,
+      "valid",
+    );
+  }
 });

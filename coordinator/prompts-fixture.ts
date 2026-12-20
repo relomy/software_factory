@@ -1,5 +1,4 @@
-// The task and phase context the prompt tests build prompts from, shared by prompts.test.ts and
-// prompts-review.test.ts. The request holds shell syntax and a placeholder, which must reach the prompt verbatim.
+// The task and phase context the prompt tests build prompts from, shared by the prompt tests. The request holds shell syntax and a placeholder, which must reach the prompt verbatim.
 import {
   buildPhasePrompt as build,
   capturePromptEvidence as capture,
@@ -22,6 +21,8 @@ interface BuiltPrompt {
   promptFile: string;
   template: string;
   arguments: Record<string, unknown>;
+  // Every argument the phase could give, which the review's follow-up turns fill their prompts from.
+  followUp?: Record<string, string | null | undefined>;
 }
 
 export async function buildPhasePrompt(

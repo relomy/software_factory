@@ -21,7 +21,6 @@ import {
 } from "./sandcastle-runner-fakes.ts";
 
 const QUESTION = resultBlock({ result: "question", questions: ["Which?"] });
-const REVIEWED = resultBlock({ result: "reviewed", summary: "Looked." });
 
 // A model turn that leaves a raw log where Sandcastle would, then answers `stdout`; `resumed` is what a resumed turn
 // answers, after leaving its own raw log.
@@ -179,15 +178,12 @@ test("C1: a run with setup, checks that pass, fail and time out, a continuation 
 
 // Claude's captured sessions live in a directory of the diagnostics; Codex's are under its own home.
 for (const provider of PROVIDERS)
-  test(`C7: ${provider} agent phases count their attempts per phase, and a phase attempt from the engine overrides the count`, async () => {
+  test(`C7: ${provider} agent phases count their attempts, and a phase attempt from the engine overrides the count`, async () => {
     const root = await runnerRoot();
     try {
       const model = fakeSandbox({
         head: root.head,
-        run: async (options) =>
-          answering(options.name === "factory-review" ? REVIEWED : QUESTION)(
-            options,
-          ),
+        run: async (options) => answering(QUESTION)(options),
       });
       const runner = new SandcastlePhaseRunner(
         runnerOptions(root, fakeWorktrees(() => model).createWorktreeImpl, {
@@ -196,11 +192,9 @@ for (const provider of PROVIDERS)
       );
       for (const [phase, phaseAttempt] of [
         ["implementation", undefined],
-        ["review", undefined],
         ["implementation", undefined],
         ["implementation", 5],
         ["implementation", undefined],
-        ["review", undefined],
       ] as const)
         // oxlint-disable-next-line eslint/no-await-in-loop -- Phases of one runner run one after another.
         await runner.run(
@@ -214,16 +208,13 @@ for (const provider of PROVIDERS)
       ];
       const preflight = (phase: string, count: string) =>
         `runner-test-${phase}-attempt-${count}-preflight.json`;
-      // Implementation: 1, 2, then 5 from the engine, and the count goes on from there; review counts on its own.
+      // Implementation: 1, 2, then 5 from the engine, and the count goes on from there.
       assert.deepEqual(await diagnosticNames(root.diagnostics), [
         ...(provider === "claude" ? ["claude-sessions/"] : []),
         ...[1, 2, 5, 6].flatMap((count) => attempt("implementation", count)),
         ...["001", "002", "005", "006"].map((count) =>
           preflight("implementation", count),
         ),
-        ...[1, 2].flatMap((count) => attempt("review", count)),
-        preflight("review", "001"),
-        preflight("review", "002"),
         "runner-test-sandbox-hooks-run-untracked.json",
         "runner-test-sandcastle-ignore-run-untracked.json",
       ]);

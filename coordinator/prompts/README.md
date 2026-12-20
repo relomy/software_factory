@@ -5,8 +5,7 @@ substituted once and never expanded or executed (validated in `native-templating
 contain no `!` shell blocks. Sandcastle does not expand `@file` itself, so standards files are named in
 conditional prose.
 
-`implementation.md` derives from `sequential-reviewer/implement-prompt.md` and `review.md` from
-`sequential-reviewer/review-prompt.md`. `correction.md` has no Sandcastle counterpart.
+`implementation.md` derives from `sequential-reviewer/implement-prompt.md`. `correction.md` has no Sandcastle counterpart. `review.md`, which derived from `sequential-reviewer/review-prompt.md`, was removed in #1292; its deviations below are history.
 
 ## Issue images
 
@@ -236,7 +235,7 @@ model's own claims never decide a label.
 
 ## The pull request review prompts (`pr-review.md`, `pr-review-list.md`, `pr-review-settle.md`, `pr-review-fix.md`, `pr-review-repair.md`)
 
-`--review-pr` and a review asked for with `agent:review` do not use `review.md`: they run up to four turns of one session ([ADR 0019](../../docs/adr/0019-a-pull-request-review-is-prose-then-a-list-then-a-fix.md)). The implement run's review keeps `review.md`.
+`--review-pr` and a review asked for with `agent:review` run up to four turns of one session ([ADR 0019](../../docs/adr/0019-a-pull-request-review-is-prose-then-a-list-then-a-fix.md)). The implement run's review uses the same turn code with its own prompts (below).
 
 - `pr-review.md` is the first turn: one page, no result schema and no mention of a result format or of fixing. It takes `{{request}}`, `{{discussion}}`, `{{currentPrTitle}}`, `{{currentPrBody}}`, `{{baseCommit}}` (the merge-base with the pull request's target branch) and, last, `{{browserValidation}}`, empty unless the repository is opted in to browser validation. The browser text was written for `review.md`; it still names `details` and the audit, which this review has not. It also takes `{{checks}}`, the configured checks, which it says already passed on this commit.
 - `pr-review-list.md` is the second turn, a resumed turn that asks for the findings already written as one `<factory-result>` block, with nothing new and no mention of fixing. The first turn was launched with no result schema and a resumed turn keeps its flags, so the reply is read by the existing result reader, not enforced by the provider. It lists only what asks for a change or for a check by the owner (required or optional findings, and suspicions), and leaves out a note the review said needs no change; that note stays in the posted review text.
@@ -248,3 +247,13 @@ model's own claims never decide a label.
 ## Explore issue data
 
 `<issue-data>` holds `{{issueDetails}}` then `{{request}}`. `issueDetails` is an allowlist (`issue-details.ts`): number, title, state, label names, author login and association, created and updated dates, `html_url`. The body is left to `{{request}}` so it shows once, and the REST URL, node id, avatar and reaction fields are dropped. The 64 KiB input envelope in `explore/investigation.ts` counts that rendered summary, not the REST payload.
+
+## The implement run's review prompts (`implement-review-list.md`, `implement-review-check.md`, `implement-review-findings.md`, `implement-review-fix.md`)
+
+#1292, [ADR 0021](../../docs/adr/0021-the-implement-reviews-job-is-to-check-the-issue-in-short-turns.md). They replace `review.md` (22,000 characters, with the audit, criteria and evidence levels). The implement run's review asks whether everything the issue asked for is there; the pull request review still asks how the change could break.
+
+- `implement-review-list.md` is the first turn, with no result schema: the issue and its discussion, then the instruction to list every point, quoting its words. It holds no diff command and no description. The check prompt's text and this one are the tested texts; keep their wording.
+- `implement-review-check.md` is a resumed turn: `git diff {{baseCommit}}...HEAD`, the configured `{{checks}}` already passed, the instruction to try to show each point is not met, the pull request description as the author's claims, and last `{{browserValidation}}`. It does not say CI runs the full suite, because not every repository's does.
+- `implement-review-findings.md` is the pull request review's list prompt plus `{{standardsReview}}`: a breach is a confirmed `required` `standards` finding, a smell marked **fix** a confirmed `optional` one, a smell marked **leave** is left out. A point no change on the branch can meet stays in the text and out of the findings.
+- `implement-review-fix.md` is the pull request review's fix prompt with two changes: the turn may return `prSummary`, `prEvidence` and `prMergeDanger` (all or none, with `{{prTemplate}}`), and a standards finding the code does not bear out is left unresolved with the reason. There is no settle turn and no repair.
+- `review-browser.md` and `review-browser-unavailable.md` no longer mention the audit, criteria or result fields; a point that needs the browser and could not be settled is reported as such. Both reviews share this wording.

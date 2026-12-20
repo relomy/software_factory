@@ -14,7 +14,7 @@ import {
   type AgentRun,
   type FakeSandbox,
 } from "./browser-review-fixtures.ts";
-import { buildPhasePrompt } from "./prompts.ts";
+import { buildPhasePrompt, prReviewFollowUp } from "./prompts.ts";
 
 const guidance = (sandbox: FakeSandbox) =>
   sandbox.runs[0]!.promptArgs.browserValidation!;
@@ -46,7 +46,7 @@ test("the reviewer gets the tooling, a loopback fixture server, a private screen
       );
       assert.match(text, /fixture.*flow.*viewport/su);
       assert.match(text, /Open the image and look at it/u);
-      assert.match(text, /material criterion[^.]*unverified[^.]*`blocked`/u);
+      assert.match(text, /point that needs the browser[^.]*could not settle/u);
       assert.doesNotMatch(text, /`question`/u);
       assert.doesNotMatch(text, /\{\{/u, "every placeholder is filled");
       assert.equal(mode, 0o700);
@@ -71,17 +71,24 @@ test("the review prompt carries the guidance where an opted-in run supplies it, 
     return {
       template: prompt.template,
       arguments: prompt.arguments as Record<string, string>,
+      followUp: prompt.followUp as Record<string, string>,
     };
   };
   const supplied = { browserValidation: "## Browser validation" };
   const plain = await built("review");
-  assert.equal(plain.arguments.browserValidation, "");
+  // The browser text ends the check prompt, a resumed turn: the first prompt has none.
+  assert.equal(plain.followUp.browserValidation, "");
+  assert.equal(plain.arguments.browserValidation, undefined);
   assert.doesNotMatch(
     plain.template,
     /playwright|chromium|browser validation/iu,
   );
   const opted = await built("review", supplied);
-  assert.equal(opted.arguments.browserValidation, "## Browser validation");
+  assert.equal(opted.followUp.browserValidation, "## Browser validation");
+  const check = await prReviewFollowUp("implement-review-check", {
+    values: opted.followUp,
+  });
+  assert.ok(check.endsWith("## Browser validation"));
   for (const phase of ["implementation", "correction", "exploration"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- One template at a time.
     const other = await built(phase, supplied);
@@ -100,8 +107,7 @@ test("a browser that fails to start leaves the primary error, an evidence record
     const text = guidance(model!);
     assert.ok(text.includes(PRIMARY), text);
     assert.ok(!text.includes("<launching>"), "bounded, not the whole log");
-    assert.match(text, /unverified/u);
-    assert.match(text, /`blocked`/u);
+    assert.match(text, /could not settle/u);
     assert.doesNotMatch(text, /`question`/u);
     assert.deepEqual(
       harness.evidence.flatMap((item) => item.browserValidation ?? []),

@@ -4,7 +4,7 @@ Status: accepted 2026-12-18 ([#1235](https://github.com/relomy/software_factory/
 
 ## Context
 
-A factory pull request gets two reviews: one inside the implement run, then an automatic one (`--review-pr`). Both used `coordinator/prompts/review.md` on the same model, so the second shared the first one's blind spots, and the prompt (24.7k characters before anything is filled in) spent much of the review on a criteria table, red runs and an audit.
+A factory pull request gets two reviews: one inside the implement run, then an automatic one (`--review-pr`). Both used the old `review.md` prompt (removed in #1292) on the same model, so the second shared the first one's blind spots, and the prompt (24.7k characters before anything is filled in) spent much of the review on a criteria table, red runs and an audit.
 
 Measured 2026-12-18 on Sonnet, two runs of each prompt per pull request, on 15 known defects in 14 pull requests: on 5 recent pull requests (both at high effort) the current prompt raised 0 and 0 of 5 and a one-page prompt raised 3 and 4 of 5; on 10 older defects it raised 1 and 1 of 10, against 7 and 6 of 10. The older runs of the current prompt were at default effort and the one-page runs were outside the factory sandbox. "Raised" includes suspicions: 3 and 7 of 15 were confirmed by running or tracing. One miss, #1234 (a refused inline comment stopped the App session's GitHub access), was passed over by every run, because each saw the `try`/`catch` and took the failure as handled. So this raises more and does not replace a person's review of risky changes.
 

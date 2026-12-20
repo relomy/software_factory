@@ -66,7 +66,7 @@ async function startupFailure(entryPoint: (typeof ENTRY_POINTS)[number]) {
   return seen!;
 }
 
-test("a browser startup failure keeps its primary diagnostic and ends an unverified criterion as blocked, in an implementation run as in a standalone review", async () => {
+test("a browser startup failure keeps its primary diagnostic and ends as blocked, in an implementation run as in a standalone review", async () => {
   const inline = await startupFailure("implement");
   const standalone = await startupFailure("reviewPullRequest");
 
@@ -80,6 +80,6 @@ test("a browser startup failure keeps its primary diagnostic and ends an unverif
     stderr: [`Browser validation unavailable: ${PRIMARY}`],
   });
   assert.ok((guidance as string).includes(PRIMARY));
-  assert.match(guidance as string, /unverified.*`blocked`/su);
+  assert.match(guidance as string, /could not settle/u);
   assert.deepEqual(standalone, inline);
 });

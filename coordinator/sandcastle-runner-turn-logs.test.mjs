@@ -11,7 +11,7 @@ for (const [name, stdout, accepted] of [
     "accepted literal delimiter",
     block(
       JSON.stringify({
-        result: "reviewed",
+        result: "implemented",
         summary: "literal </factory-result>",
       }),
     ),
@@ -33,10 +33,12 @@ for (const [name, stdout, accepted] of [
       rawPath = options.logging.path;
       assert.equal(options.completionSignal, undefined);
       await writeFile(rawPath, raw);
-      return { stdout, commits: [], iterations: [] };
+      // An implementation must commit.
+      h.sandbox.head = "9".repeat(40);
+      return { stdout, commits: [{ sha: "9".repeat(40) }], iterations: [] };
     });
     try {
-      const result = h.runner.run("review", h.context);
+      const result = h.runner.run("implementation", h.context);
       if (accepted) await result;
       else await assert.rejects(result);
       assert.equal(await readFile(rawPath, "utf8"), raw);

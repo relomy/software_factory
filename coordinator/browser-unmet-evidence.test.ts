@@ -6,10 +6,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { withDashboard } from "./browser-run-fixtures.ts";
-import type { FactoryResult } from "./browser-review-fixtures.ts";
-import { reviewPrTextFields } from "./pull-request-text-fixtures.ts";
 
 const HEADER = "src/components/Header.tsx";
 const TOUCHES_UI = { changes: { add: [HEADER, "src/lib/format.ts"] } };
@@ -21,17 +18,9 @@ const PNG = Buffer.concat([
 const save = (guidance: string, name: string, content: Buffer | string = PNG) =>
   writeFile(join(/`([^`]*\/screenshots)`/u.exec(guidance)![1]!, name), content);
 
-const SUMMARY =
-  "No code changes.\n\n**Check before merging**\n\n- Nobody has seen the header.";
-const AUDIT = {
-  commandsRun: [],
-  red: [],
-  claims: [],
-  risks: [],
-  defects: [],
-  couldNotRun: [],
-};
-const reviewed = { result: "reviewed", summary: SUMMARY, audit: AUDIT };
+// What the review's first turn wrote: the list of the issue's points, shown in the comment's details.
+const LIST = /1\. The points the issue asks for\./u;
+const reviewed = { result: "reviewed", summary: "Looked." };
 // The note sits between the hidden marker and everything else in the comment.
 const NOTE_ON_TOP =
   /^<!-- software-factory-review:\S+ -->\n\n\*\*Unmet visual evidence\.\*\* [^\n]*\n\n/u;
@@ -54,18 +43,17 @@ test("screenshots taken in the Correction turn end the run as a normal review", 
       ...TOUCHES_UI,
       resume: async ({ guidance }) => {
         await save(guidance, "header.png");
-        return { result: "reviewed", summary: "Looked at header.png." };
+        return reviewed;
       },
     });
 
     assert.equal(run.state.status, "human-review", run.state.error);
     const comment = run.comments.at(-1)!;
-    assert.match(comment, /Looked at header\.png\./u);
     assert.match(comment, /!\[header\.png\]/u);
     assert.doesNotMatch(comment, /Unmet visual evidence/u);
   }));
 
-test("a review still without screenshots ends `human-review`, with the unmet note above the unchanged review summary", () =>
+test("a review still without screenshots ends `human-review`, with the unmet note above the review's text", () =>
   withDashboard(async (dashboard) => {
     const run = await dashboard.implement({
       ...TOUCHES_UI,
@@ -78,10 +66,8 @@ test("a review still without screenshots ends `human-review`, with the unmet not
     assert.match(comment, NOTE_ON_TOP);
     assert.match(comment, /`src\/components\/Header\.tsx`/u);
     assert.match(comment, /A Correction turn was spent on them/u);
-    assert.ok(comment.includes(`\n${SUMMARY}\n`), comment);
-    assert.ok(
-      comment.indexOf("Unmet visual evidence") < comment.indexOf(SUMMARY),
-    );
+    assert.match(comment, LIST);
+    assert.ok(comment.indexOf("Unmet visual evidence") < comment.search(LIST));
   }));
 
 test("files retention would drop do not satisfy the requirement", () =>
@@ -127,36 +113,6 @@ test("explaining why the browser was not used does not waive the requirement", (
     assert.match(run.comments.at(-1)!, NOTE_ON_TOP);
   }));
 
-// A `blocked` or `question` result goes to a human as it is: nothing is sent back, and no note is recorded.
-const NO_LAUNCH = () => ({
-  exitCode: 1,
-  stdout: "",
-  stderr: "Error: no launch",
-});
-for (const stop of [
-  { result: "blocked", blocker: "The fixture server does not start." },
-  { result: "question", questions: ["Which header is meant?"] },
-])
-  for (const [browser, startup] of [
-    ["a ready browser", undefined],
-    ["a browser that could not start", NO_LAUNCH],
-  ] as const)
-    test(`a \`${stop.result}\` result with ${browser} is not sent back and records no unmet note`, () =>
-      withDashboard(async (dashboard) => {
-        const run = await dashboard.implement({
-          ...TOUCHES_UI,
-          startup,
-          review: async () => stop,
-        });
-
-        assert.equal(run.state.status, "needs-human", run.state.error);
-        assert.deepEqual(run.resumePrompts, []);
-        assert.equal(run.state.unmetVisualEvidenceNote, undefined);
-        const evidence = await run.browserEvidence();
-        assert.equal(evidence.length, 1);
-        assert.equal(evidence[0]!.unmetNote, undefined);
-      }));
-
 test("a diff with no match is accepted without screenshots", () =>
   withDashboard(async (dashboard) => {
     const run = await dashboard.implement({
@@ -185,49 +141,6 @@ test("screenshots of a diff with no match are still retained and published", () 
     );
   }));
 
-// A reviewer commit with no pull request text takes the phase's one turn; the screenshot check never gets it.
-const committing =
-  (fields: Partial<FactoryResult>) =>
-  async ({ worktree }: { worktree: string }) => {
-    git(worktree, "commit", "-q", "--allow-empty", "-m", "fix: reviewer");
-    return { ...reviewed, ...fields };
-  };
-
-test("a pull request text problem takes the Correction turn first, and the run still ends with the unmet note", () =>
-  withDashboard(async (dashboard) => {
-    const run = await dashboard.implement({
-      ...TOUCHES_UI,
-      review: committing({}),
-      resume: async () => ({ ...reviewed, ...reviewPrTextFields }),
-    });
-
-    assert.equal(run.state.status, "human-review", run.state.error);
-    assert.equal(run.resumePrompts.length, 1);
-    assert.match(run.resumePrompts[0]!, /pull request text/u);
-    const comment = run.comments.at(-1)!;
-    assert.match(comment, NOTE_ON_TOP);
-    assert.match(comment, /No Correction turn was spent on them/u);
-  }));
-
-test("an invalid result takes the Correction turn first, and the run still ends with the unmet note", () =>
-  withDashboard(async (dashboard) => {
-    const invalid = { result: "nonsense" };
-    let turns = 0;
-    const run = await dashboard.implement({
-      ...TOUCHES_UI,
-      review: async () => invalid,
-      // Still invalid after the Continuation, so the Correction turn is the second resumed turn.
-      resume: async () => ((turns += 1) === 1 ? invalid : reviewed),
-    });
-
-    assert.equal(run.state.status, "human-review", run.state.error);
-    assert.equal(run.resumePrompts.length, 2);
-    assert.ok(
-      run.resumePrompts.every((prompt) => !/Screenshots/u.test(prompt)),
-    );
-    assert.match(run.comments.at(-1)!, /No Correction turn was spent on them/u);
-  }));
-
 test("a matched diff whose browser could not start gets the unmet note and no Correction turn", () =>
   withDashboard(async (dashboard) => {
     const run = await dashboard.implement({
@@ -243,16 +156,17 @@ test("a matched diff whose browser could not start gets the unmet note and no Co
     assert.match(comment, /No Correction turn was spent on them/u);
   }));
 
-// The Correction turn's reply replaces the first result only when it can be used.
+// The screenshot follow-up's reply is never read, so a follow-up that fails costs the review nothing.
 const SPENT_UNUSABLE =
   /A Correction turn was spent on them, and its reply was unusable/u;
 
-test("an unusable reply in the Correction turn keeps the first review and ends `human-review` with the note", () =>
+test("a follow-up turn for screenshots that fails keeps the review and ends `human-review` with the note", () =>
   withDashboard(async (dashboard) => {
     const run = await dashboard.implement({
       ...TOUCHES_UI,
-      review: async () => reviewed,
-      resume: async () => ({ result: "nonsense" }),
+      resume: async () => {
+        throw new Error("the model failed");
+      },
     });
 
     assert.equal(run.state.status, "human-review", run.state.error);
@@ -260,21 +174,5 @@ test("an unusable reply in the Correction turn keeps the first review and ends `
     const comment = run.comments.at(-1)!;
     assert.match(comment, NOTE_ON_TOP);
     assert.match(comment, SPENT_UNUSABLE);
-    assert.ok(comment.includes(`\n${SUMMARY}\n`), comment);
-  }));
-
-test("a Correction turn that drops the pull request text after a reviewer commit keeps the first review", () =>
-  withDashboard(async (dashboard) => {
-    const run = await dashboard.implement({
-      ...TOUCHES_UI,
-      review: committing(reviewPrTextFields),
-      resume: async () => ({ result: "reviewed", summary: "Dropped." }),
-    });
-
-    assert.equal(run.state.status, "human-review", run.state.error);
-    const comment = run.comments.at(-1)!;
-    assert.match(comment, NOTE_ON_TOP);
-    assert.match(comment, SPENT_UNUSABLE);
-    assert.ok(comment.includes(`\n${SUMMARY}\n`), comment);
-    assert.doesNotMatch(comment, /Dropped\./u);
+    assert.match(comment, LIST);
   }));

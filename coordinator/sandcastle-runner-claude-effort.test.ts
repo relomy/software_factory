@@ -52,8 +52,8 @@ describe("the Claude effort of a phase turn", () => {
     assert.doesNotMatch(command, /json-schema/u);
   });
 
-  test("the implement run's review turn is still given its result schema", async () => {
-    assert.match(await firstTurnCommand("review"), /json-schema/u);
+  test("the implement run's review turn has no result schema either (ADR 0021)", async () => {
+    assert.doesNotMatch(await firstTurnCommand("review"), /json-schema/u);
   });
 
   test("a Review turn runs claude with --effort high", async () => {

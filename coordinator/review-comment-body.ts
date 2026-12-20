@@ -133,7 +133,7 @@ export function buildReviewCommentBody({
       "The review corrected the pull request body, but the factory does not own this pull request, so the corrected body was not applied.",
     );
   // Last, so an unclosed tag or code fence in the model's text cannot hide what comes after it.
-  if (state.standardsReview && !state.reviewPrReview)
+  if (state.standardsReview)
     review.push(standardsReviewSection(state.standardsReview));
   const narrative = review.length ? `\n${review.join("\n\n")}\n` : "";
   // A PR whose diff against its target was empty at the reviewed head has nothing to review. A reviewer commit makes the diff non-empty.

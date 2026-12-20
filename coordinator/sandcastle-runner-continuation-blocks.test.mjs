@@ -81,45 +81,6 @@ test("issue 37's review turn (stray </summary>) is resumed once, and the prompt 
   }
 });
 
-test("the extra-brace review turn of --review-pr 90 is resumed, the recovered turn's result is returned, and both prompt and reason carry the parse error", async () => {
-  const [first, recovered] = await Promise.all([
-    fixture("pr-90-review-extra-brace.txt"),
-    fixture("pr-90-review-recovered.txt"),
-  ]);
-  const harness = await continuationHarness({
-    first: () => ({ stdout: first }),
-    resumed: () => ({ stdout: recovered }),
-  });
-  try {
-    const result = await harness.runner.run("review", harness.context);
-    assert.equal(result.result, "reviewed");
-    assert.match(result.summary, /^Spec\n- D2: Writers and no-writers/);
-    const resumes = resumePrompts(harness);
-    assert.equal(resumes.length, 1);
-    const position2674 =
-      /Unexpected non-whitespace character after JSON at position 2674/;
-    assert.match(resumes[0].prompt, position2674);
-    assert.match(harness.continuations[0].reason, position2674);
-    assert.match(harness.continuations.at(-1).reason, position2674);
-  } finally {
-    await harness.cleanup();
-  }
-});
-
-test("a closing tag quoted inside a JSON string does not end the block, so the review reads as one valid result with no resume", async () => {
-  const stdout = await fixture("issue-40-review-quoted-closing-tag.txt");
-  const harness = await continuationHarness({ first: () => ({ stdout }) });
-  try {
-    const result = await harness.runner.run("review", harness.context);
-    assert.equal(result.result, "reviewed");
-    assert.match(result.summary, /completionSignal: "<\/factory-result>"/);
-    assert.equal(resumePrompts(harness).length, 0);
-    assert.equal(harness.evidence[0].resultRead.blocks.length, 1);
-  } finally {
-    await harness.cleanup();
-  }
-});
-
 test("the first turn's evidence records the error text, the kind and the raw text of every block found", async () => {
   const stdout = await fixture("pr-75-review-stray-summary.txt");
   const harness = await continuationHarness({

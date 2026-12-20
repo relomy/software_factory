@@ -59,7 +59,7 @@ flowchart TB
   fix --> checks
   checks -- "pass" --> draft["Coordinator<br/>opens a draft PR"]
   draft --> std["Standards reviewer<br/>reads, changes nothing"]
-  std -- "its report" --> rev["Reviewer<br/>reviews and fixes"]
+  std -- "its report" --> rev["Reviewer<br/>lists the issue's points, checks them,<br/>then fixes the confirmed gaps"]
   rev --> final{"Coordinator<br/>checks any new commits"}
   final -- "this change broke one" --> fix2["Corrector<br/>fixes the failure"]
   fix2 --> final

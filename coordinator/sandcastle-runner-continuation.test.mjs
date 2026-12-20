@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
 import test from "node:test";
 import { PROVIDERS } from "./agent-phase-harness.ts";
-import { InvalidResultError } from "./invalid-result-error.ts";
 import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
 import {
   CONTINUATION_PROMPT,
@@ -110,7 +109,7 @@ for (const provider of PROVIDERS) {
     });
     try {
       await assert.rejects(
-        harness.runner.run("review", harness.context),
+        harness.runner.run("implementation", harness.context),
         provider === "codex"
           ? /Resuming the model after a turn with no valid result failed: codex exited with code 1/
           : /Resuming the model after a turn with no valid result failed: Claude invocation failed/,
@@ -215,61 +214,6 @@ for (const provider of PROVIDERS) {
       await assert.rejects(stat(run.options.agent.env.TMPDIR), {
         code: "ENOENT",
       });
-    } finally {
-      await harness.cleanup();
-    }
-  });
-}
-
-for (const repeated of [false, true]) {
-  test(`saved PR 215 review remains strict and retains both turns (repeated: ${repeated})`, async () => {
-    const first = await fixture("pr-215-review-stray-summary.txt");
-    const corrected = first.replace(
-      "}</summary></factory-result>",
-      "}</factory-result>",
-    );
-    const final = repeated ? first : corrected;
-    const harness = await continuationHarness({
-      first: () => ({ stdout: first }),
-      resumed: () => ({ stdout: final }),
-    });
-    try {
-      if (repeated) {
-        await assert.rejects(
-          harness.runner.run("review", harness.context),
-          (error) => {
-            assert.ok(error instanceof InvalidResultError);
-            assert.equal(error.turns.length, 2);
-            assert.deepEqual(error.commits, []);
-            assert.equal(error.head, undefined);
-            for (const turn of error.turns) {
-              assert.match(turn.error, /after JSON/);
-              assert.ok(turn.evidence.path);
-              assert.ok(turn.blocks[0].endsWith("</summary>"));
-            }
-            return true;
-          },
-        );
-      } else {
-        const result = await harness.runner.run("review", harness.context);
-        assert.equal(
-          result.summary,
-          JSON.parse(
-            corrected.slice(
-              "<factory-result>".length,
-              corrected.indexOf("</factory-result>"),
-            ),
-          ).summary,
-        );
-      }
-      assert.equal(resumePrompts(harness).length, 1);
-      assert.equal(harness.evidence[0].returned.stdout, first);
-      assert.equal(harness.evidence[1].returned.stdout, final);
-      assert.equal(harness.evidence[0].resultRead.kind, "invalid");
-      assert.equal(
-        harness.evidence[1].resultRead.kind,
-        repeated ? "invalid" : "valid",
-      );
     } finally {
       await harness.cleanup();
     }

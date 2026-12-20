@@ -65,6 +65,13 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
       [],
     )) as SandcastleRunner;
     const opened: Options[] = [];
+    const turn: object = {
+      stdout:
+        '<factory-result>{"result":"reviewed","findings":[]}</factory-result>',
+      commits: [],
+      iterations: [],
+      resume: async () => turn,
+    };
     const answer = (command: string) => {
       if (command.includes("FACTORY_BROWSER_READY"))
         return "FACTORY_BROWSER_READY";
@@ -90,12 +97,8 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
               stderr: "",
               stdout: answer(command),
             }),
-            run: async () => ({
-              stdout:
-                '<factory-result>{"result":"reviewed","summary":"ok"}</factory-result>',
-              commits: [],
-              iterations: [],
-            }),
+            // Every turn of the review (its list, check and findings) answers a list with no findings.
+            run: async () => turn,
           };
         },
       }),

@@ -7,15 +7,18 @@ import {
   PR_REVIEW_FIX,
   PR_REVIEW_SETTLE,
   confirmedFindingsText,
+  descriptionFieldsOf,
   fixOutcomes,
   settleFindings,
   settleOutcomes,
   suspicionsOf,
   suspicionsText,
+  type DescriptionFields,
   type FixReport,
   type ListedFinding,
 } from "../pr-review-result.ts";
-import { prReviewFollowUp } from "../prompts.ts";
+import { descriptionCorrectionPrompt, prReviewFollowUp } from "../prompts.ts";
+import { pullRequestTextProblem } from "../pull-request-text.ts";
 import { workflowPaths } from "../workflow-files-need-human.ts";
 import type { PhaseContext } from "../run-task-types.ts";
 import {
@@ -173,9 +176,59 @@ interface FixSession {
   resume?: unknown;
 }
 
+// What the implement run's fix turn may give besides its outcomes (ADR 0021): the pull request text, all three sections or
+// none. A reply that breaks the text rules gets one correction in the same session; when that is no better, the old
+// description stays and the report says so.
+async function describedBy(
+  output: Record<string, unknown>,
+  {
+    send,
+    signal,
+    shape,
+  }: {
+    send: (prompt: string, name: "description") => Promise<FixSession>;
+    signal: AbortSignal | undefined;
+    shape: { architectureReview?: boolean };
+  },
+): Promise<{
+  description?: DescriptionFields;
+  descriptionFailure?: string;
+}> {
+  const usable = (fields: Record<string, unknown>) =>
+    pullRequestTextProblem(
+      "review",
+      { result: "reviewed", ...fields },
+      { required: false, committed: false },
+    );
+  const given = descriptionFieldsOf(output);
+  if (!given) return {};
+  const problem = usable(given);
+  if (problem === undefined) return { description: given as never };
+  try {
+    const again = await send(
+      descriptionCorrectionPrompt(problem),
+      "description",
+    );
+    const read = readAgentResult(again.stdout, PR_REVIEW_FIX, shape);
+    const next =
+      read.kind === "valid"
+        ? descriptionFieldsOf(read.output as Record<string, unknown>)
+        : undefined;
+    if (next && usable(next) === undefined)
+      return { description: next as never };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+  }
+  return {
+    descriptionFailure:
+      "The corrected pull request description could not be used, so the old one stays.",
+  };
+}
+
 /** The fix turn (ADR 0019): `send` resumes the review's session with the fix prompt. Its commits are kept only when it
  * ends cleanly, with a usable reply that fixes something, and no uncommitted change; otherwise everything it left is
- * discarded and the report says why. The run's own abort ends the phase. */
+ * discarded and the report says why. The run's own abort ends the phase. With `implement` (ADR 0021) the prompt is the
+ * implement run's, and the reply may correct the pull request description. */
 export async function runFixTurn(
   runner: WorktreeRunner,
   {
@@ -189,6 +242,7 @@ export async function runFixTurn(
     recordDiscard,
     checking,
     checks,
+    implement,
   }: {
     from: FixSession;
     findings: readonly ListedFinding[];
@@ -196,34 +250,44 @@ export async function runFixTurn(
     beforeHead: string;
     signal: AbortSignal | undefined;
     shape: { architectureReview?: boolean };
-    // `fix` resumes the review's session; `repair` the fix turn's own.
-    send: (prompt: string, name: "fix" | "repair") => Promise<FixSession>;
+    // `fix` resumes the review's session; `repair` and `description` the fix turn's own.
+    send: (
+      prompt: string,
+      name: "fix" | "repair" | "description",
+    ) => Promise<FixSession>;
     recordDiscard: PhaseContext["recordReviewDiscard"];
     // Absent when the run has no checks to run on the fix commits.
     checking?: FixChecking;
     checks?: readonly string[];
+    // The implement run's review: its own fix prompt, filled with these arguments.
+    implement?: Record<string, string | null | undefined>;
   },
 ): Promise<FixReport> {
   let failure: string | undefined;
   let outcomes: ReturnType<typeof fixOutcomes> | undefined;
+  let described: Awaited<ReturnType<typeof describedBy>> = {};
   if (typeof from.resume !== "function")
     failure = "The review's session could not be resumed to fix it.";
   else {
     try {
       const fixed = await send(
-        await prReviewFollowUp("pr-review-fix", {
-          confirmedFindings: confirmedFindingsText(findings),
-          checks,
-        }),
+        await prReviewFollowUp(
+          implement ? "implement-review-fix" : "pr-review-fix",
+          {
+            confirmedFindings: confirmedFindingsText(findings),
+            checks,
+            values: implement,
+          },
+        ),
         "fix",
       );
       const read = readAgentResult(fixed.stdout, PR_REVIEW_FIX, shape);
-      if (read.kind === "valid")
-        outcomes = fixOutcomes(
-          read.output as Record<string, unknown>,
-          confirmed.length,
-        );
-      else failure = "The fix turn's reply could not be used.";
+      if (read.kind === "valid") {
+        const output = read.output as Record<string, unknown>;
+        outcomes = fixOutcomes(output, confirmed.length);
+        if (implement)
+          described = await describedBy(output, { send, signal, shape });
+      } else failure = "The fix turn's reply could not be used.";
     } catch (error) {
       if (signal?.aborted) throw error;
       failure = "The fix turn failed.";
@@ -238,7 +302,14 @@ export async function runFixTurn(
   // Publication refuses such a head, which would end the run with the review unposted.
   if (!failure && left.rewritten)
     failure = "The fix turn rewrote the reviewed commits.";
-  if (!failure && anyFixed && left.commits.length === 0)
+  // A finding fixed by correcting the description alone has no commit.
+  if (
+    !failure &&
+    anyFixed &&
+    left.commits.length === 0 &&
+    !described.description &&
+    !described.descriptionFailure
+  )
     failure = "The fix turn made no commit.";
   if (failure || !anyFixed) {
     const discarded = await discardLeftBehind(runner, beforeHead);
@@ -293,7 +364,11 @@ export async function runFixTurn(
       };
     }
   }
-  return { outcomes: outcomes!, commits };
+  return {
+    outcomes: outcomes!,
+    commits,
+    ...(anyFixed ? described : {}),
+  };
 }
 
 // Why no repair is asked for a failed run of the checks, or undefined when one is.

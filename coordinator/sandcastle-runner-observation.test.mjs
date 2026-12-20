@@ -13,7 +13,7 @@ import {
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
-const REVIEWED = block('{"result":"reviewed","summary":"Spec"}');
+const IMPLEMENTED = block('{"result":"implemented","summary":"Spec"}');
 const stamp = () => new Date().toISOString();
 
 // The rollout a Codex turn leaves behind when it runs one known command.
@@ -105,7 +105,7 @@ test("a Claude checks run observes no detail spans", async (t) => {
   assert.deepEqual(facts, []);
 });
 
-async function reviewRun(extra, { rollout }) {
+async function implementationRun(extra, { rollout }) {
   const facts = [];
   let rolloutPath;
   const harness = await agentPhaseHarness(async () => {
@@ -116,9 +116,11 @@ async function reviewRun(extra, { rollout }) {
           .map((record) => JSON.stringify(record))
           .join("\n"),
       );
+    // An implementation must commit.
+    harness.sandbox.head = "9".repeat(40);
     return {
-      stdout: REVIEWED,
-      commits: [],
+      stdout: IMPLEMENTED,
+      commits: [{ sha: "9".repeat(40) }],
       iterations: [{ sessionId: "sess-1" }],
     };
   }, extra);
@@ -128,7 +130,7 @@ async function reviewRun(extra, { rollout }) {
   rolloutPath = join(sessions, "rollout-1-sess-1.jsonl");
   harness.context.observation = (fact) => facts.push(fact);
   try {
-    await harness.runner.run("review", harness.context);
+    await harness.runner.run("implementation", harness.context);
     return facts;
   } finally {
     await harness.cleanup();
@@ -136,15 +138,16 @@ async function reviewRun(extra, { rollout }) {
 }
 
 test("a Codex model turn observes the turn and its recognized action", async () => {
-  const facts = await reviewRun({ provider: "codex" }, { rollout: true });
+  const facts = await implementationRun(
+    { provider: "codex" },
+    { rollout: true },
+  );
   assert.deepEqual(summarize(facts), [
-    // The standards review's own session, with no rollout on disk.
-    { kind: "turn", sequence: 1, outcome: "completed", coverage: "unknown" },
-    { kind: "turn", sequence: 2, outcome: "completed", coverage: "available" },
+    { kind: "turn", sequence: 1, outcome: "completed", coverage: "available" },
     {
       kind: "action",
       sequence: 1,
-      turn: 2,
+      turn: 1,
       outcome: "completed",
       action: "npm-test",
     },
@@ -153,6 +156,6 @@ test("a Codex model turn observes the turn and its recognized action", async () 
 
 // Even with a rollout file on disk, observation reads only a Codex turn's.
 test("a Claude model turn observes no detail spans", async () => {
-  const facts = await reviewRun({}, { rollout: true });
+  const facts = await implementationRun({}, { rollout: true });
   assert.deepEqual(facts, []);
 });

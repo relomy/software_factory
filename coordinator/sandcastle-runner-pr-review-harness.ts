@@ -61,6 +61,8 @@ interface Script {
   provider?: Provider;
   // A native sandbox: the runner makes its raw model logs private before the turns.
   native?: boolean;
+  // The implement run's review (ADR 0021) rather than a pull request review: no `prReview` in the phase context.
+  implement?: boolean;
   // The replies of the turns after the first, in order; a function runs inside the turn.
   replies: Array<
     | string
@@ -98,6 +100,7 @@ export async function reviewHarness({
   lastLine,
   provider = "claude",
   native = false,
+  implement = false,
   replies,
 }: Script) {
   const prompts: string[] = [];
@@ -174,7 +177,7 @@ export async function reviewHarness({
   const discards: unknown[] = [];
   const context = {
     ...harness.context,
-    prReview: true,
+    ...(implement ? {} : { prReview: true }),
     recordReviewList: async (saved: unknown) => {
       order.push("list-saved");
       lists.push(saved);
