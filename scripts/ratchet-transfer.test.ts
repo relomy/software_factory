@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { typedRules } from "./ratchet-new-entries.ts";
+import { seededMessage } from "./ratchet-transfer.ts";
 import { isRecord, readJson } from "./test-support/json-reader.ts";
 import {
   allowance,
@@ -149,4 +150,19 @@ test("transfer of a file with other entries reports the typed entries it seeded"
       `seeded ${total} typed entries on new\\.ts; step 3 aims for none`,
     ),
   );
+});
+
+const typedRule = typedRules[0]!;
+const seededLine = (n: number) =>
+  `seeded ${n} typed entries on new.ts; step 3 aims for none`;
+
+test("seededMessage names the typed entries written, not the change in the count", () => {
+  const written = (n: number) => ({ "new.ts": { [typedRule]: n } });
+  assert.equal(seededMessage({}, written(3), "new.ts"), seededLine(3));
+  // The live count replaced a larger and a smaller existing entry.
+  assert.equal(seededMessage(written(5), written(3), "new.ts"), seededLine(3));
+  assert.equal(seededMessage(written(2), written(3), "new.ts"), seededLine(3));
+  // Nothing rewritten, nothing seeded.
+  assert.equal(seededMessage(written(3), written(3), "new.ts"), undefined);
+  assert.equal(seededMessage({}, {}, "new.ts"), undefined);
 });

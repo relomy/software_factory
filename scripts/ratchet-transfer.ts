@@ -56,14 +56,17 @@ export function seedConversion(
 }
 
 // The message `--transfer` adds after seeding, or undefined when it seeded nothing.
+// The count is what seeding wrote: a typed rule whose entry for `to` differs from
+// `before` (new, or replaced by the live count), whatever the entry was before.
 export function seededMessage(
   before: Allowance,
   after: Allowance,
   to: string,
 ): string | undefined {
-  const typed = (allowance: Allowance) =>
-    typedRules.reduce((sum, rule) => sum + (allowance[to]?.[rule] ?? 0), 0);
-  const seeded = typed(after) - typed(before);
+  const seeded = typedRules.reduce((sum, rule) => {
+    const written = after[to]?.[rule] ?? 0;
+    return written !== (before[to]?.[rule] ?? 0) ? sum + written : sum;
+  }, 0);
   return seeded > 0
     ? `seeded ${seeded} typed entries on ${to}; step 3 aims for none`
     : undefined;
