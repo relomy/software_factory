@@ -354,7 +354,9 @@ export function prReviewResult({
     if (
       outcome.status === "fixed" &&
       fix.descriptionFailure &&
-      !keptCommit(outcome.commit, fix.commits)
+      !keptCommit(outcome.commit, fix.commits) &&
+      // A required finding is never only about the description: with a fix commit it falls back to the last one.
+      (finding.severity === "optional" || fix.commits.length === 0)
     )
       return {
         ...base,
@@ -385,11 +387,21 @@ export function prReviewResult({
         reason: "The fix turn made no commit.",
       };
     if (outcome.status === "fixed") {
+      // Only a spec finding can be about the description; a standards finding is fixed in code.
       const byDescription =
-        fix.description && !outcome.commit && finding.severity === "optional";
+        fix.description &&
+        !outcome.commit &&
+        finding.severity === "optional" &&
+        finding.axis === "spec";
       const commit =
         keptCommit(outcome.commit, fix.commits) ??
         (byDescription ? undefined : fix.commits.at(-1));
+      if (!commit && !byDescription)
+        return {
+          ...base,
+          disposition: "unresolved",
+          reason: "The fix turn made no commit.",
+        };
       return {
         ...base,
         disposition: "fixed",

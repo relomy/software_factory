@@ -446,3 +446,55 @@ test("each finding is credited to the commit its short id names, and a descripti
     [first, second, undefined],
   );
 });
+
+test("a required code fix with no commit named stays fixed when the description cannot be used", () => {
+  const commit = "a".repeat(40);
+  const { findings } = prReviewResult({
+    prose: CHECK,
+    findings: listedFindings({ findings: [finding()] }),
+    fix: {
+      outcomes: new Map([[1, { number: 1, status: "fixed" }]]),
+      commits: [commit],
+      descriptionFailure: "The description could not be used.",
+    },
+  });
+  assert.equal(findings[0]!.disposition, "fixed");
+  assert.equal(findings[0]!.commit, commit);
+});
+
+test("a description fix with no commit stands unresolved when the description cannot be used", () => {
+  const { findings } = prReviewResult({
+    prose: CHECK,
+    findings: listedFindings({ findings: [finding({ severity: "optional" })] }),
+    fix: {
+      outcomes: new Map([[1, { number: 1, status: "fixed" }]]),
+      commits: ["a".repeat(40)],
+      descriptionFailure: "The description could not be used.",
+    },
+  });
+  assert.equal(findings[0]!.disposition, "unresolved");
+  assert.match(String(findings[0]!.reason), /description could not be used/u);
+});
+
+test("a corrected description does not make a standards finding fixed", () => {
+  const { findings } = prReviewResult({
+    prose: CHECK,
+    findings: listedFindings({
+      findings: [
+        finding({ axis: "standards", severity: "optional" }),
+        finding({ severity: "optional" }),
+      ],
+    }),
+    fix: {
+      outcomes: new Map([
+        [1, { number: 1, status: "fixed" }],
+        [2, { number: 2, status: "fixed" }],
+      ]),
+      commits: [],
+      description: DESCRIPTION,
+    },
+  });
+  assert.equal(findings[0]!.disposition, "unresolved");
+  assert.match(String(findings[0]!.reason), /made no commit/u);
+  assert.equal(findings[1]!.disposition, "fixed");
+});
