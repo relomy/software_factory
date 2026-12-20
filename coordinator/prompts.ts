@@ -200,8 +200,7 @@ export const descriptionCorrectionPrompt = (reason: string) =>
   `The pull request text in your reply could not be used: ${reason}. Give your reply again as one \`<factory-result>\` block, with the same outcomes and with prSummary, prEvidence and prMergeDanger as plain strings (no headings or issue-closing directives; the coordinator writes the template headings), or all three \`null\`. Do not repeat the task or make new changes.`;
 
 // What the review is given in place of the standards review when that session produced nothing usable.
-export const NO_STANDARDS_REVIEW =
-  "No standards review is available. If the repository has one, read `CODING_STANDARDS.md` yourself, from first line to last, and check the change against it.";
+export const NO_STANDARDS_REVIEW = "No standards review is available.";
 
 const NO_STANDARDS_FILE_NOTICE =
   "This repository has no `CODING_STANDARDS.md`. Only steps 2, 5 and 6 apply, and the verdict is `Standards: PASS`.";

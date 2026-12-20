@@ -167,6 +167,14 @@ for (const provider of PROVIDERS) {
       ]);
     }));
 
+  test(`${provider}: the standards session is given the run's base commit, which the review's first prompt does not name`, () =>
+    withHarness({ provider, standards: ANSWER }, async (harness) => {
+      await harness.run();
+      const [standards, review] = harness.calls;
+      assert.doesNotMatch(review!.template, /baseCommit/u);
+      assert.match(standards!.promptArgs.baseCommit ?? "", /^[0-9a-f]{40}$/u);
+    }));
+
   test(`${provider}: the findings prompt holds the standards review's final message, and neither it nor the first prompt the pasted standards or the smell list`, () =>
     withHarness({ provider, standards: ANSWER }, async (harness) => {
       await harness.run();
@@ -220,9 +228,8 @@ for (const [label, standards] of [
       assert.equal(result.result, "reviewed");
       assert.equal(harness.calls.length, 2);
       assert.match(harness.prompts[1]!, /No standards review is available/u);
-      assert.match(harness.prompts[1]!, /CODING_STANDARDS\.md/u);
-      // A repository may have none: the notice does not order a read of a file that is not there.
-      assert.match(harness.prompts[1]!, /If the repository has one/u);
+      // The findings turn runs no commands, so the notice asks for no reading.
+      assert.doesNotMatch(harness.prompts[1]!, /read `CODING_STANDARDS\.md`/u);
       assert.deepEqual(harness.recorded, [{ ran: false }]);
     }));
 

@@ -51,8 +51,12 @@ export async function runStandardsReview(
       }) => Promise<void>;
       recordStandardsReview?: (record: StandardsReviewRecord) => Promise<void>;
     };
-    // The review's prompt: its `standardsReview` argument is set here, for the review's first turn.
-    built: { arguments: Record<string, string | null | undefined> };
+    // The review's prompt: its `standardsReview` argument is set here, for the findings turn. The base commit is read from
+    // `followUp`, because the first prompt names only the arguments it uses and the issue alone is not one of them.
+    built: {
+      arguments: Record<string, string | null | undefined>;
+      followUp?: Record<string, string | null | undefined>;
+    };
     beforeHead: string;
     // The standards session's own log, named apart from the review's.
     logPath: string;
@@ -62,7 +66,7 @@ export async function runStandardsReview(
   },
 ) {
   const prompt = await buildStandardsReviewPrompt(
-    built.arguments.baseCommit ?? undefined,
+    built.followUp?.baseCommit ?? undefined,
     Boolean((await runner.readStandards()).trim()),
   );
   const recorder = finalMessageRecorder();
