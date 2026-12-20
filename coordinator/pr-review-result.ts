@@ -8,12 +8,18 @@ import {
   type ReviewFinding,
 } from "./review-findings.ts";
 
-/** The names the two later turns are read under. They are not phases: the phase stays `review`. */
+/** The names the later turns are read under. They are not phases: the phase stays `review`. */
 export const PR_REVIEW_LIST = "review-list";
+export const PR_REVIEW_SETTLE = "review-settle";
 export const PR_REVIEW_FIX = "review-fix";
 
 export const isPrReviewTurn = (name: string) =>
-  name === PR_REVIEW_LIST || name === PR_REVIEW_FIX;
+  name === PR_REVIEW_LIST ||
+  name === PR_REVIEW_SETTLE ||
+  name === PR_REVIEW_FIX;
+
+/** What the settle turn says of one suspicion. */
+export const SETTLE_STATUSES = ["confirmed", "ruled-out", "blocked"] as const;
 
 /** What the fix turn reports for one finding. */
 export const FIX_STATUSES = ["fixed", "unresolved"] as const;
@@ -33,6 +39,16 @@ export interface ListedFinding {
   body: string;
   severity: ReviewFinding["severity"];
   confirmed: boolean;
+  /** Set when the settle turn was asked about this suspicion. */
+  settle?: ReviewFinding["settle"];
+}
+
+/** What the settle turn says of one suspicion, by its number in the list it was given (from 1). */
+export interface SettleOutcome {
+  number: number;
+  status: (typeof SETTLE_STATUSES)[number];
+  severity?: ReviewFinding["severity"];
+  reason: string;
 }
 
 /** What the fix turn says of one confirmed finding, by its number in the list it was given (from 1). */
@@ -75,7 +91,24 @@ function fixOutcomeError(item: unknown, index: number) {
   return undefined;
 }
 
-/** The error text for a list or fix reply, or undefined when it fits. `phase` is `PR_REVIEW_LIST` or `PR_REVIEW_FIX`. */
+function settleOutcomeError(item: unknown, index: number) {
+  const at = `settle outcomes[${index}]`;
+  if (!isRecord(item)) return `${at} must be an object`;
+  if (!Number.isInteger(item.number) || (item.number as number) < 1)
+    return `${at} number must be a positive integer`;
+  if (!SETTLE_STATUSES.includes(item.status as never))
+    return `${at} status must be one of ${SETTLE_STATUSES.join(", ")}`;
+  if (!isText(item.reason)) return `${at} needs a non-empty reason`;
+  if (
+    item.status === "confirmed" &&
+    !FINDING_SEVERITIES.includes(item.severity as never)
+  )
+    return `${at} is confirmed and needs a severity of ${FINDING_SEVERITIES.join(" or ")}`;
+  return undefined;
+}
+
+/** The error text for a list, settle or fix reply, or undefined when it fits. `phase` is `PR_REVIEW_LIST`,
+ * `PR_REVIEW_SETTLE` or `PR_REVIEW_FIX`. */
 export function prReviewShapeError(phase: string, value: unknown) {
   if (!isRecord(value)) return `${phase} reply must be a structured object`;
   if (phase === PR_REVIEW_LIST) {
@@ -89,6 +122,17 @@ export function prReviewShapeError(phase: string, value: unknown) {
       return "review findings must be an array";
     for (const [index, item] of value.findings.entries()) {
       const error = listedFindingError(item, index);
+      if (error) return error;
+    }
+    return undefined;
+  }
+  if (phase === PR_REVIEW_SETTLE) {
+    if (value.result !== "settled")
+      return `Unsupported settle result: ${String(value.result)}; give "settled"`;
+    if (!Array.isArray(value.outcomes))
+      return "settle outcomes must be an array";
+    for (const [index, item] of value.outcomes.entries()) {
+      const error = settleOutcomeError(item, index);
       if (error) return error;
     }
     return undefined;
@@ -125,9 +169,12 @@ export function listedFindings(value: Raw): ListedFinding[] {
 export const confirmedOf = (findings: readonly ListedFinding[]) =>
   findings.filter((finding) => finding.confirmed);
 
-/** The confirmed findings as the fix prompt shows them, numbered from 1. */
-export function confirmedFindingsText(findings: readonly ListedFinding[]) {
-  return confirmedOf(findings)
+/** The findings the settle turn is asked about, in the order it numbers them. */
+export const suspicionsOf = (findings: readonly ListedFinding[]) =>
+  findings.filter((finding) => !finding.confirmed);
+
+const numberedText = (findings: readonly ListedFinding[]) =>
+  findings
     .map((finding, index) => {
       const place =
         finding.line === null
@@ -136,6 +183,57 @@ export function confirmedFindingsText(findings: readonly ListedFinding[]) {
       return `${index + 1}. [${finding.severity}, ${finding.axis}] ${finding.title} (${place})\n${finding.body}`;
     })
     .join("\n\n");
+
+/** The confirmed findings as the fix prompt shows them, numbered from 1. */
+export const confirmedFindingsText = (findings: readonly ListedFinding[]) =>
+  numberedText(confirmedOf(findings));
+
+/** The suspicions as the settle prompt shows them, in the form of the fix prompt, numbered from 1. */
+export const suspicionsText = (findings: readonly ListedFinding[]) =>
+  numberedText(suspicionsOf(findings));
+
+/** The settle outcomes of a reply that passed `prReviewShapeError`. A number is read once, the first time; a number that
+ * is not one of the `count` suspicions is dropped, so the reply cannot add a finding. */
+export function settleOutcomes(value: Raw, count: number) {
+  const outcomes = new Map<number, SettleOutcome>();
+  for (const item of value.outcomes as Raw[]) {
+    const number = item.number as number;
+    if (number > count || outcomes.has(number)) continue;
+    outcomes.set(number, {
+      number,
+      status: item.status as SettleOutcome["status"],
+      ...(item.status === "confirmed"
+        ? { severity: item.severity as SettleOutcome["severity"] }
+        : {}),
+      reason: String(item.reason),
+    });
+  }
+  return outcomes;
+}
+
+/** The findings once the settle turn has answered: a confirmed suspicion is a confirmed finding of the settle turn's
+ * severity, every other suspicion stays as it was, and each one asked about keeps its answer. A suspicion with no answer
+ * is `unanswered`. */
+export function settleFindings(
+  findings: readonly ListedFinding[],
+  outcomes: ReadonlyMap<number, SettleOutcome>,
+): ListedFinding[] {
+  let number = 0;
+  return findings.map((finding) => {
+    if (finding.confirmed) return finding;
+    number += 1;
+    const outcome = outcomes.get(number);
+    if (!outcome) return { ...finding, settle: { status: "unanswered" } };
+    const settle = { status: outcome.status, reason: outcome.reason };
+    return outcome.status === "confirmed"
+      ? {
+          ...finding,
+          confirmed: true,
+          severity: outcome.severity ?? "optional",
+          settle,
+        }
+      : { ...finding, settle };
+  });
 }
 
 /** The fix outcomes of a reply that passed `prReviewShapeError`. A number is read once, the first time; a number that is
@@ -187,6 +285,7 @@ export function prReviewResult({
       body: finding.body,
       severity: finding.severity,
       confirmed: finding.confirmed,
+      ...(finding.settle ? { settle: finding.settle } : {}),
     };
     if (!finding.confirmed)
       return {

@@ -313,10 +313,20 @@ function prReviewCheckLines(review: ReviewFindingSet): string[] {
   const { unresolvedFindings } = reviewOutcome(review);
   const open = (review.findings ?? []).filter(
     (finding) =>
-      finding.disposition !== "fixed" && !unresolvedFindings.includes(finding),
+      finding.disposition !== "fixed" &&
+      !unresolvedFindings.includes(finding) &&
+      finding.settle?.status !== "ruled-out",
   );
+  // What the settle turn said of a suspicion it could not settle; any other finding says why it was not fixed.
+  const afterBody = (finding: ReviewFinding) => {
+    if (finding.confirmed !== true && finding.settle?.status === "blocked")
+      return ` Could not settle: ${finding.settle.reason ?? "no reason given"}`;
+    if (finding.confirmed !== true && finding.settle?.status === "unanswered")
+      return " The settle turn gave no answer.";
+    return finding.reason ? ` Not fixed: ${finding.reason}` : "";
+  };
   const line = (label: string, finding: ReviewFinding) =>
-    `- ${label} (${finding.severity}, ${finding.axis}): ${finding.title} (${place(finding)}): ${finding.body}${finding.reason ? ` Not fixed: ${finding.reason}` : ""}`;
+    `- ${label} (${finding.severity}, ${finding.axis}): ${finding.title} (${place(finding)}): ${finding.body}${afterBody(finding)}`;
   const lines = [
     ...unresolvedLines(review),
     ...open
@@ -327,6 +337,16 @@ function prReviewCheckLines(review: ReviewFindingSet): string[] {
       .map((finding) => line("Minor", finding)),
   ];
   return lines;
+}
+
+/** The suspicions the settle turn ruled out, one line each with the reason it gave. They need no action. */
+export function ruledOutFindingLines(review: ReviewFindingSet): string[] {
+  return (review.findings ?? [])
+    .filter((finding) => finding.settle?.status === "ruled-out")
+    .map(
+      (finding) =>
+        `- ${finding.title} (${place(finding)}): ${finding.settle?.reason ?? "no reason given"}`,
+    );
 }
 
 /** The findings a pull request review fixed, one line each with the commit that fixed it. */

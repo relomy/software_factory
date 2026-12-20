@@ -177,6 +177,77 @@ test("a required finding that is not confirmed is saved as optional and does not
   );
 });
 
+test("a suspicion the settle turn confirmed as required and nobody fixed holds the pull request, and the run record holds the answer", async () => {
+  const { state, events, comments } = await review([
+    finding({
+      reason: "Needs a decision on the key",
+      settle: { status: "confirmed", reason: "A throwaway test failed." },
+    }),
+  ]);
+  assert.equal(state.status, "needs-human");
+  assert.equal(state.reasonKind, "unresolved-findings");
+  assert.deepEqual(events, ["comment"]);
+  assert.match(comments[0]!, /The pull request stays a draft/);
+  assert.deepEqual(
+    (state.reviewFindings as Array<{ settle?: unknown }>)[0]?.settle,
+    {
+      status: "confirmed",
+      reason: "A throwaway test failed.",
+    },
+  );
+});
+
+test("a suspicion the settle turn could not settle is listed with what stopped it and does not hold", async () => {
+  const { state, events, comments } = await review([
+    finding({
+      severity: "optional",
+      confirmed: false,
+      reason: "Not confirmed by the review, so it was not fixed.",
+      settle: { status: "blocked", reason: "The test needs a live token." },
+    }),
+    finding({
+      title: "Never answered",
+      severity: "optional",
+      confirmed: false,
+      reason: "Not confirmed by the review, so it was not fixed.",
+      settle: { status: "unanswered" },
+    }),
+  ]);
+  assert.equal(state.status, "human-review");
+  assert.deepEqual(events, ["comment", "ready"]);
+  assert.match(
+    comments[0]!,
+    /Suspected, not confirmed \(optional, spec\): Dedup is missing[^\n]*Could not settle: The test needs a live token\./,
+  );
+  assert.match(
+    comments[0]!,
+    /Suspected, not confirmed \(optional, spec\): Never answered[^\n]*The settle turn gave no answer\./,
+  );
+});
+
+test("a ruled-out suspicion is kept in folded details with its reason and is not listed under Check before merging", async () => {
+  const { state, comments } = await review([
+    finding({
+      severity: "optional",
+      confirmed: false,
+      reason: "Not confirmed by the review, so it was not fixed.",
+      settle: { status: "ruled-out", reason: "Guarded at src/a.ts:3." },
+    }),
+  ]);
+  assert.equal(state.status, "human-review");
+  const comment = comments[0]!;
+  const [checkBefore = "", details = ""] = comment.split(
+    /<details>\n<summary>Ruled out/,
+  );
+  assert.match(checkBefore, /Nothing left to check/);
+  assert.doesNotMatch(checkBefore, /Dedup is missing/);
+  assert.match(
+    details,
+    /Dedup is missing \(src\/a\.ts:12\): Guarded at src\/a\.ts:3\./,
+  );
+  assert.match(details, /<\/details>/);
+});
+
 test("an optional confirmed finding is listed as minor and ends human-review with the pull request ready", async () => {
   const { state, events, comments } = await review([
     finding({ severity: "optional" }),

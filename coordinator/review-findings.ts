@@ -17,6 +17,12 @@ export const FINDING_DISPOSITIONS = [
   "declined",
   "unresolved",
 ] as const;
+export const SETTLE_RESULTS = [
+  "confirmed",
+  "ruled-out",
+  "blocked",
+  "unanswered",
+] as const;
 export const CRITERION_EVIDENCE = [
   "tested",
   "inferred",
@@ -41,6 +47,11 @@ export interface ReviewFinding {
   confirmed?: boolean;
   /** A pull request review only: the commit that fixed a `fixed` finding. */
   commit?: string;
+  /** A pull request review only: the settle turn's answer to this suspicion; `unanswered` when it gave none. */
+  settle?: {
+    status: (typeof SETTLE_RESULTS)[number];
+    reason?: string;
+  };
 }
 
 /** A criterion's red run, as the reviewer reports it: the command, its failing exit status, and what it reverted or
@@ -122,6 +133,11 @@ function findingError(item: unknown, index: number): string | undefined {
     return `${at} confirmed must be true or false`;
   if (item.commit !== undefined && typeof item.commit !== "string")
     return `${at} commit must be a string`;
+  if (
+    item.settle !== undefined &&
+    !(isRecord(item.settle) && isOneOf(SETTLE_RESULTS, item.settle.status))
+  )
+    return `${at} settle must have a status of ${SETTLE_RESULTS.join(", ")}`;
   if (item.severity === "required" && item.disposition === "declined")
     return `${at} is required, so it cannot be declined: fix it or leave it unresolved with a reason`;
   if (item.disposition !== "fixed" && !hasReason(item))
@@ -223,6 +239,14 @@ export function readReviewFindings(value: Record<string, unknown>): {
           ? { confirmed: item.confirmed }
           : {}),
         ...(isText(item.commit) ? { commit: item.commit } : {}),
+        ...(isRecord(item.settle) && isOneOf(SETTLE_RESULTS, item.settle.status)
+          ? {
+              settle: {
+                status: item.settle.status,
+                ...reasonOf(item.settle),
+              },
+            }
+          : {}),
       });
   const criteria: ReviewCriterion[] = [];
   for (const item of (value.criteria ?? []) as Raw[])

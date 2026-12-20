@@ -3,210 +3,22 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { agentPhaseHarness, PROVIDERS } from "./agent-phase-harness.ts";
-import type { Provider } from "./agent-phase-harness.ts";
-import {
-  claudeAssistantText,
-  claudeResult,
-  codexAgentMessage,
-  codexStreamError,
-} from "./provider-stream-fixtures.ts";
+import { PROVIDERS } from "./agent-phase-harness.ts";
+import { codexStreamError } from "./provider-stream-fixtures.ts";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
-import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
-import type { PhaseContext } from "./run-task-types.ts";
-
-const FIXED = "9".repeat(40);
-const REWRITTEN = "8".repeat(40);
-const OLDER = "7".repeat(40);
-const PROSE =
-  "Reviewed. The retry loop never stops when the token is revoked (src/a.ts:12).";
-
-const finding = (extra: Record<string, unknown> = {}) => ({
-  axis: "spec",
-  title: "Retry never stops",
-  path: "src/a.ts",
-  line: 12,
-  body: "A revoked token retries forever.",
-  severity: "required",
-  confirmed: true,
-  ...extra,
-});
-const list = (...findings: unknown[]) =>
-  block(JSON.stringify({ result: "reviewed", findings }));
-const fixed = (...outcomes: unknown[]) =>
-  block(JSON.stringify({ result: "fixed", outcomes }));
-
-type PrintingAgent = Parameters<ModelTurn>[0]["agent"] & {
-  name: string;
-  parseStreamLine: (line: string) => Array<{ type: string; text?: string }>;
-  buildPrintCommand: (options: {
-    prompt: string;
-    dangerouslySkipPermissions: boolean;
-  }) => {
-    command: string;
-  };
-};
-
-interface Script {
-  prose?: string;
-  // The messages the first turn sends, as the provider's stream reports them; the last is its final message. The turn's
-  // `stdout` is then all of them joined, as Sandcastle joins them.
-  messages?: string[];
-  // A stream line the provider prints after its last message.
-  lastLine?: string;
-  provider?: Provider;
-  // The replies of the turns after the first, in order; a function runs inside the turn.
-  replies: Array<
-    | string
-    | ((
-        moveHead: (to?: string) => void,
-        status: (value: string) => void,
-      ) => string | Error)
-  >;
-}
-
-// What `git rev-list <from>..<to>` prints: FIXED follows the reviewed head, REWRITTEN replaced it, OLDER came before it.
-function history(range: string, reviewed: string) {
-  const answers: Record<string, string> = {
-    [`${reviewed}..${FIXED}`]: FIXED,
-    [`${reviewed}..${REWRITTEN}`]: REWRITTEN,
-    [`${REWRITTEN}..${reviewed}`]: reviewed,
-    [`${OLDER}..${reviewed}`]: reviewed,
-  };
-  return answers[range] ? `${answers[range]}\n` : "";
-}
-
-// The stream lines a provider prints for a turn that sends `messages`; the last is the final message.
-function streamLines(provider: Provider, messages: string[]) {
-  if (provider === "codex")
-    return messages.map((text) => codexAgentMessage(text));
-  return [
-    ...messages.map((text) => claudeAssistantText(text)),
-    claudeResult(messages.at(-1)!),
-  ];
-}
-
-async function reviewHarness({
-  prose = PROSE,
-  messages,
-  lastLine,
-  provider = "claude",
-  replies,
-}: Script) {
-  const prompts: string[] = [];
-  const agents: string[] = [];
-  const order: string[] = [];
-  const turn = (stdout: string, remaining: Script["replies"]): object => ({
-    stdout,
-    commits: [],
-    iterations: [{ sessionId: "sess-1" }],
-    resume: async (prompt: string) => {
-      prompts.push(prompt);
-      order.push(prompts.length === 1 ? "list" : `resume-${prompts.length}`);
-      const next = remaining[0];
-      if (next === undefined) throw new Error("no turn scripted");
-      const reply =
-        typeof next === "function"
-          ? next(moveHead, (value) => {
-              harness.sandbox.status = value;
-            })
-          : next;
-      if (reply instanceof Error)
-        throw Object.assign(reply, { name: "AgentError" });
-      return turn(reply, remaining.slice(1));
-    },
-  });
-  const harness = await agentPhaseHarness(
-    (async (options: Parameters<ModelTurn>[0]) => {
-      agents.push(
-        (options.agent as PrintingAgent).buildPrintCommand({
-          prompt: "P",
-          dangerouslySkipPermissions: true,
-        }).command,
-      );
-      agents.push(await readFile(options.promptFile, "utf8"));
-      if (!messages) return turn(prose, replies);
-      const agent = options.agent as PrintingAgent;
-      const texts = [
-        ...streamLines(provider, messages),
-        ...(lastLine ? [lastLine] : []),
-      ].flatMap((line) =>
-        agent
-          .parseStreamLine(line)
-          .filter((event) => event.type === "text")
-          .map((event) => event.text),
-      );
-      return turn(texts.join(""), replies);
-    }) as ModelTurn,
-    { provider },
-  );
-  const moveHead = (to = FIXED) => {
-    harness.sandbox.head = to;
-  };
-  const commands: string[] = [];
-  harness.state.probeResult = (command) => {
-    commands.push(command);
-    if (command.startsWith("git rev-list"))
-      return {
-        exitCode: 0,
-        stdout: history(command.split(" ").at(-1)!, harness.head),
-        stderr: "",
-      };
-    if (command.startsWith("git reset --hard")) {
-      harness.sandbox.head = harness.head;
-      harness.sandbox.status = "";
-    }
-    return { exitCode: 0, stdout: "factory-heredoc-probe\n", stderr: "" };
-  };
-  const lists: unknown[] = [];
-  const discards: unknown[] = [];
-  const context = {
-    ...harness.context,
-    prReview: true,
-    recordReviewList: async (saved: unknown) => {
-      order.push("list-saved");
-      lists.push(saved);
-    },
-    recordReviewDiscard: async (discarded: unknown) => {
-      discards.push(discarded);
-    },
-  };
-  const run = async (signal?: AbortSignal, extra: Partial<PhaseContext> = {}) =>
-    (await harness.runner.run("review", {
-      ...context,
-      ...extra,
-      ...(signal ? { signal } : {}),
-    } as never)) as Record<string, unknown>;
-  return Object.assign(harness, {
-    prompts,
-    agents,
-    order,
-    commands,
-    lists,
-    discards,
-    run,
-    moveHead,
-  });
-}
-
-type Harness = Awaited<ReturnType<typeof reviewHarness>>;
-const dispositions = (result: Record<string, unknown>) =>
-  (result.findings as Array<{ disposition: string }>).map(
-    (item) => item.disposition,
-  );
-const withHarness = async (
-  script: Script,
-  body: (harness: Harness) => Promise<void>,
-) => {
-  const harness = await reviewHarness(script);
-  try {
-    await body(harness);
-  } finally {
-    await harness.cleanup();
-  }
-};
+import {
+  dispositions,
+  finding,
+  FIXED,
+  fixed,
+  list,
+  OLDER,
+  PROSE,
+  REWRITTEN,
+  settled,
+  withHarness,
+} from "./sandcastle-runner-pr-review-harness.ts";
 
 for (const provider of PROVIDERS)
   test(`${provider}: the first turn is prose with no result schema, and the first two prompts never mention fixing`, () =>
@@ -235,7 +47,9 @@ test("a finding that is not confirmed is never fixed, and a required one is save
     { replies: [list(finding({ confirmed: false }))] },
     async (harness) => {
       const result = await harness.run();
-      assert.equal(harness.prompts.length, 1);
+      // The only turn after the list is the settle turn, which has no scripted reply and so fails.
+      assert.equal(harness.prompts.length, 2);
+      assert.match(harness.prompts[1]!, /Settle each suspicion/u);
       assert.deepEqual(harness.lists, []);
       const [saved] = result.findings as Array<Record<string, unknown>>;
       assert.equal(saved!.severity, "optional");
@@ -249,6 +63,7 @@ test("a confirmed finding is saved before the fix turn runs, and the fix turn ge
     {
       replies: [
         list(finding(), finding({ title: "Just a hunch", confirmed: false })),
+        settled({ number: 1, status: "blocked", reason: "Stuck." }),
         (moveHead) => {
           moveHead();
           return fixed({ number: 1, status: "fixed", commit: FIXED });
@@ -257,21 +72,22 @@ test("a confirmed finding is saved before the fix turn runs, and the fix turn ge
     },
     async (harness) => {
       const result = await harness.run();
-      assert.deepEqual(harness.order.slice(0, 3), [
+      assert.deepEqual(harness.order.slice(0, 4), [
         "list",
-        "list-saved",
         "resume-2",
+        "list-saved",
+        "resume-3",
       ]);
       assert.equal(harness.lists.length, 1);
       assert.match(
-        harness.prompts[1]!,
+        harness.prompts[2]!,
         /Now fix the confirmed findings listed below/u,
       );
       assert.match(
-        harness.prompts[1]!,
+        harness.prompts[2]!,
         /1\. \[required, spec\] Retry never stops/u,
       );
-      assert.doesNotMatch(harness.prompts[1]!, /Just a hunch/u);
+      assert.doesNotMatch(harness.prompts[2]!, /Just a hunch/u);
       assert.deepEqual(dispositions(result), ["fixed", "unresolved"]);
       assert.equal(result.head, FIXED);
       assert.equal(
@@ -550,7 +366,7 @@ for (const provider of PROVIDERS) {
       async (harness) => {
         const result = await harness.run();
         assert.equal(result.details, PROSE);
-        assert.equal(harness.prompts.length, 1);
+        assert.equal(harness.prompts.length, 2);
         assert.match(
           harness.prompts[0]!,
           /List the findings you already wrote/u,

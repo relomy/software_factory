@@ -9,6 +9,7 @@ import {
   checkBeforeMergingParts,
   fixedFindingLines,
   reviewOutcome,
+  ruledOutFindingLines,
   savedReviewGate,
   type SavedReviewGate,
 } from "./review-gate.ts";
@@ -24,20 +25,23 @@ import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
 // The lines are the model's text. One line each, and no `</details>` or `<summary` in them, so they cannot close the
 // section early or open another; the standards review's section follows this one.
-function processFlagsSection(lines: string[]) {
+function foldedSection(title: string, lines: string[]) {
   const safe = (line: string) =>
     neutralizeMarkers(line)
       .replaceAll(/\s*[\r\n]\s*/gu, " ")
       .replaceAll(/<(\/?)(details|summary)/giu, "<\\$1$2");
   return [
     "<details>",
-    `<summary>Review process flags (${lines.length})</summary>`,
+    `<summary>${title} (${lines.length})</summary>`,
     "",
     ...lines.map(safe),
     "",
     "</details>",
   ].join("\n");
 }
+
+const processFlagsSection = (lines: string[]) =>
+  foldedSection("Review process flags", lines);
 
 export function buildReviewCommentBody({
   marker,
@@ -110,6 +114,9 @@ export function buildReviewCommentBody({
       ].join("\n"),
     );
     if (processFlags.length) review.push(processFlagsSection(processFlags));
+    const ruledOut = result.prReview ? ruledOutFindingLines(result) : [];
+    if (ruledOut.length)
+      review.push(foldedSection("Ruled out by the settle turn", ruledOut));
     const fixed = result.prReview ? fixedFindingLines(result) : [];
     if (fixed.length)
       review.push(
