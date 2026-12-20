@@ -34,7 +34,7 @@ This run is optional and separate. An issue labelled `agent:explore` starts it. 
 flowchart TB
   issue([Issue]) --> load["Coordinator<br/>gathers the issue and its discussion"]
   load --> explorer["Explorer<br/>investigates, may try things out"]
-  explorer -- "its report" --> post["Coordinator<br/>posts the report"]
+  explorer -- "its report" --> post["Coordinator<br/>throws away any trial edits"]
   post --> done([Report posted on the issue])
 
   classDef fresh fill:#dbeafe,stroke:#2563eb,color:#0f172a
