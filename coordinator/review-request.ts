@@ -27,6 +27,13 @@ const VALUE_OPTIONS = new Set([
   "--actions-run-attempt",
 ]);
 
+function positiveSafeInteger(value: string): number | undefined {
+  const number = Number(value);
+  return /^[1-9][0-9]*$/u.test(value) && Number.isSafeInteger(number)
+    ? number
+    : undefined;
+}
+
 /**
  * Splits `review` arguments into the requested pull request number and the remaining `run` options.
  *   -> { pullRequest, runArguments }
@@ -35,6 +42,8 @@ export function parseReviewArguments(args: string[]) {
   let pullRequest: number | undefined;
   let replay = false;
   let head: string | undefined;
+  let actionsRunId: number | undefined;
+  let actionsRunAttempt: number | undefined;
   const runArguments: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const option = args[index]!;
@@ -69,13 +78,25 @@ export function parseReviewArguments(args: string[]) {
       if (!/^[0-9a-f]{40}$/iu.test(value))
         throw new Error("--head requires a full commit sha (40 hex digits)");
       head = value.toLowerCase();
+    } else if (option === "--actions-run-id") {
+      actionsRunId = positiveSafeInteger(value);
+    } else if (option === "--actions-run-attempt") {
+      actionsRunAttempt = positiveSafeInteger(value);
     } else runArguments.push(option, value);
   }
   if (pullRequest === undefined)
     throw new Error(`--pr is required. ${REVIEW_USAGE}`);
   if (head !== undefined && !replay)
     throw new Error(`--head requires --replay. ${REVIEW_USAGE}`);
-  return { pullRequest, runArguments, replay, head };
+  return {
+    pullRequest,
+    runArguments,
+    replay,
+    head,
+    ...(actionsRunId !== undefined && actionsRunAttempt !== undefined
+      ? { actionsRun: { id: actionsRunId, attempt: actionsRunAttempt } }
+      : {}),
+  };
 }
 
 const RUN_MARKER = /<!--[ \t]*software-factory-run:([^\s>]*)[ \t]*-->/giu;

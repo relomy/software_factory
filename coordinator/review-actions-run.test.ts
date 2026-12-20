@@ -1,7 +1,7 @@
 // The Review's run-started lifecycle event names the receiver's GitHub Actions run, so a dashboard can find the live
 // diagnostics folder. Only the receiver passes it; a local Review starts without it.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -18,18 +18,16 @@ async function startedEvent(extra: string[]) {
       const runners = recordingRunners({
         checks: () => ({ result: "failed", findings: ["red"] }),
       });
-      await runCli([...args, ...extra], {
+      await runCli(["review", "--pr", "7", ...args.slice(5), ...extra], {
         createWriters,
         createPhaseRunner: runners.createPhaseRunner,
       });
+      const diagnostics = join(stateDir, "diagnostics");
+      const folders = await readdir(diagnostics);
+      assert.equal(folders.length, 1);
       const lines = (
         await readFile(
-          join(
-            stateDir,
-            "diagnostics",
-            "review-7",
-            "coordinator-lifecycle.jsonl",
-          ),
+          join(diagnostics, folders[0]!, "coordinator-lifecycle.jsonl"),
           "utf8",
         )
       )
@@ -91,3 +89,12 @@ test("one value alone is omitted", async () => {
   const started = await startedEvent(["--actions-run-id", "1234567890"]);
   assert.equal(Object.hasOwn(started, "actionsRun"), false);
 });
+
+for (const flag of ["--actions-run-id", "--actions-run-attempt"]) {
+  test(`run rejects Review-only flag ${flag}`, async () => {
+    await assert.rejects(
+      runCli(["run", flag, "1"]),
+      new RegExp(`Unknown option: ${flag}`),
+    );
+  });
+}
