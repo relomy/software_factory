@@ -44,7 +44,10 @@ test("a fresh run with an introduced check failure is corrected, then passes", a
     ]);
     // The model's "unrelated" blocker is ignored: the verified attribution reaches the prompt and the report.
     assert.deepEqual(prompts, [["[introduced] check-02 exited with code 1"]]);
-    assert.match(state.report.body, /check-02: introduced/);
+    assert.match(
+      state.report.body,
+      /^- check-02 fails on 3333333 and passes on the starting commit, so this run broke it\.$/m,
+    );
     assert.deepEqual(state.checkAttempts[0].attribution, [
       { check: "check-02", attribution: "introduced" },
     ]);
@@ -69,7 +72,10 @@ test("a pre-existing check failure ends checks-failed, says main is red, and pub
     assert.deepEqual(state.checkAttempts[0].attribution, [
       { check: "check-03", attribution: "pre-existing" },
     ]);
-    assert.match(state.report.body, /check-03: pre-existing/);
+    assert.match(
+      state.report.body,
+      /^- check-03 fails on 3333333 and already failed on the starting commit, so it was not corrected\.$/m,
+    );
     assert.match(state.report.body, /Main is already red/);
     assert.match(state.report.body, /check-03/);
     assert.match(state.report.body, new RegExp(startingCommit));
@@ -108,7 +114,7 @@ test("an unknown check failure ends checks-failed without correction", async () 
     ]);
     assert.match(
       state.report.body,
-      /check-01: unknown at commit 3{40}: the re-run on the starting commit 1111111 failed to complete \(baseline worktree failed\)/,
+      /^- check-01 fails on 3333333\. Whether this run broke it is unknown: the re-run on the starting commit 1111111 failed to complete \(baseline worktree failed\)$/m,
     );
     assert.doesNotMatch(state.report.body, /Main is already red/);
   });
@@ -145,7 +151,7 @@ test("a check failure with setup failed on the starting commit is unknown, and t
     ]);
     assert.match(
       state.report.body,
-      /check-02: unknown at commit 3{40}: setup failed on 1111111 \(`npm ci` exited 1\), so no check ran on the starting commit/,
+      /^- check-02 fails on 3333333\. Whether this run broke it is unknown: setup failed on 1111111 \(`npm ci` exited 1\), so no check ran on the starting commit$/m,
     );
     assert.doesNotMatch(state.report.body, /Main is already red/);
   });
@@ -174,7 +180,7 @@ test("a check failure when the head is the starting commit is unknown with no ba
     ]);
     assert.match(
       state.report.body,
-      /check-01: unknown at commit 1{40}: the head is the starting commit 1111111, so there is no baseline to compare with/,
+      /^- check-01 fails on 1111111\. Whether this run broke it is unknown: the head is the starting commit 1111111, so there is no baseline to compare with$/m,
     );
     assert.doesNotMatch(state.report.body, /Main is already red/);
   });

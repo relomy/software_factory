@@ -126,7 +126,10 @@ test("a setup failure introduced at head is corrected, and the correction is re-
     assert.deepEqual(state.checkAttempts[0].attribution, [
       { check: "setup", attribution: "introduced" },
     ]);
-    assert.match(state.report.body, /setup: introduced/);
+    assert.match(
+      state.report.body,
+      /^- Setup fails on 3333333 and passes on the starting commit, so this run broke it\.$/m,
+    );
   });
 });
 
@@ -147,7 +150,10 @@ test("a setup failure on the starting commit too ends checks-failed as main red,
     assert.deepEqual(state.checkAttempts[0].attribution, [
       { check: "setup", attribution: "pre-existing" },
     ]);
-    assert.match(state.report.body, /setup: pre-existing/);
+    assert.match(
+      state.report.body,
+      /^- Setup fails on 3333333 and already failed on the starting commit, so it was not corrected\.$/m,
+    );
     assert.match(state.report.body, /Main is already red/);
   });
 });

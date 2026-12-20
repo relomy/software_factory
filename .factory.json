@@ -5,7 +5,8 @@
     "npm run typecheck",
     "npm run boundaries",
     "npm run docs:paths",
-    "npm run format:check"
+    "npm run format:check",
+    "npm run test:contract"
   ],
   "handoff": {
     "sensitivePaths": [

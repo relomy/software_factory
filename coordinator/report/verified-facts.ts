@@ -54,7 +54,12 @@ interface VerifiedFactsState {
   writerIdentity?: unknown;
   startingCommit?: string;
   currentHead?: string;
-  executionConfig?: { runner?: string; branch?: string } | null;
+  executionConfig?: {
+    runner?: string;
+    branch?: string;
+    /** The configured check commands, in order; `check-NN` is the NNth. Absent from runs saved before they were kept. */
+    checkCommands?: unknown;
+  } | null;
   sandboxHooks?: { outcome: string } | null;
   sandcastleIgnore?: { outcome: string } | null;
   workspace?: {
@@ -126,17 +131,8 @@ export function appendVerifiedFacts(
   if (timeout) lines.push(`- ${timeout.message}`);
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
   for (const attempt of state.checkAttempts ?? [])
-    for (const {
-      check: checkResult,
-      attribution,
-      reason,
-      evidence,
-    } of attempt.attribution ?? [])
-      lines.push(
-        attribution === "unknown"
-          ? `- Failing check ${checkResult}: unknown at commit ${attempt.head}${unknownReasonText(reason, evidence)}`
-          : `- Failing check ${checkResult}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`,
-      );
+    for (const failure of attempt.attribution ?? [])
+      lines.push(`- ${failingCheckText(state, failure, attempt.head)}`);
   const review = [...(state.history ?? [])]
     .reverse()
     .find((entry) => entry.phase === "review" && entry.status === "completed");
@@ -144,6 +140,55 @@ export function appendVerifiedFacts(
     lines.push(
       `- Review ${review.result!.result} commit ${review.result!.reviewedHead}`,
     );
+}
+
+/**
+ * What a failing check is called: its command in a code span (so `@scope/pkg` or `*` in it is inert on GitHub), `Setup`, or its recorded name when the commands are not saved.
+ * `executionConfig.checkCommands` is written by run-execution.ts; `check-NN` is the 1-based position in that list,
+ * named by checkName in sandcastle-runner/check-execution.ts (docs/coordinator/target-repos.md).
+ */
+function checkLabel(state: VerifiedFactsState, check: string) {
+  if (check === "setup") return "Setup";
+  const number = /^check-(\d+)$/u.exec(check)?.[1];
+  const commands = state.executionConfig?.checkCommands;
+  const command: unknown =
+    number && Array.isArray(commands)
+      ? commands[Number(number) - 1]
+      : undefined;
+  return typeof command === "string" ? codeSpan(command) : check;
+}
+
+// A code span the text cannot close early: its delimiter is one backtick longer than the longest backtick run in
+// the text, padded with a space when the text starts or ends with a backtick. A line break would end the line, so
+// control characters become spaces.
+function codeSpan(text: string) {
+  const flat = text.replaceAll(/\p{Cc}/gu, " ");
+  const longest = Math.max(
+    0,
+    ...(flat.match(/`+/gu) ?? []).map((run) => run.length),
+  );
+  const delimiter = "`".repeat(longest + 1);
+  const pad = flat.startsWith("`") || flat.endsWith("`") ? " " : "";
+  return `${delimiter}${pad}${flat}${pad}${delimiter}`;
+}
+
+/** The line for one failing check: what failed on the checked commit and how the starting commit compared. */
+function failingCheckText(
+  state: VerifiedFactsState,
+  { check, attribution, reason, evidence }: AttributedFailure,
+  head: string,
+) {
+  const fails = `${checkLabel(state, check)} fails on ${head.slice(0, 7)}`;
+  switch (attribution) {
+    case "introduced":
+      return `${fails} and passes on the starting commit, so this run broke it.`;
+    case "pre-existing":
+      return `${fails} and already failed on the starting commit, so it was not corrected.`;
+    case "unknown":
+      return `${fails}. Whether this run broke it is unknown${unknownReasonText(reason, evidence)}`;
+    default:
+      return `${fails} (${attribution})`;
+  }
 }
 
 /** How the last check attempt relates to the attempt before it, for the "Checks" line. */
