@@ -75,7 +75,7 @@ A run gets two corrections in total. If it still can't pass, or needs an answer 
 
 ## Reviewing the pull request
 
-This is a separate run. It normally starts by itself after the first one, or when you label a pull request `agent:review`. Blue is where the agent starts fresh; green is the same agent carrying on.
+This is a separate run. It normally starts by itself after the run that writes the change, or when you label a pull request `agent:review`. Blue is where the agent starts fresh; green is the same agent carrying on.
 
 ```mermaid
 flowchart TB
@@ -108,6 +108,6 @@ flowchart TB
 
 If there is nothing to settle, that step is skipped. Anything it still can't prove or rule out is left for you in the review.
 
-This agent never sees the implementer's or the first reviewer's conversation. It isn't given the first reviewer's posted comment either, so it starts with its own view of the change.
+This agent never sees the implementer's or the reviewer's conversation from the run that wrote the change. It isn't given that reviewer's posted comment either, so it starts with its own view of the change.
 
 For the full detail, see [architecture.md](architecture.md).
