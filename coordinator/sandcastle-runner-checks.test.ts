@@ -288,3 +288,100 @@ test("baseline checks run in a throwaway checks sandbox at the baseline commit, 
     await root.cleanup();
   }
 });
+
+const failedCheck =
+  (stdout: string, stderr = "") =>
+  () => ({
+    exitCode: 1,
+    stdout,
+    stderr,
+  });
+
+test("a failed check with short output keeps it whole with no marker", async () => {
+  const { root, runner } = await checksRunner(failedCheck("x".repeat(3990)));
+  try {
+    const result = await runner.run("checks", { checkAttempt: 1 });
+
+    assert.equal(result.result, "failed");
+    assert.deepEqual(result.findings, [
+      `check-01 exited with code 1\n${"x".repeat(3990)}`,
+    ]);
+  } finally {
+    await runner.close();
+    await root.cleanup();
+  }
+});
+
+test("a failed check with no output reads as before", async () => {
+  const { root, runner } = await checksRunner(failedCheck(""));
+  try {
+    const result = await runner.run("checks", { checkAttempt: 1 });
+
+    assert.equal(result.result, "failed");
+    assert.deepEqual(result.findings, ["check-01 exited with code 1"]);
+  } finally {
+    await runner.close();
+    await root.cleanup();
+  }
+});
+
+test("a failed check with stderr-only output keeps it", async () => {
+  const { root, runner } = await checksRunner(failedCheck("", "boom"));
+  try {
+    const result = await runner.run("checks", { checkAttempt: 1 });
+
+    assert.equal(result.result, "failed");
+    assert.deepEqual(result.findings, ["check-01 exited with code 1\nboom"]);
+  } finally {
+    await runner.close();
+    await root.cleanup();
+  }
+});
+
+test("a failed check with long output keeps its start and end, marks the cut and saves the full output", async () => {
+  const banners = "> pkg@1.0.0 lint\n> ts-standard\n";
+  const diagnosticStart =
+    "src/a.ts:1:1 error ts-standard/max-llm-tokens: file is too long\n";
+  const body = Array.from(
+    { length: 1000 },
+    (_, line) => `const value${line} = ${line};`,
+  ).join("\n");
+  const stdout = `${banners}${diagnosticStart}${body}\nSummary: 1 problem`;
+  const { root, runner, diagnostic } = await checksRunner(failedCheck(stdout));
+  try {
+    const result = await runner.run("checks", { checkAttempt: 1 });
+    assert.equal(result.result, "failed");
+    const [finding] = result.findings;
+
+    assert.ok(finding!.startsWith("check-01 exited with code 1\n"));
+    assert.ok(
+      finding!.includes("ts-standard/max-llm-tokens: file is too long"),
+    );
+    assert.ok(finding!.endsWith("Summary: 1 problem"));
+    assert.equal(finding!.match(/characters cut/g)?.length, 1);
+    assert.ok(finding!.length < 4300);
+    const cut = Number(/(\d+) characters cut/.exec(finding!)![1]);
+    assert.ok(cut > 15000);
+    assert.ok(finding!.split("\n").every((line) => line.length < 100));
+    assert.equal(await diagnostic(result.diagnostics[0]!), stdout);
+  } finally {
+    await runner.close();
+    await root.cleanup();
+  }
+});
+
+test("a failed check with long output of emoji keeps the finding well formed", async () => {
+  const stdout = `a${"😀".repeat(3000)}`;
+  const { root, runner } = await checksRunner(failedCheck(stdout));
+  try {
+    const result = await runner.run("checks", { checkAttempt: 1 });
+    assert.equal(result.result, "failed");
+    const [finding] = result.findings;
+
+    assert.ok(finding!.isWellFormed());
+    assert.equal(finding!.match(/characters cut/g)?.length, 1);
+  } finally {
+    await runner.close();
+    await root.cleanup();
+  }
+});

@@ -1,5 +1,5 @@
 // One bound for every excerpt of model failure output that reaches saved state, the report or the lifecycle
-// record. It is the same bound the check path keeps for command output.
+// record. A failed check's finding has its own rule, in `check-output-excerpt.ts`.
 export const ERROR_EXCERPT_LIMIT = 4000;
 
 export function errorMessageText(error: unknown): string {
