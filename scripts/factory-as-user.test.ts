@@ -117,10 +117,7 @@ const refreshArgs = [
   "fixture-app",
 ];
 
-for (const [command, entry] of [
-  ["explore", "coordinator/cli.ts"],
-  ["onboard", "scripts/onboard-cli.ts"],
-] as const)
+for (const [command, entry] of [["explore", "coordinator/cli.ts"]] as const)
   test(`${command} fast-forwards the factory user's software_factory checkout with the App writer settings first`, () => {
     const { status, calls, stderr } = run([command, "relomy/dk_results"]);
     assert.equal(status, 0, stderr);
@@ -134,7 +131,7 @@ for (const [command, entry] of [
     assert.equal(coordinator[coordinator.indexOf("node") + 1], entry);
   });
 
-for (const command of ["explore", "onboard"])
+for (const command of ["explore"])
   test(`a refused refresh stops ${command} before any command runs, and says why`, () => {
     const { status, calls, stderr } = run([command, "relomy/dk_results"], {
       FAKE_REFRESH_STATUS: "1",
@@ -150,7 +147,7 @@ for (const command of ["explore", "onboard"])
     assert.match(stderr, /nothing ran/u);
   });
 
-for (const command of ["explore", "onboard"]) {
+for (const command of ["explore"]) {
   test(`a checkout without the refresh script stops ${command} with the one-time update, before any refresh or command`, () => {
     const { status, calls, stderr } = run([command, "relomy/dk_results"], {
       FAKE_SCRIPT: "absent",
@@ -193,17 +190,16 @@ test("a subcommand and the command's own flags pass through before the injected 
   ]);
 });
 
-test("onboarding runs as the factory user without writer arguments", () => {
-  const { status, sudoArgs } = run(["onboard", "relomy/dk_results", "--check"]);
-  assert.equal(status, 0);
-  assert.ok(sudoArgs);
-  assert.equal(sudoArgs[sudoArgs.indexOf("-u") + 1], "factory");
-  assert.deepEqual(sudoArgs.slice(sudoArgs.indexOf("node")), [
-    "node",
-    "scripts/onboard-cli.ts",
-    "relomy/dk_results",
-    "--check",
-  ]);
+test("onboard is refused before any sudo call, and names the operator command", () => {
+  for (const args of [
+    ["onboard", "relomy/dk_results", "--check"],
+    ["onboard", "relomy/dk_results"],
+  ]) {
+    const { status, calls, stderr } = run(args);
+    assert.notEqual(status, 0);
+    assert.deepEqual(calls, []);
+    assert.match(stderr, /npm run onboard/u);
+  }
 });
 
 for (const bad of [
@@ -231,8 +227,7 @@ test("an unknown command, a --repo override and missing App settings are refused
     [["explore", "relomy/dk_results", "--repo", "/Users/operator/x"], {}],
     [["explore", "relomy/dk_results", "--unattended"], {}],
     [["explore", "relomy/dk_results"], { FACTORY_APP_SLUG: "" }],
-    // The refresh needs the App settings, so onboarding does too.
-    [["onboard", "relomy/dk_results"], { FACTORY_APP_KEY_FILE: "" }],
+    [["explore", "relomy/dk_results"], { FACTORY_APP_KEY_FILE: "" }],
   ] as [string[], NodeJS.ProcessEnv][]) {
     const { status, calls } = run(args, env);
     assert.notEqual(status, 0, args.join(" "));

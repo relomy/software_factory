@@ -12,8 +12,8 @@ Every factory run, workflow or manual, executes as the **factory user** (see [GL
 
 - **The threat model is one-way.** The move protects the operator from the factory: model-run code and factory tools must not reach the operator's files or credentials. The operator stays an administrator and can read the factory user. Two-way isolation is out of scope.
 - **The operator's home folder is closed to the factory user** (mode 700, no granting ACL, other `staff`-readable places swept), and the factory user's home is mode 700. Run evidence is read through a narrow sudo rule, not a shared group.
-- **Logins and credentials move to the factory user.** It gets fresh Claude and Codex logins, and receives the App key, the setup-git tokens, the Langfuse env file and the dispatch token. The old logins are revoked at their providers; deleting a file does not revoke a token.
-- **The factory user's only GitHub identity is the App.** It has no `gh` login and no writer PAT. Every run is unattended and mints an App installation token, including a local `workflow_dispatch` of `factory.yml`. A GitHub read that does not use the minted token is a bug to fix, not a reason to add a PAT.
+- **Logins and credentials move to the factory user.** It gets fresh Claude and Codex logins, and receives the App key, the setup-git tokens, the Langfuse env file and the dispatch token. The old logins are revoked at their providers; deleting a file does not revoke a token. The operator keeps a copy of the App key for onboarding (see the 2026-12-20 amendment).
+- **The factory user's only GitHub identity is the App.** It has no `gh` login and no writer PAT. Every run is unattended and mints an App installation token, including a local `workflow_dispatch` of `factory.yml`. In a factory run, a GitHub read that does not use the minted token is a bug to fix, not a reason to add a PAT.
 - **Runs start through a wrapper.** The operator starts a coordinator command as the factory user, from the factory user's own checkout of `owner/repo` and never from an operator worktree, under a NOPASSWD sudoers rule that lets only the operator account run commands as the factory user.
 - **The product runner is a LaunchDaemon** with the factory user's `UserName` and `SessionCreate=true`, built by the same installer pattern as `cirunner`'s runner. Nothing may depend on a login keychain.
 - **The cutover is staged, and each step waits for the one before it:** provision the factory user; run a manual live gate as the factory user; move the runner; remove the factory credentials from the operator account. Until the last step, rollback means unloading the factory user's runner and reloading the operator's, which is unloaded and disabled, not deleted. The last step waits until the factory user's runner has served a real label-triggered run.
@@ -28,6 +28,7 @@ These stay on the operator account and are not factory runs:
 
 - factory_ops' scheduler LaunchAgent (factory_ops #18). It files requests.
 - The operator's own logins, including their `gh` login and personal Claude and Codex sessions.
+- Onboarding (`npm run onboard`), an operator action. It reads two credentials from the operator account: the dispatch token (for the dispatch secret and `--refresh-secrets`) and a copy of the App key (to mint installation tokens for the labels and the onboarding pull request).
 
 ## Consequences
 
@@ -47,3 +48,12 @@ The factory receiver (`factory.yml`) and the product runner are moving from `sof
 ## Amending note 2026-12-06 ([#932](https://github.com/relomy/software_factory/issues/932))
 
 A private repository that sets `FACTORY_FORWARDER_RUNS_ON` runs its forwarder on its CI runner; see [ADR 0018](0018-a-repository-variable-chooses-the-forwarders-runner.md).
+
+## Amending note 2026-12-20 ([#828](https://github.com/relomy/software_factory/issues/828))
+
+Onboarding stays an operator command, `npm run onboard`, run from the operator's own account. `scripts/factory-as-user.sh` refuses `onboard` before it runs anything. The earlier plan to split onboarding by identity, with the factory user doing the routine steps through the App token, is dropped.
+
+- The App cannot hold the Secrets, Workflows or Administration permissions ([ADR 0013](0013-github-app-installation-token-as-the-writer-identity.md)), so the operator has to run part of onboarding every time anyway.
+- This ADR's threat model is one-way: it protects the operator from code the factory runs. A command the operator runs from their own account, with their own copy of the App key, gives factory code no reach into that account.
+- Splitting would only delete that key copy, and the operator's own `gh` login already has more power over these repositories than the App key does.
+- The rule that a read without the minted token is a bug applies to factory runs only. No App permission is added, and the factory user gets no `gh` login or PAT.
