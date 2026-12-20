@@ -428,32 +428,6 @@ export function auditGaps(
     );
 }
 
-/** The `audit` member of a raw result, read leniently for the repair check (a malformed one is the shape check's). */
-export function auditOfOutput(output: unknown): ReviewAudit | undefined {
-  if (!isRecord(output) || auditError(output)) return undefined;
-  return readAudit(output);
-}
-
-/** The text sent back to the model, in the same session, when its result lacks the audit or its evidence; undefined
- * when nothing is missing. Only a `reviewed` result is asked. */
-export function auditRepairPrompt(
-  output: unknown,
-  diffTestFiles: readonly string[] | undefined,
-  moved: readonly string[] = [],
-): string | undefined {
-  if (!isRecord(output) || output.result !== "reviewed") return undefined;
-  if (output.audit !== undefined && output.audit !== null && auditError(output))
-    return undefined;
-  const gaps = auditGaps(
-    auditOfOutput(output),
-    diffTestFiles,
-    undefined,
-    moved,
-  );
-  if (gaps.length === 0) return undefined;
-  return `Your review result is missing audit evidence: ${gaps.join("; ")}. Give exactly one corrected result as your final output, in its \`report\` member, that keeps the same result and adds what is missing: the \`audit\` object (commandsRun, red, claims, risks, defects, couldNotRun) with, for each added test file, a \`red\` row (the recorded command that showed the test fail without the change) or a \`couldNotRun\` row with the exact error. Run the command if you have not. Do not repeat the task.`;
-}
-
 /** The context the flags are raised against. */
 export interface AuditEvidence {
   /** The review session's commands; absent when the record is unavailable. */

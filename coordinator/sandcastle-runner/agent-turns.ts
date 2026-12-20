@@ -28,14 +28,9 @@ import {
   correctionProblem,
   extraCorrectionProblem,
   modelExited,
-  withAddendum,
   type Correction,
 } from "./correction-turn.ts";
-import type {
-  CorrectionAddendum,
-  ExtraCorrection,
-  PhaseContext,
-} from "../run-task-types.ts";
+import type { ExtraCorrection, PhaseContext } from "../run-task-types.ts";
 import {
   recordAgentTurnFailure,
   type Continuation,
@@ -87,7 +82,6 @@ interface TurnsContext
   // Whether the run publishes, so the model's pull request text must be usable (a run that publishes nothing needs none).
   requirePullRequestText?: boolean;
   extraCorrection?: ExtraCorrection;
-  correctionAddendum?: CorrectionAddendum;
   recordCorrectionTurn?: (record: unknown) => Promise<void>;
   prReview?: boolean;
   recordReviewList?: (list: unknown) => Promise<void>;
@@ -201,12 +195,6 @@ export async function runAgentTurns(
         read,
         reviewTurns ? undefined : context.extraCorrection,
       ));
-    if (problem?.kind === "pr-text")
-      problem.prompt = await withAddendum(
-        problem.prompt,
-        read,
-        context.correctionAddendum,
-      );
     if (!problem) return latest;
     const priorRead = read;
     const priorEvidence = await captureTurnEvidence(
