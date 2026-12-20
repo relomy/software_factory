@@ -231,6 +231,7 @@ model's own claims never decide a label.
 - Defined once: baseline, hypothesis, experiment; "falsify" replaces "cited observation for or against".
 - Shapes: the final output is the `report` member (Report); a draft is the same object without the wrapper (`exploration-drafts.md`); the example is "the report object itself".
 - The example's verdict is `needs-info`, not `needs-decision`, to fit an `inconclusive` result.
+- Loophole pass (2026-12-19, owner comment on #1270): "Treat the first plausible explanation as a hypothesis, and falsify it before you accept it" replaces the tacked-on clause and sits beside the "Done when" criterion, which now needs a cited observation (read or run, not the issue's own claim) or a concrete blocker (the command tried and its output, or the access missing). Competing explanations include one the issue does not propose. Only a blocker or the budget ends the run early. `reproduction` names the blocker of a failed attempt instead of "impractical". `needs-info` follows a repository search, `blocked` names what it waits on, `needs-decision` is for a choice and not an unfinished investigation, and a command runnable in the sandbox is run, not listed in `checksNotRun`. Not yet tested on live runs.
 - `architecture-review.md`: the evidence paragraph is the same text as `exploration.md`'s (a test holds the line equal); its duplicate "Do not wait for interactive answers" is cut.
 
 ## The pull request review prompts (`pr-review.md`, `pr-review-list.md`, `pr-review-fix.md`)
