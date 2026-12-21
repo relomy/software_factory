@@ -287,8 +287,7 @@ test("a lockfile that is not valid JSON names no version instead of failing the 
 
 test("setup installs the repository's Chromium into the shared browsers path when its version differs from the pin, once", () =>
   withRoot(async (root) => {
-    const tools = toolsIn(root);
-    await mkdir(tools.browsersPath, { recursive: true });
+    const tools = await provisionBrowserTools(root, fakePlaywright());
     const commands: { command: string; browsersPath?: string }[] = [];
     const fake = fakePlaywright();
     const run: Installer = async (file, args, options) => {
@@ -344,8 +343,7 @@ test("every install runs with browser cleanup skipped, so pin and repository ver
 
 test("an install that leaves no headless-shell executable is an error naming the path, and no marker is written", () =>
   withRoot(async (root) => {
-    const tools = toolsIn(root);
-    await mkdir(tools.browsersPath, { recursive: true });
+    const tools = await provisionBrowserTools(root, fakePlaywright());
     const run = fakePlaywright();
     const pinRoot = join(root, "pin");
     const noDownload: Installer = (file, args, options) =>
@@ -367,6 +365,24 @@ test("an install that leaves no headless-shell executable is an error naming the
       message: /executable is missing under/u,
     });
     assert.equal(existsSync(toolsIn(pinRoot).directory), false);
+  }));
+
+test("a repository install that finds the pin's executable gone is an error naming the pin's path, and no marker is written", () =>
+  withRoot(async (root) => {
+    const run = fakePlaywright();
+    const tools = await provisionBrowserTools(root, run);
+    const pinBuild = join(tools.browsersPath, "chromium_headless_shell-1255");
+    await rm(pinBuild, { recursive: true });
+    await assert.rejects(provisionRepositoryChromium(tools, "1.66.0", run), {
+      message: new RegExp(
+        `executable is missing under ${pinBuild.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")}`,
+        "u",
+      ),
+    });
+    assert.equal(
+      existsSync(join(tools.directory, ".repository-chromium-1.66.0")),
+      false,
+    );
   }));
 
 test("a marker whose executable is gone does not skip the install", () =>
@@ -391,8 +407,7 @@ test("a marker whose executable is gone does not skip the install", () =>
 
 test("setup hands an abort signal to each install step of the repository's Chromium", () =>
   withRoot(async (root) => {
-    const tools = toolsIn(root);
-    await mkdir(tools.browsersPath, { recursive: true });
+    const tools = await provisionBrowserTools(root, fakePlaywright());
     const controller = new AbortController();
     const seen: (AbortSignal | undefined)[] = [];
     const fake = fakePlaywright();
@@ -471,8 +486,7 @@ test("a workspace with its own npm v3 lockfile has its version read from it and 
       lockfile: join("web", "package-lock.json"),
       directory: "web",
     });
-    const tools = toolsIn(root);
-    await mkdir(tools.browsersPath, { recursive: true });
+    const tools = await provisionBrowserTools(root, fakePlaywright());
     const installed: string[] = [];
     const fake = fakePlaywright();
     const run: Installer = async (file, args, options) => {

@@ -404,10 +404,11 @@ export async function provisionRepositoryChromium(
       ["node_modules/playwright/cli.js", "install", "--only-shell", "chromium"],
       { cwd: staging, env, signal },
     );
-    await writeFile(
-      marker,
-      headlessShellExecutable(staging, tools.browsersPath),
-    );
+    const executable = headlessShellExecutable(staging, tools.browsersPath);
+    // The pin's build must have survived this install too: a broken one fails every review, whichever version it uses.
+    headlessShellExecutable(tools.directory, tools.browsersPath);
+    // The pin's build must have survived this install too: a broken one fails every review, whichever version it uses.
+    await writeFile(marker, executable);
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
