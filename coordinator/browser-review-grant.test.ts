@@ -218,3 +218,170 @@ test("the allowlist matches the GitHub slug whatever the origin URL's form or le
       assert.equal(harness.granted().length, 1);
     },
   ));
+
+test("the repository's Playwright is read from the task worktree the review sandbox runs, not the source checkout", () => {
+  const asked: (string | undefined)[] = [];
+  return withBrowserRunner(
+    {
+      taskWorktreePath: join(tmpdir(), "task-worktree-of-the-head"),
+      repositoryPlaywright: async (_tools, { worktreePath }) => {
+        asked.push(worktreePath);
+        return undefined;
+      },
+    },
+    async (harness) => {
+      await harness.review();
+      assert.deepEqual(asked, [join(tmpdir(), "task-worktree-of-the-head")]);
+    },
+  );
+});
+
+test("the review's abort signal reaches the host's Chromium install", () => {
+  const controller = new AbortController();
+  let received: AbortSignal | undefined;
+  return withBrowserRunner(
+    {
+      repositoryPlaywright: async (_tools, { signal }) => {
+        received = signal;
+        return undefined;
+      },
+    },
+    async (harness) => {
+      await harness.review({ signal: controller.signal });
+      assert.equal(received, controller.signal);
+    },
+  );
+});
+
+test("a repository whose own Playwright cannot launch Chromium stops the review with an environment error naming both versions", () => {
+  let probes = 0;
+  return withBrowserRunner(
+    {
+      repositoryPlaywright: async () => ({ version: "1.66.0" }),
+      script: {
+        startup: async () => {
+          probes += 1;
+          return probes === 1
+            ? { exitCode: 0, stdout: "FACTORY_BROWSER_READY\n", stderr: "" }
+            : {
+                exitCode: 1,
+                stdout: "",
+                stderr: "browserType.launch: Executable doesn't exist",
+              };
+        },
+      },
+    },
+    async (harness) => {
+      await assert.rejects(
+        harness.review(),
+        /environment error.*1\.66\.0.*1\.65\.1.*Executable doesn't exist/su,
+      );
+      assert.deepEqual(harness.agentSandboxes(), []);
+    },
+  );
+});
+
+test("a repository whose own Playwright launch hangs stops the review with an environment error naming both versions", () =>
+  withBrowserRunner(
+    {
+      repositoryPlaywright: async () => ({ version: "1.66.0" }),
+      startupTimeoutMs: 50,
+      script: {
+        startup: (() => {
+          let probes = 0;
+          return async () => {
+            probes += 1;
+            return probes === 1
+              ? { exitCode: 0, stdout: "FACTORY_BROWSER_READY\n", stderr: "" }
+              : new Promise<never>(() => {});
+          };
+        })(),
+      },
+    },
+    async (harness) => {
+      await assert.rejects(
+        harness.review(),
+        /environment error.*1\.66\.0.*1\.65\.1.*did not finish/su,
+      );
+      assert.deepEqual(harness.agentSandboxes(), []);
+    },
+  ));
+
+test("a repository with its own Playwright stops the review with an environment error when the factory's launch fails", () =>
+  withBrowserRunner(
+    {
+      repositoryPlaywright: async () => ({ version: "1.66.0" }),
+      script: {
+        startup: async () => ({
+          exitCode: 1,
+          stdout: "",
+          stderr: "browserType.launch: Executable doesn't exist",
+        }),
+      },
+    },
+    async (harness) => {
+      await assert.rejects(harness.review(), (error: Error) => {
+        assert.match(
+          error.message,
+          /environment error.*1\.66\.0.*1\.65\.1.*Executable doesn't exist/su,
+        );
+        // The factory's own launch failed first: the message must not say the repository's package did not launch.
+        assert.doesNotMatch(
+          error.message,
+          /did not launch for the repository/u,
+        );
+        return true;
+      });
+      assert.deepEqual(harness.agentSandboxes(), []);
+    },
+  ));
+
+test("a repository that declares playwright but whose version cannot be read is probed against the factory's browsers and stops the review naming its lockfile", () => {
+  let probes = 0;
+  return withBrowserRunner(
+    {
+      repositoryPlaywright: async () => ({ lockfile: "yarn.lock" }),
+      script: {
+        startup: async () => {
+          probes += 1;
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: "browserType.launch: Executable doesn't exist",
+          };
+        },
+      },
+    },
+    async (harness) => {
+      await assert.rejects(
+        harness.review(),
+        /environment error.*lockfile format of yarn\.lock.*not one the factory can read.*Executable doesn't exist/su,
+      );
+      assert.equal(probes, 1, "only the factory's browsers are probed");
+      assert.deepEqual(harness.agentSandboxes(), []);
+    },
+  );
+});
+
+test("a repository that does not declare playwright keeps the reviewer's browser tools working when the probe passes and does not stop the review when it fails", () =>
+  withBrowserRunner({}, async (harness) => {
+    await harness.review();
+    assert.equal(harness.agentSandboxes().length, 1);
+  }).then(() =>
+    withBrowserRunner(
+      {
+        repositoryPlaywright: async () => undefined,
+        script: {
+          startup: async () => ({
+            exitCode: 1,
+            stdout: "",
+            stderr: "browserType.launch: Executable doesn't exist",
+          }),
+        },
+      },
+      async (harness) => {
+        await harness.review();
+        assert.equal(harness.agentSandboxes().length, 1);
+      },
+    ),
+  ));

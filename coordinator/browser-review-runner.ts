@@ -36,7 +36,13 @@ import {
   browserValidationTarget,
   type BrowserTarget,
 } from "./browser-review-runner/browser-targets.ts";
-import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
+import {
+  locateBrowserTools,
+  provisionRepositoryChromium,
+  repositoryPlaywright as readRepositoryPlaywright,
+  type RepositoryPlaywright,
+  type BrowserTools,
+} from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import type { ExtraCorrection } from "./run-task-types.ts";
@@ -65,6 +71,12 @@ interface BrowserReviewSettings {
   target: BrowserTarget;
   tools: BrowserTools;
   startupTimeoutMs: number;
+  // What the task worktree declares of Playwright, or nothing when it declares none directly. Installs the Chromium of
+  // the version its lockfile resolves when that can be read.
+  repositoryPlaywright: (
+    tools: BrowserTools,
+    task: { worktreePath?: string; signal?: AbortSignal },
+  ) => Promise<RepositoryPlaywright | undefined>;
 }
 
 // What the review runner reads of the source git guard (`source-git-guard.ts`).
@@ -135,6 +147,14 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     }
     if (phase !== "review") return super.runAgentPhase(phase, context);
     const { tools } = this.settings;
+    const { taskSandboxes } = this;
+    if (!taskSandboxes) throw new Error("The review runner has no open task");
+    // On the host and before any sandbox, from the task worktree the review sandbox runs, so a version the head moved
+    // to has its Chromium in the shared path.
+    const repository = await this.settings.repositoryPlaywright(tools, {
+      worktreePath: taskSandboxes.worktreePath,
+      signal: context.signal,
+    });
     const screenshots = await createScreenshotDirectory(this.runtimeDirectory);
     const evidence = visualEvidenceRequirement(
       this.settings.target,
@@ -150,8 +170,6 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       maxScreenshots: String(MAX_SCREENSHOTS),
       maxScreenshotMegabytes: String(MAX_SCREENSHOT_BYTES / 1024 / 1024),
     });
-    const { taskSandboxes } = this;
-    if (!taskSandboxes) throw new Error("The review runner has no open task");
     const guard: SourceGitGuard = await this.sourceGitGuard();
     let reviewed = false;
     let correctionTurn: CorrectionTurn = "unspent";
@@ -172,6 +190,9 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
               const startup = await probeBrowserStartup(sandbox, tools, {
                 timeoutMs: this.settings.startupTimeoutMs,
                 signal: context.signal,
+                repositoryPlaywright: repository !== undefined,
+                repositoryVersion: repository?.version,
+                repositoryDirectory: repository?.directory,
               });
               if (!startup.ready) return { startup };
               reviewed = true;
@@ -228,6 +249,13 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           codeCommit: screenshotCommit,
         });
     }
+    // Not a gap the review can carry: it would report browser checks it could not run as unconfirmed.
+    if (outcome.startup?.repository)
+      throw new Error(
+        repository?.version
+          ? `Browser environment error: ${this.settings.target.repository} uses Playwright ${repository.version}, the factory's browser tooling pins ${tools.version}, and Chromium did not start in the review sandbox, launched first through the factory's Playwright and then through the repository's own playwright package: ${outcome.startup.error}`
+          : `Browser environment error: ${this.settings.target.repository} declares playwright as a dependency, but its version could not be read because the lockfile format of ${repository?.lockfile ?? "the repository (it has no lockfile the factory reads)"} is not one the factory can read, so Chromium was launched through the factory's Playwright ${tools.version} and did not start in the review sandbox: ${outcome.startup.error}`,
+      );
     if (outcome.startup)
       return this.reviewWithoutBrowser(context, outcome.startup, evidence);
     return outcome.review;
@@ -361,10 +389,27 @@ export function sandcastleRunner(
     locateTools = locateBrowserTools,
     supportsGrant = sandcastleSupportsGrant,
     startupTimeoutMs = STARTUP_TIMEOUT_MS,
+    repositoryPlaywright = async (
+      tools: BrowserTools,
+      { worktreePath, signal }: { worktreePath?: string; signal?: AbortSignal },
+    ) => {
+      const declared = worktreePath
+        ? readRepositoryPlaywright(worktreePath)
+        : undefined;
+      if (declared?.version)
+        await provisionRepositoryChromium(
+          tools,
+          declared.version,
+          undefined,
+          signal,
+        );
+      return declared;
+    },
   }: {
     locateTools?: () => BrowserTools;
     supportsGrant?: () => boolean;
     startupTimeoutMs?: number;
+    repositoryPlaywright?: BrowserReviewSettings["repositoryPlaywright"];
   } = {},
 ): SandcastleRunner {
   // Explore, and a publication recovery, which only runs checks, never reach a review.
@@ -395,5 +440,6 @@ export function sandcastleRunner(
     target,
     tools,
     startupTimeoutMs,
+    repositoryPlaywright,
   });
 }

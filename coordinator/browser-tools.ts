@@ -2,10 +2,17 @@
 // one directory per pinned version, outside every state directory and so outside every sandbox write grant. The pin
 // is `coordinator/browser-tools/package.json` and its lockfile; Playwright's own version fixes the Chromium build.
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -25,7 +32,7 @@ export interface BrowserTools {
 export type Installer = (
   file: string,
   args: string[],
-  options: { cwd: string; env: NodeJS.ProcessEnv },
+  options: { cwd: string; env: NodeJS.ProcessEnv; signal?: AbortSignal },
 ) => Promise<void>;
 
 export function defaultBrowserToolsRoot(home = homedir()) {
@@ -106,6 +113,246 @@ export async function provisionBrowserTools(
     await rm(staging, { recursive: true, force: true });
   }
   return locateBrowserTools(root);
+}
+
+/**
+ * The `playwright` version the repository's own root package depends on, from `pnpm-lock.yaml` or `package-lock.json`.
+ * Only a direct dependency counts: a `playwright` another package pulls in is not one the repository's scripts can
+ * `require` (pnpm does not hoist it), and a different version nested in a workspace package is not the root's.
+ * Nothing when there is none, or when a `package-lock.json` is not valid JSON.
+ *
+ * Formats read, both pinned by a real writer's output in `coordinator/fixtures` and `coordinator/browser-tools`:
+ * - pnpm lockfile v9 (`lockfileVersion: "9.0"`, pnpm 12.26): the root importer `importers: .:` lists `playwright`
+ *   under `dependencies`, `devDependencies` or `optionalDependencies` with its resolved `version`, which may carry
+ *   a peer suffix in parentheses. Older layouts are not read. See https://pnpm.io/git#lockfile-format.
+ * - npm lockfile v3 (`lockfileVersion: 3`, npm 11.21): `packages[""]` names `playwright` as a dependency, and
+ *   `packages["node_modules/playwright"].version` is the root installation. See
+ *   https://docs.npmjs.com/cli/configuring-npm/package-lock-json.
+ */
+export function repositoryPlaywrightVersion(
+  repositoryPath: string,
+  workspace = ".",
+) {
+  const pnpm = join(repositoryPath, "pnpm-lock.yaml");
+  if (existsSync(pnpm))
+    return pnpmImporterPlaywright(readFileSync(pnpm, "utf8"), workspace);
+  const npm = join(repositoryPath, "package-lock.json");
+  if (!existsSync(npm)) return undefined;
+  let lock: {
+    packages?: Record<
+      string,
+      | {
+          version?: string;
+          dependencies?: Record<string, string>;
+          devDependencies?: Record<string, string>;
+          optionalDependencies?: Record<string, string>;
+        }
+      | undefined
+    >;
+  };
+  try {
+    lock = JSON.parse(readFileSync(npm, "utf8")) as typeof lock;
+  } catch {
+    return undefined;
+  }
+  const prefix = workspace === "." ? "" : `${workspace}/`;
+  const root = lock.packages?.[workspace === "." ? "" : workspace];
+  const direct = [
+    root?.dependencies,
+    root?.devDependencies,
+    root?.optionalDependencies,
+  ].some((group) => group?.playwright !== undefined);
+  if (!direct) return undefined;
+  return (
+    lock.packages?.[`${prefix}node_modules/playwright`] ??
+    lock.packages?.["node_modules/playwright"]
+  )?.version;
+}
+
+function pnpmImporterPlaywright(lockfile: string, workspace: string) {
+  const key = workspace.replaceAll(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
+  const lines = lockfile.split("\n");
+  const start = lines.findIndex((line) =>
+    new RegExp(`^ {2}['"]?${key}['"]?:\\s*$`, "u").test(line),
+  );
+  if (start < 0 || !lines.slice(0, start).includes("importers:"))
+    return undefined;
+  const end = lines.findIndex(
+    (line, index) => index > start && /^ {0,2}\S/u.test(line),
+  );
+  const root = lines.slice(start + 1, end < 0 ? undefined : end).join("\n");
+  return /^ {6}'?playwright'?:\n(?: {8}\S.*\n)*? {8}version: ['"]?(\d[^\s('"]*)/mu.exec(
+    `${root}\n`,
+  )?.[1];
+}
+
+const LOCKFILES = [
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "bun.lock",
+  "bun.lockb",
+];
+
+function readJson(path: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function declaresPlaywright(directory: string) {
+  const manifest = readJson(join(directory, "package.json"));
+  return ["dependencies", "devDependencies"].some((group) => {
+    const dependencies = manifest?.[group];
+    return (
+      typeof dependencies === "object" &&
+      dependencies !== null &&
+      "playwright" in dependencies
+    );
+  });
+}
+
+// Workspace directories from `workspaces` (npm, yarn, bun) or `pnpm-workspace.yaml`: literal paths and `dir/*`.
+function workspaceDirectories(repositoryPath: string) {
+  const workspaces = readJson(join(repositoryPath, "package.json"))?.workspaces;
+  const patterns: string[] = [];
+  const listed = Array.isArray(workspaces)
+    ? workspaces
+    : (workspaces as { packages?: unknown } | undefined)?.packages;
+  if (Array.isArray(listed))
+    patterns.push(...listed.filter((x) => typeof x === "string"));
+  const pnpm = join(repositoryPath, "pnpm-workspace.yaml");
+  if (existsSync(pnpm))
+    for (const match of readFileSync(pnpm, "utf8").matchAll(
+      /^\s+-\s+['"]?([^'"#\s]+)['"]?\s*$/gmu,
+    ))
+      patterns.push(match[1]!);
+  const directories: string[] = [];
+  for (const pattern of patterns) {
+    const clean = pattern.replace(/^\.\//u, "").replace(/\/$/u, "");
+    if (clean.startsWith("!") || clean.includes("..")) continue;
+    if (clean.endsWith("/*") && !clean.slice(0, -2).includes("*")) {
+      const parent = join(repositoryPath, clean.slice(0, -2));
+      try {
+        for (const entry of readdirSync(parent, { withFileTypes: true }))
+          if (entry.isDirectory()) directories.push(join(parent, entry.name));
+      } catch {
+        // No such directory: nothing declared there.
+      }
+    } else if (!clean.includes("*"))
+      directories.push(join(repositoryPath, clean));
+  }
+  return directories;
+}
+
+export interface RepositoryPlaywright {
+  /** Absent when the lockfile is of a format the reader does not handle, or lists no installation. */
+  version?: string;
+  /** The lockfile the version is read from, or the repository's only one; none when it has no lockfile. */
+  lockfile?: string;
+  /** The package that declares playwright, relative to the repository; absent for the root. */
+  directory?: string;
+}
+
+// Directories other than the root that may hold a package: workspaces, then every directory one level down (a
+// repository whose web app sits in `web/` has no root workspace declaration).
+function packageDirectories(repositoryPath: string) {
+  const children: string[] = [];
+  try {
+    for (const entry of readdirSync(repositoryPath, { withFileTypes: true }))
+      if (
+        entry.isDirectory() &&
+        !entry.name.startsWith(".") &&
+        entry.name !== "node_modules"
+      )
+        children.push(join(repositoryPath, entry.name));
+  } catch {
+    // Unreadable: no package below the root.
+  }
+  return [...new Set([...workspaceDirectories(repositoryPath), ...children])];
+}
+
+/**
+ * What the repository declares of Playwright, from `package.json` files, not from what a lockfile parses to. Nothing
+ * unless `playwright` is a direct dependency (`dependencies` or `devDependencies`) of the root package or, failing
+ * that, of a workspace package or a package one directory down: a repository that does not declare it has no
+ * Playwright of its own to match, and its reviewer uses the factory's. The version comes from the lockfile of the
+ * declaring package, then from the root's, when the reader finds one.
+ */
+export function repositoryPlaywright(
+  repositoryPath: string,
+): RepositoryPlaywright | undefined {
+  const declaring = declaresPlaywright(repositoryPath)
+    ? repositoryPath
+    : packageDirectories(repositoryPath).find(declaresPlaywright);
+  if (declaring === undefined) return undefined;
+  const directory =
+    declaring === repositoryPath
+      ? undefined
+      : relative(repositoryPath, declaring);
+  const own = (path: string) =>
+    LOCKFILES.find((name) => existsSync(join(path, name)));
+  const version =
+    (directory ? repositoryPlaywrightVersion(declaring) : undefined) ??
+    repositoryPlaywrightVersion(repositoryPath, directory);
+  const lockfileDirectory =
+    directory && own(declaring) ? declaring : repositoryPath;
+  const lockfile = own(lockfileDirectory);
+  return {
+    ...(version ? { version } : {}),
+    ...(lockfile
+      ? {
+          lockfile: relative(repositoryPath, join(lockfileDirectory, lockfile)),
+        }
+      : {}),
+    ...(directory ? { directory } : {}),
+  };
+}
+
+/**
+ * Installs a repository's Chromium build beside the pin's into the shared browsers path, once per version.
+ * Playwright keeps builds side by side, so a launch by either version finds its own. An abort of `signal` stops the
+ * install that is running.
+ */
+export async function provisionRepositoryChromium(
+  tools: BrowserTools,
+  version: string,
+  run: Installer = install,
+  signal?: AbortSignal,
+) {
+  if (version === tools.version) return;
+  const marker = join(tools.directory, `.repository-chromium-${version}`);
+  if (existsSync(marker)) return;
+  const staging = await mkdtemp(join(dirname(tools.directory), ".staging-"));
+  try {
+    await writeFile(
+      join(staging, "package.json"),
+      JSON.stringify({ private: true, dependencies: { playwright: version } }),
+    );
+    const env = {
+      ...process.env,
+      PLAYWRIGHT_BROWSERS_PATH: tools.browsersPath,
+    };
+    await run("pnpm", ["install", "--ignore-scripts"], {
+      cwd: staging,
+      env,
+      signal,
+    });
+    await run(
+      process.execPath,
+      ["node_modules/playwright/cli.js", "install", "--only-shell", "chromium"],
+      { cwd: staging, env, signal },
+    );
+    await writeFile(marker, "");
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
 }
 
 if (
