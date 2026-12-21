@@ -85,6 +85,33 @@ test("clearing removes every field the review wrote", () => {
   assert.deepEqual(state, {});
 });
 
+test("a recorded audit is saved whole and its flags read back", () => {
+  const state: SavedReviewState = {};
+  recordReview(state, {}, { findings: [], audit, auditFlags: [auditFlag] });
+  assert.deepEqual(state.reviewAudit, audit);
+  assert.deepEqual(readReview(state).auditFlags, [auditFlag]);
+});
+
+test("a result with no audit leaves the saved audit unset", () => {
+  const state: SavedReviewState = {};
+  recordReview(state, {}, { findings: [] });
+  assert.equal("reviewAudit" in state, false);
+});
+
+test("the gate reads back as recorded, with the repair count", () => {
+  const state: SavedReviewState = {};
+  recordReview(state, {}, { findings: [finding], testFileCheck: "read" }, 2);
+  const { gate } = readReview(state);
+  assert.equal(gate?.held, false);
+  assert.equal(gate?.testFileCheck, "read");
+  assert.equal(gate?.repairs, 2);
+});
+
+test("a record with no gate reads the gate as null", () => {
+  assert.equal(readReview({}).gate, null);
+  assert.equal(readReview({ reviewFindings: [] }).gate, null);
+});
+
 test("a record saved with findings only reads criteria and flags as empty", () => {
   const read = readReview({ reviewFindings: [finding] });
   assert.equal(read.saved, true);
