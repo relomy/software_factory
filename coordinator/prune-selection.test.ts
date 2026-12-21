@@ -4,23 +4,18 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { access, mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import {
   addCache,
   addRun,
+  exists,
   prune,
   snapshot,
   withPruneState,
 } from "./prune-fixture.ts";
-
-const exists = (path: string) =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
 
 test("refuses and removes nothing while any lease exists, naming its owner", () =>
   withPruneState(async (state) => {

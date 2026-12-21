@@ -4,24 +4,19 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
   addCache,
   addRun,
+  exists,
   linkOutside,
   prune,
   snapshot,
   withPruneState,
 } from "./prune-fixture.ts";
-
-const exists = (path: string) =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
 
 test("a dry run prints each path and the run line, removes nothing and labels allocated bytes an upper bound", () =>
   withPruneState(async (state) => {

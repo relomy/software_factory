@@ -177,6 +177,13 @@ export async function snapshot(root: string, prefix = ""): Promise<string[]> {
   return lines;
 }
 
+/** Whether the path exists, a symlink counted and never followed. */
+export const exists = (path: string) =>
+  lstat(path).then(
+    () => true,
+    () => false,
+  );
+
 export async function linkOutside(path: string, target: string) {
   await symlink(target, path);
 }
