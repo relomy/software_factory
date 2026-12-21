@@ -347,15 +347,24 @@ async function pruneRuns({
 async function planRuns(directory: string, records: Records) {
   const runtime = join(directory, "runtime");
   const cacheRoot = join(directory, "cache");
-  const byDirectory = new Map<string, SavedRecord[]>();
+  // Keyed by real path, so records that spell one run directory differently (a symlinked state directory) plan it once.
+  // The first spelling is the one shown.
+  const real = async (path: string) => (await realpathIfPresent(path)) ?? path;
+  const byDirectory = new Map<
+    string,
+    { directory: string; saved: SavedRecord[] }
+  >();
   for (const saved of records.saved) {
     const path = saved.record.runRepository?.repositoryPath;
     if (typeof path !== "string") continue;
     const run = dirname(resolve(path));
-    byDirectory.set(run, [...(byDirectory.get(run) ?? []), saved]);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One record at a time.
+    const key = await real(run);
+    const entry = byDirectory.get(key) ?? { directory: run, saved: [] };
+    entry.saved.push(saved);
+    byDirectory.set(key, entry);
   }
-  const real = async (path: string) => (await realpathIfPresent(path)) ?? path;
-  const named = new Set(await Promise.all([...byDirectory.keys()].map(real)));
+  const named = new Set(byDirectory.keys());
   const found = await Promise.all(
     (await listNames(runtime)).map(async (name) => ({
       name,
@@ -373,8 +382,8 @@ async function planRuns(directory: string, records: Records) {
     containers: new Map(),
   }));
   const cacheTaken = new Set<string>();
-  for (const [run, saved] of [...byDirectory].sort(([a], [b]) =>
-    a < b ? -1 : 1,
+  for (const { directory: run, saved } of [...byDirectory.values()].sort(
+    (a, b) => (a.directory < b.directory ? -1 : 1),
   )) {
     const plan: RunPlan = { directory: run, paths: [], containers: new Map() };
     plans.push(plan);

@@ -5,7 +5,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
@@ -444,4 +444,34 @@ test("an unreadable cache directory stops the command before any removal instead
     for (const name of ["node_modules", ".venv"])
       assert.equal(await exists(join(run.repository, name)), true);
     assert.equal(await exists(join(cacheRoot, "alpha")), true);
+  }));
+
+test("plans one run directory once when its records spell the path differently", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "alpha" });
+    await addCache(state, "alpha");
+    const link = join(state.stateDirectory, "runtime-link");
+    await symlink(join(state.stateDirectory, "runtime"), link);
+    await mkdir(join(state.stateDirectory, "archive", "alpha"), {
+      recursive: true,
+    });
+    await writeFile(
+      join(
+        state.stateDirectory,
+        "archive",
+        "alpha",
+        "33333333-3333-4333-8333-333333333333.json",
+      ),
+      JSON.stringify({
+        ...run.record,
+        runRepository: {
+          ...(run.record.runRepository as object),
+          repositoryPath: join(link, "alpha", "repository"),
+        },
+      }),
+    );
+    const result = await prune(state);
+    assert.equal(result.exitCode, 0, result.text + result.errorText);
+    assert.match(result.text, /runs: total 1, pruned 1, partly pruned 0/u);
+    assert.equal(await exists(join(run.repository, ".venv")), false);
   }));
