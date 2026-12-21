@@ -240,6 +240,34 @@ What it records and preserves:
 
 An abandoned engine attempt is refused by both resume paths and by `classifyRecovery`. A saved Explore report can still be published with `explore publish`; that never restarts investigation, clears the abandonment or creates a new attempt. `status` shows the decision beside the original outcome. Abandonment does not touch labels: remove a stale label afterwards by hand ([Removing a stale activity label](#removing-a-stale-activity-label)). For a legacy Explore record that blocks managed admission, abandonment is also the one-time cleanup: an abandoned Explore record with trustworthy evidence counts as resolved for admission, without implying cleanup happened.
 
+## Pruning retained run storage
+
+`runtime/` and `cache/` grow without bound: each run keeps a run repository with its dependency output. `prune` is the operator's cleanup ([ADR 0006](../docs/adr/0006-independent-run-repository-no-source-fallback.md)); nothing is pruned automatically. It is purely local: no GitHub credential, model or runner, and it works in any `--state-dir`.
+
+```bash
+node coordinator/cli.ts prune [--state-dir <path>] [--dry-run]
+```
+
+It takes the state-directory lease under the owner `prune` and releases it when done. Any existing lease (a running task, an `abandon`, or one retained after a failed close with `cleanupError`) refuses the command, names the owner and removes nothing.
+
+**Selection.** A run is a saved record (`<task>.json` or `archive/<task>/<runId>.json`); its directory holds the record's `runRepository.repositoryPath`. A directory under `runtime/` that no record names is reported as `skipped: no record` and never touched. A run is pruned only when all of these hold, and the first that fails is its skip reason:
+
+1. Its status is `human-review` or the legacy `published`. `running`, `needs-human`, `checks-failed`, `failed`, `triage`, `readiness-complete` and an unrecognized status are skipped by name. A `human-review` record is also skipped while its publication recovery is eligible or `publicationNeedsAttention` is set.
+2. It has no `cleanupError`. An `operatorAbandonment` alone does not skip it.
+3. It is published: `publication.pullRequest` is recorded and `publication.commit` equals `runRepository.currentHead`. A `--review-pr` record and an Explore execution are skipped as unpublished.
+4. It is clean: `git status --porcelain` (ignored files excluded) is empty in the run repository and every worktree `git worktree list --porcelain` reports, and the task ref points at `runRepository.currentHead`. A git failure skips the run.
+
+**What is removed.** Only directories named `node_modules`, `.venv`, `__pycache__`, `dist`, `.pytest_cache` or `.ruff_cache` in the run repository and its worktrees, and only when git ignores them and tracks nothing beneath; and `cache/<task>` as a whole. Each path is checked with `lstat` and a real-path containment test; a symlink is unlinked, never followed, and removal never crosses a filesystem boundary. Everything else stays: `repository/.git`, every other tracked or untracked file, `explore-evidence/`, `explore-drafts/`, `tmp/`, `xdg-runtime/`, `diagnostics/`, records and `archive/`.
+
+**Why the cache goes with the dependency directories.** On macOS a `.venv` is an APFS clone of the uv cache (`UV_CACHE_DIR` is `cache/<task>`): a `.venv` file and its twin in `cache/<task>/archive-v0` share one physical extent. Deleting only one side frees almost nothing (about 0.25 GB for 6.5 GB of `du`); deleting both frees the space. So the pair is removed together, and when `cache/<task>` must stay the run's dependency directories stay with it. The cache stays while any record of that task, current or archived, is `running`, `checks-failed`, `failed` and interrupted (resumable at checks), eligible for publication recovery, or holds a `cleanupError`. A retry-eligible `needs-human` or `failed` end does not hold it: a retry starts a new run directory and the cache is regenerable.
+
+**Output.** One line per run, `<run dir> pruned|would prune|skipped: <reason>`, with each path on its own indented line. A removal that fails is listed with its path and error, the run is `partly pruned`, the other runs continue, nothing is retried and the exit code is non-zero.
+
+**Two byte figures.** Neither is `st_size` or the `du` of two clone twins.
+
+- `--dry-run` removes nothing and reports allocated bytes (`st_blocks * 512`, a hard-linked file counted once) of the dependency directories and `cache/<task>` as one set, labelled an upper bound because shared APFS extents cannot be seen from userspace.
+- A real run reports freed bytes: the filesystem's free space (`statfs`) measured immediately before and after the removals, with the dry-run figure for comparison. It is measured, and may include other writers.
+
 ## Removing a stale activity label
 
 There is no repair command: the activity labels never gate execution, so a stale one is corrected by hand. After `status` shows the execution ended (a saved terminal engine outcome, or an Explore record with final-end evidence), or after you [abandon](#abandoning-a-stranded-execution) it, remove the stale `agent:in-progress` label from its activity target in GitHub (the source issue, or for a Review the reviewed pull request), and add or remove `agent:needs-attention` to match the outcome. The coordinator's warning and the Actions summary name the label and the target to correct. Check first that no other execution of the same issue or pull request is running, because one label per item serves every managed execution. A request GitHub already accepted can still land afterwards, so check the label again once effects settle. Details: [manual label repair](../docs/coordinator/issue-activity.md#manual-label-repair).

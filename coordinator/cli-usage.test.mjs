@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ABANDON_USAGE } from "./abandon.ts";
+import { PRUNE_USAGE } from "./prune.ts";
 import { main } from "./cli.ts";
 
 const commandUsage = (usage) =>
@@ -111,4 +112,5 @@ test("the top-level usage carries each command's full usage, including --expecte
   );
   const message = String(error?.message);
   assert.ok(message.includes(commandUsage(ABANDON_USAGE)), message);
+  assert.ok(message.includes(commandUsage(PRUNE_USAGE)), message);
 });

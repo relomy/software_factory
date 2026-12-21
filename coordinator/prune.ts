@@ -1,0 +1,542 @@
+import { execFile } from "node:child_process";
+import {
+  lstat,
+  readdir,
+  readFile,
+  realpath,
+  rmdir,
+  statfs,
+  unlink,
+} from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
+import { promisify } from "node:util";
+import { defaultStateDirectory } from "./engine.ts";
+import { errorMessageText } from "./error-output.ts";
+import { gitChildEnv } from "./git-env.ts";
+import { acquireLease, releaseLease } from "./lease.ts";
+import { isMissing } from "./missing-file.ts";
+import { recordKind } from "./execution-run.ts";
+import {
+  classifyRecovery,
+  publicationRecoveryProblem,
+} from "./recovery-classification.ts";
+import type { RecoveryState } from "./recovery-classification.ts";
+import { readRunOutcome } from "./run-outcome-read.ts";
+
+export const PRUNE_USAGE =
+  "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run]";
+
+const OWNER = "prune";
+const DEPENDENCY_NAMES = new Set([
+  "node_modules",
+  ".venv",
+  "__pycache__",
+  "dist",
+  ".pytest_cache",
+  ".ruff_cache",
+]);
+const execFileAsync = promisify(execFile);
+
+/** The free space of a filesystem, as `fs.statfs` reports it. */
+interface FreeSpace {
+  bavail: number | bigint;
+  bsize: number | bigint;
+}
+
+export interface PruneDependencies {
+  stateDirectory?: string;
+  dryRun?: boolean;
+  /** Reads the free space of the filesystem holding a path; tests inject it. */
+  statfs?: (path: string) => Promise<FreeSpace>;
+  /** Removes one already-checked path; a symlink is unlinked, never followed. Tests inject a failing one. */
+  remove?: (path: string) => Promise<void>;
+  stdout?: (line: string) => void;
+  stderr?: (line: string) => void;
+}
+
+// A saved record of one task, current (`<task>.json`) or archived (`archive/<task>/<runId>.json`).
+interface SavedRecord {
+  taskId: string;
+  record: RecoveryState & {
+    taskId?: unknown;
+    kind?: string;
+    runRepository?: RecoveryState["runRepository"] & {
+      repositoryPath?: unknown;
+      taskRef?: unknown;
+    };
+  };
+}
+
+// What the records say about a state directory: every readable record, and the tasks with a record that is not.
+interface Records {
+  saved: SavedRecord[];
+  unreadableTasks: Set<string>;
+}
+
+interface RunPlan {
+  directory: string;
+  skipped?: string;
+  /** Dependency directories, then (for the task's first selected run) the cache. */
+  paths: string[];
+  /** Containing directory of each path, for the real-path check before removal. */
+  containers: Map<string, string>;
+}
+
+async function readJson(path: string): Promise<unknown> {
+  return JSON.parse(await readFile(path, "utf8"));
+}
+
+async function listNames(directory: string): Promise<string[]> {
+  try {
+    return (await readdir(directory)).sort();
+  } catch (error) {
+    if (isMissing(error, { notADirectory: true })) return [];
+    throw error;
+  }
+}
+
+async function loadRecords(stateDirectory: string): Promise<Records> {
+  const saved: SavedRecord[] = [];
+  const unreadableTasks = new Set<string>();
+  const read = async (path: string, taskId: string) => {
+    try {
+      const record = await readJson(path);
+      if (typeof record !== "object" || record === null)
+        throw new Error("not an object");
+      saved.push({ taskId, record });
+    } catch {
+      unreadableTasks.add(taskId);
+    }
+  };
+  for (const name of await listNames(stateDirectory))
+    if (name.endsWith(".json"))
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Read one record at a time.
+      await read(join(stateDirectory, name), name.slice(0, -5));
+  const archive = join(stateDirectory, "archive");
+  for (const task of await listNames(archive))
+    for (const name of await listNames(join(archive, task)))
+      if (name.endsWith(".json"))
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Read one record at a time.
+        await read(join(archive, task, name), task);
+  return { saved, unreadableTasks };
+}
+
+// A record that may still resume or recover, so its task's cache stays.
+function cannotLoseCache(record: SavedRecord["record"]): string | undefined {
+  if (record.cleanupError) return "a record holds a cleanup error";
+  const outcome = readRunOutcome(record);
+  if (outcome.status === "running" || outcome.status === "checks-failed")
+    return `a record is ${outcome.status}`;
+  if (classifyRecovery(record).interrupted)
+    return "a record is interrupted and resumable at checks";
+  if (publicationRecoveryProblem(record) === undefined)
+    return "a record has unfinished publication recovery";
+  return undefined;
+}
+
+// The first reason a record's run is not settled, published and eligible; its git state is judged separately.
+function recordSkipReason(record: SavedRecord["record"]): string | undefined {
+  if (recordKind(record) === "explore")
+    return "unpublished (Explore execution)";
+  const outcome = readRunOutcome(record);
+  switch (outcome.status) {
+    case "human-review":
+    case "published":
+      break;
+    case "unrecognized":
+      return "unrecognized status";
+    case "legacy":
+      return `status ${outcome.was}`;
+    default:
+      return `status ${outcome.status}`;
+  }
+  if (outcome.status === "human-review") {
+    if (publicationRecoveryProblem(record) === undefined)
+      return "publication recovery is eligible";
+    if (record.publicationNeedsAttention) return "publication needs attention";
+  }
+  if (record.cleanupError) return "cleanup error";
+  const publication = record.publication;
+  if (
+    !publication?.pullRequest ||
+    publication.commit !== record.runRepository?.currentHead
+  )
+    return "unpublished";
+  return undefined;
+}
+
+async function git(cwd: string, ...args: string[]) {
+  try {
+    const { stdout } = await execFileAsync(
+      "git",
+      ["-c", "core.fsmonitor=false", ...args],
+      {
+        cwd,
+        encoding: "utf8",
+        env: {
+          ...gitChildEnv(),
+          GIT_OPTIONAL_LOCKS: "0",
+        },
+        maxBuffer: 64 * 1024 * 1024,
+      },
+    );
+    return { code: 0, stdout };
+  } catch (error) {
+    const { code, stdout } = error as { code?: unknown; stdout?: unknown };
+    if (typeof code === "number")
+      return { code, stdout: typeof stdout === "string" ? stdout : "" };
+    throw error;
+  }
+}
+
+const contains = (parent: string, path: string) =>
+  path === parent || path.startsWith(parent + sep);
+
+// Every worktree of the run repository, itself included, inside the run directory.
+async function worktreeRoots(runDirectory: string, repository: string) {
+  const listed = await git(repository, "worktree", "list", "--porcelain");
+  if (listed.code !== 0) throw new Error("git worktree list failed");
+  const roots = new Set<string>();
+  for (const line of listed.stdout.split("\n"))
+    if (line.startsWith("worktree ")) {
+      const root = await realpath(line.slice("worktree ".length));
+      if (!contains(runDirectory, root))
+        throw new Error(`worktree ${root} is outside the run directory`);
+      roots.add(root);
+    }
+  return [...roots];
+}
+
+// Throws when git cannot show that every checkout is clean and the task ref still names the recorded head.
+async function assertClean(
+  roots: string[],
+  repository: string,
+  taskRef: unknown,
+  head: unknown,
+) {
+  for (const root of roots) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
+    const status = await git(root, "status", "--porcelain");
+    if (status.code !== 0 || status.stdout !== "")
+      throw new Error(`${root} is not clean`);
+  }
+  if (typeof taskRef !== "string" || !taskRef.startsWith("refs/"))
+    throw new Error("the task ref is not recorded");
+  const ref = await git(repository, "rev-parse", "--verify", taskRef);
+  if (ref.code !== 0 || ref.stdout.trim() !== head)
+    throw new Error("the task ref does not point at the recorded head");
+}
+
+// A listed name is removable only when git ignores it and tracks nothing beneath it.
+async function removableByGit(root: string, relative: string) {
+  const ignored = await git(root, "check-ignore", "-q", "--", relative);
+  if (ignored.code === 1) return false;
+  if (ignored.code !== 0) throw new Error("git check-ignore failed");
+  const tracked = await git(root, "ls-files", "-z", "--", relative);
+  if (tracked.code !== 0) throw new Error("git ls-files failed");
+  return tracked.stdout === "";
+}
+
+async function findDependencyDirectories(
+  root: string,
+  otherRoots: Set<string>,
+) {
+  const found: string[] = [];
+  const walk = async (directory: string) => {
+    const entries: Dirent[] = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name === ".git") continue;
+      const path = join(directory, entry.name);
+      const isLink = entry.isSymbolicLink();
+      if (DEPENDENCY_NAMES.has(entry.name) && (isLink || entry.isDirectory())) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
+        if (await removableByGit(root, path.slice(root.length + 1)))
+          found.push(path);
+        continue;
+      }
+      if (entry.isDirectory() && !otherRoots.has(path))
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one directory at a time.
+        await walk(path);
+    }
+  };
+  await walk(root);
+  return found;
+}
+
+// Allocated bytes (`st_blocks * 512`) of a tree, a hard-linked file counted once across `seen`.
+async function allocatedBytes(path: string, seen: Set<string>) {
+  const stats = await lstat(path);
+  let bytes = 0;
+  const key = `${stats.dev}:${stats.ino}`;
+  if (stats.nlink <= 1 || !seen.has(key)) bytes += stats.blocks * 512;
+  if (stats.nlink > 1) seen.add(key);
+  if (stats.isDirectory())
+    for (const name of await readdir(path))
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one entry at a time.
+      bytes += await allocatedBytes(join(path, name), seen);
+  return bytes;
+}
+
+// Removes a tree without following links and without leaving the filesystem it started on.
+async function removeTree(path: string, device: number): Promise<void> {
+  const stats = await lstat(path);
+  if (stats.dev !== device)
+    throw new Error("crosses a filesystem boundary; left in place");
+  if (!stats.isDirectory()) return unlink(path);
+  for (const name of await readdir(path))
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one entry at a time.
+    await removeTree(join(path, name), device);
+  await rmdir(path);
+}
+
+async function removeEntry(path: string) {
+  await removeTree(path, (await lstat(path)).dev);
+}
+
+// The real-path containment test: the parent of `path` is inside `container`, so `path` is never reached through a link.
+async function assertContained(path: string, container: string) {
+  const parent = await realpath(dirname(path));
+  if (!contains(await realpath(container), join(parent, basename(path))))
+    throw new Error(`${path} is outside ${container}`);
+  const [inside, outside] = [await lstat(path), await lstat(container)];
+  if (inside.dev !== outside.dev)
+    throw new Error(`${path} is on another filesystem than ${container}`);
+}
+
+const bytesText = (bytes: number) => `${bytes} bytes`;
+const freeBytes = (space: FreeSpace) =>
+  Number(space.bavail) * Number(space.bsize);
+
+export async function pruneRuns({
+  stateDirectory = defaultStateDirectory(),
+  dryRun = false,
+  statfs: readFreeSpace = statfs,
+  remove = removeEntry,
+  stdout = console.log,
+  stderr = console.error,
+}: PruneDependencies = {}) {
+  const directory = resolve(stateDirectory);
+  let lock;
+  try {
+    lock = await acquireLease(directory, OWNER);
+  } catch (error) {
+    stderr(
+      isMissing(error)
+        ? `State directory ${directory} does not exist`
+        : `Prune refused, nothing removed: ${errorMessageText(error)}`,
+    );
+    return 1;
+  }
+  try {
+    return await pruneLocked(directory, dryRun, readFreeSpace, remove, stdout);
+  } finally {
+    await releaseLease(lock, OWNER);
+  }
+}
+
+async function planRuns(directory: string, records: Records) {
+  const runtime = join(directory, "runtime");
+  const cacheRoot = join(directory, "cache");
+  const byDirectory = new Map<string, SavedRecord[]>();
+  for (const saved of records.saved) {
+    const path = saved.record.runRepository?.repositoryPath;
+    if (typeof path !== "string") continue;
+    const run = dirname(resolve(path));
+    byDirectory.set(run, [...(byDirectory.get(run) ?? []), saved]);
+  }
+  const named = new Set<string>();
+  for (const run of byDirectory.keys()) named.add(basename(run));
+  const names = (await listNames(runtime)).filter((name) => !named.has(name));
+  const plans: RunPlan[] = names.map((name) => ({
+    directory: join(runtime, name),
+    skipped: "no record",
+    paths: [],
+    containers: new Map(),
+  }));
+  const cacheTaken = new Set<string>();
+  for (const [run, saved] of [...byDirectory].sort(([a], [b]) =>
+    a < b ? -1 : 1,
+  )) {
+    const plan: RunPlan = { directory: run, paths: [], containers: new Map() };
+    plans.push(plan);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
+    plan.skipped = await selectRun(runtime, run, saved, plan);
+    if (plan.skipped) continue;
+    const tasks = [...new Set(saved.map((item) => item.taskId))];
+    const held = tasks
+      .map((task) => cacheHold(task, records))
+      .find((reason) => reason !== undefined);
+    if (held) {
+      plan.skipped = `cache held back: ${held}`;
+      plan.paths = [];
+      continue;
+    }
+    for (const task of tasks) {
+      const cache = join(cacheRoot, task);
+      if (cacheTaken.has(cache)) continue;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one cache directory at a time.
+      if (
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
+        await lstat(cache).then(
+          () => true,
+          () => false,
+        )
+      ) {
+        cacheTaken.add(cache);
+        plan.paths.push(cache);
+        plan.containers.set(cache, cacheRoot);
+      }
+    }
+    if (plan.paths.length === 0) plan.skipped = "nothing to remove";
+  }
+  return plans.sort((a, b) => (a.directory < b.directory ? -1 : 1));
+}
+
+function cacheHold(task: string, records: Records) {
+  if (records.unreadableTasks.has(task))
+    return `a record of ${task} cannot be read`;
+  for (const saved of records.saved)
+    if (saved.taskId === task) {
+      const reason = cannotLoseCache(saved.record);
+      if (reason) return `${task}: ${reason}`;
+    }
+  return undefined;
+}
+
+// Chooses one run directory's dependency directories into `plan.paths`; returns why the run is skipped, if it is.
+async function selectRun(
+  runtime: string,
+  run: string,
+  saved: SavedRecord[],
+  plan: RunPlan,
+): Promise<string | undefined> {
+  for (const { record } of saved) {
+    const reason = recordSkipReason(record);
+    if (reason) return reason;
+  }
+  let runReal: string;
+  try {
+    runReal = await realpath(run);
+  } catch (error) {
+    if (isMissing(error)) return "run directory missing";
+    throw error;
+  }
+  if (dirname(runReal) !== (await realpath(runtime)))
+    return "run directory is outside runtime";
+  const repository = join(runReal, "repository");
+  try {
+    const roots = await worktreeRoots(runReal, repository);
+    for (const { record: other } of saved)
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One record at a time.
+      await assertClean(
+        roots,
+        repository,
+        other.runRepository?.taskRef,
+        other.runRepository?.currentHead,
+      );
+    for (const root of roots) {
+      const others = new Set(roots.filter((item) => item !== root));
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One checkout at a time.
+      for (const path of await findDependencyDirectories(root, others)) {
+        plan.paths.push(path);
+        plan.containers.set(path, runReal);
+      }
+    }
+  } catch (error) {
+    return `dirty (${errorMessageText(error)})`;
+  }
+  return undefined;
+}
+
+async function pruneLocked(
+  directory: string,
+  dryRun: boolean,
+  readFreeSpace: (path: string) => Promise<FreeSpace>,
+  remove: (path: string) => Promise<void>,
+  stdout: (line: string) => void,
+) {
+  const plans = await planRuns(directory, await loadRecords(directory));
+  const seen = new Set<string>();
+  let estimate = 0;
+  for (const plan of plans)
+    for (const path of plan.paths)
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Measure one path at a time.
+      estimate += await allocatedBytes(path, seen);
+  const counts = { pruned: 0, skipped: 0, partly: 0 };
+  const before = dryRun ? 0 : freeBytes(await readFreeSpace(directory));
+  for (const plan of plans) {
+    if (plan.skipped) {
+      counts.skipped++;
+      stdout(`${plan.directory} skipped: ${plan.skipped}`);
+      continue;
+    }
+    const failures: string[] = [];
+    if (!dryRun)
+      for (const path of plan.paths)
+        try {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one path at a time; nothing is retried.
+          await assertContained(path, plan.containers.get(path)!);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one path at a time; nothing is retried.
+          await remove(path);
+        } catch (error) {
+          failures.push(`${path}: ${errorMessageText(error)}`);
+        }
+    const verb = dryRun
+      ? "would prune"
+      : failures.length > 0
+        ? "partly pruned"
+        : "pruned";
+    if (failures.length > 0) counts.partly++;
+    else counts.pruned++;
+    stdout(`${plan.directory} ${verb}`);
+    for (const path of plan.paths) stdout(`  ${path}`);
+    for (const failure of failures) stdout(`  failed: ${failure}`);
+  }
+  const done = dryRun ? "would prune" : "pruned";
+  stdout(
+    `runs: total ${plans.length}, ${done} ${counts.pruned}, partly pruned ${counts.partly}, skipped ${counts.skipped}`,
+  );
+  if (dryRun)
+    stdout(
+      `would free at most ${bytesText(estimate)} (allocated bytes of the dependency directories and cache, an upper bound: shared APFS extents cannot be seen from userspace)`,
+    );
+  else {
+    const freed = freeBytes(await readFreeSpace(directory)) - before;
+    stdout(
+      `freed ${bytesText(freed)} (measured: filesystem free space before and after, may include other writers); dry-run estimate ${estimate} bytes`,
+    );
+  }
+  return counts.partly > 0 ? 1 : 0;
+}
+
+export async function runPruneCommand(
+  args: string[],
+  dependencies: PruneDependencies = {},
+) {
+  const options: PruneDependencies = {};
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--dry-run" && options.dryRun === undefined)
+      options.dryRun = true;
+    else if (
+      arg === "--state-dir" &&
+      options.stateDirectory === undefined &&
+      args[i + 1] !== undefined &&
+      !args[i + 1]!.startsWith("--")
+    )
+      options.stateDirectory = args[++i];
+    else {
+      (dependencies.stderr ?? console.error)(PRUNE_USAGE);
+      return 2;
+    }
+  }
+  try {
+    return await pruneRuns({ ...dependencies, ...options });
+  } catch (error) {
+    (dependencies.stderr ?? console.error)(
+      `Prune failed: ${errorMessageText(error)}`,
+    );
+    return 1;
+  }
+}
