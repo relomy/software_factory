@@ -561,3 +561,43 @@ test("a failed label create is blocked and names the label", async (t) => {
   assert.equal(labels?.status, "blocked");
   assert.match(labels?.detail ?? "", /needs-decision: .*HTTP 403/u);
 });
+
+test("the fixture mirror and the module both carry the architecture topic label", async (t) => {
+  assert.deepEqual(
+    TABLE.find(({ name }) => name === "architecture"),
+    {
+      name: "architecture",
+      color: "006b75",
+      description: "Architecture review or proposal",
+    },
+  );
+  // A repo with exactly the mirror's labels needs no change, so the module's table agrees with it.
+  const fixture = await served(t, { labels: TABLE });
+  const report = await onboard(repository, "fix", fixture);
+  assert.equal(
+    report.pieces.find((entry) => entry.piece === "request-labels")?.status,
+    "present",
+  );
+});
+
+test("fix creates a missing architecture label and updates a drifted one", async (t) => {
+  const missing = await served(t, {
+    labels: TABLE.filter(({ name }) => name !== "architecture"),
+  });
+  const created = await onboard(repository, "fix", missing);
+  assert.equal(
+    created.pieces.find((entry) => entry.piece === "request-labels")?.detail,
+    "created architecture",
+  );
+
+  const drift = await served(t, {
+    labels: drifted({
+      architecture: { color: "000000", description: "Old words" },
+    }),
+  });
+  const updated = await onboard(repository, "fix", drift);
+  assert.equal(
+    updated.pieces.find((entry) => entry.piece === "request-labels")?.detail,
+    "updated architecture",
+  );
+});

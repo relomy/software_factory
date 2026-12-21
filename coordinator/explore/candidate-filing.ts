@@ -11,7 +11,7 @@ import { candidateBrief, issueTitle } from "./report.ts";
 import { errorMessageText } from "../error-output.ts";
 
 // Never `agent:implement`: every candidate is grilled by the operator first.
-const CANDIDATE_LABELS = ["needs-triage"];
+const CANDIDATE_LABELS = ["needs-triage", "architecture"];
 
 /** A candidate of the saved result and the issue that holds it, null until it is filed. */
 export interface CandidateIssue {

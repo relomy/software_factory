@@ -90,6 +90,11 @@ export const TABLE: (FixtureLabel & { description: string })[] = [
     description:
       "Not now: stays open, and no one works on it until the owner asks",
   },
+  {
+    name: "architecture",
+    color: "006b75",
+    description: "Architecture review or proposal",
+  },
 ];
 const VALID_CONFIG = JSON.stringify({ checks: ["npm test"] });
 

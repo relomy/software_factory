@@ -48,8 +48,16 @@ test("a review publishes its report, then files one needs-triage issue per candi
   const { runId } = await f.saved();
   assert.deepEqual(f.writes, ["comment", "issue", "issue", "close"]);
   assert.deepEqual(f.filed, [
-    { title: CANDIDATE.title, body: brief(runId), labels: ["needs-triage"] },
-    { title: SECOND.title, body: brief(runId), labels: ["needs-triage"] },
+    {
+      title: CANDIDATE.title,
+      body: brief(runId),
+      labels: ["needs-triage", "architecture"],
+    },
+    {
+      title: SECOND.title,
+      body: brief(runId),
+      labels: ["needs-triage", "architecture"],
+    },
   ]);
 });
 
