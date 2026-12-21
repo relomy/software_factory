@@ -48,9 +48,39 @@ test("a saved result reads back with its findings, flags, gate check and pull re
   assert.deepEqual(state.reviewAuditFlags, []);
 });
 
+const audit = {
+  commandsRun: [],
+  red: [],
+  claims: [],
+  risks: [],
+  defects: [],
+  couldNotRun: [],
+};
+const auditFlag = { kind: "missing", line: "- No audit." } as const;
+
 test("clearing removes every field the review wrote", () => {
   const state: SavedReviewState = {};
-  recordReview(state, { summary: "s" }, { findings: [], prReview: true });
+  recordReview(
+    state,
+    { summary: "s", details: "d" },
+    {
+      findings: [finding],
+      criteria: [],
+      audit,
+      auditFlags: [auditFlag],
+      prReview: true,
+    },
+  );
+  assert.deepEqual(Object.keys(state).sort(), [
+    "reviewAudit",
+    "reviewAuditFlags",
+    "reviewCriteria",
+    "reviewDetails",
+    "reviewFindings",
+    "reviewGate",
+    "reviewPrReview",
+    "reviewSummary",
+  ]);
   clearReview(state);
   assert.deepEqual(state, {});
 });
