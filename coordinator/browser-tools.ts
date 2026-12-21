@@ -67,6 +67,56 @@ export function locateBrowserTools(root = defaultBrowserToolsRoot()) {
   return tools;
 }
 
+/**
+ * The headless-shell executable Playwright's own `install` leaves for the version installed in `packageDirectory`,
+ * found through its build's directory name in `browsers.json`. Throws, naming the build's path, when it is missing.
+ */
+function headlessShellExecutable(
+  packageDirectory: string,
+  browsersPath: string,
+) {
+  const playwright = realpathSync(
+    join(packageDirectory, "node_modules/playwright"),
+  );
+  const manifest = [
+    join(dirname(playwright), "playwright-core/browsers.json"),
+    join(packageDirectory, "node_modules/playwright-core/browsers.json"),
+  ].find((path) => existsSync(path));
+  if (manifest === undefined)
+    throw new Error(
+      `Browser environment error: browsers.json is missing beside ${playwright}`,
+    );
+  const { browsers } = JSON.parse(readFileSync(manifest, "utf8")) as {
+    browsers: { name: string; revision: string }[];
+  };
+  const revision = browsers.find(
+    (browser) => browser.name === "chromium-headless-shell",
+  )?.revision;
+  const build = join(browsersPath, `chromium_headless_shell-${revision}`);
+  const find = (directory: string): string | undefined => {
+    try {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const path = join(directory, entry.name);
+        const found = entry.isDirectory()
+          ? find(path)
+          : /^chrome-headless-shell(\.exe)?$/u.test(entry.name)
+            ? path
+            : undefined;
+        if (found) return found;
+      }
+    } catch {
+      // No such directory: no executable there.
+    }
+    return undefined;
+  };
+  const executable = find(build);
+  if (executable === undefined)
+    throw new Error(
+      `Browser environment error: the headless-shell executable is missing under ${build} after \`playwright install\``,
+    );
+  return executable;
+}
+
 const install: Installer = async (file, args, options) => {
   await promisify(execFile)(file, args, {
     ...options,
@@ -95,6 +145,7 @@ export async function provisionBrowserTools(
     const env = {
       ...process.env,
       PLAYWRIGHT_BROWSERS_PATH: join(staging, "browsers"),
+      PLAYWRIGHT_SKIP_BROWSER_GC: "1",
     };
     await run("pnpm", ["install", "--frozen-lockfile", "--ignore-scripts"], {
       cwd: staging,
@@ -105,6 +156,7 @@ export async function provisionBrowserTools(
       ["node_modules/playwright/cli.js", "install", "--only-shell", "chromium"],
       { cwd: staging, env },
     );
+    headlessShellExecutable(staging, join(staging, "browsers"));
     await rename(staging, tools.directory);
   } catch (error) {
     // A concurrent provisioning may have published the same version first.
@@ -318,7 +370,8 @@ export function repositoryPlaywright(
 /**
  * Installs a repository's Chromium build beside the pin's into the shared browsers path, once per version.
  * Playwright keeps builds side by side, so a launch by either version finds its own. An abort of `signal` stops the
- * install that is running.
+ * install that is running. Every install runs with `PLAYWRIGHT_SKIP_BROWSER_GC=1`: otherwise Playwright deletes every
+ * build no valid link claims, which is each other version's here.
  */
 export async function provisionRepositoryChromium(
   tools: BrowserTools,
@@ -328,7 +381,8 @@ export async function provisionRepositoryChromium(
 ) {
   if (version === tools.version) return;
   const marker = join(tools.directory, `.repository-chromium-${version}`);
-  if (existsSync(marker)) return;
+  // The marker records the executable it vouches for, so it counts only while that file exists.
+  if (existsSync(marker) && existsSync(readFileSync(marker, "utf8"))) return;
   const staging = await mkdtemp(join(dirname(tools.directory), ".staging-"));
   try {
     await writeFile(
@@ -338,6 +392,7 @@ export async function provisionRepositoryChromium(
     const env = {
       ...process.env,
       PLAYWRIGHT_BROWSERS_PATH: tools.browsersPath,
+      PLAYWRIGHT_SKIP_BROWSER_GC: "1",
     };
     await run("pnpm", ["install", "--ignore-scripts"], {
       cwd: staging,
@@ -349,7 +404,10 @@ export async function provisionRepositoryChromium(
       ["node_modules/playwright/cli.js", "install", "--only-shell", "chromium"],
       { cwd: staging, env, signal },
     );
-    await writeFile(marker, "");
+    await writeFile(
+      marker,
+      headlessShellExecutable(staging, tools.browsersPath),
+    );
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
