@@ -17,7 +17,8 @@ import {
 import { sumUsage, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
 import { replayFacts } from "./replay-facts.ts";
-import { savedReviewGate, type NormalisedReviewGate } from "./review-gate.ts";
+import type { NormalisedReviewGate } from "./review-gate.ts";
+import { readReview, type SavedReviewState } from "./saved-review.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
  * usage per phase and for the run, where 1 had the string `not-reported` (#1084). */
@@ -175,7 +176,7 @@ function secondsBetween(from: unknown, to: unknown) {
 
 function reviewOf(state: SavedObject, unreadable: boolean): RunRecordReview {
   if (unreadable) return "unknown";
-  return savedReviewGate(state.reviewGate) ?? "not-reviewed";
+  return readReview(state as SavedReviewState).gate ?? "not-reviewed";
 }
 
 // The last model a phase's observations name; a model the run never observed is `unknown`.

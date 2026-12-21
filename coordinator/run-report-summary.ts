@@ -1,6 +1,7 @@
 import { neutralizeMarkers } from "./markers.ts";
 import type { EndDetails } from "./run-outcome.ts";
 import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
+import { readReview, type SavedReviewState } from "./saved-review.ts";
 
 export function formatReviewSummary(summary: string) {
   return `Review summary (model-reported, unverified)\n\n${neutralizeMarkers(summary)}`;
@@ -24,11 +25,9 @@ function reviewCommentLink(prUrl: string | undefined, commentId: unknown) {
 export function appendRunReportSummary(
   lines: string[],
   model: { summary?: string | null },
-  state: {
+  state: SavedReviewState & {
     status: string;
     reasonKind?: EndDetails["reasonKind"] | null;
-    reviewSummary?: string | null;
-    reviewDetails?: string | null;
     // review-publication.ts saves the confirmed ID before marking the PR ready.
     // Older states saved only the confirmation, then the ID under review after completing publication.
     reviewCommentId?: number | string | null;
@@ -54,10 +53,9 @@ export function appendRunReportSummary(
   if (reviewLink) {
     summaries.push(`[Review comment](${reviewLink})`);
   } else {
-    if (state.reviewSummary)
-      summaries.push(formatReviewSummary(state.reviewSummary));
-    if (state.reviewDetails)
-      summaries.push(formatReviewDetails(state.reviewDetails));
+    const { summary, details } = readReview(state);
+    if (summary) summaries.push(formatReviewSummary(summary));
+    if (details) summaries.push(formatReviewDetails(details));
   }
   if (summaries.length === 0) {
     summaries.push(
