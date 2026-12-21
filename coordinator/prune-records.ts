@@ -71,6 +71,29 @@ export async function loadRecords(stateDirectory: string): Promise<Records> {
   return { saved, unreadableTasks };
 }
 
+// The records of one task: its archived records from disk and the run's own saved state, the one a run holds in memory.
+export async function loadTaskRecords(
+  stateDirectory: string,
+  taskId: string,
+  state: SavedRecord["record"],
+): Promise<Records> {
+  const saved: SavedRecord[] = [{ taskId, record: state }];
+  const unreadableTasks = new Set<string>();
+  const archive = join(stateDirectory, "archive", taskId);
+  for (const name of await listNames(archive))
+    if (name.endsWith(".json"))
+      try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Read one record at a time.
+        const record = await readJson(join(archive, name));
+        if (typeof record !== "object" || record === null)
+          throw new Error("not an object");
+        saved.push({ taskId, record });
+      } catch {
+        unreadableTasks.add(taskId);
+      }
+  return { saved, unreadableTasks };
+}
+
 // A record that may still resume or recover, so its task's cache stays.
 function cacheHoldReason(record: SavedRecord["record"]): string | undefined {
   if (record.cleanupError) return "a record holds a cleanup error";

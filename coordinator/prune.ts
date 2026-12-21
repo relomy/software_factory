@@ -1,7 +1,7 @@
 import { lstat, readdir, realpath, statfs } from "node:fs/promises";
 import type { Dirent } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
-import { defaultStateDirectory } from "./engine.ts";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { defaultStateDirectory } from "./state-directory.ts";
 import { errorMessageText } from "./error-output.ts";
 import { hostGit } from "./host-git.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
@@ -16,6 +16,7 @@ import {
   cacheHold,
   listNames,
   loadRecords,
+  loadTaskRecords,
   recordSkipReason,
   retiredEnd,
 } from "./prune-records.ts";
@@ -25,6 +26,17 @@ export const PRUNE_USAGE =
   "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run]";
 
 const OWNER = "prune";
+/** What no removal reaches, relative to a run directory: `.git` is also refused at any depth. */
+export const KEEP_LIST = [
+  "repository/.git",
+  "diagnostics",
+  "archive",
+  "explore-evidence",
+  "explore-drafts",
+  "tmp",
+  "xdg-runtime",
+] as const;
+
 /** The directory names prune treats as removable dependency or cache directories. */
 export const DEPENDENCY_NAMES = new Set([
   "node_modules",
@@ -411,6 +423,109 @@ async function selectRun(
   return undefined;
 }
 
+const keptPath = (path: string, runDirectory: string) =>
+  path.split(sep).includes(".git") ||
+  KEEP_LIST.some((kept) => contains(join(runDirectory, kept), path));
+
+// Removes one plan's paths, in order, returning why each one that stayed did. A dependency failure keeps the task's
+// cache (`failedRuns`), and an interrupt stops after the current path. Shared by `prune` and the end-of-run removal.
+async function removePlanPaths(
+  plan: RunPlan,
+  remove: (path: string) => Promise<void>,
+  failedRuns: Set<string>,
+  signal: AbortSignal,
+) {
+  const failures: string[] = [];
+  for (const path of plan.paths) {
+    if (signal.aborted) {
+      failedRuns.add(plan.directory);
+      failures.push(`${path}: not removed, the prune was interrupted`);
+      break;
+    }
+    const brokenRun = plan.cacheRuns
+      .get(path)
+      ?.find((run) => failedRuns.has(run));
+    if (brokenRun !== undefined) {
+      failures.push(
+        `${path}: kept, a dependency removal in ${brokenRun} failed`,
+      );
+      continue;
+    }
+    try {
+      if (keptPath(path, plan.directory))
+        throw new Error("is on the keep-list");
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one path at a time; nothing is retried.
+      await assertContained(path, plan.containers.get(path)!);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one path at a time; nothing is retried.
+      await remove(path);
+    } catch (error) {
+      failedRuns.add(plan.directory);
+      failures.push(`${path}: ${errorMessageText(error)}`);
+    }
+  }
+  return failures;
+}
+
+/**
+ * Removes the regenerable dependency output of one run that has just ended, and its task's cache, by the rules `prune`
+ * applies: the same selection (`selectRun`, `cacheHold`, `pairCaches`) and removal (`removePlanPaths`), called with the
+ * run's own saved state and no directory scan. A run that is not settled, published and clean removes nothing. A failed
+ * removal is logged to `stderr` and never thrown.
+ */
+export async function pruneFinishedRun({
+  stateDirectory,
+  taskId,
+  state,
+  remove = removeEntry,
+  stderr = console.error,
+}: {
+  stateDirectory: string;
+  taskId: string;
+  state: SavedRecord["record"];
+  remove?: (path: string) => Promise<void>;
+  stderr?: (line: string) => void;
+}) {
+  try {
+    const directory = resolve(stateDirectory);
+    const path = state.runRepository?.repositoryPath;
+    if (typeof path !== "string") return;
+    const run = dirname(resolve(path));
+    const plan: RunPlan = {
+      directory: run,
+      tasks: [taskId],
+      paths: [],
+      containers: new Map(),
+      cacheRuns: new Map(),
+    };
+    plan.skipped = await selectRun(
+      await realpathIfPresent(join(directory, "runtime")),
+      run,
+      [{ taskId, record: state }],
+      plan,
+    );
+    if (plan.skipped) return;
+    const records = await loadTaskRecords(directory, taskId, state);
+    if (cacheHold(taskId, records)) return;
+    await pairCaches(join(directory, "cache"), [plan]);
+    if (plan.skipped) return;
+    const failures = await removePlanPaths(
+      plan,
+      remove,
+      new Set(),
+      new AbortController().signal,
+    );
+    // A cache kept because a dependency removal failed is not a failure of its own: that failure is the line.
+    for (const failure of failures.filter(
+      (item) => !item.includes(": kept, a dependency removal"),
+    ))
+      stderr(`Could not remove ${failure.replace(/\n/gu, " ")}`);
+  } catch (error) {
+    stderr(
+      `Could not remove run output of ${taskId}: ${errorMessageText(error)}`,
+    );
+  }
+}
+
 async function pruneLocked(
   directory: string,
   dryRun: boolean,
@@ -442,33 +557,10 @@ async function pruneLocked(
       stdout(`${plan.directory} skipped: ${reason}`);
       continue;
     }
-    const failures: string[] = [];
-    if (!dryRun)
-      for (const path of plan.paths) {
-        if (signal.aborted) {
-          failedRuns.add(plan.directory);
-          failures.push(`${path}: not removed, the prune was interrupted`);
-          break;
-        }
-        const brokenRun = plan.cacheRuns
-          .get(path)
-          ?.find((run) => failedRuns.has(run));
-        if (brokenRun !== undefined) {
-          failures.push(
-            `${path}: kept, a dependency removal in ${brokenRun} failed`,
-          );
-          continue;
-        }
-        try {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one path at a time; nothing is retried.
-          await assertContained(path, plan.containers.get(path)!);
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one path at a time; nothing is retried.
-          await remove(path);
-        } catch (error) {
-          failedRuns.add(plan.directory);
-          failures.push(`${path}: ${errorMessageText(error)}`);
-        }
-      }
+    const failures = dryRun
+      ? []
+      : // oxlint-disable-next-line eslint/no-await-in-loop -- One run at a time; nothing is retried.
+        await removePlanPaths(plan, remove, failedRuns, signal);
     let verb = "pruned";
     if (dryRun) verb = "would prune";
     else if (failures.length > 0) verb = "partly pruned";

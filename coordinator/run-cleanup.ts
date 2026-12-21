@@ -12,6 +12,7 @@ import { terminalObservations } from "./run-outcome.ts";
 import { releaseLease, type Lease } from "./lease.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import type { RunObserver } from "./run-task-types.ts";
+import { pruneFinishedRun } from "./prune.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 
 interface CleanupScope {
@@ -21,6 +22,8 @@ interface CleanupScope {
   statePath: string;
   activity: Awaited<ReturnType<typeof admitActivity>> | undefined;
   task: { id: string };
+  stateDirectory: string;
+  removeRunOutput?: (path: string) => Promise<void>;
   options: { observer?: Pick<RunObserver, "flush"> };
   observe: (kind: string, facts: object) => void;
   observationIdentity: () => object;
@@ -33,12 +36,22 @@ export async function cleanUpRun({
   statePath,
   activity,
   task,
+  stateDirectory,
+  removeRunOutput,
   options,
   observe,
   observationIdentity,
 }: CleanupScope) {
   try {
     await closeExecution(phaseRunner);
+    // Closed, and still under the lease: a published run's regenerable output goes (contained; never throws).
+    if (state)
+      await pruneFinishedRun({
+        stateDirectory,
+        taskId: task.id,
+        state,
+        remove: removeRunOutput,
+      });
   } catch (error) {
     retainExecutionLease(lock, error);
     if (state) {
