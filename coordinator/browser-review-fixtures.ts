@@ -84,6 +84,8 @@ export interface Setup {
   // Leave the grant check to the installed Sandcastle instead of the fixture's answer.
   installedSandcastle?: boolean;
   startupTimeoutMs?: number;
+  // The target repository's resolved Playwright version, after its Chromium is installed; none unless a test says so.
+  repositoryPlaywright?: () => Promise<string | undefined>;
   setupCommands?: string[];
   // What else the CLI tells the runner about the run.
   runKind?: { exploration?: boolean; checksOnly?: boolean };
@@ -172,6 +174,7 @@ async function openHarness({
   supportsGrant: grantCheck,
   installedSandcastle = false,
   startupTimeoutMs,
+  repositoryPlaywright = async () => undefined,
   setupCommands,
   runKind,
   script = {},
@@ -300,7 +303,7 @@ async function openHarness({
       resolveGitTool: () => gitTool,
       sandboxProvider: (options: SandboxOptions) => ({ options }),
     },
-    { locateTools, supportsGrant, startupTimeoutMs },
+    { locateTools, supportsGrant, startupTimeoutMs, repositoryPlaywright },
   );
   const evidence: Record<string, unknown>[] = [];
   const context = (extra: ContextExtra = {}) => ({

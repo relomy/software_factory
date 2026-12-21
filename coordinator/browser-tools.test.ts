@@ -6,6 +6,8 @@ import test from "node:test";
 import {
   locateBrowserTools,
   provisionBrowserTools,
+  provisionRepositoryChromium,
+  repositoryPlaywrightVersion,
   type Installer,
 } from "./browser-tools.ts";
 
@@ -126,4 +128,66 @@ test("the browser download goes into the staged directory, never a shared browse
     await provisionBrowserTools(root, installer.run);
     const download = installer.commands[1]!.browsersPath!;
     assert.ok(download.startsWith(join(root, ".staging-")), download);
+  }));
+
+const TOOLS = (root: string) => {
+  const directory = join(root, "playwright-1.65.1");
+  return {
+    version: "1.65.1",
+    directory,
+    browsersPath: join(directory, "browsers"),
+    playwrightModule: join(directory, "node_modules/playwright/index.mjs"),
+  };
+};
+
+test("the repository's resolved Playwright version comes from its pnpm or npm lockfile", () =>
+  withRoot(async (root) => {
+    await mkdir(root, { recursive: true });
+    assert.equal(repositoryPlaywrightVersion(root), undefined);
+    await writeFile(
+      join(root, "pnpm-lock.yaml"),
+      "packages:\n\n  playwright-core@1.66.0:\n    resolution: {}\n\n  playwright@1.66.0:\n    resolution: {}\n",
+    );
+    assert.equal(repositoryPlaywrightVersion(root), "1.66.0");
+    await rm(join(root, "pnpm-lock.yaml"));
+    await writeFile(
+      join(root, "package-lock.json"),
+      JSON.stringify({
+        packages: { "node_modules/playwright": { version: "1.64.2" } },
+      }),
+    );
+    assert.equal(repositoryPlaywrightVersion(root), "1.64.2");
+  }));
+
+test("setup installs the repository's Chromium into the shared browsers path when its version differs from the pin, once", () =>
+  withRoot(async (root) => {
+    const tools = TOOLS(root);
+    await mkdir(tools.browsersPath, { recursive: true });
+    const commands: { command: string; browsersPath?: string }[] = [];
+    const run: Installer = async (file, args, { cwd, env }) => {
+      commands.push({
+        command: [file, ...args].join(" "),
+        browsersPath: env.PLAYWRIGHT_BROWSERS_PATH,
+      });
+      if (file === "pnpm")
+        await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
+    };
+    await provisionRepositoryChromium(tools, "1.66.0", run);
+    await provisionRepositoryChromium(tools, "1.66.0", run);
+    await provisionRepositoryChromium(tools, "1.65.1", run);
+
+    assert.deepEqual(commands, [
+      {
+        command: "pnpm install --ignore-scripts",
+        browsersPath: tools.browsersPath,
+      },
+      {
+        command: `${process.execPath} node_modules/playwright/cli.js install --only-shell chromium`,
+        browsersPath: tools.browsersPath,
+      },
+    ]);
+    assert.deepEqual(
+      (await readdir(root)).filter((name) => name.startsWith(".staging-")),
+      [],
+    );
   }));

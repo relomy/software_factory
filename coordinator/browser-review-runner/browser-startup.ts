@@ -6,8 +6,9 @@ import { errorMessageText } from "../error-output.ts";
 const READY = "FACTORY_BROWSER_READY";
 const ERROR_LINE_LIMIT = 600;
 
-const PROBE = `try {
-  const { chromium } = await import(process.argv[1]);
+// `load` yields the Playwright to launch: the factory's by path, or the one the repository itself resolves.
+const probeScript = (load: string, preamble = "") => `${preamble}try {
+  const { chromium } = ${load};
   const browser = await chromium.launch({ timeout: 30000 });
   try {
     const page = await browser.newPage();
@@ -21,10 +22,15 @@ const PROBE = `try {
   console.error(error.message);
   process.exitCode = 1;
 }`;
+const PROBE = probeScript("await import(process.argv[1])");
+const REPOSITORY_PROBE = probeScript(
+  `createRequire(process.cwd() + "/package.json")("playwright")`,
+  `import { createRequire } from "node:module";\n`,
+);
 
 export type BrowserStartup =
   | { ready: true }
-  | { ready: false; error: string; output: string };
+  | { ready: false; error: string; output: string; repository?: true };
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
@@ -60,7 +66,16 @@ interface ProbeSandbox {
 export async function probeBrowserStartup(
   sandbox: ProbeSandbox,
   tools: BrowserTools,
-  { timeoutMs, signal }: { timeoutMs: number; signal?: AbortSignal },
+  {
+    timeoutMs,
+    signal,
+    repositoryPlaywright,
+  }: {
+    timeoutMs: number;
+    signal?: AbortSignal;
+    // Set when the target repository resolves its own Playwright: Chromium must launch through that package too.
+    repositoryPlaywright?: boolean;
+  },
 ): Promise<BrowserStartup> {
   let timer: NodeJS.Timeout | undefined;
   let onAbort: (() => void) | undefined;
@@ -74,10 +89,8 @@ export async function probeBrowserStartup(
     signal?.addEventListener("abort", onAbort, { once: true });
     if (signal?.aborted) onAbort();
   });
-  const probe = async (): Promise<BrowserStartup> => {
-    const result = await sandbox.exec(
-      `node --input-type=module -e ${quote(PROBE)} -- ${quote(tools.playwrightModule)}`,
-    );
+  const launch = async (command: string): Promise<BrowserStartup> => {
+    const result = await sandbox.exec(command);
     if (result.exitCode === 0 && result.stdout.includes(READY))
       return { ready: true };
     const output = `${result.stderr ?? ""}\n${result.stdout}`.trim();
@@ -86,6 +99,16 @@ export async function probeBrowserStartup(
         `Browser startup exited with code ${result.exitCode} and no output`,
       output,
     );
+  };
+  const probe = async (): Promise<BrowserStartup> => {
+    const factory = await launch(
+      `node --input-type=module -e ${quote(PROBE)} -- ${quote(tools.playwrightModule)}`,
+    );
+    if (!factory.ready || !repositoryPlaywright) return factory;
+    const repository = await launch(
+      `node --input-type=module -e ${quote(REPOSITORY_PROBE)}`,
+    );
+    return repository.ready ? repository : { ...repository, repository: true };
   };
   const running = probe().catch((error: unknown) =>
     failed(errorMessageText(error)),

@@ -36,7 +36,12 @@ import {
   browserValidationTarget,
   type BrowserTarget,
 } from "./browser-review-runner/browser-targets.ts";
-import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
+import {
+  locateBrowserTools,
+  provisionRepositoryChromium,
+  repositoryPlaywrightVersion,
+  type BrowserTools,
+} from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import type { ExtraCorrection } from "./run-task-types.ts";
@@ -65,6 +70,8 @@ interface BrowserReviewSettings {
   target: BrowserTarget;
   tools: BrowserTools;
   startupTimeoutMs: number;
+  // Installs the target repository's Chromium and answers its Playwright version, or nothing when it has none.
+  repositoryPlaywright: (tools: BrowserTools) => Promise<string | undefined>;
 }
 
 // What the review runner reads of the source git guard (`source-git-guard.ts`).
@@ -132,6 +139,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     }
     if (phase !== "review") return super.runAgentPhase(phase, context);
     const { tools } = this.settings;
+    // On the host and before any sandbox, so a version the repository moved to has its Chromium in the shared path.
+    const repositoryVersion = await this.settings.repositoryPlaywright(tools);
     const screenshots = await createScreenshotDirectory(this.runtimeDirectory);
     const evidence = visualEvidenceRequirement(
       this.settings.target,
@@ -167,6 +176,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
               const startup = await probeBrowserStartup(sandbox, tools, {
                 timeoutMs: this.settings.startupTimeoutMs,
                 signal: context.signal,
+                repositoryPlaywright: repositoryVersion !== undefined,
               });
               if (!startup.ready) return { startup };
               reviewed = true;
@@ -203,6 +213,11 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           result: outcome?.review,
         });
     }
+    // Not a gap the review can carry: it would report browser checks it could not run as unconfirmed.
+    if (outcome.startup?.repository)
+      throw new Error(
+        `Browser environment error: ${this.settings.target.repository} uses Playwright ${repositoryVersion}, the factory's browser tooling pins ${tools.version}, and Chromium cannot launch through the repository's own playwright package: ${outcome.startup.error}`,
+      );
     if (outcome.startup)
       return this.reviewWithoutBrowser(context, outcome.startup, evidence);
     return outcome.review;
@@ -332,10 +347,18 @@ export function sandcastleRunner(
     locateTools = locateBrowserTools,
     supportsGrant = sandcastleSupportsGrant,
     startupTimeoutMs = STARTUP_TIMEOUT_MS,
+    repositoryPlaywright = async (tools: BrowserTools) => {
+      const version = options.repositoryPath
+        ? repositoryPlaywrightVersion(options.repositoryPath)
+        : undefined;
+      if (version) await provisionRepositoryChromium(tools, version);
+      return version;
+    },
   }: {
     locateTools?: () => BrowserTools;
     supportsGrant?: () => boolean;
     startupTimeoutMs?: number;
+    repositoryPlaywright?: (tools: BrowserTools) => Promise<string | undefined>;
   } = {},
 ): SandcastleRunner {
   // Explore, and a publication recovery, which only runs checks, never reach a review.
@@ -350,8 +373,8 @@ export function sandcastleRunner(
     throw new Error(
       `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle does not support the \`machServices\` option (0.15.0 or later). Run \`npm run setup\` in the coordinator checkout to install the pinned version, then request the run again.`,
     );
-  // Looked up now, so a host that cannot run the review does not first spend implementation and checks.
   let tools: BrowserTools;
+  // Looked up now, so a host that cannot run the review does not first spend implementation and checks.
   try {
     tools = locateTools();
   } catch (error) {
@@ -366,5 +389,6 @@ export function sandcastleRunner(
     target,
     tools,
     startupTimeoutMs,
+    repositoryPlaywright,
   });
 }

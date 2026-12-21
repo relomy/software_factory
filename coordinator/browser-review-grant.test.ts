@@ -218,3 +218,31 @@ test("the allowlist matches the GitHub slug whatever the origin URL's form or le
       assert.equal(harness.granted().length, 1);
     },
   ));
+
+test("a repository whose own Playwright cannot launch Chromium stops the review with an environment error naming both versions", () => {
+  let probes = 0;
+  return withBrowserRunner(
+    {
+      repositoryPlaywright: async () => "1.66.0",
+      script: {
+        startup: async () => {
+          probes += 1;
+          return probes === 1
+            ? { exitCode: 0, stdout: "FACTORY_BROWSER_READY\n", stderr: "" }
+            : {
+                exitCode: 1,
+                stdout: "",
+                stderr: "browserType.launch: Executable doesn't exist",
+              };
+        },
+      },
+    },
+    async (harness) => {
+      await assert.rejects(
+        harness.review(),
+        /environment error.*1\.66\.0.*1\.65\.1.*Executable doesn't exist/su,
+      );
+      assert.deepEqual(harness.agentSandboxes(), []);
+    },
+  );
+});

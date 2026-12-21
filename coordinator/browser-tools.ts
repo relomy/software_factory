@@ -3,9 +3,16 @@
 // is `coordinator/browser-tools/package.json` and its lockfile; Playwright's own version fixes the Chromium build.
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -106,6 +113,55 @@ export async function provisionBrowserTools(
     await rm(staging, { recursive: true, force: true });
   }
   return locateBrowserTools(root);
+}
+
+/** The `playwright` version a repository's lockfile resolves, from `pnpm-lock.yaml` or `package-lock.json`. */
+export function repositoryPlaywrightVersion(repositoryPath: string) {
+  const pnpm = join(repositoryPath, "pnpm-lock.yaml");
+  if (existsSync(pnpm))
+    return /^ {2}'?playwright@(\d[^\s:']*)'?:/mu.exec(
+      readFileSync(pnpm, "utf8"),
+    )?.[1];
+  const npm = join(repositoryPath, "package-lock.json");
+  if (!existsSync(npm)) return undefined;
+  const lock = JSON.parse(readFileSync(npm, "utf8")) as {
+    packages?: Record<string, { version?: string } | undefined>;
+  };
+  return lock.packages?.["node_modules/playwright"]?.version;
+}
+
+/**
+ * Installs a repository's Chromium build beside the pin's into the shared browsers path, once per version.
+ * Playwright keeps builds side by side, so a launch by either version finds its own.
+ */
+export async function provisionRepositoryChromium(
+  tools: BrowserTools,
+  version: string,
+  run: Installer = install,
+) {
+  if (version === tools.version) return;
+  const marker = join(tools.directory, `.repository-chromium-${version}`);
+  if (existsSync(marker)) return;
+  const staging = await mkdtemp(join(dirname(tools.directory), ".staging-"));
+  try {
+    await writeFile(
+      join(staging, "package.json"),
+      JSON.stringify({ private: true, dependencies: { playwright: version } }),
+    );
+    const env = {
+      ...process.env,
+      PLAYWRIGHT_BROWSERS_PATH: tools.browsersPath,
+    };
+    await run("pnpm", ["install", "--ignore-scripts"], { cwd: staging, env });
+    await run(
+      process.execPath,
+      ["node_modules/playwright/cli.js", "install", "--only-shell", "chromium"],
+      { cwd: staging, env },
+    );
+    await writeFile(marker, "");
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
 }
 
 if (
