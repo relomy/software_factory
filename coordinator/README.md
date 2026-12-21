@@ -248,7 +248,7 @@ An abandoned engine attempt is refused by both resume paths and by `classifyReco
 node coordinator/cli.ts prune [--state-dir <path>] [--dry-run]
 ```
 
-It takes the state-directory lease under the owner `prune` and releases it when done. Any existing lease (a running task, an `abandon`, or one retained after a failed close with `cleanupError`) refuses the command, names the owner and removes nothing. An interrupt (`SIGINT`, `SIGTERM`) stops the removals after the path being removed and releases the lease; the exit code is non-zero.
+It takes the state-directory lease under the owner `prune` and releases it when done. Any existing lease (a running task, an `abandon`, or one retained after a failed close with `cleanupError`) refuses the command, names the owner and removes nothing. An interrupt (`SIGINT`, `SIGTERM`) stops the removals after the path being removed and releases the lease. The report is still printed: the interrupted run is `partly pruned`, the runs not reached are `skipped: interrupted`, the summary and the freed-bytes figure follow, and the exit code is non-zero.
 
 **Selection.** A run is a saved record (`<task>.json` or `archive/<task>/<runId>.json`); its directory holds the record's `runRepository.repositoryPath`. A directory under `runtime/` that no record names is reported as `skipped: no record` and never touched. A run is pruned only when all of these hold, and the first that fails is its skip reason:
 

@@ -320,6 +320,7 @@ async function pruneRuns({
       readFreeSpace,
       remove,
       stdout,
+      stderr,
       controller.signal,
     );
   } finally {
@@ -453,6 +454,7 @@ async function pruneLocked(
   readFreeSpace: (path: string) => Promise<FreeSpace>,
   remove: (path: string) => Promise<void>,
   stdout: (line: string) => void,
+  stderr: (line: string) => void,
   signal: AbortSignal,
 ) {
   const plans = await planRuns(directory, await loadRecords(directory));
@@ -466,16 +468,22 @@ async function pruneLocked(
     }
   const counts = { pruned: 0, skipped: 0, partly: 0 };
   const before = dryRun ? 0 : freeBytes(await readFreeSpace(directory));
+  // After an interrupt the removals stop; the runs not yet reached are reported as skipped, and what was done is reported.
+  const interrupted = () => !dryRun && signal.aborted;
   for (const plan of plans) {
-    if (plan.skipped) {
+    const reason = plan.skipped ?? (interrupted() ? "interrupted" : undefined);
+    if (reason) {
       counts.skipped++;
-      stdout(`${plan.directory} skipped: ${plan.skipped}`);
+      stdout(`${plan.directory} skipped: ${reason}`);
       continue;
     }
     const failures: string[] = [];
     if (!dryRun)
       for (const path of plan.paths) {
-        signal.throwIfAborted();
+        if (signal.aborted) {
+          failures.push(`${path}: not removed, the prune was interrupted`);
+          break;
+        }
         try {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one path at a time; nothing is retried.
           await assertContained(path, plan.containers.get(path)!);
@@ -494,7 +502,7 @@ async function pruneLocked(
     for (const path of plan.paths) stdout(`  ${path}`);
     for (const failure of failures) stdout(`  failed: ${failure}`);
   }
-  signal.throwIfAborted();
+  if (interrupted()) stderr(errorMessageText(signal.reason));
   const done = dryRun ? "would prune" : "pruned";
   stdout(
     `runs: total ${plans.length}, ${done} ${counts.pruned}, partly pruned ${counts.partly}, skipped ${counts.skipped}`,
@@ -509,7 +517,7 @@ async function pruneLocked(
       `freed ${bytesText(freed)} (measured: filesystem free space before and after, may include other writers); dry-run estimate ${estimate} bytes`,
     );
   }
-  return counts.partly > 0 ? 1 : 0;
+  return counts.partly > 0 || interrupted() ? 1 : 0;
 }
 
 export async function runPruneCommand(

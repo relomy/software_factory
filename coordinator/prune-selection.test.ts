@@ -388,3 +388,41 @@ test("skips a run outside runtime when there is no runtime directory, instead of
       /elsewhere skipped: run directory is outside runtime/u,
     );
   }));
+
+test("an interrupt still reports the runs, the summary and the freed bytes, with the interrupted run partly pruned", () =>
+  withPruneState(async (state) => {
+    const first = await addRun(state, { task: "alpha" });
+    const second = await addRun(state, { task: "beta" });
+    const known = new Set(process.listeners("SIGINT"));
+    let removed = 0;
+    const free = [1_000_000, 1_500_000];
+    const result = await prune(state, [], {
+      statfs: async () => ({ bavail: free.shift() ?? 1_500_000, bsize: 1 }),
+      remove: async (path) => {
+        removed++;
+        for (const listener of process.listeners("SIGINT"))
+          if (!known.has(listener)) listener("SIGINT");
+        await rm(path, { recursive: true, force: true });
+      },
+    });
+    assert.equal(removed, 1);
+    assert.notEqual(result.exitCode, 0);
+    assert.match(result.errorText, /interrupted by SIGINT/u);
+    assert.doesNotMatch(result.errorText, /Prune failed/u);
+    assert.match(
+      result.text,
+      new RegExp(`${first.runDirectory} partly pruned`, "u"),
+    );
+    assert.match(
+      result.text,
+      new RegExp(`${second.runDirectory} skipped: interrupted`, "u"),
+    );
+    assert.match(result.text, /partly pruned 1, skipped 1/u);
+    assert.match(result.text, /freed 500000 bytes/u);
+    for (const name of ["node_modules", ".venv"])
+      assert.equal(await exists(join(second.repository, name)), true);
+    assert.equal(
+      await exists(join(state.stateDirectory, "active-task.lock")),
+      false,
+    );
+  }));
