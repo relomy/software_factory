@@ -4,7 +4,8 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { cleanUpRun } from "./run-cleanup.ts";
@@ -25,6 +26,25 @@ interface Trial {
   removed: string[];
   stderr: string[];
   leaseHeldAtRemoval: boolean[];
+}
+
+/** Every entry under `root` with its mtime, and for a file its size and sha256, so a changed byte or timestamp shows. */
+async function byteSnapshot(root: string, prefix = ""): Promise<string[]> {
+  const lines: string[] = [];
+  for (const name of (await readdir(join(root, prefix))).sort()) {
+    const relative = join(prefix, name);
+    const stats = await lstat(join(root, relative));
+    if (stats.isDirectory()) {
+      lines.push(`${relative} dir ${stats.mtimeMs}`);
+      lines.push(...(await byteSnapshot(root, relative)));
+    } else if (stats.isFile()) {
+      const hash = createHash("sha256")
+        .update(await readFile(join(root, relative)))
+        .digest("hex");
+      lines.push(`${relative} file ${stats.size} ${stats.mtimeMs} ${hash}`);
+    } else lines.push(`${relative} other ${stats.mtimeMs}`);
+  }
+  return lines;
 }
 
 async function endRun(
@@ -98,11 +118,10 @@ test("a run that ends published loses its dependency directories and cache, and 
     await mkdir(join(run.runDirectory, "diagnostics"), { recursive: true });
     await writeFile(join(run.runDirectory, "diagnostics", "log.txt"), "d\n");
     const keepBefore = await snapshot(run.runDirectory, "");
+    const gitBefore = await byteSnapshot(join(run.repository, ".git"));
+    assert.notEqual(gitBefore.length, 0);
     const keptNames = (lines: string[]) =>
-      lines.filter(
-        (line) =>
-          !/(node_modules|\.venv)/u.test(line) && !/\.git\/(?!$)/u.test(line),
-      );
+      lines.filter((line) => !/(node_modules|\.venv)/u.test(line));
     const { trial, thrown } = await endRun(state, run, "alpha");
     assert.equal(thrown, undefined);
     for (const path of [
@@ -118,11 +137,10 @@ test("a run that ends published loses its dependency directories and cache, and 
     assert.ok(await exists(join(run.runDirectory, "diagnostics", "log.txt")));
     assert.ok(await exists(join(run.repository, "dist", "tracked.js")));
     const after = await snapshot(run.runDirectory, "");
+    assert.deepEqual(keptNames(after), keptNames(keepBefore));
     assert.deepEqual(
-      keptNames(after),
-      keptNames(keepBefore).filter(
-        (line) => !/(node_modules|\.venv)/u.test(line),
-      ),
+      await byteSnapshot(join(run.repository, ".git")),
+      gitBefore,
     );
     assert.deepEqual(trial.stderr, []);
   }));
