@@ -149,6 +149,10 @@ async function recreate(
     await git("add", "--", `${folder}/${name}`);
   }
   const tree = (await git("write-tree")).stdout.trim();
+  const subject = `Screenshots of pull request ${pullNumber}, run ${runId}`;
+  const message = codeCommit
+    ? `${subject}\n\nCode commit: ${codeCommit}`
+    : subject;
   const commit = await git(
     "-c",
     "user.name=software-factory",
@@ -160,7 +164,7 @@ async function recreate(
     tree,
     ...(remote ? ["-p", remote] : []),
     "-m",
-    `Screenshots of pull request ${pullNumber}, run ${runId}${codeCommit ? `\n\nCode commit: ${codeCommit}` : ""}`,
+    message,
   );
   return commit.stdout.trim();
 }
