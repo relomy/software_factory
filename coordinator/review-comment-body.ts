@@ -112,7 +112,7 @@ export function buildReviewCommentBody({
   // The result carried a corrected body that the factory could not apply to a pull request it does not own.
   if (
     state.prEditRequired &&
-    !state.reviewPrReview &&
+    !saved.prReview &&
     state.pullRequestReview?.factoryOwned === false
   )
     review.push(
