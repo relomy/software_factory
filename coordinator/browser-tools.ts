@@ -32,7 +32,7 @@ export interface BrowserTools {
 export type Installer = (
   file: string,
   args: string[],
-  options: { cwd: string; env: NodeJS.ProcessEnv },
+  options: { cwd: string; env: NodeJS.ProcessEnv; signal?: AbortSignal },
 ) => Promise<void>;
 
 export function defaultBrowserToolsRoot(home = homedir()) {
@@ -178,12 +178,14 @@ function pnpmRootPlaywright(lockfile: string) {
 
 /**
  * Installs a repository's Chromium build beside the pin's into the shared browsers path, once per version.
- * Playwright keeps builds side by side, so a launch by either version finds its own.
+ * Playwright keeps builds side by side, so a launch by either version finds its own. An abort of `signal` stops the
+ * install that is running.
  */
 export async function provisionRepositoryChromium(
   tools: BrowserTools,
   version: string,
   run: Installer = install,
+  signal?: AbortSignal,
 ) {
   if (version === tools.version) return;
   const marker = join(tools.directory, `.repository-chromium-${version}`);
@@ -198,11 +200,15 @@ export async function provisionRepositoryChromium(
       ...process.env,
       PLAYWRIGHT_BROWSERS_PATH: tools.browsersPath,
     };
-    await run("pnpm", ["install", "--ignore-scripts"], { cwd: staging, env });
+    await run("pnpm", ["install", "--ignore-scripts"], {
+      cwd: staging,
+      env,
+      signal,
+    });
     await run(
       process.execPath,
       ["node_modules/playwright/cli.js", "install", "--only-shell", "chromium"],
-      { cwd: staging, env },
+      { cwd: staging, env, signal },
     );
     await writeFile(marker, "");
   } finally {

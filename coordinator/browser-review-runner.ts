@@ -74,7 +74,7 @@ interface BrowserReviewSettings {
   // when the worktree's root package has none.
   repositoryPlaywright: (
     tools: BrowserTools,
-    task: { worktreePath?: string },
+    task: { worktreePath?: string; signal?: AbortSignal },
   ) => Promise<string | undefined>;
 }
 
@@ -149,6 +149,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     // to has its Chromium in the shared path.
     const repositoryVersion = await this.settings.repositoryPlaywright(tools, {
       worktreePath: taskSandboxes.worktreePath,
+      signal: context.signal,
     });
     const screenshots = await createScreenshotDirectory(this.runtimeDirectory);
     const evidence = visualEvidenceRequirement(
@@ -356,12 +357,13 @@ export function sandcastleRunner(
     startupTimeoutMs = STARTUP_TIMEOUT_MS,
     repositoryPlaywright = async (
       tools: BrowserTools,
-      { worktreePath }: { worktreePath?: string },
+      { worktreePath, signal }: { worktreePath?: string; signal?: AbortSignal },
     ) => {
       const version = worktreePath
         ? repositoryPlaywrightVersion(worktreePath)
         : undefined;
-      if (version) await provisionRepositoryChromium(tools, version);
+      if (version)
+        await provisionRepositoryChromium(tools, version, undefined, signal);
       return version;
     },
   }: {

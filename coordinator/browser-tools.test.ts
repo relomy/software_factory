@@ -258,3 +258,18 @@ test("setup installs the repository's Chromium into the shared browsers path whe
       [],
     );
   }));
+
+test("setup hands an abort signal to each install step of the repository's Chromium", () =>
+  withRoot(async (root) => {
+    const tools = toolsIn(root);
+    await mkdir(tools.browsersPath, { recursive: true });
+    const controller = new AbortController();
+    const seen: (AbortSignal | undefined)[] = [];
+    const run: Installer = async (file, _args, { cwd, signal }) => {
+      seen.push(signal);
+      if (file === "pnpm")
+        await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
+    };
+    await provisionRepositoryChromium(tools, "1.66.0", run, controller.signal);
+    assert.deepEqual(seen, [controller.signal, controller.signal]);
+  }));

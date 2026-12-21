@@ -87,7 +87,7 @@ export interface Setup {
   // The target repository's resolved Playwright version, after its Chromium is installed; none unless a test says so.
   repositoryPlaywright?: (
     tools: unknown,
-    task: { worktreePath?: string },
+    task: { worktreePath?: string; signal?: AbortSignal },
   ) => Promise<string | undefined>;
   // Where the task worktree is on the host; the source repository's path unless a test says so.
   taskWorktreePath?: string;

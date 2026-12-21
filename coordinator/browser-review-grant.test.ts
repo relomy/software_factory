@@ -236,6 +236,23 @@ test("the repository's Playwright is read from the task worktree the review sand
   );
 });
 
+test("the review's abort signal reaches the host's Chromium install", () => {
+  const controller = new AbortController();
+  let received: AbortSignal | undefined;
+  return withBrowserRunner(
+    {
+      repositoryPlaywright: async (_tools, { signal }) => {
+        received = signal;
+        return undefined;
+      },
+    },
+    async (harness) => {
+      await harness.review({ signal: controller.signal });
+      assert.equal(received, controller.signal);
+    },
+  );
+});
+
 test("a repository whose own Playwright cannot launch Chromium stops the review with an environment error naming both versions", () => {
   let probes = 0;
   return withBrowserRunner(
