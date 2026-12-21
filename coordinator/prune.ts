@@ -122,7 +122,7 @@ async function loadRecords(stateDirectory: string): Promise<Records> {
 }
 
 // A record that may still resume or recover, so its task's cache stays.
-function cannotLoseCache(record: SavedRecord["record"]): string | undefined {
+function cacheHoldReason(record: SavedRecord["record"]): string | undefined {
   if (record.cleanupError) return "a record holds a cleanup error";
   const outcome = readRunOutcome(record);
   if (outcome.status === "running" || outcome.status === "checks-failed")
@@ -396,7 +396,7 @@ function cacheHold(task: string, records: Records) {
     return `a record of ${task} cannot be read`;
   for (const saved of records.saved)
     if (saved.taskId === task) {
-      const reason = cannotLoseCache(saved.record);
+      const reason = cacheHoldReason(saved.record);
       if (reason) return `${task}: ${reason}`;
     }
   return undefined;
