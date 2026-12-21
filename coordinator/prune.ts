@@ -27,7 +27,7 @@ export const PRUNE_USAGE =
 
 const OWNER = "prune";
 /** What no removal reaches, relative to a run directory: `.git` is also refused at any depth. */
-export const KEEP_LIST = [
+const KEEP_LIST = [
   "repository/.git",
   "diagnostics",
   "archive",
