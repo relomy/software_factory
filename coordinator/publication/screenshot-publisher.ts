@@ -1,8 +1,10 @@
 // Publishing the retained screenshots of a review: one long-lived orphan branch, `pr-screenshots`, with one
-// `pr-<number>/<run-id>/` folder per run, so the review comment can embed the images through `blob/<commit>/...?raw=true`
-// links. The links name the pushed commit, never the branch, so a later publish cannot change an earlier comment. Written from a temporary repository, so no checkout of the run is touched. A rejected push is retried on the
-// new tip and never forced; a run publishes the branch only for an allowlisted repository's mock-fixture screenshots
-// (ADR 0014). Nothing prunes it. Private to `coordinator/publication.ts` through `git-publisher.ts`.
+// `pr-<number>/<run-id>/` folder per run, so the review comment can embed the images through
+// `blob/<commit>/...?raw=true` links. The links name the pushed commit, never the branch, so a later publish cannot
+// change an earlier comment. Written from a temporary repository, so no checkout of the run is touched. A rejected
+// push is retried on the new tip and never forced; a run publishes the branch only for an allowlisted repository's
+// mock-fixture screenshots (ADR 0014). Nothing prunes it. Private to `coordinator/publication.ts` through
+// `git-publisher.ts`.
 
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
