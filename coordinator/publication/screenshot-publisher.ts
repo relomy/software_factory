@@ -1,6 +1,6 @@
 // Publishing the retained screenshots of a review: one long-lived orphan branch, `pr-screenshots`, with one
-// `pr-<number>/` folder per pull request, so the review comment can embed the images through `blob/...?raw=true`
-// links. Written from a temporary repository, so no checkout of the run is touched. A rejected push is retried on the
+// `pr-<number>/<run-id>/` folder per run, so the review comment can embed the images through `blob/<commit>/...?raw=true`
+// links. The links name the pushed commit, never the branch, so a later publish cannot change an earlier comment. Written from a temporary repository, so no checkout of the run is touched. A rejected push is retried on the
 // new tip and never forced; a run publishes the branch only for an allowlisted repository's mock-fixture screenshots
 // (ADR 0014). Nothing prunes it. Private to `coordinator/publication.ts` through `git-publisher.ts`.
 
@@ -12,6 +12,7 @@ import type { GitResult } from "./guarded-git.ts";
 export const SCREENSHOT_BRANCH = "pr-screenshots";
 const MAX_ATTEMPTS = 4;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\.png$/u;
+const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 
 export interface ScreenshotFile {
@@ -21,13 +22,20 @@ export interface ScreenshotFile {
 
 type Run = (args: [string, ...string[]], cwd?: string) => Promise<GitResult>;
 
-export function screenshotUrl(repo: string, pullNumber: number, name: string) {
-  return `https://github.com/${repo}/blob/${SCREENSHOT_BRANCH}/pr-${pullNumber}/${name}?raw=true`;
+export function screenshotUrl(
+  repo: string,
+  sha: string,
+  pullNumber: number,
+  runId: string,
+  name: string,
+) {
+  return `https://github.com/${repo}/blob/${sha}/pr-${pullNumber}/${runId}/${name}?raw=true`;
 }
 
 /**
- * Replaces the `pr-<number>/` folder of `destination`'s `pr-screenshots` branch with `files`, then reads the pushed
- * tree back. Returns the embed URL of each file, in order.
+ * Writes `files` to the `pr-<number>/<run-id>/` folder of `destination`'s `pr-screenshots` branch, replacing only that
+ * folder, and reads the pushed tree back. Returns the pushed commit and the embed URL of each file, in order.
+ * `codeCommit` is the commit the screenshots were taken at, recorded in the commit message.
  */
 export async function publishScreenshots({
   run,
@@ -35,6 +43,8 @@ export async function publishScreenshots({
   repo,
   pullNumber,
   files,
+  runId,
+  codeCommit,
   beforePush,
 }: {
   run: Run;
@@ -42,24 +52,37 @@ export async function publishScreenshots({
   repo: string | undefined;
   pullNumber: number | undefined;
   files: ScreenshotFile[];
+  runId: string;
+  codeCommit?: string;
   beforePush?: () => void | Promise<void>;
 }) {
   if (!repo || !SLUG.test(repo))
     throw new Error("The GitHub repository of the publication is not known");
   if (!Number.isInteger(pullNumber) || (pullNumber as number) < 1)
     throw new Error("The pull request has no number");
+  if (!RUN_ID.test(runId)) throw new Error(`Run id is not safe: ${runId}`);
   if (files.length === 0) throw new Error("There are no screenshots");
   for (const { name } of files)
     if (!SAFE_NAME.test(name))
       throw new Error(`Screenshot name is not safe: ${name}`);
-  const folder = `pr-${pullNumber}`;
+  const folder = `pr-${pullNumber}/${runId}`;
   const scratch = await mkdtemp(join(tmpdir(), "factory-screenshots-"));
   try {
     await run(["init", "-q", "--initial-branch=scratch", scratch], scratch);
     const git = (...args: [string, ...string[]]) => run(args, scratch);
+    let tip = "";
     for (let attempt = 1; ; attempt++) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Each attempt starts from the tip the last one lost to.
-      const tip = await recreate(git, destination, folder, files, scratch);
+      tip = await recreate(
+        git,
+        destination,
+        folder,
+        files,
+        scratch,
+        pullNumber as number,
+        runId,
+        codeCommit,
+      );
       // oxlint-disable-next-line eslint/no-await-in-loop -- Sequential by nature.
       await beforePush?.();
       try {
@@ -80,8 +103,9 @@ export async function publishScreenshots({
     return {
       branch: SCREENSHOT_BRANCH,
       folder,
+      commit: tip,
       urls: files.map(({ name }) =>
-        screenshotUrl(repo, pullNumber as number, name),
+        screenshotUrl(repo, tip, pullNumber as number, runId, name),
       ),
     };
   } finally {
@@ -96,6 +120,9 @@ async function recreate(
   folder: string,
   files: ScreenshotFile[],
   scratch: string,
+  pullNumber: number,
+  runId: string,
+  codeCommit: string | undefined,
 ) {
   const remote = (
     await git("ls-remote", destination, `refs/heads/${SCREENSHOT_BRANCH}`)
@@ -114,7 +141,7 @@ async function recreate(
     await git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", folder);
   }
   await rm(join(scratch, folder), { recursive: true, force: true });
-  await mkdir(join(scratch, folder));
+  await mkdir(join(scratch, folder), { recursive: true });
   for (const { name, path } of files) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Sequential by nature.
     await copyFile(path, join(scratch, folder, name));
@@ -133,7 +160,7 @@ async function recreate(
     tree,
     ...(remote ? ["-p", remote] : []),
     "-m",
-    `Screenshots of pull request ${folder.slice(3)}`,
+    `Screenshots of pull request ${pullNumber}, run ${runId}${codeCommit ? `\n\nCode commit: ${codeCommit}` : ""}`,
   );
   return commit.stdout.trim();
 }

@@ -289,6 +289,8 @@ export async function completeReview({
     publication,
     published.pullRequest,
     screenshots,
+    task.id,
+    published.commit,
   );
   // Just before the verdict, so it can report a failure; the run's end never depends on it.
   const inline = await postInlineFindings({
@@ -327,18 +329,22 @@ export async function completeReview({
   };
 }
 
-// The images of a review, embedded as links to the screenshot branch, or why there are none. Publishing is best-effort:
+// The images of a review, embedded as links to the commit that holds them, or why there are none. Publishing is best-effort:
 // the review's outcome never depends on it, and the failure shows only as a fixed sentence (no git output).
 async function screenshotSection(
   publication: { git?: object },
   pullRequest: PullRequest,
   screenshots: { name: string; path: string }[],
+  runId: string,
+  codeCommit: string,
 ) {
   if (screenshots.length === 0) return "";
   const { publishScreenshots } = publication.git as {
     publishScreenshots?: (request: {
       pullNumber: number | undefined;
       files: { name: string; path: string }[];
+      runId: string;
+      codeCommit: string;
     }) => Promise<{ urls: string[] }>;
   };
   if (!publishScreenshots) return "";
@@ -346,6 +352,8 @@ async function screenshotSection(
     const { urls } = await publishScreenshots({
       pullNumber: pullRequest.number,
       files: screenshots,
+      runId,
+      codeCommit,
     });
     const images = screenshots.map(
       ({ name }, index) => `![${name}](${urls[index]})`,

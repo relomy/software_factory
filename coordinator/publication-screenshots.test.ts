@@ -40,12 +40,19 @@ test("screenshots go to one orphan branch, one folder per pull request, without 
     });
     const first = await publisher.publishScreenshots({
       pullNumber: 7,
+      runId: "run-a",
+      codeCommit: "c".repeat(40),
       files: await screenshots(root, "a", ["one.png", "two.png"]),
     });
+    assert.match(first.commit, /^[0-9a-f]{40}$/u);
     assert.deepEqual(first.urls, [
-      "https://github.com/o/r/blob/pr-screenshots/pr-7/one.png?raw=true",
-      "https://github.com/o/r/blob/pr-screenshots/pr-7/two.png?raw=true",
+      `https://github.com/o/r/blob/${first.commit}/pr-7/run-a/one.png?raw=true`,
+      `https://github.com/o/r/blob/${first.commit}/pr-7/run-a/two.png?raw=true`,
     ]);
+    assert.match(
+      git(remote, "log", "-1", "--format=%B", "pr-screenshots"),
+      /Code commit: c{40}/u,
+    );
     assert.equal(
       git(remote, "rev-list", "--max-parents=0", "pr-screenshots").split("\n")
         .length,
@@ -53,16 +60,27 @@ test("screenshots go to one orphan branch, one folder per pull request, without 
     );
     await publisher.publishScreenshots({
       pullNumber: 8,
+      runId: "run-b",
       files: await screenshots(root, "b", ["x.png"]),
     });
     await publisher.publishScreenshots({
       pullNumber: 7,
+      runId: "run-c",
       files: await screenshots(root, "c", ["three.png"]),
     });
     assert.deepEqual(files(remote, "pr-screenshots"), [
-      "pr-7/three.png",
-      "pr-8/x.png",
+      "pr-7/run-a/one.png",
+      "pr-7/run-a/two.png",
+      "pr-7/run-c/three.png",
+      "pr-8/run-b/x.png",
     ]);
+    // The first run's links still resolve to its files.
+    assert.equal(
+      git(remote, "ls-tree", "-r", "--name-only", first.commit)
+        .split("\n")
+        .includes("pr-7/run-a/one.png"),
+      true,
+    );
     // No file of the product branches, so the branch shares no history with them.
     assert.equal(git(remote, "rev-list", "--count", "pr-screenshots"), "3");
   }));
@@ -76,6 +94,7 @@ test("a push the remote rejects is retried on the new tip, never forced", () =>
     });
     await publisher.publishScreenshots({
       pullNumber: 1,
+      runId: "r1",
       files: await screenshots(root, "a", ["a.png"]),
     });
     let rival = false;
@@ -96,11 +115,12 @@ test("a push the remote rejects is retried on the new tip, never forced", () =>
     });
     await racing.publishScreenshots({
       pullNumber: 2,
+      runId: "r2",
       files: await screenshots(root, "b", ["b.png"]),
     });
     assert.deepEqual(files(remote, "pr-screenshots"), [
-      "pr-1/a.png",
-      "pr-2/b.png",
+      "pr-1/r1/a.png",
+      "pr-2/r2/b.png",
     ]);
     assert.equal(
       git(remote, "log", "--format=%s", "-3", "pr-screenshots")
@@ -150,8 +170,9 @@ test("the review comment embeds the published images; a publication failure is n
     });
     assert.match(
       bodies[0]!,
-      /!\[home\.png\]\(https:\/\/github\.com\/o\/r\/blob\/pr-screenshots\/pr-3\/home\.png\?raw=true\)/u,
+      /!\[home\.png\]\(https:\/\/github\.com\/o\/r\/blob\/[0-9a-f]{40}\/pr-3\/[^/]+\/home\.png\?raw=true\)/u,
     );
+    assert.doesNotMatch(bodies[0]!, /blob\/pr-screenshots/u);
 
     const broken = {
       ...publication,
