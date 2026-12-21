@@ -1,19 +1,17 @@
-import {
-  lstat,
-  readdir,
-  readFile,
-  realpath,
-  rmdir,
-  statfs,
-  unlink,
-} from "node:fs/promises";
+import { lstat, readdir, readFile, realpath, statfs } from "node:fs/promises";
 import type { Dirent } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
 import { errorMessageText } from "./error-output.ts";
 import { hostGit } from "./host-git.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { isMissing } from "./missing-file.ts";
+import {
+  allocatedBytes,
+  assertContained,
+  contains,
+  removeEntry,
+} from "./prune-storage.ts";
 import { recordKind } from "./execution-run.ts";
 import type { ExecutionRecord } from "./execution-run.ts";
 import {
@@ -193,9 +191,6 @@ const exists = (path: string) =>
     () => false,
   );
 
-const contains = (parent: string, path: string) =>
-  path === parent || path.startsWith(parent + sep);
-
 // Every worktree of the run repository, itself included, inside the run directory.
 async function worktreeRoots(runDirectory: string, repository: string) {
   const listed = await git(repository, "worktree", "list", "--porcelain");
@@ -266,46 +261,6 @@ async function findDependencyDirectories(
   };
   await walk(root);
   return found;
-}
-
-// Allocated bytes (`st_blocks * 512`) of a tree, a hard-linked file counted once across `seen`.
-async function allocatedBytes(path: string, seen: Set<string>) {
-  const stats = await lstat(path);
-  let bytes = 0;
-  const key = `${stats.dev}:${stats.ino}`;
-  if (stats.nlink <= 1 || !seen.has(key)) bytes += stats.blocks * 512;
-  if (stats.nlink > 1) seen.add(key);
-  if (stats.isDirectory())
-    for (const name of await readdir(path))
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one entry at a time.
-      bytes += await allocatedBytes(join(path, name), seen);
-  return bytes;
-}
-
-// Removes a tree without following links and without leaving the filesystem it started on.
-async function removeTree(path: string, device: number): Promise<void> {
-  const stats = await lstat(path);
-  if (stats.dev !== device)
-    throw new Error("crosses a filesystem boundary; left in place");
-  if (!stats.isDirectory()) return unlink(path);
-  for (const name of await readdir(path))
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one entry at a time.
-    await removeTree(join(path, name), device);
-  await rmdir(path);
-}
-
-async function removeEntry(path: string) {
-  await removeTree(path, (await lstat(path)).dev);
-}
-
-// The real-path containment test: the parent of `path` is inside `container`, so `path` is never reached through a link.
-async function assertContained(path: string, container: string) {
-  const parent = await realpath(dirname(path));
-  if (!contains(await realpath(container), join(parent, basename(path))))
-    throw new Error(`${path} is outside ${container}`);
-  const [inside, outside] = [await lstat(path), await lstat(container)];
-  if (inside.dev !== outside.dev)
-    throw new Error(`${path} is on another filesystem than ${container}`);
 }
 
 const bytesText = (bytes: number) => `${bytes} bytes`;
