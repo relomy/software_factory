@@ -116,27 +116,59 @@ export async function provisionBrowserTools(
 }
 
 /**
- * The `playwright` version a repository's lockfile resolves, from `pnpm-lock.yaml` or `package-lock.json`.
+ * The `playwright` version the repository's own root package depends on, from `pnpm-lock.yaml` or `package-lock.json`.
+ * Only a direct dependency counts: a `playwright` another package pulls in is not one the repository's scripts can
+ * `require` (pnpm does not hoist it), and a different version nested in a workspace package is not the root's.
+ * Nothing when there is none.
  *
  * Formats read, both pinned by a real writer's output in `coordinator/fixtures` and `coordinator/browser-tools`:
- * - pnpm lockfile v9 (`lockfileVersion: "9.0"`, pnpm 12.26): the top-level `packages:` map keys an entry
- *   `  playwright@<version>:` at a two-space indent, quoted only when the key needs it. Older layouts (`/playwright@…`)
- *   are not read. See https://pnpm.io/git#lockfile-format.
- * - npm lockfile v3 (`lockfileVersion: 3`, npm 11.21): `packages["node_modules/playwright"].version`, the root
- *   installation. See https://docs.npmjs.com/cli/configuring-npm/package-lock-json.
+ * - pnpm lockfile v9 (`lockfileVersion: "9.0"`, pnpm 12.26): the root importer `importers: .:` lists `playwright`
+ *   under `dependencies`, `devDependencies` or `optionalDependencies` with its resolved `version`, which may carry
+ *   a peer suffix in parentheses. Older layouts are not read. See https://pnpm.io/git#lockfile-format.
+ * - npm lockfile v3 (`lockfileVersion: 3`, npm 11.21): `packages[""]` names `playwright` as a dependency, and
+ *   `packages["node_modules/playwright"].version` is the root installation. See
+ *   https://docs.npmjs.com/cli/configuring-npm/package-lock-json.
  */
 export function repositoryPlaywrightVersion(repositoryPath: string) {
   const pnpm = join(repositoryPath, "pnpm-lock.yaml");
-  if (existsSync(pnpm))
-    return /^ {2}'?playwright@(\d[^\s:']*)'?:/mu.exec(
-      readFileSync(pnpm, "utf8"),
-    )?.[1];
+  if (existsSync(pnpm)) return pnpmRootPlaywright(readFileSync(pnpm, "utf8"));
   const npm = join(repositoryPath, "package-lock.json");
   if (!existsSync(npm)) return undefined;
   const lock = JSON.parse(readFileSync(npm, "utf8")) as {
-    packages?: Record<string, { version?: string } | undefined>;
+    packages?: Record<
+      string,
+      | {
+          version?: string;
+          dependencies?: Record<string, string>;
+          devDependencies?: Record<string, string>;
+          optionalDependencies?: Record<string, string>;
+        }
+      | undefined
+    >;
   };
-  return lock.packages?.["node_modules/playwright"]?.version;
+  const root = lock.packages?.[""];
+  const direct = [
+    root?.dependencies,
+    root?.devDependencies,
+    root?.optionalDependencies,
+  ].some((group) => group?.playwright !== undefined);
+  return direct
+    ? lock.packages?.["node_modules/playwright"]?.version
+    : undefined;
+}
+
+function pnpmRootPlaywright(lockfile: string) {
+  const lines = lockfile.split("\n");
+  const start = lines.findIndex((line) => /^ {2}'?\.'?:\s*$/u.test(line));
+  if (start < 0 || !lines.slice(0, start).includes("importers:"))
+    return undefined;
+  const end = lines.findIndex(
+    (line, index) => index > start && /^ {0,2}\S/u.test(line),
+  );
+  const root = lines.slice(start + 1, end < 0 ? undefined : end).join("\n");
+  return /^ {6}'?playwright'?:\n(?: {8}\S.*\n)*? {8}version: ['"]?(\d[^\s('"]*)/mu.exec(
+    `${root}\n`,
+  )?.[1];
 }
 
 /**

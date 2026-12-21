@@ -163,6 +163,62 @@ test("the repository's resolved Playwright version comes from its pnpm or npm lo
     assert.equal(repositoryPlaywrightVersion(root), "1.65.1");
   }));
 
+const pnpmLockfile = (root: string, packages: string[]) =>
+  `lockfileVersion: "9.0"\n\nimporters:\n  .:\n${root}\npackages:\n${packages
+    .map((name) => `  ${name}:\n    resolution: { integrity: x }\n`)
+    .join("\n")}`;
+
+test("a playwright another package pulls in is not the repository's own", () =>
+  withRoot(async (root) => {
+    await mkdir(root, { recursive: true });
+    await writeFile(
+      join(root, "pnpm-lock.yaml"),
+      pnpmLockfile(
+        "    devDependencies:\n      '@playwright/test':\n        specifier: ^1.66.0\n        version: 1.66.0\n",
+        ["'@playwright/test@1.66.0'", "playwright@1.66.0"],
+      ),
+    );
+    assert.equal(repositoryPlaywrightVersion(root), undefined);
+    await rm(join(root, "pnpm-lock.yaml"));
+    await writeFile(
+      join(root, "package-lock.json"),
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          "": { devDependencies: { "@playwright/test": "^1.66.0" } },
+          "node_modules/playwright": { version: "1.66.0" },
+        },
+      }),
+    );
+    assert.equal(repositoryPlaywrightVersion(root), undefined);
+  }));
+
+test("the root package's own playwright wins over another version in the lockfile", () =>
+  withRoot(async (root) => {
+    await mkdir(root, { recursive: true });
+    await writeFile(
+      join(root, "pnpm-lock.yaml"),
+      pnpmLockfile(
+        "    devDependencies:\n      playwright:\n        specifier: ^1.66.0\n        version: 1.66.0(foo@1.0.0)\n  packages/web:\n    dependencies:\n      playwright:\n        specifier: ^1.40.0\n        version: 1.40.0\n",
+        ["playwright@1.40.0", "playwright@1.66.0(foo@1.0.0)"],
+      ),
+    );
+    assert.equal(repositoryPlaywrightVersion(root), "1.66.0");
+    await rm(join(root, "pnpm-lock.yaml"));
+    await writeFile(
+      join(root, "package-lock.json"),
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          "": { devDependencies: { playwright: "^1.66.0" } },
+          "node_modules/playwright": { version: "1.66.0" },
+          "packages/web/node_modules/playwright": { version: "1.40.0" },
+        },
+      }),
+    );
+    assert.equal(repositoryPlaywrightVersion(root), "1.66.0");
+  }));
+
 test("setup installs the repository's Chromium into the shared browsers path when its version differs from the pin, once", () =>
   withRoot(async (root) => {
     const tools = toolsIn(root);
