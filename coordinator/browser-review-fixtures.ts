@@ -68,6 +68,8 @@ export interface Script {
   startup?: () => Promise<ExecResult>;
   // The listing of the change's paths; empty unless a test says otherwise.
   diff?: () => ExecResult;
+  // The sandbox checkout's HEAD, asked for each time; the fixture's head unless a test says otherwise.
+  head?: () => string | undefined;
   // The agent turn; a completed review unless a test says otherwise. `closed` settles when its sandbox is closed.
   agent?: (run: AgentRun, closed: Promise<void>) => Promise<unknown>;
 }
@@ -218,7 +220,8 @@ async function openHarness({
         if (command === "npm ci") return script.setup?.(position) ?? ok();
         if (command.startsWith("git diff --name-only"))
           return script.diff?.() ?? ok();
-        if (command === "git rev-parse HEAD") return ok(`${fixture.head}\n`);
+        if (command === "git rev-parse HEAD")
+          return ok(`${script.head?.() ?? fixture.head}\n`);
         if (command.includes("zsh -c")) return ok("factory-heredoc-probe\n");
         if (command.startsWith("node -e")) return ok("[]");
         return ok();

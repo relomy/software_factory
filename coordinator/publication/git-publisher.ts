@@ -195,9 +195,13 @@ export function createGitPublisher({
     async publishScreenshots({
       pullNumber,
       files,
+      runId,
+      codeCommit,
     }: {
       pullNumber: number | undefined;
       files: ScreenshotFile[];
+      runId: string;
+      codeCommit: string;
     }) {
       const destination = (
         await run(["remote", "get-url", "--push", remote])
@@ -209,6 +213,8 @@ export function createGitPublisher({
         repo,
         pullNumber,
         files,
+        runId,
+        codeCommit,
         beforePush: beforeScreenshotPush,
       });
     },

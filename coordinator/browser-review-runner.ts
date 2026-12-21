@@ -92,8 +92,11 @@ const screenshotCorrection =
     evidence: VisualEvidenceRequirement,
     directory: string,
     record: (correctionTurn: CorrectionTurn) => void,
+    // Called once the turn that took the screenshots has ended, whatever its result.
+    turnEnded: () => Promise<void>,
   ): ExtraCorrection =>
   async (output) => {
+    await turnEnded();
     if (!isReviewed(output)) return undefined;
     const asked = evidence.correction(
       await countScreenshots(directory),
@@ -153,6 +156,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     let reviewed = false;
     let correctionTurn: CorrectionTurn = "unspent";
     let outcome: ReviewOutcome | undefined;
+    // The sandbox checkout's HEAD when the screenshots were taken: the reviewer may commit fixes afterwards.
+    let screenshotCommit: string | undefined;
     // The runner opens the model sandbox with its Git first on PATH, and Seatbelt takes a sandbox's PATH from the
     // host's when it opens: the reviewer must commit with the same toolchain.
     const hostPath = process.env.PATH;
@@ -170,17 +175,36 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
               });
               if (!startup.ready) return { startup };
               reviewed = true;
-              return {
-                review: await this.reviewIn(sandbox, {
-                  ...context,
-                  browserValidation: guidance,
-                  extraCorrection: screenshotCorrection(
-                    evidence,
-                    screenshots,
-                    (turn) => (correctionTurn = turn),
-                  ),
-                }),
-              };
+              const headOf = async () =>
+                (await this.exec("git rev-parse HEAD", sandbox)).stdout.trim();
+              try {
+                return {
+                  review: await this.reviewIn(sandbox, {
+                    ...context,
+                    browserValidation: guidance,
+                    extraCorrection: screenshotCorrection(
+                      evidence,
+                      screenshots,
+                      (turn) => (correctionTurn = turn),
+                      // The check turn takes the screenshots, and this runs right after it, before the findings turn
+                      // where the reviewer may commit fixes.
+                      async () => {
+                        screenshotCommit = await headOf();
+                      },
+                    ),
+                  }),
+                };
+              } finally {
+                // A turn that asked for screenshots again adds a later batch, and a review that failed or never got
+                // that far has no mark: the sandbox's HEAD when it ends is the latest the screenshots can be at.
+                if (
+                  screenshotCommit === undefined ||
+                  correctionTurn !== "unspent"
+                )
+                  screenshotCommit = await headOf().catch(
+                    () => screenshotCommit,
+                  );
+              }
             },
             { reviewSignal: context.signal },
           ),
@@ -201,6 +225,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           evidence,
           correctionTurn,
           result: outcome?.review,
+          codeCommit: screenshotCommit,
         });
     }
     if (outcome.startup)
@@ -233,12 +258,14 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       evidence,
       correctionTurn,
       result,
+      codeCommit,
     }: {
       playwright: string;
       directory: string;
       evidence: VisualEvidenceRequirement;
       correctionTurn: CorrectionTurn;
       result: unknown;
+      codeCommit: string | undefined;
     },
   ) {
     const destination = join(
@@ -260,6 +287,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
         status: "ready",
         repository: this.settings.target.repository,
         playwright,
+        // Unknown when the sandbox could not say: the screenshots are kept but cannot be linked to a commit.
+        ...(codeCommit ? { codeCommit } : {}),
         screenshots: retained.map(({ name, path, bytes }) => ({
           name,
           path: relative(this.settings.stateDirectory, path),

@@ -28,6 +28,7 @@ interface Retention {
   status: string;
   repository: string;
   playwright: string;
+  codeCommit?: string;
   screenshots: { name: string; path: string; bytes: number }[];
   rejected: { name: string; reason: string }[];
 }
@@ -250,3 +251,33 @@ test("screenshots saved before a review failed are still retained", () =>
       );
     },
   ));
+
+test("the screenshots are recorded at the commit they were taken at, not the one the reviewer reached after", () => {
+  const taken = "a".repeat(40);
+  const afterFix = "b".repeat(40);
+  // The fixture's own head until the screenshots exist; the first ask after them is right after the turn that took them,
+  // and the fix lands in the turns after that.
+  let stage: "setup" | "taken" | "fixed" = "setup";
+  return withBrowserRunner(
+    {
+      script: {
+        head: () => {
+          if (stage === "setup") return undefined;
+          const head = stage === "taken" ? taken : afterFix;
+          stage = "fixed";
+          return head;
+        },
+        agent: async (run: AgentRun) => {
+          await writeFile(join(screenshotDirectory(run), "home.png"), png("x"));
+          stage = "taken";
+        },
+      },
+    },
+    async (harness) => {
+      await harness.review();
+
+      const [record] = retention(harness.evidence);
+      assert.equal(record!.codeCommit, taken);
+    },
+  );
+});

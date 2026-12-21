@@ -216,6 +216,7 @@ export async function completeReview({
   onPost,
   onPush = undefined as (() => Promise<void>) | undefined,
   screenshots = [],
+  screenshotsCommit,
   unmetNote,
   hold = false,
 }: {
@@ -226,6 +227,8 @@ export async function completeReview({
   onPush?: () => Promise<void>;
   // The review's retained screenshots, published to the pull request when the publication can.
   screenshots?: { name: string; path: string }[];
+  // The commit the screenshots were taken at, not the head pushed for review: the reviewer may commit fixes after.
+  screenshotsCommit?: string;
   // Set when the review owed screenshots and has none (browser-review-runner/visual-evidence.ts).
   unmetNote?: string;
   // The review left a required finding unresolved or a criterion unmet: the pull request ends a draft. One that was
@@ -288,7 +291,9 @@ export async function completeReview({
   const screenshotText = await screenshotSection(
     publication,
     published.pullRequest,
-    screenshots,
+    screenshotsCommit ? screenshots : [],
+    task.id,
+    screenshotsCommit ?? published.commit,
   );
   // Just before the verdict, so it can report a failure; the run's end never depends on it.
   const inline = await postInlineFindings({
@@ -327,18 +332,22 @@ export async function completeReview({
   };
 }
 
-// The images of a review, embedded as links to the screenshot branch, or why there are none. Publishing is best-effort:
+// The images of a review, embedded as links to the commit that holds them, or why there are none. Publishing is best-effort:
 // the review's outcome never depends on it, and the failure shows only as a fixed sentence (no git output).
 async function screenshotSection(
   publication: { git?: object },
   pullRequest: PullRequest,
   screenshots: { name: string; path: string }[],
+  runId: string,
+  codeCommit: string,
 ) {
   if (screenshots.length === 0) return "";
   const { publishScreenshots } = publication.git as {
     publishScreenshots?: (request: {
       pullNumber: number | undefined;
       files: { name: string; path: string }[];
+      runId: string;
+      codeCommit: string;
     }) => Promise<{ urls: string[] }>;
   };
   if (!publishScreenshots) return "";
@@ -346,6 +355,8 @@ async function screenshotSection(
     const { urls } = await publishScreenshots({
       pullNumber: pullRequest.number,
       files: screenshots,
+      runId,
+      codeCommit,
     });
     const images = screenshots.map(
       ({ name }, index) => `![${name}](${urls[index]})`,
