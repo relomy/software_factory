@@ -103,7 +103,7 @@ function tableOf(images: ReviewScreenshots["images"]) {
   ];
 }
 
-const headLine =
+const staleNoticeLine =
   /^(?:The head is now|This review published no new screenshots)/u;
 
 // The existing block with its caption updated for a head that moved, its images kept.
@@ -111,7 +111,7 @@ function updatedBlock(existing: string[], head: string) {
   const split = existing.findIndex((line) => line.trim() === "");
   const caption = existing
     .slice(1, split < 0 ? existing.length : split)
-    .filter((line) => !headLine.test(line));
+    .filter((line) => !staleNoticeLine.test(line));
   const rest = split < 0 ? [] : existing.slice(split);
   const taken = /taken at `([0-9a-f]+)`/u.exec(caption[0] ?? "")?.[1];
   const moved = taken === undefined || !head.startsWith(taken);
@@ -138,29 +138,29 @@ export function withReviewScreenshotsBlock(
   shots: ReviewScreenshots,
 ): string {
   try {
-    return place(body, shots);
+    return placeBlock(body, shots);
   } catch {
     return body;
   }
 }
 
-function place(body: string, shots: ReviewScreenshots) {
+function placeBlock(body: string, shots: ReviewScreenshots) {
   const eol = body.includes("\r\n") ? "\r\n" : "\n";
   const lines = linesOf(body);
-  const open = (line: Line, text: string) =>
+  const isMarkerLine = (line: Line, text: string) =>
     !line.fenced && line.text.trim() === text;
   // The first end marker that follows a start marker, paired with the nearest start before it: a start marker with no
   // end of its own stays text.
   const endAt = lines.findIndex(
     (line, index) =>
-      open(line, END) &&
-      lines.slice(0, index).some((from) => open(from, START)),
+      isMarkerLine(line, END) &&
+      lines.slice(0, index).some((from) => isMarkerLine(from, START)),
   );
   const startAt =
     endAt < 0
       ? -1
       : lines.findLastIndex(
-          (line, index) => index < endAt && open(line, START),
+          (line, index) => index < endAt && isMarkerLine(line, START),
         );
   const exists = startAt >= 0 && endAt >= 0;
   const join = (block: string[]) => block.join(eol);
