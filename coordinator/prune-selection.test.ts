@@ -4,7 +4,8 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
@@ -307,4 +308,32 @@ test("reports a run directory no record names even when a record names a same-na
     });
     const result = await prune(state, ["--dry-run"]);
     assert.match(result.text, /runtime\/orphan skipped: no record/u);
+  }));
+
+test("an interrupt stops the removals after the current path, releases the lease and exits non-zero", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "alpha" });
+    const listening = process.listenerCount("SIGINT");
+    const known = new Set(process.listeners("SIGINT"));
+    let removed = 0;
+    const result = await prune(state, [], {
+      remove: async (path) => {
+        removed++;
+        for (const listener of process.listeners("SIGINT"))
+          if (!known.has(listener)) listener("SIGINT");
+        await rm(path, { recursive: true, force: true });
+      },
+    });
+    assert.equal(removed, 1);
+    assert.notEqual(result.exitCode, 0);
+    assert.match(result.errorText, /interrupted by SIGINT/u);
+    assert.equal(
+      await exists(join(state.stateDirectory, "active-task.lock")),
+      false,
+    );
+    assert.equal(process.listenerCount("SIGINT"), listening);
+    const left = [".venv", "node_modules"].filter((name) =>
+      existsSync(join(run.repository, name)),
+    );
+    assert.equal(left.length, 1);
   }));

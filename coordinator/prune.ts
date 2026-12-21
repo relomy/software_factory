@@ -295,9 +295,26 @@ async function pruneRuns({
     );
     return 1;
   }
+  // An interrupt stops the work after the current path and still releases the lease, as `run` does for its own.
+  const controller = new AbortController();
+  const onInterrupt = () =>
+    controller.abort(new Error("Prune interrupted by SIGINT"));
+  const onTerminate = () =>
+    controller.abort(new Error("Prune interrupted by SIGTERM"));
+  process.once("SIGINT", onInterrupt);
+  process.once("SIGTERM", onTerminate);
   try {
-    return await pruneLocked(directory, dryRun, readFreeSpace, remove, stdout);
+    return await pruneLocked(
+      directory,
+      dryRun,
+      readFreeSpace,
+      remove,
+      stdout,
+      controller.signal,
+    );
   } finally {
+    process.off("SIGINT", onInterrupt);
+    process.off("SIGTERM", onTerminate);
     await releaseLease(lock, OWNER);
   }
 }
@@ -425,14 +442,17 @@ async function pruneLocked(
   readFreeSpace: (path: string) => Promise<FreeSpace>,
   remove: (path: string) => Promise<void>,
   stdout: (line: string) => void,
+  signal: AbortSignal,
 ) {
   const plans = await planRuns(directory, await loadRecords(directory));
   const seen = new Set<string>();
   let estimate = 0;
   for (const plan of plans)
-    for (const path of plan.paths)
+    for (const path of plan.paths) {
+      signal.throwIfAborted();
       // oxlint-disable-next-line eslint/no-await-in-loop -- Measure one path at a time.
       estimate += await allocatedBytes(path, seen);
+    }
   const counts = { pruned: 0, skipped: 0, partly: 0 };
   const before = dryRun ? 0 : freeBytes(await readFreeSpace(directory));
   for (const plan of plans) {
@@ -443,7 +463,8 @@ async function pruneLocked(
     }
     const failures: string[] = [];
     if (!dryRun)
-      for (const path of plan.paths)
+      for (const path of plan.paths) {
+        signal.throwIfAborted();
         try {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one path at a time; nothing is retried.
           await assertContained(path, plan.containers.get(path)!);
@@ -452,6 +473,7 @@ async function pruneLocked(
         } catch (error) {
           failures.push(`${path}: ${errorMessageText(error)}`);
         }
+      }
     let verb = "pruned";
     if (dryRun) verb = "would prune";
     else if (failures.length > 0) verb = "partly pruned";
@@ -461,6 +483,7 @@ async function pruneLocked(
     for (const path of plan.paths) stdout(`  ${path}`);
     for (const failure of failures) stdout(`  failed: ${failure}`);
   }
+  signal.throwIfAborted();
   const done = dryRun ? "would prune" : "pruned";
   stdout(
     `runs: total ${plans.length}, ${done} ${counts.pruned}, partly pruned ${counts.partly}, skipped ${counts.skipped}`,
