@@ -122,6 +122,16 @@ test("an unclosed start marker counts as absent", () => {
   assert.ok(result.includes(END));
 });
 
+test("an unclosed start marker before a complete pair leaves the text between them", () => {
+  const text = body(`${START}\nhuman text\n\n${START}\nold\n${END}`);
+  const result = withReviewScreenshotsBlock(text, shots());
+  assert.ok(
+    result.includes(`${START}\nhuman text\n\n${START}\nScreenshots taken`),
+  );
+  assert.ok(!result.includes("old"));
+  assert.ok(result.endsWith(FOOTER));
+});
+
 test("markers and headings inside a code fence are ignored", () => {
   const fenced = `\`\`\`\n${START}\nold\n${END}\n## Evidence\n\`\`\``;
   const text = `## Summary\n${fenced}\n\n${FOOTER}`;

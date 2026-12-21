@@ -149,11 +149,19 @@ function place(body: string, shots: ReviewScreenshots) {
   const lines = linesOf(body);
   const open = (line: Line, text: string) =>
     !line.fenced && line.text.trim() === text;
-  const startAt = lines.findIndex((line) => open(line, START));
-  const endAt =
-    startAt < 0
+  // The first end marker that follows a start marker, paired with the nearest start before it: a start marker with no
+  // end of its own stays text.
+  const endAt = lines.findIndex(
+    (line, index) =>
+      open(line, END) &&
+      lines.slice(0, index).some((from) => open(from, START)),
+  );
+  const startAt =
+    endAt < 0
       ? -1
-      : lines.findIndex((line, index) => index > startAt && open(line, END));
+      : lines.findLastIndex(
+          (line, index) => index < endAt && open(line, START),
+        );
   const exists = startAt >= 0 && endAt >= 0;
   const join = (block: string[]) => block.join(eol);
   const freshBlock = () =>
