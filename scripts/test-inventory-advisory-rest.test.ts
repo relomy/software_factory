@@ -125,3 +125,11 @@ test("--advisory-rest on one pair of a base file but not on another is an error"
     /--advisory-rest.*every --pair of engine\.ts/,
   );
 });
+
+test("--advisory-rest on a pair with no --symbol or --test is an error", (t) => {
+  const f = setup(t);
+  assert.throws(
+    () => prove(f, [pair("engine.ts", "moved.ts", { advisoryRest: true })]),
+    /--advisory-rest needs a --symbol or --test on engine\.ts=moved\.ts/,
+  );
+});

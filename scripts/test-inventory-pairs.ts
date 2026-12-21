@@ -90,6 +90,13 @@ export type ProveOptions = {
 
 /** --advisory-rest relaxes the remainder of a base file, so every pair of it must carry the flag or none. */
 function guardAdvisoryRest(pairs: PairSpec[]): void {
+  for (const pair of pairs) {
+    if (pair.advisoryRest && pair.symbols.length + pair.tests.length === 0) {
+      throw new Error(
+        `--advisory-rest needs a --symbol or --test on ${pair.base}=${pair.head}`,
+      );
+    }
+  }
   for (const { base } of pairs.filter((p) => p.advisoryRest)) {
     if (pairs.some((p) => p.base === base && !p.advisoryRest)) {
       throw new Error(
