@@ -381,7 +381,7 @@ test("a publish failure leaves the body untouched", () =>
       },
     });
     assert.deepEqual(written, []);
-    assert.deepEqual(order, ["read", "comment"]);
+    assert.deepEqual(order, ["comment"]);
     assert.match(comments[0]!, /could not be published/u);
   }));
 
@@ -428,9 +428,9 @@ test("a review that publishes no screenshots keeps the existing block and says t
     assert.doesNotMatch(comments[0]!, /could not be written/u);
   }));
 
-test("a failed screenshot publish keeps the existing block and says the head moved", () =>
+test("a failed screenshot publish leaves the body untouched, an existing block included", () =>
   environment(async ({ root, work }) => {
-    const { written } = await blockRun({
+    const { written, comments } = await blockRun({
       root,
       work,
       live: `## Evidence\n${OLD_BLOCK}\n\n${FOOTER}`,
@@ -438,9 +438,8 @@ test("a failed screenshot publish keeps the existing block and says the head mov
         throw new Error("remote said no");
       },
     });
-    assert.equal(written.length, 1);
-    assert.ok(written[0]!.includes("old.png"));
-    assert.match(written[0]!, /published no new screenshots/u);
+    assert.equal(written.length, 0);
+    assert.match(comments[0]!, /could not be published/u);
   }));
 
 test("a whole-body rewrite by a review that publishes nothing still ends with the earlier block", () =>

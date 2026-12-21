@@ -293,6 +293,7 @@ export async function completeReview({
         editRequired,
         images,
         screenshotCommit,
+        publishFailed: shots === "failed",
       })
     : false;
   // Before the comment, so the comment's "stays a draft" is true when it is posted.
@@ -353,6 +354,7 @@ async function writeReviewBody({
   editRequired,
   images,
   screenshotCommit,
+  publishFailed,
 }: {
   publication: Publication & { tracker: ReviewTracker };
   task: { id: string };
@@ -361,8 +363,11 @@ async function writeReviewBody({
   editRequired: boolean;
   images: { name: string; url: string }[];
   screenshotCommit: string;
+  // The screenshots could not be published: the body is left as it is, unless the footer needs its edit anyway.
+  publishFailed: boolean;
 }) {
   const { tracker } = publication;
+  if (publishFailed && !editRequired) return false;
   // Read again immediately before writing, so a human's edit during the review is not overwritten.
   let live: string | undefined;
   try {
