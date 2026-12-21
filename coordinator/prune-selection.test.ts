@@ -475,3 +475,29 @@ test("plans one run directory once when its records spell the path differently",
     assert.match(result.text, /runs: total 1, pruned 1, partly pruned 0/u);
     assert.equal(await exists(join(run.repository, ".venv")), false);
   }));
+
+test("holds the cache and every dependency directory of a task while another run of the task is skipped", () =>
+  withPruneState(async (state) => {
+    const published = await addRun(state, { task: "alpha" });
+    const retry = await addRun(state, {
+      task: "alpha",
+      directory: "alpha-r2",
+      archivedAs: "44444444-4444-4444-8444-444444444444",
+    });
+    await writeFile(join(retry.repository, "dirty.txt"), "x\n");
+    const cache = await addCache(state, "alpha");
+    const result = await prune(state);
+    assert.equal(result.exitCode, 0, result.text + result.errorText);
+    assert.match(
+      result.text,
+      new RegExp(
+        `${published.runDirectory} skipped: cache held: ${retry.runDirectory} skipped`,
+        "u",
+      ),
+    );
+    assert.match(result.text, /alpha-r2 skipped: dirty/u);
+    assert.equal(await exists(cache), true);
+    for (const run of [published, retry])
+      for (const name of ["node_modules", ".venv"])
+        assert.equal(await exists(join(run.repository, name)), true);
+  }));

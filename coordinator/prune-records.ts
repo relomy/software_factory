@@ -10,7 +10,7 @@ import {
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
 import type { RecoveryState } from "./recovery-classification.ts";
-import { readRunOutcome } from "./run-outcome-read.ts";
+import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
 import type { RecordedRunRepository } from "./saved-run-validation.ts";
 
 // A saved record of one task, current or archived. The files are the engine's own saves: `<task>.json` is written by
@@ -126,4 +126,13 @@ export function cacheHold(task: string, records: Records) {
       if (reason) return `${task}: ${reason}`;
     }
   return undefined;
+}
+
+// A retry-eligible end that nothing can resume (`cacheHoldReason`): its cache is regenerable by the retry's new run.
+export function retiredEnd(record: SavedRecord["record"]) {
+  return (
+    recordKind(record) !== "explore" &&
+    retryEligibilityOf(readRunOutcome(record)).retry === "eligible" &&
+    cacheHoldReason(record) === undefined
+  );
 }

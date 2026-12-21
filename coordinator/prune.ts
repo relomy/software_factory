@@ -17,6 +17,7 @@ import {
   listNames,
   loadRecords,
   recordSkipReason,
+  retiredEnd,
 } from "./prune-records.ts";
 import type { Records, SavedRecord } from "./prune-records.ts";
 
@@ -53,7 +54,11 @@ export interface PruneDependencies {
 interface RunPlan {
   directory: string;
   skipped?: string;
-  /** Dependency directories, then (for the task's first selected run) the cache. */
+  /** Skipped only because every record is a retry-eligible end: a retry starts a new run directory, so it keeps no cache. */
+  retired?: boolean;
+  /** The tasks whose records name this run directory. */
+  tasks: string[];
+  /** Dependency directories, then (for the last pruned run of a task) the task's cache. */
   paths: string[];
   /** Containing directory of each path, for the real-path check before removal. */
   containers: Map<string, string>;
@@ -240,6 +245,43 @@ async function pruneRuns({
   }
 }
 
+// A `.venv` is an APFS clone of its task's cache, so the dependency directories and `cache/<task>` go together or not
+// at all. While any run directory of a task is skipped, unless only as a retired end, the task's other runs are held back
+// with its cache (repeated, as holding a run back can hold back the other tasks it names). Otherwise the cache goes with
+// the last run that is pruned.
+async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
+  const owners = new Map<string, RunPlan[]>();
+  for (const plan of plans)
+    for (const task of plan.tasks)
+      owners.set(task, [...(owners.get(task) ?? []), plan]);
+  const caches = new Map<string, string>();
+  for (const task of owners.keys()) {
+    const cache = join(cacheRoot, task);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one cache directory at a time.
+    if (await exists(cache)) caches.set(task, cache);
+  }
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [task, runs] of owners) {
+      const skipped = runs.find((plan) => plan.skipped && !plan.retired);
+      if (!skipped || !caches.has(task)) continue;
+      for (const plan of runs)
+        if (!plan.skipped) {
+          plan.skipped = `cache held: ${skipped.directory} skipped`;
+          plan.paths = [];
+          changed = true;
+        }
+    }
+  }
+  for (const [task, cache] of caches) {
+    const runs = owners.get(task)!.filter((plan) => !plan.skipped);
+    if (runs.length === 0) continue;
+    const last = runs.reduce((a, b) => (a.directory < b.directory ? b : a));
+    last.paths.push(cache);
+    last.containers.set(cache, cacheRoot);
+  }
+}
+
 async function planRuns(directory: string, records: Records) {
   const runtime = join(directory, "runtime");
   const cacheRoot = join(directory, "cache");
@@ -274,39 +316,40 @@ async function planRuns(directory: string, records: Records) {
   const plans: RunPlan[] = names.map((name) => ({
     directory: join(runtime, name),
     skipped: "no record",
+    tasks: [],
     paths: [],
     containers: new Map(),
   }));
-  const cacheTaken = new Set<string>();
+  const byRecord: RunPlan[] = [];
   for (const { directory: run, saved } of [...byDirectory.values()].sort(
     (a, b) => (a.directory < b.directory ? -1 : 1),
   )) {
-    const plan: RunPlan = { directory: run, paths: [], containers: new Map() };
-    plans.push(plan);
+    const plan: RunPlan = {
+      directory: run,
+      tasks: [...new Set(saved.map((item) => item.taskId))],
+      paths: [],
+      containers: new Map(),
+    };
+    byRecord.push(plan);
     // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
     plan.skipped = await selectRun(runtimeReal, run, saved, plan);
-    if (plan.skipped) continue;
-    const tasks = [...new Set(saved.map((item) => item.taskId))];
-    const held = tasks
+    if (plan.skipped) {
+      plan.retired = saved.every(({ record }) => retiredEnd(record));
+      continue;
+    }
+    const held = plan.tasks
       .map((task) => cacheHold(task, records))
       .find((reason) => reason !== undefined);
     if (held) {
       plan.skipped = `cache held back: ${held}`;
       plan.paths = [];
-      continue;
     }
-    for (const task of tasks) {
-      const cache = join(cacheRoot, task);
-      if (cacheTaken.has(cache)) continue;
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one cache directory at a time.
-      if (await exists(cache)) {
-        cacheTaken.add(cache);
-        plan.paths.push(cache);
-        plan.containers.set(cache, cacheRoot);
-      }
-    }
-    if (plan.paths.length === 0) plan.skipped = "nothing to remove";
   }
+  plans.push(...byRecord);
+  await pairCaches(cacheRoot, byRecord);
+  for (const plan of byRecord)
+    if (!plan.skipped && plan.paths.length === 0)
+      plan.skipped = "nothing to remove";
   return plans.sort((a, b) => (a.directory < b.directory ? -1 : 1));
 }
 
