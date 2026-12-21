@@ -246,3 +246,50 @@ test("a repository whose own Playwright cannot launch Chromium stops the review 
     },
   );
 });
+
+test("a repository whose own Playwright launch hangs stops the review with an environment error naming both versions", () =>
+  withBrowserRunner(
+    {
+      repositoryPlaywright: async () => "1.66.0",
+      startupTimeoutMs: 50,
+      script: {
+        startup: (() => {
+          let probes = 0;
+          return async () => {
+            probes += 1;
+            return probes === 1
+              ? { exitCode: 0, stdout: "FACTORY_BROWSER_READY\n", stderr: "" }
+              : new Promise<never>(() => {});
+          };
+        })(),
+      },
+    },
+    async (harness) => {
+      await assert.rejects(
+        harness.review(),
+        /environment error.*1\.66\.0.*1\.65\.1.*did not finish/su,
+      );
+      assert.deepEqual(harness.agentSandboxes(), []);
+    },
+  ));
+
+test("a repository with its own Playwright stops the review with an environment error when the factory's launch fails", () =>
+  withBrowserRunner(
+    {
+      repositoryPlaywright: async () => "1.66.0",
+      script: {
+        startup: async () => ({
+          exitCode: 1,
+          stdout: "",
+          stderr: "browserType.launch: Executable doesn't exist",
+        }),
+      },
+    },
+    async (harness) => {
+      await assert.rejects(
+        harness.review(),
+        /environment error.*1\.66\.0.*1\.65\.1.*Executable doesn't exist/su,
+      );
+      assert.deepEqual(harness.agentSandboxes(), []);
+    },
+  ));

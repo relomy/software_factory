@@ -105,10 +105,7 @@ export async function probeBrowserStartup(
       `node --input-type=module -e ${quote(PROBE)} -- ${quote(tools.playwrightModule)}`,
     );
     if (!factory.ready || !repositoryPlaywright) return factory;
-    const repository = await launch(
-      `node --input-type=module -e ${quote(REPOSITORY_PROBE)}`,
-    );
-    return repository.ready ? repository : { ...repository, repository: true };
+    return launch(`node --input-type=module -e ${quote(REPOSITORY_PROBE)}`);
   };
   const running = probe().catch((error: unknown) =>
     failed(errorMessageText(error)),
@@ -117,7 +114,10 @@ export async function probeBrowserStartup(
     const startup = await Promise.race([running, interrupted]);
     // An abort also closes the sandbox, which can settle the probe first; the abort still ends the run.
     signal?.throwIfAborted();
-    return startup;
+    // A repository with its own Playwright must launch: any other outcome, a timeout included, is its environment's.
+    return repositoryPlaywright && !startup.ready
+      ? { ...startup, repository: true }
+      : startup;
   } finally {
     clearTimeout(timer);
     if (onAbort) signal?.removeEventListener("abort", onAbort);
