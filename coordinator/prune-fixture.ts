@@ -9,13 +9,14 @@ import {
   mkdtemp,
   readdir,
   readlink,
+  realpath,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runPruneCommand } from "./prune.ts";
+import { DEPENDENCY_NAMES, runPruneCommand } from "./prune.ts";
 import {
   parseRecordedRunRepository,
   parseSavedRun,
@@ -33,7 +34,9 @@ export interface PruneState {
 export async function withPruneState(
   body: (state: PruneState) => Promise<void>,
 ) {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-prune-"));
+  const stateDirectory = await realpath(
+    await mkdtemp(join(tmpdir(), "factory-prune-")),
+  );
   try {
     await body({ stateDirectory });
   } finally {
@@ -68,14 +71,6 @@ export interface RunOptions {
   tracked?: Record<string, string>;
 }
 
-const DEPENDENCY_NAMES = [
-  "node_modules",
-  ".venv",
-  "__pycache__",
-  ".pytest_cache",
-  ".ruff_cache",
-];
-
 /** One run: its directory, a clean run repository with an optional worktree, fake dependency directories and its record. */
 export async function addRun(
   state: PruneState,
@@ -92,7 +87,7 @@ export async function addRun(
   createScratchRepo(repository);
   await writeFile(
     join(repository, ".gitignore"),
-    `${DEPENDENCY_NAMES.join("\n")}\n.sandcastle/\n`,
+    `${[...DEPENDENCY_NAMES].join("\n")}\n.sandcastle/\n`,
   );
   for (const [path, contents] of Object.entries(options.tracked ?? {})) {
     await mkdir(join(repository, path, ".."), { recursive: true });

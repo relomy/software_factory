@@ -8,6 +8,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { DEPENDENCY_NAMES } from "./prune.ts";
 import {
   addCache,
   addRun,
@@ -69,14 +70,7 @@ test("removes the six names in the repository and a worktree, keeps tracked and 
     try {
       await writeFile(join(outside, "keep.txt"), "keep\n");
       for (const root of [run.repository, run.worktree!])
-        for (const name of [
-          "node_modules",
-          ".venv",
-          "__pycache__",
-          "dist",
-          ".pytest_cache",
-          ".ruff_cache",
-        ])
+        for (const name of DEPENDENCY_NAMES)
           if (name !== "dist" || root === run.repository) {
             await mkdir(join(root, name), { recursive: true });
             await writeFile(join(root, name, "f"), "x");

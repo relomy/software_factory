@@ -1,6 +1,6 @@
 import { lstat, readdir, realpath, statfs } from "node:fs/promises";
 import type { Dirent } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
 import { errorMessageText } from "./error-output.ts";
 import { hostGit } from "./host-git.ts";
@@ -25,7 +25,8 @@ export const PRUNE_USAGE =
   "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run]";
 
 const OWNER = "prune";
-const DEPENDENCY_NAMES = new Set([
+/** The directory names prune treats as removable dependency or cache directories. */
+export const DEPENDENCY_NAMES = new Set([
   "node_modules",
   ".venv",
   "__pycache__",
@@ -155,8 +156,8 @@ async function assertClean(
 
 // A listed name is removable only when git ignores it and tracks nothing beneath it. The path is given to git as a
 // literal: `./` keeps a name like `:(top)q` from being read as pathspec magic by `check-ignore`, which has no literal mode.
-async function removableByGit(root: string, relative: string) {
-  const ignored = await git(root, "check-ignore", "-q", "--", `./${relative}`);
+async function removableByGit(root: string, subpath: string) {
+  const ignored = await git(root, "check-ignore", "-q", "--", `./${subpath}`);
   if (ignored.code === 1) return false;
   if (ignored.code !== 0) throw new NotCleanError("git check-ignore failed");
   const tracked = await git(
@@ -165,7 +166,7 @@ async function removableByGit(root: string, relative: string) {
     "ls-files",
     "-z",
     "--",
-    relative,
+    subpath,
   );
   if (tracked.code !== 0) throw new NotCleanError("git ls-files failed");
   return tracked.stdout === "";
@@ -184,7 +185,7 @@ async function findDependencyDirectories(
       const isLink = entry.isSymbolicLink();
       if (DEPENDENCY_NAMES.has(entry.name) && (isLink || entry.isDirectory())) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
-        if (await removableByGit(root, path.slice(root.length + 1))) {
+        if (await removableByGit(root, relative(root, path))) {
           found.push(path);
           continue;
         }
