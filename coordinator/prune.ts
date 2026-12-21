@@ -405,6 +405,7 @@ async function selectRun(
       }
     }
   } catch (error) {
+    plan.paths = [];
     return `dirty (${errorMessageText(error)})`;
   }
   return undefined;

@@ -4,7 +4,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
@@ -261,4 +261,24 @@ test("pairs the cache with the dependency directories of a task's runs", () =>
       result.text,
       /runtime\/free would prune\n(.*\n)*?\s+.*cache\/free/u,
     );
+  }));
+
+test("counts nothing for a run skipped after one of its checkouts was already walked", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "alpha", worktree: true });
+    await writeFile(
+      join(run.repository, ".git", "info", "exclude"),
+      "build\n",
+      { flag: "a" },
+    );
+    const unreadable = join(run.worktree!, "build");
+    await mkdir(unreadable);
+    await chmod(unreadable, 0);
+    try {
+      const result = await prune(state, ["--dry-run"]);
+      assert.match(result.text, /runtime\/alpha skipped: dirty/u);
+      assert.match(result.text, /would free at most 0 bytes/u);
+    } finally {
+      await chmod(unreadable, 0o700);
+    }
   }));
