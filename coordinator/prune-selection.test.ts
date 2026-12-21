@@ -134,7 +134,9 @@ test("skips unpublished runs: no pull request, another commit, review-only and E
     await addRun(state, { task: "no-pr", record: { publication: undefined } });
     await addRun(state, {
       task: "moved",
-      record: { publication: { pullRequest: 7, commit: "f".repeat(40) } },
+      record: {
+        publication: { pullRequest: { number: 7 }, commit: "f".repeat(40) },
+      },
     });
     await addRun(state, {
       task: "review-only",

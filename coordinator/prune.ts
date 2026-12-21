@@ -15,12 +15,14 @@ import { hostGit } from "./host-git.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { isMissing } from "./missing-file.ts";
 import { recordKind } from "./execution-run.ts";
+import type { ExecutionRecord } from "./execution-run.ts";
 import {
   classifyRecovery,
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
 import type { RecoveryState } from "./recovery-classification.ts";
 import { readRunOutcome } from "./run-outcome-read.ts";
+import type { RecordedRunRepository } from "./saved-run-validation.ts";
 
 export const PRUNE_USAGE =
   "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run]";
@@ -52,17 +54,16 @@ export interface PruneDependencies {
   stderr?: (line: string) => void;
 }
 
-// A saved record of one task, current (`<task>.json`) or archived (`archive/<task>/<runId>.json`).
+// A saved record of one task, current or archived. The files are the engine's own saves: `<task>.json` is written by
+// `runTask` (`statePath`, engine.ts) and `archive/<task>/<runId>.json` by the retry archive (`archivePath`,
+// retry-archive.ts); the task id is the file name, as there. The fields read are the ones the writer's types name:
+// `RecoveryState` (recovery-classification.ts: status, publication, cleanupError, publicationNeedsAttention, the head),
+// `ExecutionRecord` (execution-run.ts: kind) and `RecordedRunRepository` (saved-run-validation.ts: repositoryPath,
+// taskRef). A saved file is still untrusted input, so every field is checked where it is used.
 interface SavedRecord {
   taskId: string;
-  record: RecoveryState & {
-    taskId?: unknown;
-    kind?: string;
-    runRepository?: RecoveryState["runRepository"] & {
-      repositoryPath?: unknown;
-      taskRef?: unknown;
-    };
-  };
+  record: RecoveryState &
+    ExecutionRecord & { runRepository?: Partial<RecordedRunRepository> };
 }
 
 // What the records say about a state directory: every readable record, and the tasks with a record that is not.
@@ -93,6 +94,7 @@ async function listNames(directory: string): Promise<string[]> {
   }
 }
 
+// Reads every record of the layout above; a file that is not a JSON object marks its task unreadable instead.
 async function loadRecords(stateDirectory: string): Promise<Records> {
   const saved: SavedRecord[] = [];
   const unreadableTasks = new Set<string>();

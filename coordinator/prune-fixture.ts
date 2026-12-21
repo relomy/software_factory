@@ -16,6 +16,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runPruneCommand } from "./prune.ts";
+import {
+  parseRecordedRunRepository,
+  parseSavedRun,
+} from "./saved-run-validation.ts";
 import type { PruneDependencies } from "./prune.ts";
 import {
   createScratchRepo,
@@ -111,19 +115,32 @@ export async function addRun(
       await writeFile(join(root, name, "file.txt"), `${name} contents\n`);
     }
   }
-  const record = {
+  // The record is built with the fields the engine's own parsers require, and checked through them, so the fixture
+  // cannot drift from what `runTask` saves (saved-run-validation.ts). `publication` is the shape `publicationRecord` checks.
+  const saved = {
     taskId: task,
     status: options.status ?? "human-review",
+    currentHead: head,
+    startingCommit: head,
+    correctionCycles: 0,
+    history: [],
+    checkAttempts: [],
+    events: [],
+    reviewedHeads: [],
     runRepository: {
       status: "initialized",
       repositoryPath: repository,
       currentHead: head,
+      startingCommit: head,
       taskRef,
     },
-    currentHead: head,
-    publication: { pullRequest: 7, commit: head },
+    publication: { pullRequest: { number: 7 }, commit: head },
     report: { status: "published" },
-    events: [],
+  };
+  parseSavedRun(saved, { taskId: task, origin: "loaded" });
+  parseRecordedRunRepository(saved.runRepository);
+  const record = {
+    ...saved,
     ...(typeof options.record === "function"
       ? options.record(head)
       : options.record),
