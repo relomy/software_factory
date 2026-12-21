@@ -11,6 +11,7 @@ import type { PhaseContext } from "../run-task-types.ts";
 import {
   runFixTurn,
   runSettleTurn,
+  type CaptureRead,
   type ReviewTurnName,
   type WorktreeRunner,
 } from "./pr-review-turns.ts";
@@ -29,6 +30,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
     shape,
     context,
     resume,
+    capture,
   }: {
     list: Record<string, unknown>;
     prose: string;
@@ -49,6 +51,8 @@ export async function settleAndFix<Turn extends ResumedTurn>(
       | "recordReviewList"
     >;
     resume: (from: Turn, prompt: string, name: ReviewTurnName) => Promise<Turn>;
+    // Saves the evidence of the settle and fix turns' reads.
+    capture?: CaptureRead;
   },
 ) {
   let session = latest;
@@ -57,6 +61,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
     signal,
     shape,
     recordDiscard: context.recordReviewDiscard,
+    capture,
     send: async (prompt: string, name: ReviewTurnName = "settle") =>
       (session = await resume(session, prompt, name)),
   };

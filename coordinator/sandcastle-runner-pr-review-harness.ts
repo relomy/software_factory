@@ -14,6 +14,17 @@ import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 
+// The result schema a launch command names, read while its file still exists: Claude takes it inline, Codex by a file in
+// the agent's temporary directory. Undefined when the command names none.
+async function schemaOf(command: string): Promise<unknown> {
+  const inline = command.match(/ '--json-schema' '(.*)'$/u)?.[1];
+  if (inline !== undefined) return JSON.parse(inline) as unknown;
+  const file = command.match(/ '--output-schema' '([^']*)'(?: -)?$/u)?.[1];
+  return file
+    ? (JSON.parse(await readFile(file, "utf8")) as unknown)
+    : undefined;
+}
+
 export const FIXED = "9".repeat(40);
 export const REWRITTEN = "8".repeat(40);
 export const OLDER = "7".repeat(40);
@@ -46,6 +57,7 @@ type PrintingAgent = Parameters<ModelTurn>[0]["agent"] & {
   buildPrintCommand: (options: {
     prompt: string;
     dangerouslySkipPermissions: boolean;
+    resumeSession?: string;
   }) => {
     command: string;
   };
@@ -108,28 +120,59 @@ export async function reviewHarness({
   const order: string[] = [];
   // One queue for the whole session: a reply is spent when its turn runs, even a turn that crashes.
   const queue = [...replies];
+  // The launch command of each turn that resumed the session through `sandbox.run`, with its `resumeSession`.
+  const viaResume: string[] = [];
+  const resumed: Array<{
+    command: string;
+    sessionId: string;
+    schema: unknown;
+  }> = [];
+  const answer = async (prompt: string) => {
+    prompts.push(prompt);
+    order.push(prompts.length === 1 ? "list" : `resume-${prompts.length}`);
+    const next = queue.shift();
+    if (next === undefined) throw new Error("no turn scripted");
+    const reply =
+      typeof next === "function"
+        ? next(moveHead, (value) => {
+            harness.sandbox.status = value;
+          })
+        : next;
+    if (reply instanceof Error)
+      throw Object.assign(reply, { name: "AgentError" });
+    return turn(reply);
+  };
   const turn = (stdout: string): object => ({
     stdout,
     commits: [],
     iterations: [{ sessionId: "sess-1" }],
+    // Sandcastle's own `resume` keeps the first turn's launch flags: only the screenshot turn, and the implement run's
+    // review, still use it.
     resume: async (prompt: string) => {
-      prompts.push(prompt);
-      order.push(prompts.length === 1 ? "list" : `resume-${prompts.length}`);
-      const next = queue.shift();
-      if (next === undefined) throw new Error("no turn scripted");
-      const reply =
-        typeof next === "function"
-          ? next(moveHead, (value) => {
-              harness.sandbox.status = value;
-            })
-          : next;
-      if (reply instanceof Error)
-        throw Object.assign(reply, { name: "AgentError" });
-      return turn(reply);
+      viaResume.push(prompt);
+      return answer(prompt);
     },
   });
   const harness = await agentPhaseHarness(
-    (async (options: Parameters<ModelTurn>[0]) => {
+    (async (
+      options: Parameters<ModelTurn>[0] & {
+        prompt?: string;
+        resumeSession?: string;
+      },
+    ) => {
+      if (options.resumeSession !== undefined) {
+        const command = (options.agent as PrintingAgent).buildPrintCommand({
+          prompt: "P",
+          dangerouslySkipPermissions: true,
+          resumeSession: options.resumeSession,
+        }).command;
+        resumed.push({
+          command,
+          sessionId: options.resumeSession,
+          schema: await schemaOf(command),
+        });
+        return answer(options.prompt!);
+      }
       agents.push(
         (options.agent as PrintingAgent).buildPrintCommand({
           prompt: "P",
@@ -195,6 +238,8 @@ export async function reviewHarness({
   return Object.assign(harness, {
     prompts,
     agents,
+    resumed,
+    viaResume,
     order,
     commands,
     lists,

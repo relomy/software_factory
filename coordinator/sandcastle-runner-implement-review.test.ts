@@ -498,3 +498,32 @@ test("a corrected description does not make a standards finding fixed", () => {
   assert.match(String(findings[0]!.reason), /made no commit/u);
   assert.equal(findings[1]!.disposition, "fixed");
 });
+
+// The soak in #882 reads each turn's `source`: the list and the fix turn each save theirs, once.
+test("the review saves one record for its list and one for its fix turn, each with its own read's source", () =>
+  withHarness(
+    {
+      implement: true,
+      replies: [
+        CHECK,
+        list(finding()),
+        (moveHead) => {
+          moveHead();
+          return JSON.stringify({
+            report: {
+              result: "fixed",
+              outcomes: [{ number: 1, status: "fixed", commit: FIXED }],
+            },
+          });
+        },
+      ],
+    },
+    async (harness) => {
+      await harness.run(undefined, CONTEXT as never);
+      const sources = harness.evidence.map(
+        (item) =>
+          (item as { resultRead?: { source?: string } }).resultRead?.source,
+      );
+      assert.deepEqual(sources.slice(-2), ["block", "envelope"]);
+    },
+  ));

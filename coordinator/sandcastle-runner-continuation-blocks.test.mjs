@@ -98,10 +98,12 @@ test("the first turn's evidence records the error text, the kind and the raw tex
     assert.deepEqual(rest, {
       kind: "invalid",
       blocks: [stdout.match(/<factory-result>([\s\S]*?)<\/factory-result>/)[1]],
+      source: "block",
     });
     assert.deepEqual(resumedTurn.resultRead, {
       kind: "valid",
       blocks: ['{"result":"implemented","summary":"Added the loader."}'],
+      source: "block",
     });
   } finally {
     await harness.cleanup();

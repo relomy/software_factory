@@ -90,6 +90,7 @@ test("a turn with no block is resumed with the unchanged prompt and its evidence
       kind: "missing",
       error: "Agent output contained no <factory-result> block",
       blocks: [],
+      source: "none",
     });
   } finally {
     await harness.cleanup();

@@ -10,6 +10,6 @@ You are done when every numbered suspicion has one outcome:
 - `ruled-out`: you showed it cannot happen. `reason` names what you ran, or the code that prevents it.
 - `blocked`: you tried and could not tell. `reason` names what you tried and what stopped you.
 
-Give exactly one `<factory-result>` block holding JSON, and nothing after it:
+Give your result as your final output, in its `report` member, with `severity` set to `null` unless the outcome is `confirmed`:
 
-<factory-result>{"result":"settled","outcomes":[{"number":1,"status":"confirmed","severity":"required","reason":"How you know."},{"number":2,"status":"ruled-out","reason":"What prevents it."}]}</factory-result>
+{"report":{"result":"settled","outcomes":[{"number":1,"status":"confirmed","severity":"required","reason":"How you know."},{"number":2,"status":"ruled-out","severity":null,"reason":"What prevents it."}]}}

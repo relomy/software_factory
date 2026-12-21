@@ -218,7 +218,7 @@ The runner reads each turn's output into exactly one outcome:
 - **invalid**: a result is present but its `report` is not an object, its content is the wrong shape for the phase, or (a turn without a schema) a block holds invalid JSON or the turn holds several blocks. "Invalid" describes the model's report, not its code.
 - **valid**: exactly one result that passes the shape check.
 
-The `<factory-result>` block reader stays for a turn whose output has no schema-enforced object (every fixture and any provider or phase added without a schema), until a soak of real runs shows it unneeded.
+The `<factory-result>` block reader stays for a turn whose output has no schema-enforced object (every fixture and any provider or phase added without a schema), until a soak of real runs shows it unneeded. A pull request review's first turn is prose with no schema; its list, list-correction, settle and fix turns resume that session through `sandbox.run` with `resumeSession` and their own schema ([ADR 0019](../adr/0019-a-pull-request-review-is-prose-then-a-list-then-a-fix.md)), and the repair turn the same way with none. The evidence of each read records its `source`: `envelope` (the enforced `report` object), `block` (a `<factory-result>` block) or `none`, so the soak can count each.
 
 Missing and invalid turns are continued; a valid turn is not.
 

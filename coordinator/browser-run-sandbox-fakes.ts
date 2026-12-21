@@ -12,11 +12,16 @@ import { gitChildEnv } from "./git-env.ts";
 import { hostGit } from "./host-git.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
+// The id of the one session a fake sandbox's turns run in.
+const SESSION = "sess-fake";
+
 export interface AgentTurn {
   stdout: string;
   commits: { sha: string }[];
   // Resumes the same session with a follow-up prompt, as the native run result does.
   resume?: (prompt: string) => Promise<AgentTurn>;
+  // The session the turn ran in; the fake sandbox fills it in when a turn has none.
+  iterations?: { sessionId: string }[];
 }
 
 // `guidance` is the review's `{{browserValidation}}` prompt argument: undefined for the implement run's review, whose first
@@ -46,6 +51,8 @@ export function fakeFileSandbox({
   agent: Agent;
   startup?: () => ExecResult | Promise<ExecResult>;
 }) {
+  // The latest turn of the session, which a later `sandbox.run` with `resumeSession` resumes.
+  let last: (AgentTurn & { iterations: { sessionId: string }[] }) | undefined;
   const sandbox = {
     options,
     // The commit setup ran on, and the model phases and check commands that ran here, in order.
@@ -77,8 +84,19 @@ export function fakeFileSandbox({
         stderr: result.stderr,
       };
     },
-    async run(run: { name: string; promptArgs: Record<string, string> }) {
+    async run(run: {
+      name: string;
+      promptArgs: Record<string, string>;
+      prompt?: string;
+      resumeSession?: string;
+    }) {
       if (run.name === STANDARDS_REVIEW_NAME) return STOCK_STANDARDS_TURN;
+      // A pull request review resumes its session through `sandbox.run` with the session id.
+      if (run.resumeSession !== undefined) {
+        const next = await last!.resume!(run.prompt!);
+        last = { iterations: [{ sessionId: SESSION }], ...next };
+        return last;
+      }
       const phase = run.name.replace("factory-", "");
       sandbox.ran.push(phase);
       sandbox.prompts.push(run.promptArgs);
@@ -87,7 +105,8 @@ export function fakeFileSandbox({
         run.promptArgs.browserValidation,
         worktree,
       );
-      return { iterations: [], ...turn };
+      last = { iterations: [{ sessionId: SESSION }], ...turn };
+      return last;
     },
     async close() {
       sandbox.closed = true;

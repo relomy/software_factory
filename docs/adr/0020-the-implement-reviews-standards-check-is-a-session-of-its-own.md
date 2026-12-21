@@ -21,7 +21,7 @@ Pull request reviews (`--review-pr`, `agent:review`) do not change.
 
 ### Why a separate session
 
-It is not a turn of the review's session. A resumed turn keeps the launch flags of the first turn (ADR 0019), so one session cannot start as prose and still have the provider enforce the review's result schema. The standards session runs as prose, and the review starts afterwards with its own schema.
+It is not a turn of the review's session. A session that starts as prose can be resumed with a result schema (`sandbox.run` with `resumeSession`, ADR 0019), but only after its first turn. The decision stands: the standards check is a different job from the review, so it stays a session of its own. It runs as prose, and the review starts afterwards with its own schema.
 
 ### Records
 

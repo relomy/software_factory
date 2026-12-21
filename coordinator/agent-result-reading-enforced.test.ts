@@ -122,3 +122,19 @@ test("a <factory-result> block drops its null members the same way, so a questio
     readAgentResult(enforced(question), "review").output,
   );
 });
+
+test("a read says whether its result came from the enforced object or from a block", () => {
+  const result = { result: "reviewed", findings: [] };
+  assert.equal(
+    readAgentResult(JSON.stringify({ report: result }), "review-list").source,
+    "envelope",
+  );
+  assert.equal(
+    readAgentResult(
+      `<factory-result>${JSON.stringify(result)}</factory-result>`,
+      "review-list",
+    ).source,
+    "block",
+  );
+  assert.equal(readAgentResult("prose only", "review-list").source, "none");
+});

@@ -365,3 +365,48 @@ test("a valid answer, then a malformed one for the same number, keeps the first"
 
 const fnd = (result: Record<string, unknown>) =>
   result.findings as Array<Record<string, unknown>>;
+
+// The soak in #882 counts reads by their `source`, so each turn saves its own, once: the list's read must not label
+// the fix turn's record too.
+const sourcesOf = (evidence: unknown[]) =>
+  evidence.map(
+    (item) => (item as { resultRead?: { source?: string } }).resultRead?.source,
+  );
+const envelope = (report: unknown) => JSON.stringify({ report });
+
+test("a pull request review saves one record per turn, each with its own read's source", () =>
+  withHarness(
+    {
+      replies: [
+        list(suspicion()),
+        envelope({
+          result: "settled",
+          outcomes: [
+            {
+              number: 1,
+              status: "confirmed",
+              severity: "required",
+              reason: "Proven.",
+            },
+          ],
+        }),
+        (moveHead) => {
+          moveHead();
+          return envelope({
+            result: "fixed",
+            outcomes: [{ number: 1, status: "fixed", commit: FIXED }],
+          });
+        },
+      ],
+    },
+    async (current) => {
+      await current.run();
+      // The first (prose) turn has no source.
+      assert.deepEqual(sourcesOf(current.evidence), [
+        undefined,
+        "block",
+        "envelope",
+        "envelope",
+      ]);
+    },
+  ));

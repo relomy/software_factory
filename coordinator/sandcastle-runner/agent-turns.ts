@@ -19,11 +19,13 @@ import { settleAndFix } from "./review-findings-turns.ts";
 import type { StandardsReviewRecord } from "../standards-review-comment.ts";
 import { writePrivate } from "../private-files.ts";
 import { phaseResultSchema } from "../result-schema.ts";
+import { reviewSessions, type ReviewRunTurn } from "./review-session.ts";
 import { phaseAgent } from "./phase-agent.ts";
 import { finalMessageRecorder } from "./final-message.ts";
 import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
 import {
   branchUnchanged,
+  CONTINUATION_PROMPT,
   correctionFailure,
   correctionProblem,
   extraCorrectionProblem,
@@ -52,12 +54,6 @@ const PHASE_TIMEOUT_SECONDS = 600;
 // The Codex schema file's name, in the agent's temporary directory: the one place the sandbox lets the model's process
 // read what the coordinator writes for it (ADR 0004).
 const RESULT_SCHEMA_FILE = "result-schema.json";
-// The one follow-up a phase gets when the model's turn had no result. Sandcastle resumes the model's own session with
-// it, so the model keeps its context; a second Sandcastle iteration would start fresh. The provider still holds the
-// resumed turn to the result schema, so the follow-up only asks for the result, not for a format.
-const CONTINUATION_PROMPT =
-  "You ended without a result. Finish the task and give exactly one result as your final output, in its `report` member.";
-
 // What a model turn returned: its output, the commits it made and, for a provider that can, how to resume it.
 interface ModelTurn extends Turn {
   stdout: string;
@@ -143,8 +139,7 @@ export async function runAgentTurns(
   },
 ) {
   let result!: ModelTurn;
-  // The latest model turn and what its output held, read once per turn. Kept even when the guard then rejects the
-  // phase and `result` is never assigned.
+  // The latest model turn and what its output held, kept even when the guard then rejects the phase.
   let turn!: ModelTurn;
   let read!: ResultRead;
   let accepted = false;
@@ -156,11 +151,11 @@ export async function runAgentTurns(
   let correction: Correction | undefined;
   // Set when an extra correction's reply could not be used: the read of the result it was asked about, which stands.
   let kept: ResultRead | undefined;
-  // The final turn's evidence record, once captured.
+  // The final turn's evidence record (a review's: its list turn's).
   let finalEvidence: Evidence | undefined;
   let agentTempDirectory: string | undefined;
   const shape = { architectureReview: built.architectureReview };
-  // A pull request review (ADR 0019): prose with no result schema, then resumed turns read as `<factory-result>` blocks.
+  // A pull request review (ADR 0019): prose, then turns that resume its session with their own result schema.
   const prReview = context.prReview === true && phase === "review";
   // The implement run's review (ADR 0021): the same turns, its own prompts, after a standards review (ADR 0020).
   const implementReview = phase === "review" && !prReview;
@@ -169,7 +164,7 @@ export async function runAgentTurns(
   const standardsLogPath = logPath.replace(/\.log$/, "-standards.log");
   // What a read is checked against: the phase, or a pull request review's list or fix reply.
   let readPhase = phase;
-  // The first turn's prose, and the result built from it, the list and the fix turn.
+  // The first turn's prose, and the result built from it.
   let prose = "";
   let prReviewOutput: unknown;
   const finalMessages = finalMessageRecorder();
@@ -177,6 +172,16 @@ export async function runAgentTurns(
   let turnCount = implementReview ? 2 : 1;
   // Codex reads its schema from a file; Claude takes it inline.
   let codexSchemaPath: string | undefined;
+  // `review-session.ts`: a pull request review's later turns resume its session with their own schema.
+  const sessions = reviewSessions<ModelTurn>({
+    prReview,
+    phase,
+    runner,
+    agent: async (schema, file) => agentFor(finalMessages, true, schema, file),
+    idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
+    signal: context.signal,
+    logging: (file) => modelLogging(file.replace(/\.log$/, ".raw.log")),
+  });
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
   // rule, or a result still invalid after the Continuation), or else when `context.extraCorrection` asks for it, the
   // model's session is resumed once more. Its own budget: a phase that spent the Continuation still gets it. What stays
@@ -190,6 +195,7 @@ export async function runAgentTurns(
       correctionProblem(readPhase, read, {
         required,
         committed: latest.commits.length > 0,
+        enforced: prReview,
       }) ??
       (await extraCorrectionProblem(
         read,
@@ -235,15 +241,18 @@ export async function runAgentTurns(
         context.observation,
         turnNumber,
         () =>
-          latest.resume!(problem.prompt, {
-            logging: modelLogging(
-              correctionLogPath.replace(/\.log$/, ".raw.log"),
-            ),
-          }).catch((error: unknown) => {
-            // Read here: `invocationFailure` replaces the error with fixed text.
-            exited = modelExited(error);
-            return invocationFailure(error);
-          }),
+          sessions
+            .continueSession(
+              latest,
+              problem.prompt,
+              correctionLogPath,
+              prReview ? "list" : undefined,
+            )
+            .catch((error: unknown) => {
+              // Read before `invocationFailure` replaces the error.
+              exited = modelExited(error);
+              return invocationFailure(error);
+            }),
         runner.findCodexSession,
       );
     } catch (error) {
@@ -267,13 +276,14 @@ export async function runAgentTurns(
     read = readAgentResult(corrected.stdout, readPhase, shape) as ResultRead;
     correction.resumed = true;
     const commits = [...latest.commits, ...corrected.commits];
-    // The extra correction only asked more of a usable result, so a reply that cannot be used costs nothing.
+    // The extra correction only asked for more, so an unusable reply costs nothing.
     if (
       problem.kind === "extra" &&
       (read.kind !== "valid" ||
         correctionProblem(readPhase, read, {
           required,
           committed: commits.length > 0,
+          enforced: prReview,
         }))
     ) {
       kept = priorRead;
@@ -289,14 +299,19 @@ export async function runAgentTurns(
     prose = finalMessages.of(first.stdout).trim();
     // An empty one would read as no findings.
     if (!prose) throw new Error("The review wrote no review");
-    const resumeFrom = (from: ModelTurn, prompt: string, file: string) =>
+    const resumeFrom = (
+      from: ModelTurn,
+      prompt: string,
+      file: string,
+      turnName?: ReviewRunTurn,
+    ) =>
       (observeCodexTurn as ObserveTurn)(
         context.observation,
         (turnCount += 1),
         () =>
-          from.resume!(prompt, {
-            logging: modelLogging(file.replace(/\.log$/, ".raw.log")),
-          }).catch(invocationFailure),
+          sessions
+            .continueSession(from, prompt, file, turnName)
+            .catch(invocationFailure),
         runner.findCodexSession,
       );
     if (typeof first.resume !== "function")
@@ -371,6 +386,7 @@ export async function runAgentTurns(
           ? await findingsPrompt(built.arguments.standardsReview)
           : await prReviewFollowUp("pr-review-list"),
         continuationLogPath,
+        "list",
       );
     } catch (error) {
       if (context.signal?.aborted) throw error;
@@ -384,6 +400,13 @@ export async function runAgentTurns(
       ...listed,
       commits: [...first.commits, ...listed.commits],
     });
+    finalEvidence = await captureTurnEvidence(
+      runner,
+      turn,
+      built,
+      context,
+      read,
+    );
     const early = await discardLeftBehind(runner, beforeHead);
     if (early) {
       await context.recordReviewDiscard?.({ ...early, after: "review" });
@@ -409,8 +432,15 @@ export async function runAgentTurns(
       signal: context.signal,
       shape,
       context,
+      capture: (t, r) =>
+        captureTurnEvidence(runner, t as ModelTurn, built, context, r as never),
       resume: async (from, prompt, name) =>
-        (turn = await resumeFrom(from, prompt, extraLogPath(name))),
+        (turn = await resumeFrom(
+          from,
+          prompt,
+          extraLogPath(name),
+          name === "description" ? undefined : name,
+        )),
     });
     return latest;
   };
@@ -435,6 +465,10 @@ export async function runAgentTurns(
       codexSchemaPath = join(agentTempDirectory, RESULT_SCHEMA_FILE);
       writePrivate(codexSchemaPath, JSON.stringify(resultSchema));
     }
+    sessions.prepare(
+      agentTempDirectory,
+      runner.modelSelection.provider !== "claude",
+    );
     await runner.probeAgentSandbox(agentTempDirectory);
     boundary.modelInvoked = true;
     await context.readyForFirstTurn?.();
@@ -561,7 +595,7 @@ export async function runAgentTurns(
       },
       { onInformational: context.recordSourceGitNotes },
     );
-    finalEvidence = await captureTurnEvidence(
+    finalEvidence ??= await captureTurnEvidence(
       runner,
       turn,
       built,

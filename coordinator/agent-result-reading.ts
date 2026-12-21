@@ -93,14 +93,15 @@ export function readAgentResult(
 ) {
   const enforced = findEnforcedObject(stdout);
   if (enforced) {
+    const source = "envelope";
     const blocks = [enforced.raw];
     const unwrapped = unwrapReport(enforced.value);
     if ("error" in unwrapped)
-      return { kind: "invalid", error: unwrapped.error, blocks };
+      return { kind: "invalid", error: unwrapped.error, blocks, source };
     const error = shapeErrorOf(phase, unwrapped.result, shape);
     return error
-      ? { kind: "invalid", error, blocks }
-      : { kind: "valid", output: unwrapped.result, blocks };
+      ? { kind: "invalid", error, blocks, source }
+      : { kind: "valid", output: unwrapped.result, blocks, source };
   }
   const blocks = findResultBlocks(stdout);
   if (blocks.length === 0)
@@ -108,12 +109,14 @@ export function readAgentResult(
       kind: "missing",
       error: "Agent output contained no <factory-result> block",
       blocks,
+      source: "none",
     };
   if (blocks.length > 1)
     return {
       kind: "invalid",
       error: `Agent output contained ${blocks.length} <factory-result> blocks, expected one`,
       blocks,
+      source: "block",
     };
   let output: ResultValue;
   try {
@@ -131,26 +134,36 @@ export function readAgentResult(
       kind: "invalid",
       error: (cause as SyntaxError).message,
       blocks,
+      source: "block",
       cause,
     };
   }
   const error = shapeErrorOf(phase, output, shape);
   return error
-    ? { kind: "invalid", error, blocks }
-    : { kind: "valid", output, blocks };
+    ? { kind: "invalid", error, blocks, source: "block" }
+    : { kind: "valid", output, blocks, source: "block" };
 }
 
-// The part of a read that the phase evidence keeps: the parsed output is already in the retained stdout.
+// The part of a read that the phase evidence keeps: the parsed output is already in the retained stdout. `source` says
+// whether the result came from the enforced `report` object (`envelope`), a `<factory-result>` block (`block`) or
+// neither (`none`), so the soak that decides whether the block reader can go (#882) can count each.
 export function resultReadEvidence({
   kind,
   error,
   blocks,
+  source,
 }: {
   kind: string;
   error?: string;
   blocks: string[];
+  source?: string;
 }) {
-  return { kind, ...(error ? { error } : {}), blocks };
+  return {
+    kind,
+    ...(error ? { error } : {}),
+    blocks,
+    ...(source ? { source } : {}),
+  };
 }
 
 // Parser errors can quote arbitrary output, and unsupported result values are model text.
@@ -166,8 +179,16 @@ Complete valid review output (illustrative content only):
 {"report":{"result":"reviewed","summary":"**Code changed:** 1 fix\n- The warning now clears when polling stops.","details":"Spec\n- The warning clears when polling stops: tested by “stopping polling clears the warning”, which failed without the fix. Fixed at src/polling.ts:57 by resetting the warning.\n\nCorrectness\n- None. Checked repeated stops and timer cleanup.\n\nStandards\n- None. Checked naming and the repository’s test rules.\n\nSimplification\n- None. Checked whether warning resets could share a single path.\n\nChecks: npm test passed.","prSummary":"Clear the warning on stop.\n\n${"```"}text\non(stop)\n  clear warning\n${"```"}","prEvidence":"The regression test failed before the fix and passed afterward.","prMergeDanger":"The change is limited to polling shutdown."}}`;
 }
 
-// The same feedback for the pull request review's list and fix replies, which are `<factory-result>` blocks (the turn
-// has no result schema) and have no review example to copy.
+// The same feedback for a turn that is held to a result schema and has no review example to copy: the pull request
+// review's list reply.
+export function invalidReportPrompt(
+  read: { error: string; cause?: unknown },
+  what: string,
+) {
+  return `Your ${what} could not be used: ${boundedFeedback(read)}. Give it again as your final output, in its \`report\` member, in the form you were asked for. Do not run commands, change anything, or add to what you already reported.`;
+}
+
+// The same feedback for the implement run's review list, a `<factory-result>` block (ADR 0021).
 export function invalidBlockPrompt(
   read: { error: string; cause?: unknown },
   what: string,

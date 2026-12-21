@@ -30,6 +30,8 @@ export interface ResultRead {
   kind: string;
   error: string;
   blocks: string[];
+  // Where the result was read from: the enforced `report` object, a `<factory-result>` block, or neither.
+  source?: string;
   output?: unknown;
   cause?: unknown;
 }
