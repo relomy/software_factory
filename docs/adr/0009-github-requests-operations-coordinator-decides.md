@@ -102,7 +102,7 @@ Operator decisions of 2026-12-06 on [#728](https://github.com/relomy/software_fa
 
 Operator decisions of 2026-12-06 on [#891](https://github.com/relomy/software_factory/issues/891), built by [#896](https://github.com/relomy/software_factory/issues/896). For the architecture-review variant of Explore only, the host may file follow-up issues and close the request issue, because filing candidates is the purpose of the review.
 
-- After the report is published on a normal end, the host files each proposed candidate (at most two) as its own top-level issue under the run's writer identity, labelled `needs-triage`. The agent never touches GitHub.
+- After the report is published on a normal end, the host files each proposed candidate (at most two) as its own top-level issue under the run's writer identity, labelled `needs-triage` (and, since 2026-12-21, the `architecture` topic label; see [explore.md](../coordinator/explore.md#candidate-issues)). The agent never touches GitHub.
 - No candidate is labelled `agent:implement`: filing starts no work. The operator discusses each one and takes any further step.
 - Each issue ends with a footer the host builds from run facts ([explore.md](../coordinator/explore.md#candidate-issues)).
 - Once every candidate is filed, or when there is none, the host closes the review issue, so an open one is still running or stuck ([#898](https://github.com/relomy/software_factory/issues/898)).
