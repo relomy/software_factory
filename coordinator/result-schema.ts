@@ -319,6 +319,7 @@ const REVIEW_TURN_BRANCHES: Record<string, ResultSchema[]> = {
           confirmed: { type: "boolean" },
         }),
       },
+      screenshotEvidence,
     }),
     branch(["blocked"], { blocker: nonBlank }),
   ],

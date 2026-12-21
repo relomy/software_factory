@@ -315,10 +315,13 @@ export function prReviewResult({
   prose,
   findings,
   fix,
+  screenshotEvidence,
 }: {
   prose: string;
   findings: readonly ListedFinding[];
   fix?: FixReport;
+  // What the list turn reported of its screenshots; copied as it is, and read by `readReviewFindings`.
+  screenshotEvidence?: unknown;
 }) {
   let number = 0;
   const merged: ReviewFinding[] = findings.map((finding) => {
@@ -420,6 +423,7 @@ export function prReviewResult({
     prReview: true as const,
     details: prose,
     findings: merged,
+    ...(isRecord(screenshotEvidence) ? { screenshotEvidence } : {}),
     ...(fix && "description" in fix && fix.description ? fix.description : {}),
   };
 }

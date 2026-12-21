@@ -103,6 +103,16 @@ test("the result example in each follow-up prompt is accepted by the reader", as
   }
 });
 
+test("both list prompts ask for the evidence rung the browser text names, as null when there are no screenshots", async () => {
+  for (const text of [
+    await prReviewFollowUp("pr-review-list"),
+    await prReviewFollowUp("implement-review-findings"),
+  ]) {
+    assert.match(text, /"screenshotEvidence":null/u);
+    assert.match(text, /`screenshotEvidence` is the value the browser/u);
+  }
+});
+
 test("the list turn lists only what asks for a change or for a check by the owner", async () => {
   const list = await prReviewFollowUp("pr-review-list");
   assert.match(

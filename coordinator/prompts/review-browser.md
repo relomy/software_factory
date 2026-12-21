@@ -17,5 +17,5 @@
   1. On its real route, from the fixture. When the fixture lacks the data for the changed state, add it in a fix commit and take the screenshots again.
   2. Otherwise, render the changed component in isolation on a dev harness route, and say so.
   3. Otherwise, state the gap and why: the run then ends in human review.
-     Set `screenshotEvidence` in your result to `{"rung": "fixture-route"}`, `{"rung": "isolated-render"}` or `{"rung": "stated-gap", "reason": "<one line>"}` for the rung you reached, and to null when you took no screenshots.
+     Set `screenshotEvidence` in the result that lists your findings to `{"rung": "fixture-route"}`, `{"rung": "isolated-render"}` or `{"rung": "stated-gap", "reason": "<one line>"}` for the rung you reached, and to null when you took no screenshots.
 - Fixture data written only to make a screenshot look good, rather than to stay plausible, is a finding.
