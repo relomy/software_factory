@@ -186,6 +186,13 @@ async function git(cwd: string, ...args: string[]) {
   }
 }
 
+// Whether `lstat` finds the path itself, a symlink included and never followed.
+const exists = (path: string) =>
+  lstat(path).then(
+    () => true,
+    () => false,
+  );
+
 const contains = (parent: string, path: string) =>
   path === parent || path.startsWith(parent + sep);
 
@@ -372,13 +379,8 @@ async function planRuns(directory: string, records: Records) {
     for (const task of tasks) {
       const cache = join(cacheRoot, task);
       if (cacheTaken.has(cache)) continue;
-      if (
-        // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
-        await lstat(cache).then(
-          () => true,
-          () => false,
-        )
-      ) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one cache directory at a time.
+      if (await exists(cache)) {
         cacheTaken.add(cache);
         plan.paths.push(cache);
         plan.containers.set(cache, cacheRoot);
