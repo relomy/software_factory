@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import {
   lstat,
   readdir,
@@ -10,10 +9,9 @@ import {
 } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { promisify } from "node:util";
 import { defaultStateDirectory } from "./engine.ts";
 import { errorMessageText } from "./error-output.ts";
-import { gitChildEnv } from "./git-env.ts";
+import { hostGit } from "./host-git.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { isMissing } from "./missing-file.ts";
 import { recordKind } from "./execution-run.ts";
@@ -36,7 +34,6 @@ const DEPENDENCY_NAMES = new Set([
   ".pytest_cache",
   ".ruff_cache",
 ]);
-const execFileAsync = promisify(execFile);
 
 /** The free space of a filesystem, as `fs.statfs` reports it. */
 interface FreeSpace {
@@ -166,26 +163,23 @@ function recordSkipReason(record: SavedRecord["record"]): string | undefined {
   return undefined;
 }
 
+// Host git through the shared `hostGit` machinery, without optional locks and without the fsmonitor, so reading a
+// run repository's status changes nothing in it. Git's own exit code is data here (`check-ignore` exits 1 for "not
+// ignored"); a failure to run git at all throws.
 async function git(cwd: string, ...args: string[]) {
   try {
-    const { stdout } = await execFileAsync(
-      "git",
-      ["-c", "core.fsmonitor=false", ...args],
-      {
-        cwd,
-        encoding: "utf8",
-        env: {
-          ...gitChildEnv(),
-          GIT_OPTIONAL_LOCKS: "0",
-        },
-        maxBuffer: 64 * 1024 * 1024,
-      },
+    const stdout = hostGit(
+      cwd,
+      "--no-optional-locks",
+      "-c",
+      "core.fsmonitor=false",
+      ...args,
     );
     return { code: 0, stdout };
   } catch (error) {
-    const { code, stdout } = error as { code?: unknown; stdout?: unknown };
-    if (typeof code === "number")
-      return { code, stdout: typeof stdout === "string" ? stdout : "" };
+    const { status, stdout } = error as { status?: unknown; stdout?: unknown };
+    if (typeof status === "number")
+      return { code: status, stdout: typeof stdout === "string" ? stdout : "" };
     throw error;
   }
 }
