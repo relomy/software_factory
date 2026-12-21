@@ -24,6 +24,7 @@ export {
   runMarker,
 };
 export {
+  existingReviewScreenshotsBlock,
   withReviewScreenshotsBlock,
   type ReviewScreenshots,
 } from "./publication/review-screenshots-block.ts";

@@ -10,6 +10,7 @@ import type { Publication, PublishState, PullRequest } from "./pull-request.ts";
 import type { ReportTarget } from "../report.ts";
 import { repairedBody } from "./pull-request-body.ts";
 import {
+  existingReviewScreenshotsBlock,
   withReviewScreenshotsBlock,
   type ReviewScreenshots,
 } from "./review-screenshots-block.ts";
@@ -281,7 +282,9 @@ export async function completeReview({
     task.id,
     screenshotCommit,
   );
-  const blockWanted = factoryOwned && Array.isArray(shots);
+  // A review that published nothing still reads the body: an earlier block stays, its caption saying the head moved.
+  const images = Array.isArray(shots) ? shots : [];
+  const blockWanted = factoryOwned;
   let blockFailed = false;
   let blockOnlyUnread = false;
   if (editRequired || blockWanted) {
@@ -295,7 +298,7 @@ export async function completeReview({
     } catch {
       live = undefined;
     }
-    blockOnlyUnread = !editRequired && live === undefined;
+    blockOnlyUnread = images.length > 0 && !editRequired && live === undefined;
     const current =
       live === undefined
         ? published.pullRequest
@@ -319,13 +322,16 @@ export async function completeReview({
         )
       : (live ?? "");
     const body =
-      blockWanted && !blockOnlyUnread && Array.isArray(shots)
+      blockWanted && !blockOnlyUnread
         ? withReviewScreenshotsBlock(footerBody, {
             runId: task.id,
             codeCommit: screenshotCommit,
             head: published.commit,
             evidence: evidenceOf(state.reviewScreenshotEvidence),
-            images: shots,
+            images,
+            ...(live === undefined
+              ? {}
+              : { previousBlock: existingReviewScreenshotsBlock(live) }),
           })
         : footerBody;
     if (editRequired || (live !== undefined && body !== live)) {
@@ -341,7 +347,7 @@ export async function completeReview({
             throw new Error("Publication tracker cannot update the body");
           await write();
         } catch {
-          blockFailed = true;
+          blockFailed = images.length > 0;
         }
       }
     } else if (blockOnlyUnread) blockFailed = true;

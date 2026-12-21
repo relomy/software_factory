@@ -232,14 +232,17 @@ async function blockRun({
   pullRequestReview = { factoryOwned: true },
   withScreenshots = true,
   publish,
+  rewrite,
 }: {
   root: string;
   work: string;
   live: string | (() => string);
   edits?: (body: string) => Promise<unknown>;
-  pullRequestReview?: { factoryOwned: boolean } | undefined;
+  pullRequestReview?: { factoryOwned: boolean } | undefined | null;
   withScreenshots?: boolean;
   publish?: () => Promise<{ urls: string[] }>;
+  // The model's body, which an implementation run writes whole when its edit is required.
+  rewrite?: string;
 }) {
   const main = git(work, "rev-parse", "main");
   git(work, "checkout", "-q", "-b", "factory/issue-8");
@@ -287,6 +290,9 @@ async function blockRun({
       ...state,
       publication: { branch: "factory/issue-8", commit: reviewed, pullRequest },
       ...(pullRequestReview ? { pullRequestReview } : {}),
+      ...(rewrite === undefined
+        ? {}
+        : { prEditRequired: true, prBody: rewrite }),
     } as never,
     screenshots: withScreenshots
       ? await screenshots(root, "s", ["home.png"])
@@ -361,7 +367,7 @@ test("a review without screenshots leaves the body alone", () =>
       withScreenshots: false,
     });
     assert.deepEqual(written, []);
-    assert.deepEqual(order, ["comment"]);
+    assert.deepEqual(order, ["read", "comment"]);
   }));
 
 test("a publish failure leaves the body untouched", () =>
@@ -375,7 +381,7 @@ test("a publish failure leaves the body untouched", () =>
       },
     });
     assert.deepEqual(written, []);
-    assert.deepEqual(order, ["comment"]);
+    assert.deepEqual(order, ["read", "comment"]);
     assert.match(comments[0]!, /could not be published/u);
   }));
 
@@ -395,4 +401,73 @@ test("a failed edit of the block alone still posts the comment, with a fixed lin
     );
     assert.doesNotMatch(comments[0]!, /gh said no/u);
     assert.equal(result.pullRequest?.draft, false);
+  }));
+
+const OLD_BLOCK = [
+  "<!-- software-factory:review-screenshots -->",
+  "Screenshots taken at `abcdef0` by run `earlier`.",
+  "",
+  "| Screenshot | After |",
+  "| --- | --- |",
+  "| `old.png` | ![old.png](https://x/old.png) |",
+  "<!-- /software-factory:review-screenshots -->",
+].join("\n");
+
+test("a review that publishes no screenshots keeps the existing block and says the head moved", () =>
+  environment(async ({ root, work }) => {
+    const { written, comments } = await blockRun({
+      root,
+      work,
+      live: `## Evidence\n${OLD_BLOCK}\n\n${FOOTER}`,
+      withScreenshots: false,
+    });
+    assert.equal(written.length, 1);
+    assert.ok(written[0]!.includes("old.png"));
+    assert.match(written[0]!, /published no new screenshots; the head is now/u);
+    assert.ok(written[0]!.endsWith(FOOTER));
+    assert.doesNotMatch(comments[0]!, /could not be written/u);
+  }));
+
+test("a failed screenshot publish keeps the existing block and says the head moved", () =>
+  environment(async ({ root, work }) => {
+    const { written } = await blockRun({
+      root,
+      work,
+      live: `## Evidence\n${OLD_BLOCK}\n\n${FOOTER}`,
+      publish: async () => {
+        throw new Error("remote said no");
+      },
+    });
+    assert.equal(written.length, 1);
+    assert.ok(written[0]!.includes("old.png"));
+    assert.match(written[0]!, /published no new screenshots/u);
+  }));
+
+test("a whole-body rewrite by a review that publishes nothing still ends with the earlier block", () =>
+  environment(async ({ root, work }) => {
+    const { written } = await blockRun({
+      root,
+      work,
+      live: `## Evidence\n${OLD_BLOCK}\n\n${FOOTER}`,
+      pullRequestReview: null,
+      withScreenshots: false,
+      rewrite: `## Summary\nModel\n\n## Evidence\n${PLACEHOLDER}\n`,
+    });
+    assert.equal(written.length, 1);
+    assert.ok(written[0]!.includes("old.png"));
+    assert.doesNotMatch(written[0]!, /pending review/u);
+    assert.ok(written[0]!.includes("## Summary\nModel"));
+  }));
+
+test("a review that publishes nothing never claims a failed block write when the body cannot be read", () =>
+  environment(async ({ root, work }) => {
+    const { comments } = await blockRun({
+      root,
+      work,
+      live: () => {
+        throw new Error("gh said no");
+      },
+      withScreenshots: false,
+    });
+    assert.doesNotMatch(comments[0]!, /could not be written/u);
   }));

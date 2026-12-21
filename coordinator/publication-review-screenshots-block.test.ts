@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { withReviewScreenshotsBlock } from "./publication.ts";
+import {
+  existingReviewScreenshotsBlock,
+  withReviewScreenshotsBlock,
+} from "./publication.ts";
 
 const START = "<!-- software-factory:review-screenshots -->";
 const END = "<!-- /software-factory:review-screenshots -->";
@@ -194,4 +197,24 @@ test("a review that publishes nothing keeps the images and updates the caption",
   // And without an existing block there is nothing to update.
   const text = body("E");
   assert.equal(withReviewScreenshotsBlock(text, shots({ images: [] })), text);
+});
+
+test("a review that publishes nothing puts a previous block back into a rebuilt body, with the caption updated", () => {
+  const first = withReviewScreenshotsBlock(body(PLACEHOLDER), shots());
+  const previousBlock = existingReviewScreenshotsBlock(first);
+  assert.ok(previousBlock?.startsWith(START) && previousBlock.endsWith(END));
+  const result = withReviewScreenshotsBlock(body(PLACEHOLDER), {
+    ...shots({ images: [], head: HEAD }),
+    previousBlock,
+  });
+  assert.doesNotMatch(result, /pending review/u);
+  assert.equal(blocks(result), 1);
+  assert.match(result, /home\.png/u);
+  assert.match(result, /published no new screenshots; the head is now/u);
+  assert.ok(result.endsWith(FOOTER));
+  // Without a previous block there is nothing to put back.
+  assert.equal(
+    withReviewScreenshotsBlock(body(PLACEHOLDER), shots({ images: [] })),
+    body(PLACEHOLDER),
+  );
 });

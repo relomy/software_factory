@@ -26,6 +26,9 @@ export interface ReviewScreenshots {
   evidence: Evidence;
   // Empty for a review that published nothing: the existing block keeps its images and its caption is updated.
   images: { name: string; url: string }[];
+  // The block an earlier review wrote (`existingReviewScreenshotsBlock`), for a body that was rebuilt without it: a
+  // review that published nothing puts it back, with its caption updated.
+  previousBlock?: string;
 }
 
 interface Line {
@@ -144,32 +147,50 @@ export function withReviewScreenshotsBlock(
   }
 }
 
+// The line range of the first complete block: its first end marker, paired with the nearest start marker before it, so a
+// start marker with no end of its own stays text.
+function blockSpan(lines: Line[]) {
+  const isMarker = (line: Line, text: string) =>
+    !line.fenced && line.text.trim() === text;
+  const endAt = lines.findIndex(
+    (line, index) =>
+      isMarker(line, END) &&
+      lines.slice(0, index).some((from) => isMarker(from, START)),
+  );
+  if (endAt < 0) return undefined;
+  const startAt = lines.findLastIndex(
+    (line, index) => index < endAt && isMarker(line, START),
+  );
+  return { startAt, endAt };
+}
+
+/** The first complete Review screenshots block of `body`, or undefined when it has none. */
+export function existingReviewScreenshotsBlock(body: string) {
+  const lines = linesOf(body);
+  const span = blockSpan(lines);
+  return span
+    ? lines
+        .slice(span.startAt, span.endAt + 1)
+        .map((line) => line.text)
+        .join("\n")
+    : undefined;
+}
+
 function placeBlock(body: string, shots: ReviewScreenshots) {
   const eol = body.includes("\r\n") ? "\r\n" : "\n";
   const lines = linesOf(body);
-  const isMarkerLine = (line: Line, text: string) =>
-    !line.fenced && line.text.trim() === text;
-  // The first end marker that follows a start marker, paired with the nearest start before it: a start marker with no
-  // end of its own stays text.
-  const endAt = lines.findIndex(
-    (line, index) =>
-      isMarkerLine(line, END) &&
-      lines.slice(0, index).some((from) => isMarkerLine(from, START)),
-  );
-  const startAt =
-    endAt < 0
-      ? -1
-      : lines.findLastIndex(
-          (line, index) => index < endAt && isMarkerLine(line, START),
-        );
-  const exists = startAt >= 0 && endAt >= 0;
+  const span = blockSpan(lines);
   const join = (block: string[]) => block.join(eol);
-  const freshBlock = () =>
-    shots.images.length === 0
-      ? []
-      : [START, ...captionOf(shots), "", ...tableOf(shots.images), END];
+  const freshBlock = () => {
+    if (shots.images.length > 0)
+      return [START, ...captionOf(shots), "", ...tableOf(shots.images), END];
+    return shots.previousBlock
+      ? updatedBlock(shots.previousBlock.split("\n"), shots.head)
+      : [];
+  };
 
-  if (exists) {
+  if (span) {
+    const { startAt, endAt } = span;
     const existing = lines.slice(startAt, endAt + 1).map((line) => line.text);
     const block =
       shots.images.length === 0
@@ -181,8 +202,9 @@ function placeBlock(body: string, shots: ReviewScreenshots) {
       body.slice(lines[endAt]!.end)
     );
   }
-  if (shots.images.length === 0) return body;
-  const block = join(freshBlock());
+  const fresh = freshBlock();
+  if (fresh.length === 0) return body;
+  const block = join(fresh);
 
   const placeholderAt = lines.findIndex(
     (line) => !line.fenced && PLACEHOLDER.test(line.text.trim()),
