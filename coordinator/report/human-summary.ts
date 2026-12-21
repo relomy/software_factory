@@ -206,9 +206,8 @@ function checksText(state: HumanSummaryState) {
 function reviewText(state: HumanSummaryState) {
   if (readRunOutcome(state).status === "human-review" && state.unreadableReview)
     return "Review: unreadable";
-  const saved = readReview(state);
-  if (!saved.saved) return "Review: none";
-  const review = saved;
+  const review = readReview(state);
+  if (!review.saved) return "Review: none";
   const fixes = review.findings.filter(
     (finding) => finding.disposition === "fixed",
   ).length;
