@@ -39,7 +39,8 @@ import {
 import {
   locateBrowserTools,
   provisionRepositoryChromium,
-  repositoryPlaywrightVersion,
+  repositoryPlaywright as readRepositoryPlaywright,
+  type RepositoryPlaywright,
   type BrowserTools,
 } from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.ts";
@@ -70,12 +71,12 @@ interface BrowserReviewSettings {
   target: BrowserTarget;
   tools: BrowserTools;
   startupTimeoutMs: number;
-  // Installs the Chromium of the Playwright the task worktree's lockfile resolves and answers its version, or nothing
-  // when the worktree's root package has none.
+  // What the task worktree declares of Playwright, or nothing when it declares none directly. Installs the Chromium of
+  // the version its lockfile resolves when that can be read.
   repositoryPlaywright: (
     tools: BrowserTools,
     task: { worktreePath?: string; signal?: AbortSignal },
-  ) => Promise<string | undefined>;
+  ) => Promise<RepositoryPlaywright | undefined>;
 }
 
 // What the review runner reads of the source git guard (`source-git-guard.ts`).
@@ -147,7 +148,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     if (!taskSandboxes) throw new Error("The review runner has no open task");
     // On the host and before any sandbox, from the task worktree the review sandbox runs, so a version the head moved
     // to has its Chromium in the shared path.
-    const repositoryVersion = await this.settings.repositoryPlaywright(tools, {
+    const repository = await this.settings.repositoryPlaywright(tools, {
       worktreePath: taskSandboxes.worktreePath,
       signal: context.signal,
     });
@@ -184,7 +185,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
               const startup = await probeBrowserStartup(sandbox, tools, {
                 timeoutMs: this.settings.startupTimeoutMs,
                 signal: context.signal,
-                repositoryPlaywright: repositoryVersion !== undefined,
+                repositoryPlaywright: repository !== undefined,
+                repositoryVersion: repository?.version,
               });
               if (!startup.ready) return { startup };
               reviewed = true;
@@ -224,7 +226,9 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     // Not a gap the review can carry: it would report browser checks it could not run as unconfirmed.
     if (outcome.startup?.repository)
       throw new Error(
-        `Browser environment error: ${this.settings.target.repository} uses Playwright ${repositoryVersion}, the factory's browser tooling pins ${tools.version}, and Chromium did not start in the review sandbox, launched first through the factory's Playwright and then through the repository's own playwright package: ${outcome.startup.error}`,
+        repository?.version
+          ? `Browser environment error: ${this.settings.target.repository} uses Playwright ${repository.version}, the factory's browser tooling pins ${tools.version}, and Chromium did not start in the review sandbox, launched first through the factory's Playwright and then through the repository's own playwright package: ${outcome.startup.error}`
+          : `Browser environment error: ${this.settings.target.repository} declares playwright as a dependency, but its version could not be read because the lockfile format of ${repository?.lockfile ?? "the repository (it has no lockfile the factory reads)"} is not one the factory can read, so Chromium was launched through the factory's Playwright ${tools.version} and did not start in the review sandbox: ${outcome.startup.error}`,
       );
     if (outcome.startup)
       return this.reviewWithoutBrowser(context, outcome.startup, evidence);
@@ -359,12 +363,17 @@ export function sandcastleRunner(
       tools: BrowserTools,
       { worktreePath, signal }: { worktreePath?: string; signal?: AbortSignal },
     ) => {
-      const version = worktreePath
-        ? repositoryPlaywrightVersion(worktreePath)
+      const declared = worktreePath
+        ? readRepositoryPlaywright(worktreePath)
         : undefined;
-      if (version)
-        await provisionRepositoryChromium(tools, version, undefined, signal);
-      return version;
+      if (declared?.version)
+        await provisionRepositoryChromium(
+          tools,
+          declared.version,
+          undefined,
+          signal,
+        );
+      return declared;
     },
   }: {
     locateTools?: () => BrowserTools;

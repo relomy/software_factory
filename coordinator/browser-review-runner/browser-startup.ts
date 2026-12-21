@@ -70,11 +70,15 @@ export async function probeBrowserStartup(
     timeoutMs,
     signal,
     repositoryPlaywright,
+    repositoryVersion,
   }: {
     timeoutMs: number;
     signal?: AbortSignal;
-    // Set when the target repository resolves its own Playwright: Chromium must launch through that package too.
+    // Set when the target repository declares Playwright directly: Chromium must launch, so a failure is its
+    // environment's.
     repositoryPlaywright?: boolean;
+    // Set when its version is also known: Chromium must launch through the repository's own package too.
+    repositoryVersion?: string;
   },
 ): Promise<BrowserStartup> {
   let timer: NodeJS.Timeout | undefined;
@@ -104,7 +108,7 @@ export async function probeBrowserStartup(
     const factory = await launch(
       `node --input-type=module -e ${quote(PROBE)} -- ${quote(tools.playwrightModule)}`,
     );
-    if (!factory.ready || !repositoryPlaywright) return factory;
+    if (!factory.ready || !repositoryVersion) return factory;
     return launch(`node --input-type=module -e ${quote(REPOSITORY_PROBE)}`);
   };
   const running = probe().catch((error: unknown) =>

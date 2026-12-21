@@ -2,7 +2,7 @@
 // one directory per pinned version, outside every state directory and so outside every sandbox write grant. The pin
 // is `coordinator/browser-tools/package.json` and its lockfile; Playwright's own version fixes the Chromium build.
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import {
   copyFile,
   mkdir,
@@ -174,6 +174,102 @@ function pnpmRootPlaywright(lockfile: string) {
   return /^ {6}'?playwright'?:\n(?: {8}\S.*\n)*? {8}version: ['"]?(\d[^\s('"]*)/mu.exec(
     `${root}\n`,
   )?.[1];
+}
+
+const LOCKFILES = [
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "bun.lock",
+  "bun.lockb",
+];
+
+function readJson(path: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function declaresPlaywright(directory: string) {
+  const manifest = readJson(join(directory, "package.json"));
+  return ["dependencies", "devDependencies"].some((group) => {
+    const dependencies = manifest?.[group];
+    return (
+      typeof dependencies === "object" &&
+      dependencies !== null &&
+      "playwright" in dependencies
+    );
+  });
+}
+
+// Workspace directories from `workspaces` (npm, yarn, bun) or `pnpm-workspace.yaml`: literal paths and `dir/*`.
+function workspaceDirectories(repositoryPath: string) {
+  const workspaces = readJson(join(repositoryPath, "package.json"))?.workspaces;
+  const patterns: string[] = [];
+  const listed = Array.isArray(workspaces)
+    ? workspaces
+    : (workspaces as { packages?: unknown } | undefined)?.packages;
+  if (Array.isArray(listed))
+    patterns.push(...listed.filter((x) => typeof x === "string"));
+  const pnpm = join(repositoryPath, "pnpm-workspace.yaml");
+  if (existsSync(pnpm))
+    for (const match of readFileSync(pnpm, "utf8").matchAll(
+      /^\s+-\s+['"]?([^'"#\s]+)['"]?\s*$/gmu,
+    ))
+      patterns.push(match[1]!);
+  const directories: string[] = [];
+  for (const pattern of patterns) {
+    const clean = pattern.replace(/^\.\//u, "").replace(/\/$/u, "");
+    if (clean.startsWith("!") || clean.includes("..")) continue;
+    if (clean.endsWith("/*") && !clean.slice(0, -2).includes("*")) {
+      const parent = join(repositoryPath, clean.slice(0, -2));
+      try {
+        for (const entry of readdirSync(parent, { withFileTypes: true }))
+          if (entry.isDirectory()) directories.push(join(parent, entry.name));
+      } catch {
+        // No such directory: nothing declared there.
+      }
+    } else if (!clean.includes("*"))
+      directories.push(join(repositoryPath, clean));
+  }
+  return directories;
+}
+
+export interface RepositoryPlaywright {
+  /** Absent when the lockfile is of a format the reader does not handle, or lists no root installation. */
+  version?: string;
+  /** The lockfile the repository has, if any. */
+  lockfile?: string;
+}
+
+/**
+ * What the repository declares of Playwright, from its `package.json`, not from what its lockfile parses to. Nothing
+ * unless `playwright` is a direct dependency (`dependencies` or `devDependencies`) of the root package or of a
+ * workspace package: a repository that does not declare it has no Playwright of its own to match, and its reviewer
+ * uses the factory's. A declared one carries its resolved version when the lockfile reader finds one.
+ */
+export function repositoryPlaywright(
+  repositoryPath: string,
+): RepositoryPlaywright | undefined {
+  if (
+    !declaresPlaywright(repositoryPath) &&
+    !workspaceDirectories(repositoryPath).some(declaresPlaywright)
+  )
+    return undefined;
+  const version = repositoryPlaywrightVersion(repositoryPath);
+  const lockfile = LOCKFILES.find((name) =>
+    existsSync(join(repositoryPath, name)),
+  );
+  return {
+    ...(version ? { version } : {}),
+    ...(lockfile ? { lockfile } : {}),
+  };
 }
 
 /**

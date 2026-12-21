@@ -8,6 +8,7 @@ import {
   locateBrowserTools,
   provisionBrowserTools,
   provisionRepositoryChromium,
+  repositoryPlaywright,
   repositoryPlaywrightVersion,
   type Installer,
 } from "./browser-tools.ts";
@@ -272,4 +273,44 @@ test("setup hands an abort signal to each install step of the repository's Chrom
     };
     await provisionRepositoryChromium(tools, "1.66.0", run, controller.signal);
     assert.deepEqual(seen, [controller.signal, controller.signal]);
+  }));
+
+test("a repository declares playwright when its root or a workspace package lists it as a direct dependency, whatever its lockfile", () =>
+  withRoot(async (root) => {
+    await mkdir(join(root, "packages", "web"), { recursive: true });
+    await writeFile(join(root, "package.json"), JSON.stringify({ name: "x" }));
+    assert.equal(repositoryPlaywright(root), undefined);
+    await writeFile(
+      join(root, "package.json"),
+      JSON.stringify({ devDependencies: { "@playwright/test": "^1.66.0" } }),
+    );
+    assert.equal(repositoryPlaywright(root), undefined);
+    await writeFile(
+      join(root, "package.json"),
+      JSON.stringify({ devDependencies: { playwright: "^1.66.0" } }),
+    );
+    await writeFile(join(root, "yarn.lock"), "# yarn lockfile v1\n");
+    assert.deepEqual(repositoryPlaywright(root), { lockfile: "yarn.lock" });
+    await writeFile(
+      join(root, "package.json"),
+      JSON.stringify({ workspaces: ["packages/*"] }),
+    );
+    assert.equal(repositoryPlaywright(root), undefined);
+    await writeFile(
+      join(root, "packages", "web", "package.json"),
+      JSON.stringify({ dependencies: { playwright: "^1.66.0" } }),
+    );
+    assert.deepEqual(repositoryPlaywright(root), { lockfile: "yarn.lock" });
+    await writeFile(join(root, "package-lock.json"), NPM_LOCKFILE);
+    await writeFile(
+      join(root, "package.json"),
+      JSON.stringify({
+        dependencies: { playwright: "1.65.1" },
+      }),
+    );
+    await rm(join(root, "yarn.lock"));
+    assert.deepEqual(repositoryPlaywright(root), {
+      version: "1.65.1",
+      lockfile: "package-lock.json",
+    });
   }));

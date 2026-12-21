@@ -88,7 +88,7 @@ export interface Setup {
   repositoryPlaywright?: (
     tools: unknown,
     task: { worktreePath?: string; signal?: AbortSignal },
-  ) => Promise<string | undefined>;
+  ) => Promise<{ version?: string; lockfile?: string } | undefined>;
   // Where the task worktree is on the host; the source repository's path unless a test says so.
   taskWorktreePath?: string;
   setupCommands?: string[];
