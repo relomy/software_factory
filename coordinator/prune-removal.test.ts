@@ -4,7 +4,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -228,4 +228,31 @@ test("keeps a tracked dist/ whose parent directory name looks like git pathspec 
       await exists(join(run.repository, ":(top)q", "dist", "k.txt")),
       true,
     );
+  }));
+
+test("an unreadable directory does not stop the estimate: its run is partly pruned and the other runs still prune", () =>
+  withPruneState(async (state) => {
+    const bad = await addRun(state, { task: "alpha" });
+    const good = await addRun(state, { task: "beta" });
+    const unreadable = join(bad.repository, "node_modules", "locked");
+    await mkdir(unreadable);
+    await writeFile(join(unreadable, "f"), "x");
+    await chmod(unreadable, 0);
+    try {
+      const result = await prune(state);
+      assert.notEqual(result.exitCode, 0);
+      assert.equal(result.errorText, "");
+      assert.match(
+        result.text,
+        new RegExp(`${bad.runDirectory} partly pruned`, "u"),
+      );
+      assert.ok(
+        result.text.includes(`failed: ${join(bad.repository, "node_modules")}`),
+        result.text,
+      );
+      assert.match(result.text, new RegExp(`${good.runDirectory} pruned`, "u"));
+      assert.equal(await exists(join(good.repository, "node_modules")), false);
+    } finally {
+      await chmod(unreadable, 0o700);
+    }
   }));
