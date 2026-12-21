@@ -43,7 +43,7 @@ test("refuses and removes nothing while any lease exists, naming its owner", () 
 
 test("takes the lease under its own owner and releases it, also when a removal fails", () =>
   withPruneState(async (state) => {
-    await addRun(state, { task: "alpha" });
+    const run = await addRun(state, { task: "alpha" });
     const lock = join(state.stateDirectory, "active-task.lock");
     let held: string | undefined;
     const result = await prune(state, [], {
@@ -59,6 +59,10 @@ test("takes the lease under its own owner and releases it, also when a removal f
     assert.equal(await exists(lock), false);
     assert.equal((await prune(state, ["--dry-run"])).exitCode, 0);
     assert.equal(await exists(lock), false);
+    const real = await prune(state);
+    assert.equal(real.exitCode, 0, real.text + real.errorText);
+    assert.equal(await exists(lock), false);
+    assert.equal(await exists(join(run.repository, "node_modules")), false);
   }));
 
 const STATUS_REASONS: Array<[string, Record<string, unknown>, RegExp]> = [
@@ -192,6 +196,19 @@ test("skips a dirty run, a moved task ref and an unreadable worktree, but prunes
         new RegExp(`runtime/${task} skipped: dirty`, "u"),
       );
     assert.match(result.text, /runtime\/ignored-only would prune/u);
+    const real = await prune(state);
+    assert.equal(real.exitCode, 0, real.text + real.errorText);
+    for (const run of [modified, untracked, moved, unreadable])
+      assert.equal(await exists(join(run.repository, "node_modules")), true);
+    assert.equal(await exists(join(untracked.worktree!, "node_modules")), true);
+    assert.equal(
+      await exists(join(ignoredOnly.repository, "__pycache__")),
+      false,
+    );
+    assert.equal(
+      await exists(join(ignoredOnly.repository, "node_modules")),
+      false,
+    );
   }));
 
 test("skips a run directory no record names, untouched", () =>
@@ -214,6 +231,7 @@ test("skips a run directory no record names, untouched", () =>
 
 test("pairs the cache with the dependency directories of a task's runs", () =>
   withPruneState(async (state) => {
+    const held: Awaited<ReturnType<typeof addRun>>[] = [];
     const resumable: Array<[string, Record<string, unknown>, string]> = [
       ["checks-failed", {}, "checks-failed"],
       ["running", {}, "running"],
@@ -226,7 +244,7 @@ test("pairs the cache with the dependency directories of a task's runs", () =>
     ];
     for (const [name, record, status] of resumable) {
       const task = `held-${name}`;
-      const run = await addRun(state, { task });
+      held.push(await addRun(state, { task }));
       await addRun(state, {
         task,
         directory: `${task}-other`,
@@ -235,10 +253,9 @@ test("pairs the cache with the dependency directories of a task's runs", () =>
         record,
       });
       await addCache(state, task);
-      void run;
     }
     const free = "free";
-    await addRun(state, { task: free });
+    const freed = await addRun(state, { task: free });
     await addRun(state, {
       task: free,
       directory: `${free}-r1`,
@@ -247,7 +264,11 @@ test("pairs the cache with the dependency directories of a task's runs", () =>
       record: { reasonKind: "question" },
     });
     await addCache(state, free);
-    const result = await prune(state, ["--dry-run"]);
+    const result = await prune(state);
+    assert.equal(result.exitCode, 0, result.text + result.errorText);
+    for (const run of held)
+      for (const name of ["node_modules", ".venv"])
+        assert.equal(await exists(join(run.repository, name)), true);
     for (const [name] of resumable) {
       assert.match(
         result.text,
@@ -258,10 +279,13 @@ test("pairs the cache with the dependency directories of a task's runs", () =>
         true,
       );
     }
-    assert.match(
-      result.text,
-      /runtime\/free would prune\n(.*\n)*?\s+.*cache\/free/u,
+    assert.match(result.text, /runtime\/free pruned/u);
+    assert.equal(
+      await exists(join(state.stateDirectory, "cache", free)),
+      false,
     );
+    for (const name of ["node_modules", ".venv"])
+      assert.equal(await exists(join(freed.repository, name)), false);
   }));
 
 test("counts nothing for a run skipped after one of its checkouts was already walked", () =>
