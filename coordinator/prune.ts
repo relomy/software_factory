@@ -305,7 +305,7 @@ const bytesText = (bytes: number) => `${bytes} bytes`;
 const freeBytes = (space: FreeSpace) =>
   Number(space.bavail) * Number(space.bsize);
 
-export async function pruneRuns({
+async function pruneRuns({
   stateDirectory = defaultStateDirectory(),
   dryRun = false,
   statfs: readFreeSpace = statfs,
