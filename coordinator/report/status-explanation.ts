@@ -255,7 +255,8 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
 // A review that left a required finding unresolved or a criterion unmet: the pull request stayed a draft. The counts
 // the run record keeps and each unresolved item follow, so a human can act without opening the pull request.
 function unresolvedFindingsLines(state: StatusExplanationState) {
-  const { gate, ...review } = readReview(state);
+  const review = readReview(state);
+  const { gate } = review;
   const outcome = reviewOutcome(review);
   // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
   const owned = state.pullRequestReview?.factoryOwned !== false;

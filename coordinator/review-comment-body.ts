@@ -71,8 +71,7 @@ export function buildReviewCommentBody({
   if (saved.details) review.push(formatReviewDetails(saved.details));
   // The coordinator writes "Check before merging" from the structured result, so the list is complete by construction.
   if (saved.saved) {
-    const { saved: _saved, gate: _gate, ...result } = saved;
-    const { held, unmetCriteria } = reviewOutcome(result);
+    const { held, unmetCriteria } = reviewOutcome(saved);
     // Only a record saved before #1292 has criteria.
     const left = unmetCriteria.length
       ? "The review left a required finding unresolved or a criterion unmet."
@@ -80,7 +79,7 @@ export function buildReviewCommentBody({
     // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
     const owned = state.pullRequestReview?.factoryOwned !== false;
     const { needsAction, processFlags, emptyLine } =
-      checkBeforeMergingParts(result);
+      checkBeforeMergingParts(saved);
     review.push(
       [
         "**Check before merging:**",
@@ -97,10 +96,10 @@ export function buildReviewCommentBody({
       ].join("\n"),
     );
     if (processFlags.length) review.push(processFlagsSection(processFlags));
-    const ruledOut = result.prReview ? ruledOutFindingLines(result) : [];
+    const ruledOut = saved.prReview ? ruledOutFindingLines(saved) : [];
     if (ruledOut.length)
       review.push(foldedSection("Ruled out by the settle turn", ruledOut));
-    const fixed = result.prReview ? fixedFindingLines(result) : [];
+    const fixed = saved.prReview ? fixedFindingLines(saved) : [];
     if (fixed.length)
       review.push(
         ["**Fixed by the review:**", ...fixed.map(neutralizeMarkers)].join(
