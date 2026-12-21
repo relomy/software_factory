@@ -56,7 +56,7 @@ async function refreshFixture(t: TestContext) {
             fetch: app.fetch,
             gh: () => assert.fail("the refresh makes no gh call"),
           }),
-        prepare: (repository, path, access) => {
+        prepare: (repository, path, access, options) => {
           const count = Number(access.env.GIT_CONFIG_COUNT);
           const keys = Array.from({ length: count }, (_, index) => index);
           const header = keys.find(
@@ -65,15 +65,20 @@ async function refreshFixture(t: TestContext) {
               "http.https://github.com/.extraHeader",
           );
           headers.push(access.env[`GIT_CONFIG_VALUE_${header}`] ?? "");
-          return prepareSourceCheckout(repository, path, {
-            ...access,
-            env: {
-              ...access.env,
-              GIT_CONFIG_COUNT: String(count + 1),
-              [`GIT_CONFIG_KEY_${count}`]: `url.${upstream}.insteadOf`,
-              [`GIT_CONFIG_VALUE_${count}`]: `https://github.com/${repository}.git`,
+          return prepareSourceCheckout(
+            repository,
+            path,
+            {
+              ...access,
+              env: {
+                ...access.env,
+                GIT_CONFIG_COUNT: String(count + 1),
+                [`GIT_CONFIG_KEY_${count}`]: `url.${upstream}.insteadOf`,
+                [`GIT_CONFIG_VALUE_${count}`]: `https://github.com/${repository}.git`,
+              },
             },
-          });
+            options,
+          );
         },
         writeError: (text) => errors.push(text),
       },
@@ -140,6 +145,21 @@ for (const [name, spoil, reason] of [
     assert.match(errors.join(""), reason);
     assert.equal(git(checkout, "rev-parse", "main"), before);
   });
+
+test("a fast-forward to a config field the running validator rejects is not refused", async (t) => {
+  const { upstream, checkout, errors, refresh } = await refreshFixture(t);
+  assert.equal(await refresh(), 0, errors.join(""));
+  writeFileSync(
+    join(upstream, ".factory.json"),
+    JSON.stringify({ checks: ["npm test"], fieldFromTheNewCommit: true }),
+  );
+  git(upstream, "commit", "-qam", "new field");
+  assert.equal(await refresh(), 0, errors.join(""));
+  assert.equal(
+    git(checkout, "rev-parse", "main"),
+    git(upstream, "rev-parse", "main"),
+  );
+});
 
 test("a checkout whose origin is not software_factory is refused before any token is minted", async (t) => {
   const { app, checkout, errors, refresh } = await refreshFixture(t);

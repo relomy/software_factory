@@ -3,7 +3,10 @@
 // `main` before `scripts/factory-as-user.sh` runs a command from it. The factory user has no `gh` login (ADR 0016), so
 // the fetch uses an App installation token minted for software_factory with Contents read only (`openRefreshSession`),
 // through the forwarded receiver's source checkout preparation (`scripts/forwarded-request.ts`). A checkout with local changes, off `main`,
-// with another origin or whose `main` cannot be fast-forwarded is refused and left as it was. Exit code 0 when
+// with another origin or whose `main` cannot be fast-forwarded is refused and left as it was. The refresh does not
+// check the new `.factory.json`: the running code predates the fast-forward, so it would judge the new config with the
+// old validator. A failure after the fast-forward (the local `main` differing from `origin/main`) is refused with the
+// checkout already advanced. software_factory's config is still validated when it is a forwarded target. Exit code 0 when
 // refreshed, 1 when refused, 2 for a usage error. The token is never printed.
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
@@ -52,7 +55,9 @@ async function refresh(
   );
   if (!access || app?.repository !== FACTORY_REPOSITORY)
     throw new Error(`the App token was not minted for ${FACTORY_REPOSITORY}`);
-  await prepare(FACTORY_REPOSITORY, checkout, access);
+  await prepare(FACTORY_REPOSITORY, checkout, access, {
+    validateConfig: false,
+  });
 }
 
 export async function runFactoryCheckoutRefresh(
