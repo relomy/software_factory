@@ -79,6 +79,10 @@ interface RunPlan {
   containers: Map<string, string>;
 }
 
+// A condition git or the saved record shows: the run is not clean or its refs do not match. Anything else thrown while
+// selecting a run (a filesystem error, a bug) is not that, and is reported as an error rather than as a dirty run.
+class NotCleanError extends Error {}
+
 async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8"));
 }
@@ -208,13 +212,19 @@ async function realpathIfPresent(path: string) {
 // Every worktree of the run repository, itself included, inside the run directory.
 async function worktreeRoots(runDirectory: string, repository: string) {
   const listed = await git(repository, "worktree", "list", "--porcelain");
-  if (listed.code !== 0) throw new Error("git worktree list failed");
+  if (listed.code !== 0) throw new NotCleanError("git worktree list failed");
   const roots = new Set<string>();
   for (const line of listed.stdout.split("\n"))
     if (line.startsWith("worktree ")) {
-      const root = await realpath(line.slice("worktree ".length));
+      const listedPath = line.slice("worktree ".length);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One worktree at a time.
+      const root = await realpathIfPresent(listedPath);
+      if (root === undefined)
+        throw new NotCleanError(`worktree ${listedPath} is missing`);
       if (!contains(runDirectory, root))
-        throw new Error(`worktree ${root} is outside the run directory`);
+        throw new NotCleanError(
+          `worktree ${root} is outside the run directory`,
+        );
       roots.add(root);
     }
   return [...roots];
@@ -231,13 +241,13 @@ async function assertClean(
     // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
     const status = await git(root, "status", "--porcelain");
     if (status.code !== 0 || status.stdout !== "")
-      throw new Error(`${root} is not clean`);
+      throw new NotCleanError(`${root} is not clean`);
   }
   if (typeof taskRef !== "string" || !taskRef.startsWith("refs/"))
-    throw new Error("the task ref is not recorded");
+    throw new NotCleanError("the task ref is not recorded");
   const ref = await git(repository, "rev-parse", "--verify", taskRef);
   if (ref.code !== 0 || ref.stdout.trim() !== head)
-    throw new Error("the task ref does not point at the recorded head");
+    throw new NotCleanError("the task ref does not point at the recorded head");
 }
 
 // A listed name is removable only when git ignores it and tracks nothing beneath it. The path is given to git as a
@@ -245,7 +255,7 @@ async function assertClean(
 async function removableByGit(root: string, relative: string) {
   const ignored = await git(root, "check-ignore", "-q", "--", `./${relative}`);
   if (ignored.code === 1) return false;
-  if (ignored.code !== 0) throw new Error("git check-ignore failed");
+  if (ignored.code !== 0) throw new NotCleanError("git check-ignore failed");
   const tracked = await git(
     root,
     "--literal-pathspecs",
@@ -254,7 +264,7 @@ async function removableByGit(root: string, relative: string) {
     "--",
     relative,
   );
-  if (tracked.code !== 0) throw new Error("git ls-files failed");
+  if (tracked.code !== 0) throw new NotCleanError("git ls-files failed");
   return tracked.stdout === "";
 }
 
@@ -447,7 +457,10 @@ async function selectRun(
     }
   } catch (error) {
     plan.paths = [];
-    return `dirty (${errorMessageText(error)})`;
+    const message = errorMessageText(error);
+    return error instanceof NotCleanError
+      ? `dirty (${message})`
+      : `error: ${message}`;
   }
   return undefined;
 }
