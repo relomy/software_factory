@@ -113,11 +113,16 @@ test("a push the remote rejects is retried on the new tip, never forced", () =>
         git(other, "push", "-q", "origin", "pr-screenshots");
       },
     });
-    await racing.publishScreenshots({
+    const raced = await racing.publishScreenshots({
       pullNumber: 2,
       runId: "r2",
       files: await screenshots(root, "b", ["b.png"]),
     });
+    // The links name the commit that landed, not the one the rival's push made stale.
+    assert.equal(raced.commit, git(remote, "rev-parse", "pr-screenshots"));
+    assert.deepEqual(raced.urls, [
+      `https://github.com/o/r/blob/${raced.commit}/pr-2/r2/b.png?raw=true`,
+    ]);
     assert.deepEqual(files(remote, "pr-screenshots"), [
       "pr-1/r1/a.png",
       "pr-2/r2/b.png",
