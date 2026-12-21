@@ -82,7 +82,10 @@ export function locateBrowserTools(root = defaultBrowserToolsRoot()) {
  *   `chromium-headless-shell`.
  * - `lib/coreBundle.js`, registry: a build installs into `<browsers path>/<name with "-" as "_">-<revision>`, and its
  *   executable is `chrome-headless-shell-<platform>/chrome-headless-shell` (`.exe` on Windows), found here by name
- *   because the platform directory varies.
+ *   because the platform directory varies. Playwright 1.49 to 1.56 (and linux-arm64 up to 1.63) name it
+ *   `chrome-linux/headless_shell` instead, read from those releases' registry, so that name is accepted too. 1.50.x has
+ *   no `chromium-headless-shell` entry in `browsers.json`, which is an error of its own. Versions newer than 1.66 are
+ *   not known to differ.
  * Under pnpm `playwright-core` sits beside the realpath of `playwright`; under npm it is hoisted into `node_modules`,
  * hence the two places `browsers.json` is looked for. `coordinator/fixtures/playwright-core-*-browsers.json` are the
  * real manifests.
@@ -108,6 +111,10 @@ function headlessShellExecutable(
   const revision = browsers.find(
     (browser) => browser.name === "chromium-headless-shell",
   )?.revision;
+  if (revision === undefined)
+    throw new Error(
+      `Browser environment error: ${manifest} lists no chromium-headless-shell build`,
+    );
   const build = join(browsersPath, `chromium_headless_shell-${revision}`);
   const findHeadlessShell = (directory: string): string | undefined => {
     let entries: Dirent[];
@@ -122,7 +129,9 @@ function headlessShellExecutable(
       if (entry.isDirectory()) {
         const found = findHeadlessShell(path);
         if (found) return found;
-      } else if (/^chrome-headless-shell(\.exe)?$/u.test(entry.name)) {
+      } else if (
+        /^(chrome-headless-shell|headless_shell)(\.exe)?$/u.test(entry.name)
+      ) {
         return path;
       }
     }

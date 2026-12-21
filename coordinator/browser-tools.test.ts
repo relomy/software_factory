@@ -405,6 +405,64 @@ test("a repository install that finds the pin's executable gone is an error nami
     );
   }));
 
+// A repository's Playwright older than the pin: the manifest and layout of playwright-core 1.56.1, whose headless shell
+// is `chrome-linux/headless_shell`, and of 1.50.1, whose manifest has no `chromium-headless-shell` entry at all.
+function oldPlaywright(browsers: { name: string; revision: string }[]) {
+  const old: Installer = async (file, _args, { cwd, env }) => {
+    if (file === "pnpm") {
+      await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
+      await mkdir(join(cwd, "node_modules/playwright-core"), {
+        recursive: true,
+      });
+      await writeFile(
+        join(cwd, "node_modules/playwright-core/browsers.json"),
+        JSON.stringify({ browsers }),
+      );
+      return;
+    }
+    const executable = join(
+      env.PLAYWRIGHT_BROWSERS_PATH!,
+      "chromium_headless_shell-1194/chrome-linux/headless_shell",
+    );
+    await mkdir(dirname(executable), { recursive: true });
+    await writeFile(executable, "");
+  };
+  return old;
+}
+
+test("a repository's older Playwright, whose headless shell is named headless_shell, installs and gets a marker", () =>
+  withRoot(async (root) => {
+    const tools = await provisionBrowserTools(root, fakePlaywright());
+    await provisionRepositoryChromium(
+      tools,
+      "1.56.1",
+      oldPlaywright([{ name: "chromium-headless-shell", revision: "1194" }]),
+    );
+    assert.equal(
+      readFileSync(
+        join(tools.directory, ".repository-chromium-1.56.1"),
+        "utf8",
+      ),
+      join(
+        tools.browsersPath,
+        "chromium_headless_shell-1194/chrome-linux/headless_shell",
+      ),
+    );
+  }));
+
+test("a repository's Playwright without a headless-shell build in its manifest is an error that says so", () =>
+  withRoot(async (root) => {
+    const tools = await provisionBrowserTools(root, fakePlaywright());
+    await assert.rejects(
+      provisionRepositoryChromium(
+        tools,
+        "1.50.1",
+        oldPlaywright([{ name: "chromium", revision: "1155" }]),
+      ),
+      { message: /lists no chromium-headless-shell build/u },
+    );
+  }));
+
 test("a marker whose executable is gone does not skip the install", () =>
   withRoot(async (root) => {
     const run = fakePlaywright();
