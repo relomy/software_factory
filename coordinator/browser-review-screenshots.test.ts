@@ -241,7 +241,7 @@ test("screenshots saved before a review failed are still retained", () =>
       },
     },
     async (harness) => {
-      await assert.rejects(harness.review(), /agent crashed/u);
+      await assert.rejects(harness.review(), /Claude invocation failed/u);
 
       const [record] = retention(harness.evidence);
       assert.deepEqual(
