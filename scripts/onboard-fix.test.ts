@@ -562,7 +562,7 @@ test("a failed label create is blocked and names the label", async (t) => {
   assert.match(labels?.detail ?? "", /needs-decision: .*HTTP 403/u);
 });
 
-test("the fixture mirror and the module both carry the architecture topic label", async (t) => {
+test("the fixture mirror carries the architecture topic label and a repo with it needs no change", async (t) => {
   assert.deepEqual(
     TABLE.find(({ name }) => name === "architecture"),
     {
