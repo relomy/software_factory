@@ -6,6 +6,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openRefreshSession } from "../coordinator/cli.ts";
+import {
+  FactoryConfigError,
+  gitFileReader,
+  loadFactoryConfig,
+} from "../coordinator/factory-config.ts";
 import { fakeGithubApp } from "../coordinator/github-app-fake.ts";
 import { writerFixture } from "../coordinator/writer-session-fixtures.ts";
 import {
@@ -155,6 +160,14 @@ test("a fast-forward to a config field the running validator rejects is not refu
   );
   git(upstream, "commit", "-qam", "new field");
   assert.equal(await refresh(), 0, errors.join(""));
+  // The premise: the running validator does reject this field, so only the skipped check let the refresh through.
+  await assert.rejects(
+    loadFactoryConfig(
+      { commit: git(checkout, "rev-parse", "HEAD") },
+      { readFileAtCommit: gitFileReader({ repositoryPath: checkout }) },
+    ),
+    FactoryConfigError,
+  );
   assert.equal(
     git(checkout, "rev-parse", "main"),
     git(upstream, "rev-parse", "main"),
