@@ -454,22 +454,29 @@ for (const provider of PROVIDERS)
       },
     ));
 
-test("an unusable list gets one correction turn that resumes the session with the list's schema and asks for no block", () =>
-  withHarness(
-    {
-      replies: [
-        block(JSON.stringify({ result: "reviewed", findings: "none" })),
-        list(),
-      ],
-    },
-    async (harness) => {
-      await harness.run();
-      assert.equal(harness.resumed.length, 2);
-      assert.deepEqual(
-        harness.resumed.map(({ command }) => /--json-schema/u.test(command)),
-        [true, true],
-      );
-      assert.match(harness.prompts[1]!, /in its `report` member/u);
-      assert.doesNotMatch(harness.prompts[1]!, /factory-result/u);
-    },
-  ));
+for (const provider of PROVIDERS)
+  test(`${provider}: an unusable list gets one correction turn that resumes the session with the list's schema and asks for no block`, () =>
+    withHarness(
+      {
+        provider,
+        replies: [
+          block(JSON.stringify({ result: "reviewed", findings: "none" })),
+          list(),
+        ],
+      },
+      async (harness) => {
+        await harness.run();
+        assert.equal(harness.resumed.length, 2);
+        assert.deepEqual(
+          harness.resumed.map(({ command }) =>
+            (provider === "claude"
+              ? /--json-schema/u
+              : /--output-schema/u
+            ).test(command),
+          ),
+          [true, true],
+        );
+        assert.match(harness.prompts[1]!, /in its `report` member/u);
+        assert.doesNotMatch(harness.prompts[1]!, /factory-result/u);
+      },
+    ));

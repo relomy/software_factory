@@ -365,3 +365,32 @@ test("a valid answer, then a malformed one for the same number, keeps the first"
 
 const fnd = (result: Record<string, unknown>) =>
   result.findings as Array<Record<string, unknown>>;
+
+// The soak in #882 counts reads by their `source`, so the settle and fix turns save it as the list turn does.
+test("the settle and fix turns save whether their reply was read from an envelope or a block", () =>
+  withHarness(
+    {
+      replies: [
+        list(suspicion()),
+        JSON.stringify({
+          report: {
+            result: "settled",
+            outcomes: [{ number: 1, status: "confirmed", reason: "Proven." }],
+          },
+        }),
+        (moveHead) => {
+          moveHead();
+          return fixed({ number: 1, status: "fixed", commit: FIXED });
+        },
+      ],
+    },
+    async (current) => {
+      await current.run();
+      const sources = current.evidence.map(
+        (item) =>
+          (item as { resultRead?: { source?: string } }).resultRead?.source,
+      );
+      // The first (prose) turn has no source; the list turn's own is saved last.
+      assert.deepEqual(sources.slice(1, 3), ["envelope", "block"]);
+    },
+  ));

@@ -1,7 +1,8 @@
 // The results of a pull request review (`--review-pr`, ADR 0019): the findings list the second turn gives, the fix
 // outcomes the third gives, and the one `reviewed` result the runner builds from both and the first turn's prose.
 // The turns after the first run in the review's own session, which was launched without a result schema, so both
-// replies are read as `<factory-result>` blocks and held to the shapes below (`agent-result-reading.ts`).
+// replies are `report` envelopes (each turn resumes the session with its own schema), held to the shapes below
+// (`agent-result-reading.ts`); a `<factory-result>` block is read only as the fallback until the soak in #882 passes.
 import {
   FINDING_AXES,
   FINDING_SEVERITIES,

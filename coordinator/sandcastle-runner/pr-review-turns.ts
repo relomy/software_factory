@@ -104,6 +104,13 @@ export async function discardLeftBehind(
   return { commits: left.commits, files: left.files };
 }
 
+/** Saves the evidence of one turn and how its reply was read, so the saved record says whether the read came from the
+ * `report` envelope or a `<factory-result>` block (`source`, ADR 0019). */
+export type CaptureRead = (
+  turn: FixSession,
+  read: ReturnType<typeof readAgentResult>,
+) => Promise<unknown>;
+
 /** The settle turn must not start with less than this long before the run's deadline. */
 export const SETTLE_MINIMUM_MS = 10 * 60_000;
 
@@ -122,6 +129,7 @@ export async function runSettleTurn(
     deadlineAt,
     send,
     recordDiscard,
+    capture,
   }: {
     from: FixSession;
     findings: readonly ListedFinding[];
@@ -131,6 +139,7 @@ export async function runSettleTurn(
     deadlineAt: number | undefined;
     send: (prompt: string) => Promise<FixSession>;
     recordDiscard: PhaseContext["recordReviewDiscard"];
+    capture?: CaptureRead;
   },
 ): Promise<{ findings: readonly ListedFinding[] }> {
   const suspicions = suspicionsOf(findings);
@@ -148,6 +157,7 @@ export async function runSettleTurn(
       }),
     );
     const read = readAgentResult(session.stdout, PR_REVIEW_SETTLE, shape);
+    await capture?.(session, read);
     if (read.kind === "valid")
       settled = settleFindings(
         findings,
@@ -248,6 +258,7 @@ export async function runFixTurn(
     checking,
     checks,
     implement,
+    capture,
   }: {
     from: FixSession;
     findings: readonly ListedFinding[];
@@ -263,6 +274,7 @@ export async function runFixTurn(
     checks?: readonly string[];
     // The implement run's review: its own fix prompt, filled with these arguments.
     implement?: Record<string, string | null | undefined>;
+    capture?: CaptureRead;
   },
 ): Promise<FixReport> {
   let failure: string | undefined;
@@ -284,6 +296,7 @@ export async function runFixTurn(
         "fix",
       );
       const read = readAgentResult(fixed.stdout, PR_REVIEW_FIX, shape);
+      await capture?.(fixed, read);
       if (read.kind === "valid") {
         const output = read.output as Record<string, unknown>;
         outcomes = fixOutcomes(output, confirmed.length);

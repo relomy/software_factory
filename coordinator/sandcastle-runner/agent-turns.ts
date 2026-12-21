@@ -250,7 +250,7 @@ export async function runAgentTurns(
               prReview ? "list" : undefined,
             )
             .catch((error: unknown) => {
-              // Read here: `invocationFailure` replaces the error with fixed text.
+              // Read before `invocationFailure` replaces the error.
               exited = modelExited(error);
               return invocationFailure(error);
             }),
@@ -277,7 +277,7 @@ export async function runAgentTurns(
     read = readAgentResult(corrected.stdout, readPhase, shape) as ResultRead;
     correction.resumed = true;
     const commits = [...latest.commits, ...corrected.commits];
-    // The extra correction only asked more of a usable result, so a reply that cannot be used costs nothing.
+    // The extra correction only asked for more, so an unusable reply costs nothing.
     if (
       problem.kind === "extra" &&
       (read.kind !== "valid" ||
@@ -426,6 +426,8 @@ export async function runAgentTurns(
       signal: context.signal,
       shape,
       context,
+      capture: (t, r) =>
+        captureTurnEvidence(runner, t as ModelTurn, built, context, r as never),
       resume: async (from, prompt, name) =>
         (turn = await resumeFrom(
           from,
