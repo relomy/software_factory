@@ -2,7 +2,13 @@
 // one directory per pinned version, outside every state directory and so outside every sandbox write grant. The pin
 // is `coordinator/browser-tools/package.json` and its lockfile; Playwright's own version fixes the Chromium build.
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  type Dirent,
+} from "node:fs";
 import {
   copyFile,
   mkdir,
@@ -94,18 +100,21 @@ function headlessShellExecutable(
   )?.revision;
   const build = join(browsersPath, `chromium_headless_shell-${revision}`);
   const findHeadlessShell = (directory: string): string | undefined => {
+    let entries: Dirent[];
     try {
-      for (const entry of readdirSync(directory, { withFileTypes: true })) {
-        const path = join(directory, entry.name);
-        const found = entry.isDirectory()
-          ? findHeadlessShell(path)
-          : /^chrome-headless-shell(\.exe)?$/u.test(entry.name)
-            ? path
-            : undefined;
-        if (found) return found;
-      }
+      entries = readdirSync(directory, { withFileTypes: true });
     } catch {
       // No such directory: no executable there.
+      return undefined;
+    }
+    for (const entry of entries) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        const found = findHeadlessShell(path);
+        if (found) return found;
+      } else if (/^chrome-headless-shell(\.exe)?$/u.test(entry.name)) {
+        return path;
+      }
     }
     return undefined;
   };
