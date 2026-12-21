@@ -64,6 +64,8 @@ export function clearReview(state: SavedReviewState) {
 export function readReview(state: SavedReviewState) {
   const gate = savedReviewGate(state.reviewGate);
   return {
+    summary: state.reviewSummary ?? null,
+    details: state.reviewDetails ?? null,
     saved: Boolean(state.reviewFindings || state.reviewCriteria),
     findings: state.reviewFindings ?? [],
     criteria: state.reviewCriteria ?? [],

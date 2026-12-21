@@ -68,12 +68,10 @@ export function buildReviewCommentBody({
   unmetNote?: string;
 }) {
   const review = [];
-  if (state.reviewSummary)
-    review.push(formatReviewSummary(state.reviewSummary));
-  if (state.reviewDetails)
-    review.push(formatReviewDetails(state.reviewDetails));
-  // The coordinator writes "Check before merging" from the structured result, so the list is complete by construction.
   const saved = readReview(state);
+  if (saved.summary) review.push(formatReviewSummary(saved.summary));
+  if (saved.details) review.push(formatReviewDetails(saved.details));
+  // The coordinator writes "Check before merging" from the structured result, so the list is complete by construction.
   if (saved.saved) {
     const { saved: _saved, gate: _gate, ...result } = saved;
     const { held, unmetCriteria } = reviewOutcome(result);

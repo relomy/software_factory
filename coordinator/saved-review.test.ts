@@ -61,3 +61,13 @@ test("a record saved with findings only reads criteria and flags as empty", () =
   assert.deepEqual(read.criteria, []);
   assert.deepEqual(read.auditFlags, []);
 });
+
+test("the narrative reads back as saved, and as null for a record without it", () => {
+  const state: SavedReviewState = {};
+  recordReview(state, { summary: "s", details: "d" });
+  const read = readReview(state);
+  assert.equal(read.summary, "s");
+  assert.equal(read.details, "d");
+  assert.equal(readReview({}).summary, null);
+  assert.equal(readReview({}).details, null);
+});
