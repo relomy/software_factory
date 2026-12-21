@@ -41,6 +41,12 @@ export interface FetchRetryOptions {
   firstFetchTimeoutMs?: number;
 }
 
+export interface PrepareOptions extends FetchRetryOptions {
+  // False skips the config check. Only for a refresh of software_factory's own checkout, where the running code
+  // predates the fast-forward and would judge the new `.factory.json` with the old validator.
+  validateConfig?: boolean;
+}
+
 function hasOriginMain(checkout: string) {
   try {
     hostGit(
@@ -121,7 +127,7 @@ export async function prepareSourceCheckout(
     env: NodeJS.ProcessEnv;
     reject: (reason: string) => Error;
   },
-  options: FetchRetryOptions = {},
+  options: PrepareOptions = {},
 ) {
   const origin = `https://github.com/${repository}.git`;
   if (
@@ -183,6 +189,7 @@ export async function prepareSourceCheckout(
   const commit = hostGit(checkout, "rev-parse", "refs/heads/main");
   if (commit !== hostGit(checkout, "rev-parse", "refs/remotes/origin/main"))
     throw new Error("Forwarded source local main differs from origin/main");
+  if (options.validateConfig === false) return;
   // Half of the served-repository gate (ADR 0015): a repository without a valid config is not served.
   try {
     await loadFactoryConfig(
