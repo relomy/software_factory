@@ -478,11 +478,9 @@ async function pruneLocked(
         } catch (error) {
           failures.push(`${path}: ${errorMessageText(error)}`);
         }
-    const verb = dryRun
-      ? "would prune"
-      : failures.length > 0
-        ? "partly pruned"
-        : "pruned";
+    let verb = "pruned";
+    if (dryRun) verb = "would prune";
+    else if (failures.length > 0) verb = "partly pruned";
     if (failures.length > 0) counts.partly++;
     else counts.pruned++;
     stdout(`${plan.directory} ${verb}`);
