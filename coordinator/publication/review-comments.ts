@@ -1,6 +1,7 @@
 // Posting the review comments of a run on its pull request: the three factory markers they are deduplicated by, the
 // final-checks notice, the unparsed-review comment (both never throw), and completing the review (lease, edit,
 // comment, mark ready). Private to `coordinator/publication.ts`, which re-exports these.
+import { readReview } from "../saved-review.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import {
   publishDraftPullRequest,
@@ -302,7 +303,7 @@ export async function completeReview({
     commit: published.commit,
     task,
     // A finding on a file the review's fix commits changed may no longer be on the line it names: it stays in the summary.
-    findings: state.reviewFindings?.filter(
+    findings: readReview(state).findings.filter(
       ({ path }) => !state.reviewFixedPaths?.includes(path),
     ),
   });

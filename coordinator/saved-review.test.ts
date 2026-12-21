@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  clearReview,
+  readReview,
+  recordReview,
+  type SavedReviewState,
+} from "./saved-review.ts";
+
+const finding = {
+  path: "a.ts",
+  severity: "required",
+  disposition: "fixed",
+} as never;
+
+test("a record with no structured result reads as not saved, with empty defaults", () => {
+  const state: SavedReviewState = {};
+  recordReview(state, { summary: "s", details: "d" });
+  assert.equal(state.reviewSummary, "s");
+  assert.equal(state.reviewDetails, "d");
+  const read = readReview(state);
+  assert.equal(read.saved, false);
+  assert.deepEqual(read.findings, []);
+  assert.deepEqual(read.criteria, []);
+  assert.deepEqual(read.auditFlags, []);
+  assert.equal(read.testFileCheck, undefined);
+  assert.equal(read.prReview, false);
+});
+
+test("a saved result reads back with its findings, flags, gate check and pull request mark", () => {
+  const state: SavedReviewState = {};
+  recordReview(
+    state,
+    {},
+    {
+      findings: [finding],
+      criteria: [],
+      testFileCheck: "read",
+      prReview: true,
+    },
+  );
+  const read = readReview(state);
+  assert.equal(read.saved, true);
+  assert.deepEqual(read.findings, [finding]);
+  assert.equal(read.testFileCheck, "read");
+  assert.equal(read.prReview, true);
+  assert.equal(state.reviewSummary, null);
+  assert.deepEqual(state.reviewAuditFlags, []);
+});
+
+test("clearing removes every field the review wrote", () => {
+  const state: SavedReviewState = {};
+  recordReview(state, { summary: "s" }, { findings: [], prReview: true });
+  clearReview(state);
+  assert.deepEqual(state, {});
+});
+
+test("a record saved with findings only reads criteria and flags as empty", () => {
+  const read = readReview({ reviewFindings: [finding] });
+  assert.equal(read.saved, true);
+  assert.deepEqual(read.criteria, []);
+  assert.deepEqual(read.auditFlags, []);
+});

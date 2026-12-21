@@ -24,7 +24,11 @@ import type {
 import { errorMessageText } from "./error-output.ts";
 import { assessReview } from "./review-evidence.ts";
 import type { ReviewFindingSet } from "./review-findings.ts";
-import { reviewGateOf } from "./review-gate.ts";
+import {
+  clearReview,
+  recordReview,
+  type SavedReviewState,
+} from "./saved-review.ts";
 import { diffTestFiles, movedTestFiles } from "./review-diff-tests.ts";
 import { hostGit } from "./host-git.ts";
 import type { StandardsReviewRecord } from "./standards-review-comment.ts";
@@ -60,16 +64,12 @@ export function makePhaseExecution({
     reviewed?: ReviewFindingSet,
     repairs?: number,
   ) => {
-    state.reviewSummary = summary ?? null;
-    state.reviewDetails = details ?? null;
-    if (reviewed) {
-      state.reviewFindings = [...(reviewed.findings ?? [])];
-      state.reviewCriteria = [...(reviewed.criteria ?? [])];
-      state.reviewGate = reviewGateOf(reviewed, repairs);
-      if (reviewed.prReview) state.reviewPrReview = true;
-      if (reviewed.audit) state.reviewAudit = reviewed.audit;
-      state.reviewAuditFlags = [...(reviewed.auditFlags ?? [])];
-    }
+    recordReview(
+      state as SavedReviewState,
+      { summary, details },
+      reviewed,
+      repairs,
+    );
   };
 
   // The test files of the diff the reviewer is told to read, from the run repository; undefined when it cannot be listed.
@@ -222,14 +222,7 @@ export function makePhaseExecution({
       assertModelSelection(modelSelection);
     state.currentPhase = name;
     if (name === "review") {
-      delete state.reviewSummary;
-      delete state.reviewDetails;
-      delete state.reviewFindings;
-      delete state.reviewCriteria;
-      delete state.reviewGate;
-      delete state.reviewAudit;
-      delete state.reviewAuditFlags;
-      delete state.reviewPrReview;
+      clearReview(state as SavedReviewState);
       delete state.standardsReview;
       delete state.reviewFixedPaths;
       delete state.reviewFixChecksNote;

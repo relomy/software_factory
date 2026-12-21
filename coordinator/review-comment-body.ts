@@ -1,17 +1,14 @@
-import type { AuditFlag } from "./review-audit.ts";
+import { readReview, type SavedReviewState } from "./saved-review.ts";
 import {
   formatReviewDetails,
   formatReviewSummary,
 } from "./run-report-summary.ts";
 import { inertLine, neutralizeMarkers } from "./markers.ts";
-import type { ReviewCriterion, ReviewFinding } from "./review-findings.ts";
 import {
   checkBeforeMergingParts,
   fixedFindingLines,
   reviewOutcome,
   ruledOutFindingLines,
-  savedReviewGate,
-  type SavedReviewGate,
 } from "./review-gate.ts";
 import {
   NO_SOURCE_ISSUE_NOTICE,
@@ -47,29 +44,24 @@ export function buildReviewCommentBody({
   unmetNote,
 }: {
   marker: string;
-  state: HandoffRun & {
-    reviewSummary?: string | null;
-    reviewDetails?: string | null;
-    reviewFindings?: ReviewFinding[] | null;
-    reviewCriteria?: ReviewCriterion[] | null;
-    reviewAuditFlags?: AuditFlag[] | null;
-    // Set for a pull request review (ADR 0019): findings only, and the fixes it made are listed beside them.
-    reviewPrReview?: boolean;
-    // The one line about the checks the review's fix commits failed, and what became of them.
-    reviewFixChecksNote?: string | null;
-    reviewGate?: SavedReviewGate | null;
-    // The implement run's standards review (ADR 0020); absent for a run that had none, such as a pull request review.
-    standardsReview?: StandardsReviewRecord | null;
-    sourceAssociation?: unknown;
-    prEditRequired?: boolean;
-    pullRequestReview?: {
-      diffEmpty?: boolean;
-      factoryOwned?: boolean;
-      targetBranch: string;
-      mergeBase: string;
-      head: string;
-    } | null;
-  };
+  state: HandoffRun &
+    SavedReviewState & {
+      // Set for a pull request review (ADR 0019): findings only, and the fixes it made are listed beside them.
+      reviewPrReview?: boolean;
+      // The one line about the checks the review's fix commits failed, and what became of them.
+      reviewFixChecksNote?: string | null;
+      // The implement run's standards review (ADR 0020); absent for a run that had none, such as a pull request review.
+      standardsReview?: StandardsReviewRecord | null;
+      sourceAssociation?: unknown;
+      prEditRequired?: boolean;
+      pullRequestReview?: {
+        diffEmpty?: boolean;
+        factoryOwned?: boolean;
+        targetBranch: string;
+        mergeBase: string;
+        head: string;
+      } | null;
+    };
   published: { commit: string };
   task: { id: string };
   // The coordinator's own line, above everything the reviewer wrote.
@@ -81,14 +73,9 @@ export function buildReviewCommentBody({
   if (state.reviewDetails)
     review.push(formatReviewDetails(state.reviewDetails));
   // The coordinator writes "Check before merging" from the structured result, so the list is complete by construction.
-  if (state.reviewFindings || state.reviewCriteria) {
-    const result = {
-      findings: state.reviewFindings ?? [],
-      criteria: state.reviewCriteria ?? [],
-      auditFlags: state.reviewAuditFlags ?? [],
-      testFileCheck: savedReviewGate(state.reviewGate)?.testFileCheck,
-      prReview: state.reviewPrReview === true,
-    };
+  const saved = readReview(state);
+  if (saved.saved) {
+    const { saved: _saved, gate: _gate, ...result } = saved;
     const { held, unmetCriteria } = reviewOutcome(result);
     // Only a record saved before #1292 has criteria.
     const left = unmetCriteria.length
