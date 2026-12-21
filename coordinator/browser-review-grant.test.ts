@@ -320,10 +320,18 @@ test("a repository with its own Playwright stops the review with an environment 
       },
     },
     async (harness) => {
-      await assert.rejects(
-        harness.review(),
-        /environment error.*1\.66\.0.*1\.65\.1.*Executable doesn't exist/su,
-      );
+      await assert.rejects(harness.review(), (error: Error) => {
+        assert.match(
+          error.message,
+          /environment error.*1\.66\.0.*1\.65\.1.*Executable doesn't exist/su,
+        );
+        // The factory's own launch failed first: the message must not say the repository's package did not launch.
+        assert.doesNotMatch(
+          error.message,
+          /did not launch for the repository/u,
+        );
+        return true;
+      });
       assert.deepEqual(harness.agentSandboxes(), []);
     },
   ));

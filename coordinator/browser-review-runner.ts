@@ -224,7 +224,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     // Not a gap the review can carry: it would report browser checks it could not run as unconfirmed.
     if (outcome.startup?.repository)
       throw new Error(
-        `Browser environment error: ${this.settings.target.repository} uses Playwright ${repositoryVersion}, the factory's browser tooling pins ${tools.version}, and Chromium did not launch for the repository's own playwright package in the review sandbox: ${outcome.startup.error}`,
+        `Browser environment error: ${this.settings.target.repository} uses Playwright ${repositoryVersion}, the factory's browser tooling pins ${tools.version}, and Chromium did not start in the review sandbox, launched first through the factory's Playwright and then through the repository's own playwright package: ${outcome.startup.error}`,
       );
     if (outcome.startup)
       return this.reviewWithoutBrowser(context, outcome.startup, evidence);
