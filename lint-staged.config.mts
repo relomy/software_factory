@@ -4,12 +4,10 @@
 const typescript = /\.[cm]?tsx?$/;
 const boundarySources = /\.(ts|mts|mjs)$/;
 const markdown = /\.md$/;
-// The shared style options; the repo keeps no oxfmt config of its own. Same flag as `npm run format`.
-const oxfmtConfig = "-c ./node_modules/ts-standard/oxfmt.json";
 
 export default {
   "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}": [
-    `oxfmt ${oxfmtConfig} --no-error-on-unmatched-pattern`,
+    "oxfmt --no-error-on-unmatched-pattern",
     "node scripts/ratchet-cli.ts",
     // Same command as `npm run typecheck`; it checks the working tree, and CI checks the commit.
     (files: string[]) =>
@@ -23,7 +21,7 @@ export default {
         : [],
   ],
   "!(*.{js,mjs,cjs,jsx,ts,mts,cts,tsx})": [
-    `oxfmt ${oxfmtConfig} --no-error-on-unmatched-pattern`,
+    "oxfmt --no-error-on-unmatched-pattern",
     // Same command as `npm run docs:paths`.
     (files: string[]) =>
       files.some((file) => markdown.test(file))
