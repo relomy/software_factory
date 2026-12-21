@@ -103,3 +103,25 @@ test("--advisory-rest fails when a changed copy of the moved symbol stays in the
   ]);
   assert.equal(exitCode, 1);
 });
+
+test("--advisory-rest on one pair of a base file but not on another is an error", (t) => {
+  const f = fixture(t, {
+    "engine.ts": `${MOVED}\nexport function other() {\n  return 2;\n}\n`,
+  });
+  f.write({
+    "engine.ts": "export const z = 2;\n",
+    "moved.ts": MOVED,
+    "other.ts": "export function other() {\n  return 2;\n}\n",
+  });
+  assert.throws(
+    () =>
+      prove(f, [
+        pair("engine.ts", "moved.ts", {
+          symbols: ["moved"],
+          advisoryRest: true,
+        }),
+        pair("engine.ts", "other.ts", { symbols: ["other"] }),
+      ]),
+    /--advisory-rest.*every --pair of engine\.ts/,
+  );
+});

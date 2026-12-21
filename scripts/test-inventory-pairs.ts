@@ -88,12 +88,24 @@ export type ProveOptions = {
   summary?: boolean;
 };
 
+/** --advisory-rest relaxes the remainder of a base file, so every pair of it must carry the flag or none. */
+function guardAdvisoryRest(pairs: PairSpec[]): void {
+  for (const { base } of pairs.filter((p) => p.advisoryRest)) {
+    if (pairs.some((p) => p.base === base && !p.advisoryRest)) {
+      throw new Error(
+        `--advisory-rest makes the rest of ${base} advisory: give it to every --pair of ${base}`,
+      );
+    }
+  }
+}
+
 export function proveMoves(
   given: PairSpec[],
   sources: PairSources,
   options: ProveOptions = {},
 ): MoveProof {
   guardBlockConflicts(given);
+  guardAdvisoryRest(given);
   const pairs = destinations(given, sources);
   // The text compared on the head side: as written, or stripped of its types.
   const prepared = new Map<string, HeadText | undefined>();
