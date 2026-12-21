@@ -218,3 +218,10 @@ test("a review that publishes nothing puts a previous block back into a rebuilt 
     body(PLACEHOLDER),
   );
 });
+
+test("an Evidence heading below the footer is not used: the block stays above the Run marker", () => {
+  const text = `## Summary\nS\n\n${FOOTER}\n## Evidence\n\nlate note\n`;
+  const result = withReviewScreenshotsBlock(text, shots());
+  assert.ok(result.indexOf(START) < result.indexOf("software-factory-run:"));
+  assert.ok(result.endsWith(`${FOOTER}\n## Evidence\n\nlate note\n`));
+});

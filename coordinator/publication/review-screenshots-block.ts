@@ -217,8 +217,12 @@ function placeBlock(body: string, shots: ReviewScreenshots) {
   const footerAt = lines.findIndex(
     (line) => !line.fenced && RUN_MARKER.test(line.text),
   );
+  // An `## Evidence` below the footer is not the body's: the block stays above the Run marker.
   const evidenceAt = lines.findIndex(
-    (line) => !line.fenced && EVIDENCE_HEADING.test(line.text),
+    (line, index) =>
+      !line.fenced &&
+      EVIDENCE_HEADING.test(line.text) &&
+      (footerAt < 0 || index < footerAt),
   );
   if (evidenceAt >= 0) {
     let last = evidenceAt;
