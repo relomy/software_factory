@@ -219,6 +219,13 @@ test("the root package's own playwright wins over another version in the lockfil
     assert.equal(repositoryPlaywrightVersion(root), "1.66.0");
   }));
 
+test("a lockfile that is not valid JSON names no version instead of failing the review", () =>
+  withRoot(async (root) => {
+    await mkdir(root, { recursive: true });
+    await writeFile(join(root, "package-lock.json"), "{bad");
+    assert.equal(repositoryPlaywrightVersion(root), undefined);
+  }));
+
 test("setup installs the repository's Chromium into the shared browsers path when its version differs from the pin, once", () =>
   withRoot(async (root) => {
     const tools = toolsIn(root);

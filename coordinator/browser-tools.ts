@@ -119,7 +119,7 @@ export async function provisionBrowserTools(
  * The `playwright` version the repository's own root package depends on, from `pnpm-lock.yaml` or `package-lock.json`.
  * Only a direct dependency counts: a `playwright` another package pulls in is not one the repository's scripts can
  * `require` (pnpm does not hoist it), and a different version nested in a workspace package is not the root's.
- * Nothing when there is none.
+ * Nothing when there is none, or when a `package-lock.json` is not valid JSON.
  *
  * Formats read, both pinned by a real writer's output in `coordinator/fixtures` and `coordinator/browser-tools`:
  * - pnpm lockfile v9 (`lockfileVersion: "9.0"`, pnpm 12.26): the root importer `importers: .:` lists `playwright`
@@ -134,7 +134,7 @@ export function repositoryPlaywrightVersion(repositoryPath: string) {
   if (existsSync(pnpm)) return pnpmRootPlaywright(readFileSync(pnpm, "utf8"));
   const npm = join(repositoryPath, "package-lock.json");
   if (!existsSync(npm)) return undefined;
-  const lock = JSON.parse(readFileSync(npm, "utf8")) as {
+  let lock: {
     packages?: Record<
       string,
       | {
@@ -146,6 +146,11 @@ export function repositoryPlaywrightVersion(repositoryPath: string) {
       | undefined
     >;
   };
+  try {
+    lock = JSON.parse(readFileSync(npm, "utf8")) as typeof lock;
+  } catch {
+    return undefined;
+  }
   const root = lock.packages?.[""];
   const direct = [
     root?.dependencies,
