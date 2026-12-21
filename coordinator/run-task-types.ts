@@ -134,8 +134,6 @@ export type RunTaskOptions = RunModeOptions &
     coordinatorIdentity?: unknown;
     executionConfig?: ExecutionConfig;
     observer?: RunObserver;
-    // Removes one regenerable path of a run that ended published; tests inject a failing one.
-    removeRunOutput?: (path: string) => Promise<void>;
     modelSelection?: unknown;
   };
 

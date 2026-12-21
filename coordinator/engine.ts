@@ -207,7 +207,6 @@ export async function runTask(
       task,
       stateDirectory,
       options,
-      removeRunOutput: options.removeRunOutput,
       observe,
       observationIdentity,
     });
