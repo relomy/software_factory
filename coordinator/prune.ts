@@ -62,6 +62,8 @@ interface RunPlan {
   paths: string[];
   /** Containing directory of each path, for the real-path check before removal. */
   containers: Map<string, string>;
+  /** A cache path to the run directories of its task: the cache goes only when no removal in any of them failed. */
+  cacheRuns: Map<string, string[]>;
 }
 
 // A condition git or the saved record shows: the run is not clean or its refs do not match. Anything else thrown while
@@ -279,6 +281,10 @@ async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
     const last = runs.reduce((a, b) => (a.directory < b.directory ? b : a));
     last.paths.push(cache);
     last.containers.set(cache, cacheRoot);
+    last.cacheRuns.set(
+      cache,
+      runs.map((plan) => plan.directory),
+    );
   }
 }
 
@@ -319,6 +325,7 @@ async function planRuns(directory: string, records: Records) {
     tasks: [],
     paths: [],
     containers: new Map(),
+    cacheRuns: new Map(),
   }));
   const byRecord: RunPlan[] = [];
   for (const { directory: run, saved } of [...byDirectory.values()].sort(
@@ -329,6 +336,7 @@ async function planRuns(directory: string, records: Records) {
       tasks: [...new Set(saved.map((item) => item.taskId))],
       paths: [],
       containers: new Map(),
+      cacheRuns: new Map(),
     };
     byRecord.push(plan);
     // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
@@ -421,6 +429,8 @@ async function pruneLocked(
       estimate += await allocatedBytes(path, seen);
     }
   const counts = { pruned: 0, skipped: 0, partly: 0 };
+  // Run directories where a removal failed or was cut off: their task's cache stays with their dependency directories.
+  const failedRuns = new Set<string>();
   const before = dryRun ? 0 : freeBytes(await readFreeSpace(directory));
   // After an interrupt the removals stop; the runs not yet reached are reported as skipped, and what was done is reported.
   const interrupted = () => !dryRun && signal.aborted;
@@ -435,8 +445,18 @@ async function pruneLocked(
     if (!dryRun)
       for (const path of plan.paths) {
         if (signal.aborted) {
+          failedRuns.add(plan.directory);
           failures.push(`${path}: not removed, the prune was interrupted`);
           break;
+        }
+        const brokenRun = plan.cacheRuns
+          .get(path)
+          ?.find((run) => failedRuns.has(run));
+        if (brokenRun !== undefined) {
+          failures.push(
+            `${path}: kept, a dependency removal in ${brokenRun} failed`,
+          );
+          continue;
         }
         try {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one path at a time; nothing is retried.
@@ -444,6 +464,7 @@ async function pruneLocked(
           // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one path at a time; nothing is retried.
           await remove(path);
         } catch (error) {
+          failedRuns.add(plan.directory);
           failures.push(`${path}: ${errorMessageText(error)}`);
         }
       }

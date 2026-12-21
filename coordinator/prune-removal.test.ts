@@ -256,3 +256,36 @@ test("an unreadable directory does not stop the estimate: its run is partly prun
       await chmod(unreadable, 0o700);
     }
   }));
+
+test("keeps the cache of a task when a dependency removal in any of its runs failed", () =>
+  withPruneState(async (state) => {
+    const first = await addRun(state, { task: "alpha" });
+    const second = await addRun(state, {
+      task: "alpha",
+      directory: "alpha-r2",
+      archivedAs: "55555555-5555-4555-8555-555555555555",
+    });
+    const cache = await addCache(state, "alpha");
+    const failing = join(first.repository, ".venv");
+    const result = await prune(state, [], {
+      remove: async (path) => {
+        if (path === failing) throw new Error("denied");
+        await rm(path, { recursive: true, force: true });
+      },
+    });
+    assert.notEqual(result.exitCode, 0);
+    assert.match(
+      result.text,
+      new RegExp(`${first.runDirectory} partly pruned`, "u"),
+    );
+    assert.match(
+      result.text,
+      new RegExp(`${second.runDirectory} partly pruned`, "u"),
+    );
+    assert.ok(
+      result.text.includes(`failed: ${cache}: kept, a dependency removal in`),
+      result.text,
+    );
+    assert.equal(await exists(cache), true);
+    assert.equal(await exists(failing), true);
+  }));
