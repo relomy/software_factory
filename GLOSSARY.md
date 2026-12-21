@@ -190,6 +190,9 @@ The one further model turn, resumed in the same session after the Continuation (
 **Rendered pull request body**:
 The pull request body the coordinator writes from the model's `prSummary`, `prEvidence` and `prMergeDanger` strings: it supplies the three template headings, in order, and normalizes a leftover closing directive, so the model cannot supply, omit or reorder a heading.
 
+**Review screenshots block**:
+The coordinator-owned part of a pull request body that shows the latest review's screenshots, with the commit they were taken at. The coordinator rewrites it after each review that publishes screenshots. The model writes the rest of the body; the coordinator writes only the footer and this block.
+
 **Standards review**:
 The review stage that checks a change against the repository's documented rules and a baseline of code smells. It is distinct from correctness (does the code work and is it safe) and spec (does it do what was asked).
 

@@ -9,6 +9,10 @@ import {
 import type { Publication, PublishState, PullRequest } from "./pull-request.ts";
 import type { ReportTarget } from "../report.ts";
 import { repairedBody } from "./pull-request-body.ts";
+import {
+  withReviewScreenshotsBlock,
+  type ReviewScreenshots,
+} from "./review-screenshots-block.ts";
 import { buildReviewCommentBody } from "../review-comment-body.ts";
 import { errorMessageText } from "../error-output.ts";
 import {
@@ -37,6 +41,10 @@ interface ReviewTracker extends CommentTracker, InlineReviewTracker {
   markReady: (request: {
     pullRequest: PullRequest | null | undefined;
   }) => Promise<PullRequest | null | undefined>;
+  // The live pull request, read again just before the body is written.
+  getPullRequest?: (request: {
+    number: number;
+  }) => Promise<{ body?: string | null } | null | undefined>;
   updatePullRequest?: (request: {
     pullRequest: PullRequest;
     body: string;
@@ -59,6 +67,8 @@ type ReviewState = PublishState &
     prEditRequired?: boolean;
     pullRequestReview?: { factoryOwned?: boolean } | null;
     reviewFixedPaths?: string[];
+    // The evidence rung the reviewer reported for its screenshots (unvalidated saved state).
+    reviewScreenshotEvidence?: unknown;
   };
 
 interface ReviewedPublication {
@@ -262,39 +272,90 @@ export async function completeReview({
   })) as ReviewedPublication;
   // Record a successful branch push before the subsequent metadata edit can fail.
   state.publication = published;
-  if (editRequired) {
-    await tracker.updatePullRequest!({
-      pullRequest: published.pullRequest,
-      body: repairedUnlessReview(
-        reviewedPullRequestBody({
-          // A pull request review never rewrites the text (ADR 0019): only the footer's `Head` is updated.
-          prBody:
-            typeof state.prBody === "string"
-              ? state.prBody
-              : bodyText(published.pullRequest.body),
+  // Before the body edit, so the block can name the images; a failure leaves the body untouched.
+  const screenshotCommit = screenshotsCommit ?? published.commit;
+  const shots = await publishReviewScreenshots(
+    publication,
+    published.pullRequest,
+    screenshotsCommit ? screenshots : [],
+    task.id,
+    screenshotCommit,
+  );
+  const blockWanted = factoryOwned && Array.isArray(shots);
+  let blockFailed = false;
+  let blockOnlyUnread = false;
+  if (editRequired || blockWanted) {
+    // Read again immediately before writing, so a human's edit during the review is not overwritten.
+    let live: string | undefined;
+    try {
+      const read = await tracker.getPullRequest?.({
+        number: published.pullRequest.number as number,
+      });
+      if (typeof read?.body === "string") live = read.body;
+    } catch {
+      live = undefined;
+    }
+    blockOnlyUnread = !editRequired && live === undefined;
+    const current =
+      live === undefined
+        ? published.pullRequest
+        : { ...published.pullRequest, body: live };
+    const footerBody = editRequired
+      ? repairedUnlessReview(
+          reviewedPullRequestBody({
+            // A pull request review never rewrites the text (ADR 0019): only the footer's `Head` is updated.
+            prBody:
+              typeof state.prBody === "string"
+                ? state.prBody
+                : bodyText(published.pullRequest.body),
+            pullRequest: current,
+            task,
+            closes: publication.closes,
+            startingCommit: state.startingCommit as string,
+            commit: published.commit,
+            keepText: Boolean(state.pullRequestReview),
+          }),
+          state,
+        )
+      : (live ?? "");
+    const body =
+      blockWanted && !blockOnlyUnread && Array.isArray(shots)
+        ? withReviewScreenshotsBlock(footerBody, {
+            runId: task.id,
+            codeCommit: screenshotCommit,
+            head: published.commit,
+            evidence: evidenceOf(state.reviewScreenshotEvidence),
+            images: shots,
+          })
+        : footerBody;
+    if (editRequired || (live !== undefined && body !== live)) {
+      const write = async () =>
+        tracker.updatePullRequest!({
           pullRequest: published.pullRequest,
-          task,
-          closes: publication.closes,
-          startingCommit: state.startingCommit as string,
-          commit: published.commit,
-          keepText: Boolean(state.pullRequestReview),
-        }),
-        state,
-      ),
-    });
+          body,
+        });
+      if (editRequired) await write();
+      else {
+        try {
+          if (!tracker.updatePullRequest)
+            throw new Error("Publication tracker cannot update the body");
+          await write();
+        } catch {
+          blockFailed = true;
+        }
+      }
+    } else if (blockOnlyUnread) blockFailed = true;
   }
   // Before the comment, so the comment's "stays a draft" is true when it is posted.
   const heldPullRequest = convertToDraft
     ? await tracker.markDraft!({ pullRequest: published.pullRequest })
     : published.pullRequest;
   const marker = reviewMarker(task.id);
-  const screenshotText = await screenshotSection(
-    publication,
-    published.pullRequest,
-    screenshotsCommit ? screenshots : [],
-    task.id,
-    screenshotsCommit ?? published.commit,
-  );
+  const screenshotText =
+    screenshotSection(shots) +
+    (blockFailed
+      ? "\nThe review screenshots could not be written into the pull request body; they stay in this comment.\n"
+      : "");
   // Just before the verdict, so it can report a failure; the run's end never depends on it.
   const inline = await postInlineFindings({
     tracker,
@@ -332,16 +393,17 @@ export async function completeReview({
   };
 }
 
-// The images of a review, embedded as links to the commit that holds them, or why there are none. Publishing is best-effort:
-// the review's outcome never depends on it, and the failure shows only as a fixed sentence (no git output).
-async function screenshotSection(
+// The images of a review, published as links to the commit that holds them: `undefined` when there is nothing to publish
+// (no screenshots, no publisher), `"failed"` when publishing failed. Best-effort: the review's outcome never depends on
+// it, and a failure carries no git output.
+async function publishReviewScreenshots(
   publication: { git?: object },
   pullRequest: PullRequest,
   screenshots: { name: string; path: string }[],
   runId: string,
   codeCommit: string,
-) {
-  if (screenshots.length === 0) return "";
+): Promise<{ name: string; url: string }[] | "failed" | undefined> {
+  if (screenshots.length === 0) return undefined;
   const { publishScreenshots } = publication.git as {
     publishScreenshots?: (request: {
       pullNumber: number | undefined;
@@ -350,7 +412,7 @@ async function screenshotSection(
       codeCommit: string;
     }) => Promise<{ urls: string[] }>;
   };
-  if (!publishScreenshots) return "";
+  if (!publishScreenshots) return undefined;
   try {
     const { urls } = await publishScreenshots({
       pullNumber: pullRequest.number,
@@ -358,11 +420,36 @@ async function screenshotSection(
       runId,
       codeCommit,
     });
-    const images = screenshots.map(
-      ({ name }, index) => `![${name}](${urls[index]})`,
-    );
-    return `\n### Browser validation screenshots\n\n${images.join("\n\n")}\n`;
+    return screenshots.map(({ name }, index) => ({
+      name,
+      url: urls[index] as string,
+    }));
   } catch {
-    return "\nThe browser validation screenshots could not be published; they stay in the run's evidence on the factory host.\n";
+    return "failed";
   }
+}
+
+// The comment's screenshot section, shared by the images and the failure sentence.
+function screenshotSection(
+  shots: Awaited<ReturnType<typeof publishReviewScreenshots>>,
+) {
+  if (shots === undefined) return "";
+  if (shots === "failed")
+    return "\nThe browser validation screenshots could not be published; they stay in the run's evidence on the factory host.\n";
+  const images = shots.map(({ name, url }) => `![${name}](${url})`);
+  return `\n### Browser validation screenshots\n\n${images.join("\n\n")}\n`;
+}
+
+// The evidence rung the reviewer reported; a missing or invalid one is the fixture route.
+function evidenceOf(value: unknown): ReviewScreenshots["evidence"] {
+  const { rung, reason } = (
+    typeof value === "object" && value !== null ? value : {}
+  ) as { rung?: unknown; reason?: unknown };
+  if (rung === "isolated-render") return { rung };
+  if (rung === "stated-gap")
+    return {
+      rung,
+      ...(typeof reason === "string" && reason.trim() ? { reason } : {}),
+    };
+  return { rung: "fixture-route" };
 }

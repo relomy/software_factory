@@ -178,6 +178,14 @@ const reviewFindings: ResultSchema = {
     reason: nullable(text),
   }),
 };
+// Where the review's screenshots show the changed state (`publication/review-screenshots-block.ts`): the coordinator copies
+// it into the caption of the pull request body's Review screenshots block and nowhere else.
+const screenshotEvidence: ResultSchema = nullable(
+  closed({
+    rung: enumOf(["fixture-route", "isolated-render", "stated-gap"]),
+    reason: nullable(text),
+  }),
+);
 const reviewCriteria: ResultSchema = {
   type: "array",
   items: closed({
@@ -257,6 +265,7 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
       details: text,
       findings: reviewFindings,
       criteria: reviewCriteria,
+      screenshotEvidence,
       audit: reviewAudit,
       testFilesRead: nullable(textList),
       ...fieldsOf(PULL_REQUEST_SECTION_FIELDS, nullable(text)),

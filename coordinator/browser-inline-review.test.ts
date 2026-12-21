@@ -55,6 +55,16 @@ test("the review within an implementation run drives the browser at the implemen
       reviewed!.guidance,
       /fresh server from this worktree.*VITE_USE_MOCK=true.*--host 127\.0\.0\.1/su,
     );
+    // The reviewer is told the harness places its screenshots, and given the evidence ladder.
+    assert.match(
+      reviewed!.guidance,
+      /reach the pull request body through the harness/u,
+    );
+    assert.match(reviewed!.guidance, /stated-gap/u);
+    assert.match(
+      reviewed!.guidance,
+      /only to make a screenshot look good.*finding/su,
+    );
 
     const [evidence] = await run.browserEvidence();
     assert.equal(evidence!.status, "ready");
@@ -138,6 +148,11 @@ test("the implement prompt of an allowlisted repository says the phase has no br
     assert.match(
       prompt,
       /When the repository's own rules ask for screenshots.*`Screenshots: pending review \(implementation has no browser\)`/su,
+    );
+    assert.match(prompt, /add or adjust the fixture data/u);
+    assert.match(
+      prompt,
+      /isolated render of the component on a dev harness route/u,
     );
   }));
 

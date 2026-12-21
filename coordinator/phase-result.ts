@@ -21,6 +21,7 @@ import {
   readReviewFindings,
   type ReviewCriterion,
   type ReviewFinding,
+  type ScreenshotEvidence,
 } from "./review-findings.ts";
 
 /** The phases a run executes and normalizes a result for. */
@@ -78,6 +79,8 @@ export type ReviewResult = ReviewNarrative &
         findings?: ReviewFinding[];
         criteria?: ReviewCriterion[];
         testFilesRead?: string[];
+        /** Where the review's screenshots show the changed state; absent is the fixture route. */
+        screenshotEvidence?: ScreenshotEvidence;
         /** The structured audit the reviewer returned, checked by `review-audit.ts`. */
         audit?: ReviewAudit;
         /** A pull request review (ADR 0019): findings only, each with its disposition, and no pull request text. */

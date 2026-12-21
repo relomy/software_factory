@@ -23,6 +23,10 @@ export {
   resolveFactoryPullRequest,
   runMarker,
 };
+export {
+  withReviewScreenshotsBlock,
+  type ReviewScreenshots,
+} from "./publication/review-screenshots-block.ts";
 export { createGuardedGit } from "./publication/guarded-git.ts";
 export {
   createGitPublisher,

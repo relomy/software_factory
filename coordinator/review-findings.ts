@@ -93,6 +93,12 @@ export interface ReviewCriterion {
   downgraded?: string;
 }
 
+/** The rung of the evidence ladder the review's screenshots reached, and for a gap its one-line reason. */
+export interface ScreenshotEvidence {
+  rung: "fixture-route" | "isolated-render" | "stated-gap";
+  reason?: string;
+}
+
 /** The structured part of a `reviewed` result, as the functions below read it; either member may be absent. */
 export interface ReviewFindingSet {
   findings?: readonly ReviewFinding[];
@@ -102,6 +108,8 @@ export interface ReviewFindingSet {
   /** Set by the coordinator once it has assessed the review; absent on a review it never assessed. The values are
    * `TEST_FILE_CHECKS` in `review-gate.ts`, spelled here so this module imports nothing from the gate. */
   testFileCheck?: "read" | "unread" | "unlisted";
+  /** Where the review's screenshots show the changed state; absent reads as the fixture route. */
+  screenshotEvidence?: ScreenshotEvidence;
   /** The structured audit the reviewer returned; absent in a result saved before it existed (`review-audit.ts`). */
   audit?: ReviewAudit;
   /** Set by the coordinator once it has assessed the review: the flags raised over the audit. Flag-only. */
@@ -225,6 +233,7 @@ export function readReviewFindings(value: Record<string, unknown>): {
   findings: ReviewFinding[];
   criteria: ReviewCriterion[];
   testFilesRead?: string[];
+  screenshotEvidence?: ScreenshotEvidence;
   audit?: ReviewAudit;
 } {
   const error = reviewFindingsError(value);
@@ -281,9 +290,24 @@ export function readReviewFindings(value: Record<string, unknown>): {
           : {}),
       });
   const audit = readAudit(value);
+  const evidence = isRecord(value.screenshotEvidence)
+    ? value.screenshotEvidence
+    : {};
+  const rung = evidence.rung;
   return {
     findings,
     criteria,
+    // A missing or invalid field is the fixture route, with no reason.
+    ...(rung === "isolated-render" || rung === "stated-gap"
+      ? {
+          screenshotEvidence: {
+            rung,
+            ...(rung === "stated-gap" && isText(evidence.reason)
+              ? { reason: evidence.reason }
+              : {}),
+          },
+        }
+      : {}),
     ...(audit ? { audit } : {}),
     ...(Array.isArray(value.testFilesRead)
       ? { testFilesRead: value.testFilesRead.map(String) }

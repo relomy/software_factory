@@ -733,3 +733,32 @@ test("normalizeResult rejects a phase that is not a run phase", () => {
       /^exploration requires non-empty question$/.test(error.message),
   );
 });
+
+test("a reviewed result keeps a valid screenshot evidence rung, and anything else reads as the fixture route", () => {
+  const review = (screenshotEvidence: unknown) =>
+    normalizeResult("review", {
+      result: "reviewed",
+      findings: [],
+      criteria: [],
+      screenshotEvidence,
+    } as never) as { screenshotEvidence?: unknown };
+  assert.deepEqual(
+    review({ rung: "stated-gap", reason: "no empty-state fixture" })
+      .screenshotEvidence,
+    { rung: "stated-gap", reason: "no empty-state fixture" },
+  );
+  assert.deepEqual(
+    review({ rung: "isolated-render", reason: null }).screenshotEvidence,
+    {
+      rung: "isolated-render",
+    },
+  );
+  for (const bad of [
+    undefined,
+    null,
+    "gap",
+    { rung: "elsewhere" },
+    { rung: "fixture-route" },
+  ])
+    assert.equal(review(bad).screenshotEvidence, undefined);
+});
