@@ -59,6 +59,11 @@ test("a review publishes its report, then files one needs-triage issue per candi
       labels: ["needs-triage", "architecture"],
     },
   ]);
+  for (const { labels } of f.filed) {
+    assert.ok(labels.includes("architecture"));
+    assert.ok(labels.includes("needs-triage"));
+    assert.ok(!labels.includes("agent:implement"));
+  }
 });
 
 test("hostile candidate text leaves each filed body with exactly one footer, the host's", async (t) => {
