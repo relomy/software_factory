@@ -3,10 +3,11 @@
 // `main` before `scripts/factory-as-user.sh` runs a command from it. The factory user has no `gh` login (ADR 0016), so
 // the fetch uses an App installation token minted for software_factory with Contents read only (`openRefreshSession`),
 // through the forwarded receiver's source checkout preparation (`scripts/forwarded-request.ts`). A checkout with local changes, off `main`,
-// with another origin or whose `main` cannot be fast-forwarded is refused and left as it was. The refresh does not
-// check the new `.factory.json`: the running code predates the fast-forward, so it would judge the new config with the
-// old validator. A failure after the fast-forward (the local `main` differing from `origin/main`) is refused with the
-// checkout already advanced. software_factory's config is still validated when it is a forwarded target. Exit code 0 when
+// with another origin or whose `main` cannot be fast-forwarded is refused with its working tree and local `main` as they
+// were (a fetch may still have moved `refs/remotes/origin/main`). After the fast-forward only a check that local `main`
+// equals `origin/main` remains, which a successful fast-forward guarantees. The refresh does not check the new
+// `.factory.json`, because the running code predates the fast-forward and would judge the new config
+// with the old validator. software_factory's config is still validated when it is a forwarded target. Exit code 0 when
 // refreshed, 1 when refused, 2 for a usage error. The token is never printed.
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
