@@ -1,4 +1,4 @@
-import { lstat, readdir, readFile, realpath, statfs } from "node:fs/promises";
+import { lstat, readdir, realpath, statfs } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
@@ -12,15 +12,13 @@ import {
   contains,
   removeEntry,
 } from "./prune-storage.ts";
-import { recordKind } from "./execution-run.ts";
-import type { ExecutionRecord } from "./execution-run.ts";
 import {
-  classifyRecovery,
-  publicationRecoveryProblem,
-} from "./recovery-classification.ts";
-import type { RecoveryState } from "./recovery-classification.ts";
-import { readRunOutcome } from "./run-outcome-read.ts";
-import type { RecordedRunRepository } from "./saved-run-validation.ts";
+  cacheHold,
+  listNames,
+  loadRecords,
+  recordSkipReason,
+} from "./prune-records.ts";
+import type { Records, SavedRecord } from "./prune-records.ts";
 
 export const PRUNE_USAGE =
   "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run]";
@@ -52,24 +50,6 @@ export interface PruneDependencies {
   stderr?: (line: string) => void;
 }
 
-// A saved record of one task, current or archived. The files are the engine's own saves: `<task>.json` is written by
-// `runTask` (`statePath`, engine.ts) and `archive/<task>/<runId>.json` by the retry archive (`archivePath`,
-// retry-archive.ts); the task id is the file name, as there. The fields read are the ones the writer's types name:
-// `RecoveryState` (recovery-classification.ts: status, publication, cleanupError, publicationNeedsAttention, the head),
-// `ExecutionRecord` (execution-run.ts: kind) and `RecordedRunRepository` (saved-run-validation.ts: repositoryPath,
-// taskRef). A saved file is still untrusted input, so every field is checked where it is used.
-interface SavedRecord {
-  taskId: string;
-  record: RecoveryState &
-    ExecutionRecord & { runRepository?: Partial<RecordedRunRepository> };
-}
-
-// What the records say about a state directory: every readable record, and the tasks with a record that is not.
-interface Records {
-  saved: SavedRecord[];
-  unreadableTasks: Set<string>;
-}
-
 interface RunPlan {
   directory: string;
   skipped?: string;
@@ -82,90 +62,6 @@ interface RunPlan {
 // A condition git or the saved record shows: the run is not clean or its refs do not match. Anything else thrown while
 // selecting a run (a filesystem error, a bug) is not that, and is reported as an error rather than as a dirty run.
 class NotCleanError extends Error {}
-
-async function readJson(path: string): Promise<unknown> {
-  return JSON.parse(await readFile(path, "utf8"));
-}
-
-async function listNames(directory: string): Promise<string[]> {
-  try {
-    return (await readdir(directory)).sort();
-  } catch (error) {
-    if (isMissing(error, { notADirectory: true })) return [];
-    throw error;
-  }
-}
-
-// Reads every record of the layout above; a file that is not a JSON object marks its task unreadable instead.
-async function loadRecords(stateDirectory: string): Promise<Records> {
-  const saved: SavedRecord[] = [];
-  const unreadableTasks = new Set<string>();
-  const read = async (path: string, taskId: string) => {
-    try {
-      const record = await readJson(path);
-      if (typeof record !== "object" || record === null)
-        throw new Error("not an object");
-      saved.push({ taskId, record });
-    } catch {
-      unreadableTasks.add(taskId);
-    }
-  };
-  for (const name of await listNames(stateDirectory))
-    if (name.endsWith(".json"))
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Read one record at a time.
-      await read(join(stateDirectory, name), name.slice(0, -5));
-  const archive = join(stateDirectory, "archive");
-  for (const task of await listNames(archive))
-    for (const name of await listNames(join(archive, task)))
-      if (name.endsWith(".json"))
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Read one record at a time.
-        await read(join(archive, task, name), task);
-  return { saved, unreadableTasks };
-}
-
-// A record that may still resume or recover, so its task's cache stays.
-function cacheHoldReason(record: SavedRecord["record"]): string | undefined {
-  if (record.cleanupError) return "a record holds a cleanup error";
-  const outcome = readRunOutcome(record);
-  if (outcome.status === "running" || outcome.status === "checks-failed")
-    return `a record is ${outcome.status}`;
-  if (classifyRecovery(record).interrupted)
-    return "a record is interrupted and resumable at checks";
-  if (publicationRecoveryProblem(record) === undefined)
-    return "a record has unfinished publication recovery";
-  return undefined;
-}
-
-// The first reason a record's run is not settled, published and eligible; its git state is judged separately.
-function recordSkipReason(record: SavedRecord["record"]): string | undefined {
-  if (recordKind(record) === "explore")
-    return "unpublished (Explore execution)";
-  const outcome = readRunOutcome(record);
-  switch (outcome.status) {
-    case "human-review":
-    case "published":
-      break;
-    case "unrecognized":
-      return "unrecognized status";
-    case "legacy":
-      return `status ${outcome.was}`;
-    default:
-      return `status ${outcome.status}`;
-  }
-  if (outcome.status === "human-review") {
-    if (publicationRecoveryProblem(record) === undefined)
-      return "publication recovery is eligible";
-    if (record.publicationNeedsAttention) return "publication needs attention";
-  }
-  if (record.cleanupError) return "cleanup error";
-  const publication = record.publication;
-  if (
-    !publication?.pullRequest ||
-    publication.commit !== record.runRepository?.currentHead
-  )
-    return "unpublished";
-  return undefined;
-}
 
 // Host git through the shared `hostGit` machinery, without optional locks and without the fsmonitor, so reading a
 // run repository's status changes nothing in it. Git's own exit code is data here (`check-ignore` exits 1 for "not
@@ -412,17 +308,6 @@ async function planRuns(directory: string, records: Records) {
     if (plan.paths.length === 0) plan.skipped = "nothing to remove";
   }
   return plans.sort((a, b) => (a.directory < b.directory ? -1 : 1));
-}
-
-function cacheHold(task: string, records: Records) {
-  if (records.unreadableTasks.has(task))
-    return `a record of ${task} cannot be read`;
-  for (const saved of records.saved)
-    if (saved.taskId === task) {
-      const reason = cacheHoldReason(saved.record);
-      if (reason) return `${task}: ${reason}`;
-    }
-  return undefined;
 }
 
 // Chooses one run directory's dependency directories into `plan.paths`; returns why the run is skipped, if it is.
