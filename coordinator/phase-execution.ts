@@ -236,6 +236,7 @@ export function makePhaseExecution({
       delete state.reviewCommentPosted;
       delete state.reviewCommentId;
       delete state.reviewScreenshots;
+      delete state.reviewScreenshotsCommit;
       delete state.unmetVisualEvidenceNote;
     }
     const historyEntry: HistoryEntry = {
@@ -300,11 +301,19 @@ export function makePhaseExecution({
           browserValidation?: {
             status?: string;
             screenshots?: { name: string; path: string }[];
+            codeCommit?: string;
             unmetNote?: string;
           };
         }) => {
           // The final review publishes the screenshots the host retained for this review attempt.
-          if (name === "review" && evidence.browserValidation?.screenshots)
+          // With the commit they were taken at, which the reviewer's later commits do not move.
+          if (
+            name === "review" &&
+            evidence.browserValidation?.screenshots &&
+            evidence.browserValidation.codeCommit
+          ) {
+            state.reviewScreenshotsCommit =
+              evidence.browserValidation.codeCommit;
             state.reviewScreenshots =
               evidence.browserValidation.screenshots.map(
                 ({ name: file, path }) => ({
@@ -312,6 +321,7 @@ export function makePhaseExecution({
                   path: resolve(stateDirectory, path),
                 }),
               );
+          }
           // And opens its comment with the runner's note that required screenshots are missing.
           if (name === "review" && evidence.browserValidation?.unmetNote)
             state.unmetVisualEvidenceNote =

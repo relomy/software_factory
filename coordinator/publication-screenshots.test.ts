@@ -145,7 +145,7 @@ test("a push the remote rejects is retried on the new tip, never forced", () =>
   }));
 
 test("the review comment embeds the published images; a publication failure is noted and never fails the review", () =>
-  environment(async ({ root, work }) => {
+  environment(async ({ root, remote, work }) => {
     const main = git(work, "rev-parse", "main");
     git(work, "checkout", "-q", "-b", "factory/issue-8");
     const reviewed = await commitChange(work, "reviewed\n");
@@ -177,11 +177,22 @@ test("the review comment embeds the published images; a publication failure is n
       tracker,
     };
     const shots = await screenshots(root, "s", ["home.png"]);
+    // The commit the screenshots were taken at, which is not the head pushed for review: the reviewer committed after.
+    const shotsAt = "5".repeat(40);
     await completeReview({
       publication,
       screenshots: shots,
+      screenshotsCommit: shotsAt,
       ...reviewable(reviewed, { startingCommit: main }),
     });
+    assert.match(
+      git(remote, "log", "-1", "--format=%B", "pr-screenshots"),
+      new RegExp(`Code commit: ${shotsAt}`, "u"),
+    );
+    assert.doesNotMatch(
+      git(remote, "log", "-1", "--format=%B", "pr-screenshots"),
+      new RegExp(`Code commit: ${reviewed}`, "u"),
+    );
     assert.match(
       bodies[0]!,
       /!\[home\.png\]\(https:\/\/github\.com\/o\/r\/blob\/[0-9a-f]{40}\/pr-3\/[^/]+\/home\.png\?raw=true\)/u,
@@ -200,6 +211,7 @@ test("the review comment embeds the published images; a publication failure is n
     await completeReview({
       publication: broken,
       screenshots: shots,
+      screenshotsCommit: shotsAt,
       ...reviewable(reviewed, { startingCommit: main }),
     });
     assert.match(bodies[1]!, /could not be published/u);

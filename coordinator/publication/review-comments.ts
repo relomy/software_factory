@@ -216,6 +216,7 @@ export async function completeReview({
   onPost,
   onPush = undefined as (() => Promise<void>) | undefined,
   screenshots = [],
+  screenshotsCommit,
   unmetNote,
   hold = false,
 }: {
@@ -226,6 +227,8 @@ export async function completeReview({
   onPush?: () => Promise<void>;
   // The review's retained screenshots, published to the pull request when the publication can.
   screenshots?: { name: string; path: string }[];
+  // The commit the screenshots were taken at, not the head pushed for review: the reviewer may commit fixes after.
+  screenshotsCommit?: string;
   // Set when the review owed screenshots and has none (browser-review-runner/visual-evidence.ts).
   unmetNote?: string;
   // The review left a required finding unresolved or a criterion unmet: the pull request ends a draft. One that was
@@ -288,9 +291,9 @@ export async function completeReview({
   const screenshotText = await screenshotSection(
     publication,
     published.pullRequest,
-    screenshots,
+    screenshotsCommit ? screenshots : [],
     task.id,
-    published.commit,
+    screenshotsCommit ?? published.commit,
   );
   // Just before the verdict, so it can report a failure; the run's end never depends on it.
   const inline = await postInlineFindings({

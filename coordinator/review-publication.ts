@@ -182,6 +182,7 @@ export function makeFinalReview({
         (state.reviewScreenshots as
           | { name: string; path: string }[]
           | undefined) ?? [],
+      screenshotsCommit: state.reviewScreenshotsCommit as string | undefined,
       unmetNote: state.unmetVisualEvidenceNote,
       hold: held,
       onPost: async (commentId) => {
