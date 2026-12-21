@@ -214,19 +214,13 @@ function place(body: string, shots: ReviewScreenshots) {
   if (footerAt >= 0) {
     const at = lines[footerAt]!.start;
     const before = body.slice(0, at);
-    const gap =
-      before === "" || before.endsWith(`${eol}${eol}`)
-        ? ""
-        : before.endsWith(eol)
-          ? eol
-          : `${eol}${eol}`;
-    return `${before}${gap}${section}${body.slice(at)}`;
+    return `${before}${gapBefore(before, eol)}${section}${body.slice(at)}`;
   }
-  const gap =
-    body === "" || body.endsWith(`${eol}${eol}`)
-      ? ""
-      : body.endsWith(eol)
-        ? eol
-        : `${eol}${eol}`;
-  return `${body}${gap}${section.trimEnd()}${eol}`;
+  return `${body}${gapBefore(body, eol)}${section.trimEnd()}${eol}`;
+}
+
+// What separates `text` from a section that follows it: a blank line, however much of one `text` already ends with.
+function gapBefore(text: string, eol: string) {
+  if (text === "" || text.endsWith(`${eol}${eol}`)) return "";
+  return text.endsWith(eol) ? eol : `${eol}${eol}`;
 }
