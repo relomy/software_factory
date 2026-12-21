@@ -139,8 +139,7 @@ export async function runAgentTurns(
   },
 ) {
   let result!: ModelTurn;
-  // The latest model turn and what its output held, read once per turn. Kept even when the guard then rejects the
-  // phase and `result` is never assigned.
+  // The latest model turn and what its output held, kept even when the guard then rejects the phase.
   let turn!: ModelTurn;
   let read!: ResultRead;
   let accepted = false;
@@ -152,7 +151,7 @@ export async function runAgentTurns(
   let correction: Correction | undefined;
   // Set when an extra correction's reply could not be used: the read of the result it was asked about, which stands.
   let kept: ResultRead | undefined;
-  // The final turn's evidence record, once captured.
+  // The final turn's evidence record (a review's: its list turn's).
   let finalEvidence: Evidence | undefined;
   let agentTempDirectory: string | undefined;
   const shape = { architectureReview: built.architectureReview };
@@ -165,7 +164,7 @@ export async function runAgentTurns(
   const standardsLogPath = logPath.replace(/\.log$/, "-standards.log");
   // What a read is checked against: the phase, or a pull request review's list or fix reply.
   let readPhase = phase;
-  // The first turn's prose, and the result built from it, the list and the fix turn.
+  // The first turn's prose, and the result built from it.
   let prose = "";
   let prReviewOutput: unknown;
   const finalMessages = finalMessageRecorder();
@@ -401,6 +400,13 @@ export async function runAgentTurns(
       ...listed,
       commits: [...first.commits, ...listed.commits],
     });
+    finalEvidence = await captureTurnEvidence(
+      runner,
+      turn,
+      built,
+      context,
+      read,
+    );
     const early = await discardLeftBehind(runner, beforeHead);
     if (early) {
       await context.recordReviewDiscard?.({ ...early, after: "review" });
@@ -589,7 +595,7 @@ export async function runAgentTurns(
       },
       { onInformational: context.recordSourceGitNotes },
     );
-    finalEvidence = await captureTurnEvidence(
+    finalEvidence ??= await captureTurnEvidence(
       runner,
       turn,
       built,
