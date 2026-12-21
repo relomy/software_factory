@@ -12,9 +12,10 @@ Each breach it reports becomes one confirmed `required` finding with axis `stand
 
 Give exactly one `<factory-result>` block holding JSON, and nothing after it:
 
-<factory-result>{"result":"reviewed","findings":[{"axis":"spec","title":"One line","path":"src/file.ts","line":12,"body":"What triggers it and what goes wrong.","severity":"required","confirmed":true}]}</factory-result>
+<factory-result>{"result":"reviewed","findings":[{"axis":"spec","title":"One line","path":"src/file.ts","line":12,"body":"What triggers it and what goes wrong.","severity":"required","confirmed":true}],"screenshotEvidence":null}</factory-result>
 
 - `findings` holds one entry for each point that is not met and each point you could not settle, and is `[]` when you found nothing. List only what asks for a change, or for a check by the owner; leave out the points that are met. Leave out a point that no change on this branch can meet, such as one about the order the work was done in; it stays in your text above.
+- `screenshotEvidence` is the value the browser validation text above asked for, and `null` when your review took no screenshots.
 - `axis` is `spec` for a failure to do what the issue asks or to behave correctly, and `standards` for a breach of `CODING_STANDARDS.md`.
 - `line` is the line number, or `null` when no line applies.
 - `severity` is `required` when you wrote that it must change before merging, and `optional` otherwise. A problem only in the pull request's title or description is always `optional`. When the description is wrong because the code is, list the code problem.

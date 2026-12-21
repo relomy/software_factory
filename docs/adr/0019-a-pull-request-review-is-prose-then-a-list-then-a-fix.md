@@ -1,6 +1,6 @@
 # 0019: A pull request review is prose, then a list, then a fix
 
-Status: accepted 2026-12-18 ([#1235](https://github.com/relomy/software_factory/issues/1235)). Amended 2026-12-20 ([#1273](https://github.com/relomy/software_factory/issues/1273)): the checks on the fix commits run while the review phase is open, and a failure the fix commits introduced gets one repair turn. Amended 2026-12-20 ([#1282](https://github.com/relomy/software_factory/issues/1282)): a settle turn between the list and the fix gives each suspicion one answer. Amended 2026-12-20 ([#1295](https://github.com/relomy/software_factory/issues/1295)): the list, settle and fix turns run with a result schema.
+Status: accepted 2026-12-18 ([#1235](https://github.com/relomy/software_factory/issues/1235)). Amended 2026-12-20 ([#1273](https://github.com/relomy/software_factory/issues/1273)): the checks on the fix commits run while the review phase is open, and a failure the fix commits introduced gets one repair turn. Amended 2026-12-20 ([#1282](https://github.com/relomy/software_factory/issues/1282)): a settle turn between the list and the fix gives each suspicion one answer. Amended 2026-12-20 ([#1295](https://github.com/relomy/software_factory/issues/1295)): the list, settle and fix turns run with a result schema. Amended 2026-12-21 ([#1317](https://github.com/relomy/software_factory/issues/1317)): the coordinator-owned footer and Review screenshots block are not "text".
 
 ## Context
 
@@ -47,3 +47,7 @@ It shows the first turn's prose as the review's details (through `neutralizeMark
 - A pull request review no longer records criteria or an audit; its run record carries findings, with `reviewPrReview` set so the report, `run-record` and the replay read it as findings.
 - The browser validation text still follows "The review", and the screenshot follow-up still runs, before the list. The follow-up asks only for the screenshots. The validation text was written for `review.md` and names `details` and the audit; it has not been reworded.
 - Two reviews of one model still share blind spots. This raises more; it does not replace a person's review of risky changes.
+
+## Amending note 2026-12-21 ([#1317](https://github.com/relomy/software_factory/issues/1317))
+
+"The pull request body keeps its text" means the text the model and humans wrote. The coordinator-owned footer and the Review screenshots block (`<!-- software-factory:review-screenshots -->` to `<!-- /software-factory:review-screenshots -->`) are not that text: the coordinator writes both, and a review that publishes screenshots rewrites the block in a factory-owned pull request. It never touches the text outside the block and the footer.

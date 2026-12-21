@@ -363,6 +363,27 @@ test("a code fix named by a short commit stays fixed when the description it cam
     },
   ));
 
+test("the evidence rung the findings report comes back in the review's result", () =>
+  withHarness(
+    {
+      implement: true,
+      replies: [
+        CHECK,
+        block(
+          JSON.stringify({
+            result: "reviewed",
+            findings: [finding({ confirmed: false })],
+            screenshotEvidence: { rung: "isolated-render" },
+          }),
+        ),
+      ],
+    },
+    async (harness) => {
+      const result = await harness.run(undefined, CONTEXT as never);
+      assert.deepEqual(result.screenshotEvidence, { rung: "isolated-render" });
+    },
+  ));
+
 test("a blocked list ends the review as blocked with the text written so far", () =>
   withHarness(
     {

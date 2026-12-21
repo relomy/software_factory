@@ -128,6 +128,7 @@ const EXAMPLES: Record<string, Record<string, Record<string, unknown>>> = {
         couldNotRun: [],
       },
       testFilesRead: ["a.test.ts"],
+      screenshotEvidence: { rung: "stated-gap", reason: "no fixture" },
       ...PR_TEXT,
     },
     question: {

@@ -2,6 +2,9 @@
 // pinned here; the review inside an implement run starts with `implement-review-list.md` (ADR 0021).
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { schemaAccepts } from "./json-schema-subset-fixtures.ts";
+import { prReviewTurnSchema } from "./result-schema.ts";
 import { readAgentResult } from "./agent-result-reading.ts";
 import {
   PR_REVIEW_FIX,
@@ -101,6 +104,39 @@ test("the result example in each follow-up prompt is accepted by the reader", as
     assert.equal(read.kind, "valid");
     assert.equal(read.source, "envelope");
   }
+});
+
+test("both list prompts ask for the evidence rung the browser text names, as null when there are no screenshots", async () => {
+  for (const text of [
+    await prReviewFollowUp("pr-review-list"),
+    await prReviewFollowUp("implement-review-findings"),
+  ]) {
+    assert.match(text, /"screenshotEvidence":null/u);
+    assert.match(text, /`screenshotEvidence` is the value the browser/u);
+  }
+});
+
+test("every screenshotEvidence example in review-browser.md carries the members the schema requires", async () => {
+  const text = await readFile(
+    new URL("./prompts/review-browser.md", import.meta.url),
+    "utf8",
+  );
+  const examples = [...text.matchAll(/`(\{"rung":[^`]*\})`/gu)].map((match) =>
+    match[1]!.replace("<one line>", "why"),
+  );
+  assert.equal(examples.length, 3);
+  const schema = prReviewTurnSchema(PR_REVIEW_LIST);
+  for (const example of examples)
+    assert.ok(
+      schemaAccepts(schema, {
+        report: {
+          result: "reviewed",
+          findings: [],
+          screenshotEvidence: JSON.parse(example) as unknown,
+        },
+      }),
+      example,
+    );
 });
 
 test("the list turn lists only what asks for a change or for a check by the owner", async () => {

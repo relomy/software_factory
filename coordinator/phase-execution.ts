@@ -68,6 +68,8 @@ export function makePhaseExecution({
       state.reviewGate = reviewGateOf(reviewed, repairs);
       if (reviewed.prReview) state.reviewPrReview = true;
       if (reviewed.audit) state.reviewAudit = reviewed.audit;
+      if (reviewed.screenshotEvidence)
+        state.reviewScreenshotEvidence = reviewed.screenshotEvidence;
       state.reviewAuditFlags = [...(reviewed.auditFlags ?? [])];
     }
   };
@@ -237,6 +239,7 @@ export function makePhaseExecution({
       delete state.reviewCommentId;
       delete state.reviewScreenshots;
       delete state.reviewScreenshotsCommit;
+      delete state.reviewScreenshotEvidence;
       delete state.unmetVisualEvidenceNote;
     }
     const historyEntry: HistoryEntry = {
