@@ -42,6 +42,10 @@
 // at the base ref. Each pair into it is compared with the statements it
 // claims there, and the rest of the head file with itself at the base ref,
 // which may only add imports and drop the import of a symbol that moved in.
+// --advisory-rest after a --pair with --symbol or --test: the moved selections are
+// proved as before, but every difference in the rest of the base file (the
+// remainder) is listed as an advisory instead of failing, for a move that lands
+// beside an unrelated edit of the same file. --no-advisory makes them fail again.
 // --preflight reads the base ref only, before any head file exists: for the same
 // --pair, --symbol, --test, --block, --drop-wrapper and --drop-method options it
 // reports per selection whether it resolves, whether its flags fit its shape and
@@ -113,6 +117,7 @@ function collectPairs(
         "drop-wrapper",
         "drop-method",
         "into-existing",
+        "advisory-rest",
       ].includes(token.name)
     ) {
       const pair = pairs.at(-1);
@@ -130,6 +135,7 @@ function collectPairs(
         pair.dropMethods = [...(pair.dropMethods ?? []), value];
         pair.symbols.push(value);
       } else if (token.name === "into-existing") pair.intoExisting = true;
+      else if (token.name === "advisory-rest") pair.advisoryRest = true;
       else (token.name === "symbol" ? pair.symbols : pair.tests).push(value);
     }
   }
@@ -158,6 +164,7 @@ const OPTIONS = {
   "drop-wrapper": { type: "string", multiple: true },
   "drop-method": { type: "string", multiple: true },
   "into-existing": { type: "boolean", multiple: true },
+  "advisory-rest": { type: "boolean", multiple: true },
   preflight: { type: "boolean", default: false },
   help: { type: "boolean", default: false },
 } as const;

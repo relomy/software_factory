@@ -1,5 +1,5 @@
 // The `--help` text of scripts/test-inventory.ts.
-export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--no-advisory] [--summary] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]... [--drop-wrapper <Class>.<method>]... [--drop-method <Class>.<method>]... [--into-existing]]... [paths or globs...]
+export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--no-advisory] [--summary] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]... [--drop-wrapper <Class>.<method>]... [--drop-method <Class>.<method>]... [--into-existing] [--advisory-rest]]... [paths or globs...]
        node scripts/test-inventory.ts --preflight [--base <ref>] [--strip-types] --pair <base>=<head> [selections]...
   --base <ref>  ref to compare against (default origin/main)
   Test inventory: reports every lost, renamed, skipped or added test between base and
@@ -81,6 +81,13 @@ export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pu
                 file needs the flag; a --pair <head>=<head> beside it, or the
                 head as the base of a --pair, is an error. Example: --pair
                 a.ts=b.ts --symbol check --into-existing
+  --advisory-rest
+                with the preceding --pair, which needs a --symbol or --test: the
+                selections are proved as before, but every difference in the rest
+                of the base file (listed as "remainder of <base>") is an advisory,
+                not a failure: for a move proved beside an unrelated edit of the
+                same file. The PR body justifies each one; --no-advisory makes
+                them fail again
   --preflight   read the base ref only, before any head file exists: for the same
                 --pair, --symbol, --test, --block, --drop-wrapper and
                 --drop-method options, print per selection whether it resolves at

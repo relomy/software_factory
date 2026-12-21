@@ -67,6 +67,8 @@ export type PairSpec = {
   dropMethods?: string[];
   /** The head file exists at base (`--into-existing`); without a selection, its own code. */
   intoExisting?: boolean;
+  /** Differences in the rest of the base file are advisory, not failures (`--advisory-rest`). */
+  advisoryRest?: boolean;
 };
 
 export type PairSources = {
@@ -280,11 +282,20 @@ export function proveMoves(
       blocks.length > 0 && head
         ? proveSource(compared, blocks, head.parsed[0]!)
         : left.settle(compared);
-    const result = advise(
+    const advised = advise(
       settled?.result ?? compared,
       kept ? [kept] : [],
       settled?.gated,
     );
+    // --advisory-rest: what changed beside the move is listed, not a gate.
+    const result = pairs.some((p) => p.base === path && p.advisoryRest)
+      ? {
+          ...advised,
+          findings: advised.findings.map((f) =>
+            f.fails ? { ...f, fails: false, advisory: true } : f,
+          ),
+        }
+      : advised;
     const where = head ? path : `${path} (deleted at head)`;
     run.add(
       `remainder of ${path} -> ${where}`,

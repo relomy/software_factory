@@ -458,7 +458,7 @@ test("the findings prompt makes a breach a required standards finding, a fix sme
   const findings = await prReviewFollowUp("implement-review-findings");
   assert.match(
     findings,
-    /Each breach it reports becomes one confirmed `required` finding with axis `standards`\. Each smell it marks \*\*fix\*\* becomes one confirmed `optional` finding with axis `standards`\. Leave out each smell it marks \*\*leave\*\*\./u,
+    /Each breach it reports becomes one confirmed `required` finding with axis `standards`, unless no change on this branch can meet it[^.]*\. Each smell it marks \*\*fix\*\* becomes one confirmed `optional` finding with axis `standards`\. Leave out each smell it marks \*\*leave\*\*\./u,
   );
   assert.match(
     findings,
