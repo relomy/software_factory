@@ -93,12 +93,12 @@ function headlessShellExecutable(
     (browser) => browser.name === "chromium-headless-shell",
   )?.revision;
   const build = join(browsersPath, `chromium_headless_shell-${revision}`);
-  const find = (directory: string): string | undefined => {
+  const findHeadlessShell = (directory: string): string | undefined => {
     try {
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
         const path = join(directory, entry.name);
         const found = entry.isDirectory()
-          ? find(path)
+          ? findHeadlessShell(path)
           : /^chrome-headless-shell(\.exe)?$/u.test(entry.name)
             ? path
             : undefined;
@@ -109,7 +109,7 @@ function headlessShellExecutable(
     }
     return undefined;
   };
-  const executable = find(build);
+  const executable = findHeadlessShell(build);
   if (executable === undefined)
     throw new Error(
       `Browser environment error: the headless-shell executable is missing under ${build} after \`playwright install\``,
