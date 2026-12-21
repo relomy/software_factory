@@ -147,7 +147,11 @@ test("the implement prompt of an allowlisted repository says the phase has no br
     assert.match(prompt, /The implementation phase has no browser/u);
     assert.match(
       prompt,
-      /When the repository's own rules ask for screenshots.*`Screenshots: pending review \(implementation has no browser\)`/su,
+      /When the change touches UI and the repository's own rules ask for screenshots.*`Screenshots: pending review \(implementation has no browser\)`/su,
+    );
+    assert.match(
+      prompt,
+      /When the change touches no UI, state in `prEvidence` that no UI changed/u,
     );
     assert.match(prompt, /add or adjust the fixture data/u);
     assert.match(

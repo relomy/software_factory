@@ -39,7 +39,7 @@ conditional prose.
   `blocked` (the model could not proceed) and `question` (a human decision is needed) are exclusive; when both apply,
   the model asks the question and gives the blocker as context. `correction.md` offers the same three results.
 - Explore names `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md`, the glossary and ADRs (see the workflow entry above).
-- Added a `{{noBrowserNotice}}` argument after `{{prTemplate}}` (#1015). It is empty except for a repository on the browser validation allowlist, where the coordinator fills it from `implementation-no-browser.md`: the phase has no browser, and required screenshots are written as pending review. The coordinator then replaces that line with the review's screenshots (#1317), and the notice also asks for fixture data for every changed UI state.
+- Added a `{{noBrowserNotice}}` argument after `{{prTemplate}}` (#1015). It is empty except for a repository on the browser validation allowlist, where the coordinator fills it from `implementation-no-browser.md`: the phase has no browser, and required screenshots are written as pending review when the change touches UI (a change with no UI says so in `prEvidence`). The coordinator then replaces that line with the review's screenshots (#1317), and the notice also asks for fixture data for every changed UI state.
 - Added a `{{setupNotice}}` argument to `exploration.md` and `architecture-review.md`. It is empty unless the target's setup ran in the Explore sandbox, where it says the workspace was set up and not to re-run dependency installs (#1087).
 
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
