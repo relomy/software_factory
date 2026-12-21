@@ -3,6 +3,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  CLASS_BASE,
+  FILES,
+  METHODS,
+  RENAME,
+} from "./test-inventory-method-fixture.ts";
+import {
   fixture,
   lastLine,
   pair,
@@ -131,5 +137,21 @@ test("--advisory-rest on a pair with no --symbol or --test is an error", (t) => 
   assert.throws(
     () => prove(f, [pair("engine.ts", "moved.ts", { advisoryRest: true })]),
     /--advisory-rest needs a --symbol or --test on engine\.ts=moved\.ts/,
+  );
+});
+
+test("--advisory-rest on a pair that moves a class method is an error", (t) => {
+  const f = fixture(t, { "cli.mjs": CLASS_BASE, "log.mjs": FILES["log.mjs"] });
+  f.write({ "cli.mjs": CLASS_BASE, "methods.mjs": METHODS });
+  assert.throws(
+    () =>
+      prove(f, [
+        pair("cli.mjs", "methods.mjs", {
+          symbols: ["Runner.describe"],
+          renames: RENAME,
+          advisoryRest: true,
+        }),
+      ]),
+    /--advisory-rest cannot be used with the class method Runner\.describe/,
   );
 });

@@ -86,7 +86,7 @@ export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pu
                 selections are proved as before, but every difference in the rest
                 of the base file (listed as "remainder of <base>") is an advisory,
                 not a failure: for a move proved beside an unrelated edit of the
-                same file. The PR body justifies each one; --no-advisory makes
+                same file. Not for a class method (<Class>.<method>). The PR body justifies each one; --no-advisory makes
                 them fail again
   --preflight   read the base ref only, before any head file exists: for the same
                 --pair, --symbol, --test, --block, --drop-wrapper and

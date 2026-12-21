@@ -97,6 +97,15 @@ function guardAdvisoryRest(pairs: PairSpec[]): void {
       );
     }
   }
+  // A class keeps a wrapper for a moved method, so a method left behind cannot be told from a copy.
+  for (const pair of pairs.filter((p) => p.advisoryRest)) {
+    const method = pair.symbols.find((symbol) => symbol.includes("."));
+    if (method) {
+      throw new Error(
+        `--advisory-rest cannot be used with the class method ${method} on ${pair.base}=${pair.head}`,
+      );
+    }
+  }
   for (const { base } of pairs.filter((p) => p.advisoryRest)) {
     if (pairs.some((p) => p.base === base && !p.advisoryRest)) {
       throw new Error(
