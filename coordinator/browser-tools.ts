@@ -426,7 +426,6 @@ export async function provisionRepositoryChromium(
     const executable = headlessShellExecutable(staging, tools.browsersPath);
     // The pin's build must have survived this install too: a broken one fails every review, whichever version it uses.
     headlessShellExecutable(tools.directory, tools.browsersPath);
-    // The pin's build must have survived this install too: a broken one fails every review, whichever version it uses.
     await writeFile(marker, executable);
   } finally {
     await rm(staging, { recursive: true, force: true });
