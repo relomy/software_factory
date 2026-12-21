@@ -219,6 +219,23 @@ test("the allowlist matches the GitHub slug whatever the origin URL's form or le
     },
   ));
 
+test("the repository's Playwright is read from the task worktree the review sandbox runs, not the source checkout", () => {
+  const asked: (string | undefined)[] = [];
+  return withBrowserRunner(
+    {
+      taskWorktreePath: join(tmpdir(), "task-worktree-of-the-head"),
+      repositoryPlaywright: async (_tools, { worktreePath }) => {
+        asked.push(worktreePath);
+        return undefined;
+      },
+    },
+    async (harness) => {
+      await harness.review();
+      assert.deepEqual(asked, [join(tmpdir(), "task-worktree-of-the-head")]);
+    },
+  );
+});
+
 test("a repository whose own Playwright cannot launch Chromium stops the review with an environment error naming both versions", () => {
   let probes = 0;
   return withBrowserRunner(

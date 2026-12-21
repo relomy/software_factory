@@ -85,7 +85,12 @@ export interface Setup {
   installedSandcastle?: boolean;
   startupTimeoutMs?: number;
   // The target repository's resolved Playwright version, after its Chromium is installed; none unless a test says so.
-  repositoryPlaywright?: () => Promise<string | undefined>;
+  repositoryPlaywright?: (
+    tools: unknown,
+    task: { worktreePath?: string },
+  ) => Promise<string | undefined>;
+  // Where the task worktree is on the host; the source repository's path unless a test says so.
+  taskWorktreePath?: string;
   setupCommands?: string[];
   // What else the CLI tells the runner about the run.
   runKind?: { exploration?: boolean; checksOnly?: boolean };
@@ -175,6 +180,7 @@ async function openHarness({
   installedSandcastle = false,
   startupTimeoutMs,
   repositoryPlaywright = async () => undefined,
+  taskWorktreePath,
   setupCommands,
   runKind,
   script = {},
@@ -296,7 +302,7 @@ async function openHarness({
       runtimeDirectory: join(root, "runtime"),
       createWorktreeImpl: async (options) => ({
         // As a worktree with no path of its own gives the runner: the `cwd` it asked for.
-        worktreePath: options.cwd ?? fixture.source,
+        worktreePath: taskWorktreePath ?? options.cwd ?? fixture.source,
         createSandbox,
         close: async () => {},
       }),

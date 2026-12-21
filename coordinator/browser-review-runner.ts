@@ -70,8 +70,12 @@ interface BrowserReviewSettings {
   target: BrowserTarget;
   tools: BrowserTools;
   startupTimeoutMs: number;
-  // Installs the target repository's Chromium and answers its Playwright version, or nothing when it has none.
-  repositoryPlaywright: (tools: BrowserTools) => Promise<string | undefined>;
+  // Installs the Chromium of the Playwright the task worktree's lockfile resolves and answers its version, or nothing
+  // when the worktree's root package has none.
+  repositoryPlaywright: (
+    tools: BrowserTools,
+    task: { worktreePath?: string },
+  ) => Promise<string | undefined>;
 }
 
 // What the review runner reads of the source git guard (`source-git-guard.ts`).
@@ -139,8 +143,13 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     }
     if (phase !== "review") return super.runAgentPhase(phase, context);
     const { tools } = this.settings;
-    // On the host and before any sandbox, so a version the repository moved to has its Chromium in the shared path.
-    const repositoryVersion = await this.settings.repositoryPlaywright(tools);
+    const { taskSandboxes } = this;
+    if (!taskSandboxes) throw new Error("The review runner has no open task");
+    // On the host and before any sandbox, from the task worktree the review sandbox runs, so a version the head moved
+    // to has its Chromium in the shared path.
+    const repositoryVersion = await this.settings.repositoryPlaywright(tools, {
+      worktreePath: taskSandboxes.worktreePath,
+    });
     const screenshots = await createScreenshotDirectory(this.runtimeDirectory);
     const evidence = visualEvidenceRequirement(
       this.settings.target,
@@ -156,8 +165,6 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       maxScreenshots: String(MAX_SCREENSHOTS),
       maxScreenshotMegabytes: String(MAX_SCREENSHOT_BYTES / 1024 / 1024),
     });
-    const { taskSandboxes } = this;
-    if (!taskSandboxes) throw new Error("The review runner has no open task");
     const guard: SourceGitGuard = await this.sourceGitGuard();
     let reviewed = false;
     let correctionTurn: CorrectionTurn = "unspent";
@@ -347,9 +354,12 @@ export function sandcastleRunner(
     locateTools = locateBrowserTools,
     supportsGrant = sandcastleSupportsGrant,
     startupTimeoutMs = STARTUP_TIMEOUT_MS,
-    repositoryPlaywright = async (tools: BrowserTools) => {
-      const version = options.repositoryPath
-        ? repositoryPlaywrightVersion(options.repositoryPath)
+    repositoryPlaywright = async (
+      tools: BrowserTools,
+      { worktreePath }: { worktreePath?: string },
+    ) => {
+      const version = worktreePath
+        ? repositoryPlaywrightVersion(worktreePath)
         : undefined;
       if (version) await provisionRepositoryChromium(tools, version);
       return version;
@@ -358,7 +368,7 @@ export function sandcastleRunner(
     locateTools?: () => BrowserTools;
     supportsGrant?: () => boolean;
     startupTimeoutMs?: number;
-    repositoryPlaywright?: (tools: BrowserTools) => Promise<string | undefined>;
+    repositoryPlaywright?: BrowserReviewSettings["repositoryPlaywright"];
   } = {},
 ): SandcastleRunner {
   // Explore, and a publication recovery, which only runs checks, never reach a review.
