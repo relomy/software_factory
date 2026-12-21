@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -129,9 +129,13 @@ export async function provisionBrowserTools(
  *   `packages["node_modules/playwright"].version` is the root installation. See
  *   https://docs.npmjs.com/cli/configuring-npm/package-lock-json.
  */
-export function repositoryPlaywrightVersion(repositoryPath: string) {
+export function repositoryPlaywrightVersion(
+  repositoryPath: string,
+  workspace = ".",
+) {
   const pnpm = join(repositoryPath, "pnpm-lock.yaml");
-  if (existsSync(pnpm)) return pnpmRootPlaywright(readFileSync(pnpm, "utf8"));
+  if (existsSync(pnpm))
+    return pnpmImporterPlaywright(readFileSync(pnpm, "utf8"), workspace);
   const npm = join(repositoryPath, "package-lock.json");
   if (!existsSync(npm)) return undefined;
   let lock: {
@@ -151,20 +155,26 @@ export function repositoryPlaywrightVersion(repositoryPath: string) {
   } catch {
     return undefined;
   }
-  const root = lock.packages?.[""];
+  const prefix = workspace === "." ? "" : `${workspace}/`;
+  const root = lock.packages?.[workspace === "." ? "" : workspace];
   const direct = [
     root?.dependencies,
     root?.devDependencies,
     root?.optionalDependencies,
   ].some((group) => group?.playwright !== undefined);
-  return direct
-    ? lock.packages?.["node_modules/playwright"]?.version
-    : undefined;
+  if (!direct) return undefined;
+  return (
+    lock.packages?.[`${prefix}node_modules/playwright`] ??
+    lock.packages?.["node_modules/playwright"]
+  )?.version;
 }
 
-function pnpmRootPlaywright(lockfile: string) {
+function pnpmImporterPlaywright(lockfile: string, workspace: string) {
+  const key = workspace.replaceAll(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
   const lines = lockfile.split("\n");
-  const start = lines.findIndex((line) => /^ {2}'?\.'?:\s*$/u.test(line));
+  const start = lines.findIndex((line) =>
+    new RegExp(`^ {2}['"]?${key}['"]?:\\s*$`, "u").test(line),
+  );
   if (start < 0 || !lines.slice(0, start).includes("importers:"))
     return undefined;
   const end = lines.findIndex(
@@ -242,33 +252,66 @@ function workspaceDirectories(repositoryPath: string) {
 }
 
 export interface RepositoryPlaywright {
-  /** Absent when the lockfile is of a format the reader does not handle, or lists no root installation. */
+  /** Absent when the lockfile is of a format the reader does not handle, or lists no installation. */
   version?: string;
-  /** The lockfile the repository has, if any. */
+  /** The lockfile the version is read from, or the repository's only one; none when it has no lockfile. */
   lockfile?: string;
+  /** The package that declares playwright, relative to the repository; absent for the root. */
+  directory?: string;
+}
+
+// Directories other than the root that may hold a package: workspaces, then every directory one level down (a
+// repository whose web app sits in `web/` has no root workspace declaration).
+function packageDirectories(repositoryPath: string) {
+  const children: string[] = [];
+  try {
+    for (const entry of readdirSync(repositoryPath, { withFileTypes: true }))
+      if (
+        entry.isDirectory() &&
+        !entry.name.startsWith(".") &&
+        entry.name !== "node_modules"
+      )
+        children.push(join(repositoryPath, entry.name));
+  } catch {
+    // Unreadable: no package below the root.
+  }
+  return [...new Set([...workspaceDirectories(repositoryPath), ...children])];
 }
 
 /**
- * What the repository declares of Playwright, from its `package.json`, not from what its lockfile parses to. Nothing
- * unless `playwright` is a direct dependency (`dependencies` or `devDependencies`) of the root package or of a
- * workspace package: a repository that does not declare it has no Playwright of its own to match, and its reviewer
- * uses the factory's. A declared one carries its resolved version when the lockfile reader finds one.
+ * What the repository declares of Playwright, from `package.json` files, not from what a lockfile parses to. Nothing
+ * unless `playwright` is a direct dependency (`dependencies` or `devDependencies`) of the root package or, failing
+ * that, of a workspace package or a package one directory down: a repository that does not declare it has no
+ * Playwright of its own to match, and its reviewer uses the factory's. The version comes from the lockfile of the
+ * declaring package, then from the root's, when the reader finds one.
  */
 export function repositoryPlaywright(
   repositoryPath: string,
 ): RepositoryPlaywright | undefined {
-  if (
-    !declaresPlaywright(repositoryPath) &&
-    !workspaceDirectories(repositoryPath).some(declaresPlaywright)
-  )
-    return undefined;
-  const version = repositoryPlaywrightVersion(repositoryPath);
-  const lockfile = LOCKFILES.find((name) =>
-    existsSync(join(repositoryPath, name)),
-  );
+  const declaring = declaresPlaywright(repositoryPath)
+    ? repositoryPath
+    : packageDirectories(repositoryPath).find(declaresPlaywright);
+  if (declaring === undefined) return undefined;
+  const directory =
+    declaring === repositoryPath
+      ? undefined
+      : relative(repositoryPath, declaring);
+  const own = (path: string) =>
+    LOCKFILES.find((name) => existsSync(join(path, name)));
+  const version =
+    (directory ? repositoryPlaywrightVersion(declaring) : undefined) ??
+    repositoryPlaywrightVersion(repositoryPath, directory);
+  const lockfileDirectory =
+    directory && own(declaring) ? declaring : repositoryPath;
+  const lockfile = own(lockfileDirectory);
   return {
     ...(version ? { version } : {}),
-    ...(lockfile ? { lockfile } : {}),
+    ...(lockfile
+      ? {
+          lockfile: relative(repositoryPath, join(lockfileDirectory, lockfile)),
+        }
+      : {}),
+    ...(directory ? { directory } : {}),
   };
 }
 

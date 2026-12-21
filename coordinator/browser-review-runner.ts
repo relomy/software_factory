@@ -187,6 +187,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                 signal: context.signal,
                 repositoryPlaywright: repository !== undefined,
                 repositoryVersion: repository?.version,
+                repositoryDirectory: repository?.directory,
               });
               if (!startup.ready) return { startup };
               reviewed = true;

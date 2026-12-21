@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -300,7 +307,10 @@ test("a repository declares playwright when its root or a workspace package list
       join(root, "packages", "web", "package.json"),
       JSON.stringify({ dependencies: { playwright: "^1.66.0" } }),
     );
-    assert.deepEqual(repositoryPlaywright(root), { lockfile: "yarn.lock" });
+    assert.deepEqual(repositoryPlaywright(root), {
+      lockfile: "yarn.lock",
+      directory: join("packages", "web"),
+    });
     await writeFile(join(root, "package-lock.json"), NPM_LOCKFILE);
     await writeFile(
       join(root, "package.json"),
@@ -313,4 +323,44 @@ test("a repository declares playwright when its root or a workspace package list
       version: "1.65.1",
       lockfile: "package-lock.json",
     });
+  }));
+
+test("a workspace with its own npm v3 lockfile has its version read from it and the matching build provisioned", () =>
+  withRoot(async (root) => {
+    const web = join(root, "repo", "web");
+    await mkdir(web, { recursive: true });
+    await writeFile(
+      join(web, "package.json"),
+      JSON.stringify({ devDependencies: { playwright: "^1.64.1" } }),
+    );
+    await writeFile(
+      join(web, "package-lock.json"),
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          "": { devDependencies: { playwright: "^1.64.1" } },
+          "node_modules/playwright": { version: "1.64.1" },
+        },
+      }),
+    );
+    const declared = repositoryPlaywright(join(root, "repo"));
+    assert.deepEqual(declared, {
+      version: "1.64.1",
+      lockfile: join("web", "package-lock.json"),
+      directory: "web",
+    });
+    const tools = toolsIn(root);
+    await mkdir(tools.browsersPath, { recursive: true });
+    const installed: string[] = [];
+    const run: Installer = async (file, args, { cwd }) => {
+      if (file === "pnpm") {
+        installed.push(await readFile(join(cwd, "package.json"), "utf8"));
+        await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
+      }
+    };
+    await provisionRepositoryChromium(tools, declared!.version!, run);
+    assert.deepEqual(
+      installed.map((text) => JSON.parse(text) as unknown),
+      [{ private: true, dependencies: { playwright: "1.64.1" } }],
+    );
   }));
