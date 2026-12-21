@@ -1,6 +1,7 @@
 #!/bin/bash
-# The operator's wrapper: run a coordinator command, or onboarding, as the factory user.
-#   scripts/factory-as-user.sh <run|explore|review|onboard> <owner/repo> [the command's own arguments...]
+# The operator's wrapper: run a coordinator command as the factory user. It refuses `onboard`, which is the operator's
+# own command (`npm run onboard`, ADR 0016).
+#   scripts/factory-as-user.sh <run|explore|review> <owner/repo> [the command's own arguments...]
 # It resolves the factory user's checkout of <owner/repo>, runs the coordinator from the factory user's
 # checkout of relomy/software_factory through `sudo -u factory`, and always appends the unattended App writer
 # arguments, so a manual run publishes as the App bot. Before any command it fast-forwards that software_factory
@@ -11,7 +12,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: scripts/factory-as-user.sh <run|explore|review|onboard> <owner/repo> [arguments...]" >&2
+  echo "Usage: scripts/factory-as-user.sh <run|explore|review> <owner/repo> [arguments...]" >&2
 }
 refuse() {
   echo "factory-as-user: $1" >&2
@@ -19,13 +20,14 @@ refuse() {
   exit 2
 }
 
+[ "${1:-}" != onboard ] || refuse "onboarding is the operator's command, not the factory user's: run 'npm run onboard -- <owner/repo>' from your own account."
 [ "$#" -ge 2 ] || refuse "a command and owner/repo are required."
 command=$1
 repository=$2
 shift 2
 
 case "$command" in
-  run | explore | review | onboard) ;;
+  run | explore | review) ;;
   *) refuse "unknown command '$command'." ;;
 esac
 
@@ -46,15 +48,13 @@ as_factory() {
     sh -c 'cd "$1" && shift && exec "$@"' sh "$coordinator_dir" "$@"
 }
 
-if [ "$command" != onboard ]; then
-  for argument in "$@"; do
-    case "$argument" in
-      --repo | --repo=* | --unattended | --writer-app-* | --no-writers)
-        refuse "'$argument' is set by the wrapper and cannot be passed."
-        ;;
-    esac
-  done
-fi
+for argument in "$@"; do
+  case "$argument" in
+    --repo | --repo=* | --unattended | --writer-app-* | --no-writers)
+      refuse "'$argument' is set by the wrapper and cannot be passed."
+      ;;
+  esac
+done
 for name in FACTORY_APP_KEY_FILE FACTORY_APP_CLIENT_ID FACTORY_APP_SLUG; do
   [ -n "${!name:-}" ] || refuse "$name is not set."
 done
@@ -78,9 +78,5 @@ if ! as_factory node scripts/factory-checkout-refresh.ts "$coordinator_dir" "${a
   exit 1
 fi
 
-if [ "$command" = onboard ]; then
-  as_factory node scripts/onboard-cli.ts "$repository" "$@"
-else
-  as_factory node coordinator/cli.ts "$command" "$@" --repo "$checkouts/$repository" \
-    --unattended "${app_args[@]}"
-fi
+as_factory node coordinator/cli.ts "$command" "$@" --repo "$checkouts/$repository" \
+  --unattended "${app_args[@]}"

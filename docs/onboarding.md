@@ -1,7 +1,8 @@
 # Onboarding
 
 Onboarding a source repository is installing the `relomy-factory` App on it,
-then running one command: `npm run onboard -- <owner/repo>`. The command needs
+then running one command: `npm run onboard -- <owner/repo>`, run by the operator from their
+own account. `scripts/factory-as-user.sh` refuses `onboard`. The command needs
 a valid `.factory.json` on the default branch, which it never writes, and the
 shared [dispatch token file](dispatch-token.md), created once for every
 repository.
