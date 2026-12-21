@@ -78,3 +78,28 @@ test("--no-advisory turns the advisory rest back into a failure", (t) => {
   );
   assert.equal(exitCode, 1);
 });
+
+test("--advisory-rest fails when the moved symbol is still declared in the base file", (t) => {
+  const f = fixture(t, { "engine.ts": `${MOVED}\nexport const z = 1;\n` });
+  f.write({
+    "engine.ts": `${MOVED}\nexport const z = 1;\n`,
+    "moved.ts": MOVED,
+  });
+  const { exitCode, output } = prove(f, [
+    pair("engine.ts", "moved.ts", { symbols: ["moved"], advisoryRest: true }),
+  ]);
+  assert.equal(exitCode, 1, output);
+  assert.match(output, /moved.*still declared in engine\.ts/);
+});
+
+test("--advisory-rest fails when a changed copy of the moved symbol stays in the base file", (t) => {
+  const f = fixture(t, { "engine.ts": `${MOVED}\nexport const z = 1;\n` });
+  f.write({
+    "engine.ts": `${MOVED.replace("return 1", "return 9")}\nexport const z = 1;\n`,
+    "moved.ts": MOVED,
+  });
+  const { exitCode } = prove(f, [
+    pair("engine.ts", "moved.ts", { symbols: ["moved"], advisoryRest: true }),
+  ]);
+  assert.equal(exitCode, 1);
+});

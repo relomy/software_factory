@@ -288,12 +288,32 @@ export function proveMoves(
       settled?.gated,
     );
     // --advisory-rest: what changed beside the move is listed, not a gate.
+    // A moved symbol still declared here is a copy, not a move: that fails.
+    const leftBehind = head?.parsed[0]
+      ? declaredIn([head.parsed[0]]).flatMap((name) => {
+          const to = movedTo.get(path)?.get(name);
+          return to === undefined || to === path
+            ? []
+            : [
+                {
+                  label: "moved symbol left behind",
+                  fails: true,
+                  detail: `${name} moved to ${to} but is still declared in ${path}`,
+                  removed: [],
+                  added: [],
+                },
+              ];
+        })
+      : [];
     const result = pairs.some((p) => p.base === path && p.advisoryRest)
       ? {
           ...advised,
-          findings: advised.findings.map((f) =>
-            f.fails ? { ...f, fails: false, advisory: true } : f,
-          ),
+          findings: [
+            ...advised.findings.map((f) =>
+              f.fails ? { ...f, fails: false, advisory: true } : f,
+            ),
+            ...leftBehind,
+          ],
         }
       : advised;
     const where = head ? path : `${path} (deleted at head)`;
