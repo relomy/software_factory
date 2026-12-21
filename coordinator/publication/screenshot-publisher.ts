@@ -55,7 +55,7 @@ export async function publishScreenshots({
   pullNumber: number | undefined;
   files: ScreenshotFile[];
   runId: string;
-  codeCommit?: string;
+  codeCommit: string;
   beforePush?: () => void | Promise<void>;
 }) {
   if (!repo || !SLUG.test(repo))
@@ -124,7 +124,7 @@ async function recreate(
   scratch: string,
   pullNumber: number,
   runId: string,
-  codeCommit: string | undefined,
+  codeCommit: string,
 ) {
   const remote = (
     await git("ls-remote", destination, `refs/heads/${SCREENSHOT_BRANCH}`)
@@ -152,9 +152,7 @@ async function recreate(
   }
   const tree = (await git("write-tree")).stdout.trim();
   const subject = `Screenshots of pull request ${pullNumber}, run ${runId}`;
-  const message = codeCommit
-    ? `${subject}\n\nCode commit: ${codeCommit}`
-    : subject;
+  const message = `${subject}\n\nCode commit: ${codeCommit}`;
   const commit = await git(
     "-c",
     "user.name=software-factory",

@@ -61,13 +61,20 @@ test("screenshots go to one orphan branch, one folder per pull request, without 
     await publisher.publishScreenshots({
       pullNumber: 8,
       runId: "run-b",
+      codeCommit: "b".repeat(40),
       files: await screenshots(root, "b", ["x.png"]),
     });
-    await publisher.publishScreenshots({
+    const third = await publisher.publishScreenshots({
       pullNumber: 7,
       runId: "run-c",
+      codeCommit: "d".repeat(40),
       files: await screenshots(root, "c", ["three.png"]),
     });
+    // Every run's commit records the code it reviewed, not only the first.
+    assert.match(
+      git(remote, "log", "-1", "--format=%B", third.commit),
+      /Code commit: d{40}/u,
+    );
     assert.deepEqual(files(remote, "pr-screenshots"), [
       "pr-7/run-a/one.png",
       "pr-7/run-a/two.png",
@@ -95,6 +102,7 @@ test("a push the remote rejects is retried on the new tip, never forced", () =>
     await publisher.publishScreenshots({
       pullNumber: 1,
       runId: "r1",
+      codeCommit: "e".repeat(40),
       files: await screenshots(root, "a", ["a.png"]),
     });
     let rival = false;
@@ -116,6 +124,7 @@ test("a push the remote rejects is retried on the new tip, never forced", () =>
     const raced = await racing.publishScreenshots({
       pullNumber: 2,
       runId: "r2",
+      codeCommit: "f".repeat(40),
       files: await screenshots(root, "b", ["b.png"]),
     });
     // The links name the commit that landed, not the one the rival's push made stale.

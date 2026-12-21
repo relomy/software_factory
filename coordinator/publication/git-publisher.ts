@@ -201,7 +201,7 @@ export function createGitPublisher({
       pullNumber: number | undefined;
       files: ScreenshotFile[];
       runId: string;
-      codeCommit?: string;
+      codeCommit: string;
     }) {
       const destination = (
         await run(["remote", "get-url", "--push", remote])
