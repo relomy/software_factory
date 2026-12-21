@@ -117,6 +117,28 @@ test("removes the six names in the repository and a worktree, keeps tracked and 
     }
   }));
 
+test("walks into a kept tracked dist/ and removes the ignored dependency directories inside it", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, {
+      task: "alpha",
+      directories: [],
+      tracked: { "pkg/dist/index.js": "tracked\n" },
+    });
+    await writeFile(join(run.repository, ".git", "info", "exclude"), "dist\n", {
+      flag: "a",
+    });
+    const nested = join(run.repository, "pkg", "dist", "__pycache__");
+    await mkdir(nested, { recursive: true });
+    await writeFile(join(nested, "a.pyc"), "x");
+    const result = await prune(state);
+    assert.equal(result.exitCode, 0, result.text + result.errorText);
+    assert.equal(await exists(nested), false);
+    assert.equal(
+      await exists(join(run.repository, "pkg", "dist", "index.js")),
+      true,
+    );
+  }));
+
 test("a real run removes only the remove-list: the tree otherwise stays identical", () =>
   withPruneState(async (state) => {
     const run = await addRun(state, {

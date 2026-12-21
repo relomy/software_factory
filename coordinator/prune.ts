@@ -251,9 +251,10 @@ async function findDependencyDirectories(
       const isLink = entry.isSymbolicLink();
       if (DEPENDENCY_NAMES.has(entry.name) && (isLink || entry.isDirectory())) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
-        if (await removableByGit(root, path.slice(root.length + 1)))
+        if (await removableByGit(root, path.slice(root.length + 1))) {
           found.push(path);
-        continue;
+          continue;
+        }
       }
       if (entry.isDirectory() && !otherRoots.has(path))
         // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one directory at a time.
