@@ -115,7 +115,16 @@ export async function provisionBrowserTools(
   return locateBrowserTools(root);
 }
 
-/** The `playwright` version a repository's lockfile resolves, from `pnpm-lock.yaml` or `package-lock.json`. */
+/**
+ * The `playwright` version a repository's lockfile resolves, from `pnpm-lock.yaml` or `package-lock.json`.
+ *
+ * Formats read, both pinned by a real writer's output in `coordinator/fixtures` and `coordinator/browser-tools`:
+ * - pnpm lockfile v9 (`lockfileVersion: "9.0"`, pnpm 12.26): the top-level `packages:` map keys an entry
+ *   `  playwright@<version>:` at a two-space indent, quoted only when the key needs it. Older layouts (`/playwright@…`)
+ *   are not read. See https://pnpm.io/git#lockfile-format.
+ * - npm lockfile v3 (`lockfileVersion: 3`, npm 11.21): `packages["node_modules/playwright"].version`, the root
+ *   installation. See https://docs.npmjs.com/cli/configuring-npm/package-lock-json.
+ */
 export function repositoryPlaywrightVersion(repositoryPath: string) {
   const pnpm = join(repositoryPath, "pnpm-lock.yaml");
   if (existsSync(pnpm))

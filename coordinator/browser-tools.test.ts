@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -130,7 +131,7 @@ test("the browser download goes into the staged directory, never a shared browse
     assert.ok(download.startsWith(join(root, ".staging-")), download);
   }));
 
-const TOOLS = (root: string) => {
+const toolsIn = (root: string) => {
   const directory = join(root, "playwright-1.65.1");
   return {
     version: "1.65.1",
@@ -140,28 +141,31 @@ const TOOLS = (root: string) => {
   };
 };
 
+// Real writers' output: the factory's own pnpm 12.26 lockfile, and a package-lock.json that npm 11.21 wrote for the
+// same `playwright` pin.
+const PNPM_LOCKFILE = readFileSync(
+  new URL("browser-tools/pnpm-lock.yaml", import.meta.url),
+  "utf8",
+);
+const NPM_LOCKFILE = readFileSync(
+  new URL("fixtures/npm-playwright-1.65.1-package-lock.json", import.meta.url),
+  "utf8",
+);
+
 test("the repository's resolved Playwright version comes from its pnpm or npm lockfile", () =>
   withRoot(async (root) => {
     await mkdir(root, { recursive: true });
     assert.equal(repositoryPlaywrightVersion(root), undefined);
-    await writeFile(
-      join(root, "pnpm-lock.yaml"),
-      "packages:\n\n  playwright-core@1.66.0:\n    resolution: {}\n\n  playwright@1.66.0:\n    resolution: {}\n",
-    );
-    assert.equal(repositoryPlaywrightVersion(root), "1.66.0");
+    await writeFile(join(root, "pnpm-lock.yaml"), PNPM_LOCKFILE);
+    assert.equal(repositoryPlaywrightVersion(root), "1.65.1");
     await rm(join(root, "pnpm-lock.yaml"));
-    await writeFile(
-      join(root, "package-lock.json"),
-      JSON.stringify({
-        packages: { "node_modules/playwright": { version: "1.64.2" } },
-      }),
-    );
-    assert.equal(repositoryPlaywrightVersion(root), "1.64.2");
+    await writeFile(join(root, "package-lock.json"), NPM_LOCKFILE);
+    assert.equal(repositoryPlaywrightVersion(root), "1.65.1");
   }));
 
 test("setup installs the repository's Chromium into the shared browsers path when its version differs from the pin, once", () =>
   withRoot(async (root) => {
-    const tools = TOOLS(root);
+    const tools = toolsIn(root);
     await mkdir(tools.browsersPath, { recursive: true });
     const commands: { command: string; browsersPath?: string }[] = [];
     const run: Installer = async (file, args, { cwd, env }) => {
