@@ -284,74 +284,17 @@ export async function completeReview({
   );
   // A review that published nothing still reads the body: an earlier block stays, its caption saying the head moved.
   const images = Array.isArray(shots) ? shots : [];
-  const blockWanted = factoryOwned;
-  let blockFailed = false;
-  let blockOnlyUnread = false;
-  if (editRequired || blockWanted) {
-    // Read again immediately before writing, so a human's edit during the review is not overwritten.
-    let live: string | undefined;
-    try {
-      const read = await tracker.getPullRequest?.({
-        number: published.pullRequest.number as number,
-      });
-      if (typeof read?.body === "string") live = read.body;
-    } catch {
-      live = undefined;
-    }
-    blockOnlyUnread = images.length > 0 && !editRequired && live === undefined;
-    const current =
-      live === undefined
-        ? published.pullRequest
-        : { ...published.pullRequest, body: live };
-    const footerBody = editRequired
-      ? repairedUnlessReview(
-          reviewedPullRequestBody({
-            // A pull request review never rewrites the text (ADR 0019): only the footer's `Head` is updated.
-            prBody:
-              typeof state.prBody === "string"
-                ? state.prBody
-                : bodyText(published.pullRequest.body),
-            pullRequest: current,
-            task,
-            closes: publication.closes,
-            startingCommit: state.startingCommit as string,
-            commit: published.commit,
-            keepText: Boolean(state.pullRequestReview),
-          }),
-          state,
-        )
-      : (live ?? "");
-    const body =
-      blockWanted && !blockOnlyUnread
-        ? withReviewScreenshotsBlock(footerBody, {
-            runId: task.id,
-            codeCommit: screenshotCommit,
-            head: published.commit,
-            evidence: evidenceOf(state.reviewScreenshotEvidence),
-            images,
-            ...(live === undefined
-              ? {}
-              : { previousBlock: existingReviewScreenshotsBlock(live) }),
-          })
-        : footerBody;
-    if (editRequired || (live !== undefined && body !== live)) {
-      const write = async () =>
-        tracker.updatePullRequest!({
-          pullRequest: published.pullRequest,
-          body,
-        });
-      if (editRequired) await write();
-      else {
-        try {
-          if (!tracker.updatePullRequest)
-            throw new Error("Publication tracker cannot update the body");
-          await write();
-        } catch {
-          blockFailed = images.length > 0;
-        }
-      }
-    } else if (blockOnlyUnread) blockFailed = true;
-  }
+  const blockFailed = factoryOwned
+    ? await writeReviewBody({
+        publication,
+        task,
+        state,
+        published,
+        editRequired,
+        images,
+        screenshotCommit,
+      })
+    : false;
   // Before the comment, so the comment's "stays a draft" is true when it is posted.
   const heldPullRequest = convertToDraft
     ? await tracker.markDraft!({ pullRequest: published.pullRequest })
@@ -397,6 +340,86 @@ export async function completeReview({
       ...(hold ? {} : { readyAt: new Date().toISOString() }),
     },
   };
+}
+
+// Writes the pull request body of a factory-owned review: the footer when `editRequired`, and the Review screenshots
+// block. Resolves to whether the block could not be written; that alone never fails the review, while a failed footer
+// edit still throws.
+async function writeReviewBody({
+  publication,
+  task,
+  state,
+  published,
+  editRequired,
+  images,
+  screenshotCommit,
+}: {
+  publication: Publication & { tracker: ReviewTracker };
+  task: { id: string };
+  state: ReviewState;
+  published: ReviewedPublication;
+  editRequired: boolean;
+  images: { name: string; url: string }[];
+  screenshotCommit: string;
+}) {
+  const { tracker } = publication;
+  // Read again immediately before writing, so a human's edit during the review is not overwritten.
+  let live: string | undefined;
+  try {
+    const read = await tracker.getPullRequest?.({
+      number: published.pullRequest.number as number,
+    });
+    if (typeof read?.body === "string") live = read.body;
+  } catch {
+    live = undefined;
+  }
+  const blockLost = images.length > 0;
+  if (!editRequired && live === undefined) return blockLost;
+  const footerBody = editRequired
+    ? repairedUnlessReview(
+        reviewedPullRequestBody({
+          // A pull request review never rewrites the text (ADR 0019): only the footer's `Head` is updated.
+          prBody:
+            typeof state.prBody === "string"
+              ? state.prBody
+              : bodyText(published.pullRequest.body),
+          pullRequest:
+            live === undefined
+              ? published.pullRequest
+              : { ...published.pullRequest, body: live },
+          task,
+          closes: publication.closes,
+          startingCommit: state.startingCommit as string,
+          commit: published.commit,
+          keepText: Boolean(state.pullRequestReview),
+        }),
+        state,
+      )
+    : (live as string);
+  const body = withReviewScreenshotsBlock(footerBody, {
+    runId: task.id,
+    codeCommit: screenshotCommit,
+    head: published.commit,
+    evidence: evidenceOf(state.reviewScreenshotEvidence),
+    images,
+    ...(live === undefined
+      ? {}
+      : { previousBlock: existingReviewScreenshotsBlock(live) }),
+  });
+  const write = () =>
+    tracker.updatePullRequest!({ pullRequest: published.pullRequest, body });
+  if (editRequired) {
+    await write();
+    return false;
+  }
+  if (body === live) return false;
+  try {
+    if (!tracker.updatePullRequest) return blockLost;
+    await write();
+    return false;
+  } catch {
+    return blockLost;
+  }
 }
 
 // The images of a review, published as links to the commit that holds them: `undefined` when there is nothing to publish
