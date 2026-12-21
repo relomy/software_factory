@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile, realpath, statfs } from "node:fs/promises";
 import type { Dirent } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
 import { errorMessageText } from "./error-output.ts";
 import { hostGit } from "./host-git.ts";
@@ -312,9 +312,17 @@ async function planRuns(directory: string, records: Records) {
     const run = dirname(resolve(path));
     byDirectory.set(run, [...(byDirectory.get(run) ?? []), saved]);
   }
-  const named = new Set<string>();
-  for (const run of byDirectory.keys()) named.add(basename(run));
-  const names = (await listNames(runtime)).filter((name) => !named.has(name));
+  const real = (path: string) => realpath(path).catch(() => path);
+  const named = new Set(await Promise.all([...byDirectory.keys()].map(real)));
+  const found = await Promise.all(
+    (await listNames(runtime)).map(async (name) => ({
+      name,
+      path: await real(join(runtime, name)),
+    })),
+  );
+  const names = found
+    .filter(({ path }) => !named.has(path))
+    .map((item) => item.name);
   const plans: RunPlan[] = names.map((name) => ({
     directory: join(runtime, name),
     skipped: "no record",

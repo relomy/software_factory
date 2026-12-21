@@ -282,3 +282,29 @@ test("counts nothing for a run skipped after one of its checkouts was already wa
       await chmod(unreadable, 0o700);
     }
   }));
+
+test("reports a run directory no record names even when a record names a same-named directory elsewhere", () =>
+  withPruneState(async (state) => {
+    await addRun(state, {
+      task: "alpha",
+      record: (head) => ({
+        runRepository: {
+          status: "initialized",
+          repositoryPath: join(
+            state.stateDirectory,
+            "elsewhere",
+            "orphan",
+            "repository",
+          ),
+          currentHead: head,
+          startingCommit: head,
+          taskRef: "refs/heads/factory/alpha",
+        },
+      }),
+    });
+    await mkdir(join(state.stateDirectory, "runtime", "orphan", "repository"), {
+      recursive: true,
+    });
+    const result = await prune(state, ["--dry-run"]);
+    assert.match(result.text, /runtime\/orphan skipped: no record/u);
+  }));
