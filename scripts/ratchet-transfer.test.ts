@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { typedRules } from "./ratchet-new-entries.ts";
+import { seededMessage } from "./ratchet-transfer.ts";
+import { isRecord, readJson } from "./test-support/json-reader.ts";
 import {
   allowance,
   entries,
@@ -42,6 +45,7 @@ test("one transfer converts a file whose only entry is typescript-only", (t) => 
   git("mv", "old.mjs", "new.ts");
   const transfer = run("--transfer", "old.mjs", "new.ts");
   assert.equal(transfer.status, 0, transfer.stderr);
+  assert.doesNotMatch(transfer.stdout, /seeded/);
   assert.equal(stored()["old.mjs"], undefined);
   assert.equal(stored()["new.ts"], undefined);
   git("add", allowance);
@@ -115,8 +119,50 @@ test("transfer carries every other rule's entry to the new path", (t) => {
   const transfer = run("--transfer", "old.mjs", "new.ts");
   assert.equal(transfer.status, 0, transfer.stderr);
   assert.match(transfer.stdout, /Transferred old\.mjs to new\.ts/);
+  assert.doesNotMatch(transfer.stdout, /seeded/);
   assert.deepEqual(stored()["new.ts"], { [sloppy]: 2 });
   assert.equal(stored()["old.mjs"], undefined);
   git("add", allowance);
   ok(run("--staged"));
+});
+
+test("transfer of a file with other entries reports the typed entries it seeded", (t) => {
+  const unsafe =
+    'const parsed = JSON.parse("1");\nexport const n = parsed.x;\n';
+  const { git, run, cwd } = oldMjs(t, twoViolations(2) + unsafe, {
+    [only]: 1,
+    [sloppy]: 2,
+  });
+  git("mv", "old.mjs", "new.ts");
+  const transfer = run("--transfer", "old.mjs", "new.ts");
+  assert.equal(transfer.status, 0, transfer.stderr);
+  assert.match(transfer.stdout, /Transferred old\.mjs to new\.ts/);
+  const file = readJson(readFileSync(join(cwd, allowance), "utf8"));
+  const entry = isRecord(file) ? file["new.ts"] : undefined;
+  assert.ok(isRecord(entry), JSON.stringify(file));
+  const total = Object.entries(entry)
+    .filter(([rule]) => typedRules.includes(rule))
+    .reduce((sum, [, n]) => sum + (typeof n === "number" ? n : 0), 0);
+  assert.ok(total >= 1, JSON.stringify(entry));
+  assert.match(
+    transfer.stdout,
+    new RegExp(
+      `seeded ${total} typed entries on new\\.ts; step 3 aims for none`,
+    ),
+  );
+});
+
+const typedRule = typedRules[0]!;
+const seededLine = (n: number) =>
+  `seeded ${n} typed entries on new.ts; step 3 aims for none`;
+
+test("seededMessage names the typed entries written, not the change in the count", () => {
+  const written = (n: number) => ({ "new.ts": { [typedRule]: n } });
+  assert.equal(seededMessage({}, written(3), "new.ts"), seededLine(3));
+  // The live count replaced a larger and a smaller existing entry.
+  assert.equal(seededMessage(written(5), written(3), "new.ts"), seededLine(3));
+  assert.equal(seededMessage(written(2), written(3), "new.ts"), seededLine(3));
+  // Nothing rewritten, nothing seeded.
+  assert.equal(seededMessage(written(3), written(3), "new.ts"), undefined);
+  assert.equal(seededMessage({}, {}, "new.ts"), undefined);
 });

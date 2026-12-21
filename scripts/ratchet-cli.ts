@@ -16,6 +16,7 @@ import {
 } from "./ratchet-base-allowance.ts";
 import {
   seedConversion,
+  seededMessage,
   typeScriptTransferRefusal,
 } from "./ratchet-transfer.ts";
 import {
@@ -159,10 +160,13 @@ function main(argv: string[], git: GitRun): number {
         return 1;
       }
       delete allowance[from!];
-      writeAllowance(seedFor(allowance));
+      const seeded = seedFor(allowance);
+      writeAllowance(seeded);
       console.log(
         `Dropped ${typescriptRule} for ${from} after Git detected the rename to ${to}. Later staged and committed checks cannot verify the pairing.`,
       );
+      const note = seededMessage(allowance, seeded, to!);
+      if (note) console.log(note);
       return 0;
     }
     const paths = mode === "--transfer" ? [] : trackedJavaScript(git);
@@ -192,25 +196,26 @@ function main(argv: string[], git: GitRun): number {
         }),
       );
     } else if (result.nextAllowance) {
-      writeAllowance(
-        mode === "--transfer"
-          ? seedFor(
-              mergeAllowances(
-                result.nextAllowance,
-                transferredTypeScript(allowance, from!, to!),
-              ),
-            )
-          : result.nextAllowance,
-      );
-      console.log(
-        mode === "--transfer"
-          ? `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
-              result.moved ?? {},
-            )
-              .map(([rule, amount]) => `${rule}=${amount}`)
-              .join(", ")}. ${transferNote}`
-          : "Shrank ratchet allowance.",
-      );
+      if (mode === "--transfer") {
+        const merged = mergeAllowances(
+          result.nextAllowance,
+          transferredTypeScript(allowance, from!, to!),
+        );
+        const next = seedFor(merged);
+        writeAllowance(next);
+        console.log(
+          `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
+            result.moved ?? {},
+          )
+            .map(([rule, amount]) => `${rule}=${amount}`)
+            .join(", ")}. ${transferNote}`,
+        );
+        const note = seededMessage(merged, next, to!);
+        if (note) console.log(note);
+      } else {
+        writeAllowance(result.nextAllowance);
+        console.log("Shrank ratchet allowance.");
+      }
     }
     return 0;
   }
