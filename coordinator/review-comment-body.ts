@@ -46,8 +46,6 @@ export function buildReviewCommentBody({
   marker: string;
   state: HandoffRun &
     SavedReviewState & {
-      // Set for a pull request review (ADR 0019): findings only, and the fixes it made are listed beside them.
-      reviewPrReview?: boolean;
       // The one line about the checks the review's fix commits failed, and what became of them.
       reviewFixChecksNote?: string | null;
       // The implement run's standards review (ADR 0020); absent for a run that had none, such as a pull request review.

@@ -24,7 +24,7 @@ export interface SavedReviewState {
   reviewGate?: ReviewGate | null;
   reviewAudit?: ReviewAudit | null;
   reviewAuditFlags?: AuditFlag[] | null;
-  // Set for a pull request review (ADR 0019).
+  // Set for a pull request review (ADR 0019): findings only, and the fixes it made are listed beside them.
   reviewPrReview?: boolean;
 }
 
