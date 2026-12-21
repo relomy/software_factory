@@ -76,6 +76,16 @@ export function locateBrowserTools(root = defaultBrowserToolsRoot()) {
 /**
  * The headless-shell executable Playwright's own `install` leaves for the version installed in `packageDirectory`,
  * found through its build's directory name in `browsers.json`. Throws, naming the build's path, when it is missing.
+ *
+ * Read from playwright-core 1.65.1 (the pin; later versions are not known to differ), whose source is the writer:
+ * - `browsers.json`, shipped in the package: `browsers[]` entries with `name` and `revision`, here
+ *   `chromium-headless-shell`.
+ * - `lib/coreBundle.js`, registry: a build installs into `<browsers path>/<name with "-" as "_">-<revision>`, and its
+ *   executable is `chrome-headless-shell-<platform>/chrome-headless-shell` (`.exe` on Windows), found here by name
+ *   because the platform directory varies.
+ * Under pnpm `playwright-core` sits beside the realpath of `playwright`; under npm it is hoisted into `node_modules`,
+ * hence the two places `browsers.json` is looked for. `coordinator/fixtures/playwright-core-*-browsers.json` are the
+ * real manifests.
  */
 function headlessShellExecutable(
   packageDirectory: string,

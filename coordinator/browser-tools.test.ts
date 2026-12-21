@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import {
   mkdir,
@@ -9,7 +10,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import {
   locateBrowserTools,
@@ -29,57 +30,76 @@ async function withRoot(body: (root: string) => Promise<void>) {
   }
 }
 
-const REVISIONS: Record<string, string> = {
-  "1.65.1": "1255",
-  "1.64.1": "1248",
-  "1.66.0": "1260",
-};
+// `browsers.json` of `playwright-core`, copied unchanged from npm (`npm pack playwright-core@<version>`), one per
+// version the tests install: 1.65.1 is the pin, 1.64.1 and 1.66.0 stand for repositories' versions.
+const browsersJson = (version: string) =>
+  readFileSync(
+    new URL(
+      `fixtures/playwright-core-${version}-browsers.json`,
+      import.meta.url,
+    ),
+    "utf8",
+  );
+const headlessShellBuild = (manifest: string) =>
+  `chromium_headless_shell-${(JSON.parse(manifest) as { browsers: { name: string; revision: string }[] }).browsers.find((browser) => browser.name === "chromium-headless-shell")!.revision}`;
 
-// Stands in for `pnpm install` and `playwright install` with Playwright's link-and-cleanup behaviour: an install
-// links its package path, then deletes every build no link to an existing path claims, unless GC is skipped.
+// Stands in for `pnpm install` and `playwright install` with Playwright's link-and-cleanup behaviour, as written in
+// playwright-core 1.65.1 `lib/coreBundle.js` (`install`, `_validateInstallationCache`, `_traverseBrowserInstallations`,
+// `_deleteStaleBrowsers`): an install writes `.links/<sha1 of the package path>` holding that path, then, unless
+// `PLAYWRIGHT_SKIP_BROWSER_GC` is set, deletes every browser directory that no link whose `browsers.json` still
+// loads claims, and every link whose does not.
 function fakePlaywright(): Installer {
   return async (file, _args, { cwd, env }) => {
     const browsers = env.PLAYWRIGHT_BROWSERS_PATH!;
+    const core = join(cwd, "node_modules/playwright-core");
     if (file === "pnpm") {
       const manifest = JSON.parse(
         await readFile(join(cwd, "package.json"), "utf8"),
       ) as { dependencies: { playwright: string } };
-      const revision = REVISIONS[manifest.dependencies.playwright]!;
       await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
       await writeFile(join(cwd, "node_modules/playwright/index.mjs"), "");
-      await mkdir(join(cwd, "node_modules/playwright-core"), {
-        recursive: true,
-      });
+      await mkdir(core, { recursive: true });
       await writeFile(
-        join(cwd, "node_modules/playwright-core/browsers.json"),
-        JSON.stringify({
-          browsers: [{ name: "chromium-headless-shell", revision }],
-        }),
+        join(core, "browsers.json"),
+        browsersJson(manifest.dependencies.playwright),
       );
       return;
     }
-    const core = JSON.parse(
-      await readFile(
-        join(cwd, "node_modules/playwright-core/browsers.json"),
-        "utf8",
-      ),
-    ) as { browsers: { revision: string }[] };
-    const build = `chromium_headless_shell-${core.browsers[0]!.revision}`;
-    await mkdir(join(browsers, build, "shell"), { recursive: true });
-    await writeFile(join(browsers, build, "shell/chrome-headless-shell"), "");
-    await mkdir(join(browsers, ".links"), { recursive: true });
-    await writeFile(join(browsers, ".links", build), cwd);
-    if (env.PLAYWRIGHT_SKIP_BROWSER_GC === "1") return;
-    const links = join(browsers, ".links");
-    const claimed = new Set(
-      readdirSync(links).filter((link) =>
-        existsSync(readFileSync(join(links, link), "utf8")),
-      ),
+    const build = headlessShellBuild(
+      await readFile(join(core, "browsers.json"), "utf8"),
     );
+    const executable = join(
+      browsers,
+      build,
+      "chrome-headless-shell-linux64/chrome-headless-shell",
+    );
+    await mkdir(dirname(executable), { recursive: true });
+    await writeFile(executable, "");
+    const links = join(browsers, ".links");
+    await mkdir(links, { recursive: true });
+    await writeFile(
+      join(links, createHash("sha1").update(core).digest("hex")),
+      core,
+    );
+    if (env.PLAYWRIGHT_SKIP_BROWSER_GC === "1") return;
+    const claimed = new Set<string>();
+    const broken: string[] = [];
+    for (const link of readdirSync(links)) {
+      try {
+        claimed.add(
+          headlessShellBuild(
+            readFileSync(
+              join(readFileSync(join(links, link), "utf8"), "browsers.json"),
+              "utf8",
+            ),
+          ),
+        );
+      } catch {
+        broken.push(link);
+      }
+    }
     await Promise.all([
-      ...readdirSync(links)
-        .filter((link) => !claimed.has(link))
-        .map((link) => rm(join(links, link))),
+      ...broken.map((link) => rm(join(links, link))),
       ...readdirSync(browsers)
         .filter((entry) => entry.startsWith("chromium_") && !claimed.has(entry))
         .map((entry) =>
@@ -336,7 +356,7 @@ test("every install runs with browser cleanup skipped, so pin and repository ver
       [
         "chromium_headless_shell-1248",
         "chromium_headless_shell-1255",
-        "chromium_headless_shell-1260",
+        "chromium_headless_shell-1259",
       ],
     );
   }));
@@ -352,7 +372,7 @@ test("an install that leaves no headless-shell executable is an error naming the
       provisionRepositoryChromium(tools, "1.66.0", noDownload),
       {
         message: new RegExp(
-          `executable is missing under .*${join(tools.browsersPath, "chromium_headless_shell-1260").replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")}`,
+          `executable is missing under .*${join(tools.browsersPath, "chromium_headless_shell-1259").replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")}`,
           "u",
         ),
       },
@@ -390,7 +410,7 @@ test("a marker whose executable is gone does not skip the install", () =>
     const run = fakePlaywright();
     const tools = await provisionBrowserTools(root, run);
     await provisionRepositoryChromium(tools, "1.66.0", run);
-    await rm(join(tools.browsersPath, "chromium_headless_shell-1260"), {
+    await rm(join(tools.browsersPath, "chromium_headless_shell-1259"), {
       recursive: true,
     });
     let installs = 0;
@@ -400,7 +420,7 @@ test("a marker whose executable is gone does not skip the install", () =>
     });
     assert.equal(installs, 2);
     assert.equal(
-      existsSync(join(tools.browsersPath, "chromium_headless_shell-1260")),
+      existsSync(join(tools.browsersPath, "chromium_headless_shell-1259")),
       true,
     );
   }));
