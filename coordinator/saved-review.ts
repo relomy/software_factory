@@ -12,7 +12,6 @@ import {
   reviewGateOf,
   savedReviewGate,
   type ReviewGate,
-  type TestFileCheck,
 } from "./review-gate.ts";
 
 /** The run-state fields a review's result is kept in. */
@@ -70,7 +69,7 @@ export function readReview(state: SavedReviewState) {
     findings: state.reviewFindings ?? [],
     criteria: state.reviewCriteria ?? [],
     auditFlags: state.reviewAuditFlags ?? [],
-    testFileCheck: gate?.testFileCheck as TestFileCheck | undefined,
+    testFileCheck: gate?.testFileCheck,
     prReview: state.reviewPrReview === true,
     gate,
   };
