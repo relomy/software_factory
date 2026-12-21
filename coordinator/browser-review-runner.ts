@@ -373,8 +373,8 @@ export function sandcastleRunner(
     throw new Error(
       `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle does not support the \`machServices\` option (0.15.0 or later). Run \`npm run setup\` in the coordinator checkout to install the pinned version, then request the run again.`,
     );
-  let tools: BrowserTools;
   // Looked up now, so a host that cannot run the review does not first spend implementation and checks.
+  let tools: BrowserTools;
   try {
     tools = locateTools();
   } catch (error) {
