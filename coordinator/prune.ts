@@ -301,12 +301,12 @@ async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
   }
 }
 
-async function planRuns(directory: string, records: Records) {
-  const runtime = join(directory, "runtime");
-  const cacheRoot = join(directory, "cache");
-  // Keyed by real path, so records that spell one run directory differently (a symlinked state directory) plan it once.
-  // The first spelling is the one shown.
-  const real = async (path: string) => (await realpathIfPresent(path)) ?? path;
+const realOrSelf = async (path: string) =>
+  (await realpathIfPresent(path)) ?? path;
+
+// One plan for each run directory the records name, keyed by real path so a symlinked state directory plans it once; the
+// first spelling is shown. Shared by `prune` and the end-of-run removal.
+async function planRecordedRuns(runtime: string, records: Records) {
   const byDirectory = new Map<
     string,
     { directory: string; saved: SavedRecord[] }
@@ -316,30 +316,12 @@ async function planRuns(directory: string, records: Records) {
     if (typeof path !== "string") continue;
     const run = dirname(resolve(path));
     // oxlint-disable-next-line eslint/no-await-in-loop -- One record at a time.
-    const key = await real(run);
+    const key = await realOrSelf(run);
     const entry = byDirectory.get(key) ?? { directory: run, saved: [] };
     entry.saved.push(saved);
     byDirectory.set(key, entry);
   }
-  const named = new Set(byDirectory.keys());
-  const found = await Promise.all(
-    (await listNames(runtime)).map(async (name) => ({
-      name,
-      path: await real(join(runtime, name)),
-    })),
-  );
-  const names = found
-    .filter(({ path }) => !named.has(path))
-    .map((item) => item.name);
   const runtimeReal = await realpathIfPresent(runtime);
-  const plans: RunPlan[] = names.map((name) => ({
-    directory: join(runtime, name),
-    skipped: "no record",
-    tasks: [],
-    paths: [],
-    containers: new Map(),
-    cacheRuns: new Map(),
-  }));
   const byRecord: RunPlan[] = [];
   for (const { directory: run, saved } of [...byDirectory.values()].sort(
     (a, b) => (a.directory < b.directory ? -1 : 1),
@@ -366,6 +348,30 @@ async function planRuns(directory: string, records: Records) {
       plan.paths = [];
     }
   }
+  return { byRecord, named: new Set(byDirectory.keys()) };
+}
+
+async function planRuns(directory: string, records: Records) {
+  const runtime = join(directory, "runtime");
+  const cacheRoot = join(directory, "cache");
+  const { byRecord, named } = await planRecordedRuns(runtime, records);
+  const found = await Promise.all(
+    (await listNames(runtime)).map(async (name) => ({
+      name,
+      path: await realOrSelf(join(runtime, name)),
+    })),
+  );
+  const names = found
+    .filter(({ path }) => !named.has(path))
+    .map((item) => item.name);
+  const plans: RunPlan[] = names.map((name) => ({
+    directory: join(runtime, name),
+    skipped: "no record",
+    tasks: [],
+    paths: [],
+    containers: new Map(),
+    cacheRuns: new Map(),
+  }));
   plans.push(...byRecord);
   await pairCaches(cacheRoot, byRecord);
   for (const plan of byRecord)
@@ -467,10 +473,10 @@ async function removePlanPaths(
 }
 
 /**
- * Removes the regenerable dependency output of one run that has just ended, and its task's cache, by the rules `prune`
- * applies: the same selection (`selectRun`, `cacheHold`, `pairCaches`) and removal (`removePlanPaths`), called with the
- * run's own saved state and no directory scan. A run that is not settled, published and clean removes nothing. A failed
- * removal is logged to `stderr` and never thrown.
+ * Removes the regenerable dependency output of one run that has just ended, and its task's cache, by `prune`'s rules:
+ * the same selection (`planRecordedRuns`, `pairCaches`) and removal (`removePlanPaths`), from the task's own saved state
+ * and archive, with no directory scan. A run `prune` would skip, or whose cache it would hold back, removes nothing; only
+ * this run's paths go. A failed removal is logged to `stderr` and never thrown.
  */
 export async function pruneFinishedRun({
   stateDirectory,
@@ -490,23 +496,13 @@ export async function pruneFinishedRun({
     const path = state.runRepository?.repositoryPath;
     if (typeof path !== "string") return;
     const run = dirname(resolve(path));
-    const plan: RunPlan = {
-      directory: run,
-      tasks: [taskId],
-      paths: [],
-      containers: new Map(),
-      cacheRuns: new Map(),
-    };
-    plan.skipped = await selectRun(
-      await realpathIfPresent(join(directory, "runtime")),
-      run,
-      [{ taskId, record: state }],
-      plan,
+    const { byRecord } = await planRecordedRuns(
+      join(directory, "runtime"),
+      await loadTaskRecords(directory, taskId, state),
     );
-    if (plan.skipped) return;
-    const records = await loadTaskRecords(directory, taskId, state);
-    if (cacheHold(taskId, records)) return;
-    await pairCaches(join(directory, "cache"), [plan]);
+    const plan = byRecord.find((item) => item.directory === run);
+    if (!plan || plan.skipped) return;
+    await pairCaches(join(directory, "cache"), byRecord);
     if (plan.skipped) return;
     const failures = await removePlanPaths(
       plan,

@@ -228,3 +228,23 @@ test("the cache and dependency directories stay while another record of the task
     assert.ok(await exists(cache));
     assert.ok(await exists(join(run.repository, "node_modules")));
   }));
+
+test("the cache and dependency directories stay while another run of the task is held back by prune's own rule", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "alpha" });
+    const cache = await addCache(state, "alpha");
+    // A published run of the same task that prune skips as dirty: no record of it can resume, so `cacheHold` passes,
+    // but `prune` holds the task's cache and its other runs while a run of the task is skipped.
+    const earlier = await addRun(state, {
+      task: "alpha",
+      directory: "alpha-earlier",
+      archivedAs: "earlier",
+    });
+    await writeFile(join(earlier.repository, "stray.txt"), "dirty\n");
+    const dry = await prune(state, ["--dry-run"]);
+    assert.ok(!dry.out.some((line) => line.startsWith("  /")));
+    const { trial } = await endRun(state, run, "alpha");
+    assert.deepEqual(trial.removed, []);
+    assert.ok(await exists(cache));
+    assert.ok(await exists(join(run.repository, "node_modules")));
+  }));
