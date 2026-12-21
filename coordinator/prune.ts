@@ -226,12 +226,20 @@ async function assertClean(
     throw new Error("the task ref does not point at the recorded head");
 }
 
-// A listed name is removable only when git ignores it and tracks nothing beneath it.
+// A listed name is removable only when git ignores it and tracks nothing beneath it. The path is given to git as a
+// literal: `./` keeps a name like `:(top)q` from being read as pathspec magic by `check-ignore`, which has no literal mode.
 async function removableByGit(root: string, relative: string) {
-  const ignored = await git(root, "check-ignore", "-q", "--", relative);
+  const ignored = await git(root, "check-ignore", "-q", "--", `./${relative}`);
   if (ignored.code === 1) return false;
   if (ignored.code !== 0) throw new Error("git check-ignore failed");
-  const tracked = await git(root, "ls-files", "-z", "--", relative);
+  const tracked = await git(
+    root,
+    "--literal-pathspecs",
+    "ls-files",
+    "-z",
+    "--",
+    relative,
+  );
   if (tracked.code !== 0) throw new Error("git ls-files failed");
   return tracked.stdout === "";
 }

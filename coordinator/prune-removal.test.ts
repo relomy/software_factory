@@ -211,3 +211,21 @@ test("a removal that fails is reported with its path, other runs still prune, an
     assert.equal(await exists(join(good.repository, "node_modules")), false);
     assert.equal(await exists(failing), true);
   }));
+
+test("keeps a tracked dist/ whose parent directory name looks like git pathspec magic", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, {
+      task: "alpha",
+      directories: [],
+      tracked: { ":(top)q/dist/k.txt": "tracked\n" },
+    });
+    await writeFile(join(run.repository, ".git", "info", "exclude"), "dist\n", {
+      flag: "a",
+    });
+    const result = await prune(state);
+    assert.equal(result.exitCode, 0, result.text + result.errorText);
+    assert.equal(
+      await exists(join(run.repository, ":(top)q", "dist", "k.txt")),
+      true,
+    );
+  }));
