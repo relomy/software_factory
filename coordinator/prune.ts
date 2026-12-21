@@ -372,7 +372,6 @@ async function planRuns(directory: string, records: Records) {
     for (const task of tasks) {
       const cache = join(cacheRoot, task);
       if (cacheTaken.has(cache)) continue;
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one cache directory at a time.
       if (
         // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
         await lstat(cache).then(
