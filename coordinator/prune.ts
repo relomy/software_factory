@@ -184,11 +184,15 @@ async function git(cwd: string, ...args: string[]) {
   }
 }
 
-// Whether `lstat` finds the path itself, a symlink included and never followed.
+// Whether `lstat` finds the path itself, a symlink included and never followed. Only a missing path is false; any other
+// failure (EACCES, ELOOP) is a real error, so a path git or the filesystem hides is never taken for absent.
 const exists = (path: string) =>
   lstat(path).then(
     () => true,
-    () => false,
+    (error: unknown) => {
+      if (isMissing(error, { notADirectory: true })) return false;
+      throw error;
+    },
   );
 
 // The real path, or undefined when the path is missing; any other failure (EACCES, ELOOP) is a real error.
@@ -340,7 +344,7 @@ async function planRuns(directory: string, records: Records) {
     const run = dirname(resolve(path));
     byDirectory.set(run, [...(byDirectory.get(run) ?? []), saved]);
   }
-  const real = (path: string) => realpath(path).catch(() => path);
+  const real = async (path: string) => (await realpathIfPresent(path)) ?? path;
   const named = new Set(await Promise.all([...byDirectory.keys()].map(real)));
   const found = await Promise.all(
     (await listNames(runtime)).map(async (name) => ({

@@ -426,3 +426,21 @@ test("an interrupt still reports the runs, the summary and the freed bytes, with
       false,
     );
   }));
+
+test("an unreadable cache directory stops the command before any removal instead of splitting the pair", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "alpha" });
+    await addCache(state, "alpha");
+    const cacheRoot = join(state.stateDirectory, "cache");
+    await chmod(cacheRoot, 0);
+    try {
+      const result = await prune(state);
+      assert.notEqual(result.exitCode, 0);
+      assert.match(result.errorText, /EACCES/u);
+    } finally {
+      await chmod(cacheRoot, 0o700);
+    }
+    for (const name of ["node_modules", ".venv"])
+      assert.equal(await exists(join(run.repository, name)), true);
+    assert.equal(await exists(join(cacheRoot, "alpha")), true);
+  }));
