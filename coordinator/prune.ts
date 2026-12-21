@@ -191,6 +191,16 @@ const exists = (path: string) =>
     () => false,
   );
 
+// The real path, or undefined when the path is missing; any other failure (EACCES, ELOOP) is a real error.
+async function realpathIfPresent(path: string) {
+  try {
+    return await realpath(path);
+  } catch (error) {
+    if (isMissing(error, { notADirectory: true })) return undefined;
+    throw error;
+  }
+}
+
 // Every worktree of the run repository, itself included, inside the run directory.
 async function worktreeRoots(runDirectory: string, repository: string) {
   const listed = await git(repository, "worktree", "list", "--porcelain");
@@ -340,6 +350,7 @@ async function planRuns(directory: string, records: Records) {
   const names = found
     .filter(({ path }) => !named.has(path))
     .map((item) => item.name);
+  const runtimeReal = await realpathIfPresent(runtime);
   const plans: RunPlan[] = names.map((name) => ({
     directory: join(runtime, name),
     skipped: "no record",
@@ -353,7 +364,7 @@ async function planRuns(directory: string, records: Records) {
     const plan: RunPlan = { directory: run, paths: [], containers: new Map() };
     plans.push(plan);
     // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
-    plan.skipped = await selectRun(runtime, run, saved, plan);
+    plan.skipped = await selectRun(runtimeReal, run, saved, plan);
     if (plan.skipped) continue;
     const tasks = [...new Set(saved.map((item) => item.taskId))];
     const held = tasks
@@ -392,7 +403,7 @@ function cacheHold(task: string, records: Records) {
 
 // Chooses one run directory's dependency directories into `plan.paths`; returns why the run is skipped, if it is.
 async function selectRun(
-  runtime: string,
+  runtimeReal: string | undefined,
   run: string,
   saved: SavedRecord[],
   plan: RunPlan,
@@ -408,7 +419,7 @@ async function selectRun(
     if (isMissing(error)) return "run directory missing";
     throw error;
   }
-  if (dirname(runReal) !== (await realpath(runtime)))
+  if (runtimeReal === undefined || dirname(runReal) !== runtimeReal)
     return "run directory is outside runtime";
   const repository = join(runReal, "repository");
   try {

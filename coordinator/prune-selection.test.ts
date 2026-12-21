@@ -361,3 +361,30 @@ test("an interrupt stops the removals after the current path, releases the lease
     );
     assert.equal(left.length, 1);
   }));
+
+test("skips a run outside runtime when there is no runtime directory, instead of aborting the command", () =>
+  withPruneState(async (state) => {
+    await addRun(state, {
+      task: "alpha",
+      record: (head) => ({
+        runRepository: {
+          status: "initialized",
+          repositoryPath: join(state.stateDirectory, "elsewhere", "repository"),
+          currentHead: head,
+          startingCommit: head,
+          taskRef: "refs/heads/factory/alpha",
+        },
+      }),
+    });
+    await mkdir(join(state.stateDirectory, "elsewhere", "repository"), {
+      recursive: true,
+    });
+    await rm(join(state.stateDirectory, "runtime"), { recursive: true });
+    const result = await prune(state, ["--dry-run"]);
+    assert.equal(result.errorText, "");
+    assert.equal(result.exitCode, 0, result.text);
+    assert.match(
+      result.text,
+      /elsewhere skipped: run directory is outside runtime/u,
+    );
+  }));
