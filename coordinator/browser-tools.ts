@@ -140,7 +140,7 @@ function headlessShellExecutable(
   const executable = findHeadlessShell(build);
   if (executable === undefined)
     throw new Error(
-      `Browser environment error: the headless-shell executable is missing under ${build} after \`playwright install\``,
+      `Browser environment error: the headless-shell executable is missing under ${build}`,
     );
   return executable;
 }
@@ -411,6 +411,8 @@ export async function provisionRepositoryChromium(
   const marker = join(tools.directory, `.repository-chromium-${version}`);
   // The marker records the executable it vouches for, so it counts only while that file exists.
   if (existsSync(marker) && existsSync(readFileSync(marker, "utf8"))) return;
+  // Before any download: a pin whose build is gone fails the install's check below anyway, on every attempt.
+  headlessShellExecutable(tools.directory, tools.browsersPath);
   const staging = await mkdtemp(join(dirname(tools.directory), ".staging-"));
   try {
     await writeFile(

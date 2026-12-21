@@ -463,6 +463,24 @@ test("a repository's Playwright without a headless-shell build in its manifest i
     );
   }));
 
+test("a repository install does not download anything while the pin's executable is gone", () =>
+  withRoot(async (root) => {
+    const run = fakePlaywright();
+    const tools = await provisionBrowserTools(root, run);
+    await rm(join(tools.browsersPath, "chromium_headless_shell-1255"), {
+      recursive: true,
+    });
+    let installs = 0;
+    await assert.rejects(
+      provisionRepositoryChromium(tools, "1.66.0", async (...args) => {
+        installs += 1;
+        await run(...args);
+      }),
+      { message: /executable is missing under/u },
+    );
+    assert.equal(installs, 0);
+  }));
+
 test("a marker whose executable is gone does not skip the install", () =>
   withRoot(async (root) => {
     const run = fakePlaywright();
