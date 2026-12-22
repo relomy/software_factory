@@ -141,10 +141,10 @@ function realRunners(
         };
       },
       resolveGitTool: hostGit,
-      sandboxProvider: ((sandboxOptions: unknown) => ({
+      sandboxProvider: (sandboxOptions: unknown) => ({
         provider: "fixture-seatbelt",
         options: sandboxOptions,
-      })) as never,
+      }),
     });
     return runner;
   };
@@ -212,10 +212,10 @@ async function withRun(
             session: { mode: "gh-fallback", secrets: () => [] } as never,
             createWriters: () =>
               Promise.resolve({ tracker: labelTracker, identity }) as never,
-            createActivityTracker: (() => ({
+            createActivityTracker: () => ({
               tracker: labelTracker,
               identity,
-            })) as never,
+            }),
             writeRunRecord: () => Promise.resolve(),
             createPhaseRunner: runners(root, executions) as never,
           },
