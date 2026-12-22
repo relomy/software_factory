@@ -4,11 +4,12 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import type { SandcastleRunner } from "./browser-review-runner.ts";
 import { DASHBOARD_ORIGIN } from "./browser-review-fixtures.ts";
+import { provisionFakePin } from "./browser-tools-fakes.ts";
 import type { CliOptions } from "./cli-options.ts";
 import { makePhaseRunner } from "./cli.ts";
 import { gitChildEnv } from "./git-env.ts";
@@ -34,9 +35,7 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
     ".local/share/software-factory/browser-tools/playwright-1.65.1",
   );
   try {
-    await mkdir(join(tools, "node_modules/playwright"), { recursive: true });
-    await mkdir(join(tools, "browsers"));
-    await writeFile(join(tools, "node_modules/playwright/index.mjs"), "");
+    await provisionFakePin(tools);
     execFileSync(
       "git",
       ["-C", fixture.source, "remote", "add", "origin", DASHBOARD_ORIGIN],

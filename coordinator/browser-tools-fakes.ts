@@ -27,6 +27,31 @@ export const browsersJson = (version: string) =>
 export const headlessShellBuild = (manifest: string) =>
   `chromium_headless_shell-${(JSON.parse(manifest) as { browsers: { name: string; revision: string }[] }).browsers.find((browser) => browser.name === "chromium-headless-shell")!.revision}`;
 
+// A valid fake of the pin's provisioned directory, as `locateBrowserTools` requires it: the `playwright` module, the
+// `playwright-core` manifest and the headless-shell executable of the build it names, with the manifest of the pin
+// the directory is named for (`playwright-<version>`).
+export async function provisionFakePin(directory: string) {
+  const version = directory.slice(directory.lastIndexOf("playwright-") + 11);
+  const manifest = browsersJson(version);
+  await mkdir(join(directory, "node_modules/playwright"), { recursive: true });
+  await writeFile(join(directory, "node_modules/playwright/index.mjs"), "");
+  await mkdir(join(directory, "node_modules/playwright-core"), {
+    recursive: true,
+  });
+  await writeFile(
+    join(directory, "node_modules/playwright-core/browsers.json"),
+    manifest,
+  );
+  const executable = join(
+    directory,
+    "browsers",
+    headlessShellBuild(manifest),
+    "chrome-headless-shell-linux64/chrome-headless-shell",
+  );
+  await mkdir(dirname(executable), { recursive: true });
+  await writeFile(executable, "");
+}
+
 // Stands in for `pnpm install` and `playwright install` with Playwright's link-and-cleanup behaviour, as written in
 // playwright-core 1.65.1 `lib/coreBundle.js` (`install`, `_validateInstallationCache`, `_traverseBrowserInstallations`,
 // `_deleteStaleBrowsers`): an install writes `.links/<sha1 of the package path>` holding that path, then, unless

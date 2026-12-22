@@ -22,6 +22,7 @@ import {
   type FactoryResult,
   type SandboxOptions,
 } from "./browser-review-fixtures.ts";
+import { provisionFakePin } from "./browser-tools-fakes.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { main, makePhaseRunner } from "./cli.ts";
 import { fakeGitHub, type FakePullRequest } from "./browser-run-github.ts";
@@ -140,9 +141,7 @@ async function openDashboard(
     root,
     "home/.local/share/software-factory/browser-tools/playwright-1.65.1",
   );
-  await mkdir(join(tools, "node_modules/playwright"), { recursive: true });
-  await mkdir(join(tools, "browsers"));
-  await writeFile(join(tools, "node_modules/playwright/index.mjs"), "");
+  await provisionFakePin(tools);
   // With `probe`, setup and the checks each end in a command that prints the diff base it sees.
   const probes = (kind: string) => (probe ? [diffBaseProbe(kind)] : []);
 
