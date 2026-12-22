@@ -1,4 +1,5 @@
 // Run admission: what `run` checks and reads before a run starts (the saved record, its route, the task and its starting commit). Hides where the task comes from and which refusals (ADR 0007) and retries (ADR 0010) apply.
+import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.ts";
 import { issueNeedsAttention } from "./activity.ts";
@@ -146,14 +147,23 @@ export async function admitRun(
       },
     );
   if (options.routeSavedState) {
-    requestRoute = routeImplementRequest(savedRecord);
+    // The trusted request: `--issue` and the repository resolved from the checkout, never the saved record.
+    const trusted = {
+      repo: resolvedRepository!,
+      issue: options.issue!,
+      sourcePath: realpathSync(resolve(options.repositoryPath)),
+    };
+    requestRoute = routeImplementRequest(savedRecord, { trusted });
     if (needsCurrentTask(requestRoute)) {
       setRequestSummary(routingInputUnavailable);
       routedTask = await fetchIssueTask();
       routedTask.input.head = resolveMainTip({
         repositoryPath: resolve(options.repositoryPath),
       });
-      requestRoute = routeImplementRequest(savedRecord, { task: routedTask });
+      requestRoute = routeImplementRequest(savedRecord, {
+        task: routedTask,
+        trusted,
+      });
     }
     if (requestRoute.route === "refuse") {
       setRequestSummary(requestRoute);

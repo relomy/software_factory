@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import {
   assertSavedActivityTarget,
   assertSourceAssociation,
+  isSourceAssociation,
   type ActivityTarget,
 } from "./activity.ts";
 import { sameIdentity, taskContentIdentity } from "./coordinator-identity.ts";
@@ -46,6 +47,8 @@ export interface ResumeRequest {
       ) => { currentHead: string })
     | undefined;
   suppliedSource: unknown;
+  /** The checkout the request resolved its repository from; a retry recovers a missing association against it. */
+  suppliedCheckout?: string;
   suppliedTarget?: ActivityTarget;
   resumePublication: boolean;
   retryEnded: boolean;
@@ -62,6 +65,7 @@ export async function resumeOrStartRun({
   intervention,
   reopenRunRepository,
   suppliedSource,
+  suppliedCheckout,
   suppliedTarget,
   resumePublication,
   retryEnded,
@@ -75,6 +79,7 @@ export async function resumeOrStartRun({
           stateDirectory,
           taskId: task.id,
           suppliedSource,
+          suppliedCheckout,
           suppliedTarget,
           diagnosticsRunId,
           task,
@@ -291,9 +296,14 @@ export async function resumeOrStartRun({
           : []),
       ],
       history: [],
+      // Saved before setup can fail, so a retry of an early setup failure still names its issue. A Review's target is
+      // its pull request, saved at the first turn; an association saved earlier would read as an issue target.
       ...(retryMetadata?.sourceAssociation
         ? { sourceAssociation: retryMetadata.sourceAssociation }
-        : {}),
+        : isSourceAssociation(suppliedSource) &&
+            suppliedTarget?.kind === "issue"
+          ? { sourceAssociation: { ...suppliedSource } }
+          : {}),
       ...(retryMetadata
         ? { retryOf: retryMetadata.retryOf, runNumber: retryMetadata.runNumber }
         : {}),
