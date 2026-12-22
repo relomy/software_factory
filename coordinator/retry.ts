@@ -127,8 +127,6 @@ function commentsChanged(state: RetryCandidate, task: RetryTask | undefined) {
   );
 }
 
-// An abandoned record is judged by its saved outcome like any other, and so is one a source-git guard stopped
-// (`sourceGitDiff`): a retry starts a new run repository and leaves the old one untouched.
 // A record without a source association is recoverable only for a setup failure on the starting commit, and only when
 // the trusted request and the saved task id and branch name the same issue. A saved activity target must not differ.
 // Filenames, titles and free text prove nothing.
@@ -161,6 +159,8 @@ function recoverableSetup(state: RetryCandidate) {
   return basis === "setup" && setupOnStartingCommit(state);
 }
 
+// An abandoned record is judged by its saved outcome like any other, and so is one a source-git guard stopped
+// (`sourceGitDiff`): a retry starts a new run repository and leaves the old one untouched.
 export function retryProblem(
   state: RetryCandidate,
   { task, trusted }: { task?: RetryTask; trusted?: SourceIssue } = {},
