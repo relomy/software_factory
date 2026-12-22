@@ -13,7 +13,7 @@ A direct `run --issue` execution, a manual task, a supported engine resume and a
 - **Unmanaged overlap is allowed.** An unmanaged run for the same issue may execute at the same time and keep running after the canonical label is removed. The label never restricts execution.
 - **Coordinator-owned labels.** The factory owns `agent:in-progress` and
   `agent:needs-attention`, which means a factory run on this item needs you. Which end sets or clears which label, and on which item, is in the table in [run-ends.md](run-ends.md). Accepting an implementation or
-  publication recovery, or starting a Review, clears attention. It adds and removes labels by name,
+  publication recovery, or starting a Review, clears attention. `update-branch` does not clear it at admission, and removes it at a clean end only when an earlier `update-branch` run set it ([run-lifecycle.md](run-lifecycle.md#updating-a-pull-requests-branch)). It adds and removes labels by name,
   preserves unrelated labels, and expects both labels to be provisioned once
   on the repository. A missing label produces a best-effort warning and does
   not stop unattended GitHub access. `npm run onboard -- <owner/repo>` creates

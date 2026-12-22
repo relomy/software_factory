@@ -45,7 +45,7 @@ import {
 import { parseRecordedRunRepository } from "./saved-run-validation.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import { issueActivity } from "./source-association-request.ts";
-import { withStopCode } from "./stop-code.ts";
+import { installRunAbort } from "./run-abort.ts";
 // Two non-null assertions, links the types cannot express (a guard would be new behaviour):
 // `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`), and
 // `options.issue!` in a retry refusal (a retry is routed from `--issue`).
@@ -138,27 +138,11 @@ export async function executeAdmittedRun(
         lifecycle.record(event, details),
       )
     : () => {};
-  const controller = new AbortController();
-  const abort = (signalName: string) =>
-    controller.abort(new Error(`Received ${signalName}`));
-  const onInterrupt = () => {
-    lifecycle.record("signal-received", { signal: "SIGINT" });
-    abort("SIGINT");
-  };
-  const onTerminate = () => {
-    lifecycle.record("signal-received", { signal: "SIGTERM" });
-    abort("SIGTERM");
-  };
-  process.once("SIGINT", onInterrupt);
-  process.once("SIGTERM", onTerminate);
+  const abort = installRunAbort({
+    deadlineMinutes: options.deadlineMinutes,
+    onSignal: (signal) => lifecycle.record("signal-received", { signal }),
+  });
   const deadlineAt = Date.now() + options.deadlineMinutes * 60_000;
-  const deadline = setTimeout(
-    () =>
-      controller.abort(
-        withStopCode(new Error("Run exceeded its deadline"), "timeout"),
-      ),
-    options.deadlineMinutes * 60_000,
-  );
 
   let state;
   let runError;
@@ -166,8 +150,8 @@ export async function executeAdmittedRun(
     state = await runTask(task, phaseRunner, stateDirectory, {
       coordinatorIdentity,
       signal: hostAccess
-        ? AbortSignal.any([controller.signal, hostAccess.signal])
-        : controller.signal,
+        ? AbortSignal.any([abort.signal, hostAccess.signal])
+        : abort.signal,
       deadlineAt,
       resumeChecks: options.resumeChecks,
       resumePublication,
@@ -348,9 +332,7 @@ export async function executeAdmittedRun(
       throw error;
     }
   } finally {
-    clearTimeout(deadline);
-    process.off("SIGINT", onInterrupt);
-    process.off("SIGTERM", onTerminate);
+    abort.dispose();
     removeUncaughtReporter();
   }
   if (retryEnded && state.retryOf)

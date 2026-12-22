@@ -1,0 +1,275 @@
+// `update-branch` stopped by a real signal, through the real command (`runUpdateBranchCommand`) in a real child
+// process. The slow step is a real process that the run's signal must stop. The overall deadline is the same abort and
+// is tested in-process with a mocked clock, because a real one is at least a minute.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { mock } from "node:test";
+import { childEnv } from "../scripts/test-support/child-env.ts";
+import { assertCanonicalAdmission } from "./activity.ts";
+import { waitForFile } from "./file-barrier.ts";
+import { PR_BRANCH, scenario, seedWith } from "./update-branch-fixture.ts";
+import { runUpdateBranchCommand } from "./update-branch-command.ts";
+
+const child = new URL("./update-branch-signal-child.ts", import.meta.url)
+  .pathname;
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+for (const signal of ["SIGTERM", "SIGINT"] as const)
+  test(`a real ${signal} stops the command: the slow step ends, nothing is pushed, the record is concluded and the labels and lease are released`, async () => {
+    const root = mkdtempSync(join(tmpdir(), "update-branch-signal-"));
+    const processes: ReturnType<typeof spawn>[] = [];
+    try {
+      const context = scenario(root);
+      context.onPullRequest({ "a.txt": seedWith(3, "pull request line") });
+      // The target's commands come from the base tip.
+      context.onBase({
+        "b.txt": "base\n",
+        ".factory.json": JSON.stringify({ checks: ["true"] }),
+      });
+      context.clone();
+      const home = join(root, "home");
+      const canonical = join(
+        home,
+        ".local",
+        "share",
+        "software-factory",
+        "coordinator",
+      );
+      mkdirSync(canonical, { recursive: true });
+      const shared = join(root, "shared");
+      mkdirSync(shared);
+      writeFileSync(join(shared, "labels.json"), JSON.stringify(["bug"]));
+      const before = context.remoteHead();
+
+      const proc = spawn(
+        process.execPath,
+        [
+          child,
+          "--pr",
+          "7",
+          "--repo",
+          context.checkout,
+          "--runner",
+          "sandcastle",
+          "--claude-token-file",
+          "/unused",
+        ],
+        {
+          env: childEnv({
+            ...process.env,
+            HOME: home,
+            UB_SHARED: shared,
+            UB_ORIGIN: context.origin,
+            UB_BRANCH: PR_BRANCH,
+          }),
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      processes.push(proc);
+      let stderr = "";
+      proc.stderr!.on("data", (chunk) => (stderr += chunk));
+      const closed = new Promise<number | null>((resolve) =>
+        proc.on("close", resolve),
+      );
+
+      // A child that dies before its slow step is a failure to read, not a minute of waiting.
+      await Promise.race([
+        waitForFile(join(shared, "checks.started")),
+        closed.then((exit) => {
+          throw new Error(
+            `the command ended early (${exit}): ${stderr}${existsSync(join(shared, "comments.log")) ? readFileSync(join(shared, "comments.log"), "utf8") : ""}`,
+          );
+        }),
+      ]);
+      const slow = Number(readFileSync(join(shared, "slow.pid"), "utf8"));
+      assert.ok(alive(slow), "the slow step is running");
+      assert.deepEqual(
+        JSON.parse(readFileSync(join(shared, "labels.json"), "utf8")),
+        ["bug", "agent:in-progress"],
+        "the run is marked while it works",
+      );
+
+      proc.kill(signal);
+      const code = await closed;
+
+      // needs-human: exit 3. The process exited by itself, not by the signal's default action.
+      assert.equal(code, 3, stderr);
+      assert.equal(context.remoteHead(), before, "nothing was pushed");
+      for (let tries = 0; alive(slow) && tries < 100; tries += 1)
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Poll until the stopped step is gone.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(alive(slow), false, "the slow step was stopped");
+      assert.equal(existsSync(join(canonical, "active-task.lock")), false);
+      assert.deepEqual(
+        JSON.parse(readFileSync(join(shared, "labels.json"), "utf8")),
+        ["bug", "agent:needs-attention"],
+        "agent:in-progress is removed",
+      );
+      const [name] = readdirSync(canonical).filter((file) =>
+        file.startsWith("update-branch-"),
+      );
+      const saved = JSON.parse(
+        readFileSync(join(canonical, name!), "utf8"),
+      ) as { status?: string; updateBranch: { outcome: string } };
+      assert.equal(saved.status, undefined);
+      assert.equal(saved.updateBranch.outcome, "needs-human");
+      assert.match(
+        readFileSync(join(shared, "comments.log"), "utf8"),
+        new RegExp(`Received ${signal}`, "u"),
+      );
+      assert.equal(
+        existsSync(join(shared, "run-record.json")),
+        true,
+        "the run record was written",
+      );
+      await assertCanonicalAdmission({
+        stateDirectory: canonical,
+        selectedTaskId: "review-9",
+      });
+    } finally {
+      for (const proc of processes) proc.kill("SIGKILL");
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+// The deadline and the end of the run, in-process through the same command with a mocked clock.
+function commandDependencies(
+  context: ReturnType<typeof scenario>,
+  runChecks: (signal?: AbortSignal) => Promise<unknown>,
+) {
+  const { tracker } = context.dependencies();
+  const labels = new Set<string>();
+  const identity = { mode: "gh-fallback" as const, login: "operator" };
+  const labelTracker = {
+    ...tracker,
+    lockConversation: () => Promise.resolve("locked" as const),
+    readIssueLabels: () => Promise.resolve([...labels]),
+    addIssueLabel: ({ label }: { label: string }) => {
+      labels.add(label);
+      return Promise.resolve({});
+    },
+    removeIssueLabel: ({ label }: { label: string }) => {
+      labels.delete(label);
+      return Promise.resolve({});
+    },
+  };
+  return {
+    labels,
+    dependencies: {
+      session: { mode: "gh-fallback", secrets: () => [] } as never,
+      createWriters: () => Promise.resolve({ tracker: labelTracker, identity }),
+      createActivityTracker: () => ({ tracker: labelTracker, identity }),
+      writeRunRecord: () => Promise.resolve(),
+      createPhaseRunner: (() =>
+        Promise.resolve({
+          run: (_phase: string, { signal }: { signal?: AbortSignal }) =>
+            runChecks(signal),
+          close: () => Promise.resolve(),
+        })) as never,
+    },
+  };
+}
+
+async function withCommandScenario(
+  body: (context: ReturnType<typeof scenario>, args: string[]) => Promise<void>,
+) {
+  const root = mkdtempSync(join(tmpdir(), "update-branch-command-"));
+  const home = process.env.HOME;
+  process.env.HOME = join(root, "home");
+  mkdirSync(
+    join(root, "home", ".local", "share", "software-factory", "coordinator"),
+    {
+      recursive: true,
+    },
+  );
+  try {
+    const context = scenario(root);
+    context.onPullRequest({ "a.txt": seedWith(3, "pull request line") });
+    context.onBase({
+      "b.txt": "base\n",
+      ".factory.json": JSON.stringify({ checks: ["true"] }),
+    });
+    context.clone();
+    await body(context, [
+      "--pr",
+      "7",
+      "--repo",
+      context.checkout,
+      "--runner",
+      "sandcastle",
+      "--claude-token-file",
+      "/unused",
+      "--deadline-minutes",
+      "1",
+    ]);
+  } finally {
+    process.env.HOME = home;
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const handlers = () => [
+  process.listenerCount("SIGINT"),
+  process.listenerCount("SIGTERM"),
+];
+
+test("the overall deadline stops the command as a signal does, and the handlers are gone when it ends", () =>
+  withCommandScenario(async (context, args) => {
+    const before = context.remoteHead();
+    const baseline = handlers();
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      let started!: () => void;
+      const checking = new Promise<void>((resolve) => (started = resolve));
+      const { dependencies, labels } = commandDependencies(
+        context,
+        (signal) =>
+          new Promise((_resolve, reject) => {
+            signal!.addEventListener("abort", () => reject(signal!.reason));
+            started();
+          }),
+      );
+      const done = runUpdateBranchCommand(args, dependencies);
+      await checking;
+      assert.notDeepEqual(handlers(), baseline, "installed while it runs");
+      mock.timers.tick(60_000);
+      assert.equal(await done, 3);
+      assert.equal(context.remoteHead(), before);
+      assert.match(context.comments.join("\n"), /Run exceeded its deadline/u);
+      assert.deepEqual([...labels], ["agent:needs-attention"]);
+    } finally {
+      mock.timers.reset();
+    }
+    assert.deepEqual(handlers(), baseline);
+  }));
+
+test("a run that ends on its own leaves no signal handlers or deadline timer behind", () =>
+  withCommandScenario(async (context, args) => {
+    const baseline = handlers();
+    const { dependencies } = commandDependencies(context, () =>
+      Promise.resolve({ result: "passed" }),
+    );
+    assert.equal(await runUpdateBranchCommand(args, dependencies), 0);
+    assert.deepEqual(handlers(), baseline);
+  }));

@@ -61,7 +61,7 @@ function activityFor(
   return {
     target: pullRequestTarget("owner/repo", 7),
     review: true,
-    clearAttention: true,
+    clearOwnAttention: true,
     createTracker: () => fake.tracker,
     canonicalDirectory: context.state,
     warn: (message) => warnings.push(message),
@@ -114,10 +114,10 @@ const savedRecords = (context: Context) =>
 const ATTENTION = "agent:needs-attention";
 const WORKING = "agent:in-progress";
 
-test("a run that updates the branch sets agent:in-progress before the merge and clears both labels at its end", () =>
+test("a run that updates the branch sets agent:in-progress before the merge and removes it at its end", () =>
   withScenario(async (context) => {
     behind(context);
-    const fake = fakeLabels([ATTENTION]);
+    const fake = fakeLabels();
     let during: string[] = [];
     const result = await run(
       context,
@@ -131,15 +131,6 @@ test("a run that updates the branch sets agent:in-progress before the merge and 
     );
     assert.equal(result.outcome, "updated");
     assert.ok(during.includes(WORKING), "set while the merge is checked");
-    assert.deepEqual([...fake.labels], []);
-  }));
-
-test("an up-to-date run clears a stale agent:needs-attention", () =>
-  withScenario(async (context) => {
-    context.onPullRequest({ "b.txt": "changed\n" });
-    context.clone();
-    const fake = fakeLabels([ATTENTION]);
-    assert.equal((await run(context, {}, fake)).outcome, "up-to-date");
     assert.deepEqual([...fake.labels], []);
   }));
 

@@ -153,15 +153,20 @@ export function conflictResolver({
       `factory/${id}`,
       request.baseTip,
     );
+    // The phase stops at its own deadline and when the run is stopped from outside.
+    const stops = [
+      ...(request.signal ? [request.signal] : []),
+      ...(deadlineMinutes
+        ? [AbortSignal.timeout(deadlineMinutes * 60_000)]
+        : []),
+    ];
     try {
       const result = (await runner.run("conflict", {
         head: request.snapshot,
         currentHead: request.snapshot,
         observation: undefined,
         recordSourceGitNotes: () => undefined,
-        ...(deadlineMinutes
-          ? { signal: AbortSignal.timeout(deadlineMinutes * 60_000) }
-          : {}),
+        ...(stops.length ? { signal: AbortSignal.any(stops) } : {}),
         conflict: {
           title: request.title,
           description: request.body,

@@ -43,7 +43,13 @@ export function seedWith(number: number, text: string) {
 }
 
 export function scenario(root: string) {
-  const origin = createScratchRepo(join(root, "origin.git"), { bare: true });
+  // The origin's path ends in `github.com/owner/repo.git`, so the checkout's `origin` names the repository the way a
+  // real one does, and `repositorySlug` reads `owner/repo` from it without any network.
+  mkdirSync(join(root, "github.com", "owner"), { recursive: true });
+  const origin = createScratchRepo(
+    join(root, "github.com", "owner", "repo.git"),
+    { bare: true },
+  );
   const seed = createScratchRepo(join(root, "seed"));
   git(seed, "remote", "add", "origin", origin);
   commitFiles(seed, { "a.txt": SEED_TEXT, "b.txt": "b\n" }, "seed");
@@ -125,7 +131,8 @@ export function scenario(root: string) {
         activity: {
           target: pullRequestTarget("owner/repo", 7),
           review: true,
-          clearAttention: true,
+          // As production passes it: a success clears only an attention label an earlier update-branch run set.
+          clearOwnAttention: true,
           canonicalDirectory: state,
           createTracker: () => ({
             readIssueLabels: () => Promise.resolve([...labels]),

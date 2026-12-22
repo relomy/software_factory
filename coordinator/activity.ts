@@ -13,6 +13,7 @@ import {
   recordEnded,
   type FactsRecord,
 } from "./activity/record-state.ts";
+import { updateBranchSetAttention } from "./activity/attention-evidence.ts";
 import {
   savedSourceAssociation,
   type SourceIssue,
@@ -85,7 +86,11 @@ export interface ActivityRequest {
   warn?: (message: string) => void;
   budgetMs?: number;
   bookkeeping?: (diagnostic: SavedDiagnostic, save: () => unknown) => unknown;
+  /** Clear a stale `agent:needs-attention` at admission and again at a clean end: a Review and an issue run. */
   clearAttention?: boolean;
+  /** An `update-branch` run: no clearing at admission, and a clean end removes the label only when an earlier
+   * `update-branch` run added it (`updateBranchSetAttention`). It never clears one a Review or a person set. */
+  clearOwnAttention?: boolean;
 }
 
 /** The activity facts a run record carries for the current attempt (and its latest diagnostics). */
@@ -299,6 +304,16 @@ export async function admitActivity({
         (state.activityHistory ??= []).push(state.activity);
       }
       attempt = randomUUID();
+      // Read before this attempt saves anything: the evidence is what earlier runs left.
+      const ownsAttention =
+        activity.clearOwnAttention === true &&
+        !skipReason &&
+        target !== undefined &&
+        (await updateBranchSetAttention({
+          stateDirectory,
+          target,
+          selectedTaskId: taskId,
+        }).catch(() => false));
       if (supplied && !saved) state.sourceAssociation = { ...supplied };
       // A Review with no target saves `null`, so its source association never reads as one.
       if (!state.activityTarget && (target || activity.review))
@@ -308,7 +323,9 @@ export async function admitActivity({
         policy: reason ? "skipped" : "enabled",
         ...(reason ? { skipReason: reason } : {}),
         attempt,
-        ...(activity.clearAttention ? { managesAttention: true } : {}),
+        ...(activity.clearAttention || ownsAttention
+          ? { managesAttention: true }
+          : {}),
         acceptedAt: new Date().toISOString(),
       };
       (state.events ??= []).push({

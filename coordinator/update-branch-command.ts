@@ -27,6 +27,7 @@ import {
 } from "./update-branch.ts";
 import type { ActiveWriterSession, WriterSession } from "./writer-session.ts";
 import { errorMessageText } from "./error-output.ts";
+import { installRunAbort } from "./run-abort.ts";
 
 type ActiveSession = ActiveWriterSession;
 
@@ -180,6 +181,14 @@ function credentialEnvironment(session: ActiveSession): Record<string, string> {
   };
 }
 
+// The activity of a Review's run, with the clearing of `agent:needs-attention` changed to update-branch's own rule.
+function updateBranchActivity({
+  clearAttention: _review,
+  ...activity
+}: ReturnType<typeof issueActivity>) {
+  return { ...activity, clearOwnAttention: true };
+}
+
 export async function runUpdateBranchCommand(
   args: string[],
   {
@@ -222,6 +231,8 @@ export async function runUpdateBranchCommand(
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics"),
     secrets: session.secrets,
   });
+  // As Review: SIGINT, SIGTERM and the overall deadline stop the work, and the handlers go when the run ends.
+  const abort = installRunAbort({ deadlineMinutes: options.deadlineMinutes });
   try {
     const result = await runUpdateBranch(
       { pullRequest, repositoryPath, stateDirectory, repository: repo },
@@ -232,13 +243,17 @@ export async function runUpdateBranchCommand(
         trust: trustPolicyOf(writers.identity),
         writeRunRecord,
         writerIdentity: writers.identity,
-        // The labels of a Review's run: `agent:in-progress` while it runs, attention from its saved end.
-        activity: issueActivity({
-          options: { ...options, reviewPullRequest: pullRequest },
-          writers,
-          sourceIssue: undefined,
-          createActivityTracker,
-        }),
+        signal: abort.signal,
+        // The labels of a Review's run: `agent:in-progress` while it runs, attention from its saved end. Unlike a Review,
+        // it clears `agent:needs-attention` only when an earlier update-branch run added it.
+        activity: updateBranchActivity(
+          issueActivity({
+            options: { ...options, reviewPullRequest: pullRequest },
+            writers,
+            sourceIssue: undefined,
+            createActivityTracker,
+          }),
+        ),
         ...conflict,
         network: async (cwd, gitArguments) =>
           (
@@ -248,7 +263,7 @@ export async function runUpdateBranchCommand(
             })
           ).stdout,
         // The target's commands come from the base tip, never from the pull request, as a review's do.
-        runChecks: async (commit, { baseTip, runId }) => {
+        runChecks: async (commit, { baseTip, runId, signal }) => {
           const commands = await loadConfig(repositoryPath, baseTip);
           const runner = await openChecksRunner({
             options,
@@ -266,6 +281,7 @@ export async function runUpdateBranchCommand(
               currentHead: commit,
               observation: undefined,
               recordSourceGitNotes: () => undefined,
+              signal,
             })) as { result?: string; findings?: string[] };
             return {
               passed: checked.result === "passed",
@@ -282,5 +298,7 @@ export async function runUpdateBranchCommand(
     if (!(error instanceof ReviewRefusal)) throw error;
     console.error(errorMessageText(error));
     return REVIEW_REFUSAL_EXIT_CODE;
+  } finally {
+    abort.dispose();
   }
 }
