@@ -326,8 +326,10 @@ test("a base served at another commit than the one asked for is a reason, and is
 
 test("a base whose stop fails leaves the review's outcome, close and lease as a review whose stop succeeds", async () => {
   const ranWith = async (failStop: boolean) => {
-    let outcome: unknown;
+    let outcome: Record<string, unknown> = {};
+    let head = "";
     await withBrowserRunner(reviewOf({}), async (harness) => {
+      head = harness.head;
       const path = process.env.PATH;
       if (failStop) {
         // The host's process listing fails, so the stop of the base's processes cannot be confirmed.
@@ -338,14 +340,18 @@ test("a base whose stop fails leaves the review's outcome, close and lease as a 
         process.env.PATH = `${directory}:${path}`;
       }
       try {
-        outcome = await harness.review();
+        outcome = (await harness.review()) as Record<string, unknown>;
         // A close that rejects fails the run and keeps its lease.
         await harness.runner.close();
       } finally {
         process.env.PATH = path;
       }
     });
-    return outcome;
+    // Each run's fixture repository commits its own head, so the heads are checked against that run's fixture and not between runs.
+    assert.equal(outcome.head, head);
+    assert.equal(outcome.reviewedHead, head);
+    const { head: _head, reviewedHead: _reviewedHead, ...rest } = outcome;
+    return rest;
   };
   const withoutFailure = await ranWith(false);
   assert.deepEqual(await ranWith(true), withoutFailure);
