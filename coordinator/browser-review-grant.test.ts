@@ -80,7 +80,12 @@ test("an opted-in review runs the reviewer in a review-only sandbox with the gra
     assert.ok(!review!.options.mounts.some((m) => m.hostPath === "/tmp"));
     // The reviewer commits with the same toolchain PATH as in the model sandbox.
     assert.equal(review!.hostPath, model!.hostPath);
-    assert.ok(review!.hostPath!.startsWith(join(harness.root, "git-tool:")));
+    // The dotnet shim's directory comes first, then the Git tool's.
+    assert.ok(
+      review!.hostPath!.startsWith(
+        `${join(harness.root, "cache", "dotnet", "bin")}:${join(harness.root, "git-tool")}:`,
+      ),
+    );
     assert.notEqual(
       process.env.PATH,
       review!.hostPath,
