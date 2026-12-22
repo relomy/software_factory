@@ -52,9 +52,18 @@ function fixture() {
   return { root, shimDirectory, realDirectory, run };
 }
 
-test("the shim adds the single-node flags after each MSBuild subcommand", () => {
-  const { root, run } = fixture();
+// Runs `body` with a fixture and removes its scratch area after.
+function withFixture(body: (scratch: ReturnType<typeof fixture>) => void) {
+  const scratch = fixture();
   try {
+    body(scratch);
+  } finally {
+    rmSync(scratch.root, { recursive: true, force: true });
+  }
+}
+
+test("the shim adds the single-node flags after each MSBuild subcommand", () =>
+  withFixture(({ run }) => {
     for (const command of [
       "restore",
       "build",
@@ -72,26 +81,18 @@ test("the shim adds the single-node flags after each MSBuild subcommand", () => 
         "Release",
       ]);
     }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("the flags go before the first --", () => {
-  const { root, run } = fixture();
-  try {
+test("the flags go before the first --", () =>
+  withFixture(({ run }) => {
     assert.deepEqual(
       run(["test", "--filter", "x", "--", "RunConfig.A=1"]).seen,
       ["test", ...SINGLE_NODE, "--filter", "x", "--", "RunConfig.A=1"],
     );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("other commands and options pass unchanged", () => {
-  const { root, run } = fixture();
-  try {
+test("other commands and options pass unchanged", () =>
+  withFixture(({ run }) => {
     for (const args of [
       ["run", "--project", "a"],
       ["run", "-m:1"],
@@ -107,14 +108,10 @@ test("other commands and options pass unchanged", () => {
     ]) {
       assert.deepEqual(run(args).seen, args, args.join(" "));
     }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("a flag the caller passed is neither duplicated nor overridden", () => {
-  const { root, run } = fixture();
-  try {
+test("a flag the caller passed is neither duplicated nor overridden", () =>
+  withFixture(({ run }) => {
     const cases: [string[], string[]][] = [
       [["-m:4"], ["-nodeReuse:false", "-p:UseSharedCompilation=false"]],
       [["-m"], ["-nodeReuse:false", "-p:UseSharedCompilation=false"]],
@@ -142,49 +139,33 @@ test("a flag the caller passed is neither duplicated nor overridden", () => {
       "--",
       "-m:4",
     ]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("with VERIFY_SINGLE_NODE set, arguments reach dotnet unchanged", () => {
-  const { root, run } = fixture();
-  try {
+test("with VERIFY_SINGLE_NODE set, arguments reach dotnet unchanged", () =>
+  withFixture(({ run }) => {
     assert.deepEqual(
       run(["build", "a.sln"], { VERIFY_SINGLE_NODE: "1" }).seen,
       ["build", "a.sln"],
     );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("the shim execs the real binary: exit code and arguments with spaces survive", () => {
-  const { root, run } = fixture();
-  try {
+test("the shim execs the real binary: exit code and arguments with spaces survive", () =>
+  withFixture(({ run }) => {
     const { result, seen } = run(["test", "a b.sln", "--filter", "X & Y"], {
       FAKE_EXIT: "7",
     });
     assert.equal(result.status, 7);
     assert.deepEqual(seen?.slice(-3), ["a b.sln", "--filter", "X & Y"]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("a signal that ends the real binary is not turned into an exit code", () => {
-  const { root, realDirectory, run } = fixture();
-  try {
+test("a signal that ends the real binary is not turned into an exit code", () =>
+  withFixture(({ realDirectory, run }) => {
     writeFileSync(join(realDirectory, "dotnet"), "#!/bin/sh\nkill -TERM $$\n");
     assert.equal(run(["--version"]).result.signal, "SIGTERM");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));
 
-test("the shim never runs itself: with no real dotnet it fails clearly", () => {
-  const { root, shimDirectory } = fixture();
-  try {
+test("the shim never runs itself: with no real dotnet it fails clearly", () =>
+  withFixture(({ shimDirectory }) => {
     const result = spawnSync("dotnet", ["build"], {
       encoding: "utf8",
       env: { PATH: `${shimDirectory}:/usr/bin:/bin` },
@@ -192,10 +173,7 @@ test("the shim never runs itself: with no real dotnet it fails clearly", () => {
     });
     assert.equal(result.status, 127);
     assert.match(result.stderr, /no real dotnet/);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  }));
 
 test("installing the shim is repeatable and leaves it executable", () => {
   const root = mkdtempSync(join(tmpdir(), "factory-dotnet-shim-"));
