@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { realpathSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +8,7 @@ import type { TestContext } from "node:test";
 import "./test-git-env.ts";
 import { runTask } from "./engine.ts";
 import { issueTaskId } from "./issue-task.ts";
+import { savedSetupFailure } from "./setup-failure-fixture.ts";
 import {
   createScratchRepo,
   git,
@@ -29,7 +29,9 @@ const task = {
 async function scratch(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), "assoc-recovery-"));
   const source = await mkdtemp(join(tmpdir(), "assoc-recovery-source-"));
+  const fixtures = await mkdtemp(join(tmpdir(), "assoc-recovery-fixtures-"));
   t.after(async () => {
+    await rm(fixtures, { recursive: true, force: true });
     await rm(directory, { recursive: true, force: true });
     await rm(source, { recursive: true, force: true });
   });
@@ -37,7 +39,12 @@ async function scratch(t: TestContext) {
   await writeFile(join(source, "file"), "main\n");
   git(source, "add", ".");
   git(source, "commit", "-q", "-m", "main");
-  return { directory, source, main: git(source, "rev-parse", "main") };
+  return {
+    directory,
+    source,
+    fixtures,
+    main: git(source, "rev-parse", "main"),
+  };
 }
 
 test("a new issue run saves its association before repository setup can fail", async (t) => {
@@ -69,35 +76,22 @@ test("a new issue run saves its association before repository setup can fail", a
   assert.equal(saved.activity, undefined, "first-turn activity stays deferred");
 });
 
-function legacyRecord(
-  main: string,
+// The record a real setup failure saves, rewritten as the older writer saved it (no source association), and its
+// run's diagnostics id.
+async function legacyRecord(
+  fixtures: string,
   source: string,
   extra: Record<string, unknown> = {},
 ) {
-  return {
-    taskId,
-    status: "checks-failed",
-    failedStage: "setup",
-    setupFailure: {
-      command: "uv sync",
-      exitCode: 1,
-      timedOut: false,
-      output: "",
-      commit: main,
-    },
-    runRepository: {
-      status: "initialized",
-      sourcePath: realpathSync(source),
-      taskRef: `refs/heads/factory/${taskId}`,
-    },
-    request: { title: "Issue", request: "Do work", comments: [] },
-    startingCommit: main,
-    currentHead: main,
-    diagnosticsRunIds: [runId],
-    events: [{ type: "diagnostics-linked", runId }, { type: "task-ended" }],
-    history: [],
-    ...extra,
-  };
+  const saved = await savedSetupFailure({
+    root: fixtures,
+    source,
+    repo: association.repo,
+    issue: association.issue,
+    diagnosticsRunId: runId,
+  });
+  assert.equal(saved.taskId, taskId);
+  return { ...saved.record, ...extra };
 }
 const retry = (directory: string, source: string, activity = association) =>
   runTask(
@@ -122,11 +116,15 @@ const retry = (directory: string, source: string, activity = association) =>
   );
 
 test("an explicit retry archives a setup failure and recovers its association", async (t) => {
-  const { directory, source, main } = await scratch(t);
+  const { directory, source, fixtures, main } = await scratch(t);
   const statePath = join(directory, `${taskId}.json`);
-  await writeFile(statePath, JSON.stringify(legacyRecord(main, source)), {
-    mode: 0o600,
-  });
+  await writeFile(
+    statePath,
+    JSON.stringify(await legacyRecord(fixtures, source)),
+    {
+      mode: 0o600,
+    },
+  );
   const state = await retry(directory, source);
   assert.deepEqual(state.sourceAssociation, association);
   assert.equal(state.startingCommit, main);
@@ -141,10 +139,12 @@ test("an explicit retry archives a setup failure and recovers its association", 
 });
 
 test("a retry that cannot verify identity leaves the record and dispatches nothing", async (t) => {
-  const { directory, source, main } = await scratch(t);
+  const { directory, source, fixtures } = await scratch(t);
   const statePath = join(directory, `${taskId}.json`);
   const bytes = JSON.stringify(
-    legacyRecord(main, source, { taskId: issueTaskId("owner-repo", 8) }),
+    await legacyRecord(fixtures, source, {
+      taskId: issueTaskId("owner-repo", 8),
+    }),
   );
   await writeFile(statePath, bytes, { mode: 0o600 });
   await assert.rejects(

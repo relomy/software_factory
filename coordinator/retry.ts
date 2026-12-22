@@ -76,6 +76,9 @@ export interface RetryCandidate
     taskRef?: string;
     sourcePath?: string;
   };
+  /** Written by `activity.accept` (`activity.ts`) at the first turn: the target, or `null` for a review with none. A
+   * record that failed before the first turn has none. */
+  activityTarget?: ActivityTarget | null;
   request?: { comments?: unknown };
   reasonKind?: ReasonKind | ChecksFailedKind | FaultKind;
   runNumber?: number;
@@ -139,17 +142,18 @@ function commentsChanged(state: RetryCandidate, task: RetryTask | undefined) {
 }
 
 // A record without a source association is recoverable only for a setup failure on the starting commit. The saved task
-// id names the issue; the saved run repository's `sourcePath` (written by `initializeRunRepository` as the real path
-// of the checkout, before any storage exists) names the repository, because the trusted request resolved its
-// repository from that same checkout. The task id folds case and punctuation, so it cannot name a repository alone.
+// id names the issue; the saved run repository's `sourcePath` names the repository, because the trusted request
+// resolved its repository from that same checkout. Writers of the fields read here: `sourcePath` and `taskRef` are
+// recorded by `initializeRunRepository` (`run-repository.ts`; `taskRef` is `refs/heads/${options.branch}` from
+// `run-execution.ts`) through `recordRunRepository` (`phase-execution.ts`), and `activityTarget` by `accept`
+// (`activity.ts`). `setup-failure-fixture.ts` saves a record through those writers. The task id folds case and punctuation, so it cannot name a repository alone.
 // A saved activity target must not differ. Filenames, titles and free text prove nothing.
 function identityCorroborated(state: RetryCandidate, trusted: TrustedRequest) {
   const expected = issueTaskId(
     trusted.repo.replaceAll("/", "-"),
     trusted.issue,
   );
-  const target = (state as { activityTarget?: Partial<ActivityTarget> | null })
-    .activityTarget;
+  const target = state.activityTarget;
   return (
     state.taskId === expected &&
     typeof state.runRepository?.sourcePath === "string" &&
