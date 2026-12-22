@@ -104,8 +104,8 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     return this.#gitToolPath;
   }
   // What goes first on the host PATH while a sandbox opens, since Seatbelt takes a sandbox's PATH from the host's:
-  // the `dotnet` shim, then the Git tool's directory. Every sandbox opens from this one PATH; host-side commands never
-  // see it, because the swap is undone after the open.
+  // the `dotnet` shim, then the Git tool's directory. Every sandbox opens under it, the model's in `open` and each
+  // checks, baseline and review sandbox as it opens; host-side commands never see it, because each swap is undone.
   get sandboxToolPath() {
     return `${this.#dotnetShimDirectory}:${dirname(this.#gitToolPath)}`;
   }
@@ -217,6 +217,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         sandboxProvider: sandboxProvider as (
           options: SandboxOptions,
         ) => unknown,
+        sandboxToolPath: () => this.sandboxToolPath,
         setupCommands: settings.setup as never[],
         prepareSetup: settings.createSetupPreparer({
           sourcePath: this.#runRepository?.sourcePath ?? this.#sourcePath,

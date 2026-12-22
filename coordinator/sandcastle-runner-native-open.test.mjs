@@ -300,3 +300,28 @@ test("the sandbox opens with the dotnet shim, then the Git tool, first on PATH, 
     await rm(fixture.root, { recursive: true, force: true });
   }
 });
+
+test("a checks sandbox, opened after the runner, also opens with the dotnet shim first on PATH, and the host PATH is restored after", async () => {
+  const fixture = await nativeFixture();
+  const sandbox = setupSandbox(fixture);
+  const hostPath = process.env.PATH;
+  const seen = [];
+  const runner = nativeRunner(fixture, async () => {
+    seen.push(process.env.PATH);
+    return sandbox;
+  }, []);
+  try {
+    await runner.open();
+    const opened = seen.length;
+    await runner.taskSandboxes.withChecks(async () => {
+      assert.equal(process.env.PATH, hostPath);
+    });
+    assert.ok(seen.length > opened);
+    for (const path of seen.slice(opened))
+      assert.ok(path.startsWith(`${runner.sandboxToolPath}:`), path);
+    assert.equal(process.env.PATH, hostPath);
+  } finally {
+    await runner.close();
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});

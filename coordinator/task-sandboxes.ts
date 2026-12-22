@@ -2,6 +2,7 @@ import type { BeforeFailure } from "./before-reasons.ts";
 import { closeExecution } from "./execution-cleanup.ts";
 import { errorMessageText } from "./error-output.ts";
 import type { privateGitSetup } from "./private-git-setup.ts";
+import { sandboxToolPathSwap } from "./sandbox-tool-path.ts";
 import {
   stopTagged as stopHostProcesses,
   tagForBase,
@@ -76,6 +77,7 @@ export async function openTaskSandboxes<
   createWorktree,
   worktree: { cwd, branch, baseBranch },
   sandboxProvider,
+  sandboxToolPath,
   optionsFor,
   discardWorktree,
   setupCommands = [],
@@ -101,6 +103,8 @@ export async function openTaskSandboxes<
   }) => Promise<TaskWorktree<S>>;
   worktree: { cwd: string; branch: string; baseBranch?: string };
   sandboxProvider: (options: O) => unknown;
+  // Goes first on the host PATH while each sandbox opens, whenever it opens (see `sandbox-tool-path.ts`).
+  sandboxToolPath?: () => string;
   optionsFor: (scope: string) => O;
   // Removes the worktree and branch; with no `worktreePath`, every worktree that has the branch checked out.
   discardWorktree?: (target: {
@@ -172,6 +176,7 @@ export async function openTaskSandboxes<
     }
   };
   // A sandbox on `on` with the setup already run in it; a setup failure closes it before rethrowing.
+  const withToolPath = sandboxToolPathSwap(sandboxToolPath);
   const open = async (
     scope: string,
     on: TaskWorktree<S>,
@@ -204,7 +209,9 @@ export async function openTaskSandboxes<
       ];
     let sandbox: S;
     try {
-      sandbox = await on.createSandbox({ sandbox: sandboxProvider(options) });
+      sandbox = await withToolPath(() =>
+        on.createSandbox({ sandbox: sandboxProvider(options) }),
+      );
     } catch (error) {
       await input?.cleanup();
       if (typeof error === "object" && error !== null) openFailures.add(error);
