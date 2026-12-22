@@ -329,3 +329,48 @@ test("a saved run without the commands names the check by its number", () => {
     body,
   );
 });
+
+test("a passing run's Verified facts list every configured check command, in order", () => {
+  const checkCommands = [
+    "npm run lint",
+    "npm run typecheck",
+    "npm run boundaries",
+    "npm run docs:paths",
+    `node -e "${"x".repeat(100)}" <!-- m -->`,
+  ];
+  const body = buildRunReport({
+    taskId: "report-task",
+    status: "human-review",
+    executionConfig: { runner: "fixture", checkCommands },
+    checkAttempts: [{ attempt: 1, result: "passed", head: NEXT }],
+  } as RunReportState);
+  const facts = body.slice(body.indexOf("### Verified facts"));
+  assert.ok(
+    facts.includes(
+      `- Configured checks: \`npm run lint\`, \`npm run typecheck\`, \`npm run boundaries\`, \`npm run docs:paths\`, \`node -e "${"x".repeat(100)}" <\\!-- m -->\``,
+    ),
+  );
+});
+
+test("Verified facts name no configured checks when the run saved none or its check did not pass", () => {
+  const facts = (state: Partial<RunReportState>) => {
+    const body = buildRunReport({
+      taskId: "report-task",
+      status: "human-review",
+      ...state,
+    } as RunReportState);
+    return body.slice(body.indexOf("### Verified facts"));
+  };
+  const executionConfig = { runner: "fixture", checkCommands: ["npm test"] };
+  assert.doesNotMatch(
+    facts({ checkAttempts: [{ attempt: 1, result: "passed", head: NEXT }] }),
+    /Configured checks/,
+  );
+  assert.doesNotMatch(
+    facts({
+      executionConfig,
+      checkAttempts: [{ attempt: 1, result: "failed", head: NEXT }],
+    }),
+    /Configured checks/,
+  );
+});
