@@ -20,13 +20,13 @@ async function fill(name: string, values: Record<string, string>) {
 export type BeforeServer = { url: string } | { reason: string };
 
 // The best-effort "before" screenshots (the diff base served beside the head): `undefined` when the review does not
-// take them. Each failure is one line; none of them is a finding.
+// take them. A base that cannot be served is the harness's to report, not a finding.
 function beforeNotice(before: BeforeServer | undefined) {
   if (!before) return "";
   if ("reason" in before)
-    return '\n- No "before" screenshots: the diff base could not be served, so take only "after" screenshots. This is not a finding, so do not report it.';
+    return '\n- "Before" screenshots are unavailable in this review because the harness could not serve the diff base. Capture "after" screenshots alone and keep the base out of your findings: the harness reports it.';
   return `
-- Best-effort "before" screenshots: the review's diff base is served, fixtures only, bound to loopback, at ${before.url}, beside the head's server (start yours as above). For each changed route that already exists at the base, also capture it there at 390 px wide only, on the same route and in the same state as your "after" screenshot, and save the pair as \`before--<state>--390.png\` and \`after--<state>--390.png\`. Capture no "before" for a route that is new in this change or that the base does not serve; one that fails to load is not a finding either. "Before" screenshots count toward the limit of PNG files, and the coordinator drops them first.`;
+- Best-effort "before" screenshots: the review's diff base is served, fixtures only, bound to loopback, at ${before.url}, beside the head's server (start yours as above). For each changed route that already exists at the base, also capture it there at 390 px wide only, on the same route and in the same state as your "after" screenshot, and save the pair as \`before--<state>--390.png\` and \`after--<state>--390.png\`. A route that is new in this change, or that the base does not serve, gets its "after" screenshot alone; a base page that fails to load is a harness limit, so carry on with "after" and keep it out of your findings. "Before" screenshots share the limit of PNG files, and the coordinator drops them first.`;
 }
 
 export const readyGuidance = ({

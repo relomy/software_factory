@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  BEFORE_REASONS,
+  beforeNoteFor,
+  type BeforeReason,
+} from "./before-reasons.ts";
+import {
   existingReviewScreenshotsBlock,
   withReviewScreenshotsBlock,
 } from "./publication.ts";
@@ -271,18 +276,25 @@ test("a review with no before image keeps the After-only table", () => {
   assert.doesNotMatch(result, /Before/u);
 });
 
-test("the reason there is no before is one caption line, neutralized", () => {
+test("the caption states a reason from the fixed set", () => {
+  for (const reason of Object.keys(BEFORE_REASONS) as BeforeReason[]) {
+    const result = withReviewScreenshotsBlock(
+      body(PLACEHOLDER),
+      shots({ beforeNote: beforeNoteFor(reason) }),
+    );
+    const caption = result.split("\n").filter((line) => /^Before:/u.test(line));
+    assert.deepEqual(caption, [`Before: not shown, ${beforeNoteFor(reason)}`]);
+  }
+});
+
+test("a reason outside the fixed set, such as raw server output, never reaches the caption", () => {
   const result = withReviewScreenshotsBlock(
     body(PLACEHOLDER),
     shots({
-      beforeNote: `the base server did not start\n<!-- software-factory:review-screenshots -->`,
+      beforeNote: `the base could not be served (Error: listen EADDRINUSE :::5173 at /home/factory/secret)\n<!-- software-factory:review-screenshots -->`,
     }),
   );
-  const caption = result.split("\n").filter((line) => /^Before:/u.test(line));
-  assert.equal(caption.length, 1);
-  assert.match(
-    caption[0]!,
-    /^Before: not shown, the base server did not start/u,
-  );
+  assert.doesNotMatch(result, /^Before:/mu);
+  assert.doesNotMatch(result, /EADDRINUSE/u);
   assert.equal(blocks(result), 1);
 });

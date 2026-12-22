@@ -53,6 +53,17 @@ test("moving the task branch and leaving everything else alone is not a change",
   });
 });
 
+test("the review's base branch, which the factory creates and removes itself, is not a change", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    git(repo, "branch", "factory/t-before", "main~1");
+    const changes = await changesDuring(guard, async () => {
+      git(repo, "branch", "-D", "factory/t-before");
+      git(repo, "branch", "factory/t-before", "main");
+    });
+    assert.deepEqual(changes, []);
+  });
+});
+
 test("around returns the guarded work's value when nothing else changed", async () => {
   await withGuard(async ({ guard }) => {
     assert.equal(await guard.around(async () => "done"), "done");

@@ -3,7 +3,12 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
+import { hostGit } from "./host-git.ts";
 import { withBrowserRunner, type Script } from "./browser-review-fixtures.ts";
 
 const UI_CHANGE = () => ({
@@ -16,6 +21,38 @@ const reviewOf = (script: Script, extra = {}) => ({
   script: { diff: UI_CHANGE, ...script },
   ...extra,
 });
+const detailsOf = (evidence: Record<string, unknown>[]) =>
+  evidence.flatMap((item) => {
+    const detail = (
+      item.browserValidation as { beforeDetail?: string } | undefined
+    )?.beforeDetail;
+    return detail ? [detail] : [];
+  });
+// What the fake sandbox's server start leaves behind: a real process carrying the command's tag, in its own group, as
+// the real server and the child it spawns would. `sleep` is its child.
+function startedServer(command: string) {
+  const tag = /factory-base-[0-9a-f-]{36}/u.exec(command)![0];
+  const leader = spawn("/bin/sh", ["-c", `: ${tag}; sleep 300 & wait`], {
+    detached: true,
+    stdio: "ignore",
+  });
+  leader.unref();
+  return leader.pid!;
+}
+// Polls until `done`, for the stop that follows an abort.
+async function until(done: () => boolean) {
+  for (let wait = 0; wait < 200 && !done(); wait++)
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Polls the host's process table.
+    await pause(25);
+}
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 const beforeNotes = (evidence: Record<string, unknown>[]) =>
   evidence.flatMap((item) => {
     const note = (item.browserValidation as { beforeNote?: string } | undefined)
@@ -41,13 +78,82 @@ test("a served base is named in the guidance, in the base worktree, on its own p
     )!;
     assert.match(
       start,
-      /-- '[^']+' 'VITE_USE_MOCK=true node node_modules\/vite\/bin\/vite\.js --host 127\.0\.0\.1' \d+ \d+$/u,
-    );
-    assert.ok(
-      sandbox!.commands.some((command) => command.startsWith("kill -- -4242")),
+      /-- '[^']+' 'VITE_USE_MOCK=true node node_modules\/vite\/bin\/vite\.js --host 127\.0\.0\.1' \d+ \d+ factory-base-[0-9a-f-]{36}$/u,
     );
     assert.deepEqual(beforeNotes(harness.evidence), []);
   }));
+
+test("the base server and its child are stopped from the host after a review", () => {
+  let leader = 0;
+  return withBrowserRunner(
+    reviewOf({
+      baseServer: (command) => {
+        leader = startedServer(command);
+        return { exitCode: 0, stdout: '{"ready":true,"pid":1}\n', stderr: "" };
+      },
+    }),
+    async (harness) => {
+      const result = await harness.review();
+
+      assert.equal(result.result, "reviewed");
+      assert.ok(leader > 0);
+      assert.equal(alive(leader), false);
+      assert.ok(
+        harness.sandboxes.every((sandbox) =>
+          sandbox.commands.every((command) => !command.startsWith("kill ")),
+        ),
+      );
+    },
+  );
+});
+
+test("a host timer that expires while the server is starting stops what it started", () => {
+  let leader = 0;
+  return withBrowserRunner(
+    reviewOf(
+      {
+        baseServer: (command) => {
+          leader = startedServer(command);
+          return new Promise(() => {});
+        },
+      },
+      { baseServerDeadlineMs: 50 },
+    ),
+    async (harness) => {
+      const result = await harness.review();
+
+      assert.equal(result.result, "reviewed");
+      assert.ok(leader > 0);
+      assert.equal(alive(leader), false);
+      assert.deepEqual(beforeNotes(harness.evidence), [
+        "the base could not be served (its server did not answer in time)",
+      ]);
+    },
+  );
+});
+
+test("an abort while the server is starting stops what it started, and still ends the review", () => {
+  let leader = 0;
+  return withBrowserRunner(
+    reviewOf({
+      baseServer: (command) => {
+        leader = startedServer(command);
+        return new Promise(() => {});
+      },
+    }),
+    async (harness) => {
+      const abort = new AbortController();
+      const review = harness.review({ signal: abort.signal });
+      review.catch(() => {});
+      await until(() => leader > 0);
+      abort.abort(new Error("run aborted"));
+
+      await assert.rejects(review, /run aborted/u);
+      await until(() => !alive(leader));
+      assert.equal(alive(leader), false);
+    },
+  );
+});
 
 test("a base whose server does not start gives a reason and an unchanged review", () =>
   withBrowserRunner(
@@ -55,7 +161,7 @@ test("a base whose server does not start gives a reason and an unchanged review"
       baseServer: () => ({
         exitCode: 0,
         stdout:
-          '{"ready":false,"reason":"the server exited with code 1","tail":"no fixture mode"}\n',
+          '{"ready":false,"reason":"server-exited","detail":"exit code 1 no fixture mode"}\n',
         stderr: "",
       }),
     }),
@@ -66,11 +172,17 @@ test("a base whose server does not start gives a reason and an unchanged review"
       const [sandbox] = harness.agentSandboxes();
       assert.match(
         sandbox!.runs[0]!.promptArgs.browserValidation!,
-        /No "before" screenshots: the diff base could not be served/u,
+        /"Before" screenshots are unavailable.*could not serve the diff base/su,
       );
       assert.deepEqual(beforeNotes(harness.evidence), [
-        "the base could not be served (the server exited with code 1 (no fixture mode))",
+        "the base could not be served (its server exited)",
       ]);
+      // The server's own words stay in the run's private evidence, never in the note or the prompt.
+      assert.match(detailsOf(harness.evidence)[0]!, /no fixture mode/u);
+      assert.doesNotMatch(
+        sandbox!.runs[0]!.promptArgs.browserValidation!,
+        /no fixture mode/u,
+      );
     },
   ));
 
@@ -84,7 +196,9 @@ test("a base server past its deadline gives a reason and an unchanged review", (
       const result = await harness.review();
 
       assert.equal(result.result, "reviewed");
-      assert.match(beforeNotes(harness.evidence)[0]!, /did not start within/u);
+      assert.deepEqual(beforeNotes(harness.evidence), [
+        "the base could not be served (its server did not answer in time)",
+      ]);
     },
   ));
 
@@ -102,8 +216,9 @@ test("a base whose dependencies do not install gives a reason, and the server is
 
       assert.equal(result.result, "reviewed");
       assert.deepEqual(beforeNotes(harness.evidence), [
-        "the base could not be served (its dependencies did not install: npm ERR! ci failed)",
+        "the base could not be served (its dependencies did not install)",
       ]);
+      assert.match(detailsOf(harness.evidence)[0]!, /npm ERR! ci failed/u);
       assert.ok(
         harness.sandboxes.every((sandbox) =>
           sandbox.commands.every(
@@ -132,3 +247,78 @@ test("a change outside the UI paths still gets the base, for a reviewer that use
       );
     },
   ));
+
+const branches = (source: string) =>
+  hostGit(source, "branch", "--format=%(refname:short)").split("\n");
+
+test("a base branch and worktree left by an earlier review are removed before the base is created", () => {
+  let source = "";
+  let seen: { branches: string[]; leftoverExists: boolean } | undefined;
+  let leftover = "";
+  return withBrowserRunner(
+    reviewOf(
+      {},
+      {
+        createdWorktree: (branch: string) => {
+          if (branch.endsWith("-before"))
+            seen = {
+              branches: branches(source),
+              leftoverExists: existsSync(leftover),
+            };
+          return undefined;
+        },
+      },
+    ),
+    async (harness) => {
+      source = harness.source;
+      leftover = join(harness.root, "leftover-before");
+      hostGit(
+        source,
+        "worktree",
+        "add",
+        "-b",
+        "factory/native-test-before",
+        leftover,
+        harness.head,
+      );
+
+      await harness.review();
+
+      assert.ok(seen, "the base worktree was created");
+      assert.ok(!seen.branches.includes("factory/native-test-before"));
+      assert.equal(seen.leftoverExists, false);
+    },
+  );
+});
+
+test("a base served at another commit than the one asked for is a reason, and is not served", () => {
+  let stale = "";
+  return withBrowserRunner(
+    reviewOf(
+      {},
+      {
+        createdWorktree: (branch: string) =>
+          branch.endsWith("-before") ? stale : undefined,
+      },
+    ),
+    async (harness) => {
+      hostGit(harness.source, "commit", "--allow-empty", "-m", "later");
+      stale = join(harness.root, "stale-base");
+      hostGit(harness.source, "worktree", "add", "--detach", stale, "HEAD");
+
+      const result = await harness.review();
+
+      assert.equal(result.result, "reviewed");
+      assert.deepEqual(beforeNotes(harness.evidence), [
+        "the base could not be served (its checkout was not at the requested commit)",
+      ]);
+      assert.ok(
+        harness.sandboxes.every((sandbox) =>
+          sandbox.commands.every(
+            (command) => !command.includes("FACTORY_BASE_SERVER"),
+          ),
+        ),
+      );
+    },
+  );
+});

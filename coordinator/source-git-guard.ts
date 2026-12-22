@@ -7,11 +7,15 @@ import { isMissing } from "./missing-file.ts";
 // sandbox cannot write the source `HEAD`, `packed-refs` or `description`; `sandboxEnv` turns automatic gc off in the
 // sandbox only (gc would repack refs behind the guard's back; the operator's own git is unaffected). Detection:
 // `around(work)` snapshots every ref plus `HEAD` and the parsed `packed-refs` on the host before and after `work`,
-// and throws `sourceGitChanges` for anything but the task branch ref. Refs under `refs/remotes/` are different: a
+// and throws `sourceGitChanges` for anything but the task branch ref and the review's base branch ref (`<task branch>-before`). Refs under `refs/remotes/` are different: a
 // `git fetch` legitimately moves them, so they never fail the run and go to `onInformational(lines)` instead.
 // Refs can not be made read-only (the task branch lives under refs/heads), so detection is what covers them.
 // No auto-restore. `git(args)` runs git in the source repository; the caller owns that dependency.
 const REMOTES = "refs/remotes/";
+// The refs the factory itself moves: the task branch, and the review's base branch beside it, which the review sandbox
+// creates, serves and removes (and clears of an earlier review's leftover).
+const owned = (name: string, taskRef: string) =>
+  name === taskRef || name === `${taskRef}-before`;
 
 // A parsed `packed-refs`: `raw` is the file text, `refs` maps a name to its line text, `error` is the first line git would reject.
 interface PackedRefs {
@@ -238,7 +242,7 @@ function diffRefs(
     ...Object.keys(afterRefs),
   ]);
   for (const name of [...names].sort()) {
-    if (name === taskRef) continue;
+    if (owned(name, taskRef)) continue;
     const old = beforeRefs[name];
     const now = afterRefs[name];
     if (old === now) continue;
@@ -263,7 +267,7 @@ function diffPackedRefs(
   const guarded = (refs: Record<string, string>) =>
     Object.fromEntries(
       Object.entries(refs).filter(
-        ([name]) => name !== taskRef && !name.startsWith(REMOTES),
+        ([name]) => !owned(name, taskRef) && !name.startsWith(REMOTES),
       ),
     );
   const old = guarded(before.refs);

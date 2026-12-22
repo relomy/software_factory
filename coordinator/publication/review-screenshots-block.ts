@@ -1,6 +1,7 @@
 // The Review screenshots block: the part of a pull request body that the coordinator owns, between two markers, showing
 // the latest review's screenshots. One pure function from the body and the run's published screenshots to the new body;
 // it does no I/O and never throws. Private to `coordinator/publication.ts`, which re-exports it.
+import { isBeforeNote } from "../before-reasons.ts";
 import { neutralizeMarkers } from "../markers.ts";
 
 const START = "<!-- software-factory:review-screenshots -->";
@@ -93,8 +94,9 @@ function captionOf(shots: ReviewScreenshots) {
   ];
   const rung = rungLine(shots.evidence);
   if (rung) lines.push(rung);
-  if (shots.beforeNote)
-    lines.push(`Before: not shown, ${singleLine(shots.beforeNote)}`);
+  // Only the fixed reasons: the base's own output never reaches the pull request.
+  if (shots.beforeNote && isBeforeNote(shots.beforeNote))
+    lines.push(`Before: not shown, ${shots.beforeNote}`);
   if (shots.head !== shots.codeCommit)
     lines.push(
       `The head is now \`${short(shots.head)}\`; these screenshots predate it.`,

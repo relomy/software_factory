@@ -25,6 +25,7 @@ import type {
 } from "./runner-settings.ts";
 import {
   discardWorktree,
+  worktreeIsAt,
   prepareSandboxHooks,
   prepareSandcastleIgnore,
   type OutcomeRecording,
@@ -242,6 +243,8 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         recordTaskWorkspace: this.#recordTaskWorkspace,
         discardWorktree: (worktree: Parameters<typeof discardWorktree>[1]) =>
           discardWorktree(this.#checkout(), worktree),
+        isAtRevision: (worktreePath: string, revision: string) =>
+          worktreeIsAt(this.#checkout(), worktreePath, revision),
         optionsFor: (scope: string) =>
           nativeSandboxOptions({
             codexHome: this.#codexHome,

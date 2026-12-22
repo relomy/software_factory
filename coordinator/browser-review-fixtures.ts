@@ -71,7 +71,7 @@ export interface Script {
   // The setup command run in the diff base's worktree; succeeds unless a test says otherwise.
   baseSetup?: () => ExecResult;
   // The diff base's server start, which prints one JSON line; ready unless a test says otherwise.
-  baseServer?: () => ExecResult;
+  baseServer?: (command: string) => ExecResult | Promise<ExecResult>;
   // The sandbox checkout's HEAD, asked for each time; the fixture's head unless a test says otherwise.
   head?: () => string | undefined;
   // The agent turn; a completed review unless a test says otherwise. `closed` settles when its sandbox is closed.
@@ -99,6 +99,8 @@ export interface Setup {
   // Where the task worktree is on the host; the source repository's path unless a test says so.
   taskWorktreePath?: string;
   setupCommands?: string[];
+  // Runs as each worktree is created, with the branch asked for; a path it returns is where that worktree is.
+  createdWorktree?: (branch: string) => string | undefined;
   // What else the CLI tells the runner about the run.
   runKind?: { exploration?: boolean; checksOnly?: boolean };
   script?: Script;
@@ -190,6 +192,7 @@ async function openHarness({
   repositoryPlaywright = async () => undefined,
   taskWorktreePath,
   setupCommands,
+  createdWorktree,
   runKind,
   script = {},
 }: Setup) {
@@ -233,10 +236,12 @@ async function openHarness({
             script.startup ?? (async () => ok("FACTORY_BROWSER_READY\n"))
           )();
         if (command === "npm ci") return script.setup?.(position) ?? ok();
-        if (command.startsWith("cd '") && command.endsWith(" && npm ci"))
+        if (/^: factory-base-[\w-]+; cd '.* && npm ci$/u.test(command))
           return script.baseSetup?.() ?? ok();
         if (command.includes("FACTORY_BASE_SERVER"))
-          return script.baseServer?.() ?? ok('{"ready":true,"pid":4242}\n');
+          return (
+            script.baseServer?.(command) ?? ok('{"ready":true,"pid":4242}\n')
+          );
         if (command.startsWith("git diff --name-only"))
           return script.diff?.() ?? ok();
         if (command === "git rev-parse HEAD")
@@ -315,7 +320,13 @@ async function openHarness({
       runtimeDirectory: join(root, "runtime"),
       createWorktreeImpl: async (options) => ({
         // As a worktree with no path of its own gives the runner: the `cwd` it asked for.
-        worktreePath: taskWorktreePath ?? options.cwd ?? fixture.source,
+        worktreePath:
+          createdWorktree?.(
+            (options.branchStrategy as { branch?: string }).branch ?? "",
+          ) ??
+          taskWorktreePath ??
+          options.cwd ??
+          fixture.source,
         createSandbox,
         close: async () => {},
       }),
@@ -342,6 +353,8 @@ async function openHarness({
   });
   return {
     root,
+    source: fixture.source,
+    head: fixture.head,
     runner,
     sandboxes,
     evidence,

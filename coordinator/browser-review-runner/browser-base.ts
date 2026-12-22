@@ -2,20 +2,25 @@
 // the review sandbox on another loopback port, so it has the head's server's fixtures-only command and the same
 // sandbox limits. Best effort: every failure is a one-line reason, and only an abort rejects.
 import { createServer } from "node:net";
+import type { BeforeFailure } from "../before-reasons.ts";
 import { errorMessageText } from "../error-output.ts";
 
 const READY_MARK = "FACTORY_BASE_SERVER";
-const REASON_LIMIT = 200;
+const DETAIL_LIMIT = 200;
+// The starter's own deadline ends this long before the host's timer, so the host's timer is the last resort.
+const HOST_MARGIN_MS = 1500;
 
 // Starts the server detached, with its output in a log file, and waits for the port to answer or the server to exit.
+// The server's shell carries the tag (`: <tag>;`, assembled here so the starter's own command line does not hold it
+// whole), which is how the host finds its process group to stop it.
 const START = `// ${READY_MARK}
 import { spawn } from "node:child_process";
 import { closeSync, openSync, readFileSync } from "node:fs";
-const [directory, command, port, deadline] = process.argv.slice(1);
+const [directory, command, port, deadline, tag] = process.argv.slice(1);
 const log = (process.env.TMPDIR || "/tmp") + "/factory-base-server-" + process.pid + ".log";
 const out = openSync(log, "w");
 let exited;
-const child = spawn("/bin/sh", ["-c", command + " --port " + port], {
+const child = spawn("/bin/sh", ["-c", ": " + tag + "; " + command + " --port " + port + "; exit $?"], {
   cwd: directory, detached: true, stdio: ["ignore", out, out],
 });
 child.on("exit", (code) => { exited = code; });
@@ -26,7 +31,7 @@ const stop = () => { try { process.kill(-child.pid, "SIGTERM"); } catch {} };
 const give = (value) => { console.log(JSON.stringify(value)); process.exit(0); };
 const end = Date.now() + Number(deadline);
 while (Date.now() < end) {
-  if (exited !== undefined) give({ ready: false, reason: "the server exited with code " + exited, tail: tail() });
+  if (exited !== undefined) give({ ready: false, reason: "server-exited", detail: "exit code " + exited + " " + tail() });
   try {
     await fetch("http://127.0.0.1:" + port + "/", { signal: AbortSignal.timeout(1000) });
     give({ ready: true, pid: child.pid });
@@ -34,16 +39,14 @@ while (Date.now() < end) {
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
 stop();
-give({ ready: false, reason: "the server did not answer within " + Math.round(Number(deadline) / 1000) + " s", tail: tail() });
+give({ ready: false, reason: "server-timed-out", detail: tail() });
 `;
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const oneLine = (text: string) =>
-  text.replaceAll(/\s+/gu, " ").trim().slice(0, REASON_LIMIT);
+  text.replaceAll(/\s+/gu, " ").trim().slice(0, DETAIL_LIMIT);
 
-export type BaseServer =
-  | { url: string; stop: () => Promise<void> }
-  | { reason: string };
+export type BaseServer = { url: string } | BeforeFailure;
 
 interface BaseSandbox {
   exec(
@@ -64,8 +67,11 @@ async function freePort() {
 }
 
 /**
- * Serves `directory` (the base worktree, at the same path in the sandbox) with `serverCommand`. Resolves to its URL and
- * a `stop`, or the reason it is not served. `deadlineMs` bounds the wait; the host's own timer bounds the call too.
+ * Serves `directory` (the base worktree, at the same path in the sandbox) with `serverCommand`. Resolves to its URL, or
+ * the fixed reason it is not served with the raw text for the private evidence. `deadlineMs` bounds the wait, and the
+ * host's own timer bounds the call too. The server's processes carry `tag`: on an abort or the host's timer, while the
+ * server may still be starting, `stop` (from the host) ends them before this returns. Otherwise the caller stops them
+ * once the review is over. Only an abort rejects.
  */
 export async function serveBase(
   sandbox: BaseSandbox,
@@ -74,69 +80,65 @@ export async function serveBase(
     serverCommand,
     deadlineMs,
     signal,
+    tag,
+    stop,
   }: {
     directory: string;
     serverCommand: string;
     deadlineMs: number;
     signal?: AbortSignal;
+    tag: string;
+    stop: () => Promise<void>;
   },
 ): Promise<BaseServer> {
+  if (deadlineMs <= 0) return { reason: "time-cap" };
+  // Best effort here: the caller's own stop is the one that confirms.
+  const stopQuietly = () => stop().catch(() => {});
   let timer: NodeJS.Timeout | undefined;
   let onAbort: (() => void) | undefined;
   const interrupted = new Promise<BaseServer>((resolve, reject) => {
     timer = setTimeout(
       () =>
-        resolve({
-          reason: `the server did not start within ${Math.round(deadlineMs / 1000)} s`,
-        }),
-      deadlineMs + 5000,
+        void stopQuietly().then(() => resolve({ reason: "server-timed-out" })),
+      deadlineMs,
     );
-    onAbort = () => reject(signal!.reason as Error);
+    onAbort = () =>
+      void stopQuietly().then(() => reject(signal!.reason as Error));
     signal?.addEventListener("abort", onAbort, { once: true });
     if (signal?.aborted) onAbort();
   });
   const start = async (): Promise<BaseServer> => {
     const port = await freePort();
+    const starterMs = Math.max(deadlineMs - HOST_MARGIN_MS, 500);
     const result = await sandbox.exec(
-      `node --input-type=module -e ${quote(START)} -- ${quote(directory)} ${quote(serverCommand)} ${port} ${deadlineMs}`,
+      `node --input-type=module -e ${quote(START)} -- ${quote(directory)} ${quote(serverCommand)} ${port} ${starterMs} ${tag}`,
     );
     const line = result.stdout.trim().split("\n").findLast(Boolean) ?? "";
-    let parsed: {
-      ready?: boolean;
-      pid?: number;
-      reason?: string;
-      tail?: string;
-    };
+    let parsed: { ready?: boolean; reason?: string; detail?: string };
     try {
       parsed = JSON.parse(line) as typeof parsed;
     } catch {
       return {
-        reason: oneLine(
-          `the server could not be started: ${result.stderr || result.stdout || `exit code ${result.exitCode}`}`,
+        reason: "server-failed",
+        detail: oneLine(
+          result.stderr || result.stdout || `exit code ${result.exitCode}`,
         ),
       };
     }
-    if (!parsed.ready || typeof parsed.pid !== "number")
+    if (!parsed.ready)
       return {
-        reason: oneLine(
-          `${parsed.reason ?? "the server did not start"}${parsed.tail ? ` (${parsed.tail})` : ""}`,
-        ),
+        reason:
+          parsed.reason === "server-exited" ||
+          parsed.reason === "server-timed-out"
+            ? parsed.reason
+            : "server-failed",
+        detail: oneLine(parsed.detail ?? ""),
       };
-    const pid = parsed.pid;
-    return {
-      url: `http://127.0.0.1:${port}/`,
-      // Best effort: closing the sandbox kills what is left.
-      stop: async () => {
-        await sandbox
-          .exec(`kill -- -${pid} 2>/dev/null || true`)
-          .catch(() => {});
-      },
-    };
+    return { url: `http://127.0.0.1:${port}/` };
   };
   const running = start().catch((error: unknown): BaseServer => ({
-    reason: oneLine(
-      `the server could not be started: ${errorMessageText(error)}`,
-    ),
+    reason: "server-failed",
+    detail: oneLine(errorMessageText(error)),
   }));
   try {
     const served = await Promise.race([running, interrupted]);

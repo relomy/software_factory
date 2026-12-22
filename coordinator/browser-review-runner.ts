@@ -16,6 +16,7 @@ import {
   type Sandbox,
   type SandcastleRunner,
 } from "./browser-review-runner/browser-review-base.ts";
+import { beforeNoteFor } from "./before-reasons.ts";
 import type { ReviewBase } from "./task-sandboxes.ts";
 import {
   type BeforeServer,
@@ -67,6 +68,7 @@ export {
   machServiceGrant,
   sandcastleSupportsGrant,
 } from "./browser-review-runner/browser-grant.ts";
+export { serveBase } from "./browser-review-runner/browser-base.ts";
 export { probeBrowserStartup } from "./browser-review-runner/browser-startup.ts";
 export { browserValidationTarget, visualEvidenceRequirement };
 
@@ -183,6 +185,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     // "Before" screenshots are best effort for each browser review, from the base the reviewer's own diff uses.
     const base = { revision: (context.reviewBase ?? context.startingCommit)! };
     let beforeNote: string | undefined;
+    let beforeDetail: string | undefined;
     const guard: SourceGitGuard = await this.sourceGitGuard();
     let reviewed = false;
     let correctionTurn: CorrectionTurn = "unspent";
@@ -217,12 +220,20 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                 served = await serveBase(sandbox, {
                   directory: baseWorktree.path,
                   serverCommand: this.settings.target.serverCommand,
-                  deadlineMs: this.settings.baseServerDeadlineMs,
+                  // What is left of the base's total cap bounds the start.
+                  deadlineMs: Math.min(
+                    this.settings.baseServerDeadlineMs,
+                    baseWorktree.remainingMs(),
+                  ),
                   signal: context.signal,
+                  tag: baseWorktree.tag,
+                  stop: baseWorktree.stop,
                 });
               else served = baseWorktree;
-              if (served && "reason" in served)
-                beforeNote = `the base could not be served (${served.reason})`;
+              if (served && "reason" in served) {
+                beforeNote = beforeNoteFor(served.reason);
+                beforeDetail = served.detail;
+              }
               const headOf = async () =>
                 (await this.exec("git rev-parse HEAD", sandbox)).stdout.trim();
               try {
@@ -243,7 +254,6 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                   }),
                 };
               } finally {
-                if (served && "stop" in served) await served.stop();
                 // A turn that asked for screenshots again adds a later batch, and a review that failed or never got
                 // that far has no mark: the sandbox's HEAD when it ends is the latest the screenshots can be at.
                 if (
@@ -276,6 +286,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           result: outcome?.review,
           codeCommit: screenshotCommit,
           beforeNote,
+          beforeDetail,
         });
     }
     // Not a gap the review can carry: it would report browser checks it could not run as unconfirmed.
@@ -317,6 +328,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       result,
       codeCommit,
       beforeNote,
+      beforeDetail,
     }: {
       playwright: string;
       directory: string;
@@ -325,6 +337,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       result: unknown;
       codeCommit: string | undefined;
       beforeNote: string | undefined;
+      beforeDetail: string | undefined;
     },
   ) {
     const destination = join(
@@ -356,6 +369,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
         rejected,
         ...(unmetNote ? { unmetNote } : {}),
         ...(beforeNote ? { beforeNote } : {}),
+        // What the base printed, for the operator: it stays in the run's evidence, which publication does not read.
+        ...(beforeDetail ? { beforeDetail } : {}),
       },
     });
   }
