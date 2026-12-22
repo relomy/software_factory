@@ -327,11 +327,24 @@ async function multiProjectFixture(root) {
   return { source, codexHome, head };
 }
 
+const shellQuote = (text) => `'${text.replaceAll("'", String.raw`'\''`)}'`;
+
 // Runs `command` under a wall-clock limit, in its own process group so a hung MSBuild is killed with its children.
-const limited = (seconds, command) =>
-  `python3 -c ${JSON.stringify(
-    `import os, signal, subprocess, sys\np = subprocess.Popen(['sh', '-c', sys.argv[1]], start_new_session=True)\ntry:\n    sys.exit(p.wait(timeout=${seconds}))\nexcept subprocess.TimeoutExpired:\n    os.killpg(p.pid, signal.SIGKILL)\n    sys.exit(124)`,
-  )} ${JSON.stringify(command)}`;
+const limited = (seconds, command) => {
+  const script = [
+    "import os, signal, subprocess, sys",
+    "p = subprocess.Popen(['sh', '-c', sys.argv[1]], start_new_session=True)",
+    "try:",
+    `    sys.exit(p.wait(timeout=${seconds}))`,
+    "except subprocess.TimeoutExpired:",
+    "    os.killpg(p.pid, signal.SIGKILL)",
+    "    sys.exit(124)",
+  ].join("\n");
+  return `python3 -c ${shellQuote(script)} ${shellQuote(command)}`;
+};
+
+const msbuildNodes = () =>
+  readdirSync("/tmp").filter((name) => /^MSBuild\d+$/u.test(name));
 
 test(
   "in the real profile with no /tmp, multi-project restore, build and test hang without the dotnet shim and pass with it",
@@ -410,6 +423,8 @@ test(
     const root = await realpath(
       await mkdtemp(join(tmpdir(), "factory-dotnet-outside-test-")),
     );
+    const earlier = new Set(msbuildNodes());
+    const ownNodes = () => msbuildNodes().filter((name) => !earlier.has(name));
     let runner;
     try {
       const { source, codexHome, head } = await multiProjectFixture(root);
@@ -421,9 +436,7 @@ test(
         stdio: "ignore",
         env: { ...process.env, MSBUILDDISABLENODEREUSE: "" },
       });
-      const nodes = readdirSync("/tmp").filter((name) =>
-        name.startsWith("MSBuild"),
-      );
+      const nodes = ownNodes();
       assert.ok(
         nodes.length > 0,
         "the outside build must leave a node to find",
@@ -440,25 +453,49 @@ test(
         runtimeDirectory: join(root, "runtime"),
       });
       await runner.run("checks", { currentHead: head });
-      const log = join(root, "runtime", "msbuild-debug");
-      const built = await runner.sandbox.exec(
-        limited(
-          120,
-          `mkdir -p '${log}' && MSBUILDDEBUGCOMM=1 MSBUILDDEBUGPATH='${log}' dotnet build s.slnx`,
-        ),
-      );
-      assert.equal(built.exitCode, 0, `${built.stdout}${built.stderr}`);
-      const trace = (
-        await runner.sandbox.exec(`cat '${log}'/* 2>/dev/null; true`)
-      ).stdout;
+      const realDotnet = execFileSync("sh", ["-c", "command -v dotnet"], {
+        encoding: "utf8",
+      }).trim();
+      const build = async (name, seconds, command) => {
+        const log = join(root, "runtime", name);
+        const result = await runner.sandbox.exec(
+          limited(
+            seconds,
+            `mkdir -p '${log}' && MSBUILDDEBUGCOMM=1 MSBUILDDEBUGPATH='${log}' ${command}`,
+          ),
+        );
+        const trace = await runner.sandbox.exec(
+          `cat '${log}'/* 2>/dev/null; true`,
+        );
+        return { ...result, trace: trace.stdout };
+      };
+      // A single-node build talks to no node, so its trace is empty; the build without the shim below proves that the
+      // outside node was there to find and that the trace would have named it.
+      const shimmed = await build("shimmed", 120, "dotnet build s.slnx");
+      assert.equal(shimmed.exitCode, 0, `${shimmed.stdout}${shimmed.stderr}`);
       for (const node of nodes)
-        assert.ok(!trace.includes(node), `connected to ${node}`);
+        assert.ok(!shimmed.trace.includes(node), `connected to ${node}`);
+      const without = await build(
+        "without",
+        20,
+        `MSBUILDDISABLENODEREUSE= '${realDotnet}' build s.slnx --no-incremental -nodeReuse:true`,
+      );
+      assert.ok(
+        nodes.some((node) =>
+          without.trace.includes(`Successfully connected to pipe /tmp/${node}`),
+        ),
+        `without the shim the build must reach the outside node: ${without.trace}`,
+      );
     } finally {
-      for (const name of readdirSync("/tmp")) {
-        if (name.startsWith("MSBuild"))
-          rmSync(join("/tmp", name), { force: true });
+      // Never another build's nodes: this runs on the operator's Mac.
+      for (const name of ownNodes()) {
+        try {
+          process.kill(Number(name.slice("MSBuild".length)));
+        } catch {
+          // The node has already exited.
+        }
+        rmSync(join("/tmp", name), { force: true });
       }
-      execFileSync("dotnet", ["build-server", "shutdown"], { stdio: "ignore" });
       if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
     }
