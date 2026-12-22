@@ -37,8 +37,6 @@ interface PromptContext {
   // The standards review session's final message, or the notice that none is available; set by the runner.
   standardsReview?: string;
   noBrowserNotice?: string;
-  // Set when the repository is on the browser allowlist: the standards review is told screenshots come later.
-  screenshotsLater?: boolean;
   setupRan?: boolean;
   // A pull request review: the review is `pr-review.md`, one page. Any other review starts with `implement-review-list.md`.
   prReview?: boolean;
