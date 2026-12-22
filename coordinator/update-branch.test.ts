@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -13,7 +19,7 @@ import {
   runUpdateBranch,
   type ConflictRequest,
 } from "./update-branch.ts";
-import { scenario, seedWith } from "./update-branch-fixture.ts";
+import { PR_BRANCH, scenario, seedWith } from "./update-branch-fixture.ts";
 
 function withScenario(
   body: (context: ReturnType<typeof scenario>) => Promise<void>,
@@ -466,6 +472,41 @@ test(
     assert.deepEqual(calls, []);
     assert.equal(context.remoteHead(), head);
     assert.match(context.comments.join("\n"), /\.github\/workflows\/ci\.yml/u);
+    assert.deepEqual(context.labels, ["agent:needs-attention"]);
+  }),
+);
+
+test(
+  "a merge that reaches a workflow file through a rename ends needs-human before any model phase or checks",
+  withScenario(async (context) => {
+    // The pull request moves b.txt under .github/workflows/; the base edits b.txt where it was. Git's rename
+    // detection applies the edit to the moved file, so the merge changes a workflow the base never touched by path.
+    git(context.seed, "switch", "-q", PR_BRANCH);
+    mkdirSync(join(context.seed, ".github", "workflows"), { recursive: true });
+    git(context.seed, "mv", "b.txt", ".github/workflows/b.yml");
+    git(context.seed, "commit", "-q", "-m", "move b under workflows");
+    git(context.seed, "push", "-q", "origin", PR_BRANCH);
+    const head = context.remoteHead();
+    context.onBase({ "b.txt": "b\nbase edit\n" }, "base edits b.txt");
+    context.clone();
+    const calls: string[] = [];
+    const result = await run(
+      context,
+      context.dependencies({
+        resolveConflict: async () => {
+          calls.push("model");
+          return { result: "resolved" };
+        },
+        runChecks: async () => {
+          calls.push("checks");
+          return { passed: true };
+        },
+      }),
+    );
+    assert.equal(result.outcome, "needs-human");
+    assert.deepEqual(calls, []);
+    assert.equal(context.remoteHead(), head);
+    assert.match(context.comments.join("\n"), /\.github\/workflows\/b\.yml/u);
     assert.deepEqual(context.labels, ["agent:needs-attention"]);
   }),
 );

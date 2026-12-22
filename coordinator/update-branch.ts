@@ -30,6 +30,7 @@ import {
   startMerge,
   succeeds,
   workflowFilesBrought,
+  workflowFilesInMerge,
   type Git,
 } from "./update-branch/merge-git.ts";
 
@@ -161,6 +162,14 @@ export async function runUpdateBranch(
   }
 }
 
+// The App has no Workflows permission, so a merge that changes workflow files cannot be pushed.
+function workflowEnd(baseBranch: string, files: string[]): UpdateBranchEnd {
+  return {
+    outcome: "needs-human",
+    reason: `Merging \`${baseBranch}\` would change ${files.map((file) => `\`${file}\``).join(", ")}, and the GitHub App has no Workflows permission to push that. Merge the base into this branch by hand.`,
+  };
+}
+
 interface Ended {
   end: UpdateBranchEnd;
   conflicted?: string[];
@@ -249,17 +258,14 @@ async function update({
       baseTip,
       mergeBase,
     });
-    if (workflows.length)
-      return {
-        end: {
-          outcome: "needs-human",
-          reason: `Merging \`${baseBranch}\` would change ${workflows.map((file) => `\`${file}\``).join(", ")}, and the GitHub App has no Workflows permission to push that. Merge the base into this branch by hand.`,
-        },
-      };
+    if (workflows.length) return { end: workflowEnd(baseBranch, workflows) };
     await mkdir(join(stateDirectory, "update-branch"), { recursive: true });
     git(repositoryPath, "worktree", "add", "--detach", worktree, head);
     worktreeAdded = true;
     const conflicted = startMerge(git, worktree, baseTip);
+    // The same check on the merge's result: it also sees what git's rename detection carried into a workflow file.
+    const merged = workflowFilesInMerge(git, worktree);
+    if (merged.length) return { end: workflowEnd(baseBranch, merged) };
     if (conflicted.length) {
       if (!dependencies.resolveConflict)
         return {

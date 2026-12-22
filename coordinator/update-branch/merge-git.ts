@@ -58,6 +58,24 @@ export function workflowFilesBrought(
   );
 }
 
+/** The workflow files the merge in the worktree changes in the branch: what the staged merge result differs from HEAD in
+ * under `.github/workflows/`. Unlike the pre-merge check this follows renames, so a base edit that git applies to a
+ * workflow file the pull request moved there is seen too; an unmerged path counts. */
+export function workflowFilesInMerge(git: Git, worktree: string) {
+  return lines(
+    git(
+      worktree,
+      "diff",
+      "--cached",
+      "--name-only",
+      "--no-renames",
+      "HEAD",
+      "--",
+      WORKFLOWS,
+    ),
+  );
+}
+
 /** Merges the base tip into the worktree's head and stops before the commit. Returns the conflicted files, none for a
  * clean merge. */
 export function startMerge(git: Git, worktree: string, baseTip: string) {
