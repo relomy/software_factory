@@ -8,6 +8,8 @@ interface ModelOutput {
   result?: unknown;
   questions?: unknown;
   blocker?: unknown;
+  file?: unknown;
+  question?: unknown;
   summary?: unknown;
   choices?: unknown;
   details?: unknown;
@@ -54,6 +56,14 @@ export async function finishPhase(
     summarizeUncommittedChanges,
   }: PhaseReaders,
 ) {
+  if (phase === "conflict") {
+    // The model edits files and nothing else: the coordinator makes the merge commit, so a moved head is a violation.
+    if ((await readHead()) !== beforeHead || result.commits.length > 0)
+      throw new Error("The conflict phase must not create commits");
+    return output.result === "needs-human"
+      ? { result: "needs-human", ...fieldsOf(output, ["file", "question"]) }
+      : { result: "resolved", ...fieldsOf(output, ["summary"]) };
+  }
   if (phase === "exploration") {
     if ((await readHead()) !== beforeHead || result.commits.length > 0)
       throw new Error("Explore must not create commits");
@@ -212,6 +222,8 @@ const FORWARDED_FIELDS = {
   audit: (value: unknown) =>
     typeof value === "object" && value !== null && !Array.isArray(value),
   choices: Array.isArray,
+  file: (value: unknown) => typeof value === "string",
+  question: (value: unknown) => typeof value === "string",
   blocker: (value: unknown) => typeof value === "string",
   prTitle: (value: unknown) => value !== undefined,
   prSummary: (value: unknown) => value !== undefined,

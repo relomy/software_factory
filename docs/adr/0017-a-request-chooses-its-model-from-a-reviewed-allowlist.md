@@ -34,3 +34,14 @@ The workflow picked the model in shell (`case` in `factory.yml`), and the coordi
 Review's default stays `claude/claude-sonnet-5-5`, because the maintainer judges Sonnet a stronger reviewer than Terra. A cross-family default for `review --pr` (`codex/gpt-6.1-terra`) was considered and rejected. `review --pr` reads no footer and inherits neither the implement run's selection nor the source issue's footer, since a hand-opened PR has neither. The in-run review phase of an implement run uses the implement run's model.
 
 By maintainer decision the same day, `explore`'s default also moves to `claude/claude-sonnet-5-5`, so all three operations default to Sonnet. An `implement` or `explore` footer can still select any allowlisted model.
+
+## Amending note 2026-12-22 ([#1356](https://github.com/relomy/software_factory/issues/1356))
+
+`update-branch` gains a default for its conflict phase, set to `claude/claude-sonnet-5-5` like the others (owner decision, 2026-12-22). `--provider` and `--model` override it; it reads no footer, since a pull request has none. The defaults in `DEFAULT_MODELS` are now:
+
+| Operation       | Default                    |
+| --------------- | -------------------------- |
+| `implement`     | `claude/claude-sonnet-5-5` |
+| `explore`       | `claude/claude-sonnet-5-5` |
+| `review`        | `claude/claude-sonnet-5-5` |
+| `update-branch` | `claude/claude-sonnet-5-5` |

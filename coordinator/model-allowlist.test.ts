@@ -23,6 +23,7 @@ test("holds one allowlisted default per operation", () => {
     implement: "claude/claude-sonnet-5-5",
     explore: "claude/claude-sonnet-5-5",
     review: "claude/claude-sonnet-5-5",
+    "update-branch": "claude/claude-sonnet-5-5",
   });
   for (const value of Object.values(DEFAULT_MODELS))
     assert.doesNotThrow(() => allowedModelSelection(value));

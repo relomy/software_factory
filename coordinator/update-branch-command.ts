@@ -1,12 +1,20 @@
 // The `update-branch` command: reads the options, builds the production dependencies of `runUpdateBranch` from the
 // writer session, and returns the CLI exit code. A refusal prints its message and exits 4, as `review` does.
 import { resolve } from "node:path";
-import { parseOptions } from "./cli-options.ts";
+import { parseOptions, type CliOptions } from "./cli-options.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import { defaultStateDirectory } from "./engine.ts";
 import { loadConfig } from "./execution-inputs.ts";
 import type { ExecutionDeps, Writers } from "./execution-inputs.ts";
-import { repositorySlug } from "./host-git.ts";
+import { hostGit, repositorySlug } from "./host-git.ts";
+import {
+  assertModelSelection,
+  namesModel,
+  resolveModelSelection,
+  selectedModelOptions,
+} from "./model-selection.ts";
+import { chooseRequestModel } from "./request-model.ts";
+import { conflictResolver } from "./update-branch-conflict.ts";
 import { createGuardedGit } from "./publication.ts";
 import { REVIEW_REFUSAL_EXIT_CODE, ReviewRefusal } from "./review-request.ts";
 import { trustPolicyOf } from "./trusted-text.ts";
@@ -31,8 +39,125 @@ interface CommandDependencies {
   }) => Promise<Writers>;
   createPhaseRunner: ExecutionDeps["createPhaseRunner"];
   writeRunRecord: WriteRunRecord;
-  /** The model phase for a conflict, where one is available. */
-  resolveConflict?: UpdateBranchDependencies["resolveConflict"];
+}
+
+/**
+ * The model of a conflict and the phase that runs it, for a Sandcastle run: the command line's model, else the
+ * operation's default (ADR 0017). The phase gets that provider's credential and nothing else: the runner has no GitHub
+ * credential to give it. A run with no Sandcastle runner has no model phase, so a conflict ends `needs-human`.
+ */
+export function conflictPhase({
+  options,
+  pullRequest,
+  repositoryPath,
+  stateDirectory,
+  createPhaseRunner,
+}: {
+  options: CliOptions;
+  pullRequest: number;
+  repositoryPath: string;
+  stateDirectory: string;
+  createPhaseRunner: ExecutionDeps["createPhaseRunner"];
+}): Partial<
+  Pick<
+    UpdateBranchDependencies,
+    "resolveConflict" | "modelSelection" | "modelSelectionSource"
+  >
+> {
+  if (options.runner !== "sandcastle") return {};
+  let chosen;
+  if (namesModel(options))
+    chosen = {
+      modelSelection: resolveModelSelection(
+        options,
+      ) as CliOptions["modelSelection"],
+      modelSelectionSource: undefined,
+    };
+  else
+    try {
+      chosen = chooseRequestModel(options, "update-branch");
+    } catch (error) {
+      // Only a conflict needs a model, so a missing credential stops a conflict, not a run that never reaches one.
+      return { resolveConflict: () => Promise.reject(error) };
+    }
+  const { modelSelection, modelSelectionSource } = chosen;
+  assertModelSelection(modelSelection);
+  const phaseOptions = {
+    ...options,
+    ...selectedModelOptions(options, modelSelection),
+    modelSelection,
+    modelSelectionSource,
+    repositoryPath,
+    issue: undefined,
+    routeSavedState: false,
+    recoverPublication: false,
+    implementFromMain: false,
+    reviewPullRequest: pullRequest,
+  };
+  return {
+    modelSelection,
+    modelSelectionSource,
+    resolveConflict: conflictResolver({
+      git: hostGit,
+      deadlineMinutes: options.deadlineMinutes,
+      // The runner insists on the target's check commands, though this phase runs none and no setup: they come from
+      // the base tip, as the checks' do.
+      createRunner: async (task, branch, baseTip) =>
+        createPhaseRunner(
+          { ...phaseOptions, branch } as Parameters<
+            typeof createPhaseRunner
+          >[0],
+          task,
+          stateDirectory,
+          (await loadConfig(repositoryPath, baseTip)).checks,
+          [],
+          { runId: task.id },
+        ),
+    }),
+  };
+}
+
+/** The runner that sets up and checks one commit of the merge, on a branch of its own, with no model phase. */
+export function openChecksRunner({
+  options,
+  pullRequest,
+  repositoryPath,
+  stateDirectory,
+  createPhaseRunner,
+  commands,
+  commit,
+  runId,
+}: {
+  options: CliOptions;
+  pullRequest: number;
+  repositoryPath: string;
+  stateDirectory: string;
+  createPhaseRunner: ExecutionDeps["createPhaseRunner"];
+  commands: { checks: unknown; setup: unknown[] };
+  commit: string;
+  runId: string;
+}) {
+  return createPhaseRunner(
+    {
+      ...options,
+      repositoryPath,
+      issue: undefined,
+      routeSavedState: false,
+      recoverPublication: false,
+      implementFromMain: false,
+      reviewPullRequest: pullRequest,
+      branch: `factory/${runId}`,
+    },
+    {
+      id: runId,
+      request: "Check the merge of a pull request's base into its branch.",
+      input: { head: commit },
+    },
+    stateDirectory,
+    commands.checks,
+    commands.setup,
+    { runId, checksOnly: true },
+  );
 }
 
 // The git header a session with an explicit credential pushes with, as the publication builds it.
@@ -57,7 +182,6 @@ export async function runUpdateBranchCommand(
     createWriters,
     createPhaseRunner,
     writeRunRecord,
-    resolveConflict,
   }: CommandDependencies,
 ) {
   const { pullRequest, runArguments } = parseUpdateBranchArguments(args);
@@ -77,6 +201,13 @@ export async function runUpdateBranchCommand(
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics"),
     closesIssue: undefined,
   });
+  const conflict = conflictPhase({
+    options,
+    pullRequest,
+    repositoryPath,
+    stateDirectory,
+    createPhaseRunner,
+  });
   const guarded = createGuardedGit({
     repositoryPath,
     remote: "origin",
@@ -95,7 +226,7 @@ export async function runUpdateBranchCommand(
         trust: trustPolicyOf(writers.identity),
         writeRunRecord,
         writerIdentity: writers.identity,
-        resolveConflict,
+        ...conflict,
         network: async (cwd, gitArguments) =>
           (
             await guarded(gitArguments as [string, ...string[]], cwd, {
@@ -106,23 +237,16 @@ export async function runUpdateBranchCommand(
         // The target's commands come from the base tip, never from the pull request, as a review's do.
         runChecks: async (commit, { baseTip, runId }) => {
           const commands = await loadConfig(repositoryPath, baseTip);
-          const runner = await createPhaseRunner(
-            {
-              ...options,
-              repositoryPath,
-              issue: undefined,
-              routeSavedState: false,
-              recoverPublication: false,
-              implementFromMain: false,
-              reviewPullRequest: pullRequest,
-              branch: `factory/${runId}`,
-            },
-            { id: runId, input: { head: commit } },
+          const runner = await openChecksRunner({
+            options,
+            pullRequest,
+            repositoryPath,
             stateDirectory,
-            commands.checks,
-            commands.setup,
-            { runId, checksOnly: true },
-          );
+            createPhaseRunner,
+            commands,
+            commit,
+            runId,
+          });
           try {
             const checked = (await runner.run("checks", {
               head: commit,

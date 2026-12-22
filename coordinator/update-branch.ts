@@ -25,6 +25,8 @@ import {
 } from "./update-branch/comment.ts";
 import {
   commitMerge,
+  conflictSnapshot,
+  ownerChoices,
   remergeDiff,
   resolutionProblem,
   sideHistory,
@@ -67,6 +69,12 @@ export interface UpdateBranchTracker {
 /** What the model phase is given for a conflict. It edits files in `worktree` and nothing else. */
 export interface ConflictRequest {
   worktree: string;
+  runId: string;
+  /** A throwaway local commit holding the conflicted files with their markers, with the head and the base tip as parents:
+   * what the model phase starts from. The model never sees `worktree`, which is mid-merge. */
+  snapshot: string;
+  /** The base's tip, where the target's commands come from. */
+  baseTip: string;
   title: string;
   body: string;
   baseBranch: string;
@@ -94,6 +102,10 @@ export interface UpdateBranchDependencies {
   /** The model phase for a conflict; absent where no model phase is available, which ends the run `needs-human`. */
   resolveConflict?(request: ConflictRequest): Promise<ConflictAnswer>;
   writeRunRecord: WriteRunRecord;
+  /** The model the conflict phase uses, saved with the run; absent where there is none. */
+  modelSelection?: { provider: string; model: string };
+  /** Where the choice came from: the command line or the operation's default. */
+  modelSelectionSource?: string;
   /** The identity the run's writers act as, saved in the run state as every run's is. */
   writerIdentity?: Writers["identity"];
   /** Git that reaches GitHub (a fetch or the push); the default is host git, production passes the guarded one. */
@@ -266,6 +278,15 @@ async function update({
     const merged = workflowFilesInMerge(git, worktree);
     if (merged.length) return { end: workflowEnd(baseBranch, merged) };
     if (conflicted.length) {
+      // Binary files and files deleted on one side are choices, not text to combine: they go to the owner unasked.
+      const choices = ownerChoices(git, worktree, conflicted);
+      if (choices.length)
+        return {
+          end: {
+            outcome: "needs-human",
+            reason: `Merging \`${baseBranch}\` conflicts where a choice is needed, not text to combine, so no model was asked: ${choices.map(({ file, kind }) => `\`${file}\` (${kind})`).join(", ")}.`,
+          },
+        };
       if (!dependencies.resolveConflict)
         return {
           end: {
@@ -274,8 +295,17 @@ async function update({
           },
         };
       phases.push("conflict-resolution");
+      const snapshot = conflictSnapshot(git, repositoryPath, worktree, {
+        head,
+        baseTip,
+        conflicted,
+        scratch: `${worktree}-snapshot`,
+      });
       const answer = await dependencies.resolveConflict({
         worktree,
+        runId,
+        snapshot,
+        baseTip,
         title: pullRequest.title,
         body: pullRequest.body,
         baseBranch,
@@ -364,6 +394,12 @@ async function update({
       startingCommit: facts.head,
       baseTip: facts.baseTip,
       phases,
+      ...(dependencies.modelSelection && {
+        executionConfig: {
+          modelSelection: dependencies.modelSelection,
+          modelSelectionSource: dependencies.modelSelectionSource,
+        },
+      }),
       updateBranch: { conflictResolved, outcome: end.outcome },
       // As the engine saves it: visible, never silent, `none` recorded explicitly.
       ...(dependencies.writerIdentity && {
