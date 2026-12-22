@@ -2,6 +2,8 @@
 // model edits in its own worktree reaches the merge, and everything that can go wrong ends with nothing pushed.
 import assert from "node:assert/strict";
 import {
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -300,5 +302,40 @@ test(
     assert.equal(context.remoteHead(), head);
     assert.deepEqual(context.labels, ["agent:needs-attention"]);
     assert.match(context.comments.join("\n"), /`?link`?/u);
+  }),
+);
+
+test(
+  "a path under a tracked dangling symlink is refused with the containment message, and nothing outside the repository is created",
+  scratch(async (context) => {
+    // The link's target directory does not exist, so the link dangles: `existsSync` reports it missing and the
+    // containment check would climb past it to the repository root, where the path looks inside.
+    const missing = join(context.state, "missing-outside");
+    git(context.seed, "switch", "-q", PR_BRANCH);
+    symlinkSync(missing, join(context.seed, "dlink"));
+    git(context.seed, "add", "--", "dlink");
+    git(context.seed, "commit", "-q", "-m", "pr adds a dangling link");
+    git(context.seed, "push", "-q", "origin", PR_BRANCH);
+    conflicting(context);
+    const head = context.remoteHead();
+    const { result } = await runWithModel(context, {
+      edit: (worktree) => {
+        writeFileSync(join(worktree, "a.txt"), bothLines);
+        unlinkSync(join(worktree, "dlink"));
+        mkdirSync(join(worktree, "dlink"));
+        writeFileSync(
+          join(worktree, "dlink", "new.txt"),
+          "written by the model\n",
+        );
+      },
+    });
+    assert.equal(result.outcome, "needs-human");
+    assert.equal(existsSync(missing), false);
+    assert.equal(context.remoteHead(), head);
+    assert.deepEqual(context.labels, ["agent:needs-attention"]);
+    assert.match(
+      context.comments.join("\n"),
+      /the model changed a path outside the repository: dlink\/new\.txt/u,
+    );
   }),
 );
