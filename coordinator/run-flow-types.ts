@@ -8,9 +8,21 @@ import type { SavedRun } from "./saved-run-resume.ts";
 
 type CheckCorrection = ReturnType<typeof makeCheckCorrection>;
 
-// What `runFlow` reads of the publication writers: the base branch, for a publication recovery.
+// What `runFlow` reads of the publication writers: the base branch, for a publication recovery, and the git writer that
+// lists the files a run changed and retains its commit.
 interface PublicationWriters {
   base?: string;
+  git?: {
+    changedFiles?: (request: {
+      startingCommit: string;
+      commit: string;
+      runRepository: unknown;
+    }) => Promise<readonly { path: string }[]>;
+    retainCommit?: (request: {
+      runRepository: unknown;
+      commit: string;
+    }) => Promise<unknown>;
+  };
 }
 
 export interface RunFlowScope {

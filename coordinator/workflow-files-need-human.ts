@@ -33,6 +33,7 @@ export interface RefusedRun {
   runRepository?: { repositoryPath?: string };
   publication?: { branch?: string | null } | null;
   events?: { type?: string; base?: string }[];
+  checkAttempts?: { head?: string; result?: string; attribution?: unknown }[];
 }
 
 /** The report's paragraph for a refused run: what stopped, where the commit is, and the operator's publishing steps. */
@@ -45,8 +46,11 @@ export function workflowFilesNeedHumanLines(state: RefusedRun) {
   const ref = `refs/factory/publication/${commit}`;
   const branch = `factory/workflow-${commit.slice(0, 12)}`;
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+  const checksPassed = state.checkAttempts?.some(
+    (attempt) => attempt.head === commit && attempt.result === "passed",
+  );
   const lines = [
-    `The run's checks passed, but publication of commit ${commit} stopped before pushing: a commit in its history changes a file under .github/workflows/, which the GitHub App cannot write.`,
+    `The run's ${checksPassed ? "checks passed" : "checks did not run on this commit"}, and publication of commit ${commit} stopped before pushing: a commit in its history changes a file under .github/workflows/, which the GitHub App cannot write.`,
   ];
   if (state.publication?.branch)
     lines.push(

@@ -93,6 +93,31 @@ test("routes first, publication recovery before retry rules, and every retry bas
   );
 });
 
+test("refuses a workflow-files-need-human record with or without a publication-started event, whatever new input arrives", () => {
+  const refused = record("failed", {
+    failedStage: "workflow-files-need-human",
+  });
+  const published = {
+    ...refused,
+    events: [
+      { type: "publication-started", commit: head },
+      { type: "task-ended" },
+    ],
+    implementationReport: {},
+  } as RetryCandidate;
+  for (const candidate of [refused, published]) {
+    const decision = routeImplementRequest(candidate, {
+      task: task(["old", "new"]),
+    });
+    assert.equal(decision.route, "refuse");
+    assert.equal(decision.code, "workflow-files-need-human");
+    assert.match(
+      (decision as Refusal).message,
+      /person publishes the retained commit or changes the request/,
+    );
+  }
+});
+
 test("retry refusals use fixed closed messages", () => {
   const cases: RefusalCase[] = [
     [

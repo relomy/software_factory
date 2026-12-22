@@ -12,6 +12,7 @@ import type { RunFlowScope } from "./run-flow-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import {
   WORKFLOW_FILES_NEED_HUMAN,
+  workflowPaths,
   WorkflowFilesNeedHuman,
 } from "./workflow-files-need-human.ts";
 import { InvalidPrTitle } from "./invalid-pr-title.ts";
@@ -40,6 +41,28 @@ export async function runFlow({
   endOnInvalidResult,
   publish,
 }: RunFlowScope): Promise<SavedRun> {
+  async function refuseWorkflowFiles() {
+    const git = publication?.git;
+    if (!git?.changedFiles || !state.startingCommit) return;
+    const files = workflowPaths(
+      (
+        await git.changedFiles({
+          startingCommit: state.startingCommit,
+          commit: state.currentHead,
+          runRepository: state.runRepository,
+        })
+      ).map((file) => file.path),
+    );
+    if (files.length === 0) return;
+    // The report's manual steps fetch this ref, which publication would otherwise create only once it starts.
+    if (state.runRepository && git.retainCommit)
+      await git.retainCommit({
+        runRepository: state.runRepository,
+        commit: state.currentHead,
+      });
+    throw new WorkflowFilesNeedHuman(state.currentHead, files);
+  }
+
   try {
     if (initializeRunRepository && !state.runRepository) {
       state.currentPhase = "repository-initialization";
@@ -139,6 +162,9 @@ export async function runFlow({
     }
 
     while (true) {
+      // The App cannot publish workflow files, so a run that will publish stops before spending a checks attempt.
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
+      if (publication) await refuseWorkflowFiles();
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const checks = await attributedChecks(state.currentHead);
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
