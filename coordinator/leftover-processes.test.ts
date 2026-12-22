@@ -2,7 +2,13 @@
 // folders. Real processes, since the point is what `ps` and `lsof` show of them.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -247,6 +253,34 @@ test("a leftover that survives SIGKILL is recorded as one that could not be stop
 
   assert.deepEqual(signals.slice(0, 1), ["SIGTERM 9001"]);
   assert.match(notes.join("\n"), /could not stop.*pid 9001/u);
+});
+
+test("an orphan in a worktree deleted before the sweep, reached through a symlink, is still found", async () => {
+  // A discard close removes the worktree first, so its path cannot be resolved; lsof reports the resolved path.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "leftovers-link-")));
+  try {
+    mkdirSync(join(root, "real", "wt"), { recursive: true });
+    symlinkSync("real", join(root, "link"));
+    rmSync(join(root, "real", "wt"), { recursive: true });
+    const signals: string[] = [];
+    const table: ProcessTable = {
+      list: () => Promise.resolve([entry(9002, 1)]),
+      signal: ({ pid }, signal) => void signals.push(`${signal} ${pid}`),
+    };
+
+    await sweepLeftovers({
+      folders: [join(root, "link", "wt")],
+      record: () => {},
+      table,
+      workingDirectories: () =>
+        Promise.resolve(new Map([[9002, join(root, "real", "wt")]])),
+      waitMs: 120,
+    });
+
+    assert.deepEqual(signals.slice(0, 1), ["SIGTERM 9002"]);
+  } finally {
+    rmSync(root, { recursive: true });
+  }
 });
 
 test("a failing lsof is recorded and the sweep still resolves", async () => {

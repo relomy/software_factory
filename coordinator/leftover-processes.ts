@@ -3,7 +3,7 @@
 // descendants. Best effort: it records what it stopped and what it could not, and never throws.
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { errorMessageText } from "./error-output.ts";
 import {
@@ -46,11 +46,17 @@ export const lsofWorkingDirectories =
     return parseWorkingDirectories(stdout);
   };
 
-const real = (path: string) => {
+// The real path of `path`; when it is gone (a discarded worktree), that of its nearest existing ancestor with the rest
+// appended, as lsof reports a working directory by its resolved path.
+const real = (path: string): string => {
   try {
     return realpathSync(path);
   } catch {
-    return resolve(path);
+    const absolute = resolve(path);
+    const parent = dirname(absolute);
+    return parent === absolute
+      ? absolute
+      : join(real(parent), basename(absolute));
   }
 };
 
