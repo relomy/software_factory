@@ -20,6 +20,15 @@ const alive = (pid: number) => {
   }
 };
 
+// Stops what a test started and the sweep may already have stopped.
+const forceStop = (pid: number) => {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // Already gone, which is what the sweep is for.
+  }
+};
+
 let counter = 0;
 // A unique duration, so `sleep <n>` names one process in the table.
 const marker = () => 400_000 + process.pid * 10 + counter++;
@@ -97,9 +106,11 @@ testWithProcessTools(
   "an orphan working in the run's folder stops with its child, and the note lists them",
   async () => {
     const { make, done } = folders();
+    let started: number | undefined;
     try {
       const run = make("run");
       const { child } = await orphanIn(run);
+      started = child;
       const server = execFileSync("ps", ["-o", "ppid=", "-p", String(child)], {
         encoding: "utf8",
       }).trim();
@@ -114,6 +125,8 @@ testWithProcessTools(
       );
       assert.match(notes.join("\n"), new RegExp(`pid ${server}\\b`, "u"));
     } finally {
+      // A regression must not leave the orphan running: its shell ends once its child does.
+      if (started) forceStop(started);
       done();
     }
   },
@@ -126,15 +139,18 @@ testWithProcessTools(
     const other = make("other-run");
     const worktree = make("worktree");
     const { child: kept } = await orphanIn(other);
+    let started: number | undefined;
     try {
       const { child: stopped } = await orphanIn(worktree);
+      started = stopped;
 
       await sweep([make("own-run"), worktree]);
 
       assert.equal(alive(stopped), false);
       assert.equal(alive(kept), true);
     } finally {
-      for (const pid of [kept]) process.kill(pid, "SIGKILL");
+      forceStop(kept);
+      if (started) forceStop(started);
       done();
     }
   },
