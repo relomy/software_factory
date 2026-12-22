@@ -70,7 +70,17 @@ export function locateBrowserTools(root = defaultBrowserToolsRoot()) {
     throw new Error(
       `Browser tooling (Playwright ${tools.version} and its headless Chromium) is not provisioned at ${tools.directory}; run \`node coordinator/browser-tools.ts\` on this host`,
     );
+  assertPinExecutable(tools);
   return tools;
+}
+
+/** Throws, naming the missing build's path and the repair steps, when the pin's headless-shell executable is gone. */
+function assertPinExecutable(tools: BrowserTools) {
+  headlessShellExecutable(
+    tools.directory,
+    tools.browsersPath,
+    `; repair it: stop any browser review that is running, delete ${tools.directory}, then run \`node coordinator/browser-tools.ts\` on this host`,
+  );
 }
 
 /**
@@ -93,6 +103,7 @@ export function locateBrowserTools(root = defaultBrowserToolsRoot()) {
 function headlessShellExecutable(
   packageDirectory: string,
   browsersPath: string,
+  repair = "",
 ) {
   const playwright = realpathSync(
     join(packageDirectory, "node_modules/playwright"),
@@ -140,7 +151,7 @@ function headlessShellExecutable(
   const executable = findHeadlessShell(build);
   if (executable === undefined)
     throw new Error(
-      `Browser environment error: the headless-shell executable is missing under ${build}`,
+      `Browser environment error: the headless-shell executable is missing under ${build}${repair}`,
     );
   return executable;
 }
@@ -407,12 +418,11 @@ export async function provisionRepositoryChromium(
   run: Installer = install,
   signal?: AbortSignal,
 ) {
+  assertPinExecutable(tools);
   if (version === tools.version) return;
   const marker = join(tools.directory, `.repository-chromium-${version}`);
   // The marker records the executable it vouches for, so it counts only while that file exists.
   if (existsSync(marker) && existsSync(readFileSync(marker, "utf8"))) return;
-  // Before any download: a pin whose build is gone fails the install's check below anyway, on every attempt.
-  headlessShellExecutable(tools.directory, tools.browsersPath);
   const staging = await mkdtemp(join(dirname(tools.directory), ".staging-"));
   try {
     await writeFile(
@@ -436,7 +446,7 @@ export async function provisionRepositoryChromium(
     );
     const executable = headlessShellExecutable(staging, tools.browsersPath);
     // The pin's build must have survived this install too: a broken one fails every review, whichever version it uses.
-    headlessShellExecutable(tools.directory, tools.browsersPath);
+    assertPinExecutable(tools);
     await writeFile(marker, executable);
   } finally {
     await rm(staging, { recursive: true, force: true });
