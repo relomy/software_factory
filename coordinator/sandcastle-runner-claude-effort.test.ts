@@ -1,4 +1,4 @@
-// Pins which phases start Claude with `--effort`: Review pins `high`, every other phase starts without the flag.
+// Pins which phases start Claude with `--effort`: Review and Explore pin `high`, every other phase starts without the flag.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
@@ -63,7 +63,14 @@ describe("the Claude effort of a phase turn", () => {
     );
   });
 
-  for (const phase of ["implementation", "exploration", "correction"]) {
+  test("an Explore turn runs claude with --effort high", async () => {
+    assert.match(
+      await firstTurnCommand("exploration"),
+      /'--effort' 'high'|--effort high/u,
+    );
+  });
+
+  for (const phase of ["implementation", "correction"]) {
     test(`a ${phase} turn starts without an effort flag`, async () => {
       assert.doesNotMatch(await firstTurnCommand(phase), /--effort/u);
     });

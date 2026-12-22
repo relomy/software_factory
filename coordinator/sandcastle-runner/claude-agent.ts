@@ -20,9 +20,12 @@ const CLAUDE_TRIMMING_ARGS = [
 ];
 
 // The effort each phase pins, `--effort`. Review pins `high`: on one Review prompt the service's drifting default
-// caught the broken tests in 1 of 3 runs and `high` in 3 of 3. A phase absent here starts without the flag.
+// caught the broken tests in 1 of 3 runs and `high` in 3 of 3. Explore pins `high` because at the default it made 8 to
+// 11 tool calls where the same prompt run headless made 29 to 68; whether effort is the cause is still open (#946).
+// A phase absent here starts without the flag.
 const CLAUDE_EFFORT_BY_PHASE: Readonly<Record<string, "high">> = {
   review: "high",
+  exploration: "high",
 };
 
 // The Claude agent every phase turn runs: unattended under Seatbelt, with the task-owned temporary directory and the
