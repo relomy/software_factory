@@ -440,9 +440,11 @@ An implementation, correction or review commit that adds, changes or deletes a p
 
 Reapplying `agent:implement` or manually dispatching `implement` routes the
 saved task through the coordinator. A task without a record starts its first
-run. A record with `publication-started` uses publication recovery first and
-never reaches retry rules. Otherwise, a retry starts a new run of the same task
-from the current `main` tip and archives the ended record.
+run. A `failed` record with category `workflow-files-need-human` is refused first,
+whatever else it records. Any other record with `publication-started` uses
+publication recovery first and never reaches retry rules. Otherwise, a retry
+starts a new run of the same task from the current `main` tip and archives the
+ended record.
 
 The retryable set is `needs-human` with reason `question`, `blocked` or
 `invalid-pr-text` from the implementation; `failed`, including a factory fault
