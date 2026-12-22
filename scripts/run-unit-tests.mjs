@@ -3,8 +3,10 @@ import { once } from "node:events";
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -144,7 +146,33 @@ export async function runUnitTests(
   } = {},
 ) {
   const testGit = resolveTestGit();
-  const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
+  const parent = isolatedRootParent();
+  // The sweep can take a while and creates nothing, so a signal during it ends
+  // the process at once, before any root or suite exists.
+  removeDeadRoots(parent, { suiteTimeoutMs, listEnvironmentTable });
+  // The handlers stay from before the root exists until it has been removed, so
+  // a repeated signal cannot end the process with the root still on disk.
+  let runner;
+  let stopped = false;
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    try {
+      killTestTree(runner.pid, listProcesses);
+    } catch (error) {
+      console.error(`Unit suite cleanup failed: ${error.message}`);
+    }
+  }
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  let root;
+  try {
+    root = mkdtempSync(join(parent, ROOT_PREFIX));
+  } catch (error) {
+    process.removeListener("SIGINT", stop);
+    process.removeListener("SIGTERM", stop);
+    throw error;
+  }
   const temporary = join(root, "tmp");
   const home = join(root, "home");
   const spawnCounts = join(root, "spawn-counts");
@@ -168,7 +196,7 @@ export async function runUnitTests(
     // A runner started by a test file counts on its own, not under that file.
     delete childEnv.FACTORY_SPAWN_COUNT_DIR;
     delete childEnv.FACTORY_SPAWN_COUNT_FILE;
-    const runner = spawn(
+    runner = spawn(
       process.execPath,
       [
         "--test",
@@ -224,17 +252,6 @@ export async function runUnitTests(
       }
     });
 
-    let stopped = false;
-    function stop() {
-      if (stopped) return;
-      stopped = true;
-      try {
-        killTestTree(runner.pid, listProcesses);
-      } catch (error) {
-        console.error(`Unit suite cleanup failed: ${error.message}`);
-      }
-    }
-
     deadline = setTimeout(() => {
       const now = performance.now();
       const running = [...startedAt]
@@ -255,62 +272,60 @@ export async function runUnitTests(
       stop();
     }, suiteTimeoutMs);
 
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
+    const [status] = await once(runner, "close");
+    // The one sweep, after every end: a normal finish, the deadline and both
+    // signals all kill the runner, which closes here. A detached fixture
+    // child outlives its test: it left the test's process group and, once
+    // the parent exits, the tree walk can no longer reach it.
+    sweepMarked(root, listEnvironmentTable);
+    if (!stopped && fileDurations.length > 0) {
+      const slowest = slowestFirst(fileDurations)
+        .slice(0, SLOWEST_SHOWN)
+        .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
+      console.log(`slowest files: ${slowest.join(" · ")}`);
+    }
+    // Counting and reporting never decide the result: a failure here is one
+    // warning line, and the suite's status stands.
+    if (countSpawns && !stopped) {
+      try {
+        console.log(
+          reportSpawns({
+            dir: spawnCounts,
+            // The name the preload gives the file, from the same function.
+            // A file that cannot be resolved is left out, with a warning naming it.
+            files: files.flatMap((file) => {
+              try {
+                return [owningTestFileName(resolve(file))];
+              } catch (error) {
+                console.error(
+                  `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
+                );
+                return [];
+              }
+            }),
+            countsPath: spawnCountsPath,
+          }).trimEnd(),
+        );
+      } catch (error) {
+        console.error(`spawn report skipped: ${error.message}`);
+      }
+    }
+    if (spawnLogDir !== undefined) {
+      try {
+        cpSync(spawnCounts, spawnLogDir, { recursive: true });
+      } catch (error) {
+        console.error(`spawn records not copied: ${error.message}`);
+      }
+    }
+    return stopped ? 1 : (status ?? 1);
+  } finally {
+    clearTimeout(deadline);
     try {
-      const [status] = await once(runner, "close");
-      // The one sweep, after every end: a normal finish, the deadline and both
-      // signals all kill the runner, which closes here. A detached fixture
-      // child outlives its test: it left the test's process group and, once
-      // the parent exits, the tree walk can no longer reach it.
-      sweepMarked(root, listEnvironmentTable);
-      if (!stopped && fileDurations.length > 0) {
-        const slowest = slowestFirst(fileDurations)
-          .slice(0, SLOWEST_SHOWN)
-          .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
-        console.log(`slowest files: ${slowest.join(" · ")}`);
-      }
-      // Counting and reporting never decide the result: a failure here is one
-      // warning line, and the suite's status stands.
-      if (countSpawns && !stopped) {
-        try {
-          console.log(
-            reportSpawns({
-              dir: spawnCounts,
-              // The name the preload gives the file, from the same function.
-              // A file that cannot be resolved is left out, with a warning naming it.
-              files: files.flatMap((file) => {
-                try {
-                  return [owningTestFileName(resolve(file))];
-                } catch (error) {
-                  console.error(
-                    `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
-                  );
-                  return [];
-                }
-              }),
-              countsPath: spawnCountsPath,
-            }).trimEnd(),
-          );
-        } catch (error) {
-          console.error(`spawn report skipped: ${error.message}`);
-        }
-      }
-      if (spawnLogDir !== undefined) {
-        try {
-          cpSync(spawnCounts, spawnLogDir, { recursive: true });
-        } catch (error) {
-          console.error(`spawn records not copied: ${error.message}`);
-        }
-      }
-      return stopped ? 1 : (status ?? 1);
+      rmSync(root, { recursive: true, force: true });
     } finally {
       process.removeListener("SIGINT", stop);
       process.removeListener("SIGTERM", stop);
     }
-  } finally {
-    clearTimeout(deadline);
-    rmSync(root, { recursive: true, force: true });
   }
 }
 
@@ -337,6 +352,9 @@ function displayPath(file) {
 // source repository. macOS tmpdir() is a per-user /var/folders path, so the root can
 // live there. Linux tmpdir() is /tmp, so the root has to live in the account's real
 // home directory instead.
+// The parent is always a real path, so every run names its root, and the
+// FACTORY_UNIT_RUN_ROOT marker the startup sweep looks for, the same way
+// whatever spelling of TMPDIR (a symlink, /var against /private/var) it started with.
 function isolatedRootParent() {
   const temporaryRoot = realpathSync(tmpdir());
   const rejected = ["/tmp", "/var/tmp"].map((path) => {
@@ -349,8 +367,67 @@ function isolatedRootParent() {
   return rejected.some(
     (path) => temporaryRoot === path || temporaryRoot.startsWith(path + sep),
   )
-    ? userInfo().homedir
-    : tmpdir();
+    ? realpathSync(userInfo().homedir)
+    : temporaryRoot;
+}
+
+const ROOT_PREFIX = "factory-unit-tests-";
+const MIN_DEAD_ROOT_AGE_MS = 3_600_000;
+
+// A directory (not a symlink) owned by this user whose last change is older
+// than minAge. A path that cannot be read is not old.
+function isOldOwnedRoot(path, uid, now, minAge) {
+  try {
+    const stat = lstatSync(path);
+    return (
+      stat.isDirectory() &&
+      (uid === undefined || stat.uid === uid) &&
+      now - stat.mtimeMs > minAge
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Removes the roots an earlier run left behind (SIGKILL, a crash, a reboot).
+// Concurrent runs are normal, so a root is dead only when it is ours, older
+// than an hour and than the suite timeout, and no live process names it.
+// Nothing here changes the suite's result.
+function removeDeadRoots(parent, { suiteTimeoutMs, listEnvironmentTable }) {
+  try {
+    const now = Date.now();
+    const names = readdirSync(parent).filter((name) =>
+      name.startsWith(ROOT_PREFIX),
+    );
+    if (names.length === 0) return;
+    const minAge = Math.max(MIN_DEAD_ROOT_AGE_MS, suiteTimeoutMs);
+    const uid = process.getuid?.();
+    const old = names
+      .map((name) => join(parent, name))
+      .filter((path) => isOldOwnedRoot(path, uid, now, minAge));
+    if (old.length === 0) return;
+    let table;
+    try {
+      table = listEnvironmentTable();
+    } catch (error) {
+      console.error(
+        `Unit suite stale root cleanup skipped: ${error.message.trim().split("\n")[0]}`,
+      );
+      return;
+    }
+    for (const path of old) {
+      if (table.includes(`${RUN_MARKER_ENV}=${path}`)) continue;
+      try {
+        rmSync(path, { recursive: true, force: true });
+      } catch (error) {
+        console.error(
+          `Unit suite stale root ${path} not removed: ${error.message}`,
+        );
+      }
+    }
+  } catch (error) {
+    console.error(`Unit suite stale root cleanup failed: ${error.message}`);
+  }
 }
 
 function listProcessTable() {
