@@ -55,6 +55,7 @@ export async function refuseWorkflowFiles({
     runRepository?: unknown;
   };
 }) {
+  // Only a run that will publish has publication writers.
   const git = publication?.git;
   if (!git?.changedFiles || !state.startingCommit) return;
   const files = workflowPaths(

@@ -140,9 +140,9 @@ export async function runFlow({
     }
 
     while (true) {
-      // The App cannot publish workflow files, so a run that will publish stops before spending a checks attempt.
+      // The App cannot publish workflow files, so a run that changes them stops before spending a checks attempt.
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-      if (publication) await refuseWorkflowFiles({ publication, state });
+      await refuseWorkflowFiles({ publication, state });
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const checks = await attributedChecks(state.currentHead);
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
