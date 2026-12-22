@@ -77,6 +77,17 @@ function exploreFacts(args: string[]): Omit<RunRequest, "operation"> {
 
 /** The facts of a request line: its operation, the repository its checkout names, the issue or pull request it targets
  * and, for an implementation of an issue, the task it runs as. */
+const FACTS: Partial<
+  Record<
+    NonNullable<RunRequest["operation"]>,
+    (args: string[]) => Omit<RunRequest, "operation">
+  >
+> = {
+  review: reviewFacts,
+  "update-branch": updateBranchFacts,
+  explore: exploreFacts,
+};
+
 export function requestFactsOf(args: readonly string[]): RunRequest {
   const command = args[0];
   const operation =
@@ -86,14 +97,7 @@ export function requestFactsOf(args: readonly string[]): RunRequest {
   if (!operation) return { operation, ...NONE };
   const rest = args.slice(1);
   try {
-    const facts =
-      operation === "review"
-        ? reviewFacts(rest)
-        : operation === "update-branch"
-          ? updateBranchFacts(rest)
-          : operation === "explore"
-            ? exploreFacts(rest)
-            : runFacts(rest);
+    const facts = (FACTS[operation] ?? runFacts)(rest);
     return { operation, ...facts };
   } catch {
     return { operation, ...NONE };
