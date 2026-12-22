@@ -19,6 +19,7 @@ import {
   pathWithUv,
   satisfiesPin,
   selectUv,
+  selectUvAtCommit,
   uvPinFrom,
   type UvCommand,
 } from "./uv-tools.ts";
@@ -230,6 +231,18 @@ test("a pin that cannot be met is an environment error naming the pin, the host'
       },
     );
   }));
+
+test("a uv.toml that cannot be parsed is an environment error naming the host's uv", async () => {
+  const uv = fakeUv();
+  await assert.rejects(
+    selectUvAtCommit({
+      show: (name) => (name === "uv.toml" ? "required-version = [" : undefined),
+      repository: "relomy/x",
+      run: uv.run,
+    }),
+    /^Error: uv environment error: the uv pin of relomy\/x could not be read, the host's uv is uv 0\.14\.0: .*unfinished array/u,
+  );
+});
 
 test("a pin with no uv on the host is an environment error", () =>
   withRoot(async (root) => {

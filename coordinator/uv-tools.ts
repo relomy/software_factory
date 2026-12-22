@@ -359,14 +359,15 @@ async function provision(
  * uv can be provided.
  */
 export async function selectUv({
-  pin,
+  pin: readPin,
   repository,
   root = defaultUvToolsRoot(),
   hostUv = "uv",
   run = defaultCommand,
   signal,
 }: {
-  pin: string | undefined;
+  /** The pin, or a function that reads it from the repository's files and throws when they cannot be read. */
+  pin: string | undefined | (() => string | undefined);
   repository?: string;
   root?: string;
   hostUv?: string;
@@ -377,13 +378,22 @@ export async function selectUv({
     (version) => ({ version }),
     (error: unknown) => ({ error: errorMessageText(error) }),
   );
+  const hostVersion =
+    "version" in host ? `uv ${host.version}` : `not available (${host.error})`;
+  let pin: string | undefined;
+  try {
+    pin = typeof readPin === "function" ? readPin() : readPin;
+  } catch (error) {
+    throw new Error(
+      `uv environment error: the uv pin of ${repository ?? "the repository"} could not be read, the host's uv is ${hostVersion}: ${errorMessageText(error)}`,
+      { cause: error },
+    );
+  }
   if (pin === undefined)
     return {
       version: "version" in host ? host.version : undefined,
       provisioned: false,
     };
-  const hostVersion =
-    "version" in host ? `uv ${host.version}` : `not available (${host.error})`;
   const fail = (cause: string) =>
     new Error(
       `uv environment error: ${repository ?? "the repository"} pins uv ${pin}, the host's uv is ${hostVersion}, and no matching uv could be provided: ${cause}`,
@@ -419,11 +429,11 @@ export async function selectUvAtCommit({
 }: {
   show: (name: "uv.toml" | "pyproject.toml") => string | undefined;
 } & Omit<Parameters<typeof selectUv>[0], "pin">) {
-  const pin = uvPinFrom({
+  const files = {
     "uv.toml": show("uv.toml"),
     "pyproject.toml": show("pyproject.toml"),
-  });
-  return selectUv({ ...options, pin });
+  };
+  return selectUv({ ...options, pin: () => uvPinFrom(files) });
 }
 
 /**
