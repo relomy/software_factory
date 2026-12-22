@@ -168,7 +168,7 @@ export async function runUnitTests(
       suiteTimeoutMs,
       listEnvironmentTable,
     });
-    root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
+    root = mkdtempSync(join(isolatedRootParent(), ROOT_PREFIX));
   } catch (error) {
     process.removeListener("SIGINT", stop);
     process.removeListener("SIGTERM", stop);
