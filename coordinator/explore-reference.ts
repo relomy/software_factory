@@ -51,7 +51,7 @@ export function parseReferenceState(
       ? {}
       : { stateReason: stateReason as (typeof STATE_REASONS)[number] }),
     ...(merged === undefined ? {} : { merged }),
-    ...(closedAt === undefined ? {} : { closedAt: closedAt }),
+    ...(closedAt === undefined ? {} : { closedAt }),
   };
 }
 
