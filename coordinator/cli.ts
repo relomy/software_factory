@@ -275,6 +275,7 @@ export async function main(
       createWriters: bound.createWriters,
       createPhaseRunner,
       writeRunRecord,
+      createActivityTracker: bound.createActivityTracker,
     });
   if (args[0] !== "run") {
     throw new Error(

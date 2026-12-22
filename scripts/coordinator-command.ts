@@ -21,6 +21,7 @@ const operations = {
   },
   explore: { command: "explore", target: "--issue", extra: [] },
   review: { command: "review", target: "--pr", extra: [] },
+  "update-branch": { command: "update-branch", target: "--pr", extra: [] },
 } as const;
 
 const required = (env: NodeJS.ProcessEnv, name: string) => {
@@ -128,7 +129,10 @@ export function needsOwnerWarning(code: number | null, env: NodeJS.ProcessEnv) {
   const where = target?.repository
     ? `${target.repository}#${target.number ?? "?"}`
     : "the target";
-  const carrier = operation === "review" ? "pull request" : "issue";
+  const carrier =
+    operation === "review" || operation === "update-branch"
+      ? "pull request"
+      : "issue";
   const message =
     `The ${operation ?? "factory"} run for ${where} needs you, it did not fail. ` +
     `See the factory's report comment on the ${carrier} and its agent:needs-attention label.`;

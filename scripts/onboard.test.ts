@@ -149,7 +149,7 @@ test("check reports missing request labels and a missing dispatch secret with fi
   assert.equal(labels?.status, "missing");
   assert.match(
     labels?.detail ?? "",
-    /missing agent:explore, agent:in-progress, agent:needs-attention, needs-triage, needs-info, ready-for-agent, needs-decision, parked/u,
+    /missing agent:explore, agent:update-branch, agent:in-progress, agent:needs-attention, needs-triage, needs-info, ready-for-agent, needs-decision, parked/u,
   );
   assert.match(labels?.hint ?? "", /npm run onboard -- relomy\/served/u);
   assert.equal(secret?.status, "missing");

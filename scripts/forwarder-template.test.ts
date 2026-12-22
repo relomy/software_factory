@@ -19,7 +19,7 @@ const docs = {
 function forwardedRows() {
   const condition = /^ {4}if: >-\n((?: {6}.*\n)+)/mu.exec(template)?.[1] ?? "";
   const operations = new Map(
-    [...template.matchAll(/'(agent:[\w-]+)': '(\w+)'/gu)].map(
+    [...template.matchAll(/'(agent:[\w-]+)': '([\w-]+)'/gu)].map(
       ([, label, operation]) => [label, operation],
     ),
   );
@@ -64,7 +64,21 @@ test("the template forwards on pull_request_target, for this repository", () => 
     "issues agent:explore explore",
     "issues agent:implement implement",
     "pull_request_target agent:review review",
+    "pull_request_target agent:update-branch update-branch",
   ]);
+  // Both pull request labels sit behind the same owner and same-repository checks; an issue label never maps to it.
+  const pullRequestBranch = template.slice(
+    template.indexOf("github.event_name == 'pull_request_target'"),
+    template.indexOf("runs-on:"),
+  );
+  assert.match(
+    pullRequestBranch,
+    /head\.repo\.full_name == github\.repository &&[\s\S]*agent:review[\s\S]*agent:update-branch/u,
+  );
+  assert.match(
+    template,
+    /github\.event\.sender\.login == github\.repository_owner &&/u,
+  );
 });
 
 test("this repository's own forwarder is a byte copy of the template", () => {
@@ -90,7 +104,9 @@ test("docs/forwarder.md's description agrees with the template", () => {
   const section = docSection("docs/forwarder.md", "# Forwarder");
   const rows = section
     .split("\n")
-    .map((line) => /^\| `(\w+)`\s+\| `([\w:-]+)`\s+\| `(\w+)`\s+\|/u.exec(line))
+    .map((line) =>
+      /^\| `(\w+)`\s+\| `([\w:-]+)`\s+\| `([\w-]+)`\s+\|/u.exec(line),
+    )
     .filter((match) => match !== null)
     .map(([, event, label, operation]) => `${event} ${label} ${operation}`)
     .toSorted();

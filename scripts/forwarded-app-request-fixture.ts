@@ -121,7 +121,9 @@ export async function forwardedRequest(
           return JSON.stringify({
             state: "open",
             labels: [{ name: label }],
-            ...(operation === "review" ? { pull_request: {} } : {}),
+            ...(operation === "review" || operation === "update-branch"
+              ? { pull_request: {} }
+              : {}),
           });
         if (path === `repos/${repository}/pulls/5`) {
           const ref = { repo: { full_name: repository } };

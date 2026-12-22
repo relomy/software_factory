@@ -1,7 +1,7 @@
 // The receiver of a forwarded request. Any served repository may forward any operation: one the factory's GitHub
 // App is installed on whose default branch holds a valid `.factory.json` (ADR 0015). There is no list of
 // repositories; the writer session's App mint and the source checkout's config read decide, before any GitHub
-// write. The request itself must name a well-formed `owner/repo` and one of the three operations.
+// write. The request itself must name a well-formed `owner/repo` and one of the four operations.
 import { appendFileSync, realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,7 +35,9 @@ export type OpenForwardedSession = (
 ) => Promise<WriterSession>;
 
 const operator = "relomy";
-const OPERATIONS = new Set(["implement", "explore", "review"]);
+const OPERATIONS = new Set(["implement", "explore", "review", "update-branch"]);
+// The operations whose request label is on an open same-repository pull request, not an issue.
+const PULL_REQUEST_OPERATIONS = new Set(["review", "update-branch"]);
 
 function requestLabel(repository: string, operation: string) {
   if (!OPERATIONS.has(operation) || !isRepositoryName(repository))
@@ -110,11 +112,14 @@ export async function consumeForwardedRequest({
     ) as Issue;
     if (
       issue.state !== "open" ||
-      Boolean(issue.pull_request) !== (operation === "review") ||
+      Boolean(issue.pull_request) !== PULL_REQUEST_OPERATIONS.has(operation) ||
       !issue.labels.some(({ name }) => name === label)
     )
       return undefined;
-    if (operation === "review" && !(await isSameRepositoryPullRequest()))
+    if (
+      PULL_REQUEST_OPERATIONS.has(operation) &&
+      !(await isSameRepositoryPullRequest())
+    )
       return undefined;
 
     const pages = JSON.parse(

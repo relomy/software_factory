@@ -4,6 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
   TERMINAL_STATUSES,
+  UPDATE_BRANCH_NEEDS_OWNER,
   UPDATE_BRANCH_OUTCOMES,
   executionRun,
   recordKind,
@@ -49,6 +50,8 @@ export interface FactsRecord extends SavedRecord {
 
 /** What `issueNeedsAttention` reads of an engine's state. */
 interface AttentionState {
+  kind?: string;
+  updateBranch?: { outcome?: unknown } | null;
   publicationNeedsAttention?: unknown;
   status?: string;
   activity?: { managesAttention?: unknown } | null;
@@ -63,6 +66,12 @@ type AbandonmentEvidence =
   | { present: true; problem: string; event?: undefined };
 
 export function issueNeedsAttention(state?: AttentionState | null) {
+  // An `update-branch` run needs the owner when its saved outcome says so.
+  if (state?.kind === "update-branch")
+    return (
+      updateBranchEnded(state) &&
+      UPDATE_BRANCH_NEEDS_OWNER.includes(state.updateBranch!.outcome as string)
+    );
   const outcome = readRunOutcome(state);
   // A Review needs attention when it ends `failed` or `needs-human` alone.
   if (isReviewTarget(savedActivityTarget(state)))

@@ -1,18 +1,18 @@
 // `update-branch --pr N`: merges the base into a pull request with a merge commit, tests the merge and pushes it only
 // when the target's setup and checks pass (ADR 0009). A conflict goes to one model phase that edits files and nothing
 // else; a model that is unsure, a guard that trips, failing checks and a rejected push all end with nothing pushed, a
-// comment and `agent:needs-attention`. Never a rebase, a force-push, a second branch or a second pull request.
+// comment and `agent:needs-attention`. It is a managed run, as a Review is: the activity tracker sets `agent:in-progress` while it runs and decides `agent:needs-attention` at its end. Never a rebase, a force-push, a second branch or a second pull request.
 import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { ATTENTION_LABEL } from "./activity.ts";
+import { admitActivity, type ActivityRequest } from "./activity.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import type { Writers } from "./execution-inputs.ts";
 import { hostGit } from "./host-git.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
 import { composeRunRecord, type UpdateBranchOutcome } from "./run-record.ts";
-import { saveRecordAtomically } from "./save-record.ts";
+import { persist } from "./run-persistence.ts";
 import { errorMessageText } from "./error-output.ts";
 import {
   parseReviewArguments,
@@ -58,12 +58,6 @@ export interface UpdateBranchPullRequest {
 export interface UpdateBranchTracker {
   getPullRequest(request: { number: number }): Promise<UpdateBranchPullRequest>;
   createComment(issue: number, body: string): Promise<unknown>;
-  addIssueLabel(request: {
-    repo: string;
-    issue: number;
-    label: string;
-    signal?: AbortSignal;
-  }): Promise<unknown>;
 }
 
 /** What the model phase is given for a conflict. It edits files in `worktree` and nothing else. */
@@ -108,6 +102,10 @@ export interface UpdateBranchDependencies {
   modelSelectionSource?: string;
   /** The identity the run's writers act as, saved in the run state as every run's is. */
   writerIdentity?: Writers["identity"];
+  /** The activity labels of the run: `agent:in-progress` while it runs, `agent:needs-attention` from its end. Absent,
+   * the run saves one record at its end and touches no label (a run in an alternate state directory still passes it,
+   * and the tracker skips visibly). */
+  activity?: ActivityRequest;
   /** Git that reaches GitHub (a fetch or the push); the default is host git, production passes the guarded one. */
   network?(cwd: string, args: string[]): Promise<unknown> | unknown;
 }
@@ -162,16 +160,45 @@ export async function runUpdateBranch(
   });
   ensurePrivateDirectory(stateDirectory);
   const lease = await acquireLease(stateDirectory, runId);
+  let activity: Awaited<ReturnType<typeof admitActivity>> | undefined;
   try {
+    // Admission under the lease, as a Review's: the record is saved as `running` with the activity attempt before the
+    // merge starts, so a killed run leaves a record `status` shows and `abandon` clears.
+    const saved: SavedUpdateBranch = {
+      kind: "update-branch",
+      taskId: runId,
+      runId,
+      repo: dependencies.repo,
+      pullRequest: number,
+      status: "running",
+    };
+    if (dependencies.activity) {
+      const statePath = join(stateDirectory, `${runId}.json`);
+      activity = await admitActivity({
+        activity: dependencies.activity,
+        stateDirectory,
+        taskId: runId,
+        statePath,
+        persist,
+      });
+      await activity.accept(saved);
+    }
     return await update({
       runId,
       pullRequest: pullRequest as UpdateBranchPullRequest,
       repositoryPath,
       stateDirectory,
       dependencies,
+      saved,
     });
   } finally {
-    await releaseLease(lease, runId);
+    try {
+      // Still under the lease, from the saved end: removes `agent:in-progress` and decides `agent:needs-attention`.
+      // Contained: a label failure is a warning and changes nothing else.
+      await activity?.finalize();
+    } finally {
+      await releaseLease(lease, runId);
+    }
   }
 }
 
@@ -181,6 +208,15 @@ function workflowEnd(baseBranch: string, files: string[]): UpdateBranchEnd {
     outcome: "needs-human",
     reason: `Merging \`${baseBranch}\` would change ${files.map((file) => `\`${file}\``).join(", ")}, and the GitHub App has no Workflows permission to push that. Merge the base into this branch by hand.`,
   };
+}
+
+/** The record of the run, which the activity tracker holds and saves too: it is changed in place, never copied. */
+interface SavedUpdateBranch extends Record<string, unknown> {
+  kind: "update-branch";
+  taskId: string;
+  runId: string;
+  /** `running` from admission until the end, which saves the outcome in its place. */
+  status?: string;
 }
 
 interface Ended {
@@ -193,12 +229,14 @@ async function update({
   repositoryPath,
   stateDirectory,
   dependencies,
+  saved,
 }: {
   runId: string;
   pullRequest: UpdateBranchPullRequest;
   repositoryPath: string;
   stateDirectory: string;
   dependencies: UpdateBranchDependencies;
+  saved: SavedUpdateBranch;
 }) {
   const git: Git = hostGit;
   const network =
@@ -375,20 +413,26 @@ async function update({
         baseBranch,
         commit,
         conflicted,
-        remergeDiff: conflicted.length
-          ? remergeDiff(git, worktree, commit)
-          : "",
+        // The push is done: the diff is only for the comment, and failing to read it must not undo the outcome.
+        remergeDiff: conflicted.length ? readRemergeDiff(commit) : "",
       },
     };
+  }
+
+  function readRemergeDiff(commit: string) {
+    try {
+      return remergeDiff(git, worktree, commit);
+    } catch (error) {
+      return `The resolution could not be shown: ${errorMessageText(error)}`;
+    }
   }
 
   async function conclude({ end }: Ended) {
     const conflictResolved =
       end.outcome === "updated" && end.conflicted.length > 0;
-    const state = {
-      kind: "update-branch",
-      taskId: runId,
-      runId,
+    // The end replaces `running` with the outcome: an ended record has no engine status.
+    delete saved.status;
+    const state = Object.assign(saved, {
       repo: dependencies.repo,
       pullRequest: pullRequest.number,
       startingCommit: facts.head,
@@ -411,34 +455,14 @@ async function update({
               : (dependencies.writerIdentity.login ?? null),
         },
       }),
-    };
-    await saveRecordAtomically(
-      join(stateDirectory, `${runId}.json`),
-      `${JSON.stringify(state, null, 2)}\n`,
-    );
+    });
+    await persist(join(stateDirectory, `${runId}.json`), state);
     const record = composeRunRecord(state);
     try {
       await dependencies.tracker.createComment(
         pullRequest.number,
         updateBranchComment(runId, end),
       );
-      if (
-        end.outcome === "needs-human" ||
-        end.outcome === "checks-failed" ||
-        end.outcome === "push-rejected"
-      )
-        // Best effort, as every label write is: the comment already says what happened.
-        await dependencies.tracker
-          .addIssueLabel({
-            repo: dependencies.repo,
-            issue: pullRequest.number,
-            label: ATTENTION_LABEL,
-          })
-          .catch((error: unknown) =>
-            console.error(
-              `Could not set ${ATTENTION_LABEL}: ${errorMessageText(error)}`,
-            ),
-          );
     } finally {
       await dependencies.writeRunRecord(record);
     }

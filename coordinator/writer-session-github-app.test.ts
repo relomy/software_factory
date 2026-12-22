@@ -106,17 +106,17 @@ test("the checkout refresh is no coordinator command: a command line naming it m
   const f = await appFixture(t);
   await assert.rejects(
     f.access(f.request("refresh")),
-    /applies only to run, explore and review/u,
+    /applies only to run, explore, review and update-branch/u,
   );
   await assert.rejects(
     main(f.request("refresh"), { gh: f.gh, fetch: f.app.fetch }),
-    /applies only to run, explore and review/u,
+    /applies only to run, explore, review and update-branch/u,
   );
   assert.deepEqual(f.app.requests, []);
   assert.deepEqual(f.calls, []);
 });
 
-for (const command of ["run", "explore", "review"])
+for (const command of ["run", "explore", "review", "update-branch"])
   test(`an unattended ${command} still mints its own permissions, never the refresh's`, async (t) => {
     const f = await appFixture(t);
     await f.access(f.request(command));
@@ -134,7 +134,10 @@ test("App writer flags on unsupported or attended commands, or incomplete, are r
   const withoutUnattended = f.request().filter((arg) => arg !== "--unattended");
   const withoutSlug = f.request().slice(0, -2);
   for (const [args, refusal] of [
-    [f.request("abandon"), /applies only to run, explore and review/u],
+    [
+      f.request("abandon"),
+      /applies only to run, explore, review and update-branch/u,
+    ],
     [withoutUnattended, /requires --unattended/u],
     [
       f.request().slice(0, 8),

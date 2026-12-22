@@ -130,7 +130,8 @@ export async function abandonExecution({
     const kind = recordKind(state);
     if (
       kind === "engine" &&
-      (state.kind !== undefined || typeof state.status !== "string")
+      ((state.kind !== undefined && state.kind !== "update-branch") ||
+        typeof state.status !== "string")
     )
       throw new Error(
         `The saved record for task ${taskId} is neither an engine nor an Explore execution`,

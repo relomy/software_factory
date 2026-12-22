@@ -71,7 +71,7 @@ The coordinator-owned `agent:in-progress` label on a run's **Activity target**, 
 The item a run's activity labels are written to (`activityTarget` in run state: repository, number, issue or pull request). Implement, a manual task and Explore target their source issue; a Review targets the pull request it reviews. Distinct from the **Source association**. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
 
 **Request label**:
-An operator-applied label asking the factory to perform one operation: `agent:implement` or `agent:explore` on an issue, `agent:review` on any open same-repository pull request. The factory consumes the request when it starts handling it, and saved run state determines eligibility. Reapplying `agent:implement` is routed by saved state to a first run, publication recovery, retry or refusal. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
+An operator-applied label asking the factory to perform one operation: `agent:implement` or `agent:explore` on an issue, `agent:review` or `agent:update-branch` on any open same-repository pull request. The factory consumes the request when it starts handling it, and saved run state determines eligibility. Reapplying `agent:implement` is routed by saved state to a first run, publication recovery, retry or refusal. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
 _Avoid_: trigger label, queue label
 
 **Model selection**:

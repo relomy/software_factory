@@ -87,27 +87,28 @@ The code owns the closed lists: `EndStatus`, `ReasonKind` and `FaultKind` (`coor
 
 ## Update branch ends
 
-`update-branch --pr N` ([run-lifecycle.md](run-lifecycle.md#updating-a-pull-requests-branch), [ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)) has its own closed outcomes, kept out of the table above because they are not End statuses: its record is not a saved run of the engine. The code owns the list (`UPDATE_BRANCH_OUTCOMES` in `coordinator/run-record.ts`); the run record's `updateBranch.outcome` carries it, with `conflictResolved`. A refused request exits 4 as a Review refusal does, with the same codes. Nothing is pushed on any end but `updated`.
+`update-branch --pr N` ([run-lifecycle.md](run-lifecycle.md#updating-a-pull-requests-branch), [ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)) has its own closed outcomes, kept out of the table above because they are not End statuses: its record is not a saved run of the engine. The code owns the list (`UPDATE_BRANCH_OUTCOMES` in `coordinator/execution-run.ts`); the run record's `updateBranch.outcome` carries it, with `conflictResolved`. A refused request exits 4 as a Review refusal does, with the same codes. Nothing is pushed on any end but `updated`.
 
-| Outcome         | Exit | Status in the record | Stop category    | Label                   | What it means                                                                                                                            |
-| --------------- | ---- | -------------------- | ---------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `up-to-date`    | 0    | `ended`              | `completed`      | none                    | The head already contains the base tip. A comment says so; no model, no checks, no push.                                                 |
-| `updated`       | 0    | `ended`              | `completed`      | none                    | The merge commit passed the setup and checks and was pushed. `conflictResolved` is true when a conflict was resolved.                    |
-| `needs-human`   | 3    | `needs-human`        | `human-question` | `agent:needs-attention` | The model was unsure (its question is in the comment), a guard tripped, the merge brings workflow files, or no model phase is available. |
-| `checks-failed` | 2    | `checks-failed`      | `check-failure`  | `agent:needs-attention` | The setup or checks failed on the merge commit.                                                                                          |
-| `push-rejected` | 3    | `needs-human`        | `human-question` | `agent:needs-attention` | The push was refused, for example because the pull request head moved during the run. The new commits are untouched.                     |
+| Outcome         | Exit | Status in the record | Stop category    | Label                          | What it means                                                                                                                            |
+| --------------- | ---- | -------------------- | ---------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `up-to-date`    | 0    | `ended`              | `completed`      | clears `agent:needs-attention` | The head already contains the base tip. A comment says so; no model, no checks, no push.                                                 |
+| `updated`       | 0    | `ended`              | `completed`      | clears `agent:needs-attention` | The merge commit passed the setup and checks and was pushed. `conflictResolved` is true when a conflict was resolved.                    |
+| `needs-human`   | 3    | `needs-human`        | `human-question` | `agent:needs-attention`        | The model was unsure (its question is in the comment), a guard tripped, the merge brings workflow files, or no model phase is available. |
+| `checks-failed` | 2    | `checks-failed`      | `check-failure`  | `agent:needs-attention`        | The setup or checks failed on the merge commit.                                                                                          |
+| `push-rejected` | 3    | `needs-human`        | `human-question` | `agent:needs-attention`        | The push was refused, for example because the pull request head moved during the run. The new commits are untouched.                     |
 
-Exit 3 with stop category `human-question` is a green job with a warning, as in the table above.
+Exit 3 with stop category `human-question` is a green job with a warning, as in the table above. The tracker sets `agent:in-progress` while the run works and removes it at every end; a run that never ended (killed) leaves it for the operator ([run-lifecycle.md](run-lifecycle.md#updating-a-pull-requests-branch)).
 
 ## Request labels
 
 An operator applies a request label to ask the factory for one operation ([Request](../../GLOSSARY.md); [request labels](../forwarded-requests.md#request-labels); [ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)).
 
-| Label             | Requests                                                                            | Applied to                                            |
-| ----------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `agent:implement` | Implement: a first run, publication recovery, a retry, or a refusal, by saved state | an issue                                              |
-| `agent:explore`   | Explore: an investigation of the issue                                              | an issue                                              |
-| `agent:review`    | Review: of an open same-repository pull request                                     | a pull request, open, head and base in one repository |
+| Label                 | Requests                                                                            | Applied to                                            |
+| --------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `agent:implement`     | Implement: a first run, publication recovery, a retry, or a refusal, by saved state | an issue                                              |
+| `agent:explore`       | Explore: an investigation of the issue                                              | an issue                                              |
+| `agent:review`        | Review: of an open same-repository pull request                                     | a pull request, open, head and base in one repository |
+| `agent:update-branch` | Update branch: merges the pull request's base into it (`update-branch --pr N`)      | a pull request, open, head and base in one repository |
 
-- **Who may apply it:** the repository owner. The [forwarder](../forwarder.md) runs only when the label's sender is the repository owner (and for `agent:review` only from a same-repository head); it checks the request label because the operator and the writer credential can share an actor, and coordinator writes to `agent:in-progress` never match a request. The coordinator then checks the author of the request again: an untrusted author is refused (for Review, `refused/untrusted-author`).
-- Applying `agent:implement` or `agent:explore` to a pull request starts nothing. Each consumed label is handled at most once; to request again, remove the label if present and add it again.
+- **Who may apply it:** the repository owner. The [forwarder](../forwarder.md) runs only when the label's sender is the repository owner (and for `agent:review` and `agent:update-branch` only from a same-repository head); it checks the request label because the operator and the writer credential can share an actor, and coordinator writes to `agent:in-progress` never match a request. The coordinator then checks the author of the request again: an untrusted author is refused (for Review, `refused/untrusted-author`).
+- Applying `agent:implement`, `agent:explore` or `agent:update-branch` to the wrong carrier (a pull request for the first two, an issue for the last) starts nothing. Each consumed label is handled at most once; to request again, remove the label if present and add it again.

@@ -6,11 +6,12 @@ A source repository forwards its request labels with one workflow, <!-- docs-pat
 `--check` flags a copy that differs from the template. A test fails if this
 description and the template disagree.
 
-| Event                 | Label             | `operation` |
-| --------------------- | ----------------- | ----------- |
-| `issues`              | `agent:implement` | `implement` |
-| `issues`              | `agent:explore`   | `explore`   |
-| `pull_request_target` | `agent:review`    | `review`    |
+| Event                 | Label                 | `operation`     |
+| --------------------- | --------------------- | --------------- |
+| `issues`              | `agent:implement`     | `implement`     |
+| `issues`              | `agent:explore`       | `explore`       |
+| `pull_request_target` | `agent:review`        | `review`        |
+| `pull_request_target` | `agent:update-branch` | `update-branch` |
 
 Each event is of the `labeled` type, and a label on an issue that is a pull
 request is not forwarded. The forwarder runs only when the sender is the

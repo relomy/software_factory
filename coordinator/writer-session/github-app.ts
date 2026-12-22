@@ -19,7 +19,7 @@ const REQUEST_PERMISSIONS = { contents: "read", issues: "write" };
 // not a coordinator command: only `openRefreshSession` selects it, never a command line or a forwarded request.
 const REFRESH_PERMISSIONS = { contents: "read" };
 // A forwarded request's receiver deletes the request label from its target: an issue (Implement, Explore) needs
-// `issues: write`, and a pull request (Review) also `pull_requests: write`.
+// `issues: write`, and a pull request (Review, update-branch) also `pull_requests: write`.
 const REVIEW_REQUEST_PERMISSIONS = {
   ...REQUEST_PERMISSIONS,
   pull_requests: "write",
@@ -38,6 +38,11 @@ const OPERATION_PERMISSIONS: Record<string, OperationPermissions> = {
     forwardedRequest: REQUEST_PERMISSIONS,
   },
   review: {
+    command: IMPLEMENT_PERMISSIONS,
+    forwardedRequest: REVIEW_REQUEST_PERMISSIONS,
+  },
+  // Reads and comments on a pull request, pushes its branch and sets labels: Review's permissions, no more.
+  "update-branch": {
     command: IMPLEMENT_PERMISSIONS,
     forwardedRequest: REVIEW_REQUEST_PERMISSIONS,
   },
@@ -83,7 +88,7 @@ export function githubAppSettings(
       : undefined;
   if (!permissions)
     throw new Error(
-      "The GitHub App writer applies only to run, explore and review",
+      "The GitHub App writer applies only to run, explore, review and update-branch",
     );
   if (!/^[A-Za-z0-9.]+$/u.test(clientId))
     throw new Error("--writer-app-client-id must be the App's client ID");
