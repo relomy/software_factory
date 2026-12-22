@@ -267,3 +267,34 @@ test("a diagnostics write that fails does not fail the sweep", async () => {
     workingDirectories: () => Promise.reject(new Error("boom")),
   });
 });
+
+test("a child that ignores SIGTERM and outlives its parent still gets SIGKILL", async () => {
+  // 10 leads its group (npm run dev) and dies on SIGTERM; its child 11 (vite) ignores it and is reparented to PID 1.
+  let live: ProcessEntry[] = [
+    { ...entry(10, 1), command: "npm run dev" },
+    { ...entry(11, 10), pgid: 10, command: "vite" },
+  ];
+  const signals: string[] = [];
+  const table: ProcessTable = {
+    list: () => Promise.resolve(structuredClone(live)),
+    signal: ({ pid, group }, signal) => {
+      signals.push(`${signal} ${group ? "-" : ""}${pid}`);
+      if (signal === "SIGTERM")
+        live = [{ ...entry(11, 1), pgid: 10, command: "vite" }];
+      else live = live.filter((each) => each.pid !== pid);
+    },
+  };
+  const notes: string[] = [];
+
+  await sweepLeftovers({
+    folders: ["/run"],
+    record: (note) => notes.push(note),
+    table,
+    workingDirectories: () => Promise.resolve(new Map([[10, "/run/app"]])),
+    waitMs: 120,
+  });
+
+  assert.deepEqual(live, []);
+  assert.ok(signals.includes("SIGKILL 11"), signals.join(", "));
+  assert.match(notes.join("\n"), /stopped pid 11\b/u);
+});

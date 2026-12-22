@@ -93,7 +93,10 @@ async function sweep({
   );
   if (leftovers.size === 0) return;
   const targets = stopTargets(entries, (entry) => leftovers.has(entry.pid));
-  const remaining = await stopCarriers((entry) => leftovers.has(entry.pid), {
+  // Every targeted pid is a carrier, so a descendant that outlives its parent (now parented to PID 1) still gets SIGKILL
+  // and is checked.
+  const targeted = new Set(targets);
+  const remaining = await stopCarriers((entry) => targeted.has(entry.pid), {
     table,
     waitMs,
   });
