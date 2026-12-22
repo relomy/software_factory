@@ -1,6 +1,7 @@
-// Stops, from the host, every process whose command line carries a tag. The review's base worktree runs its setup and
-// its server inside the review sandbox, and Seatbelt refuses a signal sent from another sandbox instance, so a stop has
-// to come from outside it. A tag is a random token placed in the command (`: <tag>;`), which no other process carries.
+// Stops, from the host, the processes a caller names: `stopCarriers` takes any predicate, `stopTagged` those whose command
+// line carries a tag. The review's base worktree runs its setup and its server inside the review sandbox, and Seatbelt
+// refuses a signal sent from another sandbox instance, so a stop has to come from outside it. A tag is a random token
+// placed in the command (`: <tag>;`), which no other process carries; the run-end sweep names processes by pid instead.
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
@@ -54,7 +55,7 @@ export const processTable = (psTimeoutMs = PS_TIMEOUT_MS): ProcessTable => ({
     try {
       process.kill(group ? -pid : pid, signal);
     } catch {
-      // Gone already, or refused: either way the table shows whether it is still there, which `stopTagged` reports.
+      // Gone already, or refused: either way the table shows whether it is still there, which `stopCarriers` returns (and `stopTagged` reports).
     }
   },
 });

@@ -28,7 +28,7 @@ makes one best-effort sweep from the host (`coordinator/leftover-processes.ts`):
    folders: its runtime folder (`runStorageDirectory`) and every worktree the run created. The worktrees matter for
    update-branch, whose runners work from the shared checkout; the shared checkout itself is not one of the run's folders.
 2. **Stop.** Each leftover and its descendants get SIGTERM, a short bounded wait, SIGKILL, then a check that they are
-   gone, with the stop of `stopTagged` (`coordinator/tagged-processes.ts`).
+   gone, with the stop of `stopCarriers` (`coordinator/tagged-processes.ts`, which `stopTagged` uses for the review's base).
 3. **Record.** What was stopped, and what could not be, goes to the run's private diagnostics
    (`<task>-leftover-processes-*.txt`).
 
