@@ -32,7 +32,7 @@ import {
   type OutcomeRecording,
   type SourceCheckout,
 } from "./source-checkout.ts";
-import { gitShow, pathWithUv } from "../uv-tools.ts";
+import { gitShow, pathWithUv, type UvSelection } from "../uv-tools.ts";
 import { checkOpenedWorkspace } from "./workspace-checks.ts";
 import {
   findBranchWorktreeHead,
@@ -68,6 +68,9 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
   #exec: Exec;
   #sourcePath: string;
   #runRepository: RunRepository | undefined;
+  #uv: UvSelection | undefined;
+  #uvPathCreations = 0;
+  #pathBeforeUv = "";
   #recordTaskWorkspace: RunnerSettings["recordTaskWorkspace"];
   #codexHome: string | undefined;
   // Set as `open` starts, and read only after it.
@@ -175,7 +178,8 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
       recorders.recordSandcastleIgnore,
     );
     // The uv the starting commit's pin selects serves the whole run: provisioned before any sandbox opens, so an
-    // unmeetable pin stops the run before a model call. Seatbelt takes a sandbox's `PATH` from this process.
+    // unmeetable pin stops the run before a model call. Each sandbox's creation puts it first on this process's `PATH`
+    // (`#withUvOnPath`), which is where Seatbelt takes a sandbox's `PATH` from.
     // The run's starting commit, not the head this phase continues from: a pin the run's own commits change never
     // takes effect.
     const startingCommit =
@@ -196,10 +200,8 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
           signal,
         })
       : undefined;
-    process.env.PATH = pathWithUv(
-      uv,
-      `${dirname(gitToolPath)}:${originalPath}`,
-    );
+    this.#uv = uv;
+    process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
     try {
       const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
         await this.guard();
@@ -276,6 +278,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
             `${note}\n`,
           ),
         recordTaskWorkspace: this.#recordTaskWorkspace,
+        aroundCreate: (create) => this.#withUvOnPath(create),
         discardWorktree: (worktree: Parameters<typeof discardWorktree>[1]) =>
           discardWorktree(this.#checkout(), worktree),
         isAtRevision: (worktreePath: string, revision: string) =>
@@ -321,6 +324,21 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         setupCommands: settings.setup.length,
       },
     );
+  }
+
+  // Runs `create` with the selected uv first on this process's `PATH`, which is where Seatbelt builds a sandbox's
+  // `PATH` from as it is created. Every sandbox opens through here (model, checks, baseline checks, review), so all of
+  // them run the same uv. The `PATH` is restored once the last overlapping creation ends.
+  async #withUvOnPath<T>(create: () => Promise<T>): Promise<T> {
+    if (this.#uvPathCreations++ === 0) {
+      this.#pathBeforeUv = process.env.PATH ?? "";
+      process.env.PATH = pathWithUv(this.#uv, this.#pathBeforeUv);
+    }
+    try {
+      return await create();
+    } finally {
+      if (--this.#uvPathCreations === 0) process.env.PATH = this.#pathBeforeUv;
+    }
   }
 
   // The guard for the source checkout's git data (see source-git-guard.ts), opened once per runner.
