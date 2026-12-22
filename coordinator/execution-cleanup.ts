@@ -18,6 +18,32 @@ export interface ClosableExecution {
 
 const outcomes = new WeakMap<ClosableExecution, Promise<void>>();
 
+// The close, bounded by its window; the timer never outlives it.
+async function closeWithinWindow(
+  runner: ClosableExecution,
+  options?: CloseOptions,
+) {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      Promise.resolve().then(() => runner.close?.(options)),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `Execution cleanup exceeded ${CLEANUP_TIMEOUT_MS}ms; termination is unconfirmed`,
+              ),
+            ),
+          CLEANUP_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function closeExecution(
   runner: (ClosableExecution & object) | null | undefined,
   options?: CloseOptions,
@@ -28,25 +54,7 @@ export function closeExecution(
       runner,
       (async () => {
         try {
-          let timer: NodeJS.Timeout | undefined;
-          try {
-            await Promise.race([
-              Promise.resolve().then(() => runner.close?.(options)),
-              new Promise((_, reject) => {
-                timer = setTimeout(
-                  () =>
-                    reject(
-                      new Error(
-                        `Execution cleanup exceeded ${CLEANUP_TIMEOUT_MS}ms; termination is unconfirmed`,
-                      ),
-                    ),
-                  CLEANUP_TIMEOUT_MS,
-                );
-              }),
-            ]);
-          } finally {
-            clearTimeout(timer);
-          }
+          await closeWithinWindow(runner, options);
         } finally {
           // Whatever the close did, and after its window: the sweep's outcome is only its own record.
           await Promise.resolve()
