@@ -325,7 +325,6 @@ export async function resolveExecutionInputs({
           saved: savedExecution,
           recovery: Boolean(options.resumeChecks),
           historicalSelection: historicalCodexSelection(savedState),
-          // resolveModelSelection is untyped; its inferred second parameter has no `saved` and types `historicalSelection` as null.
         });
   }
   if (options.modelSelection) {
