@@ -10,6 +10,8 @@ import {
   psAvailable,
   psSkipReason,
   psUnavailable,
+  lsofSkipReason,
+  processToolsSkipReason,
   sandboxExecAvailable,
   sandboxExecUnavailable,
 } from "./test-capabilities.ts";
@@ -139,4 +141,82 @@ test("psSkipReason names ps only when ps is unavailable", () => {
     psSkipReason(() => false),
     "sandbox denies /bin/ps",
   );
+});
+
+test("lsofSkipReason skips for a denied or missing lsof and throws on other failures", () => {
+  const error = (code: string) =>
+    Object.assign(new Error(`spawnSync /usr/sbin/lsof ${code}`), {
+      code,
+      path: "/usr/sbin/lsof",
+    });
+  assert.equal(
+    lsofSkipReason(() => ({ status: 0, stdout: "p1\n" })),
+    undefined,
+  );
+  assert.equal(
+    lsofSkipReason(() => ({ status: null, error: error("EPERM") })),
+    "sandbox denies /usr/sbin/lsof",
+  );
+  assert.equal(
+    lsofSkipReason(() => ({ status: null, error: error("ENOENT") })),
+    "/usr/sbin/lsof is missing",
+  );
+  assert.throws(
+    () => lsofSkipReason(() => ({ status: null, error: error("EACCES") })),
+    /capability probe failed/u,
+  );
+  assert.throws(
+    () => lsofSkipReason(() => ({ status: 1, stderr: "bad args" })),
+    /capability probe failed/u,
+  );
+});
+
+test("processToolsSkipReason names the first missing tool and probes lsof only when ps runs", () => {
+  assert.equal(
+    processToolsSkipReason(
+      () => "sandbox denies /bin/ps",
+      () => assert.fail("lsof probed"),
+    ),
+    "sandbox denies /bin/ps",
+  );
+  assert.equal(
+    processToolsSkipReason(
+      () => undefined,
+      () => "/usr/sbin/lsof is missing",
+    ),
+    "/usr/sbin/lsof is missing",
+  );
+  assert.equal(
+    processToolsSkipReason(
+      () => undefined,
+      () => undefined,
+    ),
+    undefined,
+  );
+});
+
+test("importing test-capabilities runs no lsof", () => {
+  const dir = mkdtempSync(join(tmpdir(), "no-lsof-"));
+  try {
+    // A `lsof` first on PATH that records its use would only catch PATH lookups; the probe uses the absolute path,
+    // so watch for it by making the import fail loudly if `lsofSkipReason` runs.
+    const fixture = join(dir, "import.mjs");
+    writeFileSync(
+      fixture,
+      `import { syncBuiltinESMExports } from "node:module";
+import childProcess from "node:child_process";
+const original = childProcess.spawnSync;
+const seen = [];
+childProcess.spawnSync = (command, ...rest) => { seen.push(command); return original(command, ...rest); };
+syncBuiltinESMExports();
+await import(${JSON.stringify(new URL("./test-capabilities.ts", import.meta.url).href)});
+console.log(JSON.stringify(seen));
+`,
+    );
+    const result = spawnSync(process.execPath, [fixture], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(!result.stdout.includes("lsof"), result.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

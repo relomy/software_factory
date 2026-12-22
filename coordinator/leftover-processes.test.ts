@@ -18,7 +18,13 @@ import {
   sweepLeftovers,
 } from "./leftover-processes.ts";
 import type { ProcessEntry, ProcessTable } from "./tagged-processes.ts";
-import { testWithProcessTools } from "./test-capabilities.ts";
+import {
+  processToolsSkipReason,
+  testWithSkipReason,
+} from "./test-capabilities.ts";
+
+// Probes `ps` and `lsof` here, not in test-capabilities.ts, so only this file pays for it.
+const testWithProcessTools = testWithSkipReason(processToolsSkipReason());
 
 const alive = (pid: number) => {
   try {
@@ -39,67 +45,115 @@ const forceStop = (pid: number) => {
 };
 
 let counter = 0;
-// A unique duration, so `sleep <n>` names one process in the table.
-const marker = () => 400_000 + process.pid * 10 + counter++;
+// A unique duration of a few minutes, so `sleep <n>` names one process in the table and a leaked one ends soon.
+const marker = () => `${240 + counter++}.${process.pid}`;
 
-function pidsOf(command: string) {
-  const out = execFileSync("ps", ["-axo", "pid=,command="], {
-    encoding: "utf8",
-  });
-  return out
-    .split("\n")
-    .map((line) => /^\s*(\d+)\s+(.*)$/u.exec(line))
-    .filter((match) => match?.[2]?.includes(command))
-    .map((match) => Number(match![1]));
+interface Started {
+  // The `/bin/sh -c 'sleep <n> & wait'` process, and the `sleep` it started.
+  server: number;
+  child: number;
 }
 
-async function waitFor(command: string) {
+function processTable() {
+  const out = execFileSync("ps", ["-axo", "pid=,ppid=,command="], {
+    encoding: "utf8",
+  });
+  return out.split("\n").flatMap((line) => {
+    const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(line);
+    return match
+      ? [{ pid: Number(match[1]), ppid: Number(match[2]), command: match[3]! }]
+      : [];
+  });
+}
+
+// Stops every process whose command line names this duration: the server and its child.
+const stopLength = (length: string) => {
+  for (const { pid, command } of processTable())
+    if (command.includes(`sleep ${length}`)) forceStop(pid);
+};
+
+// The real `sleep <length>` (its command line is exactly that) and its parent, the server.
+async function waitForStarted(length: string): Promise<Started> {
   for (let attempt = 0; attempt < 100; attempt++) {
-    const [found] = pidsOf(command);
-    if (found) return found;
+    const found = processTable().find(
+      ({ command }) => command === `sleep ${length}`,
+    );
+    if (found) return { server: found.ppid, child: found.pid };
     // oxlint-disable-next-line eslint/no-await-in-loop -- Polls the host's process table.
     await pause(20);
   }
-  throw new Error(`${command} did not start`);
+  throw new Error(`sleep ${length} did not start`);
+}
+
+// Starts through `start`; if the child never shows, stops whatever did start before throwing.
+async function startedBy(length: string, start: () => unknown) {
+  try {
+    start();
+    return await waitForStarted(length);
+  } catch (error) {
+    stopLength(length);
+    throw error;
+  }
 }
 
 // A server working in `directory` whose starter has exited, so PID 1 is its parent; it has a child of its own.
-async function orphanIn(directory: string) {
+async function orphanIn(directory: string): Promise<Started> {
   const length = marker();
-  const starter = spawn(
-    "/bin/sh",
-    [
-      "-c",
-      `cd "$1" && { /bin/sh -c 'sleep ${length} & wait' & }; exit 0`,
-      "sh",
-      directory,
-    ],
-    { stdio: "ignore" },
-  );
-  await new Promise((resolve) => starter.once("exit", resolve));
-  const child = await waitFor(`sleep ${length}`);
-  return { child, length };
-}
-
-// A process in `directory` whose parent (this test's shell) is alive.
-async function childIn(directory: string) {
-  const length = marker();
-  const shell = spawn("/bin/sh", ["-c", `sleep ${length} & wait`], {
-    cwd: directory,
-    stdio: "ignore",
+  let starter: ReturnType<typeof spawn> | undefined;
+  const started = await startedBy(length, () => {
+    starter = spawn(
+      "/bin/sh",
+      [
+        "-c",
+        `cd "$1" && { /bin/sh -c 'sleep ${length} & wait' & }; exit 0`,
+        "sh",
+        directory,
+      ],
+      { stdio: "ignore" },
+    );
   });
-  const sleeper = await waitFor(`sleep ${length}`);
-  return { shell, sleeper };
+  await new Promise((resolve) =>
+    starter!.exitCode === null ? starter!.once("exit", resolve) : resolve(null),
+  );
+  return started;
 }
 
+// A server in `directory` whose parent (this test's process) is alive; it has a child of its own.
+function liveIn(directory: string): Promise<Started> {
+  const length = marker();
+  return startedBy(length, () =>
+    spawn("/bin/sh", ["-c", `sleep ${length} & wait`], {
+      cwd: directory,
+      stdio: "ignore",
+    }),
+  );
+}
+
+// Folders for one test. `keep` records what a test started, and `done` stops all of it, whether or not the
+// sweep did, so no process outlives the test.
 function folders() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "leftovers-")));
+  const kept: Started[] = [];
   const make = (name: string) => {
     const path = join(root, name);
     mkdirSync(path);
     return path;
   };
-  return { root, make, done: () => rmSync(root, { recursive: true }) };
+  return {
+    root,
+    make,
+    keep: (started: Started) => {
+      kept.push(started);
+      return started;
+    },
+    done: () => {
+      for (const { server, child } of kept) {
+        forceStop(server);
+        forceStop(child);
+      }
+      rmSync(root, { recursive: true });
+    },
+  };
 }
 
 const sweep = async (directories: string[]) => {
@@ -114,28 +168,24 @@ const sweep = async (directories: string[]) => {
 testWithProcessTools(
   "an orphan working in the run's folder stops with its child, and the note lists them",
   async () => {
-    const { make, done } = folders();
-    let started: number | undefined;
+    const { make, keep, done } = folders();
     try {
       const run = make("run");
-      const { child } = await orphanIn(run);
-      started = child;
-      const server = execFileSync("ps", ["-o", "ppid=", "-p", String(child)], {
-        encoding: "utf8",
-      }).trim();
+      const { server, child } = keep(await orphanIn(run));
 
       const notes = await sweep([run]);
 
       assert.equal(alive(child), false);
-      assert.equal(alive(Number(server)), false);
+      assert.equal(alive(server), false);
       assert.match(
         notes.join("\n"),
-        new RegExp(`stopped.*pid ${child}\\b`, "u"),
+        new RegExp(`stopped pid ${child}\\b`, "u"),
       );
-      assert.match(notes.join("\n"), new RegExp(`pid ${server}\\b`, "u"));
+      assert.match(
+        notes.join("\n"),
+        new RegExp(`stopped pid ${server}\\b`, "u"),
+      );
     } finally {
-      // A regression must not leave the orphan running: its shell ends once its child does.
-      if (started) forceStop(started);
       done();
     }
   },
@@ -144,22 +194,20 @@ testWithProcessTools(
 testWithProcessTools(
   "an orphan in a worktree of the run stops, one in another run's folder does not",
   async () => {
-    const { make, done } = folders();
-    const other = make("other-run");
-    const worktree = make("worktree");
-    const { child: kept } = await orphanIn(other);
-    let started: number | undefined;
+    const { make, keep, done } = folders();
     try {
-      const { child: stopped } = await orphanIn(worktree);
-      started = stopped;
+      const other = make("other-run");
+      const worktree = make("worktree");
+      const kept = keep(await orphanIn(other));
+      const stopped = keep(await orphanIn(worktree));
 
       await sweep([make("own-run"), worktree]);
 
-      assert.equal(alive(stopped), false);
-      assert.equal(alive(kept), true);
+      assert.equal(alive(stopped.child), false);
+      assert.equal(alive(stopped.server), false);
+      assert.equal(alive(kept.child), true);
+      assert.equal(alive(kept.server), true);
     } finally {
-      forceStop(kept);
-      if (started) forceStop(started);
       done();
     }
   },
@@ -168,18 +216,19 @@ testWithProcessTools(
 testWithProcessTools(
   "an orphan in the shared checkout, outside the run's worktrees, stays",
   async () => {
-    const { make, done } = folders();
-    const checkout = make("checkout");
-    const { child: kept } = await orphanIn(checkout);
+    const { make, keep, done } = folders();
     try {
+      const checkout = make("checkout");
+      const kept = keep(await orphanIn(checkout));
+
       await sweep([
         make("run"),
         join(checkout, ".sandcastle", "worktrees", "a"),
       ]);
 
-      assert.equal(alive(kept), true);
+      assert.equal(alive(kept.child), true);
+      assert.equal(alive(kept.server), true);
     } finally {
-      process.kill(kept, "SIGKILL");
       done();
     }
   },
@@ -188,15 +237,16 @@ testWithProcessTools(
 testWithProcessTools(
   "the folder for issue 12 does not match the one for issue 123",
   async () => {
-    const { make, done } = folders();
-    const longer = make("issue-123");
-    const { child: kept } = await orphanIn(longer);
+    const { make, keep, done } = folders();
     try {
+      const longer = make("issue-123");
+      const kept = keep(await orphanIn(longer));
+
       await sweep([join(longer, "..", "issue-12")]);
 
-      assert.equal(alive(kept), true);
+      assert.equal(alive(kept.child), true);
+      assert.equal(alive(kept.server), true);
     } finally {
-      process.kill(kept, "SIGKILL");
       done();
     }
   },
@@ -205,18 +255,17 @@ testWithProcessTools(
 testWithProcessTools(
   "a process in the run's folder whose parent is alive stays",
   async () => {
-    const { make, done } = folders();
-    const run = make("run");
-    const { shell, sleeper } = await childIn(run);
+    const { make, keep, done } = folders();
     try {
+      const run = make("run");
+      const live = keep(await liveIn(run));
+
       const notes = await sweep([run]);
 
-      assert.equal(alive(sleeper), true);
-      assert.equal(alive(shell.pid!), true);
+      assert.equal(alive(live.child), true);
+      assert.equal(alive(live.server), true);
       assert.deepEqual(notes, []);
     } finally {
-      shell.kill("SIGKILL");
-      process.kill(sleeper, "SIGKILL");
       done();
     }
   },
