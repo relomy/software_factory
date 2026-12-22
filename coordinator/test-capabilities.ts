@@ -90,6 +90,42 @@ export function psSkipReason(
 
 export const testWithPs: SeatbeltTest = testWithSkipReason(psSkipReason());
 
+export function lsofAvailable(run: ProbeRun = spawnSync): boolean {
+  return classifyCapability(
+    run(
+      "/usr/sbin/lsof",
+      ["-a", "-d", "cwd", "-p", String(process.pid), "-Fpn"],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    ),
+    isLsofDenied,
+  );
+}
+
+// The skip reason for tests that need the real `ps` and `lsof`; undefined where both run.
+export function processToolsSkipReason(
+  psReason: () => string | undefined = psSkipReason,
+  lsofRuns: () => boolean = lsofAvailable,
+): string | undefined {
+  return (
+    psReason() ?? (lsofRuns() ? undefined : "sandbox denies /usr/sbin/lsof")
+  );
+}
+
+export const testWithProcessTools: SeatbeltTest = testWithSkipReason(
+  processToolsSkipReason(),
+);
+
+function isLsofDenied(result: ProbeResult): boolean {
+  return (
+    result.status !== 0 &&
+    result.error?.path === "/usr/sbin/lsof" &&
+    result.error?.code === "EPERM"
+  );
+}
+
 function classifyCapability(
   result: ProbeResult,
   unavailable: (result: ProbeResult) => boolean,

@@ -63,13 +63,16 @@ export const hostProcesses = processTable();
 
 export const tagForBase = () => `factory-base-${randomUUID()}`;
 
-// What the tag names now: each carrier that leads its own process group stands for the whole group (a detached server
+// How a stop finds the processes it starts from; each carrier's descendants (or whole group) stop with it.
+export type Carrier = (entry: ProcessEntry) => boolean;
+
+// What the carriers name now: each carrier that leads its own process group stands for the whole group (a detached server
 // and what it spawned), and each other carrier for itself and its descendants (a setup command's processes).
-function targetsOf(table: ProcessEntry[], tag: string) {
+function targetsOf(table: ProcessEntry[], isCarrier: Carrier) {
   const live = table.filter(
     (entry) => !entry.state.startsWith("Z") && entry.pid !== process.pid,
   );
-  const carriers = live.filter((entry) => entry.command.includes(tag));
+  const carriers = live.filter(isCarrier);
   const ownGroup = table.find((entry) => entry.pid === process.pid)?.pgid;
   const groups = new Set(
     carriers
@@ -98,20 +101,24 @@ function targetsOf(table: ProcessEntry[], tag: string) {
   };
 }
 
+/** What a stop is about to signal: each carrier and its descendants, or the carrier's whole process group. */
+export const stopTargets = (entries: ProcessEntry[], isCarrier: Carrier) =>
+  targetsOf(entries, isCarrier).pids;
+
 /**
- * Stops everything that carries `tag`: SIGTERM, then SIGKILL after `waitMs`, then up to `waitMs` more to see them
- * gone. Resolves once nothing carrying the tag (or in its groups) is left; rejects naming what stayed.
+ * Stops everything `isCarrier` names, with their descendants: SIGTERM, then SIGKILL after `waitMs`, then up to `waitMs`
+ * more to see them gone. Resolves with the pids still running after SIGKILL, none when all stopped.
  */
-export async function stopTagged(
-  tag: string,
+export async function stopCarriers(
+  isCarrier: Carrier,
   {
     waitMs = WAIT_MS,
     table = hostProcesses,
   }: { waitMs?: number; table?: ProcessTable } = {},
-) {
+): Promise<number[]> {
   const sent = new Set<string>();
   const sendAll = (signal: "SIGTERM" | "SIGKILL", entries: ProcessEntry[]) => {
-    const { groups, singles } = targetsOf(entries, tag);
+    const { groups, singles } = targetsOf(entries, isCarrier);
     for (const pid of groups)
       if (!sent.has(`${signal}-${pid}`)) {
         sent.add(`${signal}-${pid}`);
@@ -127,8 +134,8 @@ export async function stopTagged(
   for (const signal of ["SIGTERM", "SIGKILL"] as const) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- The second signal follows the first one's wait.
     let entries = await table.list();
-    remaining = targetsOf(entries, tag).pids;
-    if (remaining.length === 0) return;
+    remaining = targetsOf(entries, isCarrier).pids;
+    if (remaining.length === 0) return [];
     sendAll(signal, entries);
     const end = Date.now() + waitMs;
     for (;;) {
@@ -136,14 +143,30 @@ export async function stopTagged(
       await pause(POLL_MS);
       // oxlint-disable-next-line eslint/no-await-in-loop -- As above.
       entries = await table.list();
-      remaining = targetsOf(entries, tag).pids;
-      if (remaining.length === 0) return;
+      remaining = targetsOf(entries, isCarrier).pids;
+      if (remaining.length === 0) return [];
       // A process the first pass did not see (the starter spawned the server meanwhile) gets the same signal.
       sendAll(signal, entries);
       if (Date.now() >= end) break;
     }
   }
-  throw new Error(
-    `${remaining.length} process(es) of the review's base are still running after SIGKILL (pid ${remaining.join(", ")})`,
+  return remaining;
+}
+
+/**
+ * Stops everything that carries `tag`. Resolves once nothing carrying the tag (or in its groups) is left; rejects
+ * naming what stayed.
+ */
+export async function stopTagged(
+  tag: string,
+  options: { waitMs?: number; table?: ProcessTable } = {},
+) {
+  const remaining = await stopCarriers(
+    (entry) => entry.command.includes(tag),
+    options,
   );
+  if (remaining.length > 0)
+    throw new Error(
+      `${remaining.length} process(es) of the review's base are still running after SIGKILL (pid ${remaining.join(", ")})`,
+    );
 }

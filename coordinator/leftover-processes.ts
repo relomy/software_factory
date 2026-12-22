@@ -1,0 +1,156 @@
+// The sweep at a run's end ([ADR 0008](../docs/adr/0008-native-cleanup.md)): from the host, stop each process that
+// belongs to the coordinator's user, has PID 1 as its parent and works inside one of the run's own folders, with its
+// descendants. Best effort: it records what it stopped and what it could not, and never throws.
+import { execFile } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { resolve, sep } from "node:path";
+import { promisify } from "node:util";
+import { errorMessageText } from "./error-output.ts";
+import {
+  hostProcesses,
+  stopCarriers,
+  stopTargets,
+  type ProcessEntry,
+  type ProcessTable,
+} from "./tagged-processes.ts";
+
+const run = promisify(execFile);
+const LSOF_TIMEOUT_MS = 5000;
+// `ps` and `lsof` each take up to 5 seconds, and the stop waits up to 2 seconds per signal.
+export const SWEEP_TIMEOUT_MS = 20_000;
+
+/** The working directory of each process of the user, by pid. */
+export type WorkingDirectories = () => Promise<Map<number, string>>;
+
+export const lsofWorkingDirectories =
+  (uid: number): WorkingDirectories =>
+  async () => {
+    const { stdout } = await run(
+      "lsof",
+      ["-a", "-d", "cwd", "-u", String(uid), "-Fpn"],
+      { timeout: LSOF_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
+    );
+    const directories = new Map<number, string>();
+    let pid: number | undefined;
+    for (const line of stdout.split("\n")) {
+      if (line.startsWith("p")) pid = Number(line.slice(1));
+      else if (line.startsWith("n") && pid !== undefined)
+        directories.set(pid, line.slice(1));
+    }
+    return directories;
+  };
+
+const real = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+};
+
+// Whether `path` is `folder` or inside it, on a path boundary: the folder of issue 12 does not hold that of issue 123.
+const inside = (folder: string, path: string) =>
+  path === folder ||
+  path.startsWith(folder.endsWith(sep) ? folder : `${folder}${sep}`);
+
+const describe = (entries: ProcessEntry[], pid: number) =>
+  `pid ${pid} (${entries.find((entry) => entry.pid === pid)?.command.slice(0, 200) ?? "gone before it was listed"})`;
+
+async function sweep({
+  folders,
+  record,
+  table,
+  workingDirectories,
+  waitMs,
+}: {
+  folders: string[];
+  record: (note: string) => unknown;
+  table: ProcessTable;
+  workingDirectories: WorkingDirectories;
+  waitMs?: number;
+}) {
+  const roots = folders.map(real);
+  const [directories, entries] = await Promise.all([
+    workingDirectories(),
+    table.list(),
+  ]);
+  const leftovers = new Set(
+    entries
+      .filter(
+        (entry) =>
+          entry.ppid === 1 &&
+          entry.pid !== process.pid &&
+          !entry.state.startsWith("Z"),
+      )
+      .filter((entry) => {
+        const directory = directories.get(entry.pid);
+        return (
+          directory !== undefined &&
+          roots.some((root) => inside(root, real(directory)))
+        );
+      })
+      .map((entry) => entry.pid),
+  );
+  if (leftovers.size === 0) return;
+  const targets = stopTargets(entries, (entry) => leftovers.has(entry.pid));
+  const remaining = await stopCarriers((entry) => leftovers.has(entry.pid), {
+    table,
+    waitMs,
+  });
+  const lines = targets.map(
+    (pid) =>
+      `${remaining.includes(pid) ? "could not stop" : "stopped"} ${describe(entries, pid)}`,
+  );
+  await record(`Leftover processes of the run:\n${lines.join("\n")}`);
+}
+
+/**
+ * Best-effort sweep of what the run left running in its own folders (its runtime folder and the worktrees it created).
+ * Resolves whatever happens: a failure, a timeout or a failing `record` leaves no mark on the run but the note.
+ */
+export async function sweepLeftovers({
+  folders,
+  record,
+  table = hostProcesses,
+  workingDirectories = lsofWorkingDirectories(process.getuid?.() ?? -1),
+  waitMs,
+  timeoutMs = SWEEP_TIMEOUT_MS,
+}: {
+  folders: string[];
+  record: (note: string) => unknown;
+  table?: ProcessTable;
+  workingDirectories?: WorkingDirectories;
+  waitMs?: number;
+  timeoutMs?: number;
+}): Promise<void> {
+  const note = async (text: string) => {
+    try {
+      await record(text);
+    } catch {
+      // Diagnostics are best effort too.
+    }
+  };
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const outcome = await Promise.race([
+      sweep({ folders, record: note, table, workingDirectories, waitMs }).then(
+        () => undefined,
+      ),
+      new Promise<string>((resolveTimeout) => {
+        timer = setTimeout(
+          () =>
+            resolveTimeout(
+              `The leftover-process sweep did not finish within ${timeoutMs} ms; processes may remain`,
+            ),
+          timeoutMs,
+        );
+        timer.unref();
+      }),
+    ]);
+    if (outcome) await note(outcome);
+  } catch (error) {
+    await note(`The leftover-process sweep failed: ${errorMessageText(error)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
