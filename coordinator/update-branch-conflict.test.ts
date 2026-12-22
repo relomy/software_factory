@@ -1,7 +1,14 @@
 // `update-branch`'s conflict phase through the real runner (fake sandbox, real scratch git repositories): what the
 // model edits in its own worktree reaches the merge, and everything that can go wrong ends with nothing pushed.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -267,3 +274,31 @@ for (const { name, options, problem } of GUARDS)
       assert.equal(PR_BRANCH, "factory/task-1");
     }),
   );
+
+test(
+  "a tracked symlink the model replaces with a file is refused, and nothing outside the repository is written",
+  scratch(async (context) => {
+    // The link points outside the repository; copying the model's file over it would write through the link.
+    const outside = join(context.state, "outside.txt");
+    writeFileSync(outside, "untouched\n");
+    git(context.seed, "switch", "-q", PR_BRANCH);
+    symlinkSync(outside, join(context.seed, "link"));
+    git(context.seed, "add", "--", "link");
+    git(context.seed, "commit", "-q", "-m", "pr adds a link");
+    git(context.seed, "push", "-q", "origin", PR_BRANCH);
+    conflicting(context);
+    const head = context.remoteHead();
+    const { result } = await runWithModel(context, {
+      edit: (worktree) => {
+        writeFileSync(join(worktree, "a.txt"), bothLines);
+        unlinkSync(join(worktree, "link"));
+        writeFileSync(join(worktree, "link"), "written by the model\n");
+      },
+    });
+    assert.equal(result.outcome, "needs-human");
+    assert.equal(readFileSync(outside, "utf8"), "untouched\n");
+    assert.equal(context.remoteHead(), head);
+    assert.deepEqual(context.labels, ["agent:needs-attention"]);
+    assert.match(context.comments.join("\n"), /`?link`?/u);
+  }),
+);

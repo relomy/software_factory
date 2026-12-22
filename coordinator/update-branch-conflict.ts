@@ -4,6 +4,7 @@
 // the merge worktree, where the run's guards and the commit are unchanged (`update-branch.ts`).
 import {
   copyFileSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   realpathSync,
@@ -55,10 +56,22 @@ function modelChanges(git: Git, tree: string, snapshot: string) {
   return { written, removed };
 }
 
-// Whether `path` stays inside `root` once the directories along it are resolved, links included.
+// Whether `path` stays inside `root` once the directories along it are resolved, links included. The directories the
+// copy has yet to make are plain names (no `..`), so the nearest one that exists decides.
 function insideRoot(root: string, path: string) {
-  const real = realpathSync(dirname(path));
+  let directory = dirname(path);
+  while (!existsSync(directory)) directory = dirname(directory);
+  const real = realpathSync(directory);
   return real === root || real.startsWith(`${root}${sep}`);
+}
+
+// What the merge worktree holds at `path`: a link is never written through, and a directory is not a file to replace.
+function holdsOtherThanFile(path: string) {
+  try {
+    return !lstatSync(path).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /** Copies what the model changed into the merge worktree, so the run's guards see it as they would see an edit made
@@ -82,11 +95,15 @@ function carryEdits(git: Git, request: ConflictRequest, modelTree: string) {
     const source = join(modelTree, file);
     if (!lstatSync(source).isFile())
       throw new Error(`the model left something other than a file at ${file}`);
-    mkdirSync(dirname(target), { recursive: true });
     if (!insideRoot(root, target))
       throw new Error(
         `the model changed a path outside the repository: ${file}`,
       );
+    if (holdsOtherThanFile(target))
+      throw new Error(
+        `the model replaced something other than a file at ${file}`,
+      );
+    mkdirSync(dirname(target), { recursive: true });
     copyFileSync(source, target);
   }
 }
