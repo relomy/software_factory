@@ -157,6 +157,8 @@ export interface RunRepository {
   repositoryPath: string;
   sourcePath?: string;
   sourceCommonDirectory?: string;
+  /** The commit the run started from, which decides the uv for the whole run. */
+  startingCommit?: string;
 }
 
 export function readRunnerSettings({

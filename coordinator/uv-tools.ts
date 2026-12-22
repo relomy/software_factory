@@ -308,16 +308,17 @@ export async function selectUvAtCommit({
   return selectUv({ ...options, pin });
 }
 
-/** `show` for a Git repository: the file at the root of `commit`, or `undefined` when it has none. */
+/**
+ * `show` for a Git repository: the file at the root of `commit`, or `undefined` when it has none. Only a missing file
+ * is "no file": a failing git (an unknown commit, a broken repository) throws rather than reading as "no pin".
+ */
 export function gitShow(
   git: (args: string[]) => string,
   commit: string,
 ): (name: string) => string | undefined {
   return (name) => {
-    try {
-      return git(["show", `${commit}:${name}`]);
-    } catch {
+    if (!git(["ls-tree", "--name-only", commit, "--", name]).trim())
       return undefined;
-    }
+    return git(["show", `${commit}:${name}`]);
   };
 }

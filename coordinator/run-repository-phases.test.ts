@@ -3,6 +3,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -140,4 +141,51 @@ test("a runner already open without a run repository refuses to continue in one"
       /not rooted in run repository/,
     );
     assert.equal(runner.sourceRepositoryPath, fixture.source);
+  }));
+
+test("a later phase selects the uv from the run's starting commit, not the head it continues from", () =>
+  withFixture(async (fixture) => {
+    await writeFile(
+      join(fixture.source, "uv.toml"),
+      'required-version = "==0.13.17"\n',
+    );
+    git(fixture.source, "add", "uv.toml");
+    git(fixture.source, "commit", "-q", "-m", "pin uv");
+    const started = {
+      ...fixture,
+      head: git(fixture.source, "rev-parse", "main"),
+    };
+    const metadata = await runRepositoryFor(started);
+    // The run's own commit changes the pin.
+    await writeFile(
+      join(metadata.repositoryPath, "uv.toml"),
+      'required-version = "==0.99.0"\n',
+    );
+    git(metadata.repositoryPath, "add", "uv.toml");
+    git(metadata.repositoryPath, "commit", "-q", "-m", "model edits the pin");
+    const later = git(metadata.repositoryPath, "rev-parse", "HEAD");
+    git(metadata.repositoryPath, "update-ref", metadata.taskRef, later);
+    const pins: (string | undefined)[] = [];
+    const runner = sourceRunner(
+      started,
+      {
+        worktrees: [],
+        providers: [],
+        sandbox: cleanSandbox(later),
+        closes: [],
+      },
+      {
+        selectUv: async ({ show }) => {
+          pins.push(show("uv.toml"));
+          return { provisioned: false };
+        },
+      },
+    );
+    const continued = { ...metadata, currentHead: later };
+    runner.adoptRunRepository({
+      runRepository: continued,
+      recordTaskWorkspace: () => {},
+    });
+    await runner.open(undefined, later);
+    assert.deepEqual(pins, ['required-version = "==0.13.17"\n']);
   }));

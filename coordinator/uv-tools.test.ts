@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  gitShow,
   makeWritable,
   pathWithUv,
   satisfiesPin,
@@ -195,4 +196,21 @@ test("the sandbox PATH puts a provisioned uv first and leaves the host's alone",
   );
   assert.equal(pathWithUv({ provisioned: false }, "/a:/b"), "/a:/b");
   assert.equal(pathWithUv(undefined, "/a:/b"), "/a:/b");
+});
+
+test("a git that fails is an error, not a repository without a pin", () => {
+  const files: Record<string, string> = {
+    "uv.toml": 'required-version = "<1"',
+  };
+  const git = (args: string[]) => {
+    if (args[0] === "ls-tree") {
+      if (args[2] === "gone") throw new Error("fatal: not a tree object");
+      return files[args.at(-1)!] === undefined ? "" : `${args.at(-1)}\n`;
+    }
+    return files[args.at(-1)!.split(":")[1]!]!;
+  };
+  const show = gitShow(git, "start");
+  assert.equal(show("uv.toml"), 'required-version = "<1"');
+  assert.equal(show("pyproject.toml"), undefined);
+  assert.throws(() => gitShow(git, "gone")("uv.toml"), /not a tree object/);
 });

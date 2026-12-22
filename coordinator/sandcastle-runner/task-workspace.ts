@@ -159,14 +159,14 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     const originalPath = process.env.PATH ?? "";
     const gitToolPath = resolveGitTool();
     this.#gitToolPath = gitToolPath;
-    const startingCommit = this.#runRepository
+    const branchHead = this.#runRepository
       ? expectedHead
       : settings.task.input.head;
     ensureLocalBranch(
       gitToolPath,
       this.#sourcePath,
       settings.branch,
-      startingCommit,
+      branchHead,
     );
     // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
     await prepareSandcastleIgnore(
@@ -176,19 +176,26 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     );
     // The uv the starting commit's pin selects serves the whole run: provisioned before any sandbox opens, so an
     // unmeetable pin stops the run before a model call. Seatbelt takes a sandbox's `PATH` from this process.
-    const uv = await settings.selectUv({
-      show: gitShow(
-        (args) =>
-          execFileSync(gitToolPath, args, {
-            cwd: this.#sourcePath,
-            encoding: "utf8",
-            env: gitChildEnv(),
-            stdio: ["ignore", "pipe", "ignore"],
-          }),
-        startingCommit as string,
-      ),
-      signal,
-    });
+    // The run's starting commit, not the head this phase continues from: a pin the run's own commits change never
+    // takes effect.
+    const startingCommit =
+      this.#runRepository?.startingCommit ?? settings.task.input.head;
+    // A task with no starting commit stops in `checkOpenedWorkspace`, which names that; there is no pin to read.
+    const uv = startingCommit
+      ? await settings.selectUv({
+          show: gitShow(
+            (args) =>
+              execFileSync(gitToolPath, args, {
+                cwd: this.#sourcePath,
+                encoding: "utf8",
+                env: gitChildEnv(),
+                stdio: ["ignore", "pipe", "ignore"],
+              }),
+            startingCommit,
+          ),
+          signal,
+        })
+      : undefined;
     process.env.PATH = pathWithUv(
       uv,
       `${dirname(gitToolPath)}:${originalPath}`,

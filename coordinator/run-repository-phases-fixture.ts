@@ -112,6 +112,7 @@ export async function runRepositoryFor({
 export function sourceRunner(
   fixture: PhaseFixture,
   { worktrees, providers, sandbox, closes }: RunnerRecords,
+  extra: Partial<RunnerOptions> = {},
 ): FixtureRunner {
   return new SandcastlePhaseRunner({
     task: {
@@ -147,6 +148,7 @@ export function sourceRunner(
       providers.push(options);
       return { provider: "fixture-seatbelt", options };
     },
+    ...extra,
   });
 }
 
