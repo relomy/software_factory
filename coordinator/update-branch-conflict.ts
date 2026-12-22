@@ -38,6 +38,10 @@ export interface ConflictPhaseContext {
   };
 }
 
+// The runner takes every task with a request and checks only that it is there. The model's real input, the pull
+// request's title and description, reaches it as prompt arguments only; this text carries none of it.
+const CONFLICT_REQUEST = "Resolve the merge conflict of a pull request.";
+
 const nulSeparated = (text: string) => text.split("\0").filter(Boolean);
 
 /** What the model changed in its worktree relative to the snapshot: the paths to write and the paths it removed. */
@@ -112,7 +116,8 @@ function carryEdits(git: Git, request: ConflictRequest, modelTree: string) {
  * The `resolveConflict` dependency of `runUpdateBranch`: runs the `conflict` phase on the request's snapshot and
  * carries the model's edits into the merge worktree. A phase that fails (an invalid result after the runner's resume, a
  * deadline, an abort, a sandbox error) throws, and the run ends `needs-human` with the cause.
- * `createRunner` opens the runner for a task whose starting head is the snapshot, on the branch it is given.
+ * `createRunner` opens the runner for a task whose starting head is the snapshot, on the branch it is given; `baseTip` is
+ * where the target's commands come from.
  */
 export function conflictResolver({
   git,
@@ -121,16 +126,18 @@ export function conflictResolver({
 }: {
   git: Git;
   createRunner(
-    task: { id: string; input: { head: string } },
+    task: { id: string; request: string; input: { head: string } },
     branch: string,
+    baseTip: string,
   ): Promise<ConflictRunner>;
   deadlineMinutes?: number;
 }) {
   return async (request: ConflictRequest): Promise<ConflictAnswer> => {
     const id = `${request.runId}-conflict`;
     const runner = await createRunner(
-      { id, input: { head: request.snapshot } },
+      { id, request: CONFLICT_REQUEST, input: { head: request.snapshot } },
       `factory/${id}`,
+      request.baseTip,
     );
     try {
       const result = (await runner.run("conflict", {

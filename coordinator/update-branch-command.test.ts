@@ -1,10 +1,29 @@
 // The conflict phase `update-branch` is wired with: which model it runs and what the runner it opens is given.
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 import { parseOptions } from "./cli-options.ts";
 import { conflictPhase } from "./update-branch-command.ts";
 
-function phaseFor(args: string[]) {
+// A repository whose base tip names the checks the phase's runner is given, and that tip.
+function repositoryWithChecks() {
+  const path = createScratchRepo(mkdtempSync(join(tmpdir(), "ub-command-")));
+  writeFileSync(
+    join(path, ".factory.json"),
+    JSON.stringify({ checks: ["node check.mjs"] }),
+  );
+  git(path, "add", ".");
+  git(path, "commit", "-qm", "base");
+  return { path, baseTip: git(path, "rev-parse", "HEAD") };
+}
+
+function phaseFor(args: string[], repositoryPath = "/repo") {
   const opened: {
     options: Record<string, unknown>;
     task: unknown;
@@ -15,7 +34,7 @@ function phaseFor(args: string[]) {
   const phase = conflictPhase({
     options: parseOptions(["--repo", "/repo", ...args]),
     pullRequest: 7,
-    repositoryPath: "/repo",
+    repositoryPath,
     stateDirectory: "/state",
     createPhaseRunner: (async (
       options: Record<string, unknown>,
@@ -33,14 +52,18 @@ function phaseFor(args: string[]) {
 }
 
 test("a Sandcastle run's conflict phase uses the update-branch default model, saved with the run, and only its provider's credential", async () => {
-  const { phase, opened } = phaseFor([
-    "--runner",
-    "sandcastle",
-    "--claude-token-file",
-    "/token",
-    "--codex-home",
-    "/codex",
-  ]);
+  const { path, baseTip } = repositoryWithChecks();
+  const { phase, opened } = phaseFor(
+    [
+      "--runner",
+      "sandcastle",
+      "--claude-token-file",
+      "/token",
+      "--codex-home",
+      "/codex",
+    ],
+    path,
+  );
   assert.deepEqual(phase.modelSelection, {
     provider: "claude",
     model: "claude-sonnet-5-5",
@@ -49,6 +72,7 @@ test("a Sandcastle run's conflict phase uses the update-branch default model, sa
   const request = {
     runId: "update-branch-7-ab",
     snapshot: "1".repeat(40),
+    baseTip,
   } as never;
   // Opening the runner is the phase's first step; the stub runner returns no result, so the phase fails after it.
   await phase.resolveConflict!(request).catch(() => undefined);
@@ -61,9 +85,11 @@ test("a Sandcastle run's conflict phase uses the update-branch default model, sa
   assert.equal(options.branch, "factory/update-branch-7-ab-conflict");
   assert.deepEqual(task, {
     id: "update-branch-7-ab-conflict",
+    request: "Resolve the merge conflict of a pull request.",
     input: { head: "1".repeat(40) },
   });
-  assert.deepEqual([checks, setup], [[], []]);
+  // The target's checks, from the base tip, satisfy the runner; the phase runs none and no setup.
+  assert.deepEqual([checks, setup], [["node check.mjs"], []]);
   assert.deepEqual(correlation, { runId: "update-branch-7-ab-conflict" });
 });
 

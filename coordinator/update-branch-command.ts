@@ -100,14 +100,16 @@ export function conflictPhase({
     resolveConflict: conflictResolver({
       git: hostGit,
       deadlineMinutes: options.deadlineMinutes,
-      createRunner: (task, branch) =>
+      // The runner insists on the target's check commands, though this phase runs none and no setup: they come from
+      // the base tip, as the checks' do.
+      createRunner: async (task, branch, baseTip) =>
         createPhaseRunner(
           { ...phaseOptions, branch } as Parameters<
             typeof createPhaseRunner
           >[0],
           task,
           stateDirectory,
-          [],
+          (await loadConfig(repositoryPath, baseTip)).checks,
           [],
           { runId: task.id },
         ),
@@ -146,7 +148,11 @@ export function openChecksRunner({
       reviewPullRequest: pullRequest,
       branch: `factory/${runId}`,
     },
-    { id: runId, input: { head: commit } },
+    {
+      id: runId,
+      request: "Check the merge of a pull request's base into its branch.",
+      input: { head: commit },
+    },
     stateDirectory,
     commands.checks,
     commands.setup,

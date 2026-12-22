@@ -73,6 +73,8 @@ export interface ConflictRequest {
   /** A throwaway local commit holding the conflicted files with their markers, with the head and the base tip as parents:
    * what the model phase starts from. The model never sees `worktree`, which is mid-merge. */
   snapshot: string;
+  /** The base's tip, where the target's commands come from. */
+  baseTip: string;
   title: string;
   body: string;
   baseBranch: string;
@@ -303,6 +305,7 @@ async function update({
         worktree,
         runId,
         snapshot,
+        baseTip,
         title: pullRequest.title,
         body: pullRequest.body,
         baseBranch,
