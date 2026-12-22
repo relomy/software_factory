@@ -214,3 +214,21 @@ test("a git that fails is an error, not a repository without a pin", () => {
   assert.equal(show("pyproject.toml"), undefined);
   assert.throws(() => gitShow(git, "gone")("uv.toml"), /not a tree object/);
 });
+
+test("runs provisioning the same pin at once all get the copy one of them completed", () =>
+  withRoot(async (root) => {
+    const uv = fakeUv();
+    // Each run's download finishes only after every run has begun, so all of them stage a copy of the same version.
+    const run: UvCommand = async (file, args, options) => {
+      const output = await uv.run(file, args, options);
+      if (args[0] === "pip")
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      return output;
+    };
+    const selected = await Promise.all(
+      [1, 2, 3].map(() => selectUv({ pin: ">=0.13.5,<0.14", root, run })),
+    );
+    for (const one of selected)
+      assert.equal(one.binDirectory, join(root, "uv-0.13.17", "bin"));
+    assert.deepEqual(await readdir(root), ["uv-0.13.17"]);
+  }));

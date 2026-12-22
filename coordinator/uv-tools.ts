@@ -224,7 +224,14 @@ async function provision(
     const final = join(root, `${COPY_PREFIX}${version}`);
     if (!existsSync(final)) {
       await makeReadOnly(staging);
-      await rename(staging, final);
+      try {
+        await rename(staging, final);
+      } catch (error) {
+        // A run that began at the same time put the same version there first. A copy only appears by this rename, so
+        // it is complete and ours is surplus.
+        if (!existsSync(final)) throw error;
+        await makeWritable(staging);
+      }
     }
     return { version, binDirectory: join(final, "bin") };
   } catch (error) {
