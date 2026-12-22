@@ -240,6 +240,8 @@ export async function runExploreCommand(
         evidenceDirectory,
         deadline,
         onInterrupt,
+        directory,
+        id,
       });
     }
   } finally {

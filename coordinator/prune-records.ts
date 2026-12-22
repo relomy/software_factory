@@ -103,12 +103,39 @@ function cacheHoldReason(record: SavedRecord["record"]): string | undefined {
   return undefined;
 }
 
+// Why an Explore run is not successfully finished, the one definition of that: a saved `finalEndedAt` that parses (a
+// legacy record without one is not finished), a normal end, no recorded error of any kind, and a published report. An
+// inconclusive investigation still ends normally.
+function exploreSkipReason(record: SavedRecord["record"]): string | undefined {
+  const { finalEndedAt, terminationReason, publication } = record as {
+    finalEndedAt?: unknown;
+    terminationReason?: unknown;
+    publication?: { status?: unknown };
+  };
+  if (
+    typeof finalEndedAt !== "string" ||
+    !Number.isFinite(Date.parse(finalEndedAt))
+  )
+    return "Explore run has not finished";
+  if (terminationReason !== "normal")
+    return `Explore run ended ${String(terminationReason)}`;
+  const { cleanupError, repositoryError, error } = record as Record<
+    string,
+    unknown
+  >;
+  if (cleanupError) return "Explore run has a cleanup error";
+  if (repositoryError) return "Explore run has a repository error";
+  if (error) return "Explore run has an error";
+  if (publication?.status !== "published")
+    return "Explore report is not published";
+  return undefined;
+}
+
 // The first reason a record's run is not settled, published and eligible; its git state is judged separately.
 export function recordSkipReason(
   record: SavedRecord["record"],
 ): string | undefined {
-  if (recordKind(record) === "explore")
-    return "unpublished (Explore execution)";
+  if (recordKind(record) === "explore") return exploreSkipReason(record);
   const outcome = readRunOutcome(record);
   switch (outcome.status) {
     case "human-review":

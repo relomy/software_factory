@@ -17,7 +17,7 @@ Publication had the same coupling: importing the approved head into the source r
 
 ## Consequences
 
-- A run costs one clone's disk and a setup pass in it. Retained run repositories are never deleted automatically; the operator cleans them up by running `node coordinator/cli.ts prune`, which removes only regenerable dependency directories and the matching cache of published runs. Retained run repositories and their `.git` are still never deleted automatically; only a published run's regenerable dependency output and its `cache/<task>` are removed, when it ends (#1154), and the operator's `prune` covers the rest.
+- A run costs one clone's disk and a setup pass in it. Retained run repositories are never deleted automatically; the operator cleans them up by running `node coordinator/cli.ts prune`, which removes only regenerable dependency directories and the matching cache of published engine runs and successfully finished Explore runs. Retained run repositories and their `.git` are still never deleted automatically; only a published engine run's or a successfully finished Explore run's regenerable dependency output and its `cache/<task>` are removed, when it ends (#1154, #1333), and the operator's `prune` covers the rest.
 - The source repository is unchanged by a run, so a guard failure no longer means a damaged source. A fallback would silently reintroduce the shared-`.git` exposure, which is why none exists: a degraded run stops instead.
 - Unsupported inputs are rejected before any model call: shallow repositories, submodules and LFS.
 - Dirty and untracked source files and arbitrary local git configuration are not copied into a run.

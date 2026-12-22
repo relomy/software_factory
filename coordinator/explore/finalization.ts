@@ -1,10 +1,11 @@
 // The finalization of an Explore run: stops the deadline timer and the signal handlers, closes the execution,
-// records the retained run head, saves the final outcome with its end fact, then ends the activity label.
+// records the retained run head, saves the final outcome with its end fact, then removes a successfully finished run's dependency output and ends the activity label.
 // Private to `coordinator/explore.ts`.
 import { lstatSync } from "node:fs";
 import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
 import { hostGitPassthroughStderr } from "../host-git.ts";
 import { makeTreePrivate } from "../private-files.ts";
+import { pruneFinishedRun } from "../prune.ts";
 import type { ExploreRun } from "./progress.ts";
 
 type FinalizationRun = Pick<
@@ -18,7 +19,9 @@ type FinalizationRun = Pick<
   | "evidenceDirectory"
   | "deadline"
   | "onInterrupt"
->;
+  | "directory"
+  | "id"
+> & { removeRunOutput?: (path: string) => Promise<void> };
 
 export async function finalizeExplore(run: FinalizationRun) {
   const {
@@ -31,6 +34,9 @@ export async function finalizeExplore(run: FinalizationRun) {
     evidenceDirectory,
     deadline,
     onInterrupt,
+    directory,
+    id,
+    removeRunOutput,
   } = run;
   clearTimeout(deadline);
   process.off("SIGINT", onInterrupt);
@@ -71,6 +77,14 @@ export async function finalizeExplore(run: FinalizationRun) {
     delete state.finalEndedAt;
     throw error;
   }
+  // Saved as finished and still under the lease: a successfully finished run's regenerable output goes, by the rule
+  // `prune` selects with (contained; never throws).
+  await pruneFinishedRun({
+    stateDirectory: directory,
+    taskId: id,
+    state: state as never,
+    remove: removeRunOutput,
+  });
   // Still under the lease: end the label from the saved final-end evidence (contained; never throws).
   await activity.finalize();
 }
