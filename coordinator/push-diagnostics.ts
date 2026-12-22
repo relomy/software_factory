@@ -46,7 +46,8 @@ export async function runObservedPush({
     await removeOutputTails(diagnosticsDirectory);
     const outputTail = createOutputTail();
     const stderrTail = createOutputTail();
-    // Stdout is returned to the caller only on success (porcelain status lines); it is never written to a file or a message.
+    const stdoutTail = createOutputTail();
+    // Stdout is returned to the caller only on success (porcelain status lines). On failure only its `!` rejection lines reach the redacted tail file.
     const stdoutChunks: Buffer[] = [];
     let stdoutLength = 0;
     let stdoutOverflow = false;
@@ -58,6 +59,7 @@ export async function runObservedPush({
       });
       child.stdout.on("data", (chunk: Buffer) => {
         outputTail.retain(chunk);
+        stdoutTail.retain(chunk);
         if (stdoutOverflow) return;
         stdoutLength += chunk.length;
         if (stdoutLength > STDOUT_LIMIT) {
@@ -81,7 +83,14 @@ export async function runObservedPush({
     const failed = result.code !== 0 || result.signal || stdoutOverflow;
     if (failed) {
       // Git's stderr tail is kept for every failed push (#797), redacted before the 8 KiB cap, so a transport,
-      // authentication or remote rejection keeps its cause.
+      // authentication or remote rejection keeps its cause. Under `--porcelain` Git prints the remote's reason on
+      // stdout (`!\t<ref>\t[remote rejected] (reason)`), so those lines join the tail before redaction and the cap.
+      const rejections = stdoutTail
+        .text()
+        .split("\n")
+        .filter((line) => line.startsWith("!\t"));
+      if (rejections.length)
+        stderrTail.retain(Buffer.from(`\n${rejections.join("\n")}\n`));
       const stderrOutputPath = await writePrivateOutputTail(
         diagnosticsDirectory,
         PUSH_OUTPUT_TAIL,

@@ -449,3 +449,40 @@ for (const mode of ["github-app", "explicit-credential"] as const)
         assert.ok(!output.includes(secret), `${secret} survived`);
     });
   });
+
+// The remote's `[remote rejected] (reason)` goes to stdout under `--porcelain`; stderr only says the push failed.
+test("a rejection reason printed only on stdout is kept in the push tail", () =>
+  pushFixture({ preReceive: "#!/bin/sh\nexit 1\n" }, async ({ push }) => {
+    const error = await failure(push(undefined, {}, ["--porcelain"]));
+    const output = await readFile(error.stderrOutputPath!, "utf8");
+    assert.match(output, /failed to push some refs/u);
+    assert.match(
+      output,
+      /^!\t.*refs\/heads\/factory\/diagnostic.*\[remote rejected\] \(pre-receive hook declined\)$/mu,
+    );
+  }));
+
+test("a secret in a rejected ref on stdout is redacted from the push tail", () =>
+  pushFixture(
+    { preReceive: "#!/bin/sh\nexit 1\n" },
+    async ({ repo, remote, diagnosticsDirectory }) => {
+      const error = await failure(
+        runObservedPush({
+          args: [
+            "push",
+            "--porcelain",
+            remote,
+            `HEAD:refs/heads/factory/${TOKEN}`,
+          ],
+          cwd: repo,
+          env: { ...process.env, GIT_CONFIG_COUNT: "0" },
+          diagnosticsDirectory,
+        }),
+      );
+      const output = await readFile(error.stderrOutputPath!, "utf8");
+      assert.match(output, /^!\t.*\[remote rejected\]/mu);
+      assert.match(output, /factory\/\[REDACTED\]/u);
+      assertNoFragment(output);
+      assert.ok(Buffer.byteLength(output) <= 8192);
+    },
+  ));
