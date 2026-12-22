@@ -8,6 +8,7 @@ import type {
   RetryCandidate,
   RetryRefusalCode,
   RetryTask,
+  SourceIssue,
 } from "./retry.ts";
 
 // `code?: undefined` on the non-refuse routes lets `needsCurrentTask` read
@@ -43,10 +44,7 @@ const REFUSAL_MESSAGES = {
 
 export function routeImplementRequest(
   saved?: RetryCandidate,
-  {
-    task,
-    trusted,
-  }: { task?: RetryTask; trusted?: { repo: string; issue: number } } = {},
+  { task, trusted }: { task?: RetryTask; trusted?: SourceIssue } = {},
 ): RouteDecision {
   if (saved === undefined) return { route: "first" };
   if (publicationIntent(saved)) {

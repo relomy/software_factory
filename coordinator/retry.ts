@@ -47,7 +47,7 @@ export type RetryDecision =
       message?: undefined;
     };
 
-interface SourceIssue {
+export interface SourceIssue {
   repo: string;
   issue: number;
 }
