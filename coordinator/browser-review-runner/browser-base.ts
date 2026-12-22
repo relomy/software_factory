@@ -4,6 +4,7 @@
 import { createServer } from "node:net";
 import type { BeforeFailure } from "../before-reasons.ts";
 import { errorMessageText } from "../error-output.ts";
+import { shellQuote } from "../shell-quote.ts";
 
 const READY_MARK = "FACTORY_BASE_SERVER";
 const DETAIL_LIMIT = 200;
@@ -42,7 +43,6 @@ stop();
 give({ ready: false, reason: "server-timed-out", detail: tail() });
 `;
 
-const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const oneLine = (text: string) =>
   text.replaceAll(/\s+/gu, " ").trim().slice(0, DETAIL_LIMIT);
 
@@ -110,7 +110,7 @@ export async function serveBase(
     const port = await freePort();
     const starterMs = Math.max(deadlineMs - HOST_MARGIN_MS, 500);
     const result = await sandbox.exec(
-      `node --input-type=module -e ${quote(START)} -- ${quote(directory)} ${quote(serverCommand)} ${port} ${starterMs} ${tag}`,
+      `node --input-type=module -e ${shellQuote(START)} -- ${shellQuote(directory)} ${shellQuote(serverCommand)} ${port} ${starterMs} ${tag}`,
     );
     const line = result.stdout.trim().split("\n").findLast(Boolean) ?? "";
     let parsed: { ready?: boolean; reason?: string; detail?: string };

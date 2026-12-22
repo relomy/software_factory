@@ -9,6 +9,7 @@ import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { acquireLease } from "./lease.ts";
 import { hostGitPassthroughStderr } from "./host-git.ts";
+import { shellQuote } from "./shell-quote.ts";
 
 const directory = await mkdtemp(join(tmpdir(), "termination-probe-"));
 let worktree;
@@ -40,18 +41,15 @@ try {
   // the child lives. Both processes self-expire even if the probe is interrupted.
   const python =
     "import subprocess,time; p=subprocess.Popen(['python3','-c','import time; time.sleep(20)'],start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); print(p.pid,flush=True); time.sleep(20)";
-  const running = sandbox.exec(
-    `python3 -c '${python.replaceAll("'", "'\\''")}'`,
-    {
-      onLine(line) {
-        const pid = Number(String(line).trim());
-        if (Number.isSafeInteger(pid) && pid > 1) {
-          child = pid;
-          ready();
-        }
-      },
+  const running = sandbox.exec(`python3 -c ${shellQuote(python)}`, {
+    onLine(line) {
+      const pid = Number(String(line).trim());
+      if (Number.isSafeInteger(pid) && pid > 1) {
+        child = pid;
+        ready();
+      }
     },
-  );
+  });
   running.catch(() => {});
   await Promise.race([
     started,

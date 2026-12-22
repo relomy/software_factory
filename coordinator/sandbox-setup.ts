@@ -1,5 +1,6 @@
 import { ungrantedUvGitFetchHint } from "./uv-git-fetch-failure.ts";
 import { errorMessageText } from "./error-output.ts";
+import { shellQuote } from "./shell-quote.ts";
 
 const OUTPUT_TAIL_LIMIT = 4000;
 
@@ -191,7 +192,7 @@ export async function runSetupCommand(
   });
   try {
     const setupCommand = gitConfig
-      ? `(export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL='${gitConfig.replaceAll("'", "'\\''")}';\n${command}\n)`
+      ? `(export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=${shellQuote(gitConfig)};\n${command}\n)`
       : command;
     const running = sandbox.exec(setupCommand, {
       onLine: (line: string) => {

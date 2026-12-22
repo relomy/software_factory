@@ -10,6 +10,7 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import { shellQuote } from "./shell-quote.ts";
 
 /** `false` when the real-Seatbelt Mach tests can run, else why not. */
 export function machSeatbeltSkipReason(): string | false {
@@ -37,10 +38,8 @@ print(json.dumps(results))
 
 export type MachResults = Record<string, number>;
 
-const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-
 export const machCommand = (probes: string[]) =>
-  `python3 -c ${quote(MACH_PROBE)} ${probes.map(quote).join(" ")}`;
+  `python3 -c ${shellQuote(MACH_PROBE)} ${probes.map(shellQuote).join(" ")}`;
 
 export const parseMachResults = (stdout: string) =>
   JSON.parse(stdout.trim()) as MachResults;

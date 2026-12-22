@@ -10,7 +10,7 @@ import {
 } from "../model-failure-output.ts";
 import { buildPhasePrompt } from "../prompts.ts";
 import { createAgentStreamLog } from "./agent-stream-log.ts";
-import { shellQuote } from "./check-execution.ts";
+import { shellQuote } from "../shell-quote.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 
 // What the agent sandbox returns for a probe command.

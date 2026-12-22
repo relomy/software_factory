@@ -1,6 +1,7 @@
 // The `workflow-files-need-human` failure category: publication refuses commits that add, change or delete a path under
 // `.github/workflows/`, which the unattended GitHub App cannot write (docs/coordinator/writer-identity.md). Owns the
 // category name, the path test, the error publication throws and the report's manual publishing steps.
+import { shellQuote } from "./shell-quote.ts";
 
 /** The `failedStage` a run saves when publication refused its workflow-file changes. */
 export const WORKFLOW_FILES_NEED_HUMAN = "workflow-files-need-human";
@@ -95,7 +96,6 @@ export function workflowFilesNeedHumanLines(state: RefusedRun) {
       ?.base ?? "main";
   const ref = `refs/factory/publication/${commit}`;
   const branch = `factory/workflow-${commit.slice(0, 12)}`;
-  const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   const checksPassed = state.checkAttempts?.some(
     (attempt) => attempt.head === commit && attempt.result === "passed",
   );
@@ -114,11 +114,11 @@ export function workflowFilesNeedHumanLines(state: RefusedRun) {
     "```sh",
     ...(repository
       ? [
-          `git fetch ${quote(repository)} ${quote(`${ref}:refs/heads/${branch}`)}`,
-          `git push origin ${quote(`refs/heads/${branch}:refs/heads/${branch}`)}`,
+          `git fetch ${shellQuote(repository)} ${shellQuote(`${ref}:refs/heads/${branch}`)}`,
+          `git push origin ${shellQuote(`refs/heads/${branch}:refs/heads/${branch}`)}`,
         ]
-      : [`git push origin ${quote(`${commit}:refs/heads/${branch}`)}`]),
-    `gh pr create --head ${quote(branch)} --base ${quote(base)} --fill`,
+      : [`git push origin ${shellQuote(`${commit}:refs/heads/${branch}`)}`]),
+    `gh pr create --head ${shellQuote(branch)} --base ${shellQuote(base)} --fill`,
     "```",
   );
   return lines;

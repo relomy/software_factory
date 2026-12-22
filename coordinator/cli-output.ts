@@ -2,11 +2,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { savedActivityTarget } from "./activity.ts";
-import {
-  quote,
-  savedCommitCommands,
-  unreadableReviewNote,
-} from "./ended-run-text.ts";
+import { savedCommitCommands, unreadableReviewNote } from "./ended-run-text.ts";
 import type { RecordedCheckAttempt } from "./phase-execution-types.ts";
 import { describeCheckTimeout } from "./check-timeout.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.ts";
@@ -17,6 +13,7 @@ import type { AutomaticRetry } from "./transient-fault.ts";
 import type { EndDetails } from "./run-outcome.ts";
 import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
 import { composeRunRecord } from "./run-record.ts";
+import { shellQuote } from "./shell-quote.ts";
 
 interface HistoryEntry {
   phase?: string;
@@ -227,13 +224,13 @@ export function sandcastleWorktree(
   // Independent steps joined by ";" (never "&&") so one step's failure cannot block the next.
   // Removal and branch deletion fail when the worktree or branch is already gone, so they tolerate it with "|| true".
   // The prune stays: it drops the registration of a worktree whose directory is gone, which blocks branch deletion.
-  const repo = quote(repositoryPath);
+  const repo = shellQuote(repositoryPath);
   const cleanupCommand = [
     ...(retained
-      ? [`git -C ${repo} worktree remove --force ${quote(path)} || true`]
+      ? [`git -C ${repo} worktree remove --force ${shellQuote(path)} || true`]
       : []),
     `git -C ${repo} worktree prune`,
-    `git -C ${repo} branch -D ${quote(branch)} || true`,
+    `git -C ${repo} branch -D ${shellQuote(branch)} || true`,
   ].join("; ");
   return { path, retained, cleanupCommand };
 }

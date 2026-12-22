@@ -11,6 +11,7 @@ import type { Diagnostics } from "./diagnostics.ts";
 import { checkOutputExcerpt } from "../check-output-excerpt.ts";
 import { errorMessageText } from "../error-output.ts";
 import { closeExecution } from "../execution-cleanup.ts";
+import { shellQuote } from "../shell-quote.ts";
 
 export const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
@@ -327,8 +328,4 @@ export async function execWithDeadline(
     clearTimeout(timer);
     signal?.removeEventListener("abort", abortHandler!);
   }
-}
-
-export function shellQuote(value: string) {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
