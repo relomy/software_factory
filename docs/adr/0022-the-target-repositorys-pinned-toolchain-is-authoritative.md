@@ -20,6 +20,8 @@ Python is where the rule bites next. On 2026-12-20, while tracing dk_results #44
 4. **A repository that pins nothing gets the factory's own default version,** and the preflight still runs.
 5. **A failed preflight stops the run** with an environment error naming the wanted and the available versions. The run never continues to a degraded result that passes quietly.
 
+6. **Python provisioning is deferred.** [#1315](https://github.com/relomy/software_factory/issues/1315) provisions uv only. A prototype showed the sandbox's private, empty `HOME` hides the operator's managed Pythons, so uv uses the host's Python when it satisfies `requires-python` and downloads one into the sandbox otherwise; the earlier suspicion that the home denial hid them was wrong. The uv mismatch was the failure seen on a real repository, and the host's Python has satisfied every pinned repository so far. Provisioning Python needs its own read-only, version-keyed directory with `UV_PYTHON_INSTALL_DIR` and `UV_PYTHON_DOWNLOADS=never`, and it is taken up when a repository's Python pin the host cannot meet is observed.
+
 ## Alternatives rejected
 
 - **Per-run prompt instructions to compare versions.** A workaround that depends on the model noticing; #1312's review did not.

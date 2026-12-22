@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { createWorktree, findCodexSessionOnHost } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { resolveCommandLineToolsGit } from "../host-git-tool.ts";
+import { selectUvAtCommit } from "../uv-tools.ts";
 import type { IssueImages } from "../issue-images.ts";
 import {
   assertModelSelection,
@@ -109,6 +110,7 @@ export interface Options {
   recordTaskWorkspace?: unknown;
   createWorktreeImpl?: CreateWorktree;
   resolveGitTool?: typeof resolveCommandLineToolsGit;
+  selectUv?: typeof selectUvAtCommit;
   sandboxProvider?: unknown;
   requiresTerminationConfirmation?: (provider: unknown) => boolean;
   openSourceGitGuard?: OpenGuard;
@@ -123,6 +125,7 @@ export type RunnerSettings = Readonly<{
   runtimeDirectory: string;
   createWorktree: CreateWorktree;
   resolveGitTool: typeof resolveCommandLineToolsGit;
+  selectUv: typeof selectUvAtCommit;
   sandboxProvider: unknown;
   requiresTerminationConfirmation: (provider: unknown) => boolean;
   branch: string;
@@ -181,6 +184,7 @@ export function readRunnerSettings({
   recordTaskWorkspace,
   createWorktreeImpl = createWorktree,
   resolveGitTool = resolveCommandLineToolsGit,
+  selectUv = selectUvAtCommit,
   sandboxProvider = seatbelt,
   requiresTerminationConfirmation = () => false,
   openSourceGitGuard: openGuard = openSourceGitGuard,
@@ -258,6 +262,7 @@ export function readRunnerSettings({
     runtimeDirectory: runtime,
     createWorktree: createWorktreeImpl,
     resolveGitTool,
+    selectUv,
     sandboxProvider,
     requiresTerminationConfirmation,
     branch,

@@ -27,6 +27,7 @@ import {
 import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.ts";
 import { runSetupCommand, setupFailureOf } from "./sandbox-setup.ts";
 import { isMissing } from "./missing-file.ts";
+import { gitShow, selectUvAtCommit } from "./uv-tools.ts";
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const mount = (path: string, readonly = false) => ({
@@ -45,6 +46,8 @@ export async function validatePublication({
   destination,
   setupCommands,
   diffBase,
+  startingCommit,
+  selectUv = selectUvAtCommit,
   diagnosticsDirectory,
   secrets,
   createSetupPreparer,
@@ -59,6 +62,9 @@ export async function validatePublication({
   destination: string;
   setupCommands: string[];
   diffBase?: string;
+  /** The run's starting commit, whose uv pin selects the uv the setup commands and the hook run with. */
+  startingCommit?: string;
+  selectUv?: typeof selectUvAtCommit;
   diagnosticsDirectory?: string;
   secrets: () => readonly string[];
   createSetupPreparer: typeof privateGitSetup;
@@ -74,7 +80,12 @@ export async function validatePublication({
   );
   try {
     const gitTool = resolveCommandLineToolsGit();
-    const toolchain = `export PATH=${quote(dirname(gitTool))}:"$PATH"`;
+    const uv = startingCommit
+      ? await selectUv({
+          show: gitShow((args) => git(home, ...args), startingCommit),
+        })
+      : undefined;
+    const toolchain = `export PATH=${uv?.binDirectory ? `${quote(uv.binDirectory)}:` : ""}${quote(dirname(gitTool))}:"$PATH"`;
     const validation = join(root, "repository");
     const cache = join(root, "uv-cache");
     await mkdir(cache);

@@ -32,6 +32,7 @@ import {
   type OutcomeRecording,
   type SourceCheckout,
 } from "./source-checkout.ts";
+import { gitShow, pathWithUv } from "../uv-tools.ts";
 import { checkOpenedWorkspace } from "./workspace-checks.ts";
 import {
   findBranchWorktreeHead,
@@ -170,7 +171,28 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
       this.#recording(),
       recorders.recordSandcastleIgnore,
     );
-    process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
+    // The uv the starting commit's pin selects serves the whole run: provisioned before any sandbox opens, so an
+    // unmeetable pin stops the run before a model call. Seatbelt takes a sandbox's `PATH` from this process.
+    const startingCommit = this.#runRepository
+      ? expectedHead
+      : settings.task.input.head;
+    const uv = await settings.selectUv({
+      show: gitShow(
+        (args) =>
+          execFileSync(gitToolPath, args, {
+            cwd: this.#sourcePath,
+            encoding: "utf8",
+            env: gitChildEnv(),
+            stdio: ["ignore", "pipe", "ignore"],
+          }),
+        startingCommit as string,
+      ),
+      signal,
+    });
+    process.env.PATH = pathWithUv(
+      uv,
+      `${dirname(gitToolPath)}:${originalPath}`,
+    );
     try {
       const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
         await this.guard();

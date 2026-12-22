@@ -296,6 +296,7 @@ export function createGitPublisher({
         destination,
         setupCommands,
         diffBase,
+        startingCommit,
         diagnosticsDirectory,
         secrets,
         createSetupPreparer,
