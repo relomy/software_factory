@@ -96,8 +96,6 @@ export interface UpdateBranchDependencies {
   writeRunRecord: WriteRunRecord;
   /** The identity the run's writers act as, saved in the run state as every run's is. */
   writerIdentity?: Writers["identity"];
-  /** Local git; the default is host git. */
-  git?: Git;
   /** Git that reaches GitHub (a fetch or the push); the default is host git, production passes the guarded one. */
   network?(cwd: string, args: string[]): Promise<unknown> | unknown;
 }
@@ -192,7 +190,7 @@ async function update({
   stateDirectory: string;
   dependencies: UpdateBranchDependencies;
 }) {
-  const git = dependencies.git ?? hostGit;
+  const git: Git = hostGit;
   const network =
     dependencies.network ??
     ((cwd: string, args: string[]) => hostGit(cwd, ...args));
