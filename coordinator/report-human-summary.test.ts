@@ -298,6 +298,34 @@ test("a ready report names the factory checks and waits for CI before merge", ()
   );
 });
 
+test("the checks line names the configured checks that passed, shortening a long list", () => {
+  const checksLine = (checkCommands: unknown) =>
+    lead(
+      buildRunReport({
+        ...base,
+        status: "human-review",
+        executionConfig: { ...base.executionConfig, checkCommands },
+      } as never),
+    )[3];
+  assert.equal(
+    checksLine(["npm run lint", "npm run test:contract"]),
+    "**Checks and review:** Factory checks passed (`npm run lint`, `npm run test:contract`) · Review: none",
+  );
+  assert.equal(
+    checksLine(["a", "b", "c", "d", "e", "f"]),
+    "**Checks and review:** Factory checks passed (`a`, `b`, `c` and 3 more) · Review: none",
+  );
+  assert.equal(
+    checksLine(["echo `x` <!-- m -->\nnext"]),
+    "**Checks and review:** Factory checks passed (``echo `x` <\\!-- m --> next``) · Review: none",
+  );
+  for (const absent of [undefined, [], "npm test", [1]])
+    assert.equal(
+      checksLine(absent),
+      "**Checks and review:** Factory checks passed · Review: none",
+    );
+});
+
 test("the Actions run link comes from the env the caller passes, not from the process", () => {
   const body = buildRunReport({ ...base, status: "human-review" } as never, {
     GITHUB_SERVER_URL: "https://github.example",
