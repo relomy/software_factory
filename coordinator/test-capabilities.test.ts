@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
   seatbeltSkipReason,
   psAvailable,
+  psSkipReason,
   psUnavailable,
   sandboxExecAvailable,
   sandboxExecUnavailable,
@@ -127,4 +128,15 @@ testWithSkipReason("not macOS")("needs seatbelt", () => {});
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("psSkipReason names ps only when ps is unavailable", () => {
+  assert.equal(
+    psSkipReason(() => true),
+    undefined,
+  );
+  assert.equal(
+    psSkipReason(() => false),
+    "sandbox denies /bin/ps",
+  );
 });

@@ -15,6 +15,7 @@ import {
   type ProcessEntry,
   type ProcessTable,
 } from "./tagged-processes.ts";
+import { testWithPs } from "./test-capabilities.ts";
 
 const alive = (pid: number) => {
   try {
@@ -51,28 +52,34 @@ async function childOf(leader: number) {
   throw new Error("the server's child did not start");
 }
 
-test("the process group of the tagged server stops, child included", async () => {
-  const tag = `factory-base-${randomUUID()}`;
-  const leader = startServer(tag, "sleep 300 & wait");
-  const child = await childOf(leader);
+testWithPs(
+  "the process group of the tagged server stops, child included",
+  async () => {
+    const tag = `factory-base-${randomUUID()}`;
+    const leader = startServer(tag, "sleep 300 & wait");
+    const child = await childOf(leader);
 
-  await stopTagged(tag);
+    await stopTagged(tag);
 
-  assert.equal(alive(leader), false);
-  assert.equal(alive(child), false);
-});
+    assert.equal(alive(leader), false);
+    assert.equal(alive(child), false);
+  },
+);
 
-test("a server that ignores SIGTERM is killed after the wait", async () => {
-  const tag = `factory-base-${randomUUID()}`;
-  const leader = startServer(tag, "trap '' TERM; while :; do sleep 1; done");
-  await childOf(leader);
+testWithPs(
+  "a server that ignores SIGTERM is killed after the wait",
+  async () => {
+    const tag = `factory-base-${randomUUID()}`;
+    const leader = startServer(tag, "trap '' TERM; while :; do sleep 1; done");
+    await childOf(leader);
 
-  await stopTagged(tag, { waitMs: 300 });
+    await stopTagged(tag, { waitMs: 300 });
 
-  assert.equal(alive(leader), false);
-});
+    assert.equal(alive(leader), false);
+  },
+);
 
-test("a process that does not carry the tag is left alone", async () => {
+testWithPs("a process that does not carry the tag is left alone", async () => {
   const tag = `factory-base-${randomUUID()}`;
   const other = startServer(`factory-base-${randomUUID()}`, "sleep 300");
   try {
