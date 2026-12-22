@@ -39,7 +39,7 @@ The commit a run is pinned to and measures against (`startingCommit` in run stat
 _Avoid_: base commit, base head (`baseCommit` is the code and prompt identifier only)
 
 **Diff base**:
-The commit a run's change is measured from. For an implementation run it is the starting commit. For a `--review-pr` run it is the merge-base of the pull request head and its target branch tip, so commits the target branch gained after the pull request branched are not counted as the pull request's own. It is one commit for the whole run, and a run may have none.
+The commit a run's change is measured from. For an implementation run it is the starting commit. For a `--review-pr` run it is the merge-base of the pull request head and its target branch tip, so commits the target branch gained after the pull request branched are not counted as the pull request's own. For an `update-branch` run it is the base tip that was merged in, which is that merge-base once the merge is done. It is one commit for the whole run, and a run may have none.
 _Avoid_: base commit (the starting commit's code identifier), target tip
 
 **Task branch**:
