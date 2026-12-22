@@ -94,6 +94,7 @@ export async function runUpdateBranchCommand(
         repo,
         trust: trustPolicyOf(writers.identity),
         writeRunRecord,
+        writerIdentity: writers.identity,
         resolveConflict,
         network: async (cwd, gitArguments) =>
           (

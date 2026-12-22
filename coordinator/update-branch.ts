@@ -7,6 +7,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { ATTENTION_LABEL } from "./activity.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
+import type { Writers } from "./execution-inputs.ts";
 import { hostGit } from "./host-git.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
@@ -93,6 +94,8 @@ export interface UpdateBranchDependencies {
   /** The model phase for a conflict; absent where no model phase is available, which ends the run `needs-human`. */
   resolveConflict?(request: ConflictRequest): Promise<ConflictAnswer>;
   writeRunRecord: WriteRunRecord;
+  /** The identity the run's writers act as, saved in the run state as every run's is. */
+  writerIdentity?: Writers["identity"];
   /** Local git; the default is host git. */
   git?: Git;
   /** Git that reaches GitHub (a fetch or the push); the default is host git, production passes the guarded one. */
@@ -369,6 +372,16 @@ async function update({
       baseTip: facts.baseTip,
       phases,
       updateBranch: { conflictResolved, outcome: end.outcome },
+      // As the engine saves it: visible, never silent, `none` recorded explicitly.
+      ...(dependencies.writerIdentity && {
+        writerIdentity: {
+          mode: dependencies.writerIdentity.mode,
+          login:
+            dependencies.writerIdentity.mode === "none"
+              ? null
+              : (dependencies.writerIdentity.login ?? null),
+        },
+      }),
     };
     await saveRecordAtomically(
       join(stateDirectory, `${runId}.json`),

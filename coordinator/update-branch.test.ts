@@ -512,6 +512,25 @@ test(
 );
 
 test(
+  "the saved run state records the writer identity the run wrote as",
+  withScenario(async (context) => {
+    context.onPullRequest({ "a.txt": seedWith(3, "pull request line") });
+    context.clone();
+    const dependencies = context.dependencies({
+      writerIdentity: { mode: "github-app", login: "relomy-factory[bot]" },
+    });
+    const result = await run(context, dependencies);
+    const saved = JSON.parse(
+      readFileSync(join(context.state, `${result.record.runId}.json`), "utf8"),
+    ) as { writerIdentity?: unknown };
+    assert.deepEqual(saved.writerIdentity, {
+      mode: "github-app",
+      login: "relomy-factory[bot]",
+    });
+  }),
+);
+
+test(
   "the run record names the operation and whether a conflict was resolved",
   withScenario(async (context) => {
     conflicting(context);
