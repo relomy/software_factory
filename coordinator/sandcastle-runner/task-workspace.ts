@@ -159,11 +159,14 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     const originalPath = process.env.PATH ?? "";
     const gitToolPath = resolveGitTool();
     this.#gitToolPath = gitToolPath;
+    const startingCommit = this.#runRepository
+      ? expectedHead
+      : settings.task.input.head;
     ensureLocalBranch(
       gitToolPath,
       this.#sourcePath,
       settings.branch,
-      this.#runRepository ? expectedHead : settings.task.input.head,
+      startingCommit,
     );
     // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
     await prepareSandcastleIgnore(
@@ -173,9 +176,6 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     );
     // The uv the starting commit's pin selects serves the whole run: provisioned before any sandbox opens, so an
     // unmeetable pin stops the run before a model call. Seatbelt takes a sandbox's `PATH` from this process.
-    const startingCommit = this.#runRepository
-      ? expectedHead
-      : settings.task.input.head;
     const uv = await settings.selectUv({
       show: gitShow(
         (args) =>
