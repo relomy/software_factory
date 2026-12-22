@@ -22,6 +22,19 @@ export const SWEEP_TIMEOUT_MS = 20_000;
 /** The working directory of each process of the user, by pid. */
 export type WorkingDirectories = () => Promise<Map<number, string>>;
 
+// lsof(8), "OUTPUT FOR OTHER PROGRAMS": with `-F`, each process is a `p<pid>` line followed by one line per file, here
+// `fcwd` (the descriptor) and `n<name>` (the path), as `-a -d cwd` selects the working directory only.
+export function parseWorkingDirectories(stdout: string) {
+  const directories = new Map<number, string>();
+  let pid: number | undefined;
+  for (const line of stdout.split("\n")) {
+    if (line.startsWith("p")) pid = Number(line.slice(1));
+    else if (line.startsWith("n") && pid !== undefined)
+      directories.set(pid, line.slice(1));
+  }
+  return directories;
+}
+
 export const lsofWorkingDirectories =
   (uid: number): WorkingDirectories =>
   async () => {
@@ -30,14 +43,7 @@ export const lsofWorkingDirectories =
       ["-a", "-d", "cwd", "-u", String(uid), "-Fpn"],
       { timeout: LSOF_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
     );
-    const directories = new Map<number, string>();
-    let pid: number | undefined;
-    for (const line of stdout.split("\n")) {
-      if (line.startsWith("p")) pid = Number(line.slice(1));
-      else if (line.startsWith("n") && pid !== undefined)
-        directories.set(pid, line.slice(1));
-    }
-    return directories;
+    return parseWorkingDirectories(stdout);
   };
 
 const real = (path: string) => {

@@ -7,7 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { sweepLeftovers } from "./leftover-processes.ts";
+import {
+  parseWorkingDirectories,
+  sweepLeftovers,
+} from "./leftover-processes.ts";
 import type { ProcessEntry, ProcessTable } from "./tagged-processes.ts";
 import { testWithProcessTools } from "./test-capabilities.ts";
 
@@ -313,4 +316,19 @@ test("a child that ignores SIGTERM and outlives its parent still gets SIGKILL", 
   assert.deepEqual(live, []);
   assert.ok(signals.includes("SIGKILL 11"), signals.join(", "));
   assert.match(notes.join("\n"), /stopped pid 11\b/u);
+});
+
+test("the lsof field output of a working directory is read by pid", () => {
+  // Real output of `lsof -a -d cwd -u <uid> -Fpn` (lsof 4.91, macOS), cut to three processes.
+  const output =
+    "p873\nfcwd\nn/Users/factory/software-factory-runner\np883\nfcwd\nn/Users/factory/software-factory-runner\np960\nfcwd\nn/Users/factory/software-factory-runner\n";
+
+  assert.deepEqual(
+    [...parseWorkingDirectories(output)],
+    [
+      [873, "/Users/factory/software-factory-runner"],
+      [883, "/Users/factory/software-factory-runner"],
+      [960, "/Users/factory/software-factory-runner"],
+    ],
+  );
 });
