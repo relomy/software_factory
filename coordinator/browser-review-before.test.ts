@@ -114,23 +114,21 @@ test("a base whose dependencies do not install gives a reason, and the server is
     },
   ));
 
-test("a change with no UI path takes no base and gives no reason", () =>
+test("a change outside the UI paths still gets the base, for a reviewer that uses the browser", () =>
   withBrowserRunner(
     { setupCommands: ["npm ci"], script: {} },
     async (harness) => {
       await harness.review();
 
       assert.ok(
-        harness.sandboxes.every((sandbox) =>
-          sandbox.commands.every(
-            (command) => !command.includes("FACTORY_BASE_SERVER"),
-          ),
-        ),
+        harness
+          .agentSandboxes()[0]!
+          .commands.some((command) => command.includes("FACTORY_BASE_SERVER")),
       );
       assert.deepEqual(beforeNotes(harness.evidence), []);
-      assert.doesNotMatch(
+      assert.match(
         harness.agentSandboxes()[0]!.runs[0]!.promptArgs.browserValidation!,
-        /before--|"before"/u,
+        /diff base is served/u,
       );
     },
   ));

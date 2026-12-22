@@ -180,11 +180,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
         maxScreenshots: String(MAX_SCREENSHOTS),
         maxScreenshotMegabytes: String(MAX_SCREENSHOT_BYTES / 1024 / 1024),
       });
-    // "Before" screenshots are for a change that must show screenshots, from the base the reviewer's own diff uses.
-    const base =
-      evidence.matchedPaths.length > 0
-        ? { revision: (context.reviewBase ?? context.startingCommit)! }
-        : undefined;
+    // "Before" screenshots are best effort for each browser review, from the base the reviewer's own diff uses.
+    const base = { revision: (context.reviewBase ?? context.startingCommit)! };
     let beforeNote: string | undefined;
     const guard: SourceGitGuard = await this.sourceGitGuard();
     let reviewed = false;
