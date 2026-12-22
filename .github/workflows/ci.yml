@@ -22,6 +22,8 @@ concurrency:
 jobs:
   # Every job runs on a GitHub-hosted runner, and
   # scripts/workflow-runner.test.ts fails any other label (docs/ci.md).
+  # The checks that run once. The unit tests run in the `unit` jobs below, and
+  # `spawn-counts` combines their spawn counts (docs/ci.md).
   test:
     name: Format, lint and coordinator tests
     # Skipped while the pull request is a draft; push and dispatch always run.
@@ -91,32 +93,6 @@ jobs:
         run: npm run boundaries
       - name: Check documentation paths
         run: npm run docs:paths
-      - name: Record host load before the tests
-        # Diagnostic only (docs/ci.md): never fails the job.
-        continue-on-error: true
-        run: |
-          date -u +%FT%TZ || true
-          uptime || true
-      - name: Run deterministic tests
-        run: npm run test:unit
-      - name: Upload the per-file spawn counts
-        # `npm test` writes spawn-counts.json in the working directory
-        # (docs/TESTING.md, Spawn counts). Uploaded after a failed test step too;
-        # an external job reads it to name the files whose spawn count grew.
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: spawn-counts
-          path: spawn-counts.json
-          if-no-files-found: warn
-      - name: Record host load after the tests
-        # Diagnostic only (docs/ci.md): runs after a failed or cancelled test
-        # step too, and never fails the job.
-        if: always()
-        continue-on-error: true
-        run: |
-          date -u +%FT%TZ || true
-          uptime || true
       - name: Run the mutation tool's tests when the mutation tool changed
         # Not in the general suite (docs/ci.md, docs/mutation-testing.md): only
         # when the change touches scripts/mutation*, the Stryker configuration
@@ -139,3 +115,116 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: npx --no-install ts-standard-commit-subject "$PR_TITLE"
+
+  # The unit tests, split into parts that run in parallel, each on its own
+  # runner. Each job works out its own part from the sorted file list
+  # (scripts/unit-test-files.ts): a third part is a `3` in the matrix. Add a part
+  # when a part regularly passes 200 s (docs/ci.md). A failed part fails the run.
+  unit:
+    name: Unit tests, part ${{ matrix.part }}
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      # Let every part finish, so that each part's time and failures show.
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            coordinator/pnpm-lock.yaml
+      - name: Report the pnpm in use
+        run: |
+          command -v pnpm
+          pnpm --version
+          command -v corepack || echo "corepack: not on PATH"
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --dir coordinator install --frozen-lockfile --ignore-scripts
+      - name: Record host load before the tests
+        # Diagnostic only (docs/ci.md): never fails the job.
+        continue-on-error: true
+        run: |
+          date -u +%FT%TZ || true
+          uptime || true
+      - name: Run deterministic tests, one part
+        # An invalid part makes the command below fail (exit 2) and the step
+        # with it: the list is read first, so an empty list never reaches the
+        # runner. The half's total line reads `spawns (part N of M): ...`, and
+        # its counts upload under their own name, so neither is taken for the
+        # run's one `spawns:` line and one `spawn-counts` artifact.
+        env:
+          UNIT_PART: ${{ matrix.part }}
+          UNIT_PARTS: ${{ strategy.job-total }}
+          FACTORY_SPAWN_PART: ${{ matrix.part }} of ${{ strategy.job-total }}
+          FACTORY_SPAWN_COUNTS_FILE: ${{ github.workspace }}/spawn-counts-part-${{ matrix.part }}.json
+        run: |
+          files="$(node scripts/unit-test-files.ts general "$UNIT_PART" "$UNIT_PARTS")"
+          node scripts/run-unit-tests.mjs $files
+      - name: Upload this part's spawn counts
+        # Uploaded after a failed test step too. Not the `spawn-counts`
+        # artifact: the `spawn-counts` job combines the parts into that one.
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spawn-counts-part-${{ matrix.part }}
+          path: spawn-counts-part-${{ matrix.part }}.json
+          if-no-files-found: warn
+      - name: Record host load after the tests
+        # Diagnostic only (docs/ci.md): runs after a failed or cancelled test
+        # step too, and never fails the job.
+        if: always()
+        continue-on-error: true
+        run: |
+          date -u +%FT%TZ || true
+          uptime || true
+
+  # The one `spawns:` line of the run and the one `spawn-counts` artifact, for
+  # the whole suite: the scheduled job outside this repository reads both and
+  # skips a run with two such lines (docs/TESTING.md#spawn-counts). `needs`
+  # skips this job when a part failed, and that part fails the run on its own.
+  spawn-counts:
+    name: Combine the spawn counts
+    needs: unit
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: spawn-counts-part-*
+          path: parts
+          merge-multiple: true
+      - name: Combine the parts
+        run: node scripts/combine-spawn-counts.ts parts spawn-counts.json
+      - name: Upload the per-file spawn counts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spawn-counts
+          path: spawn-counts.json
+          if-no-files-found: error

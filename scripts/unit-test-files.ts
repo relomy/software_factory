@@ -47,17 +47,59 @@ export function unitTestFiles(
   return all.filter((file) => tool.has(file) === (set === "mutation-tool"));
 }
 
-if (import.meta.main) {
-  const set = process.argv[2];
+// Part `part` of `count` (both counted from 1): every `count`-th file, starting
+// at the part's own position. The parts together hold each file once. There is
+// no list of files or timings to keep: a file's part follows from its place in
+// the sorted list, and a third part is a change of the count.
+export function unitTestPart(
+  files: string[],
+  part: number,
+  count: number,
+): string[] {
   if (
-    process.argv.length !== 3 ||
-    (set !== "general" && set !== "mutation-tool")
+    !Number.isSafeInteger(part) ||
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    part < 1 ||
+    part > count
   ) {
-    console.error(
-      "usage: node scripts/unit-test-files.ts general|mutation-tool",
+    throw new Error(
+      `part ${part} of ${count}: both must be whole numbers, with 1 <= part <= count`,
     );
+  }
+  return files.filter((_, index) => index % count === part - 1);
+}
+
+const USAGE =
+  "usage: node scripts/unit-test-files.ts general|mutation-tool, or general <part> <count>";
+
+function selection(argv: string[]): string[] | undefined {
+  const [set, part, count] = argv;
+  if (argv.length === 1 && (set === "general" || set === "mutation-tool")) {
+    return unitTestFiles(set);
+  }
+  if (
+    argv.length === 3 &&
+    set === "general" &&
+    /^[1-9]\d{0,8}$/.test(part!) &&
+    /^[1-9]\d{0,8}$/.test(count!) &&
+    Number(part) <= Number(count)
+  ) {
+    return unitTestPart(unitTestFiles(set), Number(part), Number(count));
+  }
+  return undefined;
+}
+
+if (import.meta.main) {
+  const files = selection(process.argv.slice(2));
+  if (files === undefined) {
+    console.error(USAGE);
+    process.exitCode = 2;
+  } else if (files.length === 0) {
+    // A job that ran no tests must not pass.
+    console.error("no test files in this part");
     process.exitCode = 2;
   } else {
-    console.log(unitTestFiles(set).join("\n"));
+    console.log(files.join("\n"));
   }
 }

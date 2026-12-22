@@ -23,10 +23,18 @@ export function readSpawnCounts(dir: string): SpawnCounts {
   return counts;
 }
 
-// A file with no record started nothing and counts zero.
-export function formatSpawnTotal(counts: SpawnCounts, ran: string[]): string {
+// A file with no record started nothing and counts zero. The scheduled job
+// accepts exactly one `spawns: <n> from <m> files` line per run, so one half of
+// a split run (`part` is "1 of 2") prints `spawns (part 1 of 2): ...`, which it
+// does not match; the job that combines the halves prints the plain line.
+export function formatSpawnTotal(
+  counts: SpawnCounts,
+  ran: string[],
+  part?: string,
+): string {
   const total = ran.reduce((sum, file) => sum + (counts[file] ?? 0), 0);
-  return `spawns: ${total} from ${ran.length} files\n`;
+  const label = part === undefined ? "spawns:" : `spawns (part ${part}):`;
+  return `${label} ${total} from ${ran.length} files\n`;
 }
 
 // The per-file counts of the files that ran, sorted by name, for a CI step to upload.
@@ -48,14 +56,16 @@ export function reportSpawns({
   dir,
   files,
   countsPath,
+  part,
 }: {
   dir: string;
   files: string[];
   countsPath?: string;
+  part?: string;
 }): string {
   try {
     const counts = readSpawnCounts(dir);
-    const line = formatSpawnTotal(counts, files);
+    const line = formatSpawnTotal(counts, files, part);
     if (countsPath === undefined) return line;
     try {
       writeSpawnCounts(countsPath, counts, files);
