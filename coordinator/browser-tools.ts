@@ -21,6 +21,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { errorMessageText } from "./error-output.ts";
 
 const MANIFEST_DIRECTORY = fileURLToPath(
   new URL("browser-tools", import.meta.url),
@@ -76,11 +77,15 @@ export function locateBrowserTools(root = defaultBrowserToolsRoot()) {
 
 /** Throws, naming the missing build's path and the repair steps, when the pin's headless-shell executable is gone. */
 function assertPinExecutable(tools: BrowserTools) {
-  headlessShellExecutable(
-    tools.directory,
-    tools.browsersPath,
-    `; repair it: stop any browser review that is running, delete ${tools.directory}, then run \`node coordinator/browser-tools.ts\` on this host`,
-  );
+  try {
+    headlessShellExecutable(tools.directory, tools.browsersPath);
+  } catch (error) {
+    // Whatever is wrong with the pin's files, the way out is the same.
+    throw new Error(
+      `${errorMessageText(error)}; repair it: stop any browser review that is running, delete ${tools.directory}, then run \`node coordinator/browser-tools.ts\` on this host`,
+      { cause: error },
+    );
+  }
 }
 
 /**
@@ -103,7 +108,6 @@ function assertPinExecutable(tools: BrowserTools) {
 function headlessShellExecutable(
   packageDirectory: string,
   browsersPath: string,
-  repair = "",
 ) {
   const playwright = realpathSync(
     join(packageDirectory, "node_modules/playwright"),
@@ -151,7 +155,7 @@ function headlessShellExecutable(
   const executable = findHeadlessShell(build);
   if (executable === undefined)
     throw new Error(
-      `Browser environment error: the headless-shell executable is missing under ${build}${repair}`,
+      `Browser environment error: the headless-shell executable is missing under ${build}`,
     );
   return executable;
 }

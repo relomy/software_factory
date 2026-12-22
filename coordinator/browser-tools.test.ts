@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import {
@@ -581,4 +588,43 @@ test("a repository whose marker is valid stops when the pin's executable is miss
     await assert.rejects(provisionRepositoryChromium(tools, "1.66.0", run), {
       message: missing,
     });
+  }));
+
+const repairSteps = (directory: string) =>
+  new RegExp(
+    `delete ${escapePattern(directory)}.*node coordinator/browser-tools\\.ts`,
+    "u",
+  );
+
+test("a pin whose browsers.json is gone fails with the repair steps too", () =>
+  withBrokenPin(async (tools) => {
+    await rm(join(tools.directory, "node_modules/playwright-core"), {
+      recursive: true,
+    });
+    const message = new RegExp(
+      `browsers\\.json is missing.*${repairSteps(tools.directory).source}`,
+      "u",
+    );
+    assert.throws(() => locateBrowserTools(dirname(tools.directory)), {
+      message,
+    });
+    await assert.rejects(
+      provisionRepositoryChromium(tools, "1.66.0", fakePlaywright()),
+      { message },
+    );
+  }));
+
+test("a pin whose playwright link dangles fails with the repair steps, not a raw ENOENT", () =>
+  withBrokenPin(async (tools) => {
+    await rm(join(tools.directory, "node_modules/playwright"), {
+      recursive: true,
+    });
+    await symlink(
+      join(tools.directory, "nowhere"),
+      join(tools.directory, "node_modules/playwright"),
+    );
+    await assert.rejects(
+      provisionRepositoryChromium(tools, "1.66.0", fakePlaywright()),
+      { message: repairSteps(tools.directory) },
+    );
   }));
