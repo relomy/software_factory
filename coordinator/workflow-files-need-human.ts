@@ -27,6 +27,55 @@ export class WorkflowFilesNeedHuman extends Error {
   }
 }
 
+/** What the pre-checks refusal reads of the publication writers: the diff's files and the retained commit. */
+export interface WorkflowFilesGit {
+  changedFiles?: (request: {
+    startingCommit: string;
+    commit: string;
+    runRepository: unknown;
+  }) => Promise<readonly { path: string }[]>;
+  retainCommit?: (request: {
+    runRepository: unknown;
+    commit: string;
+  }) => Promise<unknown>;
+}
+
+/**
+ * Throws `WorkflowFilesNeedHuman` when a commit since the run's starting commit changes workflow files, after retaining the
+ * head. A run with no publication git writer or no recorded starting commit is not checked; publication checks again.
+ */
+export async function refuseWorkflowFiles({
+  publication,
+  state,
+}: {
+  publication?: { git?: WorkflowFilesGit } | undefined;
+  state: {
+    startingCommit?: string;
+    currentHead: string;
+    runRepository?: unknown;
+  };
+}) {
+  const git = publication?.git;
+  if (!git?.changedFiles || !state.startingCommit) return;
+  const files = workflowPaths(
+    (
+      await git.changedFiles({
+        startingCommit: state.startingCommit,
+        commit: state.currentHead,
+        runRepository: state.runRepository,
+      })
+    ).map((file) => file.path),
+  );
+  if (files.length === 0) return;
+  // The report's manual steps fetch this ref, which publication would otherwise create only once it starts.
+  if (state.runRepository && git.retainCommit)
+    await git.retainCommit({
+      runRepository: state.runRepository,
+      commit: state.currentHead,
+    });
+  throw new WorkflowFilesNeedHuman(state.currentHead, files);
+}
+
 /** The fields of the ended run the report's paragraph reads. */
 export interface RefusedRun {
   currentHead?: string;

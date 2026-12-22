@@ -15,6 +15,7 @@ import type { SavedRun } from "./saved-run-resume.ts";
 import { stoppedForHuman, type BaselineChecksResult } from "./phase-result.ts";
 import { requireHead } from "./task-validation.ts";
 import { notifyFinalChecksFailed } from "./publication.ts";
+import { refuseWorkflowFiles } from "./workflow-files-need-human.ts";
 import {
   correctionRequest,
   runChecksAndAttribute,
@@ -253,6 +254,14 @@ export function makeCheckCorrection({
     while (true) {
       let checks;
       if (!covered) {
+        // A reviewer or correction commit can add workflow files the App cannot publish: stop before the checks.
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
+        await refuseWorkflowFiles({
+          publication: publication as Parameters<
+            typeof refuseWorkflowFiles
+          >[0]["publication"],
+          state,
+        });
         // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         checks = await attributedChecks(state.currentHead);
       }

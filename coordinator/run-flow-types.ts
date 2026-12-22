@@ -5,6 +5,7 @@ import type { PhaseCall } from "./phase-execution-types.ts";
 import type { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import type { makeFinalReview, makePublish } from "./review-publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
+import type { WorkflowFilesGit } from "./workflow-files-need-human.ts";
 
 type CheckCorrection = ReturnType<typeof makeCheckCorrection>;
 
@@ -12,17 +13,7 @@ type CheckCorrection = ReturnType<typeof makeCheckCorrection>;
 // lists the files a run changed and retains its commit.
 interface PublicationWriters {
   base?: string;
-  git?: {
-    changedFiles?: (request: {
-      startingCommit: string;
-      commit: string;
-      runRepository: unknown;
-    }) => Promise<readonly { path: string }[]>;
-    retainCommit?: (request: {
-      runRepository: unknown;
-      commit: string;
-    }) => Promise<unknown>;
-  };
+  git?: WorkflowFilesGit;
 }
 
 export interface RunFlowScope {
