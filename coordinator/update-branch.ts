@@ -1,7 +1,7 @@
 // `update-branch --pr N`: merges the base into a pull request with a merge commit, tests the merge and pushes it only
 // when the target's setup and checks pass (ADR 0009). A conflict goes to one model phase that edits files and nothing
 // else; a model that is unsure, a guard that trips, failing checks and a rejected push all end with nothing pushed, a
-// comment and `agent:needs-attention`. It is a managed run, as a Review is: the activity tracker sets `agent:in-progress` while it runs and decides `agent:needs-attention` at its end. Never a rebase, a force-push, a second branch or a second pull request.
+// comment and `agent:needs-attention`. It is a managed run, as a Review is: the activity tracker sets `agent:in-progress` while it runs and decides `agent:needs-attention` at its end, and a success clears that label only when an earlier update-branch run set it. SIGINT, SIGTERM and the deadline reach it as `dependencies.signal`: a stopped run pushes nothing more and ends like any other. Never a rebase, a force-push, a second branch or a second pull request.
 import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -69,6 +69,8 @@ export interface ConflictRequest {
   snapshot: string;
   /** The base's tip, where the target's commands come from. */
   baseTip: string;
+  /** Aborts when the run is stopped; the phase stops what it started. */
+  signal?: AbortSignal;
   title: string;
   body: string;
   baseBranch: string;
@@ -91,7 +93,7 @@ export interface UpdateBranchDependencies {
   /** Runs the target's setup and checks on a merge commit; `baseTip` is where the target's commands come from. */
   runChecks(
     commit: string,
-    context: { baseTip: string; runId: string },
+    context: { baseTip: string; runId: string; signal?: AbortSignal },
   ): Promise<{ passed: boolean; detail?: string }>;
   /** The model phase for a conflict; absent where no model phase is available, which ends the run `needs-human`. */
   resolveConflict?(request: ConflictRequest): Promise<ConflictAnswer>;
@@ -106,6 +108,9 @@ export interface UpdateBranchDependencies {
    * the run saves one record at its end and touches no label (a run in an alternate state directory still passes it,
    * and the tracker skips visibly). */
   activity?: ActivityRequest;
+  /** Aborts when the run is stopped from outside (SIGINT, SIGTERM, the overall deadline). A stopped run pushes
+   * nothing it had not pushed already, ends `needs-human` and cleans up as any end does. */
+  signal?: AbortSignal;
   /** Git that reaches GitHub (a fetch or the push); the default is host git, production passes the guarded one. */
   network?(cwd: string, args: string[]): Promise<unknown> | unknown;
 }
@@ -242,21 +247,27 @@ async function update({
   const network =
     dependencies.network ??
     ((cwd: string, args: string[]) => hostGit(cwd, ...args));
+  const { signal } = dependencies;
   const phases = ["merge"];
   const facts: { head?: string; baseTip?: string } = {};
   const worktree = join(stateDirectory, "update-branch", runId);
   let worktreeAdded = false;
   let ended: Ended;
+  // Set just before the push is attempted: from then on the run is no longer a run that pushed nothing.
+  let pushAttempted = false;
   try {
     ended = await merge();
   } catch (error) {
     // A failure of the run's own machinery: nothing was pushed unless the push itself is what failed.
-    ended = {
-      end: {
-        outcome: "needs-human",
-        reason: `The update stopped on an error: ${errorMessageText(error)}`,
-      },
-    };
+    ended =
+      signal?.aborted && !pushAttempted
+        ? stoppedEnd()
+        : {
+            end: {
+              outcome: "needs-human",
+              reason: `The update stopped on an error: ${errorMessageText(error)}`,
+            },
+          };
   } finally {
     if (worktreeAdded) {
       succeeds(git, repositoryPath, "worktree", "remove", "--force", worktree);
@@ -265,15 +276,32 @@ async function update({
   }
   return await conclude(ended);
 
+  // The run was stopped from outside. Reached only before the push, so nothing was pushed.
+  function stoppedEnd(): Ended {
+    return {
+      end: {
+        outcome: "needs-human",
+        reason: `The run was stopped before it pushed (${errorMessageText(signal!.reason)}), so the branch is as it was.`,
+      },
+    };
+  }
+
+  // A stopped run goes no further: each step that would change something checks first.
+  function checkpoint() {
+    signal?.throwIfAborted();
+  }
+
   async function merge(): Promise<Ended> {
     const { branch, baseBranch } = pullRequest;
     // The head is the one the pull request had when the run started; the base tip is read now, once.
     const head = pullRequest.head;
+    checkpoint();
     await network(repositoryPath, [
       "fetch",
       "origin",
       `refs/heads/${baseBranch}`,
     ]);
+    checkpoint();
     const baseTip = git(
       repositoryPath,
       "rev-parse",
@@ -308,6 +336,7 @@ async function update({
       mergeBase,
     });
     if (workflows.length) return { end: workflowEnd(baseBranch, workflows) };
+    checkpoint();
     await mkdir(join(stateDirectory, "update-branch"), { recursive: true });
     git(repositoryPath, "worktree", "add", "--detach", worktree, head);
     worktreeAdded = true;
@@ -332,6 +361,7 @@ async function update({
             reason: `Merging \`${baseBranch}\` conflicts in ${conflicted.map((file) => `\`${file}\``).join(", ")}, and no model phase is available to resolve it.`,
           },
         };
+      checkpoint();
       phases.push("conflict-resolution");
       const snapshot = conflictSnapshot(git, repositoryPath, worktree, {
         head,
@@ -344,6 +374,7 @@ async function update({
         runId,
         snapshot,
         baseTip,
+        signal,
         title: pullRequest.title,
         body: pullRequest.body,
         baseBranch,
@@ -356,6 +387,8 @@ async function update({
           files: conflicted,
         }),
       });
+      // A phase that was stopped may still have answered: a stopped run goes no further.
+      checkpoint();
       if (answer.result === "needs-human")
         return {
           end: {
@@ -382,7 +415,14 @@ async function update({
       baseTip,
       message: `Merge branch '${baseBranch}' into ${branch}${conflicted.length ? `\n\nConflicts:\n${conflicted.map((file) => `\t${file}`).join("\n")}` : ""}`,
     });
-    const checked = await dependencies.runChecks(commit, { baseTip, runId });
+    checkpoint();
+    const checked = await dependencies.runChecks(commit, {
+      baseTip,
+      runId,
+      signal,
+    });
+    // Green checks of a stopped run are not a reason to push.
+    checkpoint();
     if (!checked.passed)
       return {
         end: {
@@ -390,6 +430,9 @@ async function update({
           detail: checked.detail ?? "The setup or checks failed.",
         },
       };
+    // From here the push may reach GitHub, so a stop no longer means that nothing was pushed: the push runs to its end
+    // and the report follows what it did.
+    pushAttempted = true;
     // An ordinary push of a descendant of the head; the lease only adds that a branch that moved during the run, or
     // was rewound, is refused rather than overwritten.
     try {

@@ -339,3 +339,32 @@ test(
     );
   }),
 );
+
+test("the conflict phase is stopped when the run is stopped, and by its own deadline", async () => {
+  const seen: (AbortSignal | undefined)[] = [];
+  const resolveConflict = conflictResolver({
+    git: hostGit,
+    deadlineMinutes: 5,
+    createRunner: () =>
+      Promise.resolve({
+        run: (_phase: string, context: { signal?: AbortSignal }) => {
+          seen.push(context.signal);
+          return Promise.reject(new Error("stopped"));
+        },
+      }),
+  });
+  const run = new AbortController();
+  await assert.rejects(
+    resolveConflict({
+      runId: "update-branch-7-ab",
+      snapshot: "1".repeat(40),
+      baseTip: "2".repeat(40),
+      signal: run.signal,
+      files: [],
+    } as never),
+    /stopped/u,
+  );
+  assert.equal(seen[0]!.aborted, false);
+  run.abort(new Error("Received SIGTERM"));
+  assert.equal(seen[0]!.aborted, true, "the run's signal reaches the phase");
+});
