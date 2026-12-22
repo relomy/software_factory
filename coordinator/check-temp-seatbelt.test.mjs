@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import { execFileSync } from "node:child_process";
+import { readdirSync, rmSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -280,6 +281,184 @@ test(
       await stat(join(cliHome, ".dotnet"));
       await stat(join(cliHome, ".nuget"));
     } finally {
+      if (runner) await runner.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+// Three package-free projects, two of which reference the first: a restore or build of them starts MSBuild worker
+// nodes, which a single project never does.
+async function multiProjectFixture(root) {
+  const source = join(root, "app");
+  const codexHome = join(root, "codex-home");
+  createScratchRepo(source);
+  await writeFile(join(source, ".gitignore"), ".sandcastle/\nobj/\nbin/\n");
+  const project = (references = "") =>
+    `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>${references}</Project>\n`;
+  for (const name of ["a", "b", "c"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each step runs in order in one sandbox.
+    await mkdir(join(source, name));
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each step runs in order in one sandbox.
+    await writeFile(
+      join(source, name, `${name}.csproj`),
+      project(
+        name === "a"
+          ? ""
+          : '<ItemGroup><ProjectReference Include="../a/a.csproj" /></ItemGroup>',
+      ),
+    );
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each step runs in order in one sandbox.
+    await writeFile(
+      join(source, name, "Class.cs"),
+      `public class ${name.toUpperCase()}Class {}\n`,
+    );
+  }
+  await writeFile(
+    join(source, "s.slnx"),
+    '<Solution><Project Path="a/a.csproj" /><Project Path="b/b.csproj" /><Project Path="c/c.csproj" /></Solution>\n',
+  );
+  git(source, "add", ".");
+  git(source, "commit", "--quiet", "-m", "fixture");
+  const head = git(source, "rev-parse", "main");
+  await mkdir(codexHome, { mode: 0o700 });
+  await chmod(codexHome, 0o700);
+  await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+  return { source, codexHome, head };
+}
+
+// Runs `command` under a wall-clock limit, in its own process group so a hung MSBuild is killed with its children.
+const limited = (seconds, command) =>
+  `python3 -c ${JSON.stringify(
+    `import os, signal, subprocess, sys\np = subprocess.Popen(['sh', '-c', sys.argv[1]], start_new_session=True)\ntry:\n    sys.exit(p.wait(timeout=${seconds}))\nexcept subprocess.TimeoutExpired:\n    os.killpg(p.pid, signal.SIGKILL)\n    sys.exit(124)`,
+  )} ${JSON.stringify(command)}`;
+
+test(
+  "in the real profile with no /tmp, multi-project restore, build and test hang without the dotnet shim and pass with it",
+  {
+    skip: skipReason() || (dotnetAvailable() ? false : "dotnet unavailable"),
+    timeout: 400_000,
+  },
+  async () => {
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "factory-dotnet-nodes-test-")),
+    );
+    let runner;
+    try {
+      const { source, codexHome, head } = await multiProjectFixture(root);
+      runner = new SandcastlePhaseRunner({
+        task: { id: "dotnet-nodes", request: "x", input: { head } },
+        repositoryPath: source,
+        branch: "factory/dotnet-nodes",
+        model: "none",
+        codexHome,
+        checks: ["true"],
+        diagnosticsDirectory: join(root, "diagnostics"),
+        cacheDirectory: join(root, "cache"),
+        runtimeDirectory: join(root, "runtime"),
+      });
+      await runner.run("checks", { currentHead: head });
+      const listing = await runner.sandbox.exec("ls /tmp");
+      assert.notEqual(
+        listing.exitCode,
+        0,
+        "the model sandbox must have no /tmp",
+      );
+      const realDotnet = execFileSync("sh", ["-c", "command -v dotnet"], {
+        encoding: "utf8",
+      }).trim();
+      // The shim is first on the sandbox PATH; the real binary by its own path is the "without the shim" case.
+      const via = await runner.sandbox.exec("command -v dotnet");
+      assert.equal(
+        via.stdout.trim(),
+        join(root, "cache", "dotnet", "bin", "dotnet"),
+      );
+      for (const verb of ["restore", "build", "test"]) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each step runs in order in one sandbox.
+        const without = await runner.sandbox.exec(
+          limited(45, `'${realDotnet}' ${verb} s.slnx`),
+        );
+        assert.equal(
+          without.exitCode,
+          124,
+          `${verb} without the shim: ${without.stdout}${without.stderr}`,
+        );
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each step runs in order in one sandbox.
+        const shimmed = await runner.sandbox.exec(
+          limited(120, `dotnet ${verb} s.slnx`),
+        );
+        assert.equal(
+          shimmed.exitCode,
+          0,
+          `${verb} with the shim: ${shimmed.stdout}${shimmed.stderr}`,
+        );
+      }
+    } finally {
+      if (runner) await runner.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "in the real profile a sandboxed dotnet build does not connect to an MSBuild node started outside",
+  {
+    skip: skipReason() || (dotnetAvailable() ? false : "dotnet unavailable"),
+    timeout: 400_000,
+  },
+  async () => {
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "factory-dotnet-outside-test-")),
+    );
+    let runner;
+    try {
+      const { source, codexHome, head } = await multiProjectFixture(root);
+      // Outside the sandbox, a parallel build with node reuse leaves worker nodes listening under /tmp/MSBuild<pid>.
+      const outside = join(root, "outside");
+      execFileSync("cp", ["-R", source, outside]);
+      execFileSync("dotnet", ["build", "s.slnx", "-m:2", "-nodeReuse:true"], {
+        cwd: outside,
+        stdio: "ignore",
+        env: { ...process.env, MSBUILDDISABLENODEREUSE: "" },
+      });
+      const nodes = readdirSync("/tmp").filter((name) =>
+        name.startsWith("MSBuild"),
+      );
+      assert.ok(
+        nodes.length > 0,
+        "the outside build must leave a node to find",
+      );
+      runner = new SandcastlePhaseRunner({
+        task: { id: "dotnet-outside", request: "x", input: { head } },
+        repositoryPath: source,
+        branch: "factory/dotnet-outside",
+        model: "none",
+        codexHome,
+        checks: ["true"],
+        diagnosticsDirectory: join(root, "diagnostics"),
+        cacheDirectory: join(root, "cache"),
+        runtimeDirectory: join(root, "runtime"),
+      });
+      await runner.run("checks", { currentHead: head });
+      const log = join(root, "runtime", "msbuild-debug");
+      const built = await runner.sandbox.exec(
+        limited(
+          120,
+          `mkdir -p '${log}' && MSBUILDDEBUGCOMM=1 MSBUILDDEBUGPATH='${log}' dotnet build s.slnx`,
+        ),
+      );
+      assert.equal(built.exitCode, 0, `${built.stdout}${built.stderr}`);
+      const trace = (
+        await runner.sandbox.exec(`cat '${log}'/* 2>/dev/null; true`)
+      ).stdout;
+      for (const node of nodes)
+        assert.ok(!trace.includes(node), `connected to ${node}`);
+    } finally {
+      for (const name of readdirSync("/tmp")) {
+        if (name.startsWith("MSBuild"))
+          rmSync(join("/tmp", name), { force: true });
+      }
+      execFileSync("dotnet", ["build-server", "shutdown"], { stdio: "ignore" });
       if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
     }
