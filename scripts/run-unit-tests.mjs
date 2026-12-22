@@ -214,6 +214,10 @@ export async function runUnitTests(
     // A runner started by a test file counts on its own, not under that file.
     delete childEnv.FACTORY_SPAWN_COUNT_DIR;
     delete childEnv.FACTORY_SPAWN_COUNT_FILE;
+    // The part label and counts file are this run's own: a nested runner would
+    // otherwise print the label and overwrite the counts file.
+    delete childEnv[SPAWN_PART_ENV];
+    delete childEnv.FACTORY_SPAWN_COUNTS_FILE;
     runner = spawn(
       process.execPath,
       [

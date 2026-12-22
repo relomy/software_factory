@@ -85,6 +85,29 @@ test("FACTORY_SPAWN_PART labels the total line, and an invalid value exits 2 bef
   }
 });
 
+test("a test file does not inherit the part label or the counts file of the run", (t) => {
+  const root = scratch(t);
+  const probe = join(root, "env.test.mjs");
+  writeFileSync(
+    probe,
+    `import assert from "node:assert/strict";
+import { test } from "node:test";
+test("the run's own settings are not passed on", () => {
+  assert.equal(process.env.FACTORY_SPAWN_PART, undefined);
+  assert.equal(process.env.FACTORY_SPAWN_COUNTS_FILE, undefined);
+});
+`,
+  );
+  const result = runRunner([probe], {
+    env: {
+      ...process.env,
+      FACTORY_SPAWN_PART: "1 of 2",
+      FACTORY_SPAWN_COUNTS_FILE: join(root, "counts.json"),
+    },
+  });
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
 test("--no-spawn-count runs without the counter and prints no report", (t) => {
   const root = scratch(t);
   const probe = join(root, "off.test.mjs");
