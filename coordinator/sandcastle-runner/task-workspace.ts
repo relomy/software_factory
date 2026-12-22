@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { closeExecution } from "../execution-cleanup.ts";
+import { installDotnetShim } from "../dotnet-shim.ts";
 import { gitChildEnv } from "../git-env.ts";
 import { createHostGitExecutor, ensureLocalBranch } from "../host-git-tool.ts";
 import {
@@ -71,6 +72,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
   #codexHome: string | undefined;
   // Set as `open` starts, and read only after it.
   #gitToolPath!: string;
+  #dotnetShimDirectory!: string;
   #nativeExecutionStarted!: boolean;
   #guard: Guard | undefined;
   #sandbox: Sandbox | undefined;
@@ -100,6 +102,12 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
   }
   get gitToolPath() {
     return this.#gitToolPath;
+  }
+  // What goes first on the host PATH while a sandbox opens, since Seatbelt takes a sandbox's PATH from the host's:
+  // the `dotnet` shim, then the Git tool's directory. Every sandbox opens under it, the model's in `open` and each
+  // checks, baseline and review sandbox as it opens; host-side commands never see it, because each swap is undone.
+  get sandboxToolPath() {
+    return `${this.#dotnetShimDirectory}:${dirname(this.#gitToolPath)}`;
   }
   get nativeExecutionStarted() {
     return this.#nativeExecutionStarted;
@@ -170,7 +178,8 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
       this.#recording(),
       recorders.recordSandcastleIgnore,
     );
-    process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
+    this.#dotnetShimDirectory = installDotnetShim(settings.cacheDirectory);
+    process.env.PATH = `${this.sandboxToolPath}:${originalPath}`;
     try {
       const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
         await this.guard();
@@ -208,6 +217,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         sandboxProvider: sandboxProvider as (
           options: SandboxOptions,
         ) => unknown,
+        sandboxToolPath: () => this.sandboxToolPath,
         setupCommands: settings.setup as never[],
         prepareSetup: settings.createSetupPreparer({
           sourcePath: this.#runRepository?.sourcePath ?? this.#sourcePath,

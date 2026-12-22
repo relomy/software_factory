@@ -38,6 +38,21 @@ test("publication uses the approved checkout without loading its Sandcastle envi
   });
 });
 
+test("publication validation runs setup with the dotnet shim first on PATH and MSBuild node reuse off", async (t) => {
+  const f = await fixture(t);
+  await f.publisher.publishBranch({
+    branch: "factory/issue-8",
+    commit: f.commitInRun(),
+    startingCommit: f.startingCommit,
+    runRepository: f.runRepository,
+    setupCommands: [
+      'test "$MSBUILDDISABLENODEREUSE" = 1',
+      'test -n "$DOTNET_CLI_HOME"',
+      'case "$(command -v dotnet)" in */dotnet/bin/dotnet) ;; *) exit 1 ;; esac',
+    ],
+  });
+});
+
 test("production publication uses prepared Git config on a read-only setup mount", async (t) => {
   const f = await fixture(t);
   const head = f.commitInRun();

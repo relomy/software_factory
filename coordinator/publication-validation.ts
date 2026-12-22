@@ -13,11 +13,13 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { diffBaseEnv } from "./diff-base.ts";
+import { installDotnetShim } from "./dotnet-shim.ts";
 import {
   createHostGitExecutor,
   resolveCommandLineToolsGit,
 } from "./host-git-tool.ts";
 import { resolveHooksDirectory } from "./hook-gate.ts";
+import { dotnetEnvironment } from "./native-sandbox-options.ts";
 import type { privateGitSetup } from "./private-git-setup.ts";
 import {
   createOutputTail,
@@ -74,10 +76,12 @@ export async function validatePublication({
   );
   try {
     const gitTool = resolveCommandLineToolsGit();
-    const toolchain = `export PATH=${quote(dirname(gitTool))}:"$PATH"`;
     const validation = join(root, "repository");
     const cache = join(root, "uv-cache");
     await mkdir(cache);
+    // This sandbox has no /tmp either: a multi-project dotnet command needs the shim, as in every task sandbox.
+    const dotnetShim = installDotnetShim(cache);
+    const toolchain = `export PATH=${quote(dotnetShim)}:${quote(dirname(gitTool))}:"$PATH"`;
     // pnpm 12 keeps lock files under XDG_RUNTIME_DIR when it is owner-only, else in /tmp, which stays denied.
     // The explicit chmod keeps the directory 0700 whatever the umask.
     const xdgRuntime = join(root, "xdg-runtime");
@@ -157,6 +161,7 @@ export async function validatePublication({
             GIT_TERMINAL_PROMPT: "0",
             UV_CACHE_DIR: cache,
             XDG_RUNTIME_DIR: xdgRuntime,
+            ...dotnetEnvironment(cache),
             // Setup and the pre-push hook see the run's diff base as its sandboxes did; unset when unknown.
             ...diffBaseEnv(diffBase),
           },
