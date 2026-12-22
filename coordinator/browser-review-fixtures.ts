@@ -249,6 +249,9 @@ async function openHarness({
           return script.diff?.() ?? ok();
         if (command === "git rev-parse HEAD")
           return ok(`${script.head?.() ?? fixture.head}\n`);
+        // The repository has a standards file, so the standards review gets the notices that depend on it.
+        if (command.startsWith("git show HEAD:CODING_STANDARDS.md"))
+          return ok("# Standards\n");
         if (command.includes("zsh -c")) return ok("factory-heredoc-probe\n");
         if (command.startsWith("node -e")) return ok("[]");
         return ok();

@@ -221,12 +221,12 @@ export async function buildStandardsReviewPrompt(
     template: await readFile(promptFile, "utf8"),
     arguments: {
       baseCommit,
-      repositoryNotice: [
-        hasStandards ? "" : NO_STANDARDS_FILE_NOTICE,
-        screenshotsLater ? SCREENSHOTS_LATER_NOTICE : "",
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
+      // With no standards file there are no rules to judge, so only the first notice applies.
+      repositoryNotice: !hasStandards
+        ? NO_STANDARDS_FILE_NOTICE
+        : screenshotsLater
+          ? SCREENSHOTS_LATER_NOTICE
+          : "",
     },
     architectureReview: false,
   };
