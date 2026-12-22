@@ -78,6 +78,7 @@ test("the checks runner passes the real runner's validation", async () => {
     createPhaseRunner,
     commands: { checks: ["node check.mjs"], setup: [] },
     commit: "1".repeat(40),
+    baseTip,
     runId: "update-branch-7-ab",
   })) as { run(): Promise<unknown> };
   await assert.rejects(runner.run(), new RegExp(STOPPED));

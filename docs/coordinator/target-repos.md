@@ -72,11 +72,12 @@ Failures:
 
 Every setup and check command in a sandbox (model, checks, baseline and review), and every setup command that publication validation re-runs, sees `FACTORY_DIFF_BASE`, the full SHA of the run's **diff base** ([GLOSSARY.md](../../GLOSSARY.md)), the commit the run's change is measured from. The run repository has no remote, so `origin/main` never resolves there; use this variable where CI compares against a base (`git diff "$FACTORY_DIFF_BASE"...HEAD`).
 
-| Run kind                                | `FACTORY_DIFF_BASE`                                                                                                                                    |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `run --issue`, `run --task`             | the starting commit                                                                                                                                    |
-| `run --review-pr`                       | the merge-base of the pull request head and its target branch tip, the base the review compares against; never the PR head (the starting commit there) |
-| `--resume-checks`, publication recovery | the same value as the run it recovers: a review run's saved merge-base (unset when that is unknown), otherwise the saved or task-file starting commit  |
+| Run kind                                | `FACTORY_DIFF_BASE`                                                                                                                                                                                         |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run --issue`, `run --task`             | the starting commit                                                                                                                                                                                         |
+| `run --review-pr`                       | the merge-base of the pull request head and its target branch tip, the base the review compares against; never the PR head (the starting commit there)                                                      |
+| `update-branch`                         | the base branch tip that was merged in, the same in the checks on the merge commit, their setup commands and the conflict phase; after the merge it is the merge-base a Review of the pull request computes |
+| `--resume-checks`, publication recovery | the same value as the run it recovers: a review run's saved merge-base (unset when that is unknown), otherwise the saved or task-file starting commit                                                       |
 
 - It is one value for the whole run: the same in every sandbox, on every correction attempt and on `--resume-checks`. On an implement run the baseline's diff against it is empty; on a review run it is the pull request's own change.
 - When the factory cannot determine it, the variable is unset, never guessed, and the run continues. A repository that needs it opts in with `${FACTORY_DIFF_BASE:?}`, so a missing value fails the command loudly instead of letting a check pass without checking anything:

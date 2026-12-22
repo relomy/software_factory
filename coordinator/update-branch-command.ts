@@ -3,6 +3,7 @@
 import { resolve } from "node:path";
 import { parseOptions, type CliOptions } from "./cli-options.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
+import { diffBaseOfSavedRun } from "./diff-base.ts";
 import { defaultStateDirectory } from "./engine.ts";
 import { loadConfig } from "./execution-inputs.ts";
 import type { ExecutionDeps, Writers } from "./execution-inputs.ts";
@@ -46,6 +47,16 @@ interface CommandDependencies {
     typeof issueActivity
   >[0]["createActivityTracker"];
 }
+
+/**
+ * The run's diff base (`diff-base.ts`) for every sandbox it opens: the base tip that was merged in. After the merge the
+ * pull request's own change is measured from it: a Review of the updated pull request takes the merge-base of its head
+ * and the target tip, and that is the tip itself once the merge has brought it in. The rule is the Review's, applied to
+ * that comparison, so what counts as a usable commit stays in one place; it is unset when the tip is not a full hash.
+ * The tip is in the object store every sandbox's worktree shares with the checkout, and it is the snapshot's parent.
+ */
+const mergedBaseDiffBase = (baseTip: string) =>
+  diffBaseOfSavedRun({ pullRequestReview: { mergeBase: baseTip } });
 
 /**
  * The model of a conflict and the phase that runs it, for a Sandcastle run: the command line's model, else the
@@ -117,7 +128,7 @@ export function conflictPhase({
           stateDirectory,
           (await loadConfig(repositoryPath, baseTip)).checks,
           [],
-          { runId: task.id },
+          { runId: task.id, diffBase: mergedBaseDiffBase(baseTip) },
         ),
     }),
   };
@@ -132,6 +143,7 @@ export function openChecksRunner({
   createPhaseRunner,
   commands,
   commit,
+  baseTip,
   runId,
 }: {
   options: CliOptions;
@@ -141,6 +153,7 @@ export function openChecksRunner({
   createPhaseRunner: ExecutionDeps["createPhaseRunner"];
   commands: { checks: unknown; setup: unknown[] };
   commit: string;
+  baseTip: string;
   runId: string;
 }) {
   return createPhaseRunner(
@@ -162,7 +175,7 @@ export function openChecksRunner({
     stateDirectory,
     commands.checks,
     commands.setup,
-    { runId, checksOnly: true },
+    { runId, checksOnly: true, diffBase: mergedBaseDiffBase(baseTip) },
   );
 }
 
@@ -273,6 +286,7 @@ export async function runUpdateBranchCommand(
             createPhaseRunner,
             commands,
             commit,
+            baseTip,
             runId,
           });
           try {

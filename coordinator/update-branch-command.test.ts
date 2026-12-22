@@ -90,7 +90,11 @@ test("a Sandcastle run's conflict phase uses the update-branch default model, sa
   });
   // The target's checks, from the base tip, satisfy the runner; the phase runs none and no setup.
   assert.deepEqual([checks, setup], [["node check.mjs"], []]);
-  assert.deepEqual(correlation, { runId: "update-branch-7-ab-conflict" });
+  // The diff base is the base tip the phase starts beside, as the checks' is (`update-branch-diff-base.test.ts`).
+  assert.deepEqual(correlation, {
+    runId: "update-branch-7-ab-conflict",
+    diffBase: baseTip,
+  });
 });
 
 test("--provider and --model override the default", () => {
