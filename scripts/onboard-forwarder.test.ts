@@ -11,6 +11,7 @@ import {
   TEMPLATE,
   writeDispatchToken,
 } from "./onboard-fixture.ts";
+import { HEAD } from "./onboard-forwarder-fixture.ts";
 import { onboard, reportPasses } from "./onboard.ts";
 
 const BRANCH = "factory/onboard-forwarder";
@@ -144,29 +145,159 @@ test("a second fix run makes no writes while the onboarding pull request is open
   assertNoWrites(fixture);
 });
 
-for (const { name, branch, commits } of [
-  { name: "holding the template", branch: TEMPLATE, commits: 0 },
-  { name: "without it", branch: STALE, commits: 1 },
+// The gh calls that write, as method, path and JSON body, in call order; a body may hold arrays and booleans.
+function gitWrites({ gh }: Fixture) {
+  return gh.calls
+    .filter(({ args }) => args.includes("--method"))
+    .map(({ args, input }) => ({
+      method: args[args.indexOf("--method") + 1] ?? "",
+      path: args.find((arg) => arg.startsWith("repos/")) ?? "",
+      body: JSON.parse(input ?? "{}") as Record<string, unknown>,
+    }));
+}
+
+// A leftover branch the default branch has moved past: the catch-up commit has both histories as parents, the tree of
+// the default branch's head with the template at the forwarder path, and the branch moves forward, never by force.
+function assertCaughtUp(fixture: Fixture, before: string | undefined) {
+  const calls = gitWrites(fixture);
+  const headCommit = fixture.forwarder.commits.get(HEAD);
+  const tip = fixture.forwarder.refs.get(BRANCH) ?? "";
+  const tipCommit = fixture.forwarder.commits.get(tip);
+  const title = "ci: add the factory dispatch forwarder";
+  const at = (method: string, suffix: string) =>
+    calls.find((call) => call.method === method && call.path.endsWith(suffix));
+
+  assert.deepEqual(
+    at("POST", "/git/trees")?.body,
+    {
+      base_tree: headCommit?.tree,
+      tree: [
+        {
+          path: FORWARDER_PATH,
+          mode: "100644",
+          type: "blob",
+          content: TEMPLATE,
+        },
+      ],
+    },
+    "the tree of the default branch's head, with the template at the forwarder path",
+  );
+  assert.deepEqual(
+    at("POST", "/git/commits")?.body,
+    {
+      message: title,
+      tree: tipCommit?.tree,
+      parents: [before, HEAD],
+    },
+    "both histories are parents, and no author or committer is sent",
+  );
+  assert.deepEqual(
+    at("PATCH", `/git/refs/heads/${BRANCH}`)?.body,
+    { sha: tip, force: false },
+    "the ref moves forward without force",
+  );
+  assert.deepEqual(
+    fixture.forwarder.trees.get(tipCommit?.tree ?? ""),
+    new Map<string, string>([
+      ...(fixture.forwarder.trees.get(headCommit?.tree ?? "") ?? new Map()),
+      [FORWARDER_PATH, TEMPLATE],
+    ]),
+    "the pull request's diff is the forwarder change alone",
+  );
+  assert.equal(
+    calls.some(({ method }) => method === "PUT"),
+    false,
+    "no contents commit to the branch",
+  );
+  assert.deepEqual(
+    fixture.forwarder.pulls.map(({ head }) => head),
+    [BRANCH],
+  );
+  assertAppNeverWritesWorkflows(fixture);
+}
+
+test("a leftover onboarding branch behind the default branch, holding an older forwarder, is caught up and not forced", async (t) => {
+  const fixture = await served(t, {
+    forwarder: undefined,
+    branches: { [BRANCH]: STALE },
+  });
+  const before = fixture.forwarder.refs.get(BRANCH);
+
+  const report = await onboard(repository, "fix", fixture);
+
+  assert.equal(forwarderPiece(report)?.status, "fixed");
+  assertCaughtUp(fixture, before);
+});
+
+test("a leftover onboarding branch behind the default branch that holds the template is caught up too", async (t) => {
+  const fixture = await served(t, {
+    forwarder: undefined,
+    branches: { [BRANCH]: TEMPLATE },
+  });
+  const before = fixture.forwarder.refs.get(BRANCH);
+
+  const report = await onboard(repository, "fix", fixture);
+
+  assert.equal(forwarderPiece(report)?.status, "fixed");
+  assertCaughtUp(fixture, before);
+});
+
+// A branch that already contains the assessed commit: today's behaviour, with no Git data call.
+for (const { name, forwarder, puts } of [
+  { name: "holding the template", forwarder: TEMPLATE, puts: 0 },
+  { name: "without it", forwarder: undefined, puts: 1 },
 ]) {
-  test(`fix reuses an onboarding branch an earlier run left ${name}, and opens the pull request`, async (t) => {
+  test(`fix uses an onboarding branch that contains the assessed commit, ${name}, without Git data calls`, async (t) => {
     const fixture = await served(t, {
       forwarder: undefined,
-      branches: { [BRANCH]: branch },
+      aheadBranches: { [BRANCH]: forwarder },
     });
 
     const report = await onboard(repository, "fix", fixture);
 
     assert.equal(forwarderPiece(report)?.status, "fixed");
-    assert.equal(
-      writes(fixture).filter(({ method }) => method === "PUT").length,
-      commits,
+    const calls = gitWrites(fixture);
+    assert.equal(calls.filter(({ method }) => method === "PUT").length, puts);
+    assert.deepEqual(
+      calls.filter(
+        ({ method, path }) =>
+          method === "PATCH" || /\/git\/(trees|commits)$/u.test(path),
+      ),
+      [],
     );
-    assert.equal(fixture.forwarder.files.get(BRANCH), TEMPLATE);
     assert.deepEqual(
       fixture.forwarder.pulls.map(({ head }) => head),
       [BRANCH],
     );
     assertAppNeverWritesWorkflows(fixture);
+  });
+}
+
+// Each new call GitHub may refuse: the piece is blocked, no pull request opens, and the branch keeps its tip.
+for (const refused of [
+  "compare/",
+  "git/ref/heads/",
+  "git/commits/c0ffee",
+  "--method POST repos/relomy/served/git/trees",
+  "--method POST repos/relomy/served/git/commits",
+  "--method PATCH repos/relomy/served/git/refs",
+]) {
+  test(`fix blocks the forwarder and opens no pull request when GitHub refuses ${refused}`, async (t) => {
+    const fixture = await served(t, {
+      forwarder: undefined,
+      branches: { [BRANCH]: STALE },
+      fail: [refused],
+    });
+    const before = fixture.forwarder.refs.get(BRANCH);
+
+    const report = await onboard(repository, "fix", fixture);
+
+    const piece = forwarderPiece(report);
+    assert.equal(piece?.status, "blocked");
+    assert.match(piece?.detail ?? "", /HTTP 403/u);
+    assert.equal(reportPasses(report), false);
+    assert.deepEqual(fixture.forwarder.pulls, []);
+    assert.equal(fixture.forwarder.refs.get(BRANCH), before);
   });
 }
 

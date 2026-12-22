@@ -16,6 +16,7 @@ import {
   HEAD,
   httpError,
   type ForwarderOptions,
+  type StoredCommit,
 } from "./onboard-forwarder-fixture.ts";
 import {
   OPERATOR,
@@ -206,7 +207,13 @@ function repositoryHandlers(name: string, options: Served) {
   };
   return {
     handlers,
-    forwarder: { files: forwarder.files, pulls: forwarder.pulls },
+    forwarder: {
+      files: forwarder.files,
+      pulls: forwarder.pulls,
+      refs: forwarder.refs,
+      commits: forwarder.commits,
+      trees: forwarder.trees,
+    },
   };
 }
 
@@ -261,7 +268,7 @@ export async function servedAccount(
     { keepsGoingAfterFailure: true },
   );
   const forwarders = Object.fromEntries(
-    names.map((name, index) => [name, each[index]?.forwarder]),
+    names.map((name, index) => [name, each[index]?.forwarder] as const),
   );
   // The App fake fails every lookup or none; a repository's `lookupStatus` fails its own.
   const fetch: typeof app.fetch = async (input, init) => {
@@ -284,7 +291,13 @@ export async function served(t: TestContext, options: Served = {}) {
   );
   return {
     ...account,
-    forwarder: forwarders[repository] ?? { files: new Map(), pulls: [] },
+    forwarder: forwarders[repository] ?? {
+      files: new Map<string, string | undefined>(),
+      pulls: [],
+      refs: new Map<string, string>(),
+      commits: new Map<string, StoredCommit>(),
+      trees: new Map<string, Map<string, string>>(),
+    },
   };
 }
 
