@@ -23,7 +23,18 @@ type FinalizationRun = Pick<
   | "id"
 > & { removeRunOutput?: (path: string) => Promise<void> };
 
+// The interrupt handlers stay until the end, removal included: with none, a signal there kills the process and leaves
+// the lease behind.
 export async function finalizeExplore(run: FinalizationRun) {
+  try {
+    await finalizeRun(run);
+  } finally {
+    process.off("SIGINT", run.onInterrupt);
+    process.off("SIGTERM", run.onInterrupt);
+  }
+}
+
+async function finalizeRun(run: FinalizationRun) {
   const {
     state,
     progress,
@@ -33,14 +44,11 @@ export async function finalizeExplore(run: FinalizationRun) {
     saveRecord,
     evidenceDirectory,
     deadline,
-    onInterrupt,
     directory,
     id,
     removeRunOutput,
   } = run;
   clearTimeout(deadline);
-  process.off("SIGINT", onInterrupt);
-  process.off("SIGTERM", onInterrupt);
   try {
     await closeExecution(progress.runner, {
       discard: !state.runRepository,
