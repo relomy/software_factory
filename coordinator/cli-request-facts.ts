@@ -6,12 +6,14 @@ import { parseExploreOptions } from "./explore.ts";
 import { repositorySlug } from "./host-git.ts";
 import { issueTaskId } from "./issue-task.ts";
 import { parseReviewArguments } from "./review-request.ts";
+import { parseUpdateBranchArguments } from "./update-branch.ts";
 import type { RunRequest } from "./run-record.ts";
 
 const OPERATIONS = {
   run: "implement",
   review: "review",
   explore: "explore",
+  "update-branch": "update-branch",
 } as const;
 
 const NONE: Omit<RunRequest, "operation"> = {
@@ -59,6 +61,15 @@ function reviewFacts(args: string[]): Omit<RunRequest, "operation"> {
   };
 }
 
+function updateBranchFacts(args: string[]): Omit<RunRequest, "operation"> {
+  const { pullRequest, runArguments } = parseUpdateBranchArguments(args);
+  return {
+    ...NONE,
+    repository: repositoryOf(parseOptions(runArguments).repositoryPath),
+    number: pullRequest,
+  };
+}
+
 function exploreFacts(args: string[]): Omit<RunRequest, "operation"> {
   const { options, repo } = parseExploreOptions(args);
   return { ...NONE, repository: repo, number: positive(options.issue) };
@@ -66,6 +77,17 @@ function exploreFacts(args: string[]): Omit<RunRequest, "operation"> {
 
 /** The facts of a request line: its operation, the repository its checkout names, the issue or pull request it targets
  * and, for an implementation of an issue, the task it runs as. */
+const FACTS: Partial<
+  Record<
+    NonNullable<RunRequest["operation"]>,
+    (args: string[]) => Omit<RunRequest, "operation">
+  >
+> = {
+  review: reviewFacts,
+  "update-branch": updateBranchFacts,
+  explore: exploreFacts,
+};
+
 export function requestFactsOf(args: readonly string[]): RunRequest {
   const command = args[0];
   const operation =
@@ -75,12 +97,7 @@ export function requestFactsOf(args: readonly string[]): RunRequest {
   if (!operation) return { operation, ...NONE };
   const rest = args.slice(1);
   try {
-    const facts =
-      operation === "review"
-        ? reviewFacts(rest)
-        : operation === "explore"
-          ? exploreFacts(rest)
-          : runFacts(rest);
+    const facts = (FACTS[operation] ?? runFacts)(rest);
     return { operation, ...facts };
   } catch {
     return { operation, ...NONE };

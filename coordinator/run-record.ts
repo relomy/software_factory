@@ -27,7 +27,22 @@ export const RUN_RECORD_SCHEMA = 2;
 /** Every record's marker opens with this prefix, followed by the run it describes. */
 export const RUN_RECORD_MARKER_PREFIX = "software-factory-run-record:";
 
-export type RunRecordOperation = "implement" | "review" | "explore";
+export type RunRecordOperation =
+  | "implement"
+  | "review"
+  | "explore"
+  | "update-branch";
+
+/** How an `update-branch` run ended: the branch already had the base, the merge was pushed, or nothing was pushed
+ * because a person is needed, the setup or checks failed on the merge commit, or the push was rejected. */
+export const UPDATE_BRANCH_OUTCOMES = [
+  "up-to-date",
+  "updated",
+  "needs-human",
+  "checks-failed",
+  "push-rejected",
+] as const;
+export type UpdateBranchOutcome = (typeof UPDATE_BRANCH_OUTCOMES)[number];
 
 /** What the review gate saved (#69): the counts the pull request is held on. `unknown` is a review whose result was
  * unreadable; `not-reviewed` is a run that saved no gate. */
@@ -101,6 +116,9 @@ export interface RunRecord {
   /** Whether the run created its task worktree (`fresh`) or opened one an earlier attempt left (`reused`); null when
    * the run recorded neither (#1063). */
   workspace: "fresh" | "reused" | null;
+  /** Present only on an `update-branch` run. `conflictResolved` is true when the merge that was pushed resolved a
+   * conflict, so a Review of the new head can be requested; a conflict that was not pushed is `false`. */
+  updateBranch?: { conflictResolved: boolean; outcome: UpdateBranchOutcome };
   /** Present, and `true`, only on a review replay (`review --replay`); a normal run has no such field. */
   replay?: true;
   /** The `--head` a replay was given; absent when it reviewed the pull request's recorded head. */
@@ -254,6 +272,60 @@ function exploreRecord(state: SavedObject): RunRecord {
   };
 }
 
+const UPDATE_BRANCH_END: Readonly<
+  Record<
+    UpdateBranchOutcome,
+    { status: RunRecordStatus; category: StopCategory }
+  >
+> = {
+  "up-to-date": { status: "ended", category: "completed" },
+  updated: { status: "ended", category: "completed" },
+  "needs-human": { status: "needs-human", category: "human-question" },
+  "push-rejected": { status: "needs-human", category: "human-question" },
+  "checks-failed": { status: "checks-failed", category: "check-failure" },
+};
+
+/** The record of an ended `update-branch` run. A saved record whose outcome is not a closed one reads as a fault. */
+function updateBranchRecord(state: SavedObject): RunRecord {
+  const saved = asObject(state.updateBranch);
+  const outcome = memberOrNull(UPDATE_BRANCH_OUTCOMES, saved.outcome);
+  const end = outcome ? UPDATE_BRANCH_END[outcome] : undefined;
+  const number = count(state.pullRequest);
+  const phases = Array.isArray(state.phases) ? state.phases : [];
+  return {
+    schema: RUN_RECORD_SCHEMA,
+    operation: "update-branch",
+    target: {
+      repository: closedOrNull(REPOSITORY, state.repo),
+      number,
+    },
+    runId: closedOrNull(ID, state.runId),
+    taskId: closedOrNull(ID, state.taskId),
+    runNumber: 1,
+    status: end?.status ?? "failed",
+    explore: null,
+    stopCategory: end?.category ?? "factory-fault",
+    review: "not-reviewed",
+    pullRequest: number,
+    phases: phases.map((name) => ({
+      name: closedOrNull(SLUG, name) ?? "unknown",
+      attempt: 1,
+      seconds: null,
+    })),
+    startingRevision: closedOrNull(REVISION, state.startingCommit),
+    modelRequested: null,
+    modelResolved: "unknown",
+    cost: { run: "not-reported", phases: [] },
+    automaticRetries: [],
+    workspace: null,
+    updateBranch: {
+      conflictResolved:
+        outcome === "updated" && saved.conflictResolved === true,
+      outcome: outcome ?? "needs-human",
+    },
+  };
+}
+
 /** The record of an ended Implement or Review run, or of an Explore run, composed from the saved record only. */
 export function composeRunRecord(
   record: unknown,
@@ -261,6 +333,7 @@ export function composeRunRecord(
 ): RunRecord {
   const state = asObject(record);
   if (state.kind === "explore") return exploreRecord(state);
+  if (state.kind === "update-branch") return updateBranchRecord(state);
   const outcome = readRunOutcome(state);
   const taskId = closedOrNull(ID, state.taskId);
   const target = savedActivityTarget(

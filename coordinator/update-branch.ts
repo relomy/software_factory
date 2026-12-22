@@ -1,0 +1,411 @@
+// `update-branch --pr N`: merges the base into a pull request with a merge commit, tests the merge and pushes it only
+// when the target's setup and checks pass (ADR 0009). A conflict goes to one model phase that edits files and nothing
+// else; a model that is unsure, a guard that trips, failing checks and a rejected push all end with nothing pushed, a
+// comment and `agent:needs-attention`. Never a rebase, a force-push, a second branch or a second pull request.
+import { randomBytes } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { ATTENTION_LABEL } from "./activity.ts";
+import type { WriteRunRecord } from "./actions-summary.ts";
+import type { Writers } from "./execution-inputs.ts";
+import { hostGit } from "./host-git.ts";
+import { acquireLease, releaseLease } from "./lease.ts";
+import { ensurePrivateDirectory } from "./private-files.ts";
+import { composeRunRecord, type UpdateBranchOutcome } from "./run-record.ts";
+import { saveRecordAtomically } from "./save-record.ts";
+import { errorMessageText } from "./error-output.ts";
+import {
+  parseReviewArguments,
+  prepareReviewRequest,
+} from "./review-request.ts";
+import type { TextAuthor, TrustPolicy } from "./trusted-text.ts";
+import {
+  updateBranchComment,
+  type UpdateBranchEnd,
+} from "./update-branch/comment.ts";
+import {
+  commitMerge,
+  remergeDiff,
+  resolutionProblem,
+  sideHistory,
+  startMerge,
+  succeeds,
+  workflowFilesBrought,
+  workflowFilesInMerge,
+  type Git,
+} from "./update-branch/merge-git.ts";
+
+export const UPDATE_BRANCH_USAGE =
+  "Usage: node coordinator/cli.ts update-branch --pr <number> --repo <checkout> [--provider codex|claude --model <model>] [--codex-home <auth directory>] [--claude-token-file <private file>] [--runner sandcastle] [--state-dir <path>] [--deadline-minutes <n>]";
+
+/** The pull request as the tracker reads it: what `review --pr` reads, so both accept the same pull requests. */
+export interface UpdateBranchPullRequest {
+  number: number;
+  url: string;
+  draft: boolean;
+  title: string;
+  body: string;
+  state: string;
+  branch: string;
+  head: string;
+  baseBranch: string;
+  crossRepository: boolean;
+  author?: TextAuthor;
+}
+
+export interface UpdateBranchTracker {
+  getPullRequest(request: { number: number }): Promise<UpdateBranchPullRequest>;
+  createComment(issue: number, body: string): Promise<unknown>;
+  addIssueLabel(request: {
+    repo: string;
+    issue: number;
+    label: string;
+    signal?: AbortSignal;
+  }): Promise<unknown>;
+}
+
+/** What the model phase is given for a conflict. It edits files in `worktree` and nothing else. */
+export interface ConflictRequest {
+  worktree: string;
+  title: string;
+  body: string;
+  baseBranch: string;
+  branch: string;
+  /** The conflicted files. */
+  files: string[];
+  /** What each side did to those files since the two diverged. */
+  history: { pullRequest: string; base: string };
+}
+
+export type ConflictAnswer =
+  | { result: "resolved" }
+  | { result: "needs-human"; file: string; question: string };
+
+export interface UpdateBranchDependencies {
+  tracker: UpdateBranchTracker;
+  /** The repository's `owner/name`, the target of the label and the run record. */
+  repo: string;
+  trust: TrustPolicy;
+  /** Runs the target's setup and checks on a merge commit; `baseTip` is where the target's commands come from. */
+  runChecks(
+    commit: string,
+    context: { baseTip: string; runId: string },
+  ): Promise<{ passed: boolean; detail?: string }>;
+  /** The model phase for a conflict; absent where no model phase is available, which ends the run `needs-human`. */
+  resolveConflict?(request: ConflictRequest): Promise<ConflictAnswer>;
+  writeRunRecord: WriteRunRecord;
+  /** The identity the run's writers act as, saved in the run state as every run's is. */
+  writerIdentity?: Writers["identity"];
+  /** Git that reaches GitHub (a fetch or the push); the default is host git, production passes the guarded one. */
+  network?(cwd: string, args: string[]): Promise<unknown> | unknown;
+}
+
+const EXIT: Record<UpdateBranchOutcome, number> = {
+  "up-to-date": 0,
+  updated: 0,
+  "needs-human": 3,
+  "push-rejected": 3,
+  "checks-failed": 2,
+};
+
+/** The options of `update-branch`: those of `review --pr`, which accepts the same pull requests, but not a replay. */
+export function parseUpdateBranchArguments(args: string[]) {
+  for (const option of args)
+    if (option === "--replay" || option === "--head")
+      throw new Error(
+        `${option} is not accepted by update-branch. ${UPDATE_BRANCH_USAGE}`,
+      );
+  const { pullRequest, runArguments } = parseReviewArguments(args);
+  return { pullRequest, runArguments };
+}
+
+/**
+ * Brings a pull request up to date with its base.
+ *   -> { exitCode, outcome, record }
+ * A refused request throws `ReviewRefusal` before any lease, the codes `review --pr` refuses with.
+ */
+export async function runUpdateBranch(
+  {
+    pullRequest: number,
+    repositoryPath,
+    stateDirectory,
+    repository,
+  }: {
+    pullRequest: number;
+    repositoryPath: string;
+    stateDirectory: string;
+    /** The origin's `owner/name`, which confirms a pull request's saved run. */
+    repository?: string;
+  },
+  dependencies: UpdateBranchDependencies,
+) {
+  const runId = `update-branch-${number}-${randomBytes(4).toString("hex")}`;
+  const { pullRequest } = await prepareReviewRequest({
+    pullRequest: number,
+    taskId: runId,
+    tracker: dependencies.tracker,
+    repository,
+    stateDirectory,
+    trust: dependencies.trust,
+  });
+  ensurePrivateDirectory(stateDirectory);
+  const lease = await acquireLease(stateDirectory, runId);
+  try {
+    return await update({
+      runId,
+      pullRequest: pullRequest as UpdateBranchPullRequest,
+      repositoryPath,
+      stateDirectory,
+      dependencies,
+    });
+  } finally {
+    await releaseLease(lease, runId);
+  }
+}
+
+// The App has no Workflows permission, so a merge that changes workflow files cannot be pushed.
+function workflowEnd(baseBranch: string, files: string[]): UpdateBranchEnd {
+  return {
+    outcome: "needs-human",
+    reason: `Merging \`${baseBranch}\` would change ${files.map((file) => `\`${file}\``).join(", ")}, and the GitHub App has no Workflows permission to push that. Merge the base into this branch by hand.`,
+  };
+}
+
+interface Ended {
+  end: UpdateBranchEnd;
+}
+
+async function update({
+  runId,
+  pullRequest,
+  repositoryPath,
+  stateDirectory,
+  dependencies,
+}: {
+  runId: string;
+  pullRequest: UpdateBranchPullRequest;
+  repositoryPath: string;
+  stateDirectory: string;
+  dependencies: UpdateBranchDependencies;
+}) {
+  const git: Git = hostGit;
+  const network =
+    dependencies.network ??
+    ((cwd: string, args: string[]) => hostGit(cwd, ...args));
+  const phases = ["merge"];
+  const facts: { head?: string; baseTip?: string } = {};
+  const worktree = join(stateDirectory, "update-branch", runId);
+  let worktreeAdded = false;
+  let ended: Ended;
+  try {
+    ended = await merge();
+  } catch (error) {
+    // A failure of the run's own machinery: nothing was pushed unless the push itself is what failed.
+    ended = {
+      end: {
+        outcome: "needs-human",
+        reason: `The update stopped on an error: ${errorMessageText(error)}`,
+      },
+    };
+  } finally {
+    if (worktreeAdded) {
+      succeeds(git, repositoryPath, "worktree", "remove", "--force", worktree);
+      succeeds(git, repositoryPath, "worktree", "prune");
+    }
+  }
+  return await conclude(ended);
+
+  async function merge(): Promise<Ended> {
+    const { branch, baseBranch } = pullRequest;
+    // The head is the one the pull request had when the run started; the base tip is read now, once.
+    const head = pullRequest.head;
+    await network(repositoryPath, [
+      "fetch",
+      "origin",
+      `refs/heads/${baseBranch}`,
+    ]);
+    const baseTip = git(
+      repositoryPath,
+      "rev-parse",
+      "--verify",
+      "FETCH_HEAD^{commit}",
+    );
+    if (!succeeds(git, repositoryPath, "cat-file", "-e", `${head}^{commit}`))
+      await network(repositoryPath, [
+        "fetch",
+        "origin",
+        `refs/heads/${branch}`,
+      ]);
+    git(repositoryPath, "cat-file", "-e", `${head}^{commit}`);
+    facts.head = head;
+    facts.baseTip = baseTip;
+    if (
+      succeeds(
+        git,
+        repositoryPath,
+        "merge-base",
+        "--is-ancestor",
+        baseTip,
+        head,
+      )
+    )
+      return { end: { outcome: "up-to-date", baseBranch } };
+    const mergeBase = git(repositoryPath, "merge-base", head, baseTip);
+    // The App has no Workflows permission, so a merge that brings workflow changes cannot be pushed.
+    const workflows = workflowFilesBrought(git, repositoryPath, {
+      head,
+      baseTip,
+      mergeBase,
+    });
+    if (workflows.length) return { end: workflowEnd(baseBranch, workflows) };
+    await mkdir(join(stateDirectory, "update-branch"), { recursive: true });
+    git(repositoryPath, "worktree", "add", "--detach", worktree, head);
+    worktreeAdded = true;
+    const conflicted = startMerge(git, worktree, baseTip);
+    // The same check on the merge's result: it also sees what git's rename detection carried into a workflow file.
+    const merged = workflowFilesInMerge(git, worktree);
+    if (merged.length) return { end: workflowEnd(baseBranch, merged) };
+    if (conflicted.length) {
+      if (!dependencies.resolveConflict)
+        return {
+          end: {
+            outcome: "needs-human",
+            reason: `Merging \`${baseBranch}\` conflicts in ${conflicted.map((file) => `\`${file}\``).join(", ")}, and no model phase is available to resolve it.`,
+          },
+        };
+      phases.push("conflict-resolution");
+      const answer = await dependencies.resolveConflict({
+        worktree,
+        title: pullRequest.title,
+        body: pullRequest.body,
+        baseBranch,
+        branch,
+        files: conflicted,
+        history: sideHistory(git, repositoryPath, {
+          mergeBase,
+          head,
+          baseTip,
+          files: conflicted,
+        }),
+      });
+      if (answer.result === "needs-human")
+        return {
+          end: {
+            outcome: "needs-human",
+            reason: `The model could not resolve the conflict in \`${answer.file}\` with confidence.`,
+            question: answer.question,
+          },
+        };
+      const problem = resolutionProblem(git, worktree, {
+        head,
+        baseTip,
+        conflicted,
+      });
+      if (problem)
+        return {
+          end: {
+            outcome: "needs-human",
+            reason: `The resolution was not pushed: ${problem}.`,
+          },
+        };
+    }
+    const commit = commitMerge(git, worktree, {
+      head,
+      baseTip,
+      message: `Merge branch '${baseBranch}' into ${branch}${conflicted.length ? `\n\nConflicts:\n${conflicted.map((file) => `\t${file}`).join("\n")}` : ""}`,
+    });
+    const checked = await dependencies.runChecks(commit, { baseTip, runId });
+    if (!checked.passed)
+      return {
+        end: {
+          outcome: "checks-failed",
+          detail: checked.detail ?? "The setup or checks failed.",
+        },
+      };
+    // An ordinary push of a descendant of the head; the lease only adds that a branch that moved during the run, or
+    // was rewound, is refused rather than overwritten.
+    try {
+      await network(repositoryPath, [
+        "push",
+        "--no-verify",
+        "--recurse-submodules=no",
+        "--porcelain",
+        `--force-with-lease=refs/heads/${branch}:${head}`,
+        "origin",
+        `${commit}:refs/heads/${branch}`,
+      ]);
+    } catch (error) {
+      return {
+        end: { outcome: "push-rejected", detail: errorMessageText(error) },
+      };
+    }
+    return {
+      end: {
+        outcome: "updated",
+        baseBranch,
+        commit,
+        conflicted,
+        remergeDiff: conflicted.length
+          ? remergeDiff(git, worktree, commit)
+          : "",
+      },
+    };
+  }
+
+  async function conclude({ end }: Ended) {
+    const conflictResolved =
+      end.outcome === "updated" && end.conflicted.length > 0;
+    const state = {
+      kind: "update-branch",
+      taskId: runId,
+      runId,
+      repo: dependencies.repo,
+      pullRequest: pullRequest.number,
+      startingCommit: facts.head,
+      baseTip: facts.baseTip,
+      phases,
+      updateBranch: { conflictResolved, outcome: end.outcome },
+      // As the engine saves it: visible, never silent, `none` recorded explicitly.
+      ...(dependencies.writerIdentity && {
+        writerIdentity: {
+          mode: dependencies.writerIdentity.mode,
+          login:
+            dependencies.writerIdentity.mode === "none"
+              ? null
+              : (dependencies.writerIdentity.login ?? null),
+        },
+      }),
+    };
+    await saveRecordAtomically(
+      join(stateDirectory, `${runId}.json`),
+      `${JSON.stringify(state, null, 2)}\n`,
+    );
+    const record = composeRunRecord(state);
+    try {
+      await dependencies.tracker.createComment(
+        pullRequest.number,
+        updateBranchComment(runId, end),
+      );
+      if (
+        end.outcome === "needs-human" ||
+        end.outcome === "checks-failed" ||
+        end.outcome === "push-rejected"
+      )
+        // Best effort, as every label write is: the comment already says what happened.
+        await dependencies.tracker
+          .addIssueLabel({
+            repo: dependencies.repo,
+            issue: pullRequest.number,
+            label: ATTENTION_LABEL,
+          })
+          .catch((error: unknown) =>
+            console.error(
+              `Could not set ${ATTENTION_LABEL}: ${errorMessageText(error)}`,
+            ),
+          );
+    } finally {
+      await dependencies.writeRunRecord(record);
+    }
+    return { exitCode: EXIT[end.outcome], outcome: end.outcome, record };
+  }
+}

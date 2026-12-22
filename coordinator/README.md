@@ -87,6 +87,15 @@ A review of an allowlisted repository can also drive a headless browser ([browse
 
 **Replay.** `node coordinator/cli.ts review --pr <n> --repo <checkout> --replay [--head <sha>]` re-runs the whole review (the same model, sandbox, checks and gate) on a pull request's head and writes nothing to GitHub: no review comment, labels, lock, edit, draft conversion, ended-run report comment or push. It reads the pull request (`getPullRequest`, through a reader that has no write method), its diff and source issue. The head is the one `getPullRequest` returns (a merged pull request's at merge) unless `--head <sha>` (a full commit sha) names another; a commit the checkout lacks is fetched from `origin`, else from `refs/pull/<n>/head`, and a head that neither gives refuses the run naming the sha. The comparison base is still the merge-base of the head with the target branch. A closed or merged pull request is reviewed; a factory marker with no saved record in `--state-dir` is reviewed as an unmarked one (source issue from the body's closing reference, `factoryOwned: false`), while a saved record that contradicts the pull request, or that cannot be parsed, still refuses. `--replay` needs `--pr` and `--state-dir`, `--head` needs `--replay`. A reviewer's fix commit stays in the run's workspace and is recorded; the report is printed and kept in state. The run takes the usual lease in its `--state-dir`, so replays in separate state directories do not conflict, and its activity label is skipped (`skipReason: replay`). `--state-dir` is required, so a replay never writes to the canonical directory: give it a throwaway one.
 
+### Update a pull request's branch
+
+```sh
+node coordinator/cli.ts update-branch --pr 45 --repo /path/to/project --runner sandcastle \
+  --model <model> --codex-home <codex-home>
+```
+
+Merges the pull request's base into it with a merge commit, runs the target's setup and checks on the merge commit, and pushes it only if they pass. It accepts the pull requests `review --pr` accepts and refuses the rest with the same codes (exit 4). A head that already has the base ends with a comment. A conflict goes to one model phase that edits files; a model that is unsure, a guard that trips, failing checks or a rejected push end with nothing pushed, the question or reason in a comment and `agent:needs-attention` on the pull request. It never rebases, force-pushes or opens another branch. Details: [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#updating-a-pull-requests-branch).
+
 Measure a change to the review against fixed pull requests with the [review replay](../docs/coordinator/review-replay.md).
 
 Investigate an issue and post a report ([explore.md](../docs/coordinator/explore.md)):

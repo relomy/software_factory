@@ -1,0 +1,149 @@
+// The `update-branch` command: reads the options, builds the production dependencies of `runUpdateBranch` from the
+// writer session, and returns the CLI exit code. A refusal prints its message and exits 4, as `review` does.
+import { resolve } from "node:path";
+import { parseOptions } from "./cli-options.ts";
+import type { WriteRunRecord } from "./actions-summary.ts";
+import { defaultStateDirectory } from "./engine.ts";
+import { loadConfig } from "./execution-inputs.ts";
+import type { ExecutionDeps, Writers } from "./execution-inputs.ts";
+import { repositorySlug } from "./host-git.ts";
+import { createGuardedGit } from "./publication.ts";
+import { REVIEW_REFUSAL_EXIT_CODE, ReviewRefusal } from "./review-request.ts";
+import { trustPolicyOf } from "./trusted-text.ts";
+import {
+  parseUpdateBranchArguments,
+  runUpdateBranch,
+  type UpdateBranchDependencies,
+  type UpdateBranchTracker,
+} from "./update-branch.ts";
+import type { ActiveWriterSession, WriterSession } from "./writer-session.ts";
+import { errorMessageText } from "./error-output.ts";
+
+type ActiveSession = ActiveWriterSession;
+
+interface CommandDependencies {
+  session: WriterSession;
+  createWriters: (options: {
+    repositoryPath: string;
+    issue?: number;
+    diagnosticsDirectory: string;
+    closesIssue?: number;
+  }) => Promise<Writers>;
+  createPhaseRunner: ExecutionDeps["createPhaseRunner"];
+  writeRunRecord: WriteRunRecord;
+  /** The model phase for a conflict, where one is available. */
+  resolveConflict?: UpdateBranchDependencies["resolveConflict"];
+}
+
+// The git header a session with an explicit credential pushes with, as the publication builds it.
+function credentialEnvironment(session: ActiveSession): Record<string, string> {
+  const token =
+    session.mode === "explicit-credential" ? session.secrets()[0] : undefined;
+  if (!token) return {};
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  return {
+    GIT_CONFIG_COUNT: "2",
+    GIT_CONFIG_KEY_0: "credential.helper",
+    GIT_CONFIG_VALUE_0: "",
+    GIT_CONFIG_KEY_1: "http.extraHeader",
+    GIT_CONFIG_VALUE_1: `Authorization: Basic ${basic}`,
+  };
+}
+
+export async function runUpdateBranchCommand(
+  args: string[],
+  {
+    session,
+    createWriters,
+    createPhaseRunner,
+    writeRunRecord,
+    resolveConflict,
+  }: CommandDependencies,
+) {
+  const { pullRequest, runArguments } = parseUpdateBranchArguments(args);
+  const options = parseOptions(runArguments);
+  if (!options.repositoryPath) throw new Error("update-branch requires --repo");
+  if (session.mode === "none")
+    throw new Error("update-branch writes to GitHub, so it needs a writer");
+  const repositoryPath = resolve(options.repositoryPath);
+  const stateDirectory = options.stateDir
+    ? resolve(options.stateDir)
+    : defaultStateDirectory();
+  const repo = repositorySlug(repositoryPath);
+  if (!repo) throw new Error("update-branch could not read the repository");
+  const writers = await createWriters({
+    repositoryPath,
+    issue: pullRequest,
+    diagnosticsDirectory: resolve(stateDirectory, "diagnostics"),
+    closesIssue: undefined,
+  });
+  const guarded = createGuardedGit({
+    repositoryPath,
+    remote: "origin",
+    env: credentialEnvironment(session),
+    access: session.gitAccess,
+    diagnosticsDirectory: resolve(stateDirectory, "diagnostics"),
+    secrets: session.secrets,
+  });
+  try {
+    const result = await runUpdateBranch(
+      { pullRequest, repositoryPath, stateDirectory, repository: repo },
+      {
+        tracker: writers.tracker as typeof writers.tracker &
+          UpdateBranchTracker,
+        repo,
+        trust: trustPolicyOf(writers.identity),
+        writeRunRecord,
+        writerIdentity: writers.identity,
+        resolveConflict,
+        network: async (cwd, gitArguments) =>
+          (
+            await guarded(gitArguments as [string, ...string[]], cwd, {
+              transport:
+                gitArguments[0] === "push" ? "validated-push" : "ordinary",
+            })
+          ).stdout,
+        // The target's commands come from the base tip, never from the pull request, as a review's do.
+        runChecks: async (commit, { baseTip, runId }) => {
+          const commands = await loadConfig(repositoryPath, baseTip);
+          const runner = await createPhaseRunner(
+            {
+              ...options,
+              repositoryPath,
+              issue: undefined,
+              routeSavedState: false,
+              recoverPublication: false,
+              implementFromMain: false,
+              reviewPullRequest: pullRequest,
+              branch: `factory/${runId}`,
+            },
+            { id: runId, input: { head: commit } },
+            stateDirectory,
+            commands.checks,
+            commands.setup,
+            { runId, checksOnly: true },
+          );
+          try {
+            const checked = (await runner.run("checks", {
+              head: commit,
+              currentHead: commit,
+              observation: undefined,
+              recordSourceGitNotes: () => undefined,
+            })) as { result?: string; findings?: string[] };
+            return {
+              passed: checked.result === "passed",
+              detail: checked.findings?.join("\n"),
+            };
+          } finally {
+            await runner.close?.();
+          }
+        },
+      },
+    );
+    return result.exitCode;
+  } catch (error) {
+    if (!(error instanceof ReviewRefusal)) throw error;
+    console.error(errorMessageText(error));
+    return REVIEW_REFUSAL_EXIT_CODE;
+  }
+}
