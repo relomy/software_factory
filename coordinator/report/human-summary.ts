@@ -200,7 +200,9 @@ function needsHumanEnding(
 const CHECKS_NAMED = 3;
 const CHECK_COMMAND_LIMIT = 80;
 
-// The commands the run was configured with, as code spans on one line. A run saved before the list was kept names none.
+// The commands the run was configured with, as code spans on one line. `executionConfig.checkCommands` is written by
+// run-execution.ts (the `checks` of `.factory.json`, one string per check); the full list is in the Verified facts
+// (verified-facts.ts). A run saved before the list was kept names none.
 function configuredChecks(state: HumanSummaryState) {
   const commands = state.executionConfig?.checkCommands;
   if (!Array.isArray(commands)) return "";

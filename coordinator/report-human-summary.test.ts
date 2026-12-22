@@ -4,6 +4,7 @@ import test from "node:test";
 import { buildReviewCommentBody } from "./review-comment-body.ts";
 import { parseRunComment } from "./run-comment.ts";
 import { buildRunReport } from "./report.ts";
+import type { loadFactoryConfig } from "./factory-config.ts";
 
 const SESSION_PATH = "/Users/factory/.claude/projects/x/session.jsonl";
 
@@ -307,12 +308,16 @@ test("the checks line names the configured checks that passed, shortening a long
         executionConfig: { ...base.executionConfig, checkCommands },
       } as never),
     )[3];
+  // The shape run-execution.ts saves: the `checks` of a loaded `.factory.json`.
+  type Checks = Awaited<ReturnType<typeof loadFactoryConfig>>["checks"];
+  const configured: Checks = ["npm run lint", "npm run test:contract"];
+  const six: Checks = ["a", "b", "c", "d", "e", "f"];
   assert.equal(
-    checksLine(["npm run lint", "npm run test:contract"]),
+    checksLine(configured),
     "**Checks and review:** Factory checks passed (`npm run lint`, `npm run test:contract`) · Review: none",
   );
   assert.equal(
-    checksLine(["a", "b", "c", "d", "e", "f"]),
+    checksLine(six),
     "**Checks and review:** Factory checks passed (`a`, `b`, `c` and 3 more) · Review: none",
   );
   assert.equal(
