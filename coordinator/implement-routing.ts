@@ -57,7 +57,7 @@ export function routeImplementRequest(
       route: "refuse",
       code: WORKFLOW_FILES_NEED_HUMAN,
       message:
-        "The run's commits change workflow files, which the GitHub App cannot publish; a person publishes the retained commit or changes the request.",
+        "The run's commits change workflow files, which the GitHub App cannot publish; the refusal is permanent and editing the issue does not lift it; a person publishes the retained commit, or opens a new issue.",
     };
   if (publicationIntent(saved)) {
     const message = publicationRecoveryProblem(saved);

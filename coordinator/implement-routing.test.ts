@@ -113,7 +113,7 @@ test("refuses a workflow-files-need-human record with or without a publication-s
     assert.equal(decision.code, "workflow-files-need-human");
     assert.match(
       (decision as Refusal).message,
-      /person publishes the retained commit or changes the request/,
+      /permanent and editing the issue does not lift it; a person publishes the retained commit, or opens a new issue\./,
     );
   }
 });
