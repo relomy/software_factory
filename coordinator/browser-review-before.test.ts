@@ -92,7 +92,7 @@ test("the guidance sets dark as the colour scheme for every page and names how l
     const guidance = sandbox!.runs[0]!.promptArgs.browserValidation!;
     assert.match(
       guidance,
-      /every page with Playwright's `colorScheme: "dark"`[^\n]*head's server and on the base's/u,
+      /every page with Playwright's `colorScheme: "dark"`[^\n]*head's server and, when a base is served, on the base's/u,
     );
     assert.match(guidance, /touches theme code[^\n]*asks for light/u);
     assert.match(guidance, /`light` in the `<state>` part/u);
