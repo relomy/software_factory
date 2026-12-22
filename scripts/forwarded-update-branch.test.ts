@@ -187,12 +187,12 @@ process.exit(result.status ?? 1);
 
   assert.equal(comments.length, 1);
   assert.match(comments[0]!, /update-branch/u);
+  // No saved record says an earlier update-branch run set the attention label, so it stays.
   assert.deepEqual(labelLog, [
     "add agent:in-progress",
-    "remove agent:needs-attention",
     "remove agent:in-progress",
   ]);
-  assert.deepEqual([...labels], []);
+  assert.deepEqual([...labels], ["agent:needs-attention"]);
   const headAfter = git(origin, "rev-parse", `refs/heads/${PR_BRANCH}`);
   assert.notEqual(headAfter, headBefore);
   git(origin, "merge-base", "--is-ancestor", baseTip, headAfter);
