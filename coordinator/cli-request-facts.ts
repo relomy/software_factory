@@ -6,12 +6,14 @@ import { parseExploreOptions } from "./explore.ts";
 import { repositorySlug } from "./host-git.ts";
 import { issueTaskId } from "./issue-task.ts";
 import { parseReviewArguments } from "./review-request.ts";
+import { parseUpdateBranchArguments } from "./update-branch.ts";
 import type { RunRequest } from "./run-record.ts";
 
 const OPERATIONS = {
   run: "implement",
   review: "review",
   explore: "explore",
+  "update-branch": "update-branch",
 } as const;
 
 const NONE: Omit<RunRequest, "operation"> = {
@@ -59,6 +61,15 @@ function reviewFacts(args: string[]): Omit<RunRequest, "operation"> {
   };
 }
 
+function updateBranchFacts(args: string[]): Omit<RunRequest, "operation"> {
+  const { pullRequest, runArguments } = parseUpdateBranchArguments(args);
+  return {
+    ...NONE,
+    repository: repositoryOf(parseOptions(runArguments).repositoryPath),
+    number: pullRequest,
+  };
+}
+
 function exploreFacts(args: string[]): Omit<RunRequest, "operation"> {
   const { options, repo } = parseExploreOptions(args);
   return { ...NONE, repository: repo, number: positive(options.issue) };
@@ -78,9 +89,11 @@ export function requestFactsOf(args: readonly string[]): RunRequest {
     const facts =
       operation === "review"
         ? reviewFacts(rest)
-        : operation === "explore"
-          ? exploreFacts(rest)
-          : runFacts(rest);
+        : operation === "update-branch"
+          ? updateBranchFacts(rest)
+          : operation === "explore"
+            ? exploreFacts(rest)
+            : runFacts(rest);
     return { operation, ...facts };
   } catch {
     return { operation, ...NONE };

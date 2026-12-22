@@ -52,6 +52,8 @@ import {
   writeRunRecordOutput,
 } from "./actions-summary.ts";
 import { requestFactsOf } from "./cli-request-facts.ts";
+import { UPDATE_BRANCH_USAGE } from "./update-branch.ts";
+import { runUpdateBranchCommand } from "./update-branch-command.ts";
 import { fallbackRunRecord } from "./run-record.ts";
 
 // The checkout refresh's session (`scripts/factory-checkout-refresh.ts`), the only caller: the App token's permissions
@@ -267,9 +269,16 @@ export async function main(
       writeRunRecord,
     });
   }
+  if (args[0] === "update-branch")
+    return runUpdateBranchCommand(args.slice(1), {
+      session,
+      createWriters: bound.createWriters,
+      createPhaseRunner,
+      writeRunRecord,
+    });
   if (args[0] !== "run") {
     throw new Error(
-      `Usage: node coordinator/cli.ts run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> [--provider codex|claude --model <model>] [--codex-home <auth directory>] [--claude-token-file <private file>] [options] | ${commandUsage(ABANDON_USAGE)} | ${commandUsage(PRUNE_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`,
+      `Usage: node coordinator/cli.ts run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | ${commandUsage(UPDATE_BRANCH_USAGE)} | explore --repo <checkout> --issue <number> [--provider codex|claude --model <model>] [--codex-home <auth directory>] [--claude-token-file <private file>] [options] | ${commandUsage(ABANDON_USAGE)} | ${commandUsage(PRUNE_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`,
     );
   }
   return runWithOptions(

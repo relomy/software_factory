@@ -50,6 +50,19 @@ test("a review request names its repository and pull request, and an Explore req
   );
 });
 
+test("an update-branch request names its repository and pull request", async (t) => {
+  const repo = await checkout(t);
+  assert.deepEqual(
+    requestFactsOf(["update-branch", "--pr", "77", "--repo", repo]),
+    {
+      operation: "update-branch",
+      repository: "owner/project",
+      number: 77,
+      taskId: null,
+    },
+  );
+});
+
 test("what the request does not say stays null", async (t) => {
   const repo = await checkout(t);
   assert.deepEqual(requestFactsOf(["run", "--task", "task.json"]), {

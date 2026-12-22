@@ -85,6 +85,20 @@ The code owns the closed lists: `EndStatus`, `ReasonKind` and `FaultKind` (`coor
 - **Request refusals** end before any run starts. An Implement or Explore refusal exits 1 and leaves one factory-marked comment on the issue; a repeat does not stack another. A Review refusal exits 4 and has no saved record. Both write a run record with stop category `refusal`. A refusal is never retried: the operator takes the next action and requests again.
 - **Explore** exits 0 only with a `normal` termination, successful publication and, for an architecture review, every candidate filed and the review issue closed. Every other end exits 1. A candidate filing or issue close that fails exits 1 and leaves the report published ([explore.md](explore.md#outcome-and-exit-code)). The `none` outcome is a run that ended without a result; the saved `investigationOutcome` is null. A termination other than `normal` and `deadline` takes its stop category from the stop code of the error that ended it, `factory-fault` unless it carried another.
 
+## Update branch ends
+
+`update-branch --pr N` ([run-lifecycle.md](run-lifecycle.md#updating-a-pull-requests-branch), [ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)) has its own closed outcomes, kept out of the table above because they are not End statuses: its record is not a saved run of the engine. The code owns the list (`UPDATE_BRANCH_OUTCOMES` in `coordinator/run-record.ts`); the run record's `updateBranch.outcome` carries it, with `conflictResolved`. A refused request exits 4 as a Review refusal does, with the same codes. Nothing is pushed on any end but `updated`.
+
+| Outcome         | Exit | Status in the record | Stop category    | Label                   | What it means                                                                                                                            |
+| --------------- | ---- | -------------------- | ---------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `up-to-date`    | 0    | `ended`              | `completed`      | none                    | The head already contains the base tip. A comment says so; no model, no checks, no push.                                                 |
+| `updated`       | 0    | `ended`              | `completed`      | none                    | The merge commit passed the setup and checks and was pushed. `conflictResolved` is true when a conflict was resolved.                    |
+| `needs-human`   | 3    | `needs-human`        | `human-question` | `agent:needs-attention` | The model was unsure (its question is in the comment), a guard tripped, the merge brings workflow files, or no model phase is available. |
+| `checks-failed` | 2    | `checks-failed`      | `check-failure`  | `agent:needs-attention` | The setup or checks failed on the merge commit.                                                                                          |
+| `push-rejected` | 3    | `needs-human`        | `human-question` | `agent:needs-attention` | The push was refused, for example because the pull request head moved during the run. The new commits are untouched.                     |
+
+Exit 3 with stop category `human-question` is a green job with a warning, as in the table above.
+
 ## Request labels
 
 An operator applies a request label to ask the factory for one operation ([Request](../../GLOSSARY.md); [request labels](../forwarded-requests.md#request-labels); [ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)).

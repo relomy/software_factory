@@ -430,6 +430,26 @@ Rescue:
 - Rescue a failed review with a fresh run, `--review-pr <number> --branch <new name>`, which reviews the pull request from its current head.
 - Nothing carries over from the failed run. The failed reviewer's commit joins the new review only if the operator first pushes the saved commit (the `<task branch>-saved-<sha7>` branch from `preserveCommand`) to the pull request's branch, a deliberate step the coordinator never takes.
 
+## Updating a pull request's branch
+
+`update-branch --pr <number> --repo <checkout>` merges the pull request's base into its branch with a merge commit ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md#amendment-a-fourth-operation-update-the-branch-of-a-pull-request)). It takes the options `review --pr` takes, except `--replay` and `--head`.
+
+Eligibility is Review's: `prepareReviewRequest` runs unchanged, so a closed pull request, a fork, an untrusted author and an unverifiable marker are refused with the same codes before the lease (exit 4, no record).
+
+Sequence, from the base tip and the head read once at the start:
+
+- **Up to date.** A head that contains the base tip gets a comment saying so. No model, no setup or checks, no push.
+- **Workflow files.** The files under `.github/workflows/` that the base changed since the merge-base and the head does not already have are the files the merge would bring. When there are any, the run ends `needs-human` before any model phase and names them, because the App has no Workflows permission.
+- **The merge** is made in a throwaway worktree of the checkout (`git merge --no-ff --no-commit`), so the checkout is never changed. The coordinator makes the commit itself, with its own identity.
+- **A clean merge** runs no model. A conflict runs one model phase, given the pull request's title and description, the conflicted files and what each side did to them since the two diverged. The model edits files and nothing else. It may instead answer `needs-human` with the file and the choice to be made.
+- **Guards.** Nothing is pushed when the model moved HEAD or abandoned the merge, a conflict marker is left in a conflicted file, an unmerged path remains, a file outside the conflict changed, or the commit's parents are not exactly the head and the base tip read at the start.
+- **Checks.** The target's setup and checks (from `.factory.json` at the base tip, as Review reads them) run on the merge commit, clean or resolved. It is pushed only if they pass.
+- **Push.** An ordinary push of a descendant of the head, with an expected-SHA lease on it. A branch that moved during the run is refused and its new commits are untouched; the run reports and flags it. It never force-pushes, rebases, opens another branch or opens another pull request.
+- **Comment.** One comment says what happened. After a resolved conflict it lists the conflicted files, shows the resolution (`git show --remerge-diff`, shortened when long) and says to apply `agent:review`. A `needs-human` end puts the model's question in it.
+- **Run record.** `operation` is `update-branch`; `updateBranch.conflictResolved` says whether the pushed merge resolved a conflict, and `updateBranch.outcome` how the run ended ([run-ends.md](run-ends.md#update-branch-ends)). A later step can start a Review from it.
+
+The conflict model phase is not wired into the Sandcastle runner yet: the command takes it as a dependency, and the production command passes none, so a conflict ends `needs-human` naming the files until it is.
+
 ## Recovery
 
 ### Workflow-file publication refusal

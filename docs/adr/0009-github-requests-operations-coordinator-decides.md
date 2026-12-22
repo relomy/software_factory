@@ -1,6 +1,6 @@
 # GitHub requests Implement, Explore and Review; the coordinator decides
 
-Status: implemented in #288–#289. The rejection of a GitHub App writer identity is superseded by [ADR 0013](0013-github-app-installation-token-as-the-writer-identity.md) (#614). Revisit if the factory gains another operator, another host, or a reason to run unattended work outside this account.
+Status: implemented in #288–#289; a fourth operation is added by [the amendment of #1131](#amendment-a-fourth-operation-update-the-branch-of-a-pull-request). The rejection of a GitHub App writer identity is superseded by [ADR 0013](0013-github-app-installation-token-as-the-writer-identity.md) (#614). Revisit if the factory gains another operator, another host, or a reason to run unattended work outside this account.
 
 ## Context
 
@@ -151,3 +151,15 @@ Maintainer decisions of 2026-12-15 on [#923](https://github.com/relomy/software_
 - **Fail closed.** A blocker read that fails or is not authorized (a blocker the App cannot read included) refuses the request under its own code, `blockers-unreadable`.
 - **Every implement run.** The check also applies to a retry, which is a new run (ADR 0010). Publication recovery is not checked: it publishes only work that already passed admission.
 - **Explore is not refused.** Explore never goes through run admission, and exploring a blocked issue is useful.
+
+## Amendment (a fourth operation: update the branch of a pull request)
+
+Owner decisions of 2026-12-17 and 2026-12-22 on [#1131](https://github.com/relomy/software_factory/issues/1131). The coordinator gains a fourth operation, `update-branch --pr N`, which merges a pull request's base into it. The first slice is the coordinator command, run by the operator on the host; the `agent:update-branch` label and its forwarder are a separate issue, and so is any schedule that requests it.
+
+- **The "three operations and nothing else" decision now reads four.** Implement and Explore on an issue; Review and Update branch on a pull request. Update branch accepts the pull requests Review accepts and refuses the rest with the same codes (`not-open`, `cross-repository`, `untrusted-author`, `unverified-marker`). It takes the lease, but not managed admission: it writes no `agent:in-progress`.
+- **A merge commit, never a rebase or a force-push.** The base tip and the pull request head are read once at the start. A head that already contains the base tip ends with a comment, no model and no push. A clean merge runs no model. A conflict runs one model phase that edits files and nothing else; the coordinator makes the commit. Every merge commit is checked (setup and checks of the target, from the base tip) before it is pushed, and its parents must be exactly the head and the base tip read at the start.
+- **When the model is unsure, it stops and asks.** It answers `needs-human` with the file and the choice to be made; nothing is pushed, the pull request gets `agent:needs-attention`, and the comment carries the question. A conflict marker or an unmerged path left in the resolution, a file changed outside the conflict, and failing setup or checks end the same way.
+- **When the push is rejected, the run reports and flags.** The push carries a lease on the head read at the start, so a branch that moved during the run is refused and its new commits are untouched. No second branch and no second pull request is opened.
+- **Workflow files stop the run before any model phase.** The App has no Workflows permission ([ADR 0013](0013-github-app-installation-token-as-the-writer-identity.md)), so a merge that would bring `.github/workflows/` changes into the branch ends `needs-human` and names the files.
+- **The run record names the operation** (`update-branch`) and says whether a conflict was resolved and pushed, so a later step can start a Review from it. A Review is not started by this command: the comment says to apply `agent:review`.
+- **Not decided here.** A scheduled job that requests the update for open factory pull requests that conflict with their base is a separate decision and needs its own ADR, because it adds a poller to a design that has none.
