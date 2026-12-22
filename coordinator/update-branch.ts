@@ -15,10 +15,15 @@ import { composeRunRecord, type UpdateBranchOutcome } from "./run-record.ts";
 import { persist } from "./run-persistence.ts";
 import { errorMessageText } from "./error-output.ts";
 import {
+  ReviewRefusal,
   parseReviewArguments,
   prepareReviewRequest,
 } from "./review-request.ts";
 import type { TextAuthor, TrustPolicy } from "./trusted-text.ts";
+import {
+  startUpdateBranchSummary,
+  type UpdateBranchSummary,
+} from "./update-branch/summary.ts";
 import {
   updateBranchComment,
   type UpdateBranchEnd,
@@ -140,21 +145,46 @@ export function parseUpdateBranchArguments(args: string[]) {
  * A refused request throws `ReviewRefusal` before any lease, the codes `review --pr` refuses with.
  */
 export async function runUpdateBranch(
+  request: UpdateBranchRequest,
+  dependencies: UpdateBranchDependencies,
+) {
+  const runId = `update-branch-${request.pullRequest}-${randomBytes(4).toString("hex")}`;
+  // The run's summary, saved at its end whatever the end: with the outcome `conclude` reached, else (a lease or admission
+  // failure, an error before the end) with none, as a Review that fails before its end saves one.
+  const summary = startUpdateBranchSummary({
+    stateDirectory: request.stateDirectory,
+    runId,
+    repo: dependencies.repo,
+    pullRequest: request.pullRequest,
+  });
+  try {
+    return await admitAndUpdate(runId, request, dependencies, summary);
+  } catch (error) {
+    // A refusal is no run (it has no run record or lease), as for a Review: it saves no summary.
+    if (!(error instanceof ReviewRefusal)) await summary.record(null);
+    throw error;
+  }
+}
+
+interface UpdateBranchRequest {
+  pullRequest: number;
+  repositoryPath: string;
+  stateDirectory: string;
+  /** The origin's `owner/name`, which confirms a pull request's saved run. */
+  repository?: string;
+}
+
+async function admitAndUpdate(
+  runId: string,
   {
     pullRequest: number,
     repositoryPath,
     stateDirectory,
     repository,
-  }: {
-    pullRequest: number;
-    repositoryPath: string;
-    stateDirectory: string;
-    /** The origin's `owner/name`, which confirms a pull request's saved run. */
-    repository?: string;
-  },
+  }: UpdateBranchRequest,
   dependencies: UpdateBranchDependencies,
+  summary: UpdateBranchSummary,
 ) {
-  const runId = `update-branch-${number}-${randomBytes(4).toString("hex")}`;
   const { pullRequest } = await prepareReviewRequest({
     pullRequest: number,
     taskId: runId,
@@ -195,6 +225,7 @@ export async function runUpdateBranch(
       stateDirectory,
       dependencies,
       saved,
+      summary,
     });
   } finally {
     try {
@@ -235,6 +266,7 @@ async function update({
   stateDirectory,
   dependencies,
   saved,
+  summary,
 }: {
   runId: string;
   pullRequest: UpdateBranchPullRequest;
@@ -242,6 +274,7 @@ async function update({
   stateDirectory: string;
   dependencies: UpdateBranchDependencies;
   saved: SavedUpdateBranch;
+  summary: UpdateBranchSummary;
 }) {
   const git: Git = hostGit;
   const network =
@@ -507,6 +540,7 @@ async function update({
         updateBranchComment(runId, end),
       );
     } finally {
+      await summary.record(end.outcome);
       await dependencies.writeRunRecord(record);
     }
     return { exitCode: EXIT[end.outcome], outcome: end.outcome, record };

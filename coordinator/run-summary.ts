@@ -39,7 +39,11 @@ export interface PhaseSummary {
 /** The summary's field layout. Renaming or removing a field, or changing a value's shape, bumps it. */
 export const RUN_SUMMARY_SCHEMA_VERSION = 1;
 
-export type SummaryOperation = "implement" | "review" | "explore";
+export type SummaryOperation =
+  | "implement"
+  | "review"
+  | "explore"
+  | "update-branch";
 
 /** The repository (in its canonical case, as origin names it) and the issue or pull request number a run is about. */
 export interface SummaryTarget {
