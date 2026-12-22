@@ -61,3 +61,18 @@ test("workflow refusal handles a prior publication, quoted repository path and l
   );
   assert.match(legacy, /gh pr create --head 'factory\/workflow-aaaaaaaaaaaa'/);
 });
+
+test("workflow refusal before the checks says they did not run", () => {
+  const commit = "a".repeat(40);
+  const body = buildRunReport({
+    taskId: "workflow-task",
+    status: "failed",
+    events: [],
+    failedStage: "workflow-files-need-human",
+    currentHead: commit,
+    runRepository: { repositoryPath: "/runs/workflow-task.git" },
+    checkAttempts: [],
+  } as RunReportState);
+  assert.match(body, /checks did not run/);
+  assert.doesNotMatch(body, /checks passed/);
+});

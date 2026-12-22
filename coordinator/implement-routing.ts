@@ -2,6 +2,7 @@ import {
   publicationIntent,
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
+import { WORKFLOW_FILES_NEED_HUMAN } from "./workflow-files-need-human.ts";
 import { retryProblem, UNVERIFIED_IDENTITY } from "./retry.ts";
 import type {
   RetryBasis,
@@ -19,7 +20,10 @@ export type RouteDecision =
   | { route: "retry"; basis: RetryBasis; code?: undefined }
   | {
       route: "refuse";
-      code: RetryRefusalCode | "publication-recovery";
+      code:
+        | RetryRefusalCode
+        | "publication-recovery"
+        | typeof WORKFLOW_FILES_NEED_HUMAN;
       message: string;
     };
 
@@ -47,6 +51,14 @@ export function routeImplementRequest(
   { task, trusted }: { task?: RetryTask; trusted?: TrustedRequest } = {},
 ): RouteDecision {
   if (saved === undefined) return { route: "first" };
+  // The GitHub App cannot write workflow files, so a rerun of the same request fails the same way (ADR 0013).
+  if (saved.failedStage === WORKFLOW_FILES_NEED_HUMAN)
+    return {
+      route: "refuse",
+      code: WORKFLOW_FILES_NEED_HUMAN,
+      message:
+        "The run's commits change workflow files, which the GitHub App cannot publish; the refusal is permanent and editing the issue does not lift it; a person publishes the retained commit, or opens a new issue.",
+    };
   if (publicationIntent(saved)) {
     const message = publicationRecoveryProblem(saved);
     return message

@@ -12,6 +12,7 @@ import type { RunFlowScope } from "./run-flow-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import {
   WORKFLOW_FILES_NEED_HUMAN,
+  refuseWorkflowFiles,
   WorkflowFilesNeedHuman,
 } from "./workflow-files-need-human.ts";
 import { InvalidPrTitle } from "./invalid-pr-title.ts";
@@ -139,6 +140,9 @@ export async function runFlow({
     }
 
     while (true) {
+      // The App cannot publish workflow files, so a run that changes them stops before spending a checks attempt.
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
+      await refuseWorkflowFiles({ publication, state });
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const checks = await attributedChecks(state.currentHead);
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.

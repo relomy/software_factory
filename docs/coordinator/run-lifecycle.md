@@ -434,15 +434,17 @@ Rescue:
 
 ### Workflow-file publication refusal
 
-An implementation, correction or review commit that adds, changes or deletes a path under `.github/workflows/` cannot be pushed by the unattended App, which has no Workflows permission. After checks pass, publication detects this diff before accessing the remote branch and ends `failed` with category `workflow-files-need-human`. The commit stays at `refs/factory/publication/<commit>` in the run repository. The issue report includes the successful checks, retained SHA and ref, and commands to fetch the ref, push it under an operator identity and open a pull request. This is a failed outcome, not a retryable `needs-human` result; publish the retained commit manually.
+An implementation, correction or review commit that adds, changes or deletes a path under `.github/workflows/` cannot be pushed by the unattended App, which has no Workflows permission. The run checks the diff from the starting commit before every checks attempt, so a workflow edit added by a correction turn is caught too. A run that will publish and has such a diff ends `failed` with category `workflow-files-need-human` before its checks run. A diff found before publication leaves no `publication-started` event; a reviewer's commit is found before the final checks, after the draft pull request opened, so its record has one. The commit is retained at `refs/factory/publication/<commit>` in the run repository. Publication runs the same check before it accesses the remote branch and ends the same way (a backstop, for a commit that reaches it unchecked); there the checks have passed. The issue report says whether the checks passed or did not run, and gives the retained SHA and ref and commands to fetch the ref, push it under an operator identity and open a pull request. This is a failed outcome, not a retryable `needs-human` result. Reapplying `agent:implement` is refused with code `workflow-files-need-human`, with or without a `publication-started` event and whatever new input the issue has; a person publishes the retained commit, or opens a new issue. The refusal is permanent: editing the issue does not lift it.
 
 ### Retry
 
 Reapplying `agent:implement` or manually dispatching `implement` routes the
 saved task through the coordinator. A task without a record starts its first
-run. A record with `publication-started` uses publication recovery first and
-never reaches retry rules. Otherwise, a retry starts a new run of the same task
-from the current `main` tip and archives the ended record.
+run. A `failed` record with category `workflow-files-need-human` is refused first,
+whatever else it records. Any other record with `publication-started` uses
+publication recovery first and never reaches retry rules. Otherwise, a retry
+starts a new run of the same task from the current `main` tip and archives the
+ended record.
 
 The retryable set is `needs-human` with reason `question`, `blocked` or
 `invalid-pr-text` from the implementation; `failed`, including a factory fault
@@ -462,8 +464,8 @@ These are refused: `correction-exhausted`; `unresolved-findings` (a human acts o
 a kind the code does not know; a status the code does not know; `running`,
 `human-review` and `published`; publication intent, a publication, a pull request
 review or a `review` history entry (a `failed` end with category
-`workflow-files-need-human` has `publication-started`, so it routes to
-publication recovery, not retry); unconfirmed cleanup; and every
+`workflow-files-need-human` is refused before retry, with its own refusal
+code); unconfirmed cleanup; and every
 `unavailable-record` check. A retry starts a new run repository and leaves the
 old one untouched, which is why a `sourceGitDiff` alone does not refuse it.
 

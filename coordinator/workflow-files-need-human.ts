@@ -27,12 +27,63 @@ export class WorkflowFilesNeedHuman extends Error {
   }
 }
 
+/** What the pre-checks refusal reads of the publication writers: the diff's files and the retained commit. */
+export interface WorkflowFilesGit {
+  changedFiles?: (request: {
+    startingCommit: string;
+    commit: string;
+    runRepository: unknown;
+  }) => Promise<readonly { path: string }[]>;
+  retainCommit?: (request: {
+    runRepository: unknown;
+    commit: string;
+  }) => Promise<unknown>;
+}
+
+/**
+ * Throws `WorkflowFilesNeedHuman` when a commit since the run's starting commit changes workflow files, after retaining the
+ * head. A run with no publication git writer or no recorded starting commit is not checked; publication checks again.
+ */
+export async function refuseWorkflowFiles({
+  publication,
+  state,
+}: {
+  publication?: { git?: WorkflowFilesGit } | undefined;
+  state: {
+    startingCommit?: string;
+    currentHead: string;
+    runRepository?: unknown;
+  };
+}) {
+  // Only a run that will publish has publication writers.
+  const git = publication?.git;
+  if (!git?.changedFiles || !state.startingCommit) return;
+  const files = workflowPaths(
+    (
+      await git.changedFiles({
+        startingCommit: state.startingCommit,
+        commit: state.currentHead,
+        runRepository: state.runRepository,
+      })
+    ).map((file) => file.path),
+  );
+  if (files.length === 0) return;
+  // The report's manual steps fetch this ref, which publication would otherwise create only once it starts.
+  if (state.runRepository && git.retainCommit)
+    await git.retainCommit({
+      runRepository: state.runRepository,
+      commit: state.currentHead,
+    });
+  throw new WorkflowFilesNeedHuman(state.currentHead, files);
+}
+
 /** The fields of the ended run the report's paragraph reads. */
 export interface RefusedRun {
   currentHead?: string;
   runRepository?: { repositoryPath?: string };
   publication?: { branch?: string | null } | null;
   events?: { type?: string; base?: string }[];
+  checkAttempts?: { head?: string; result?: string; attribution?: unknown }[];
 }
 
 /** The report's paragraph for a refused run: what stopped, where the commit is, and the operator's publishing steps. */
@@ -45,8 +96,11 @@ export function workflowFilesNeedHumanLines(state: RefusedRun) {
   const ref = `refs/factory/publication/${commit}`;
   const branch = `factory/workflow-${commit.slice(0, 12)}`;
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+  const checksPassed = state.checkAttempts?.some(
+    (attempt) => attempt.head === commit && attempt.result === "passed",
+  );
   const lines = [
-    `The run's checks passed, but publication of commit ${commit} stopped before pushing: a commit in its history changes a file under .github/workflows/, which the GitHub App cannot write.`,
+    `The run's ${checksPassed ? "checks passed" : "checks did not run on this commit"}, and publication of commit ${commit} stopped before pushing: a commit in its history changes a file under .github/workflows/, which the GitHub App cannot write.`,
   ];
   if (state.publication?.branch)
     lines.push(
