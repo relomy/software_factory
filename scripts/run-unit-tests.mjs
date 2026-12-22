@@ -3,8 +3,10 @@ import { once } from "node:events";
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -144,7 +146,34 @@ export async function runUnitTests(
   } = {},
 ) {
   const testGit = resolveTestGit();
-  const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
+  // The handlers stay from before the root exists until it has been removed, so
+  // a repeated signal cannot end the process with the root still on disk.
+  let runner;
+  let stopped = false;
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    if (runner === undefined) return;
+    try {
+      killTestTree(runner.pid, listProcesses);
+    } catch (error) {
+      console.error(`Unit suite cleanup failed: ${error.message}`);
+    }
+  }
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  let root;
+  try {
+    removeDeadRoots(isolatedRootParent(), {
+      suiteTimeoutMs,
+      listEnvironmentTable,
+    });
+    root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
+  } catch (error) {
+    process.removeListener("SIGINT", stop);
+    process.removeListener("SIGTERM", stop);
+    throw error;
+  }
   const temporary = join(root, "tmp");
   const home = join(root, "home");
   const spawnCounts = join(root, "spawn-counts");
@@ -168,7 +197,8 @@ export async function runUnitTests(
     // A runner started by a test file counts on its own, not under that file.
     delete childEnv.FACTORY_SPAWN_COUNT_DIR;
     delete childEnv.FACTORY_SPAWN_COUNT_FILE;
-    const runner = spawn(
+    if (stopped) return 1;
+    runner = spawn(
       process.execPath,
       [
         "--test",
@@ -224,17 +254,6 @@ export async function runUnitTests(
       }
     });
 
-    let stopped = false;
-    function stop() {
-      if (stopped) return;
-      stopped = true;
-      try {
-        killTestTree(runner.pid, listProcesses);
-      } catch (error) {
-        console.error(`Unit suite cleanup failed: ${error.message}`);
-      }
-    }
-
     deadline = setTimeout(() => {
       const now = performance.now();
       const running = [...startedAt]
@@ -255,8 +274,6 @@ export async function runUnitTests(
       stop();
     }, suiteTimeoutMs);
 
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
     try {
       const [status] = await once(runner, "close");
       // The one sweep, after every end: a normal finish, the deadline and both
@@ -305,12 +322,16 @@ export async function runUnitTests(
       }
       return stopped ? 1 : (status ?? 1);
     } finally {
-      process.removeListener("SIGINT", stop);
-      process.removeListener("SIGTERM", stop);
+      clearTimeout(deadline);
     }
   } finally {
     clearTimeout(deadline);
-    rmSync(root, { recursive: true, force: true });
+    try {
+      rmSync(root, { recursive: true, force: true });
+    } finally {
+      process.removeListener("SIGINT", stop);
+      process.removeListener("SIGTERM", stop);
+    }
   }
 }
 
@@ -351,6 +372,63 @@ function isolatedRootParent() {
   )
     ? userInfo().homedir
     : tmpdir();
+}
+
+const ROOT_PREFIX = "factory-unit-tests-";
+const MIN_DEAD_ROOT_AGE_MS = 3_600_000;
+
+// Removes the roots an earlier run left behind (SIGKILL, a crash, a reboot).
+// Concurrent runs are normal, so a root is dead only when it is ours, older
+// than an hour and than the suite timeout, and no live process names it.
+// Nothing here changes the suite's result.
+function removeDeadRoots(
+  parent,
+  { suiteTimeoutMs, listEnvironmentTable, now = Date.now() },
+) {
+  try {
+    const names = readdirSync(parent).filter((name) =>
+      name.startsWith(ROOT_PREFIX),
+    );
+    if (names.length === 0) return;
+    const minAge = Math.max(MIN_DEAD_ROOT_AGE_MS, suiteTimeoutMs);
+    const uid = process.getuid?.();
+    const old = names
+      .map((name) => join(parent, name))
+      .filter((path) => {
+        try {
+          const stat = lstatSync(path);
+          return (
+            stat.isDirectory() &&
+            (uid === undefined || stat.uid === uid) &&
+            now - stat.mtimeMs > minAge
+          );
+        } catch {
+          return false;
+        }
+      });
+    if (old.length === 0) return;
+    let table;
+    try {
+      table = listEnvironmentTable();
+    } catch (error) {
+      console.error(
+        `Unit suite stale root cleanup skipped: ${error.message.trim().split("\n")[0]}`,
+      );
+      return;
+    }
+    for (const path of old) {
+      if (table.includes(`${RUN_MARKER_ENV}=${path}`)) continue;
+      try {
+        rmSync(path, { recursive: true, force: true });
+      } catch (error) {
+        console.error(
+          `Unit suite stale root ${path} not removed: ${error.message}`,
+        );
+      }
+    }
+  } catch (error) {
+    console.error(`Unit suite stale root cleanup failed: ${error.message}`);
+  }
 }
 
 function listProcessTable() {
