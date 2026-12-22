@@ -296,10 +296,12 @@ export async function resumeOrStartRun({
           : []),
       ],
       history: [],
-      // Saved before setup can fail, so a retry of an early setup failure still names its issue.
+      // Saved before setup can fail, so a retry of an early setup failure still names its issue. A Review's target is
+      // its pull request, saved at the first turn; an association saved earlier would read as an issue target.
       ...(retryMetadata?.sourceAssociation
         ? { sourceAssociation: retryMetadata.sourceAssociation }
-        : isSourceAssociation(suppliedSource)
+        : isSourceAssociation(suppliedSource) &&
+            suppliedTarget?.kind === "issue"
           ? { sourceAssociation: { ...suppliedSource } }
           : {}),
       ...(retryMetadata

@@ -197,3 +197,35 @@ for (const [name, extra, message] of refusedCases)
       code: "ENOENT",
     });
   });
+
+test("a Review that fails before its first turn does not save its source issue as its target", async (t) => {
+  const { directory, source } = await scratch(t);
+  const reviewTask = { ...task, id: "review-pr-5" };
+  await assert.rejects(
+    runTask(
+      reviewTask,
+      { run: () => Promise.reject(new Error("no turn")) } as never,
+      directory,
+      {
+        coordinatorIdentity: identity,
+        startFromMain: { repositoryPath: source },
+        activity: {
+          canonicalDirectory: directory,
+          source: association,
+          review: true,
+          target: { repo: "owner/repo", number: 5, kind: "pull-request" },
+          createTracker: () => ({}),
+        } as never,
+        initializeRunRepository: () => {
+          throw new Error("setup failed");
+        },
+      },
+    ),
+    /setup failed/,
+  );
+  const saved: Record<string, unknown> = JSON.parse(
+    await readFile(join(directory, "review-pr-5.json"), "utf8"),
+  ) as Record<string, unknown>;
+  assert.equal(saved.sourceAssociation, undefined);
+  assert.equal(saved.activityTarget, undefined);
+});
