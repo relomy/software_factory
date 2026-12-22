@@ -520,6 +520,9 @@ test("a workspace with its own npm v3 lockfile has its version read from it and 
     );
   }));
 
+const escapePattern = (text: string) =>
+  text.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
 // The pin's directory is present, its headless-shell build deleted: the #1327 outage.
 async function withBrokenPin(
   body: (
@@ -537,7 +540,7 @@ async function withBrokenPin(
       tools,
       run,
       new RegExp(
-        `executable is missing under ${build.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")}.*delete ${tools.directory.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")}.*node coordinator/browser-tools\\.ts`,
+        `executable is missing under ${escapePattern(build)}.*delete ${escapePattern(tools.directory)}.*node coordinator/browser-tools\\.ts`,
         "u",
       ),
     );
