@@ -56,6 +56,8 @@ export interface FakeSandbox {
   options: SandboxOptions;
   commands: string[];
   runs: AgentRun[];
+  // The standards review's session, which runs before the review's turns (ADR 0020).
+  standardsRuns: AgentRun[];
   closed: boolean;
   // The host PATH when it was opened: Seatbelt takes the sandbox's toolchain PATH from it.
   hostPath: string | undefined;
@@ -218,6 +220,7 @@ async function openHarness({
       options: sandboxProvider.options,
       commands: [],
       runs: [],
+      standardsRuns: [],
       closed: false,
       hostPath: process.env.PATH,
     };
@@ -252,7 +255,10 @@ async function openHarness({
       },
       async run(run: AgentRun) {
         assertOpen();
-        if (run.name === STANDARDS_REVIEW_NAME) return STOCK_STANDARDS_TURN;
+        if (run.name === STANDARDS_REVIEW_NAME) {
+          record.standardsRuns.push(run);
+          return STOCK_STANDARDS_TURN;
+        }
         record.runs.push(run);
         // The review's turns (ADR 0021): the list of the issue's points, the check, which gets the browser validation
         // at the end of its prompt, then the findings. `script.agent` is the check turn.

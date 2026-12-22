@@ -408,6 +408,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     }
     const unavailable: PhaseContext = {
       ...context,
+      // No browser, so no screenshots come after the standards session.
+      screenshotsLater: false,
       browserValidation: await unavailableGuidance(error),
     };
     let result: unknown;

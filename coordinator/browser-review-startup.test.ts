@@ -136,6 +136,28 @@ test("a browser that fails to start leaves the primary error, an evidence record
     );
   }));
 
+const standardsNotices = (harness: { sandboxes: FakeSandbox[] }): string[] =>
+  harness.sandboxes.flatMap((sandbox) =>
+    sandbox.standardsRuns.map((run) => run.promptArgs.repositoryNotice!),
+  );
+
+test("the standards review is told the screenshots come later only when the browser starts", async () => {
+  await withBrowserRunner({}, async (harness) => {
+    await harness.review();
+    const [notice] = standardsNotices(harness);
+    assert.match(notice!, /judged later in this run/u);
+  });
+  await withBrowserRunner(
+    { script: { startup: failedStartup } },
+    async (harness) => {
+      await harness.review();
+      const notices = standardsNotices(harness);
+      assert.equal(notices.length, 1);
+      assert.doesNotMatch(notices[0]!, /judged later in this run/u);
+    },
+  );
+});
+
 test("a startup that hangs is ended by the host's own deadline, which closes the sandbox", () =>
   withBrowserRunner(
     {
