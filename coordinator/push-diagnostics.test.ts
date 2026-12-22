@@ -255,7 +255,7 @@ test("a failed push keeps only the redacted stderr tail", () =>
         error.stderrOutputPath,
         join(diagnosticsDirectory, STDERR_TAIL_FILE),
       );
-      const output = await readFile(error.stderrOutputPath!, "utf8");
+      const output = await readFile(error.stderrOutputPath, "utf8");
       assert.match(output, /rejected by policy \[REDACTED\]/u);
       assertNoFragment(output);
     },

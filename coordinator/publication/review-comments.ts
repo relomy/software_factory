@@ -377,7 +377,7 @@ async function writeReviewBody({
   let live: string | undefined;
   try {
     const read = await tracker.getPullRequest?.({
-      number: published.pullRequest.number as number,
+      number: published.pullRequest.number,
     });
     if (typeof read?.body === "string") live = read.body;
   } catch {

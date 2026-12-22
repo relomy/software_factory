@@ -159,11 +159,11 @@ for (const [name, expiresAt, reason] of [
       fetch: f.app.fetch,
     });
     await assert.rejects(
-      session.gh!(["api", "repos/example/fixture/issues/1"]),
+      session.gh(["api", "repos/example/fixture/issues/1"]),
       new RegExp(`GitHub access failed \\(${reason}; gh api request\\)`, "u"),
     );
     await assert.rejects(
-      session.gh!(["api", "repos/example/fixture/issues/1"]),
+      session.gh(["api", "repos/example/fixture/issues/1"]),
       new RegExp(`stopped after ${reason}: gh api request$`, "u"),
     );
   });

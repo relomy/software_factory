@@ -226,11 +226,12 @@ export async function publishDraftPullRequest({
       );
     if (
       reportOnly &&
-      (recoveredPullRequest!.head !== commit ||
-        recoveredPullRequest!.baseBranch !== base ||
-        recoveredPullRequest!.state !== "open" ||
-        recoveredPullRequest!.crossRepository !== false ||
-        recoveredPullRequest!.draft !== prior!.pullRequest!.draft)
+      recoveredPullRequest &&
+      (recoveredPullRequest.head !== commit ||
+        recoveredPullRequest.baseBranch !== base ||
+        recoveredPullRequest.state !== "open" ||
+        recoveredPullRequest.crossRepository !== false ||
+        recoveredPullRequest.draft !== prior!.pullRequest!.draft)
     )
       throw new Error(
         "The published pull request no longer matches the saved outcome; inspect it before retrying",

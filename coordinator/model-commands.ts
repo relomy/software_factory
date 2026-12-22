@@ -106,7 +106,7 @@ function codexCommandText(command: unknown) {
     !command.every((part) => typeof part === "string")
   )
     return undefined;
-  const parts = command as string[];
+  const parts = command;
   const shell = basename(parts[0]!);
   return parts.length >= 3 &&
     SHELLS.has(shell) &&

@@ -11,7 +11,7 @@ const passThrough = (options: Options) => options;
 const never = () => new Promise<never>(() => {});
 
 async function open({
-  createBase = async () => undefined as unknown,
+  createBase = async () => undefined,
   exec = async () => ({ exitCode: 0, stdout: "", stderr: "" }),
   refuseMount = false,
   stopTagged = async () => {},
@@ -121,7 +121,7 @@ const withBase = (
     {
       reviewSignal: extra.reviewSignal,
       base: { revision: extra.revision ?? "mergebase" },
-    } as never,
+    },
   );
 
 test(

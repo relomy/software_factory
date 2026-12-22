@@ -161,7 +161,7 @@ export function reportOptions(client: ReturnType<typeof fakeClient>) {
       reporter: createIssueReporter({
         session: fakeWriterSession({ mode: "explicit-credential" }),
         client,
-      } as ReporterOptions),
+      }),
     },
   };
 }

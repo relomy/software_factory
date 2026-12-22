@@ -323,7 +323,7 @@ export function makeCheckCorrection({
       throw new Error(
         `The saved run records no passing checks at the starting commit ${commit}; a review's fix commits are not checked against a baseline run`,
       );
-    return { result: "passed", findings: [] } as CheckResult;
+    return { result: "passed", findings: [] };
   };
   const fixChecks = async (head: string): Promise<FixChecksVerdict> => {
     const previous = state.currentHead;

@@ -98,13 +98,13 @@ export function createGuardedGit({
       try {
         if (args[0] === "push" && access)
           // oxlint-disable-next-line eslint/no-await-in-loop -- A push is attempted once: the loop only repeats `ls-remote`.
-          return (await runObservedPush({
+          return await runObservedPush({
             args,
             cwd,
             env: childEnv,
             diagnosticsDirectory,
             secrets: secrets(),
-          })) as GitResult;
+          });
         // oxlint-disable-next-line eslint/no-await-in-loop -- Each retry waits for the attempt before it.
         return await execFileAsync("git", args, { cwd, env: childEnv });
       } catch (error) {

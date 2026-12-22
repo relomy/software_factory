@@ -164,7 +164,7 @@ function ghIsPullRequest(): HookDependencies["isPullRequest"] {
         return createIsPullRequest(
           createApi({ GITHUB_REPOSITORY: repository, GITHUB_TOKEN: token }),
           { tokenSet: Boolean(token) },
-        ) as (number: number) => Promise<boolean>;
+        );
       })();
       lookups.set(key, lookup);
     }

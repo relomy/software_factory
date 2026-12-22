@@ -12,7 +12,6 @@ import {
   SAVED_ID,
   withReviewRequest,
 } from "./review-request-fixture.ts";
-import type { ReviewRequestDeps } from "./review-request-fixture.ts";
 import { keepTrusted, type TrustPolicy } from "./trusted-text.ts";
 
 const stateDirectory = () => mkdtemp(join(tmpdir(), "replay-trust-state-"));
@@ -48,7 +47,7 @@ async function replayAs(
         await stateDirectory(),
         ...(replay ? ["--replay"] : []),
       ),
-      { ...production, gh, env } as ReviewRequestDeps,
+      { ...production, gh, env },
     );
   });
   assert.ok(result);

@@ -130,7 +130,7 @@ test("a saved run can link to a confirmed review comment using its saved PR and 
     reviewCommentPosted: true,
     review: { commentId: 1 },
     publication: { pullRequest: { url: "https://example.invalid/pull/7" } },
-  } as Parameters<typeof buildRunReport>[0]);
+  });
   assert.match(report, reviewLink);
   assert.ok(!report.includes(summary));
   assert.ok(!report.includes(details));

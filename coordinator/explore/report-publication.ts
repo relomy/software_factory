@@ -218,11 +218,11 @@ export async function publishExploreRun(
         }
         if (
           !existing &&
-          (github.identity?.mode !== savedIdentity!.mode ||
-            github.identity?.login !== savedIdentity!.login)
+          (github.identity?.mode !== savedIdentity.mode ||
+            github.identity?.login !== savedIdentity.login)
         )
           throw new Error(
-            `Explore publication writer identity changed (saved ${savedIdentity!.mode} ${savedIdentity!.login}, current ${github.identity?.mode} ${github.identity?.login}); restore the saved writer identity before retrying`,
+            `Explore publication writer identity changed (saved ${savedIdentity.mode} ${savedIdentity.login}, current ${github.identity?.mode} ${github.identity?.login}); restore the saved writer identity before retrying`,
           );
         if (!existing) {
           validateExploreTarget(

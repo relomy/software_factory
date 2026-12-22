@@ -54,8 +54,8 @@ export async function run(
     assertModelSelection(runner.modelSelection);
     if (
       context.modelSelection !== undefined &&
-      (context.modelSelection?.provider !== runner.modelSelection!.provider ||
-        context.modelSelection?.model !== runner.modelSelection!.model)
+      (context.modelSelection?.provider !== runner.modelSelection.provider ||
+        context.modelSelection?.model !== runner.modelSelection.model)
     )
       throw new Error(
         "Phase selection does not match the runner's saved requested identity",

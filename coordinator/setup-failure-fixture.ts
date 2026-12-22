@@ -49,7 +49,7 @@ export async function savedSetupFailure({
             },
           }),
         ),
-    } as never,
+    },
     stateDirectory,
     {
       coordinatorIdentity: identity,
@@ -59,7 +59,7 @@ export async function savedSetupFailure({
         canonicalDirectory: stateDirectory,
         source: { repo, issue },
         createTracker: () => ({}),
-      } as never,
+      },
       initializeRunRepository: ({ startingCommit, record }) =>
         initializeRunRepository({
           sourcePath: source,

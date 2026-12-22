@@ -43,7 +43,7 @@ test("an unattended Explore mints a repository-scoped installation token and wri
     session.gitAccess!.env.GIT_CONFIG_VALUE_2,
     `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
   );
-  await session.gh!(["api", "repos/example/fixture/issues/1"]);
+  await session.gh(["api", "repos/example/fixture/issues/1"]);
   assert.equal(f.calls[0]!.env!.GH_TOKEN, token);
   assert.deepEqual(session.args, [
     "explore",
@@ -84,7 +84,7 @@ test("a missing, unreadable, empty, invalid or misplaced App key is refused befo
       // oxlint-disable-next-line eslint/no-await-in-loop -- Rewrite the one key file serially between cases.
       await writeFile(f.keyFile, contents);
       // oxlint-disable-next-line eslint/no-await-in-loop -- Rewrite the one key file serially between cases.
-      await chmod(f.keyFile, mode!);
+      await chmod(f.keyFile, mode);
     }
     // oxlint-disable-next-line eslint/no-await-in-loop -- Each case must see the key file the previous one left.
     await assert.rejects(

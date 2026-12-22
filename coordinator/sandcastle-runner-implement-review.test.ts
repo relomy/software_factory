@@ -43,7 +43,7 @@ for (const provider of PROVIDERS)
         replies: [CHECK, list(finding({ confirmed: false }))],
       },
       async (harness) => {
-        const result = await harness.run(undefined, CONTEXT as never);
+        const result = await harness.run(undefined, CONTEXT);
         assert.doesNotMatch(harness.agents[0]!, /output-schema|json-schema/u);
         // The first prompt: the issue and its discussion, then the instruction to list the points. No diff command
         // and no pull request description.
@@ -84,7 +84,7 @@ test("nothing is fixed when nothing is confirmed, and there is no settle turn", 
       replies: [CHECK, list(finding({ confirmed: false, title: "Unsettled" }))],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       assert.equal(harness.prompts.length, 2);
       assert.doesNotMatch(harness.prompts.join("\n"), /Settle each suspicion/u);
       const [saved] = result.findings as Array<Record<string, unknown>>;
@@ -98,7 +98,7 @@ test("the findings prompt carries the standards review", () =>
   withHarness(
     { implement: true, replies: [CHECK, list()] },
     async (harness) => {
-      await harness.run(undefined, CONTEXT as never);
+      await harness.run(undefined, CONTEXT);
       assert.match(
         harness.prompts[1]!,
         /<standards-review>\n[^\n]+\n<\/standards-review>/u,
@@ -128,7 +128,7 @@ test("a confirmed finding is saved, then fixed with the implement run's fix prom
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       assert.equal(harness.prompts.length, 3);
       assert.match(
         harness.prompts[2]!,
@@ -157,7 +157,7 @@ test("a fix turn that fails leaves the findings unresolved and the review is sti
       replies: [CHECK, list(finding()), () => new Error("the model failed")],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       assert.equal(result.result, "reviewed");
       const [saved] = result.findings as Array<Record<string, unknown>>;
       assert.equal(saved!.disposition, "unresolved");
@@ -179,7 +179,7 @@ test("a fix reply that cannot be used is discarded and the findings stand unreso
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       const [saved] = result.findings as Array<Record<string, unknown>>;
       assert.equal(saved!.disposition, "unresolved");
       assert.match(String(saved!.reason), /could not be used/u);
@@ -201,7 +201,7 @@ test("what the first turns leave in the worktree is discarded and recorded", () 
       ],
     },
     async (harness) => {
-      await harness.run(undefined, CONTEXT as never);
+      await harness.run(undefined, CONTEXT);
       assert.deepEqual(harness.discards, [
         { commits: [FIXED], files: ["scratch.txt"], after: "review" },
       ]);
@@ -216,17 +216,14 @@ for (const [label, replies] of [
 ] as Array<[string, Array<string | (() => Error)>]>)
   test(`${label} fails the review phase and keeps what was written`, () =>
     withHarness({ implement: true, replies }, async (harness) => {
-      await assert.rejects(harness.run(undefined, CONTEXT as never));
+      await assert.rejects(harness.run(undefined, CONTEXT));
     }));
 
 test("a first turn that lists nothing fails the phase", () =>
   withHarness(
     { implement: true, prose: "  ", replies: [] },
     async (harness) => {
-      await assert.rejects(
-        harness.run(undefined, CONTEXT as never),
-        /wrote no review/u,
-      );
+      await assert.rejects(harness.run(undefined, CONTEXT), /wrote no review/u);
     },
   ));
 
@@ -249,7 +246,7 @@ test("a corrected description comes back with the result when no commit was need
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       assert.equal(result.prSummary, DESCRIPTION.prSummary);
       assert.equal(result.prEvidence, DESCRIPTION.prEvidence);
       assert.equal(result.prMergeDanger, DESCRIPTION.prMergeDanger);
@@ -286,7 +283,7 @@ test("a description that breaks the text rules gets one correction, and the corr
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       assert.equal(harness.prompts.length, 4);
       assert.match(
         harness.prompts[3]!,
@@ -314,7 +311,7 @@ test("a description that stays unusable keeps the old one and the finding stands
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       assert.equal(result.result, "reviewed");
       assert.equal(result.prSummary, undefined);
       const [saved] = result.findings as Array<Record<string, unknown>>;
@@ -355,7 +352,7 @@ test("a code fix named by a short commit stays fixed when the description it cam
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       assert.equal(result.prSummary, undefined);
       const [saved] = result.findings as Array<Record<string, unknown>>;
       assert.equal(saved!.disposition, "fixed");
@@ -379,7 +376,7 @@ test("the evidence rung the findings report comes back in the review's result", 
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       assert.deepEqual(result.screenshotEvidence, { rung: "isolated-render" });
     },
   ));
@@ -394,7 +391,7 @@ test("a blocked list ends the review as blocked with the text written so far", (
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       assert.equal(result.result, "blocked");
       assert.equal(result.blocker, "No issue.");
     },
@@ -404,7 +401,7 @@ test("a settle reply is never asked for", () =>
   withHarness(
     { implement: true, replies: [CHECK, list(suspicion())] },
     async (harness) => {
-      await harness.run(undefined, CONTEXT as never);
+      await harness.run(undefined, CONTEXT);
       assert.equal(settled().length > 0, true);
       assert.equal(harness.prompts.length, 2);
     },
@@ -433,7 +430,7 @@ test("a required finding reported fixed with no commit stands unresolved, though
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, CONTEXT as never);
+      const result = await harness.run(undefined, CONTEXT);
       const [code, description] = result.findings as Array<
         Record<string, unknown>
       >;
@@ -540,7 +537,7 @@ test("the review saves one record for its list and one for its fix turn, each wi
       ],
     },
     async (harness) => {
-      await harness.run(undefined, CONTEXT as never);
+      await harness.run(undefined, CONTEXT);
       const sources = harness.evidence.map(
         (item) =>
           (item as { resultRead?: { source?: string } }).resultRead?.source,

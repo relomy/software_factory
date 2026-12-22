@@ -63,12 +63,12 @@ const identity = { mode: "gh-fallback" as const, login: "operator" };
 
 const code = await runUpdateBranchCommand(process.argv.slice(2), {
   session: { mode: "gh-fallback", secrets: () => [] } as never,
-  createWriters: async () => ({ tracker, identity }) as never,
+  createWriters: async () => ({ tracker, identity }),
   createActivityTracker: () => ({ tracker, identity }),
   writeRunRecord: async (record) => {
     writeFileSync(join(shared, "run-record.json"), JSON.stringify(record));
   },
-  createPhaseRunner: (async () => ({
+  createPhaseRunner: async () => ({
     // The slow step: a real process that stays until the run's signal says stop, and is stopped then.
     run: (_phase: string, context: { signal?: AbortSignal }) =>
       new Promise((_resolve, reject) => {
@@ -89,6 +89,6 @@ const code = await runUpdateBranchCommand(process.argv.slice(2), {
         writeFileSync(join(shared, "checks.started"), "");
       }),
     close: async () => undefined,
-  })) as never,
+  }),
 });
 process.exitCode = code;

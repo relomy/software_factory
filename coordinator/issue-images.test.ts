@@ -67,7 +67,7 @@ test("a private repository's image is matched to its signed address and saved un
   });
   assert.deepEqual(result?.failures, []);
   assert.equal(result?.images.length, 1);
-  const [image] = result!.images;
+  const [image] = result.images;
   assert.equal(image!.path, join(directory, "image-1.png"));
   assert.equal(image!.alt, "Home mock-up");
   assert.equal(image!.place, "line 3 of the issue body");
@@ -341,7 +341,7 @@ test("no signed address or query string reaches the failures or the prompt text"
     directory: await inputs(),
     fetch,
   });
-  const text = renderIssueImages(result!);
+  const text = renderIssueImages(result);
   assert.doesNotMatch(
     JSON.stringify(result) + text,
     /SECRET-SIGNATURE|IN-BODY|jwt/u,
@@ -360,7 +360,7 @@ test("the prompt text lists each file with its alt text and place, and each fail
     directory,
     fetch,
   });
-  const text = renderIssueImages(result!);
+  const text = renderIssueImages(result);
   assert.ok(text.includes(join(directory, "image-1.png")));
   assert.ok(text.includes("Home mock-up"));
   assert.ok(text.includes("line 1 of the issue body"));

@@ -240,11 +240,11 @@ function parseAbandonArguments(args: string[]) {
       options.attestStopped = true;
     else if (
       names[arg] &&
-      options[names[arg]!] === undefined &&
+      options[names[arg]] === undefined &&
       args[i + 1] !== undefined &&
       !args[i + 1]!.startsWith("--")
     )
-      options[names[arg]!] = args[++i];
+      options[names[arg]] = args[++i];
     else throw new Error(ABANDON_USAGE);
   }
   return options;

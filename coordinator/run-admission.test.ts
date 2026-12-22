@@ -330,7 +330,7 @@ test("a routed retry of a setup failure that never saved its association starts 
           canonicalDirectory: stateDir,
           source: admitted.sourceIssue,
           createTracker: () => ({}),
-        } as never,
+        },
       },
     );
     assert.equal(dispatched, 1);

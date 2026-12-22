@@ -14,7 +14,7 @@ test("contradictory model counts remain unverified beside the recorded passing c
     status: "human-review",
     implementationReport: { summary },
     checkAttempts: [{ attempt: 1, result: "passed", head: NEXT }],
-  } as RunReportState);
+  });
   const label = "Implementation summary (model-reported, unverified)";
   assert.ok(body.includes(`${label}\n\n${summary}`));
   assert.ok(
@@ -343,7 +343,7 @@ test("a passing run's Verified facts list every configured check command, in ord
     status: "human-review",
     executionConfig: { runner: "fixture", checkCommands },
     checkAttempts: [{ attempt: 1, result: "passed", head: NEXT }],
-  } as RunReportState);
+  });
   const facts = body.slice(body.indexOf("### Verified facts"));
   assert.ok(
     facts.includes(

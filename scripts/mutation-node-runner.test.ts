@@ -35,8 +35,8 @@ test("native runner stops a mutant at the first failing covering test file", asy
   await runner.init();
   const dry = await runner.dryRun();
   assert.equal(dry.status, "complete", JSON.stringify(dry));
-  assert.equal(dry.tests!.length, 3);
-  const all = dry.tests!.map((item: { fileName: string }) => item.fileName);
+  assert.equal(dry.tests.length, 3);
+  const all = dry.tests.map((item: { fileName: string }) => item.fileName);
   all.forEach((file: string, index: number) =>
     runner.durations!.set(file, index),
   );

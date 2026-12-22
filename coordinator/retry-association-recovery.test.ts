@@ -35,7 +35,7 @@ const trusted = { repo: "owner/repo", issue: 1, sourcePath: checkout };
 const savedRepository = failure.record.runRepository as Record<string, unknown>;
 
 function legacy(extra: Record<string, unknown> = {}): RetryCandidate {
-  return { ...failure.record, ...extra } as RetryCandidate;
+  return { ...failure.record, ...extra };
 }
 // The saved run repository with some of its fields replaced; a `undefined` value removes the field.
 function repository(patch: Record<string, unknown>) {
@@ -81,7 +81,7 @@ test("conflicting or ambiguous identity is refused with a next step", () => {
   for (const [name, saved] of cases) {
     const decision = retryProblem(saved, options);
     assert.equal(decision.refusal, "unavailable-record", name);
-    assert.match(decision.message!, /identity/u, name);
+    assert.match(decision.message, /identity/u, name);
     const routed = routeImplementRequest(saved, options);
     assert.equal(routed.route, "refuse", name);
     assert.match(

@@ -58,7 +58,7 @@ async function standardsHarness({
     },
   });
   const harness = await agentPhaseHarness(
-    (async (options: Options & { resumeSession?: string; prompt?: string }) => {
+    async (options: Options & { resumeSession?: string; prompt?: string }) => {
       // A pull request review resumes its session through `sandbox.run`.
       if (options.resumeSession !== undefined) {
         prompts.push(options.prompt!);
@@ -92,7 +92,7 @@ async function standardsHarness({
         };
       }
       return turn("1. Points the issue asks for.", ["Every point is met."]);
-    }) as ModelTurn,
+    },
     { provider, scriptedStandards: true },
   );
   const commands: string[] = [];

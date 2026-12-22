@@ -18,7 +18,7 @@ import { sumUsage, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
 import { replayFacts } from "./replay-facts.ts";
 import type { NormalisedReviewGate } from "./review-gate.ts";
-import { readReview, type SavedReviewState } from "./saved-review.ts";
+import { readReview } from "./saved-review.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
  * usage per phase and for the run, where 1 had the string `not-reported` (#1084). */
@@ -186,7 +186,7 @@ function secondsBetween(from: unknown, to: unknown) {
 
 function reviewOf(state: SavedObject, unreadable: boolean): RunRecordReview {
   if (unreadable) return "unknown";
-  return readReview(state as SavedReviewState).gate ?? "not-reviewed";
+  return readReview(state).gate ?? "not-reviewed";
 }
 
 // The last model a phase's observations name; a model the run never observed is `unknown`.
@@ -328,9 +328,7 @@ export function composeRunRecord(
   if (state.kind === "update-branch") return updateBranchRecord(state);
   const outcome = readRunOutcome(state);
   const taskId = closedOrNull(ID, state.taskId);
-  const target = savedActivityTarget(
-    state as Parameters<typeof savedActivityTarget>[0],
-  );
+  const target = savedActivityTarget(state);
   const history = (Array.isArray(state.history) ? state.history : []).map(
     asObject,
   );
@@ -356,7 +354,7 @@ export function composeRunRecord(
     },
     runId:
       closedOrNull(ID, runId) ??
-      closedOrNull(ID, executionRun(state as never, taskId ?? undefined).runId),
+      closedOrNull(ID, executionRun(state, taskId ?? undefined).runId),
     taskId,
     runNumber:
       state.runNumber === 2 || state.runNumber === 3 ? state.runNumber : 1,

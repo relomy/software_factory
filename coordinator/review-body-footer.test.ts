@@ -47,7 +47,7 @@ async function updatedBody(
   };
   const { task, state } = reviewable(fixed, { startingCommit: main });
   await completeReview({
-    publication: { git: publisher, tracker } as never,
+    publication: { git: publisher, tracker },
     task,
     state: {
       ...state,

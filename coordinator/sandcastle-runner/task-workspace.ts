@@ -251,7 +251,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
           options: SandboxOptions,
         ) => unknown,
         sandboxToolPath: () => this.sandboxToolPath,
-        setupCommands: settings.setup as never[],
+        setupCommands: settings.setup,
         prepareSetup: settings.createSetupPreparer({
           sourcePath: this.#runRepository?.sourcePath ?? this.#sourcePath,
           directory: `${settings.runtimeDirectory}-setup-inputs`,

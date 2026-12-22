@@ -201,13 +201,7 @@ async function openHarness({
   const supportsGrant = installedSandcastle
     ? undefined
     : (grantCheck ?? (() => true));
-  const fixture = (await nativeFixture()) as {
-    root: string;
-    source: string;
-    codexHome: string;
-    claudeTokenFile: string;
-    head: string;
-  };
+  const fixture = await nativeFixture();
   const root = await realpath(fixture.root);
   hostGit(fixture.source, "remote", "add", "origin", origin);
   const sandboxes: FakeSandbox[] = [];

@@ -84,7 +84,7 @@ export function castParentheses(
   const flags: Finding[] = [];
   code.forEach((token, index) => {
     if (token.kind !== "word" || token.text !== "as") return;
-    const erased = stripped.slice(raw[token.start]!, raw[token.end - 1]! + 1);
+    const erased = stripped.slice(raw[token.start], raw[token.end - 1]! + 1);
     if (!/^\s+$/.test(erased)) return;
     let open = index - 1;
     while (open >= 0 && isChain(code[open]!)) open -= 1;

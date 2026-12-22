@@ -143,10 +143,10 @@ async function imageRun(
       fetchIssue: issueFetcher(gh, {
         trust: async () => ({ appLogin: APP }),
         images: {
-          fetch: (async (url: unknown, init?: RequestInit) => {
+          fetch: async (url: unknown, init?: RequestInit) => {
             fetched.push({ url: String(url), init });
             return new Response(PNG);
-          }) as typeof globalThis.fetch,
+          },
         },
       }),
       ...(inputsDirectory ? { inputsDirectory: () => directory } : {}),

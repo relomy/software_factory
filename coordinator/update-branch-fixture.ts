@@ -152,7 +152,7 @@ export function scenario(root: string) {
           records.push(record);
         },
         ...overrides,
-      } as UpdateBranchDependencies & { records: unknown[] };
+      };
     },
   };
 }

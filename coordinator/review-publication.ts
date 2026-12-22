@@ -184,7 +184,7 @@ export function makeFinalReview({
           | undefined) ?? [],
       screenshotsCommit: state.reviewScreenshotsCommit as string | undefined,
       unmetNote: state.unmetVisualEvidenceNote,
-      beforeNote: state.reviewBeforeNote as string | undefined,
+      beforeNote: state.reviewBeforeNote,
       hold: held,
       onPost: async (commentId) => {
         state.reviewCommentId = commentId;

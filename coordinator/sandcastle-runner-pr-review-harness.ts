@@ -154,7 +154,7 @@ export async function reviewHarness({
     },
   });
   const harness = await agentPhaseHarness(
-    (async (
+    async (
       options: Parameters<ModelTurn>[0] & {
         prompt?: string;
         resumeSession?: string;
@@ -192,7 +192,7 @@ export async function reviewHarness({
           .map((event) => event.text),
       );
       return turn(texts.join(""));
-    }) as ModelTurn,
+    },
     {
       provider,
       ...(native ? { requiresTerminationConfirmation: () => true } : {}),

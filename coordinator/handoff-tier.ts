@@ -173,8 +173,10 @@ function publishedFiles({ publishedChanges, currentHead }: HandoffRun) {
     : undefined;
 }
 
-const savedRules = ({ executionConfig }: HandoffRun) =>
-  (executionConfig as { handoff?: HandoffConfig } | undefined)?.handoff;
+const savedRules = ({ executionConfig }: HandoffRun) => {
+  const saved: { handoff?: HandoffConfig } | undefined = executionConfig;
+  return saved?.handoff;
+};
 
 /** The handoff to save for an implement run that ends `human-review`, with the head it was computed for. */
 export function runHandoff(run: HandoffRun): RunHandoff {

@@ -286,7 +286,7 @@ async function phaseSummary(
     modelCommands: records.map(withShownPath),
     usage:
       usages.length && usages.every((usage) => usage !== undefined)
-        ? sumUsage(usages as TokenUsage[])
+        ? sumUsage(usages)
         : null,
     ...(isPrReviewResult(facts.result) ? { builtReview: facts.result } : {}),
     submissions: !records.length

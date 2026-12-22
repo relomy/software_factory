@@ -340,7 +340,7 @@ test("model text, issue comments and errors cannot forge or alter a record", () 
   const report = buildRunReport(state as never);
   const { record } = parseRunComment(report);
   assert.deepEqual(record, composeRunRecord(state));
-  assert.equal(record!.stopCategory, "factory-fault");
+  assert.equal(record.stopCategory, "factory-fault");
   // Only the record's own marker survives at the start of a line.
   assert.equal(
     report.match(/^<!-- software-factory-run-record:/gmu)?.length,

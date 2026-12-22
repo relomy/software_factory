@@ -26,7 +26,6 @@ import { fakeWriterSession } from "./writer-session-fake.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 type CreateRequest = { base: string; body: string };
-type ProductionArgs = Parameters<typeof createProductionPublication>[0];
 
 test("passing checks publish the branch from main and open one draft PR before review", () =>
   environment(async ({ remote, work, stateDirectory }) => {
@@ -312,7 +311,7 @@ test("production publication fails closed on a session that cannot write", () =>
       session: fakeWriterSession({ mode: "explicit-credential" }),
       repositoryPath: ".",
       tracker,
-    } as ProductionArgs).git,
+    }).git,
   );
 });
 
