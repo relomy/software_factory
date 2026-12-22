@@ -159,6 +159,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       return super.runAgentPhase(phase, implementation);
     }
     if (phase !== "review") return super.runAgentPhase(phase, context);
+    // The implement review's standards session runs before the screenshots, so it is told they come later.
+    context = { ...context, screenshotsLater: true };
     const { tools } = this.settings;
     const { taskSandboxes } = this;
     if (!taskSandboxes) throw new Error("The review runner has no open task");

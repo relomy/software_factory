@@ -43,6 +43,7 @@ export async function runStandardsReview(
     context: {
       observation: unknown;
       signal?: AbortSignal;
+      screenshotsLater?: boolean;
       captureEvidence?: EvidenceContext["captureEvidence"];
       recordReviewDiscard?: (discarded: {
         commits: string[];
@@ -68,6 +69,7 @@ export async function runStandardsReview(
   const prompt = await buildStandardsReviewPrompt(
     built.followUp?.baseCommit ?? undefined,
     Boolean((await runner.readStandards()).trim()),
+    context.screenshotsLater,
   );
   const recorder = finalMessageRecorder();
   let turn: { stdout: string } | undefined;

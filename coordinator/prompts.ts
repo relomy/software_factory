@@ -37,6 +37,8 @@ interface PromptContext {
   // The standards review session's final message, or the notice that none is available; set by the runner.
   standardsReview?: string;
   noBrowserNotice?: string;
+  // Set when the repository is on the browser allowlist: the standards review is told screenshots come later.
+  screenshotsLater?: boolean;
   setupRan?: boolean;
   // A pull request review: the review is `pr-review.md`, one page. Any other review starts with `implement-review-list.md`.
   prReview?: boolean;
@@ -205,10 +207,14 @@ export const NO_STANDARDS_REVIEW = "No standards review is available.";
 const NO_STANDARDS_FILE_NOTICE =
   "This repository has no `CODING_STANDARDS.md`. Only steps 2, 5 and 6 apply, and the verdict is `Standards: PASS`.";
 
+const SCREENSHOTS_LATER_NOTICE =
+  'This run\'s browser review takes the screenshots after this session and judges them. Report a rule about screenshots as "judged later in this run". Still judge everything else those rules ask of the diff, such as fixture data for a changed UI state.';
+
 /** The standards review session's prompt (ADR 0020): its template, and the two arguments it references. */
 export async function buildStandardsReviewPrompt(
   baseCommit: string | undefined,
   hasStandards: boolean,
+  screenshotsLater = false,
 ): Promise<BuiltPrompt> {
   const promptFile = join(PROMPT_DIRECTORY, "standards-review.md");
   return {
@@ -217,7 +223,12 @@ export async function buildStandardsReviewPrompt(
     template: await readFile(promptFile, "utf8"),
     arguments: {
       baseCommit,
-      repositoryNotice: hasStandards ? "" : NO_STANDARDS_FILE_NOTICE,
+      repositoryNotice: [
+        hasStandards ? "" : NO_STANDARDS_FILE_NOTICE,
+        screenshotsLater ? SCREENSHOTS_LATER_NOTICE : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
     },
     architectureReview: false,
   };
