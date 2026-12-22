@@ -31,7 +31,7 @@ A **Review issue** (see [GLOSSARY.md](../../GLOSSARY.md)) runs the architecture-
 
 ### Candidate issues
 
-After a review's report is published on a normal end (`complete` or `inconclusive`), the host files each candidate as its own top-level issue in the same repository, labelled `needs-triage` and nothing else ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md), amendment of #896). The title is the candidate's; the body is its brief (problem and evidence, options with trade-offs, open questions) with no verdict, and its last line is this footer, built by the host from the run id and the review issue's number:
+After a review's report is published on a normal end (`complete` or `inconclusive`), the host files each candidate as its own top-level issue in the same repository, labelled `needs-triage` and `architecture` and nothing else (never `agent:implement`) ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md), amendment of #896). The title is the candidate's; the body is its brief (problem and evidence, options with trade-offs, open questions) with no verdict, and its last line is this footer, built by the host from the run id and the review issue's number:
 
 ```text
 Proposed by Explore run <run-id> from architecture review #<issue>

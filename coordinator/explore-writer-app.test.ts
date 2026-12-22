@@ -239,7 +239,7 @@ test("an unattended architecture review files its candidate and closes the revie
   assert.equal(posts[1]!.env?.GH_TOKEN, f.app.tokens[0]);
   assert.deepEqual(
     (JSON.parse(posts[1]!.input!) as { labels: string[] }).labels,
-    ["needs-triage"],
+    ["needs-triage", "architecture"],
   );
   const close = f.gh.calls.findIndex((call) => call.args.includes("PATCH"));
   assert.ok(close > f.gh.calls.indexOf(posts[1]!));

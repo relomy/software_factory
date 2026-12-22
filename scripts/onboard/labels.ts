@@ -71,6 +71,11 @@ export const FACTORY_LABELS: readonly LabelSpec[] = [
     description:
       "Not now: stays open, and no one works on it until the owner asks",
   },
+  {
+    name: "architecture",
+    color: "006b75",
+    description: "Architecture review or proposal",
+  },
 ];
 
 const normalColor = (color: string) => color.replace(/^#/u, "").toLowerCase();
