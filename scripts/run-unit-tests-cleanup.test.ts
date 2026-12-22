@@ -438,3 +438,78 @@ test("startup keeps an old root a live process names by the real path when TMPDI
   assert.equal(result.status, 0, result.stderr);
   assert.equal(existsSync(named), true);
 });
+
+test("a run that is SIGKILLed leaves its root, and the next start removes it once it is past the age limit", async (t) => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "unit-test-fixture-")));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const parent = join(base, "parent");
+  mkdirSync(parent);
+  const pidFile = join(base, "pid");
+  const primaryPidFile = join(base, "primary-pid");
+  const child = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `import { runUnitTests } from ${JSON.stringify(runner.href)};
+       process.exitCode = await runUnitTests([${JSON.stringify(hang)}], {
+         countSpawns: false,
+       });`,
+    ],
+    {
+      env: childEnv({
+        ...process.env,
+        TMPDIR: parent,
+        UNIT_TEST_FIXTURE_PID_FILE: pidFile,
+        UNIT_TEST_FIXTURE_PRIMARY_PID_FILE: primaryPidFile,
+      }),
+      // The orphans inherit this pipe, so it closes only when every one of them is gone.
+      stdio: ["ignore", "pipe", "ignore"],
+    },
+  );
+  child.stdout.resume();
+  const pids: number[] = [];
+  const killOrphans = () => {
+    for (const pid of pids) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Already gone.
+      }
+    }
+  };
+  t.after(() => {
+    child.kill("SIGKILL");
+    killOrphans();
+  });
+  const deadline = Date.now() + 30_000;
+  const readPid = (file: string) =>
+    existsSync(file) ? Number(readFileSync(file, "utf8")) : 0;
+  while (
+    (readPid(pidFile) === 0 || readPid(primaryPidFile) === 0) &&
+    Date.now() < deadline
+  ) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Poll until the fixture has started.
+    await setTimeout(50);
+  }
+  pids.push(readPid(pidFile), readPid(primaryPidFile));
+  assert.ok(
+    pids.every((pid) => pid > 0),
+    "fixture did not start",
+  );
+  const exited = once(child, "exit");
+  child.kill("SIGKILL");
+  await exited;
+  // The runner is gone and nothing removed its root. End its orphans, then
+  // wait for the last of them to close the pipe so none still writes there.
+  killOrphans();
+  await once(child.stdout, "close");
+  const [left] = rootsIn(parent);
+  assert.ok(left !== undefined, "the SIGKILLed run left no root to remove");
+  assert.equal(rootsIn(parent).length, 1);
+  const old = new Date(Date.now() - 3 * HOUR_MS);
+  utimesSync(join(parent, left), old, old);
+  const result = startupRun(parent, 'listEnvironmentTable: () => "",');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(rootsIn(parent), []);
+});
