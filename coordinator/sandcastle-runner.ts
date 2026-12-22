@@ -165,6 +165,10 @@ export class SandcastlePhaseRunner {
   close(options?: { discard?: boolean }) {
     return this.#workspace.close(options);
   }
+  // After `close`, from `closeExecution`: stops what the run left running in its own folders.
+  sweepLeftovers() {
+    return this.#workspace.sweepLeftovers();
+  }
   async open(
     signal?: AbortSignal,
     expectedHead = this.task.input.head,

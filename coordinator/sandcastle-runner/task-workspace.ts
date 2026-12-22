@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { closeExecution } from "../execution-cleanup.ts";
+import { sweepLeftovers } from "../leftover-processes.ts";
 import { installDotnetShim } from "../dotnet-shim.ts";
 import { gitChildEnv } from "../git-env.ts";
 import { createHostGitExecutor, ensureLocalBranch } from "../host-git-tool.ts";
@@ -82,6 +83,9 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
   #closing = false;
   #closeOutcome: Promise<void> | undefined;
   #cleanupFailure: unknown;
+  // Every worktree the run created or reopened: with the runtime folder, the folders its leftover processes are
+  // swept from (`sweepLeftovers`). The worktrees of update-branch are in the shared checkout, outside the runtime folder.
+  #worktreePaths = new Set<string>();
 
   constructor(settings: RunnerSettings, diagnostics: Diagnostics, exec: Exec) {
     this.#settings = settings;
@@ -225,22 +229,30 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
       this.#nativeExecutionStarted =
         sandboxProvider === seatbelt ||
         settings.requiresTerminationConfirmation(sandboxProvider);
+      const createObserved = async (
+        options: Parameters<typeof createWorktree>[0],
+      ) => {
+        let foundHead: string | null;
+        try {
+          foundHead = this.#findExistingWorktreeHead();
+        } catch {
+          // An unreadable listing is not a fresh worktree: leave the run unobserved.
+          return createWorktree(options) as Promise<TaskWorktree<Sandbox>>;
+        }
+        return observeWorktreeCreation(
+          { foundHead, expectedHead },
+          () => createWorktree(options) as Promise<TaskWorktree<Sandbox>>,
+          async (workspace) => recorders.recordWorkspace?.(workspace),
+        );
+      };
       this.#taskSandboxes = await openTaskSandboxes({
         createWorktree: async (
           options: Parameters<typeof createWorktree>[0],
         ) => {
-          let foundHead: string | null;
-          try {
-            foundHead = this.#findExistingWorktreeHead();
-          } catch {
-            // An unreadable listing is not a fresh worktree: leave the run unobserved.
-            return createWorktree(options) as Promise<TaskWorktree<Sandbox>>;
-          }
-          return observeWorktreeCreation(
-            { foundHead, expectedHead },
-            () => createWorktree(options) as Promise<TaskWorktree<Sandbox>>,
-            async (workspace) => recorders.recordWorkspace?.(workspace),
-          );
+          const created = await createObserved(options);
+          if (created.worktreePath)
+            this.#worktreePaths.add(created.worktreePath);
+          return created;
         },
         worktree: {
           cwd: this.#sourcePath,
@@ -384,6 +396,18 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
       this.#taskSandboxes = undefined;
     })();
     return this.#closeOutcome;
+  }
+
+  // The run's best-effort sweep of leftover processes in its own folders, noted in the private diagnostics (ADR 0008).
+  sweepLeftovers() {
+    return sweepLeftovers({
+      folders: [this.#settings.runtimeDirectory, ...this.#worktreePaths],
+      record: (note) =>
+        this.#diagnostics.write(
+          `${this.#settings.task.id}-leftover-processes-${randomUUID()}.txt`,
+          `${note}\n`,
+        ),
+    });
   }
 
   // The head of a worktree already on the task branch, or null when there is none; throws when it cannot list them.

@@ -90,6 +90,46 @@ export function psSkipReason(
 
 export const testWithPs: SeatbeltTest = testWithSkipReason(psSkipReason());
 
+// The skip reason for tests that need the real `lsof`; undefined where it runs. A missing or sandbox-denied
+// `/usr/sbin/lsof` skips (CI's Linux machines lack it); any other probe failure throws.
+export function lsofSkipReason(run: ProbeRun = spawnSync): string | undefined {
+  const result = run(
+    "/usr/sbin/lsof",
+    ["-a", "-d", "cwd", "-p", String(process.pid), "-Fpn"],
+    {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  if (isLsofMissing(result)) return "/usr/sbin/lsof is missing";
+  return classifyCapability(result, isLsofDenied)
+    ? undefined
+    : "sandbox denies /usr/sbin/lsof";
+}
+
+// The skip reason for tests that need the real `ps` and `lsof`; undefined where both run. A test file calls this
+// itself (`testWithSkipReason(processToolsSkipReason())`), so importing this module alone runs no `lsof`.
+export function processToolsSkipReason(
+  psReason: () => string | undefined = psSkipReason,
+  lsofReason: () => string | undefined = lsofSkipReason,
+): string | undefined {
+  return psReason() ?? lsofReason();
+}
+
+function isLsofMissing(result: ProbeResult): boolean {
+  return (
+    result.error?.path === "/usr/sbin/lsof" && result.error?.code === "ENOENT"
+  );
+}
+
+function isLsofDenied(result: ProbeResult): boolean {
+  return (
+    result.status !== 0 &&
+    result.error?.path === "/usr/sbin/lsof" &&
+    result.error?.code === "EPERM"
+  );
+}
+
 function classifyCapability(
   result: ProbeResult,
   unavailable: (result: ProbeResult) => boolean,

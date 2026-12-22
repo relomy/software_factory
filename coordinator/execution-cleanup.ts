@@ -11,9 +11,38 @@ export interface CloseOptions {
 
 export interface ClosableExecution {
   close?(options?: CloseOptions): unknown;
+  // The run's best-effort sweep of what it left running (ADR 0008). It never rejects and runs after the close, outside
+  // its window, so it can neither fail the close nor lengthen it.
+  sweepLeftovers?(): Promise<unknown>;
 }
 
 const outcomes = new WeakMap<ClosableExecution, Promise<void>>();
+
+// The close, bounded by its window; the timer never outlives it.
+async function closeWithinWindow(
+  runner: ClosableExecution,
+  options?: CloseOptions,
+) {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      Promise.resolve().then(() => runner.close?.(options)),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `Execution cleanup exceeded ${CLEANUP_TIMEOUT_MS}ms; termination is unconfirmed`,
+              ),
+            ),
+          CLEANUP_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function closeExecution(
   runner: (ClosableExecution & object) | null | undefined,
@@ -24,24 +53,13 @@ export function closeExecution(
     outcomes.set(
       runner,
       (async () => {
-        let timer: NodeJS.Timeout | undefined;
         try {
-          await Promise.race([
-            Promise.resolve().then(() => runner.close?.(options)),
-            new Promise((_, reject) => {
-              timer = setTimeout(
-                () =>
-                  reject(
-                    new Error(
-                      `Execution cleanup exceeded ${CLEANUP_TIMEOUT_MS}ms; termination is unconfirmed`,
-                    ),
-                  ),
-                CLEANUP_TIMEOUT_MS,
-              );
-            }),
-          ]);
+          await closeWithinWindow(runner, options);
         } finally {
-          clearTimeout(timer);
+          // Whatever the close did, and after its window: the sweep's outcome is only its own record.
+          await Promise.resolve()
+            .then(() => runner.sweepLeftovers?.())
+            .catch(() => {});
         }
       })(),
     );

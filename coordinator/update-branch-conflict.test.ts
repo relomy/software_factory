@@ -368,3 +368,29 @@ test("the conflict phase is stopped when the run is stopped, and by its own dead
   run.abort(new Error("Received SIGTERM"));
   assert.equal(seen[0]!.aborted, true, "the run's signal reaches the phase");
 });
+
+test("the conflict phase's runner is swept after it closes, also when the phase fails", async () => {
+  const order: string[] = [];
+  const resolveConflict = conflictResolver({
+    git: hostGit,
+    createRunner: () =>
+      Promise.resolve({
+        run: () => Promise.reject(new Error("phase failed")),
+        close: () => void order.push("close"),
+        sweepLeftovers: () => {
+          order.push("sweep");
+          return Promise.resolve();
+        },
+      }),
+  });
+  await assert.rejects(
+    resolveConflict({
+      runId: "update-branch-7-ab",
+      snapshot: "1".repeat(40),
+      baseTip: "2".repeat(40),
+      files: [],
+    } as never),
+    /phase failed/u,
+  );
+  assert.deepEqual(order, ["close", "sweep"]);
+});
