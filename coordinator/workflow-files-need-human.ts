@@ -1,6 +1,7 @@
 // The `workflow-files-need-human` failure category: publication refuses commits that add, change or delete a path under
 // `.github/workflows/`, which the unattended GitHub App cannot write (docs/coordinator/writer-identity.md). Owns the
 // category name, the path test, the error publication throws and the report's manual publishing steps.
+
 import { shellQuote } from "./shell-quote.ts";
 
 /** The `failedStage` a run saves when publication refused its workflow-file changes. */
