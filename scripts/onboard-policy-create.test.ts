@@ -50,7 +50,7 @@ for (const [name, policies] of [
       name: NAME,
       target: "actions",
       enforcement: "active",
-      conditions: { workflow_path: { include: [PATH] } },
+      conditions: { workflow_path: { include: [PATH], exclude: [] } },
       rules: [
         {
           type: "restrict_action_events",
@@ -112,7 +112,7 @@ for (const [name, policy] of [
       name: NAME,
       target: "actions",
       enforcement: "active",
-      conditions: { workflow_path: { include: [PATH] } },
+      conditions: { workflow_path: { include: [PATH], exclude: [] } },
       rules: [
         {
           type: "restrict_action_events",

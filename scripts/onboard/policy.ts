@@ -23,7 +23,7 @@ export interface PolicyBody {
   name: string;
   target: "actions";
   enforcement: "active";
-  conditions: { workflow_path: { include: string[] } };
+  conditions: { workflow_path: { include: string[]; exclude: string[] } };
   rules: {
     type: "restrict_action_events";
     parameters: { allowed_events: string[] };
@@ -34,7 +34,7 @@ export const policyBody = (events: string[]): PolicyBody => ({
   name: POLICY_NAME,
   target: "actions",
   enforcement: "active",
-  conditions: { workflow_path: { include: [FORWARDER_PATH] } },
+  conditions: { workflow_path: { include: [FORWARDER_PATH], exclude: [] } },
   rules: [
     { type: "restrict_action_events", parameters: { allowed_events: events } },
   ],
