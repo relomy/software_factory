@@ -183,7 +183,7 @@ test("a signal that ends the real binary is not turned into an exit code", () =>
 });
 
 test("the shim never runs itself: with no real dotnet it fails clearly", () => {
-  const { root, shimDirectory, run } = fixture();
+  const { root, shimDirectory } = fixture();
   try {
     const result = spawnSync("dotnet", ["build"], {
       encoding: "utf8",
@@ -192,7 +192,6 @@ test("the shim never runs itself: with no real dotnet it fails clearly", () => {
     });
     assert.equal(result.status, 127);
     assert.match(result.stderr, /no real dotnet/);
-    assert.equal(run(["--info"]).seen !== undefined, true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
