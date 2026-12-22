@@ -53,8 +53,6 @@ interface StatusExplanationState
   setupFailure?: SetupFailure | null;
   baselineChecks?: { findings?: string[] } | null;
   checkAttempts?: {
-    head?: string;
-    result?: string;
     attribution?: { check: string; attribution: string }[];
   }[];
   publication?: {
