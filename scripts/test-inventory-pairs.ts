@@ -67,6 +67,8 @@ export type PairSpec = {
   dropMethods?: string[];
   /** The head file exists at base (`--into-existing`); without a selection, its own code. */
   intoExisting?: boolean;
+  /** Differences in the rest of the base file are advisory, not failures (`--advisory-rest`). */
+  advisoryRest?: boolean;
 };
 
 export type PairSources = {
@@ -86,12 +88,40 @@ export type ProveOptions = {
   summary?: boolean;
 };
 
+/** --advisory-rest relaxes the remainder of a base file, so every pair of it must carry the flag or none. */
+function guardAdvisoryRest(pairs: PairSpec[]): void {
+  for (const pair of pairs) {
+    if (pair.advisoryRest && pair.symbols.length + pair.tests.length === 0) {
+      throw new Error(
+        `--advisory-rest needs a --symbol or --test on ${pair.base}=${pair.head}`,
+      );
+    }
+  }
+  // A class keeps a wrapper for a moved method, so a method left behind cannot be told from a copy.
+  for (const pair of pairs.filter((p) => p.advisoryRest)) {
+    const method = pair.symbols.find((symbol) => symbol.includes("."));
+    if (method) {
+      throw new Error(
+        `--advisory-rest cannot be used with the class method ${method} on ${pair.base}=${pair.head}`,
+      );
+    }
+  }
+  for (const { base } of pairs.filter((p) => p.advisoryRest)) {
+    if (pairs.some((p) => p.base === base && !p.advisoryRest)) {
+      throw new Error(
+        `--advisory-rest makes the rest of ${base} advisory: give it to every --pair of ${base}`,
+      );
+    }
+  }
+}
+
 export function proveMoves(
   given: PairSpec[],
   sources: PairSources,
   options: ProveOptions = {},
 ): MoveProof {
   guardBlockConflicts(given);
+  guardAdvisoryRest(given);
   const pairs = destinations(given, sources);
   // The text compared on the head side: as written, or stripped of its types.
   const prepared = new Map<string, HeadText | undefined>();
@@ -280,11 +310,40 @@ export function proveMoves(
       blocks.length > 0 && head
         ? proveSource(compared, blocks, head.parsed[0]!)
         : left.settle(compared);
-    const result = advise(
+    const advised = advise(
       settled?.result ?? compared,
       kept ? [kept] : [],
       settled?.gated,
     );
+    // --advisory-rest: what changed beside the move is listed, not a gate.
+    // A moved symbol still declared here is a copy, not a move: that fails.
+    const leftBehind = head?.parsed[0]
+      ? declaredIn([head.parsed[0]]).flatMap((name) => {
+          const to = movedTo.get(path)?.get(name);
+          return to === undefined || to === path
+            ? []
+            : [
+                {
+                  label: "moved symbol left behind",
+                  fails: true,
+                  detail: `${name} moved to ${to} but is still declared in ${path}`,
+                  removed: [],
+                  added: [],
+                },
+              ];
+        })
+      : [];
+    const result = pairs.some((p) => p.base === path && p.advisoryRest)
+      ? {
+          ...advised,
+          findings: [
+            ...advised.findings.map((f) =>
+              f.fails ? { ...f, fails: false, advisory: true } : f,
+            ),
+            ...leftBehind,
+          ],
+        }
+      : advised;
     const where = head ? path : `${path} (deleted at head)`;
     run.add(
       `remainder of ${path} -> ${where}`,

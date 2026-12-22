@@ -42,6 +42,37 @@ for (const provider of PROVIDERS)
       },
     ));
 
+const evidenceList = (evidence: unknown) =>
+  block(
+    JSON.stringify({
+      result: "reviewed",
+      findings: [finding({ confirmed: false })],
+      screenshotEvidence: evidence,
+    }),
+  );
+
+test("the evidence rung the list reports comes back in the review's result", () =>
+  withHarness(
+    {
+      replies: [
+        evidenceList({ rung: "stated-gap", reason: "no fixture for it" }),
+      ],
+    },
+    async (harness) => {
+      const result = await harness.run();
+      assert.deepEqual(result.screenshotEvidence, {
+        rung: "stated-gap",
+        reason: "no fixture for it",
+      });
+    },
+  ));
+
+test("a list that reports no evidence rung leaves the result without one", () =>
+  withHarness({ replies: [evidenceList(null)] }, async (harness) => {
+    const result = await harness.run();
+    assert.equal("screenshotEvidence" in result, false);
+  }));
+
 test("a finding that is not confirmed is never fixed, and a required one is saved as optional", () =>
   withHarness(
     { replies: [list(finding({ confirmed: false }))] },

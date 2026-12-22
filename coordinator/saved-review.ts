@@ -7,6 +7,7 @@ import type {
   ReviewCriterion,
   ReviewFinding,
   ReviewFindingSet,
+  ScreenshotEvidence,
 } from "./review-findings.ts";
 import {
   reviewGateOf,
@@ -25,6 +26,8 @@ export interface SavedReviewState {
   reviewAuditFlags?: AuditFlag[] | null;
   // Set for a pull request review (ADR 0019): findings only, and the fixes it made are listed beside them.
   reviewPrReview?: boolean;
+  // The evidence rung the reviewer reported for its screenshots; read back unvalidated, as saved state.
+  reviewScreenshotEvidence?: ScreenshotEvidence | null;
 }
 
 /** Records a review's narrative, and for a `reviewed` result its structured part with the counts the gate is tuned on
@@ -43,6 +46,8 @@ export function recordReview(
   state.reviewGate = reviewGateOf(reviewed, repairs);
   if (reviewed.prReview) state.reviewPrReview = true;
   if (reviewed.audit) state.reviewAudit = reviewed.audit;
+  if (reviewed.screenshotEvidence)
+    state.reviewScreenshotEvidence = reviewed.screenshotEvidence;
   state.reviewAuditFlags = [...(reviewed.auditFlags ?? [])];
 }
 
@@ -56,6 +61,7 @@ export function clearReview(state: SavedReviewState) {
   delete state.reviewAudit;
   delete state.reviewAuditFlags;
   delete state.reviewPrReview;
+  delete state.reviewScreenshotEvidence;
 }
 
 /** What a saved review holds, with a field an old record lacks read as its default. `saved` tells a review that
@@ -71,6 +77,7 @@ export function readReview(state: SavedReviewState) {
     auditFlags: state.reviewAuditFlags ?? [],
     testFileCheck: gate?.testFileCheck,
     prReview: state.reviewPrReview === true,
+    screenshotEvidence: state.reviewScreenshotEvidence ?? undefined,
     gate,
   };
 }

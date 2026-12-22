@@ -66,8 +66,11 @@ export async function settleAndFix<Turn extends ResumedTurn>(
       (session = await resume(session, prompt, name)),
   };
   const asked = listedFindings(list);
+  const { screenshotEvidence } = list;
   const save = (found: readonly (typeof asked)[number][]) =>
-    context.recordReviewList?.(prReviewResult({ prose, findings: found }));
+    context.recordReviewList?.(
+      prReviewResult({ prose, findings: found, screenshotEvidence }),
+    );
   if (suspicionsOf(asked).length) await save(asked);
   const { findings } = implement
     ? { findings: asked }
@@ -78,7 +81,8 @@ export async function settleAndFix<Turn extends ResumedTurn>(
         deadlineAt: context.deadlineAt,
       });
   const confirmed = confirmedOf(findings);
-  if (confirmed.length === 0) return prReviewResult({ prose, findings });
+  if (confirmed.length === 0)
+    return prReviewResult({ prose, findings, screenshotEvidence });
   await save(findings);
   const fix = await runFixTurn(runner, {
     ...common,
@@ -88,5 +92,5 @@ export async function settleAndFix<Turn extends ResumedTurn>(
     checks: runner.checks,
     ...(implement ? { implement } : { checking: context }),
   });
-  return prReviewResult({ prose, findings, fix });
+  return prReviewResult({ prose, findings, fix, screenshotEvidence });
 }

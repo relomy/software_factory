@@ -12,3 +12,10 @@
 - Wherever browser evidence supports a point you report, cite the screenshot file name, the fixture, the flow (the steps you took) and the viewport, for example `nav-after-click.png: fixture {{fixture}}; flow: open /, click the changed link; viewport 1024x768`.
 - If the server or browser fails to start, report the first error that explains the failure, at most 20 lines, and each thing you could not verify. Do not paste a whole log.
 - Continue with the evidence you can get. If a point that needs the browser is still unverified, report it as a point you could not settle, with what is missing.
+- Your screenshots reach the pull request body through the harness: the coordinator places them there, and the description's screenshots are the coordinator's to update. Judge the evidence by what the screenshots show.
+- Show each changed UI state with the first of these that works:
+  1. On its real route, from the fixture. When the fixture lacks the data for the changed state, add it in a fix commit and take the screenshots again.
+  2. Otherwise, render the changed component in isolation on a dev harness route, and say so.
+  3. Otherwise, state the gap and why: the run then ends in human review.
+     Set `screenshotEvidence` in the result that lists your findings to `{"rung": "fixture-route", "reason": null}`, `{"rung": "isolated-render", "reason": null}` or `{"rung": "stated-gap", "reason": "<one line>"}` for the rung you reached, and to null when you took no screenshots.
+- Fixture data written only to make a screenshot look good, rather than to stay plausible, is a finding.

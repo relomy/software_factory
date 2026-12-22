@@ -44,31 +44,50 @@ export async function listNames(directory: string): Promise<string[]> {
   }
 }
 
-// Reads every record of the layout above; a file that is not a JSON object marks its task unreadable instead.
+// Adds one record file to `records`; a file that is not a JSON object marks its task unreadable instead.
+async function readInto(records: Records, path: string, taskId: string) {
+  try {
+    const record = await readJson(path);
+    if (typeof record !== "object" || record === null)
+      throw new Error("not an object");
+    records.saved.push({ taskId, record });
+  } catch {
+    records.unreadableTasks.add(taskId);
+  }
+}
+
+// Reads every record of the layout above.
 export async function loadRecords(stateDirectory: string): Promise<Records> {
-  const saved: SavedRecord[] = [];
-  const unreadableTasks = new Set<string>();
-  const read = async (path: string, taskId: string) => {
-    try {
-      const record = await readJson(path);
-      if (typeof record !== "object" || record === null)
-        throw new Error("not an object");
-      saved.push({ taskId, record });
-    } catch {
-      unreadableTasks.add(taskId);
-    }
-  };
+  const records: Records = { saved: [], unreadableTasks: new Set() };
   for (const name of await listNames(stateDirectory))
     if (name.endsWith(".json"))
       // oxlint-disable-next-line eslint/no-await-in-loop -- Read one record at a time.
-      await read(join(stateDirectory, name), name.slice(0, -5));
+      await readInto(records, join(stateDirectory, name), name.slice(0, -5));
   const archive = join(stateDirectory, "archive");
   for (const task of await listNames(archive))
     for (const name of await listNames(join(archive, task)))
       if (name.endsWith(".json"))
         // oxlint-disable-next-line eslint/no-await-in-loop -- Read one record at a time.
-        await read(join(archive, task, name), task);
-  return { saved, unreadableTasks };
+        await readInto(records, join(archive, task, name), task);
+  return records;
+}
+
+// The records of one task: its archived records from disk and the run's own saved state, the one a run holds in memory.
+export async function loadTaskRecords(
+  stateDirectory: string,
+  taskId: string,
+  state: SavedRecord["record"],
+): Promise<Records> {
+  const records: Records = {
+    saved: [{ taskId, record: state }],
+    unreadableTasks: new Set(),
+  };
+  const archive = join(stateDirectory, "archive", taskId);
+  for (const name of await listNames(archive))
+    if (name.endsWith(".json"))
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Read one record at a time.
+      await readInto(records, join(archive, name), taskId);
+  return records;
 }
 
 // A record that may still resume or recover, so its task's cache stays.

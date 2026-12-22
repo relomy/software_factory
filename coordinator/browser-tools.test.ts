@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import {
   mkdir,
   mkdtemp,
@@ -9,7 +10,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import {
   locateBrowserTools,
@@ -29,6 +30,85 @@ async function withRoot(body: (root: string) => Promise<void>) {
   }
 }
 
+// `browsers.json` of `playwright-core`, copied unchanged from npm (`npm pack playwright-core@<version>`), one per
+// version the tests install: 1.65.1 is the pin, 1.64.1 and 1.66.0 stand for repositories' versions.
+const browsersJson = (version: string) =>
+  readFileSync(
+    new URL(
+      `fixtures/playwright-core-${version}-browsers.json`,
+      import.meta.url,
+    ),
+    "utf8",
+  );
+const headlessShellBuild = (manifest: string) =>
+  `chromium_headless_shell-${(JSON.parse(manifest) as { browsers: { name: string; revision: string }[] }).browsers.find((browser) => browser.name === "chromium-headless-shell")!.revision}`;
+
+// Stands in for `pnpm install` and `playwright install` with Playwright's link-and-cleanup behaviour, as written in
+// playwright-core 1.65.1 `lib/coreBundle.js` (`install`, `_validateInstallationCache`, `_traverseBrowserInstallations`,
+// `_deleteStaleBrowsers`): an install writes `.links/<sha1 of the package path>` holding that path, then, unless
+// `PLAYWRIGHT_SKIP_BROWSER_GC` is set, deletes every browser directory that no link whose `browsers.json` still
+// loads claims, and every link whose does not.
+function fakePlaywright(): Installer {
+  return async (file, _args, { cwd, env }) => {
+    const browsers = env.PLAYWRIGHT_BROWSERS_PATH!;
+    const core = join(cwd, "node_modules/playwright-core");
+    if (file === "pnpm") {
+      const manifest = JSON.parse(
+        await readFile(join(cwd, "package.json"), "utf8"),
+      ) as { dependencies: { playwright: string } };
+      await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
+      await writeFile(join(cwd, "node_modules/playwright/index.mjs"), "");
+      await mkdir(core, { recursive: true });
+      await writeFile(
+        join(core, "browsers.json"),
+        browsersJson(manifest.dependencies.playwright),
+      );
+      return;
+    }
+    const build = headlessShellBuild(
+      await readFile(join(core, "browsers.json"), "utf8"),
+    );
+    const executable = join(
+      browsers,
+      build,
+      "chrome-headless-shell-linux64/chrome-headless-shell",
+    );
+    await mkdir(dirname(executable), { recursive: true });
+    await writeFile(executable, "");
+    const links = join(browsers, ".links");
+    await mkdir(links, { recursive: true });
+    await writeFile(
+      join(links, createHash("sha1").update(core).digest("hex")),
+      core,
+    );
+    if (env.PLAYWRIGHT_SKIP_BROWSER_GC === "1") return;
+    const claimed = new Set<string>();
+    const broken: string[] = [];
+    for (const link of readdirSync(links)) {
+      try {
+        claimed.add(
+          headlessShellBuild(
+            readFileSync(
+              join(readFileSync(join(links, link), "utf8"), "browsers.json"),
+              "utf8",
+            ),
+          ),
+        );
+      } catch {
+        broken.push(link);
+      }
+    }
+    await Promise.all([
+      ...broken.map((link) => rm(join(links, link))),
+      ...readdirSync(browsers)
+        .filter((entry) => entry.startsWith("chromium_") && !claimed.has(entry))
+        .map((entry) =>
+          rm(join(browsers, entry), { recursive: true, force: true }),
+        ),
+    ]);
+  };
+}
+
 // Stands in for `pnpm install` and `playwright install`: records each command and leaves what the real one would.
 function fakeInstaller({ failDownload = false } = {}) {
   const commands: {
@@ -36,24 +116,15 @@ function fakeInstaller({ failDownload = false } = {}) {
     browsersPath: string | undefined;
     staged: string[];
   }[] = [];
+  const fake = fakePlaywright();
   const run: Installer = async (file, args, { cwd, env }) => {
     commands.push({
       command: [file, ...args].join(" "),
       browsersPath: env.PLAYWRIGHT_BROWSERS_PATH,
       staged: (await readdir(cwd)).sort(),
     });
-    if (file === "pnpm") {
-      await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
-      await writeFile(join(cwd, "node_modules/playwright/index.mjs"), "");
-      return;
-    }
-    if (failDownload) throw new Error("download refused");
-    await mkdir(
-      join(env.PLAYWRIGHT_BROWSERS_PATH!, "chromium_headless_shell"),
-      {
-        recursive: true,
-      },
-    );
+    if (file !== "pnpm" && failDownload) throw new Error("download refused");
+    await fake(file, args, { cwd, env });
   };
   return { commands, run };
 }
@@ -236,16 +307,15 @@ test("a lockfile that is not valid JSON names no version instead of failing the 
 
 test("setup installs the repository's Chromium into the shared browsers path when its version differs from the pin, once", () =>
   withRoot(async (root) => {
-    const tools = toolsIn(root);
-    await mkdir(tools.browsersPath, { recursive: true });
+    const tools = await provisionBrowserTools(root, fakePlaywright());
     const commands: { command: string; browsersPath?: string }[] = [];
-    const run: Installer = async (file, args, { cwd, env }) => {
+    const fake = fakePlaywright();
+    const run: Installer = async (file, args, options) => {
       commands.push({
         command: [file, ...args].join(" "),
-        browsersPath: env.PLAYWRIGHT_BROWSERS_PATH,
+        browsersPath: options.env.PLAYWRIGHT_BROWSERS_PATH,
       });
-      if (file === "pnpm")
-        await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
+      await fake(file, args, options);
     };
     await provisionRepositoryChromium(tools, "1.66.0", run);
     await provisionRepositoryChromium(tools, "1.66.0", run);
@@ -267,16 +337,179 @@ test("setup installs the repository's Chromium into the shared browsers path whe
     );
   }));
 
+test("every install runs with browser cleanup skipped, so pin and repository versions keep each other's browsers", () =>
+  withRoot(async (root) => {
+    const run = fakePlaywright();
+    const skipped: (string | undefined)[] = [];
+    const record: Installer = async (file, args, options) => {
+      skipped.push(options.env.PLAYWRIGHT_SKIP_BROWSER_GC);
+      await run(file, args, options);
+    };
+    const tools = await provisionBrowserTools(root, record);
+    await provisionRepositoryChromium(tools, "1.64.1", record);
+    await provisionRepositoryChromium(tools, "1.66.0", record);
+    assert.deepEqual(new Set(skipped), new Set(["1"]));
+    assert.deepEqual(
+      (await readdir(tools.browsersPath))
+        .filter((name) => name.startsWith("chromium_"))
+        .sort(),
+      [
+        "chromium_headless_shell-1248",
+        "chromium_headless_shell-1255",
+        "chromium_headless_shell-1259",
+      ],
+    );
+  }));
+
+test("an install that leaves no headless-shell executable is an error naming the path, and no marker is written", () =>
+  withRoot(async (root) => {
+    const tools = await provisionBrowserTools(root, fakePlaywright());
+    const run = fakePlaywright();
+    const pinRoot = join(root, "pin");
+    const noDownload: Installer = (file, args, options) =>
+      file === "pnpm" ? run(file, args, options) : Promise.resolve();
+    await assert.rejects(
+      provisionRepositoryChromium(tools, "1.66.0", noDownload),
+      {
+        message: new RegExp(
+          `executable is missing under .*${join(tools.browsersPath, "chromium_headless_shell-1259").replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")}`,
+          "u",
+        ),
+      },
+    );
+    assert.equal(
+      existsSync(join(tools.directory, ".repository-chromium-1.66.0")),
+      false,
+    );
+    await assert.rejects(provisionBrowserTools(pinRoot, noDownload), {
+      message: /executable is missing under/u,
+    });
+    assert.equal(existsSync(toolsIn(pinRoot).directory), false);
+  }));
+
+test("a repository install that finds the pin's executable gone is an error naming the pin's path, and no marker is written", () =>
+  withRoot(async (root) => {
+    const run = fakePlaywright();
+    const tools = await provisionBrowserTools(root, run);
+    const pinBuild = join(tools.browsersPath, "chromium_headless_shell-1255");
+    await rm(pinBuild, { recursive: true });
+    await assert.rejects(provisionRepositoryChromium(tools, "1.66.0", run), {
+      message: new RegExp(
+        `executable is missing under ${pinBuild.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")}`,
+        "u",
+      ),
+    });
+    assert.equal(
+      existsSync(join(tools.directory, ".repository-chromium-1.66.0")),
+      false,
+    );
+  }));
+
+// A repository's Playwright older than the pin: the manifest and layout of playwright-core 1.56.1, whose headless shell
+// is `chrome-linux/headless_shell`, and of 1.50.1, whose manifest has no `chromium-headless-shell` entry at all.
+function oldPlaywright(browsers: { name: string; revision: string }[]) {
+  const old: Installer = async (file, _args, { cwd, env }) => {
+    if (file === "pnpm") {
+      await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
+      await mkdir(join(cwd, "node_modules/playwright-core"), {
+        recursive: true,
+      });
+      await writeFile(
+        join(cwd, "node_modules/playwright-core/browsers.json"),
+        JSON.stringify({ browsers }),
+      );
+      return;
+    }
+    const executable = join(
+      env.PLAYWRIGHT_BROWSERS_PATH!,
+      "chromium_headless_shell-1194/chrome-linux/headless_shell",
+    );
+    await mkdir(dirname(executable), { recursive: true });
+    await writeFile(executable, "");
+  };
+  return old;
+}
+
+test("a repository's older Playwright, whose headless shell is named headless_shell, installs and gets a marker", () =>
+  withRoot(async (root) => {
+    const tools = await provisionBrowserTools(root, fakePlaywright());
+    await provisionRepositoryChromium(
+      tools,
+      "1.56.1",
+      oldPlaywright([{ name: "chromium-headless-shell", revision: "1194" }]),
+    );
+    assert.equal(
+      readFileSync(
+        join(tools.directory, ".repository-chromium-1.56.1"),
+        "utf8",
+      ),
+      join(
+        tools.browsersPath,
+        "chromium_headless_shell-1194/chrome-linux/headless_shell",
+      ),
+    );
+  }));
+
+test("a repository's Playwright without a headless-shell build in its manifest is an error that says so", () =>
+  withRoot(async (root) => {
+    const tools = await provisionBrowserTools(root, fakePlaywright());
+    await assert.rejects(
+      provisionRepositoryChromium(
+        tools,
+        "1.50.1",
+        oldPlaywright([{ name: "chromium", revision: "1155" }]),
+      ),
+      { message: /lists no chromium-headless-shell build/u },
+    );
+  }));
+
+test("a repository install does not download anything while the pin's executable is gone", () =>
+  withRoot(async (root) => {
+    const run = fakePlaywright();
+    const tools = await provisionBrowserTools(root, run);
+    await rm(join(tools.browsersPath, "chromium_headless_shell-1255"), {
+      recursive: true,
+    });
+    let installs = 0;
+    await assert.rejects(
+      provisionRepositoryChromium(tools, "1.66.0", async (...args) => {
+        installs += 1;
+        await run(...args);
+      }),
+      { message: /executable is missing under/u },
+    );
+    assert.equal(installs, 0);
+  }));
+
+test("a marker whose executable is gone does not skip the install", () =>
+  withRoot(async (root) => {
+    const run = fakePlaywright();
+    const tools = await provisionBrowserTools(root, run);
+    await provisionRepositoryChromium(tools, "1.66.0", run);
+    await rm(join(tools.browsersPath, "chromium_headless_shell-1259"), {
+      recursive: true,
+    });
+    let installs = 0;
+    await provisionRepositoryChromium(tools, "1.66.0", async (...args) => {
+      installs += 1;
+      await run(...args);
+    });
+    assert.equal(installs, 2);
+    assert.equal(
+      existsSync(join(tools.browsersPath, "chromium_headless_shell-1259")),
+      true,
+    );
+  }));
+
 test("setup hands an abort signal to each install step of the repository's Chromium", () =>
   withRoot(async (root) => {
-    const tools = toolsIn(root);
-    await mkdir(tools.browsersPath, { recursive: true });
+    const tools = await provisionBrowserTools(root, fakePlaywright());
     const controller = new AbortController();
     const seen: (AbortSignal | undefined)[] = [];
-    const run: Installer = async (file, _args, { cwd, signal }) => {
-      seen.push(signal);
-      if (file === "pnpm")
-        await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
+    const fake = fakePlaywright();
+    const run: Installer = async (file, args, options) => {
+      seen.push(options.signal);
+      await fake(file, args, options);
     };
     await provisionRepositoryChromium(tools, "1.66.0", run, controller.signal);
     assert.deepEqual(seen, [controller.signal, controller.signal]);
@@ -349,14 +582,15 @@ test("a workspace with its own npm v3 lockfile has its version read from it and 
       lockfile: join("web", "package-lock.json"),
       directory: "web",
     });
-    const tools = toolsIn(root);
-    await mkdir(tools.browsersPath, { recursive: true });
+    const tools = await provisionBrowserTools(root, fakePlaywright());
     const installed: string[] = [];
-    const run: Installer = async (file, args, { cwd }) => {
-      if (file === "pnpm") {
-        installed.push(await readFile(join(cwd, "package.json"), "utf8"));
-        await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
-      }
+    const fake = fakePlaywright();
+    const run: Installer = async (file, args, options) => {
+      if (file === "pnpm")
+        installed.push(
+          await readFile(join(options.cwd, "package.json"), "utf8"),
+        );
+      await fake(file, args, options);
     };
     await provisionRepositoryChromium(tools, declared!.version!, run);
     assert.deepEqual(

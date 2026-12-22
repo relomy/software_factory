@@ -242,7 +242,7 @@ An abandoned engine attempt is refused by both resume paths and by `classifyReco
 
 ## Pruning retained run storage
 
-`runtime/` and `cache/` grow without bound: each run keeps a run repository with its dependency output. `prune` is the operator's cleanup ([ADR 0006](../docs/adr/0006-independent-run-repository-no-source-fallback.md)); nothing is pruned automatically. It is purely local: no GitHub credential, model or runner, and it works in any `--state-dir`.
+`runtime/` and `cache/` grow without bound: each run keeps a run repository with its dependency output. `prune` is the operator's cleanup ([ADR 0006](../docs/adr/0006-independent-run-repository-no-source-fallback.md)); only a published run's regenerable dependency output and its `cache/<task>` are removed automatically, when it ends (#1154: `cleanUpRun` calls `pruneFinishedRun`, which runs `prune`'s selection and removal for that one run, after the execution closes and under the lease; a failed removal is one line on stderr and changes nothing else). Retained run repositories and their `.git` are never deleted automatically. It is purely local: no GitHub credential, model or runner, and it works in any `--state-dir`.
 
 ```bash
 node coordinator/cli.ts prune [--state-dir <path>] [--dry-run]

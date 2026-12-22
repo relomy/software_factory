@@ -69,6 +69,7 @@ test("clearing removes every field the review wrote", () => {
       audit,
       auditFlags: [auditFlag],
       prReview: true,
+      screenshotEvidence: { rung: "isolated-render" },
     },
   );
   assert.deepEqual(Object.keys(state).sort(), [
@@ -79,6 +80,7 @@ test("clearing removes every field the review wrote", () => {
     "reviewFindings",
     "reviewGate",
     "reviewPrReview",
+    "reviewScreenshotEvidence",
     "reviewSummary",
   ]);
   clearReview(state);
@@ -127,4 +129,22 @@ test("the narrative reads back as saved, and as null for a record without it", (
   assert.equal(read.details, "d");
   assert.equal(readReview({}).summary, null);
   assert.equal(readReview({}).details, null);
+});
+
+test("the screenshot evidence is saved as reported, read back, and cleared with the review", () => {
+  const state: SavedReviewState = {};
+  const evidence = { rung: "stated-gap", reason: "no browser" } as never;
+  recordReview(state, {}, { findings: [], screenshotEvidence: evidence });
+  assert.deepEqual(state.reviewScreenshotEvidence, evidence);
+  assert.deepEqual(readReview(state).screenshotEvidence, evidence);
+  clearReview(state);
+  assert.equal("reviewScreenshotEvidence" in state, false);
+});
+
+test("a result with no screenshot evidence leaves it unset and reads it as undefined", () => {
+  const state: SavedReviewState = {};
+  recordReview(state, {}, { findings: [] });
+  assert.equal("reviewScreenshotEvidence" in state, false);
+  assert.equal(readReview(state).screenshotEvidence, undefined);
+  assert.equal(readReview({}).screenshotEvidence, undefined);
 });

@@ -1,11 +1,11 @@
 import { mkdir, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { admitActivity } from "./activity.ts";
 import { hostGit } from "./host-git.ts";
 import { captureCoordinatorIdentity } from "./coordinator-identity.ts";
 import { persist } from "./run-persistence.ts";
 import { cleanUpRun } from "./run-cleanup.ts";
+import { defaultStateDirectory } from "./state-directory.ts";
 import { driveRun } from "./drive-run.ts";
 import { seedRun } from "./run-start.ts";
 import { acquireLease } from "./lease.ts";
@@ -23,9 +23,7 @@ import type {
   RunTaskOptions,
 } from "./run-task-types.ts";
 
-export function defaultStateDirectory() {
-  return join(homedir(), ".local", "share", "software-factory", "coordinator");
-}
+export { defaultStateDirectory };
 
 export async function loadTask(
   taskPath: string,
@@ -207,6 +205,7 @@ export async function runTask(
       statePath,
       activity,
       task,
+      stateDirectory,
       options,
       observe,
       observationIdentity,

@@ -14,6 +14,7 @@ interface ModelOutput {
   findings?: unknown;
   criteria?: unknown;
   testFilesRead?: unknown;
+  screenshotEvidence?: unknown;
   audit?: unknown;
   prReview?: unknown;
   prTitle?: unknown;
@@ -82,6 +83,7 @@ export async function finishPhase(
             "findings",
             "criteria",
             "testFilesRead",
+            "screenshotEvidence",
             "audit",
           ]),
           ...(output.prReview === true ? { prReview: true } : {}),
@@ -203,6 +205,9 @@ const FORWARDED_FIELDS = {
   criteria: Array.isArray,
   testFilesRead: (value: unknown) =>
     Array.isArray(value) && value.every((file) => typeof file === "string"),
+  // Read by `readReviewFindings`, which keeps only a valid rung.
+  screenshotEvidence: (value: unknown) =>
+    typeof value === "object" && value !== null && !Array.isArray(value),
   // Its shape is the coordinator's `auditError` check, made before this; here an audit is present when an object.
   audit: (value: unknown) =>
     typeof value === "object" && value !== null && !Array.isArray(value),
