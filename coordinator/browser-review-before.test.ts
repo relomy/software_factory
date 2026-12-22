@@ -84,6 +84,21 @@ test("a served base is named in the guidance, in the base worktree, on its own p
     assert.deepEqual(beforeNotes(harness.evidence), []);
   }));
 
+test("the guidance sets dark as the colour scheme for every page and names how light is captured", () =>
+  withBrowserRunner(reviewOf({}), async (harness) => {
+    await harness.review();
+
+    const [sandbox] = harness.agentSandboxes();
+    const guidance = sandbox!.runs[0]!.promptArgs.browserValidation!;
+    assert.match(
+      guidance,
+      /every page with Playwright's `colorScheme: "dark"`[^\n]*head's server and on the base's/u,
+    );
+    assert.match(guidance, /touches theme code[^\n]*asks for light/u);
+    assert.match(guidance, /`light` in the `<state>` part/u);
+    assert.match(guidance, /same colour scheme/u);
+  }));
+
 test("the base server and its child are stopped from the host after a review", () => {
   let leader = 0;
   return withBrowserRunner(
