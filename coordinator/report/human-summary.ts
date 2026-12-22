@@ -1,18 +1,12 @@
 // The ended-run report's fixed human summary: four lines, always in this order (Outcome, Your action, Links, Checks and
 // review), followed by bounded excerpts of any items that caused the run to stop for the owner.
 // Private to `coordinator/report.ts`.
-import type { AuditFlag } from "../review-audit.ts";
+import { readReview, type SavedReviewState } from "../saved-review.ts";
 import { describeLimit, lastCheckTimeout } from "../check-timeout.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { plainCommentLine } from "../run-comment.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
-import type { ReviewCriterion, ReviewFinding } from "../review-findings.ts";
-import {
-  checkBeforeMergingParts,
-  savedReviewGate,
-  unresolvedLines,
-  type SavedReviewGate,
-} from "../review-gate.ts";
+import { checkBeforeMergingParts, unresolvedLines } from "../review-gate.ts";
 import {
   NO_SOURCE_ISSUE_SUMMARY,
   reviewHadNoSource,
@@ -20,7 +14,7 @@ import {
 import { WORKFLOW_FILES_NEED_HUMAN } from "../workflow-files-need-human.ts";
 
 /** The fields of the ended run the summary reads. */
-export interface HumanSummaryState {
+export interface HumanSummaryState extends SavedReviewState {
   status?: string;
   reasonKind?: ReasonKind | FaultKind | null;
   failedStage?: string;
@@ -30,11 +24,6 @@ export interface HumanSummaryState {
   questions?: string[];
   blocker?: string | null;
   implementationReport?: { blocker?: string | null } | null;
-  reviewFindings?: ReviewFinding[] | null;
-  reviewPrReview?: boolean;
-  reviewCriteria?: ReviewCriterion[] | null;
-  reviewAuditFlags?: AuditFlag[] | null;
-  reviewGate?: SavedReviewGate | null;
   pullRequestReview?: unknown;
   sourceAssociation?: unknown;
   checkAttempts?: { result: string; diagnostic?: unknown }[];
@@ -177,11 +166,10 @@ function needsHumanEnding(
       };
     }
     case "unresolved-findings": {
-      const items = unresolvedLines({
-        findings: state.reviewFindings ?? [],
-        criteria: state.reviewCriteria ?? [],
-        prReview: state.reviewPrReview === true,
-      }).map((line) => line.slice(2));
+      const { findings, criteria, prReview } = readReview(state);
+      const items = unresolvedLines({ findings, criteria, prReview }).map(
+        (line) => line.slice(2),
+      );
       return {
         ...needsYou(
           "the review left problems unresolved",
@@ -218,21 +206,12 @@ function checksText(state: HumanSummaryState) {
 function reviewText(state: HumanSummaryState) {
   if (readRunOutcome(state).status === "human-review" && state.unreadableReview)
     return "Review: unreadable";
-  if (!state.reviewFindings && !state.reviewCriteria) return "Review: none";
-  const review = {
-    findings: state.reviewFindings ?? [],
-    criteria: state.reviewCriteria ?? [],
-    auditFlags: state.reviewAuditFlags ?? [],
-  };
+  const review = readReview(state);
+  if (!review.saved) return "Review: none";
   const fixes = review.findings.filter(
     (finding) => finding.disposition === "fixed",
   ).length;
-  const prReview = state.reviewPrReview === true;
-  const { needsAction, processFlags } = checkBeforeMergingParts({
-    ...review,
-    testFileCheck: savedReviewGate(state.reviewGate)?.testFileCheck,
-    prReview,
-  });
+  const { needsAction, processFlags } = checkBeforeMergingParts(review);
   const flags = processFlags.length;
   return `Review: ${fixes} fix${fixes === 1 ? "" : "es"}, ${needsAction.length} to check before merging${flags ? `, ${flags} process flag${flags === 1 ? "" : "s"}` : ""}`;
 }

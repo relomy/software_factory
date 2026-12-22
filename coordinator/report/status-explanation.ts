@@ -1,7 +1,7 @@
 // The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
 // question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
 // to `coordinator/report.ts`.
-import type { AuditFlag } from "../review-audit.ts";
+import { readReview, type SavedReviewState } from "../saved-review.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
 import {
@@ -9,12 +9,9 @@ import {
   unreadableReviewLines,
   type UnusableResultState,
 } from "./unusable-result.ts";
-import type { ReviewCriterion, ReviewFinding } from "../review-findings.ts";
 import {
   reviewGateSentence,
   reviewOutcome,
-  savedReviewGate,
-  type SavedReviewGate,
   unresolvedLines,
 } from "../review-gate.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
@@ -37,7 +34,8 @@ interface SetupFailure {
 }
 
 /** The fields of the ended run this paragraph reads. */
-interface StatusExplanationState extends UnusableResultState, RefusedRun {
+interface StatusExplanationState
+  extends UnusableResultState, RefusedRun, SavedReviewState {
   status?: string;
   reasonKind?: ReasonKind | FaultKind | null;
   reasonPhase?: string | null;
@@ -46,11 +44,6 @@ interface StatusExplanationState extends UnusableResultState, RefusedRun {
   implementationReport?: { blocker?: string | null } | null;
   error?: unknown;
   questions?: string[];
-  reviewFindings?: ReviewFinding[] | null;
-  reviewPrReview?: boolean;
-  reviewCriteria?: ReviewCriterion[] | null;
-  reviewAuditFlags?: AuditFlag[] | null;
-  reviewGate?: SavedReviewGate | null;
   pullRequestReview?: { factoryOwned?: boolean } | null;
   failedStage?: string;
   automaticRetries?: AutomaticRetry[];
@@ -262,14 +255,8 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
 // A review that left a required finding unresolved or a criterion unmet: the pull request stayed a draft. The counts
 // the run record keeps and each unresolved item follow, so a human can act without opening the pull request.
 function unresolvedFindingsLines(state: StatusExplanationState) {
-  const gate = savedReviewGate(state.reviewGate);
-  const review = {
-    findings: state.reviewFindings ?? [],
-    criteria: state.reviewCriteria ?? [],
-    auditFlags: state.reviewAuditFlags ?? [],
-    testFileCheck: gate?.testFileCheck,
-    prReview: state.reviewPrReview === true,
-  };
+  const review = readReview(state);
+  const { gate } = review;
   const outcome = reviewOutcome(review);
   // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
   const owned = state.pullRequestReview?.factoryOwned !== false;
