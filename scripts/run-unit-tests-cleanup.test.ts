@@ -270,7 +270,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 
 const HOUR_MS = 3_600_000;
 
-function startupRun(parent: string, listEnvironmentTable?: string) {
+function startupRun(parent: string, listEnvironmentTableSource?: string) {
   const dir = join(parent, "..", "files");
   mkdirSync(dir, { recursive: true });
   const file = join(dir, "ok.test.mjs");
@@ -286,7 +286,7 @@ function startupRun(parent: string, listEnvironmentTable?: string) {
       `import { runUnitTests } from ${JSON.stringify(runner.href)};
        process.exitCode = await runUnitTests([${JSON.stringify(file)}], {
          countSpawns: false,
-         ${listEnvironmentTable ?? ""}
+         ${listEnvironmentTableSource ?? ""}
        });`,
     ],
     {
