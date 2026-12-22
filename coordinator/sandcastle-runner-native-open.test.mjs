@@ -2,7 +2,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { mkdir, rm, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import {
@@ -270,6 +270,58 @@ test("fixture: setup that leaves tracked or unignored files fails with a message
     );
     assert.equal(runner.sandbox, undefined);
   } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("the sandbox opens with the dotnet shim, then the Git tool, first on PATH, and the host PATH is restored after", async () => {
+  const fixture = await nativeFixture();
+  const sandbox = setupSandbox(fixture);
+  const hostPath = process.env.PATH;
+  const seen = [];
+  const runner = nativeRunner(fixture, async () => {
+    seen.push(process.env.PATH);
+    return sandbox;
+  }, []);
+  try {
+    await runner.open();
+    const shim = join(fixture.root, "cache", "dotnet", "bin");
+    assert.equal(
+      runner.sandboxToolPath,
+      `${shim}:${dirname(runner.gitToolPath)}`,
+    );
+    assert.ok(seen.length > 0);
+    for (const path of seen)
+      assert.ok(path.startsWith(`${runner.sandboxToolPath}:`), path);
+    assert.ok((await stat(join(shim, "dotnet"))).isFile());
+    assert.equal(process.env.PATH, hostPath);
+  } finally {
+    await runner.close();
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("a checks sandbox, opened after the runner, also opens with the dotnet shim first on PATH, and the host PATH is restored after", async () => {
+  const fixture = await nativeFixture();
+  const sandbox = setupSandbox(fixture);
+  const hostPath = process.env.PATH;
+  const seen = [];
+  const runner = nativeRunner(fixture, async () => {
+    seen.push(process.env.PATH);
+    return sandbox;
+  }, []);
+  try {
+    await runner.open();
+    const opened = seen.length;
+    await runner.taskSandboxes.withChecks(async () => {
+      assert.equal(process.env.PATH, hostPath);
+    });
+    assert.ok(seen.length > opened);
+    for (const path of seen.slice(opened))
+      assert.ok(path.startsWith(`${runner.sandboxToolPath}:`), path);
+    assert.equal(process.env.PATH, hostPath);
+  } finally {
+    await runner.close();
     await rm(fixture.root, { recursive: true, force: true });
   }
 });

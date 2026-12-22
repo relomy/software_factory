@@ -196,3 +196,36 @@ test("a workflow-file change ends failed before remote reads, pushes or PR creat
       "",
     );
   }));
+
+test("a workflow-file change stops the run before any checks attempt, including one added by a correction", () =>
+  environment(async ({ work, stateDirectory }) => {
+    git(work, "checkout", "-q", "-b", "task");
+    await mkdir(join(work, ".github", "workflows"), { recursive: true });
+    await writeFile(join(work, ".github", "workflows", "ci.yml"), "name: ci\n");
+    git(work, "add", "-f", ".github/workflows/ci.yml");
+    git(work, "commit", "-q", "-m", "add workflow");
+    const head = git(work, "rev-parse", "HEAD");
+    const order: string[] = [];
+    const publisher = createGitPublisher({
+      secrets: () => [],
+      repositoryPath: work,
+    });
+    await assert.rejects(
+      runTask(task, runner(order, head), stateDirectory, {
+        coordinatorIdentity,
+        startFromMain: { repositoryPath: work },
+        publication: { git: publisher, tracker: fakeTracker([]) },
+      }),
+      /workflow-files-need-human/u,
+    );
+    assert.equal(order.includes("checks"), false);
+    const state = JSON.parse(
+      await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
+    ) as { status: string; failedStage: string; events: { type: string }[] };
+    assert.equal(state.status, "failed");
+    assert.equal(state.failedStage, "workflow-files-need-human");
+    assert.equal(
+      state.events.some((event) => event.type === "publication-started"),
+      false,
+    );
+  }));

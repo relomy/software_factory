@@ -136,6 +136,9 @@ export class SandcastlePhaseRunner {
   get gitToolPath() {
     return this.#workspace.gitToolPath;
   }
+  get sandboxToolPath() {
+    return this.#workspace.sandboxToolPath;
+  }
   get nativeExecutionStarted() {
     return this.#workspace.nativeExecutionStarted;
   }

@@ -22,6 +22,8 @@ export const REQUEST_NEXT_ACTION = {
   "not-retryable": "Inspect the saved outcome on the factory host.",
   "publication-recovery":
     "Inspect the saved publication outcome on the factory host.",
+  "workflow-files-need-human":
+    "A person publishes the retained commit from the run report, or opens a new issue; editing this issue does not lift the refusal.",
   "open-blocker":
     "Close the open blockers or remove the blocked-by relationship, then request again.",
   "blockers-unreadable":

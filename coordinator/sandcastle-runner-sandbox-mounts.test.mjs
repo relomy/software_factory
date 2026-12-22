@@ -28,6 +28,7 @@ test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets
     "DOTNET_NOLOGO",
     "DOTNET_SKIP_FIRST_TIME_EXPERIENCE",
     "DOTNET_USE_POLLING_FILE_WATCHER",
+    "MSBUILDDISABLENODEREUSE",
     "NUGET_HTTP_CACHE_PATH",
     "NUGET_PACKAGES",
     "NUGET_PLUGINS_CACHE_PATH",
@@ -79,6 +80,17 @@ test("fixture: every scope makes .NET poll for file changes, since the sandbox d
       hostTemp,
     });
     assert.equal(env.DOTNET_USE_POLLING_FILE_WATCHER, "true");
+  }
+});
+
+test("fixture: every scope turns MSBuild node reuse off, so a sandboxed build never joins a node started outside", () => {
+  for (const hostTemp of [false, true]) {
+    const { env } = nativeSandboxOptions({
+      cacheDirectory: "/task/cache",
+      runtimeDirectory: "/task/runtime",
+      hostTemp,
+    });
+    assert.equal(env.MSBUILDDISABLENODEREUSE, "1");
   }
 });
 

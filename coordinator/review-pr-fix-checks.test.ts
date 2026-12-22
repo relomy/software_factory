@@ -233,7 +233,8 @@ async function run(scenario: Scenario) {
               }) {
                 await record({
                   version: 1,
-                  repositoryPath: "/run/repository",
+                  // A real repository: the pre-checks refusal lists the changed files there.
+                  repositoryPath: env.work,
                   currentHead: startingCommit,
                   status: "initialized",
                 });

@@ -21,7 +21,9 @@ test("the model, checks, baseline checks and review sandboxes are each created w
   const runner = nativeRunner(
     fixture,
     async () => {
-      created.push((process.env.PATH ?? "").startsWith(`${UV}:`));
+      created.push(
+        (process.env.PATH ?? "").startsWith(`${runner.sandboxToolPath}:`),
+      );
       return sandbox;
     },
     [],
@@ -41,6 +43,9 @@ test("the model, checks, baseline checks and review sandboxes are each created w
       (options) => options,
       async () => {},
     );
+    // The selected uv, then the dotnet shim, then the Git tool, in every sandbox the run opens.
+    assert.ok(runner.sandboxToolPath.startsWith(`${UV}:`));
+    assert.match(runner.sandboxToolPath, /\/dotnet\/bin:/u);
     assert.deepEqual(created, [true, true, true, true]);
     assert.equal(process.env.PATH, before);
   } finally {

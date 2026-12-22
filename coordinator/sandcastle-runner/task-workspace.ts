@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { closeExecution } from "../execution-cleanup.ts";
+import { installDotnetShim } from "../dotnet-shim.ts";
 import { gitChildEnv } from "../git-env.ts";
 import { createHostGitExecutor, ensureLocalBranch } from "../host-git-tool.ts";
 import {
@@ -69,12 +70,11 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
   #sourcePath: string;
   #runRepository: RunRepository | undefined;
   #uv: UvSelection | undefined;
-  #uvPathCreations = 0;
-  #pathBeforeUv = "";
   #recordTaskWorkspace: RunnerSettings["recordTaskWorkspace"];
   #codexHome: string | undefined;
   // Set as `open` starts, and read only after it.
   #gitToolPath!: string;
+  #dotnetShimDirectory!: string;
   #nativeExecutionStarted!: boolean;
   #guard: Guard | undefined;
   #sandbox: Sandbox | undefined;
@@ -104,6 +104,16 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
   }
   get gitToolPath() {
     return this.#gitToolPath;
+  }
+  // What goes first on the host PATH while a sandbox opens, since Seatbelt takes a sandbox's PATH from the host's:
+  // the run's selected uv, then the `dotnet` shim, then the Git tool's directory. Every sandbox opens under it, the
+  // model's in `open` and each checks, baseline and review sandbox as it opens; host-side commands never see it,
+  // because each swap is undone.
+  get sandboxToolPath() {
+    return pathWithUv(
+      this.#uv,
+      `${this.#dotnetShimDirectory}:${dirname(this.#gitToolPath)}`,
+    );
   }
   get nativeExecutionStarted() {
     return this.#nativeExecutionStarted;
@@ -179,7 +189,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     );
     // The uv the starting commit's pin selects serves the whole run: provisioned before any sandbox opens, so an
     // unmeetable pin stops the run before a model call. Each sandbox's creation puts it first on this process's `PATH`
-    // (`#withUvOnPath`), which is where Seatbelt takes a sandbox's `PATH` from.
+    // (`sandboxToolPath`), which is where Seatbelt takes a sandbox's `PATH` from.
     // The run's starting commit, not the head this phase continues from: a pin the run's own commits change never
     // takes effect.
     const startingCommit =
@@ -201,7 +211,8 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         })
       : undefined;
     this.#uv = uv;
-    process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
+    this.#dotnetShimDirectory = installDotnetShim(settings.cacheDirectory);
+    process.env.PATH = `${this.sandboxToolPath}:${originalPath}`;
     try {
       const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
         await this.guard();
@@ -239,6 +250,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         sandboxProvider: sandboxProvider as (
           options: SandboxOptions,
         ) => unknown,
+        sandboxToolPath: () => this.sandboxToolPath,
         setupCommands: settings.setup as never[],
         prepareSetup: settings.createSetupPreparer({
           sourcePath: this.#runRepository?.sourcePath ?? this.#sourcePath,
@@ -278,7 +290,6 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
             `${note}\n`,
           ),
         recordTaskWorkspace: this.#recordTaskWorkspace,
-        aroundCreate: (create) => this.#withUvOnPath(create),
         discardWorktree: (worktree: Parameters<typeof discardWorktree>[1]) =>
           discardWorktree(this.#checkout(), worktree),
         isAtRevision: (worktreePath: string, revision: string) =>
@@ -324,21 +335,6 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         setupCommands: settings.setup.length,
       },
     );
-  }
-
-  // Runs `create` with the selected uv first on this process's `PATH`, which is where Seatbelt builds a sandbox's
-  // `PATH` from as it is created. Every sandbox opens through here (model, checks, baseline checks, review), so all of
-  // them run the same uv. The `PATH` is restored once the last overlapping creation ends.
-  async #withUvOnPath<T>(create: () => Promise<T>): Promise<T> {
-    if (this.#uvPathCreations++ === 0) {
-      this.#pathBeforeUv = process.env.PATH ?? "";
-      process.env.PATH = pathWithUv(this.#uv, this.#pathBeforeUv);
-    }
-    try {
-      return await create();
-    } finally {
-      if (--this.#uvPathCreations === 0) process.env.PATH = this.#pathBeforeUv;
-    }
   }
 
   // The guard for the source checkout's git data (see source-git-guard.ts), opened once per runner.

@@ -83,6 +83,8 @@ for (const { stage, expectedCalls, run } of guardedChecksCases) {
       {},
       {
         get: (_target, method) => async () => {
+          // The workflow-file check reads the diff before every checks attempt; it publishes nothing.
+          if (method === "changedFiles") return [];
           publicationCalls.push(method);
           assert.fail(`unexpected publication method ${String(method)}`);
         },

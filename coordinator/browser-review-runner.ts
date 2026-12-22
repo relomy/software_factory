@@ -4,7 +4,7 @@
 // evidence, not the phase: the reviewer then runs in the model sandbox, without the grant, and is told the primary error.
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import {
   type GrantableOptions,
   grantBrowser,
@@ -197,10 +197,10 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     let outcome: ReviewOutcome | undefined;
     // The sandbox checkout's HEAD when the screenshots were taken: the reviewer may commit fixes afterwards.
     let screenshotCommit: string | undefined;
-    // The runner opens the model sandbox with its Git first on PATH, and Seatbelt takes a sandbox's PATH from the
-    // host's when it opens: the reviewer must commit with the same toolchain.
+    // The runner opens the model sandbox with the `dotnet` shim and its Git first on PATH, and Seatbelt takes a
+    // sandbox's PATH from the host's when it opens: the reviewer must run the same toolchain.
     const hostPath = process.env.PATH;
-    process.env.PATH = `${dirname(this.gitToolPath)}:${hostPath ?? ""}`;
+    process.env.PATH = `${this.sandboxToolPath}:${hostPath ?? ""}`;
     try {
       // Opening the sandbox runs the head's setup, so the guard covers the sandbox's whole life.
       outcome = await guard.around(

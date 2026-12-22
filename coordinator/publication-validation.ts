@@ -13,11 +13,13 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { diffBaseEnv } from "./diff-base.ts";
+import { installDotnetShim } from "./dotnet-shim.ts";
 import {
   createHostGitExecutor,
   resolveCommandLineToolsGit,
 } from "./host-git-tool.ts";
 import { resolveHooksDirectory } from "./hook-gate.ts";
+import { dotnetEnvironment } from "./native-sandbox-options.ts";
 import type { privateGitSetup } from "./private-git-setup.ts";
 import {
   createOutputTail,
@@ -27,6 +29,7 @@ import {
 import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.ts";
 import { runSetupCommand, setupFailureOf } from "./sandbox-setup.ts";
 import { isMissing } from "./missing-file.ts";
+import { sandboxToolPathSwap } from "./sandbox-tool-path.ts";
 import { gitShow, pathWithUv, selectUvAtCommit } from "./uv-tools.ts";
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -85,10 +88,13 @@ export async function validatePublication({
           show: gitShow((args) => git(home, ...args), startingCommit),
         })
       : undefined;
-    const toolchain = `export PATH=${quote(dirname(gitTool))}:"$PATH"`;
     const validation = join(root, "repository");
     const cache = join(root, "uv-cache");
     await mkdir(cache);
+    // This sandbox has no /tmp either: a multi-project dotnet command needs the shim, as in every task sandbox.
+    const dotnetShim = installDotnetShim(cache);
+    const toolchain = `export PATH=${quote(dotnetShim)}:${quote(dirname(gitTool))}:"$PATH"`;
+    const sandboxToolPath = pathWithUv(uv, `${dotnetShim}:${dirname(gitTool)}`);
     // pnpm 12 keeps lock files under XDG_RUNTIME_DIR when it is owner-only, else in /tmp, which stays denied.
     // The explicit chmod keeps the directory 0700 whatever the umask.
     const xdgRuntime = join(root, "xdg-runtime");
@@ -160,7 +166,9 @@ export async function validatePublication({
         },
       );
       if (hasMetadata) await copyFile(checkoutMetadata, metadata);
-      const create = () =>
+      // Seatbelt builds the sandbox's `PATH` from this process's `PATH` as the sandbox is created: the selected uv, the
+      // dotnet shim and the Git tool go first there, not only in the setup script.
+      const sandbox = await sandboxToolPathSwap(() => sandboxToolPath)(() =>
         worktree.createSandbox({
           sandbox: seatbelt({
             env: {
@@ -169,6 +177,7 @@ export async function validatePublication({
               GIT_TERMINAL_PROMPT: "0",
               UV_CACHE_DIR: cache,
               XDG_RUNTIME_DIR: xdgRuntime,
+              ...dotnetEnvironment(cache),
               // Setup and the pre-push hook see the run's diff base as its sandboxes did; unset when unknown.
               ...diffBaseEnv(diffBase),
             },
@@ -179,14 +188,8 @@ export async function validatePublication({
               ...(input ? [mount(input.directory, true)] : []),
             ],
           }),
-        });
-      // Seatbelt builds the sandbox's `PATH`, and grants reads on its directories, from this process's `PATH` as the
-      // sandbox is created: the selected uv goes first there, not only in the setup script.
-      const hostPath = process.env.PATH ?? "";
-      process.env.PATH = pathWithUv(uv, hostPath);
-      const sandbox = await create().finally(() => {
-        process.env.PATH = hostPath;
-      });
+        }),
+      );
       try {
         for (const [index, command] of setupCommands.entries()) {
           let setupOutput = "";

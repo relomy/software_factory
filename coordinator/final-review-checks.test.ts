@@ -4,6 +4,8 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
 import {
@@ -217,4 +219,57 @@ test("a checks question on the reviewer's head is refused as malformed, and the 
       ),
       { message: "Unsupported checks result: question" },
     );
+  }));
+
+test("a reviewer commit that changes workflow files ends failed before the final checks", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    let reviewerHead = "";
+    const checkedHeads: string[] = [];
+    const runner = {
+      async run(phase: string, context: PhaseContext) {
+        if (context.baseline) return { result: "passed" };
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented, ...prText };
+        if (phase === "review") {
+          await mkdir(join(work, ".github", "workflows"), { recursive: true });
+          await writeFile(
+            join(work, ".github", "workflows", "ci.yml"),
+            "name: ci\n",
+          );
+          git(work, "add", "-f", ".github/workflows/ci.yml");
+          git(work, "commit", "-q", "-m", "reviewer workflow");
+          reviewerHead = git(work, "rev-parse", "HEAD");
+          return {
+            result: "reviewed",
+            head: reviewerHead,
+            ...reviewPrText,
+            reviewedHead: context.currentHead,
+          };
+        }
+        checkedHeads.push(String(context.head));
+        return { result: "passed" };
+      },
+    };
+    await assert.rejects(
+      runTask(
+        task,
+        runner,
+        stateDirectory,
+        options(work, fakeTracker([]), publishedReport),
+      ),
+      /workflow-files-need-human/u,
+    );
+    assert.notEqual(reviewerHead, "");
+    assert.equal(checkedHeads.includes(reviewerHead), false);
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
+    ) as {
+      status: string;
+      failedStage: string;
+      currentHead: string;
+    };
+    assert.equal(saved.status, "failed");
+    assert.equal(saved.failedStage, "workflow-files-need-human");
+    assert.equal(saved.currentHead, reviewerHead);
   }));

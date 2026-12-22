@@ -5,12 +5,15 @@ import type { PhaseCall } from "./phase-execution-types.ts";
 import type { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import type { makeFinalReview, makePublish } from "./review-publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
+import type { WorkflowFilesGit } from "./workflow-files-need-human.ts";
 
 type CheckCorrection = ReturnType<typeof makeCheckCorrection>;
 
-// What `runFlow` reads of the publication writers: the base branch, for a publication recovery.
+// What `runFlow` reads of the publication writers: the base branch, for a publication recovery, and the git writer that
+// lists the files a run changed and retains its commit.
 interface PublicationWriters {
   base?: string;
+  git?: WorkflowFilesGit;
 }
 
 export interface RunFlowScope {
