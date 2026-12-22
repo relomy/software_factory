@@ -4,7 +4,6 @@
 // the merge worktree, where the run's guards and the commit are unchanged (`update-branch.ts`).
 import {
   copyFileSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   realpathSync,
@@ -61,12 +60,27 @@ function modelChanges(git: Git, tree: string, snapshot: string) {
 }
 
 // Whether `path` stays inside `root` once the directories along it are resolved, links included. The directories the
-// copy has yet to make are plain names (no `..`), so the nearest one that exists decides.
+// copy has yet to make are plain names (no `..`), so the nearest one that exists decides. A dangling link exists (its
+// `lstat` succeeds) and cannot be resolved, so it is refused rather than climbed past.
 function insideRoot(root: string, path: string) {
   let directory = dirname(path);
-  while (!existsSync(directory)) directory = dirname(directory);
-  const real = realpathSync(directory);
+  while (!lexists(directory)) directory = dirname(directory);
+  let real: string;
+  try {
+    real = realpathSync(directory);
+  } catch {
+    return false;
+  }
   return real === root || real.startsWith(`${root}${sep}`);
+}
+
+function lexists(path: string) {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // What the merge worktree holds at `path`: a link is never written through, and a directory is not a file to replace.
