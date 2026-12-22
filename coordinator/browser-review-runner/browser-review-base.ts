@@ -14,6 +14,7 @@ export type PhaseContext = Parameters<
 >[1] & {
   browserValidation?: string;
   noBrowserNotice?: string;
+  screenshotsLater?: boolean;
   captureEvidence?: (evidence: {
     browserValidation: Record<string, unknown>;
   }) => Promise<unknown>;

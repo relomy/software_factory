@@ -495,6 +495,27 @@ test("the standards review prompt is the tested wording with the base commit fil
   );
 });
 
+test("the standards review prompt says screenshots come later only for an allowlisted repository", async () => {
+  const allowlisted = await buildStandardsReviewPrompt(
+    "a".repeat(40),
+    true,
+    true,
+  );
+  assert.match(
+    stringAt(allowlisted.arguments.repositoryNotice, "repositoryNotice"),
+    /browser review takes the screenshots after this session.*judged later in this run.*fixture data/su,
+  );
+  const other = await buildStandardsReviewPrompt("a".repeat(40), true);
+  assert.equal(other.arguments.repositoryNotice, "");
+});
+
+test("the standards review prompt has no screenshots notice when the repository has no standards file", async () => {
+  const bare = await buildStandardsReviewPrompt("a".repeat(40), false, true);
+  const notice = stringAt(bare.arguments.repositoryNotice, "repositoryNotice");
+  assert.match(notice, /no `CODING_STANDARDS\.md`/u);
+  assert.doesNotMatch(notice, /judged later in this run/u);
+});
+
 test("an Explore prompt includes the linked-context and draft paragraphs only when their inputs exist", async () => {
   const exploration = { ...task, input: { ...task.input, issue: {} } };
   const bare = await buildPhasePrompt("exploration", exploration, context, []);

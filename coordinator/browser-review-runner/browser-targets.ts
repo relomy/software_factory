@@ -9,7 +9,8 @@ export interface BrowserTarget {
   serverCommand: string;
   // The paths whose change requires screenshots (visual-evidence.ts): a directory ends in `/`, a filename prefix ends
   // in `*` (`src/lib/live*`), and any other entry is one exact file. A `*` anywhere else matches literally, so a
-  // test over the allowlist rejects it.
+  // test over the allowlist rejects it. A target repository's own document lists the same paths, so keep both lists the
+  // same: dk_dashboard's is `docs/TESTING.md`, "Before claiming completion", item 6. The other targets have no such list.
   uiPaths: string[];
 }
 

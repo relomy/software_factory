@@ -56,6 +56,8 @@ export interface FakeSandbox {
   options: SandboxOptions;
   commands: string[];
   runs: AgentRun[];
+  // The standards review's session, which runs before the review's turns (ADR 0020).
+  standardsRuns: AgentRun[];
   closed: boolean;
   // The host PATH when it was opened: Seatbelt takes the sandbox's toolchain PATH from it.
   hostPath: string | undefined;
@@ -218,6 +220,7 @@ async function openHarness({
       options: sandboxProvider.options,
       commands: [],
       runs: [],
+      standardsRuns: [],
       closed: false,
       hostPath: process.env.PATH,
     };
@@ -246,13 +249,19 @@ async function openHarness({
           return script.diff?.() ?? ok();
         if (command === "git rev-parse HEAD")
           return ok(`${script.head?.() ?? fixture.head}\n`);
+        // The repository has a standards file, so the standards review gets the notices that depend on it.
+        if (command.startsWith("git show HEAD:CODING_STANDARDS.md"))
+          return ok("# Standards\n");
         if (command.includes("zsh -c")) return ok("factory-heredoc-probe\n");
         if (command.startsWith("node -e")) return ok("[]");
         return ok();
       },
       async run(run: AgentRun) {
         assertOpen();
-        if (run.name === STANDARDS_REVIEW_NAME) return STOCK_STANDARDS_TURN;
+        if (run.name === STANDARDS_REVIEW_NAME) {
+          record.standardsRuns.push(run);
+          return STOCK_STANDARDS_TURN;
+        }
         record.runs.push(run);
         // The review's turns (ADR 0021): the list of the issue's points, the check, which gets the browser validation
         // at the end of its prompt, then the findings. `script.agent` is the check turn.

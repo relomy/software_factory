@@ -205,10 +205,14 @@ export const NO_STANDARDS_REVIEW = "No standards review is available.";
 const NO_STANDARDS_FILE_NOTICE =
   "This repository has no `CODING_STANDARDS.md`. Only steps 2, 5 and 6 apply, and the verdict is `Standards: PASS`.";
 
+const SCREENSHOTS_LATER_NOTICE =
+  'This run\'s browser review takes the screenshots after this session and judges them. Report a rule about screenshots as "judged later in this run". Still judge everything else those rules ask of the diff, such as fixture data for a changed UI state.';
+
 /** The standards review session's prompt (ADR 0020): its template, and the two arguments it references. */
 export async function buildStandardsReviewPrompt(
   baseCommit: string | undefined,
   hasStandards: boolean,
+  screenshotsLater = false,
 ): Promise<BuiltPrompt> {
   const promptFile = join(PROMPT_DIRECTORY, "standards-review.md");
   return {
@@ -217,7 +221,12 @@ export async function buildStandardsReviewPrompt(
     template: await readFile(promptFile, "utf8"),
     arguments: {
       baseCommit,
-      repositoryNotice: hasStandards ? "" : NO_STANDARDS_FILE_NOTICE,
+      // With no standards file there are no rules to judge, so only the first notice applies.
+      repositoryNotice: !hasStandards
+        ? NO_STANDARDS_FILE_NOTICE
+        : screenshotsLater
+          ? SCREENSHOTS_LATER_NOTICE
+          : "",
     },
     architectureReview: false,
   };
