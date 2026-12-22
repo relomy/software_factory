@@ -40,7 +40,7 @@ import { buildRunSummary } from "./run-summary.ts";
 
 type ModelSelection = ParsedExploreOptions["modelSelection"];
 
-export { createExploreGithub, parseExploreOptions };
+export { createExploreGithub, finalizeExplore, parseExploreOptions };
 
 interface ExploreDependencies {
   createPhaseRunner: ExecutionDeps["createPhaseRunner"];

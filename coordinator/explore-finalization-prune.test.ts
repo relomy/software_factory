@@ -2,22 +2,22 @@
 // The end-of-run removal of a successfully finished Explore run, through `finalizeExplore`: its dependency output and
 // cache go under the lease, as `prune --dry-run` names them. Fixture state directories and temporary git repositories only.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "../test-git-env.ts";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { acquireLease, releaseLease } from "../lease.ts";
-import { removeEntry } from "../prune-storage.ts";
+import { acquireLease, releaseLease } from "./lease.ts";
+import { removeEntry } from "./prune-storage.ts";
 import {
   addCache,
   addRun,
   exists,
   prune,
   withPruneState,
-} from "../prune-fixture.ts";
-import type { PruneState } from "../prune-fixture.ts";
-import { finalizeExplore } from "./finalization.ts";
+} from "./prune-fixture.ts";
+import type { PruneState } from "./prune-fixture.ts";
+import { finalizeExplore } from "./explore.ts";
 
 const finished = {
   kind: "explore",
