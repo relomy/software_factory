@@ -15,12 +15,7 @@ import type {
 export type RouteDecision =
   | { route: "first"; code?: undefined }
   | { route: "recover-publication"; code?: undefined }
-  | {
-      route: "retry";
-      basis: RetryBasis;
-      recoveredAssociation?: { repo: string; issue: number };
-      code?: undefined;
-    }
+  | { route: "retry"; basis: RetryBasis; code?: undefined }
   | {
       route: "refuse";
       code: RetryRefusalCode | "publication-recovery";
@@ -71,13 +66,7 @@ export function routeImplementRequest(
             : (REFUSAL_MESSAGES[result.refusal] ??
               REFUSAL_MESSAGES["not-retryable"]),
       }
-    : {
-        route: "retry",
-        basis: result.basis,
-        ...(result.recoveredAssociation
-          ? { recoveredAssociation: result.recoveredAssociation }
-          : {}),
-      };
+    : { route: "retry", basis: result.basis };
 }
 
 export function needsCurrentTask(decision: RouteDecision): boolean {

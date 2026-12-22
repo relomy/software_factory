@@ -40,7 +40,6 @@ test("an explicit retry recovers the association a setup failure never saved", (
   assert.deepEqual(routeImplementRequest(legacy(), options), {
     route: "retry",
     basis: "setup",
-    recoveredAssociation: trusted,
   });
 });
 
