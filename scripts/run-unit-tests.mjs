@@ -352,6 +352,9 @@ function displayPath(file) {
 // source repository. macOS tmpdir() is a per-user /var/folders path, so the root can
 // live there. Linux tmpdir() is /tmp, so the root has to live in the account's real
 // home directory instead.
+// The parent is always a real path, so every run names its root, and the
+// FACTORY_UNIT_RUN_ROOT marker the startup sweep looks for, the same way
+// whatever spelling of TMPDIR (a symlink, /var against /private/var) it started with.
 function isolatedRootParent() {
   const temporaryRoot = realpathSync(tmpdir());
   const rejected = ["/tmp", "/var/tmp"].map((path) => {
@@ -364,8 +367,8 @@ function isolatedRootParent() {
   return rejected.some(
     (path) => temporaryRoot === path || temporaryRoot.startsWith(path + sep),
   )
-    ? userInfo().homedir
-    : tmpdir();
+    ? realpathSync(userInfo().homedir)
+    : temporaryRoot;
 }
 
 const ROOT_PREFIX = "factory-unit-tests-";

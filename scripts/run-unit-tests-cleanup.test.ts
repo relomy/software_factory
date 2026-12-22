@@ -10,6 +10,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -421,3 +422,19 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     assert.deepEqual(rootsIn(parent), [old.slice(parent.length + 1)]);
   });
 }
+
+test("startup keeps an old root a live process names by the real path when TMPDIR is a symlink", (t) => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "unit-test-fixture-")));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const parent = join(base, "parent");
+  mkdirSync(parent);
+  const link = join(base, "link");
+  symlinkSync(parent, link);
+  const named = makeRoot(parent, "named", 3 * HOUR_MS);
+  const result = startupRun(
+    link,
+    `listEnvironmentTable: () => "1 1 node FACTORY_UNIT_RUN_ROOT=${named}\\n",`,
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(named), true);
+});
