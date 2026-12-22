@@ -52,3 +52,28 @@ test("the model, checks, baseline checks and review sandboxes are each created w
     await runner.close();
   }
 });
+
+test("a pin that cannot be met stops the run before any sandbox opens", async (t) => {
+  const fixture = await nativeFixture();
+  t.after(() => rm(fixture.root, { recursive: true, force: true }));
+  let created = 0;
+  const runner = nativeRunner(
+    fixture,
+    async () => {
+      created += 1;
+      return setupSandbox(fixture);
+    },
+    [],
+    {
+      selectUv: async () => {
+        throw new Error("uv environment error: pin <0.1");
+      },
+    },
+  );
+  try {
+    await assert.rejects(runner.open(), /uv environment error: pin <0\.1/u);
+    assert.equal(created, 0);
+  } finally {
+    await runner.close();
+  }
+});

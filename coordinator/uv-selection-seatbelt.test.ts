@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import plain from "node:test";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
@@ -74,31 +73,6 @@ test("the model and checks sandboxes run the selected uv and cannot write to it"
     await runner.close();
   }
 });
-
-plain(
-  "a pin that cannot be met stops the run before any sandbox opens",
-  async (t) => {
-    const { root, source, codexHome, head } = await nativeFixture();
-    t.after(() => rm(root, { recursive: true, force: true }));
-    const runner = new SandcastlePhaseRunner({
-      task: { id: "uv-unmet", request: "fixture", input: { head } },
-      repositoryPath: source,
-      branch: "factory/uv-unmet",
-      model: "none",
-      codexHome,
-      checks: ["true"],
-      setup: [],
-      diagnosticsDirectory: join(root, "diagnostics"),
-      cacheDirectory: join(root, "cache"),
-      runtimeDirectory: join(root, "runtime"),
-      selectUv: async () => {
-        throw new Error("uv environment error: pin <0.1");
-      },
-    });
-    await assert.rejects(runner.open(), /uv environment error: pin <0\.1/);
-    assert.equal(runner.sandbox, undefined);
-  },
-);
 
 test("publication validation runs setup with the selected uv and cannot write to it", async (t) => {
   const f = await fixture(t);
