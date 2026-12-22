@@ -179,7 +179,7 @@ test("main reads a replay's pull request through the reader over the session's g
       {
         ...production,
         gh,
-      } as ReviewRequestDeps,
+      },
     );
     const seen = calls.map((call) => call.slice(0, 2).join(" "));
     assert.ok(seen.includes("pr view"), `gh was reached: ${out.err.join()}`);

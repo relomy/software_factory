@@ -14,13 +14,8 @@ import {
   target,
   task,
   withState,
-  type ReporterOptions,
   type ReportRun,
 } from "./report-fixtures.ts";
-
-type PublishRequest = Parameters<
-  ReturnType<typeof createIssueReporter>["publish"]
->[0];
 
 test("publication detects an existing report and does not duplicate it", () =>
   withState(async (dir) => {
@@ -49,12 +44,12 @@ test("a current marked report is left alone and unrelated comments are untouched
   const reporter = createIssueReporter({
     session: fakeWriterSession({ mode: "explicit-credential" }),
     client,
-  } as ReporterOptions);
+  });
   const result = await reporter.publish({
     issue: target,
     taskId: "report-task",
     body: current.body,
-  } as PublishRequest);
+  });
   assert.equal(result.status, "already-current");
   assert.equal(
     client.calls.some(([kind]) => kind === "update"),
@@ -170,7 +165,7 @@ test("the writer fails closed on a session that cannot write and never uses ambi
     () =>
       createIssueReporter({
         session: fakeWriterSession({ mode: "explicit-credential" }),
-      } as ReporterOptions),
+      }),
     /client/i,
   );
   assert.equal(client.calls.length, 0);

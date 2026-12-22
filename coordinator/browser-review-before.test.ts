@@ -369,7 +369,7 @@ test("a base whose stop fails leaves the review's outcome, close and lease as a 
         process.env.PATH = `${directory}:${path}`;
       }
       try {
-        outcome = (await harness.review()) as Record<string, unknown>;
+        outcome = await harness.review();
         // A close that rejects fails the run and keeps its lease.
         await harness.runner.close();
       } finally {

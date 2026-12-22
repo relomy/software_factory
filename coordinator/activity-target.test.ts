@@ -28,7 +28,7 @@ const reviewActivity = (
     review: true,
     clearAttention: true,
     ...extra,
-  } as never);
+  });
 
 test("a review labels its pull request and never the source issue, which stays the association", () =>
   withDirectories(async ({ state }) => {

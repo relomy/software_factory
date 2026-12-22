@@ -34,7 +34,7 @@ async function reviewPhase(state: ReturnType<typeof runState>) {
   try {
     let given: Record<string, unknown> = {};
     const { phase } = makePhaseExecution({
-      state: state as never,
+      state,
       statePath: join(stateDirectory, "state.json"),
       stateDirectory,
       task,

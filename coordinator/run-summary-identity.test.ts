@@ -51,7 +51,7 @@ test("an Implement run's summary names its repository in canonical case, its iss
     );
     await quiet(
       ["run", "--repo", source, "--issue", "7", "--state-dir", stateDir],
-      { ...runners(), fetchIssue } as never,
+      { ...runners(), fetchIssue },
     );
     const [task] = await readdir(join(stateDir, "diagnostics"));
     const summary = await only(join(stateDir, "diagnostics", task!));
@@ -106,7 +106,7 @@ test("a source issue in another repository is named in the lower case the run re
     await quiet(args("--source-issue", "Other/Thing#3"), {
       ...runners(),
       fetchIssue,
-    } as never);
+    });
     const [task] = await readdir(join(stateDir, "diagnostics"));
     const summary = await only(join(stateDir, "diagnostics", task!));
     assert.deepEqual(summary.target, { repo: "other/thing", number: 3 });

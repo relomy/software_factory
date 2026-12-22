@@ -107,7 +107,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
           return comments[0];
         },
       },
-    } as Parameters<typeof createIssueReporter>[0]);
+    });
     const dependencies = {
       createWriters: async () => ({
         tracker: publication.tracker,

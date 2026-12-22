@@ -106,13 +106,12 @@ function codexCommandText(command: unknown) {
     !command.every((part) => typeof part === "string")
   )
     return undefined;
-  const parts = command as string[];
-  const shell = basename(parts[0]!);
-  return parts.length >= 3 &&
+  const shell = basename(command[0]!);
+  return command.length >= 3 &&
     SHELLS.has(shell) &&
-    ["-c", "-lc"].includes(parts[1]!)
-    ? parts[2]
-    : parts.join(" ");
+    ["-c", "-lc"].includes(command[1]!)
+    ? command[2]
+    : command.join(" ");
 }
 
 /** A reader fed one session line at a time. A line that is not JSON makes the read partial. */

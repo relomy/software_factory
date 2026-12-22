@@ -410,7 +410,7 @@ test("tracker lock: an unlocked conversation is locked with no reason, and a loc
     "PUT",
     "repos/o/r/issues/7/lock",
   ]);
-  assert.deepEqual(JSON.parse(put!.input!), {});
+  assert.deepEqual(JSON.parse(put.input!), {});
   const before = gh.calls.length;
   assert.equal(await tracker.lockConversation({ number: 8 }), "already-locked");
   assert.deepEqual(

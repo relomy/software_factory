@@ -88,7 +88,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
       );
       processes.push(proc);
       let stderr = "";
-      proc.stderr!.on("data", (chunk) => (stderr += chunk));
+      proc.stderr.on("data", (chunk) => (stderr += chunk));
       const closed = new Promise<number | null>((resolve) =>
         proc.on("close", resolve),
       );

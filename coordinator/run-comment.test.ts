@@ -206,14 +206,12 @@ const withPlaceholders = (comment: string) => {
 };
 
 test("the Implement human-review comment is byte-identical to the one before the module", async () => {
-  const actual = buildRunReport(ended() as never);
+  const actual = buildRunReport(ended());
   assert.equal(actual, await golden("implement-human-review.txt", actual));
 });
 
 test("the Review comment is byte-identical to the one before the module", async () => {
-  const actual = buildRunReport(
-    ended({ pullRequestReview: { number: 7 } }) as never,
-  );
+  const actual = buildRunReport(ended({ pullRequestReview: { number: 7 } }));
   assert.equal(actual, await golden("review-pr.txt", actual));
 });
 
@@ -394,7 +392,7 @@ test("the report shows how many model commands ran and failed, and keeps the ses
         },
       ],
       implementationReport: { summary: "Did it." },
-    }) as never,
+    }),
   );
   assert.match(body, /<summary>Model commands: 2, 1 failed<\/summary>/u);
   assert.match(body, /exit 2: cat <<EOF > ~\/x/u);
@@ -431,7 +429,7 @@ test("the Implement comment with model commands is byte-identical to its golden"
           ],
         },
       ],
-    }) as never,
+    }),
   );
   assert.equal(body, await golden("implement-model-commands.txt", body));
 });
@@ -447,7 +445,7 @@ const reportWithCommands = (records: unknown[]) =>
         },
       ],
       implementationReport: { summary: "Did it." },
-    }) as never,
+    }),
   );
 const failing = (command: string) => ({
   commands: [{ command, exitCode: 1, error: true }],

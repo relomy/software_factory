@@ -284,7 +284,7 @@ async function blockRun({
     : publisher;
   const { task, state } = reviewable(reviewed, { startingCommit: main });
   const result = await completeReview({
-    publication: { git: publisherWithShots, tracker } as never,
+    publication: { git: publisherWithShots, tracker },
     task,
     state: {
       ...state,

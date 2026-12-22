@@ -513,7 +513,7 @@ test("a workspace with its own npm v3 lockfile has its version read from it and 
         );
       await fake(file, args, options);
     };
-    await provisionRepositoryChromium(tools, declared!.version!, run);
+    await provisionRepositoryChromium(tools, declared.version, run);
     assert.deepEqual(
       installed.map((text) => JSON.parse(text) as unknown),
       [{ private: true, dependencies: { playwright: "1.64.1" } }],

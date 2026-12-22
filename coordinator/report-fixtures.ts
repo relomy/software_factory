@@ -18,8 +18,6 @@ export interface Comment {
 type Call = [kind: string, issue: number, id?: number];
 // A phase override of a fake runner: what the phase returns, or throws, for the context the engine passed.
 export type PhaseFake = (context: PhaseContext) => unknown;
-// The reporter's options, read from the parameter of `createIssueReporter`.
-export type ReporterOptions = Parameters<typeof createIssueReporter>[0];
 
 // What the report tests read of the saved run `runTask` returns, which the engine types as `{}`.
 export interface ReportRun {
@@ -161,7 +159,7 @@ export function reportOptions(client: ReturnType<typeof fakeClient>) {
       reporter: createIssueReporter({
         session: fakeWriterSession({ mode: "explicit-credential" }),
         client,
-      } as ReporterOptions),
+      }),
     },
   };
 }

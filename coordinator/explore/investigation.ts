@@ -371,8 +371,8 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   // first of them is filed.
   await fileCandidates({
     run: state,
-    writer: progress.github!.identity!,
-    github: progress.github!,
+    writer: progress.github.identity!,
+    github: progress.github,
     bounded,
     save,
   });

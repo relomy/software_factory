@@ -180,7 +180,7 @@ export async function runChecksIn(
       let result: CommandResult;
       try {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-        result = (await observeOperation(
+        result = await observeOperation<CommandResult>(
           observation as Parameters<typeof observeOperation>[0],
           { kind: "check", scope, sequence: index + 1 },
           () =>
@@ -193,7 +193,7 @@ export async function runChecksIn(
             ),
           (execution: CommandResult) =>
             execution.exitCode === 0 ? "completed" : "failed",
-        )) as CommandResult;
+        );
       } catch (error) {
         const failure: CheckFailure =
           error instanceof Error ? error : new Error(String(error));

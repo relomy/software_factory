@@ -410,10 +410,7 @@ test("a model-supplied proven mark is ignored: the coordinator sets it only on a
     unverifiedRow({ barrier: "human-step", proven: true }),
   );
   assert.equal(humanStep?.proven, undefined);
-  assert.equal(
-    reviewOutcome({ criteria: [row as ReviewCriterion] }).held,
-    true,
-  );
+  assert.equal(reviewOutcome({ criteria: [row] }).held, true);
 });
 
 test("unverified/sandbox becomes partial with unproven when the row names no barrier, matches nothing or the run passed", () => {

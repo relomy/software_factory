@@ -176,11 +176,11 @@ process.exit(result.status ?? 1);
     gh: async (argv, settings) => github(argv, settings),
     fetch: request.app.fetch,
     // The sandbox: the target's checks pass on the merge commit.
-    createPhaseRunner: (() =>
+    createPhaseRunner: () =>
       Promise.resolve({
         run: () => Promise.resolve({ result: "passed", findings: [] }),
         close: () => Promise.resolve(),
-      })) as never,
+      }),
     writeRunRecord: () => Promise.resolve(true),
   });
   assert.equal(exitCode, 0);

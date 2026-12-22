@@ -134,7 +134,7 @@ test("the final-checks notice names the run report only when its target has an i
 function dedupingTracker(comments: Comment[]) {
   return {
     async postReviewComment({ marker, body }: CommentRequest) {
-      const existing = findByMarker(comments, marker) as Comment | undefined;
+      const existing = findByMarker<Comment>(comments, marker);
       if (existing) return { id: existing.id };
       const created = { id: comments.length + 1, body };
       comments.push(created);

@@ -6,7 +6,6 @@ import test from "node:test";
 import { finishPhase } from "./phase-outcome.ts";
 import { normalizeResult } from "./phase-result.ts";
 import { assessReview } from "./review-evidence.ts";
-import type { ReviewFindingSet } from "./review-findings.ts";
 
 const beforeHead = "a".repeat(40);
 const movedHead = "b".repeat(40);
@@ -106,7 +105,7 @@ async function testFileCheckOf(extra: Record<string, unknown>) {
   const review = normalizeResult("review", forwarded as { result: string });
   return {
     forwarded,
-    check: assessReview(review as ReviewFindingSet, {
+    check: assessReview(review, {
       diffTestFiles: ["a.test.ts"],
     }).testFileCheck,
   };

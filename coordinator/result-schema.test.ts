@@ -253,9 +253,7 @@ test("every schema is accepted by Codex's strict mode: each object lists all its
     if (!node || typeof node !== "object") return;
     const schema = node as Record<string, unknown>;
     if (schema.type === "object") {
-      const properties = Object.keys(
-        (schema.properties ?? {}) as Record<string, unknown>,
-      );
+      const properties = Object.keys(schema.properties ?? {});
       assert.deepEqual(
         [...((schema.required ?? []) as string[])].sort(),
         [...properties].sort(),

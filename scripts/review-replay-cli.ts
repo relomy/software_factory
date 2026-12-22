@@ -169,9 +169,8 @@ async function replayOne(
         ),
         "utf8",
       ).catch(() => null);
-      const record = (printed?.runRecord ?? runRecord) as
-        | { review?: unknown }
-        | undefined;
+      const record: { review?: unknown } | undefined =
+        printed?.runRecord ?? runRecord;
       return entryFromSummaryText({
         ...entry,
         body,

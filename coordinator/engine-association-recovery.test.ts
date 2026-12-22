@@ -52,7 +52,7 @@ test("a new issue run saves its association before repository setup can fail", a
   await assert.rejects(
     runTask(
       task,
-      { run: () => Promise.reject(new Error("no turn")) } as never,
+      { run: () => Promise.reject(new Error("no turn")) },
       directory,
       {
         coordinatorIdentity: identity,
@@ -61,7 +61,7 @@ test("a new issue run saves its association before repository setup can fail", a
           canonicalDirectory: directory,
           source: association,
           createTracker: () => ({}),
-        } as never,
+        },
         initializeRunRepository: () => {
           throw new Error("uv 0.14.0 is outside the constraint");
         },
@@ -117,7 +117,7 @@ const retry = (
         canonicalDirectory: directory,
         source: activity,
         createTracker: () => ({}),
-      } as never,
+      },
     },
   );
 
@@ -204,7 +204,7 @@ test("a Review that fails before its first turn does not save its source issue a
   await assert.rejects(
     runTask(
       reviewTask,
-      { run: () => Promise.reject(new Error("no turn")) } as never,
+      { run: () => Promise.reject(new Error("no turn")) },
       directory,
       {
         coordinatorIdentity: identity,

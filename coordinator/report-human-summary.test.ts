@@ -284,7 +284,7 @@ test("the Links line labels the pull request the same way with or without one", 
     ...base,
     status: "human-review",
     publication: undefined,
-  } as never);
+  });
   assert.match(linksOf(without)!, /^\*\*Links:\*\* PR: none · /u);
 });
 
@@ -306,7 +306,7 @@ test("the checks line names the configured checks that passed, shortening a long
         ...base,
         status: "human-review",
         executionConfig: { ...base.executionConfig, checkCommands },
-      } as never),
+      }),
     )[3];
   // The shape run-execution.ts saves: the `checks` of a loaded `.factory.json`.
   type Checks = Awaited<ReturnType<typeof loadFactoryConfig>>["checks"];
@@ -352,7 +352,7 @@ test("a long check command is cut at a whole character, never inside a surrogate
       ...base.executionConfig,
       checkCommands: [`${"x".repeat(78)}😀tail`],
     },
-  } as never);
+  });
   const line = lead(body)[3]!;
   assert.doesNotMatch(
     line,
@@ -362,17 +362,20 @@ test("a long check command is cut at a whole character, never inside a surrogate
 });
 
 test("the Actions run link comes from the env the caller passes, not from the process", () => {
-  const body = buildRunReport({ ...base, status: "human-review" } as never, {
-    GITHUB_SERVER_URL: "https://github.example",
-    GITHUB_REPOSITORY: "o/r",
-    GITHUB_RUN_ID: "42",
-  });
+  const body = buildRunReport(
+    { ...base, status: "human-review" },
+    {
+      GITHUB_SERVER_URL: "https://github.example",
+      GITHUB_REPOSITORY: "o/r",
+      GITHUB_RUN_ID: "42",
+    },
+  );
   assert.match(
     body,
     /Actions run: https:\/\/github\.example\/o\/r\/actions\/runs\/42/u,
   );
   assert.match(
-    buildRunReport({ ...base, status: "human-review" } as never),
+    buildRunReport({ ...base, status: "human-review" }),
     /Actions run: none/u,
   );
 });

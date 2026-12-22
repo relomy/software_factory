@@ -150,7 +150,7 @@ export async function admitRun(
     // The trusted request: `--issue` and the repository resolved from the checkout, never the saved record.
     const trusted = {
       repo: resolvedRepository!,
-      issue: options.issue!,
+      issue: options.issue,
       sourcePath: realpathSync(resolve(options.repositoryPath)),
     };
     requestRoute = routeImplementRequest(savedRecord, { trusted });
@@ -172,7 +172,7 @@ export async function admitRun(
         message: requestRoute.message,
         taskId: recoveryTaskId!,
         runId: executionRun(savedRecord, recoveryTaskId).runId,
-        issue: options.issue!,
+        issue: options.issue,
         stateDirectory,
       });
       throw new Error(requestRoute.message);

@@ -262,7 +262,7 @@ async function run(scenario: Scenario) {
           }),
           tracker: fakeTracker(events, comments),
         },
-      } as never);
+      });
     try {
       ended = await start();
     } catch (error) {

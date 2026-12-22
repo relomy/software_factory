@@ -41,10 +41,7 @@ test("a multi-second npm start passes the ordinary bound the old 2000 ms bound f
   }).bounded(() => pending);
   const [old, current] = await Promise.allSettled([tight(), ordinary()]);
   assert.equal(old.status, "rejected");
-  assert.match(
-    String((old as PromiseRejectedResult).reason),
-    /hung after 2000ms/,
-  );
+  assert.match(String(old.reason), /hung after 2000ms/);
   assert.deepEqual(current, { status: "fulfilled", value: "passed" });
 });
 

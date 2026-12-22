@@ -13,8 +13,10 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("Explore's run-started records the coordinator's commit, while startingCommit stays the target's head", async (t) => {
   const f = await exploreFixture(t);
-  f.dependencies.createPhaseRunner = async () =>
-    ({ run: async () => report, close: async () => {} }) as never;
+  f.dependencies.createPhaseRunner = async () => ({
+    run: async () => report,
+    close: async () => {},
+  });
   assert.equal(await main(f.args, f.dependencies), 0);
   const { runId } = await f.saved();
   const stateDirectory = join(f.args[2]!, "state");

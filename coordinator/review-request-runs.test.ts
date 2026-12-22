@@ -19,7 +19,6 @@ import {
   withReviewRequest,
 } from "./review-request-fixture.ts";
 import type { CreateWriters } from "./review-admission.ts";
-import type { Writers } from "./execution-inputs.ts";
 import type { WithSession } from "./cli-dependencies.ts";
 import { initializeRunRepository } from "./run-repository.ts";
 import { testWithSeatbelt } from "./test-capabilities.ts";
@@ -483,7 +482,7 @@ test("a 403 on the review comment reaches the run error, the ended-run report an
                 secrets: options.session.secrets,
               });
               const tracker = {
-                ...(writers.tracker as Writers["tracker"]),
+                ...writers.tracker,
                 postReviewComment: real.postReviewComment,
               };
               return {

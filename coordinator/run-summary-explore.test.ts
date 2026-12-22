@@ -19,26 +19,25 @@ test("an Explore run writes a private entry for the explore phase, its result as
   const directory = join(f.args[2]!, "state");
   // The normalizer drops `candidates` from a result that is not an architecture review.
   const submitted = { ...report, candidates: [dropped] };
-  f.dependencies.createPhaseRunner = async () =>
-    ({
-      run: async (
-        _phase: string,
-        request: { captureEvidence: (evidence: unknown) => Promise<unknown> },
-      ) => {
-        const session = join(directory, "claude-sessions", "e.jsonl");
-        await writeSession(session, {
-          reads: 1,
-          exit: 2,
-          output: 20,
-          attempts: [{ input: { report: submitted } }],
-        });
-        await request.captureEvidence({
-          modelCommands: await readModelCommands("claude", session),
-        });
-        return structuredClone(submitted);
-      },
-      close: async () => {},
-    }) as never;
+  f.dependencies.createPhaseRunner = async () => ({
+    run: async (
+      _phase: string,
+      request: { captureEvidence: (evidence: unknown) => Promise<unknown> },
+    ) => {
+      const session = join(directory, "claude-sessions", "e.jsonl");
+      await writeSession(session, {
+        reads: 1,
+        exit: 2,
+        output: 20,
+        attempts: [{ input: { report: submitted } }],
+      });
+      await request.captureEvidence({
+        modelCommands: await readModelCommands("claude", session),
+      });
+      return structuredClone(submitted);
+    },
+    close: async () => {},
+  });
   const { main } = await import("./cli.ts");
   assert.equal(await main(f.args, f.dependencies), 0);
   const { runId } = await f.saved();
@@ -66,13 +65,12 @@ test("an Explore run writes a private entry for the explore phase, its result as
 
 test("an Explore run whose model fails writes the explore phase as an incomplete entry", async (t) => {
   const f = await exploreFixture(t);
-  f.dependencies.createPhaseRunner = async () =>
-    ({
-      run: async () => {
-        throw new Error("model crashed");
-      },
-      close: async () => {},
-    }) as never;
+  f.dependencies.createPhaseRunner = async () => ({
+    run: async () => {
+      throw new Error("model crashed");
+    },
+    close: async () => {},
+  });
   const { main } = await import("./cli.ts");
   assert.equal(await main(f.args, f.dependencies), 1);
   const { runId } = await f.saved();
@@ -96,14 +94,13 @@ test("an Explore run aborted by its deadline writes the explore phase as an inco
   const f = await exploreFixture(t);
   let entered!: () => void;
   const started = new Promise<void>((resolve) => (entered = resolve));
-  f.dependencies.createPhaseRunner = async () =>
-    ({
-      run() {
-        entered();
-        return new Promise(() => {});
-      },
-      close: async () => {},
-    }) as never;
+  f.dependencies.createPhaseRunner = async () => ({
+    run() {
+      entered();
+      return new Promise(() => {});
+    },
+    close: async () => {},
+  });
   const { main } = await import("./cli.ts");
   const running = main(f.args, f.dependencies);
   await started;
@@ -127,8 +124,10 @@ test("an Explore run aborted by its deadline writes the explore phase as an inco
 test("an Explore run resolves the coordinator revision once, and the summary reuses it", async (t) => {
   const f = await exploreFixture(t);
   const root = await mkdtemp(join(f.args[2]!, "spy-"));
-  f.dependencies.createPhaseRunner = async () =>
-    ({ run: async () => report, close: async () => {} }) as never;
+  f.dependencies.createPhaseRunner = async () => ({
+    run: async () => report,
+    close: async () => {},
+  });
   const { main } = await import("./cli.ts");
   const resolutions = await countRevisionResolutions(root, async () => {
     assert.equal(await main(f.args, f.dependencies), 0);

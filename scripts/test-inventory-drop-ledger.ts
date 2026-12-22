@@ -118,10 +118,7 @@ function ledgerOf(base: string, world: DropWorld): DropLedger {
         rewrite(tokens, className) {
           const result: Token[] = [];
           for (let i = 0; i < tokens.length; i += 1) {
-            const [self, dot, name, open, next] = tokens.slice(
-              i,
-              i + 5,
-            ) as Token[];
+            const [self, dot, name, open, next] = tokens.slice(i, i + 5);
             const drop =
               name?.kind === "word" &&
               dot?.text === "." &&

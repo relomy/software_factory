@@ -74,7 +74,7 @@ function recordRunners(
       async close(options?: unknown) {
         events.push({ closed: options });
       },
-    } as never;
+    };
   };
   return { created, events };
 }
@@ -253,7 +253,7 @@ test("the failed first workspace is removed before the retry, and a failing clos
           return structuredClone(report);
         },
         async close() {},
-      } as never;
+      };
     }
     repository = opening.repositoryPath!;
     branch = opening.branch!;
@@ -267,7 +267,7 @@ test("the failed first workspace is removed before the retry, and a failing clos
         throw tagHostPreparationFailure(new Error("fetch failed"));
       },
       async close() {},
-    } as never;
+    };
   };
   assert.equal(await main(f.args, f.dependencies), 0);
   assert.equal(existedAtRetry, false);
@@ -302,7 +302,7 @@ test("a git failure while removing the failed workspace is kept beside the origi
         throw tagHostPreparationFailure(new Error("fetch failed"));
       },
       async close() {},
-    } as never;
+    };
   };
   assert.notEqual(await main(f.args, f.dependencies), 0);
   assert.equal(created, 1);
