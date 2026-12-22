@@ -42,7 +42,12 @@ type Checks = (signal?: AbortSignal) => Promise<unknown>;
 
 const SECRET = "ghp_0123456789abcdefghijklmnopqrstuvwxyz";
 
-function dependencies(context: Context, checks: Checks, readFails = false) {
+function dependencies(
+  context: Context,
+  checks: Checks,
+  readFails = false,
+  events: string[] = [],
+) {
   const { tracker } = context.dependencies();
   if (readFails)
     tracker.getPullRequest = () => Promise.reject(new Error(`read ${SECRET}`));
@@ -70,7 +75,8 @@ function dependencies(context: Context, checks: Checks, readFails = false) {
       Promise.resolve({
         run: (_phase: string, { signal }: { signal?: AbortSignal }) =>
           checks(signal),
-        close: () => Promise.resolve(),
+        close: () => Promise.resolve(void events.push("close")),
+        sweepLeftovers: () => Promise.resolve(void events.push("sweep")),
       })) as never,
   };
 }
@@ -85,6 +91,7 @@ async function withCommand(
       checks?: Checks,
       extra?: string[],
       readFails?: boolean,
+      events?: string[],
     ) => { done: Promise<number>; args: string[] };
     summaries: () => { folder: string; file: string; text: string }[];
   }) => Promise<void>,
@@ -112,13 +119,14 @@ async function withCommand(
         checks = () => Promise.resolve({ result: "passed" }),
         extra = [],
         readFails = false,
+        events: string[] = [],
       ) {
         const args = ["--pr", "7", "--repo", context.checkout, ...extra];
         return {
           args,
           done: runUpdateBranchCommand(
             args,
-            dependencies(context, checks, readFails),
+            dependencies(context, checks, readFails, events),
           ),
         };
       },
@@ -182,6 +190,21 @@ function onlySummary(
   assert.deepEqual(Object.keys(summary.outcome!), ["status"]);
   return { summary, text };
 }
+
+test("the checks runner is swept once, after its close, when the run ends", () =>
+  withCommand(behind, async ({ start }) => {
+    const events: string[] = [];
+    assert.equal(
+      await start(
+        () => Promise.resolve({ result: "passed" }),
+        [],
+        false,
+        events,
+      ).done,
+      0,
+    );
+    assert.deepEqual(events, ["close", "sweep"]);
+  }));
 
 test("an up-to-date run saves a summary with outcome up-to-date", () =>
   withCommand(

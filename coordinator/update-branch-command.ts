@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { parseOptions, type CliOptions } from "./cli-options.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import { defaultStateDirectory } from "./engine.ts";
+import { closeExecution } from "./execution-cleanup.ts";
 import { loadConfig } from "./execution-inputs.ts";
 import type { ExecutionDeps, Writers } from "./execution-inputs.ts";
 import { hostGit, repositorySlug } from "./host-git.ts";
@@ -288,7 +289,7 @@ export async function runUpdateBranchCommand(
               detail: checked.findings?.join("\n"),
             };
           } finally {
-            await runner.close?.();
+            await closeExecution(runner);
           }
         },
       },
