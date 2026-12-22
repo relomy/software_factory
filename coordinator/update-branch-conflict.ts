@@ -10,15 +10,13 @@ import {
   rmSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { closeExecution } from "./execution-cleanup.ts";
+import { closeExecution, type ClosableExecution } from "./execution-cleanup.ts";
 import type { ConflictAnswer, ConflictRequest } from "./update-branch.ts";
 import type { Git } from "./update-branch/merge-git.ts";
 
 /** The runner of one conflict phase, as the adapter reads it: `sandbox.worktreePath` is the worktree the model edited. */
-export interface ConflictRunner {
+export interface ConflictRunner extends ClosableExecution {
   run(phase: string, context: ConflictPhaseContext): Promise<unknown>;
-  close?(options?: { discard?: boolean }): unknown;
-  sweepLeftovers?(): Promise<unknown>;
   sandbox?: { worktreePath: string };
 }
 
