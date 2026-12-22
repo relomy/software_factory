@@ -67,7 +67,10 @@ function compare(left: Release, right: Release) {
   return 0;
 }
 
-// One PEP 440 clause over release segments (uv's versions have no pre- or post-release parts).
+// One PEP 440 clause over release segments (uv's versions have no pre- or post-release parts). Source: PEP 440,
+// "Version specifiers" (https://peps.python.org/pep-0440/#version-specifiers), for the operators, `.*` prefix matching
+// and the compatible-release rule of `~=`. uv reads `required-version` as such a specifier set:
+// https://docs.astral.sh/uv/reference/settings/#required-version
 function clauseHolds(version: Release, clause: string) {
   const match = /^(===|==|!=|~=|>=|<=|>|<)\s*(\d+(?:\.\d+)*)(\.\*)?$/u.exec(
     clause.trim(),
@@ -115,7 +118,12 @@ export function satisfiesPin(version: string, pin: string) {
   return pin.split(",").every((clause) => clauseHolds(parsed, clause));
 }
 
-/** The `required-version` a repository's files declare: `uv.toml` wins over `[tool.uv]` in `pyproject.toml`, as in uv. */
+/**
+ * The `required-version` a repository's files declare: `uv.toml` wins over `[tool.uv]` in `pyproject.toml`, as in uv.
+ * Source: uv's documentation, "Settings: required-version" (https://docs.astral.sh/uv/reference/settings/#required-version),
+ * a top-level key in `uv.toml` and under `[tool.uv]` in `pyproject.toml`; and "Configuration files"
+ * (https://docs.astral.sh/uv/concepts/configuration-files/), where `uv.toml` takes precedence over `pyproject.toml`.
+ */
 export function uvPinFrom(files: {
   "uv.toml"?: string;
   "pyproject.toml"?: string;
@@ -133,6 +141,9 @@ export function uvPinFrom(files: {
   return field(tool?.uv);
 }
 
+// The version in `uv --version` output, `uv <release> (<build details>)`: uv 0.14.0 on this host printed
+// `uv 0.14.0 (Homebrew 2026-12-17 aarch64-apple-darwin)`, and the fixtures in `uv-tools.test.ts` copy that shape.
+// Source: uv CLI reference, the `--version` flag (https://docs.astral.sh/uv/reference/cli/#uv).
 function versionOf(output: string) {
   return /^uv (\d+(?:\.\d+)*)/u.exec(output.trim())?.[1];
 }
