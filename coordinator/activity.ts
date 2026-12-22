@@ -60,6 +60,7 @@ export {
   issueNeedsAttention,
   recordEnded,
   recordResolved,
+  updateBranchEnded,
 } from "./activity/record-state.ts";
 export {
   ACTIVITY_LABEL,

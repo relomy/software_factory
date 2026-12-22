@@ -4,6 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
   TERMINAL_STATUSES,
+  UPDATE_BRANCH_OUTCOMES,
   executionRun,
   recordKind,
   type ExecutionRecord,
@@ -162,13 +163,28 @@ export function abandonmentEvidence(record: SavedRecord): AbandonmentEvidence {
 }
 
 /**
+ * Whether a saved record is an ended `update-branch` run: one saved by `update-branch.ts` with a known outcome. It
+ * saves its record once, at its end, with no engine `status`, so the outcome is what says it ended. A record with a
+ * missing or unknown outcome is not one, and stays refused.
+ */
+export const updateBranchEnded = (record?: {
+  kind?: string;
+  updateBranch?: { outcome?: unknown } | null;
+}) =>
+  record?.kind === "update-branch" &&
+  (UPDATE_BRANCH_OUTCOMES as readonly unknown[]).includes(
+    record.updateBranch?.outcome,
+  );
+
+/**
  * Whether a saved record has a recorded end: an engine record's terminal status, or an Explore record's final-end
  * evidence. An operator abandonment is separate (see `recordResolved`).
  */
 export const recordEnded = (record: SavedRecord) =>
   recordKind(record) === "explore"
     ? exploreFinalEnded(record)
-    : TERMINAL_STATUSES.has(record.status as string);
+    : TERMINAL_STATUSES.has(record.status as string) ||
+      updateBranchEnded(record);
 
 /**
  * Whether a saved record is resolved for admission: it has a recorded end, or (for Explore) trustworthy
@@ -177,7 +193,8 @@ export const recordEnded = (record: SavedRecord) =>
 export const recordResolved = (record: SavedRecord) =>
   recordKind(record) === "explore"
     ? exploreResolved(record)
-    : TERMINAL_STATUSES.has(record.status as string);
+    : TERMINAL_STATUSES.has(record.status as string) ||
+      updateBranchEnded(record);
 
 /**
  * Whether an Explore record is resolved for admission: it carries final-end evidence, or an operator
@@ -254,7 +271,7 @@ export async function assertCanonicalAdmission({
           : "is an Explore record without trustworthy final-end evidence",
       );
     }
-    if (TERMINAL_STATUSES.has(record.status as string)) continue;
+    if (recordResolved(record)) continue;
     if (abandonment.present)
       refuse(
         name,
