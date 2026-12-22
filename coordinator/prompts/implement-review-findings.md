@@ -8,7 +8,7 @@ A separate session reviewed this change against `CODING_STANDARDS.md` and the sm
 {{standardsReview}}
 </standards-review>
 
-Each breach it reports becomes one confirmed `required` finding with axis `standards`. Each smell it marks **fix** becomes one confirmed `optional` finding with axis `standards`. Leave out each smell it marks **leave**. When it says no standards review is available, add nothing from it.
+Each breach it reports becomes one confirmed `required` finding with axis `standards`, unless no change on this branch can meet it, such as one about the order the work was done in or how its commits are split: that breach stays in your text above as a note for the owner and is not a finding. Each smell it marks **fix** becomes one confirmed `optional` finding with axis `standards`. Leave out each smell it marks **leave**. When it says no standards review is available, add nothing from it.
 
 Give exactly one `<factory-result>` block holding JSON, and nothing after it:
 
