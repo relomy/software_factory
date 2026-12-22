@@ -1,7 +1,8 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import plain from "node:test";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
@@ -13,8 +14,14 @@ import { fixture } from "./publication-validation-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { makeWritable } from "./uv-tools.ts";
 
-// A stand-in provisioned copy: a read-only directory whose `uv` reports 0.13.17.
-async function provisionedCopy(root: string) {
+// A stand-in provisioned copy: a read-only directory whose `uv` reports 0.13.17. It sits under the home directory, as
+// the real `uv-tools` root does, where a sandbox reads nothing unless it is granted.
+async function provisionedCopy(t: { after(fn: () => Promise<void>): void }) {
+  const root = await mkdtemp(join(homedir(), "factory-uv-tools-"));
+  t.after(async () => {
+    await makeWritable(root);
+    await rm(root, { recursive: true, force: true });
+  });
   const bin = join(root, "uv-tools", "uv-0.13.17", "bin");
   await mkdir(bin, { recursive: true });
   await writeFile(join(bin, "uv"), "#!/bin/sh\necho 'uv 0.13.17'\n");
@@ -33,7 +40,7 @@ test("the model and checks sandboxes run the selected uv and cannot write to it"
     await makeWritable(root);
     await rm(root, { recursive: true, force: true });
   });
-  const bin = await provisionedCopy(root);
+  const bin = await provisionedCopy(t);
   const runner = new SandcastlePhaseRunner({
     task: { id: "uv-select", request: "fixture", input: { head } },
     repositoryPath: source,
@@ -96,7 +103,7 @@ plain(
 test("publication validation runs setup with the selected uv and cannot write to it", async (t) => {
   const f = await fixture(t);
   t.after(() => makeWritable(f.root));
-  const bin = await provisionedCopy(f.root);
+  const bin = await provisionedCopy(t);
   const commit = f.commitInRun();
   await validatePublication({
     sourcePath: f.source,

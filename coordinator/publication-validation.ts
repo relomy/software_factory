@@ -27,7 +27,7 @@ import {
 import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.ts";
 import { runSetupCommand, setupFailureOf } from "./sandbox-setup.ts";
 import { isMissing } from "./missing-file.ts";
-import { gitShow, selectUvAtCommit } from "./uv-tools.ts";
+import { gitShow, pathWithUv, selectUvAtCommit } from "./uv-tools.ts";
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const mount = (path: string, readonly = false) => ({
@@ -85,7 +85,7 @@ export async function validatePublication({
           show: gitShow((args) => git(home, ...args), startingCommit),
         })
       : undefined;
-    const toolchain = `export PATH=${uv?.binDirectory ? `${quote(uv.binDirectory)}:` : ""}${quote(dirname(gitTool))}:"$PATH"`;
+    const toolchain = `export PATH=${quote(dirname(gitTool))}:"$PATH"`;
     const validation = join(root, "repository");
     const cache = join(root, "uv-cache");
     await mkdir(cache);
@@ -160,24 +160,32 @@ export async function validatePublication({
         },
       );
       if (hasMetadata) await copyFile(checkoutMetadata, metadata);
-      const sandbox = await worktree.createSandbox({
-        sandbox: seatbelt({
-          env: {
-            GIT_CONFIG_NOSYSTEM: "1",
-            GIT_CONFIG_GLOBAL: "/dev/null",
-            GIT_TERMINAL_PROMPT: "0",
-            UV_CACHE_DIR: cache,
-            XDG_RUNTIME_DIR: xdgRuntime,
-            // Setup and the pre-push hook see the run's diff base as its sandboxes did; unset when unknown.
-            ...diffBaseEnv(diffBase),
-          },
-          mounts: [
-            mount(cache),
-            mount(xdgRuntime),
-            ...(hasMetadata ? [mount(metadata, true)] : []),
-            ...(input ? [mount(input.directory, true)] : []),
-          ],
-        }),
+      const create = () =>
+        worktree.createSandbox({
+          sandbox: seatbelt({
+            env: {
+              GIT_CONFIG_NOSYSTEM: "1",
+              GIT_CONFIG_GLOBAL: "/dev/null",
+              GIT_TERMINAL_PROMPT: "0",
+              UV_CACHE_DIR: cache,
+              XDG_RUNTIME_DIR: xdgRuntime,
+              // Setup and the pre-push hook see the run's diff base as its sandboxes did; unset when unknown.
+              ...diffBaseEnv(diffBase),
+            },
+            mounts: [
+              mount(cache),
+              mount(xdgRuntime),
+              ...(hasMetadata ? [mount(metadata, true)] : []),
+              ...(input ? [mount(input.directory, true)] : []),
+            ],
+          }),
+        });
+      // Seatbelt builds the sandbox's `PATH`, and grants reads on its directories, from this process's `PATH` as the
+      // sandbox is created: the selected uv goes first there, not only in the setup script.
+      const hostPath = process.env.PATH ?? "";
+      process.env.PATH = pathWithUv(uv, hostPath);
+      const sandbox = await create().finally(() => {
+        process.env.PATH = hostPath;
       });
       try {
         for (const [index, command] of setupCommands.entries()) {
