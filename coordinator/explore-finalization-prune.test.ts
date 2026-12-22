@@ -1,4 +1,3 @@
-/* oxlint-disable eslint/no-await-in-loop -- Fixture steps and assertions run one at a time, in order. */
 // The end-of-run removal of a successfully finished Explore run, through `finalizeExplore`: its dependency output and
 // cache go under the lease, as `prune --dry-run` names them. Fixture state directories and temporary git repositories only.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
