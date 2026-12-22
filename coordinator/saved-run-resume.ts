@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import {
   assertSavedActivityTarget,
   assertSourceAssociation,
+  isSourceAssociation,
   type ActivityTarget,
 } from "./activity.ts";
 import { sameIdentity, taskContentIdentity } from "./coordinator-identity.ts";
@@ -291,9 +292,12 @@ export async function resumeOrStartRun({
           : []),
       ],
       history: [],
+      // Saved before setup can fail, so a retry of an early setup failure still names its issue.
       ...(retryMetadata?.sourceAssociation
         ? { sourceAssociation: retryMetadata.sourceAssociation }
-        : {}),
+        : isSourceAssociation(suppliedSource)
+          ? { sourceAssociation: { ...suppliedSource } }
+          : {}),
       ...(retryMetadata
         ? { retryOf: retryMetadata.retryOf, runNumber: retryMetadata.runNumber }
         : {}),

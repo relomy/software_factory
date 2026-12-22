@@ -2,7 +2,7 @@ import {
   publicationIntent,
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
-import { retryProblem } from "./retry.ts";
+import { retryProblem, UNVERIFIED_IDENTITY } from "./retry.ts";
 import type {
   RetryBasis,
   RetryCandidate,
@@ -15,7 +15,12 @@ import type {
 export type RouteDecision =
   | { route: "first"; code?: undefined }
   | { route: "recover-publication"; code?: undefined }
-  | { route: "retry"; basis: RetryBasis; code?: undefined }
+  | {
+      route: "retry";
+      basis: RetryBasis;
+      recoveredAssociation?: { repo: string; issue: number };
+      code?: undefined;
+    }
   | {
       route: "refuse";
       code: RetryRefusalCode | "publication-recovery";
@@ -43,7 +48,10 @@ const REFUSAL_MESSAGES = {
 
 export function routeImplementRequest(
   saved?: RetryCandidate,
-  { task }: { task?: RetryTask } = {},
+  {
+    task,
+    trusted,
+  }: { task?: RetryTask; trusted?: { repo: string; issue: number } } = {},
 ): RouteDecision {
   if (saved === undefined) return { route: "first" };
   if (publicationIntent(saved)) {
@@ -52,15 +60,24 @@ export function routeImplementRequest(
       ? { route: "refuse", code: "publication-recovery", message }
       : { route: "recover-publication" };
   }
-  const result = retryProblem(saved, { task });
+  const result = retryProblem(saved, { task, trusted });
   return result.refusal
     ? {
         route: "refuse",
         code: result.refusal,
         message:
-          REFUSAL_MESSAGES[result.refusal] ?? REFUSAL_MESSAGES["not-retryable"],
+          result.message === UNVERIFIED_IDENTITY
+            ? `${UNVERIFIED_IDENTITY}; inspect the saved record's task id and run branch on the factory host, restore its source association, then request the run again.`
+            : (REFUSAL_MESSAGES[result.refusal] ??
+              REFUSAL_MESSAGES["not-retryable"]),
       }
-    : { route: "retry", basis: result.basis };
+    : {
+        route: "retry",
+        basis: result.basis,
+        ...(result.recoveredAssociation
+          ? { recoveredAssociation: result.recoveredAssociation }
+          : {}),
+      };
 }
 
 export function needsCurrentTask(decision: RouteDecision): boolean {

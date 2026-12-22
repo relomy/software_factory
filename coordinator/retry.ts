@@ -1,6 +1,9 @@
 import { publicationIntent } from "./recovery-classification.ts";
 import { executionRun, TASK_ID } from "./execution-run.ts";
 import { isSourceAssociation } from "./activity.ts";
+import type { ActivityTarget } from "./activity.ts";
+import { issueTaskId } from "./issue-task.ts";
+import { publicationBranch } from "./publication.ts";
 import { REPORT_MARKER_PREFIX } from "./report.ts";
 import { REFUSAL_MARKER_PREFIX } from "./request-refusal.ts";
 import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
@@ -36,7 +39,22 @@ export interface Refusal {
 /** A refusal, or the basis an eligible retry names. */
 export type RetryDecision =
   | (Refusal & { basis?: undefined })
-  | { basis: RetryBasis; refusal?: undefined; message?: undefined };
+  | {
+      basis: RetryBasis;
+      /** The association the trusted request and the saved identity both name, for a record that lacks one. */
+      recoveredAssociation?: SourceIssue;
+      refusal?: undefined;
+      message?: undefined;
+    };
+
+interface SourceIssue {
+  repo: string;
+  issue: number;
+}
+
+/** The refusal for a record without a source association whose identity the request cannot corroborate. */
+export const UNVERIFIED_IDENTITY =
+  "The saved record's source issue identity could not be verified against this request";
 
 /** The fields of a saved run record that a retry decision reads. The record is unvalidated JSON. `status` is the saved
  * field: an end status, `running` while the run is live, `published`, or a legacy `triage` or `readiness-complete`.
@@ -46,7 +64,7 @@ export interface RetryCandidate
   status?: string;
   events?: RecordedEvent[];
   taskId?: string;
-  runRepository?: { status?: string; currentHead?: string };
+  runRepository?: { status?: string; currentHead?: string; taskRef?: string };
   request?: { comments?: unknown };
   reasonKind?: ReasonKind | ChecksFailedKind | FaultKind;
   runNumber?: number;
@@ -111,9 +129,41 @@ function commentsChanged(state: RetryCandidate, task: RetryTask | undefined) {
 
 // An abandoned record is judged by its saved outcome like any other, and so is one a source-git guard stopped
 // (`sourceGitDiff`): a retry starts a new run repository and leaves the old one untouched.
+// A record without a source association is recoverable only for a setup failure on the starting commit, and only when
+// the trusted request and the saved task id and branch name the same issue. A saved activity target must not differ.
+// Filenames, titles and free text prove nothing.
+function identityCorroborated(state: RetryCandidate, trusted: SourceIssue) {
+  const expected = issueTaskId(
+    trusted.repo.replaceAll("/", "-"),
+    trusted.issue,
+  );
+  const target = (state as { activityTarget?: Partial<ActivityTarget> | null })
+    .activityTarget;
+  return (
+    state.taskId === expected &&
+    state.runRepository?.taskRef ===
+      `refs/heads/${publicationBranch(expected)}` &&
+    (target === undefined ||
+      target === null ||
+      (target.repo === trusted.repo && target.number === trusted.issue))
+  );
+}
+
+// An association-less record recovers only by setup basis, which the existing basis rules below still decide.
+function recoverableSetup(state: RetryCandidate) {
+  const eligibility = retryEligibilityOf(readRunOutcome(state));
+  const basis =
+    eligibility.retry === "eligible"
+      ? eligibility.basis
+      : eligibility.retry === "from-check-facts"
+        ? checkFactsBasis(state)
+        : null;
+  return basis === "setup" && setupOnStartingCommit(state);
+}
+
 export function retryProblem(
   state: RetryCandidate,
-  { task }: { task?: RetryTask } = {},
+  { task, trusted }: { task?: RetryTask; trusted?: SourceIssue } = {},
 ): RetryDecision {
   const eligibility = retryEligibilityOf(readRunOutcome(state));
   if (
@@ -126,9 +176,21 @@ export function retryProblem(
       "cleanup-unconfirmed",
       "Execution termination is unconfirmed",
     );
+  let recoveredAssociation: SourceIssue | undefined;
+  if (
+    trusted &&
+    state?.kind !== "explore" &&
+    state?.sourceAssociation == null &&
+    state?.runRepository?.status === "initialized" &&
+    recoverableSetup(state)
+  ) {
+    if (!identityCorroborated(state, trusted))
+      return refusal("unavailable-record", UNVERIFIED_IDENTITY);
+    recoveredAssociation = { repo: trusted.repo, issue: trusted.issue };
+  }
   if (
     state?.kind === "explore" ||
-    !isSourceAssociation(state?.sourceAssociation) ||
+    (!recoveredAssociation && !isSourceAssociation(state?.sourceAssociation)) ||
     state?.runRepository?.status !== "initialized"
   )
     return refusal(
@@ -193,5 +255,5 @@ export function retryProblem(
         "No new input to act on; post a comment on the issue, then reapply the label",
       );
   }
-  return { basis };
+  return { basis, ...(recoveredAssociation ? { recoveredAssociation } : {}) };
 }

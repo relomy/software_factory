@@ -146,14 +146,19 @@ export async function admitRun(
       },
     );
   if (options.routeSavedState) {
-    requestRoute = routeImplementRequest(savedRecord);
+    // The trusted request: `--issue` and the repository resolved from the checkout, never the saved record.
+    const trusted = { repo: resolvedRepository!, issue: options.issue! };
+    requestRoute = routeImplementRequest(savedRecord, { trusted });
     if (needsCurrentTask(requestRoute)) {
       setRequestSummary(routingInputUnavailable);
       routedTask = await fetchIssueTask();
       routedTask.input.head = resolveMainTip({
         repositoryPath: resolve(options.repositoryPath),
       });
-      requestRoute = routeImplementRequest(savedRecord, { task: routedTask });
+      requestRoute = routeImplementRequest(savedRecord, {
+        task: routedTask,
+        trusted,
+      });
     }
     if (requestRoute.route === "refuse") {
       setRequestSummary(requestRoute);

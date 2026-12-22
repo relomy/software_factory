@@ -6,6 +6,7 @@ import { executionRun, TASK_ID } from "./execution-run.ts";
 import {
   assertSavedActivityTarget,
   assertSourceAssociation,
+  isSourceAssociation,
   type ActivityTarget,
 } from "./activity.ts";
 import { retryProblem, RetryRefusal } from "./retry.ts";
@@ -168,7 +169,11 @@ export async function archiveRetryCandidate({
 }) {
   const text = (await fs.readFile(statePath)) as FileText;
   const saved = JSON.parse(text) as SavedRecord;
-  const eligibility = retryProblem(saved, { task });
+  // The supplied source is the trusted request; it recovers an association a setup failure never saved.
+  const trusted = isSourceAssociation(suppliedSource)
+    ? { repo: suppliedSource.repo, issue: suppliedSource.issue }
+    : undefined;
+  const eligibility = retryProblem(saved, { task, trusted });
   if (eligibility.refusal) throw new RetryRefusal(eligibility);
   assertSourceAssociation({
     // `retryProblem` checked the saved association; the supplied one is unvalidated, so only the two issue fields are
@@ -189,7 +194,8 @@ export async function archiveRetryCandidate({
   if (reused) throw new Error("Retry requires a distinct diagnostics run id");
   const archived = await archiveEndedRecord({ stateDirectory, taskId, text });
   return {
-    sourceAssociation: saved.sourceAssociation,
+    sourceAssociation:
+      eligibility.recoveredAssociation ?? saved.sourceAssociation,
     retryOf: {
       runId: archived.runId,
       archivePath: archived.archivePath,
