@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { childEnv } from "../scripts/test-support/child-env.ts";
 import {
+  defaultBrowserToolsRoot,
   locateBrowserTools,
   provisionBrowserTools,
   provisionRepositoryChromium,
@@ -133,4 +137,34 @@ test("a dangling link named like the headless shell does not count as the execut
     assert.throws(() => locateBrowserTools(dirname(tools.directory)), {
       message: missing,
     });
+  }));
+
+test("a pin whose build directory is empty is not located", () =>
+  withBrokenPin(async (tools, _run, missing) => {
+    await mkdir(
+      join(tools.browsersPath, headlessShellBuild(browsersJson(tools.version))),
+    );
+    assert.throws(() => locateBrowserTools(dirname(tools.directory)), {
+      message: missing,
+    });
+  }));
+
+test("running browser-tools.ts on a pin whose executable is missing exits non-zero with the repair steps", () =>
+  withBrokenPin(async (tools) => {
+    const home = join(dirname(dirname(tools.directory)), "home");
+    const root = defaultBrowserToolsRoot(home);
+    await mkdir(dirname(root), { recursive: true });
+    await rename(dirname(tools.directory), root);
+    const result = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL("browser-tools.ts", import.meta.url))],
+      { env: { ...childEnv(), HOME: home }, encoding: "utf8" },
+    );
+    assert.notEqual(result.status, 0);
+    assert.doesNotMatch(result.stdout, /provisioned at/u);
+    assert.match(result.stderr, /executable is missing under/u);
+    assert.match(
+      result.stderr,
+      repairSteps(join(root, `playwright-${tools.version}`)),
+    );
   }));
