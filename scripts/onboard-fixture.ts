@@ -54,6 +54,12 @@ export const TABLE: (FixtureLabel & { description: string })[] = [
     description: "Request: the factory reviews this pull request",
   },
   {
+    name: "agent:update-branch",
+    color: "0e8a16",
+    description:
+      "Request: the factory brings this pull request up to date with its base",
+  },
+  {
     name: "agent:in-progress",
     color: "fbca04",
     description: "The factory is working on this",

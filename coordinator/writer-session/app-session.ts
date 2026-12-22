@@ -134,9 +134,12 @@ export async function openAppSession({
   stateDirectory,
   wait,
 }: AppSessionInput): Promise<WriterSession> {
-  if (!refresh && !["run", "review", "explore"].includes(args[0]!))
+  if (
+    !refresh &&
+    !["run", "review", "explore", "update-branch"].includes(args[0]!)
+  )
     throw new Error(
-      "Writer credential flags apply only to run, review and explore",
+      "Writer credential flags apply only to run, review, explore and update-branch",
     );
   if (!app)
     throw new Error(

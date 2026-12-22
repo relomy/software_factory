@@ -30,7 +30,7 @@ test("fix creates only the missing request labels, with an App installation toke
   assert.equal(labels?.status, "fixed");
   assert.match(
     labels?.detail ?? "",
-    /^created agent:explore, created agent:in-progress, created agent:needs-attention, created needs-triage/u,
+    /^created agent:explore, created agent:update-branch, created agent:in-progress, created agent:needs-attention, created needs-triage/u,
   );
   const writes = fixture.gh.calls.filter(({ args }) => args[0] !== "api");
   const creates = writes.filter(({ args }) => args[0] === "label");

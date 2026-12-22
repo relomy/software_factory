@@ -54,6 +54,11 @@ for (const [operation, permissions, scope] of [
     { ...issueTarget, pull_requests: "write" },
     "Contents read, Issues write and Pull requests write",
   ],
+  [
+    "update-branch",
+    { ...issueTarget, pull_requests: "write" },
+    "Contents read, Issues write and Pull requests write",
+  ],
 ] as const)
   for (const [name, repository] of served)
     test(`${name} consumes a current owner ${operation} request as the App with only ${scope}`, async (t) => {
@@ -64,7 +69,9 @@ for (const [operation, permissions, scope] of [
       assert.equal(await run(), true);
       const reads = [
         `GET ${endpoint}`,
-        ...(operation === "review" ? [`GET repos/${repository}/pulls/5`] : []),
+        ...(operation === "review" || operation === "update-branch"
+          ? [`GET repos/${repository}/pulls/5`]
+          : []),
         `GET ${endpoint}/events`,
       ];
       assert.deepEqual(calls, [

@@ -21,6 +21,13 @@ export const UPDATE_BRANCH_OUTCOMES = [
   "push-rejected",
 ] as const;
 
+/** The `update-branch` ends that need the owner: the pull request gets `agent:needs-attention`. */
+export const UPDATE_BRANCH_NEEDS_OWNER: readonly string[] = [
+  "needs-human",
+  "checks-failed",
+  "push-rejected",
+];
+
 // The shape of a coordinator task id (also the saved record's file name).
 export const TASK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 export const RUN_UUID =

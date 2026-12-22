@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { pullRequestTarget } from "./activity.ts";
 import { gitChildEnv } from "./git-env.ts";
 import {
   createScratchRepo,
@@ -118,9 +119,26 @@ export function scenario(root: string) {
             comments.push(body);
             return {};
           },
-          addIssueLabel: async ({ label }: { label: string }) => {
-            labels.push(label);
-          },
+        },
+        // The run is managed, as in production: the real activity tracker over a label transport that keeps
+        // `labels` as the labels on the pull request.
+        activity: {
+          target: pullRequestTarget("owner/repo", 7),
+          review: true,
+          clearAttention: true,
+          canonicalDirectory: state,
+          createTracker: () => ({
+            readIssueLabels: () => Promise.resolve([...labels]),
+            addIssueLabel: ({ label }: { label: string }) => {
+              if (!labels.includes(label)) labels.push(label);
+              return Promise.resolve({});
+            },
+            removeIssueLabel: ({ label }: { label: string }) => {
+              const index = labels.indexOf(label);
+              if (index !== -1) labels.splice(index, 1);
+              return Promise.resolve({});
+            },
+          }),
         },
         runChecks: async () => ({ passed: true }),
         writeRunRecord: async (record: unknown) => {

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coordinatorArgs } from "./coordinator-command.ts";
+import { parseOptions } from "../coordinator/cli-options.ts";
+import { parseUpdateBranchArguments } from "../coordinator/update-branch.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { writeRunRecordOutput } from "../coordinator/actions-summary.ts";
+import { composeRunRecord } from "../coordinator/run-record.ts";
+import { coordinatorArgs, needsOwnerWarning } from "./coordinator-command.ts";
 
 const env = {
   OPERATION: "review",
@@ -45,6 +52,7 @@ test("the command names no model and passes both credentials, whatever the opera
     ["implement", "run", "--issue", ["--route-saved-state"]],
     ["explore", "explore", "--issue", []],
     ["review", "review", "--pr", []],
+    ["update-branch", "update-branch", "--pr", []],
   ] as const)
     assert.deepEqual(
       coordinatorArgs({ ...env, OPERATION: operation }),
@@ -97,7 +105,7 @@ test("a run outside Actions passes no Actions run", () => {
 });
 
 test("only a Review carries the receiver's Actions run (Explore's parser rejects the flags)", () => {
-  for (const operation of ["implement", "explore"])
+  for (const operation of ["implement", "explore", "update-branch"])
     assert.ok(
       !coordinatorArgs({
         ...env,
@@ -107,4 +115,72 @@ test("only a Review carries the receiver's Actions run (Explore's parser rejects
       }).some((argument) => argument.startsWith("--actions-run")),
       operation,
     );
+});
+
+// The writer session consumes `--unattended` and the three App options before the command parses its own.
+const WRITER_OPTIONS = [
+  "--writer-app-key-file",
+  "--writer-app-client-id",
+  "--writer-app-slug",
+];
+function afterWriterSession(args: string[]) {
+  const rest: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === "--unattended") continue;
+    if (WRITER_OPTIONS.includes(args[index]!)) index += 1;
+    else rest.push(args[index]!);
+  }
+  return rest;
+}
+
+test("update-branch accepts exactly the arguments the receiver builds, with no Review or Implement flag", () => {
+  const args = coordinatorArgs({ ...env, OPERATION: "update-branch" });
+  assert.ok(!args.includes("--route-saved-state"));
+  assert.ok(!args.some((argument) => argument.startsWith("--actions-run")));
+  // `cli.ts update-branch <rest>`: the real parsers throw on any flag they do not accept.
+  const { pullRequest, runArguments } = parseUpdateBranchArguments(
+    afterWriterSession(args).slice(2),
+  );
+  assert.equal(pullRequest, 5);
+  const options = parseOptions(runArguments);
+  assert.equal(options.repositoryPath, "/served-repo");
+  assert.equal(options.runner, "sandcastle");
+  assert.equal(options.deadlineMinutes, 30);
+  assert.equal(options.claudeTokenFile, "/private dir/token");
+});
+
+// The record is composed from the saved record `update-branch.ts` writes, and carried as the receiver's job output.
+test("the needs-you warning of an update-branch run says pull request", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "warning-"));
+  try {
+    const output = join(directory, "output");
+    await writeRunRecordOutput(
+      composeRunRecord({
+        kind: "update-branch",
+        taskId: "update-branch-5-ab",
+        runId: "update-branch-5-ab",
+        repo: "owner/repo",
+        pullRequest: 5,
+        updateBranch: { conflictResolved: false, outcome: "needs-human" },
+      }),
+      {
+        env: {
+          GITHUB_OUTPUT: output,
+          GITHUB_ACTIONS: "true",
+          FACTORY_ACTIONS_SUMMARY: "1",
+        },
+      },
+    );
+    const warning = needsOwnerWarning(3, {
+      GITHUB_ACTIONS: "true",
+      GITHUB_OUTPUT: output,
+    });
+    assert.match(
+      warning ?? "",
+      /update-branch run for owner\/repo#5 needs you/u,
+    );
+    assert.match(warning ?? "", /comment on the pull request/u);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

@@ -16,6 +16,7 @@ import {
 import { chooseRequestModel } from "./request-model.ts";
 import { conflictResolver } from "./update-branch-conflict.ts";
 import { createGuardedGit } from "./publication.ts";
+import { issueActivity } from "./source-association-request.ts";
 import { REVIEW_REFUSAL_EXIT_CODE, ReviewRefusal } from "./review-request.ts";
 import { trustPolicyOf } from "./trusted-text.ts";
 import {
@@ -39,6 +40,10 @@ interface CommandDependencies {
   }) => Promise<Writers>;
   createPhaseRunner: ExecutionDeps["createPhaseRunner"];
   writeRunRecord: WriteRunRecord;
+  /** The label transport for a pull request the writers' own tracker is not bound to; as `review --pr` is given. */
+  createActivityTracker: Parameters<
+    typeof issueActivity
+  >[0]["createActivityTracker"];
 }
 
 /**
@@ -182,6 +187,7 @@ export async function runUpdateBranchCommand(
     createWriters,
     createPhaseRunner,
     writeRunRecord,
+    createActivityTracker,
   }: CommandDependencies,
 ) {
   const { pullRequest, runArguments } = parseUpdateBranchArguments(args);
@@ -226,6 +232,13 @@ export async function runUpdateBranchCommand(
         trust: trustPolicyOf(writers.identity),
         writeRunRecord,
         writerIdentity: writers.identity,
+        // The labels of a Review's run: `agent:in-progress` while it runs, attention from its saved end.
+        activity: issueActivity({
+          options: { ...options, reviewPullRequest: pullRequest },
+          writers,
+          sourceIssue: undefined,
+          createActivityTracker,
+        }),
         ...conflict,
         network: async (cwd, gitArguments) =>
           (

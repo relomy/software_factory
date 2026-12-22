@@ -192,7 +192,10 @@ test("leaves a replacement label applied during preparation untouched", async ()
   assert.ok(calls.every((call) => !call.includes("/labels/")));
 });
 
-function labeledRequest(operation: "explore" | "review", isPull: boolean) {
+function labeledRequest(
+  operation: "explore" | "review" | "update-branch",
+  isPull: boolean,
+) {
   const label = { name: `agent:${operation}` };
   return {
     operation,
@@ -227,6 +230,34 @@ test("consumes the owner Review label on a same-repository Dashboard pull reques
     ...checks,
     "repos/relomy/dk_dashboard/issues/5/labels/agent:review",
   ]);
+});
+
+test("consumes the owner update-branch label on a same-repository Dashboard pull request", async () => {
+  const { calls, run } = request(labeledRequest("update-branch", true));
+  assert.equal(await run(), true);
+  assert.equal(
+    calls.at(-1),
+    "repos/relomy/dk_dashboard/issues/5/labels/agent:update-branch",
+  );
+  assert.ok(calls.includes("repos/relomy/dk_dashboard/pulls/5"));
+});
+
+test("refuses update-branch on an issue, on a closed pull request, on a fork head, and from anyone but the owner", async () => {
+  await assertUnconsumed(labeledRequest("update-branch", false));
+  const input = labeledRequest("update-branch", true);
+  await assertUnconsumed({
+    ...input,
+    ticket: { ...input.ticket, state: "closed" },
+  });
+  const fork = { repo: { full_name: "someone-else/dk_dashboard" } };
+  await assertUnconsumed({ ...input, pullRequest: { ...pull, head: fork } });
+  await assertUnconsumed({ ...input, pullRequest: { ...pull, base: fork } });
+  await assertUnconsumed({
+    ...input,
+    events: input.events.map((page) =>
+      page.map((event) => ({ ...event, actor: { login: "someone-else" } })),
+    ),
+  });
 });
 
 test("consumes the owner Explore label on a Dashboard issue", async () => {

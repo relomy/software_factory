@@ -5,6 +5,7 @@ import type { RecoveryState } from "./recovery-classification.ts";
 import { REASON_PLACEHOLDER } from "./abandon.ts";
 import {
   TERMINAL_STATUSES,
+  UPDATE_BRANCH_NEEDS_OWNER,
   executionRun,
   ambiguousExecutionRun,
   TASK_ID,
@@ -69,7 +70,7 @@ export async function inspect({
   // An `update-branch` record has no engine status: its outcome says whether it needs the owner.
   const { awaitsHuman } = updateBranchEnded(state)
     ? {
-        awaitsHuman: ["needs-human", "checks-failed", "push-rejected"].includes(
+        awaitsHuman: UPDATE_BRANCH_NEEDS_OWNER.includes(
           state.updateBranch?.outcome as string,
         ),
       }
@@ -201,7 +202,8 @@ export async function inspect({
       ? state.runId === taskId &&
         (state.terminationReason === null ||
           typeof state.terminationReason === "string")
-      : state.kind === undefined && state.status === "running");
+      : (state.kind === undefined || state.kind === "update-branch") &&
+        state.status === "running");
   const args = [
     "abandon",
     "--state-dir",
