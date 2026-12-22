@@ -19,6 +19,8 @@ async function open({
   isAtRevision,
   preserveBaselineWorktree,
   setupCommands = ["npm ci"],
+  discard,
+  lateBaseWaitMs,
 }: {
   createBase?: () => Promise<unknown>;
   exec?: (command: string) => Promise<{
@@ -32,9 +34,12 @@ async function open({
   isAtRevision?: (path: string, revision: string) => boolean;
   preserveBaselineWorktree?: boolean;
   setupCommands?: string[];
+  discard?: (branch: string, path?: string) => unknown;
+  lateBaseWaitMs?: number;
 } = {}) {
   const events: string[] = [];
   const cleanupFailures: unknown[] = [];
+  const baseNotes: string[] = [];
   const sandbox = (name: string) => ({
     async close() {
       events.push(`close ${name}`);
@@ -85,6 +90,7 @@ async function open({
       worktreePath?: string;
     }) => {
       events.push(`discard ${branch}${worktreePath ? ` ${worktreePath}` : ""}`);
+      return discard?.(branch, worktreePath);
     },
     setupCommands,
     setupTimeoutMs: 1000,
@@ -93,11 +99,13 @@ async function open({
       await stopTagged(tag);
     },
     onCleanupFailure: (error: unknown) => cleanupFailures.push(error),
+    recordBaseCleanup: (note: string) => baseNotes.push(note),
+    ...(lateBaseWaitMs === undefined ? {} : { lateBaseWaitMs }),
     ...(baseCapMs === undefined ? {} : { baseCapMs }),
     ...(isAtRevision ? { isAtRevision } : {}),
     ...(preserveBaselineWorktree ? { preserveBaselineWorktree } : {}),
   } as never);
-  return { sandboxes, events, cleanupFailures };
+  return { sandboxes, events, cleanupFailures, baseNotes };
 }
 
 const baseOf = (_sandbox: unknown, base: unknown) => base;
@@ -235,9 +243,8 @@ test(
       withBase(sandboxes, { reviewSignal: abort.signal }),
       /run aborted|mount refused/u,
     );
-    assert.equal(
-      events.filter((event) => event.startsWith("sandbox review")).length,
-      1,
+    assert.ok(
+      events.filter((event) => event.startsWith("sandbox review")).length < 2,
     );
   },
 );
@@ -323,10 +330,10 @@ test(
 );
 
 test(
-  "a stop that cannot be confirmed keeps the base worktree and branch and reports it",
+  "a stop that cannot be confirmed keeps the base worktree and branch and only records it",
   { timeout: 5000 },
   async () => {
-    const { sandboxes, events, cleanupFailures } = await open({
+    const { sandboxes, events, cleanupFailures, baseNotes } = await open({
       stopTagged: async () => {
         throw new Error("1 process(es) of the review's base are still running");
       },
@@ -337,8 +344,64 @@ test(
     assert.ok(
       !events.some((event) => event.startsWith("discard factory/t-before /wt")),
     );
-    assert.equal(cleanupFailures.length > 0, true);
-    assert.match(String(cleanupFailures[0]), /still running.*kept/su);
+    assert.deepEqual(cleanupFailures, []);
+    assert.match(baseNotes[0]!, /still running.*kept/su);
+    await sandboxes.close();
+  },
+);
+
+test(
+  "a base worktree that cannot be removed is recorded and does not fail the review or its close",
+  { timeout: 5000 },
+  async () => {
+    const { sandboxes, cleanupFailures, baseNotes } = await open({
+      discard: (_branch, path) => {
+        if (path) throw new Error("worktree is locked");
+      },
+    });
+    await withBase(sandboxes);
+    await sandboxes.close();
+    assert.deepEqual(cleanupFailures, []);
+    assert.match(baseNotes[0]!, /worktree is locked/u);
+  },
+);
+
+test(
+  "a checkout that never arrives does not hang close, and the leftover is recorded",
+  { timeout: 5000 },
+  async () => {
+    const { sandboxes, baseNotes } = await open({
+      baseCapMs: 20,
+      lateBaseWaitMs: 50,
+      createBase: never,
+    });
+    assert.deepEqual(await withBase(sandboxes), { reason: "time-cap" });
+    await sandboxes.close();
+    assert.match(baseNotes[0]!, /still being created/u);
+  },
+);
+
+test(
+  "a leftover removal that hangs counts toward the cap",
+  { timeout: 5000 },
+  async () => {
+    const { sandboxes } = await open({
+      baseCapMs: 40,
+      discard: (_branch, path) => (path ? undefined : never()),
+    });
+    assert.deepEqual(await withBase(sandboxes), { reason: "time-cap" });
+  },
+);
+
+test(
+  "an abort during the checkout ends the wait at once",
+  { timeout: 5000 },
+  async () => {
+    const { sandboxes } = await open({ createBase: never });
+    const abort = new AbortController();
+    const waiting = withBase(sandboxes, { reviewSignal: abort.signal });
+    setTimeout(() => abort.abort(new Error("run aborted")), 20);
+    await assert.rejects(waiting, /run aborted/u);
   },
 );
 

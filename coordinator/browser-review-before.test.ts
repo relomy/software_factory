@@ -5,6 +5,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
@@ -321,4 +322,31 @@ test("a base served at another commit than the one asked for is a reason, and is
       );
     },
   );
+});
+
+test("a base whose stop fails leaves the review's outcome, close and lease as a review whose stop succeeds", async () => {
+  const ranWith = async (failStop: boolean) => {
+    let outcome: unknown;
+    await withBrowserRunner(reviewOf({}), async (harness) => {
+      const path = process.env.PATH;
+      if (failStop) {
+        // The host's process listing fails, so the stop of the base's processes cannot be confirmed.
+        const directory = join(harness.root, "fake-ps");
+        await mkdir(directory);
+        await writeFile(join(directory, "ps"), "#!/bin/sh\nexit 1\n");
+        await chmod(join(directory, "ps"), 0o755);
+        process.env.PATH = `${directory}:${path}`;
+      }
+      try {
+        outcome = await harness.review();
+        // A close that rejects fails the run and keeps its lease.
+        await harness.runner.close();
+      } finally {
+        process.env.PATH = path;
+      }
+    });
+    return outcome;
+  };
+  const withoutFailure = await ranWith(false);
+  assert.deepEqual(await ranWith(true), withoutFailure);
 });

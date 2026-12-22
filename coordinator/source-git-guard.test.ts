@@ -35,9 +35,13 @@ async function withGuard(
   }
 }
 
-const changesDuring = async (guard: Guard, change: () => Promise<unknown>) => {
+const changesDuring = async (
+  guard: Guard,
+  change: () => Promise<unknown>,
+  options?: { ownsBaseBranch?: boolean },
+) => {
   try {
-    await guard.around(change);
+    await guard.around(change, options);
   } catch (error) {
     return (error as GuardFailure).sourceGitChanges;
   }
@@ -53,14 +57,28 @@ test("moving the task branch and leaving everything else alone is not a change",
   });
 });
 
-test("the review's base branch, which the factory creates and removes itself, is not a change", async () => {
+test("the review's base branch, which a review that takes a base creates and removes itself, is not a change", async () => {
   await withGuard(async ({ repo, guard }) => {
     git(repo, "branch", "factory/t-before", "main~1");
-    const changes = await changesDuring(guard, async () => {
-      git(repo, "branch", "-D", "factory/t-before");
-      git(repo, "branch", "factory/t-before", "main");
-    });
+    const changes = await changesDuring(
+      guard,
+      async () => {
+        git(repo, "branch", "-D", "factory/t-before");
+        git(repo, "branch", "factory/t-before", "main");
+      },
+      { ownsBaseBranch: true },
+    );
     assert.deepEqual(changes, []);
+  });
+});
+
+test("in any other phase a change to the base branch's ref is reported", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    const changes = await changesDuring(guard, async () =>
+      git(repo, "branch", "factory/t-before", "main"),
+    );
+    assert.equal(changes.length, 1);
+    assert.match(changes[0]!, /refs\/heads\/factory\/t-before/u);
   });
 });
 

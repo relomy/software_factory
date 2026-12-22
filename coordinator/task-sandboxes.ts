@@ -29,6 +29,7 @@ export interface TaskWorktree<S extends OpenSandbox> {
 
 // Checkout, setup and server start of the review's diff base share this much time.
 export const BASE_CAP_MS = 120_000;
+const LATE_BASE_WAIT_MS = 5000;
 
 // The review's diff base, checked out beside the head: where it is on the host (mounted at the same path in the review
 // sandbox, its setup run), with the tag its processes carry, the time left of the cap, and the host-side stop of those
@@ -87,9 +88,11 @@ export async function openTaskSandboxes<
   preserveWorktree = false,
   preserveBaselineWorktree = false,
   onCleanupFailure,
+  recordBaseCleanup,
   recordTaskWorkspace,
   stopTagged = stopHostProcesses,
   baseCapMs = BASE_CAP_MS,
+  lateBaseWaitMs = LATE_BASE_WAIT_MS,
   isAtRevision,
 }: {
   createWorktree: (options: {
@@ -114,10 +117,15 @@ export async function openTaskSandboxes<
   preserveWorktree?: boolean;
   preserveBaselineWorktree?: boolean;
   onCleanupFailure?: (error: unknown) => unknown;
+  // Where a failure to clean up the review's base goes. It only records: the base is best effort, and what it leaves
+  // behind never fails the run, its close or its lease.
+  recordBaseCleanup?: (note: string) => unknown;
   recordTaskWorkspace?: (worktreePath: string) => unknown;
   // Stops, from the host, the processes that carry a tag (the review's base setup and server).
   stopTagged?: (tag: string) => Promise<void>;
   baseCapMs?: number;
+  // How long `close` waits for a base checkout that outlasted the cap.
+  lateBaseWaitMs?: number;
   // Whether the worktree's checkout is at the revision it was asked for.
   isAtRevision?: (worktreePath: string, revision: string) => boolean;
 }) {
@@ -148,6 +156,11 @@ export async function openTaskSandboxes<
   const openFailures = new WeakSet<object>();
   // Base worktrees whose checkout outlasted the cap and are removed when they arrive; `close` waits for them.
   const lateBases = new Set<Promise<unknown>>();
+  const noteBase = (error: unknown) => {
+    void (async () => recordBaseCleanup?.(errorMessageText(error)))().catch(
+      () => {},
+    );
+  };
   const closeSandbox = async (sandbox: S) => {
     try {
       await closeExecution(sandbox);
@@ -325,6 +338,8 @@ export async function openTaskSandboxes<
       const tag = tagForBase();
       let before: TaskWorktree<S> | undefined;
       let failure: BeforeFailure | undefined;
+      // Set when the base's processes cannot be confirmed stopped: its worktree and branch stay.
+      let baseKept = false;
       const removeBase = async (checkout: TaskWorktree<S>) => {
         await checkout.close();
         await discardWorktree?.({
@@ -333,19 +348,31 @@ export async function openTaskSandboxes<
         });
       };
       if (base) {
-        // A branch or worktree left by a crashed or earlier review would be reused at its old commit.
-        try {
-          await discardWorktree?.({ branch: beforeBranch });
-        } catch (error) {
-          onCleanupFailure?.(error);
-        }
-        const creating = createWorktree({
-          cwd,
-          branchStrategy: {
-            type: "branch",
-            branch: beforeBranch,
-            baseBranch: base.revision,
-          },
+        // A branch or worktree left by a crashed or earlier review would be reused at its old commit. Its removal is part
+        // of the checkout: both share the cap and end on an abort.
+        const creating = (async () => {
+          try {
+            await discardWorktree?.({ branch: beforeBranch });
+          } catch (error) {
+            noteBase(error);
+          }
+          return createWorktree({
+            cwd,
+            branchStrategy: {
+              type: "branch",
+              branch: beforeBranch,
+              baseBranch: base.revision,
+            },
+          });
+        })();
+        const ending = AbortSignal.any(
+          [reviewSignal, signal].filter((item) => item !== undefined),
+        );
+        const aborted = new Promise<"abort">((resolve) => {
+          ending.addEventListener("abort", () => resolve("abort"), {
+            once: true,
+          });
+          if (ending.aborted) resolve("abort");
         });
         const created = await Promise.race([
           creating.then(
@@ -353,16 +380,22 @@ export async function openTaskSandboxes<
             (error: unknown) => ({ error }),
           ),
           capReached,
+          aborted,
         ]);
-        if (created === "cap") {
-          failure = { reason: "time-cap" };
+        if (created === "cap" || created === "abort") {
           const late = creating
             .then(removeBase)
-            .catch((error: unknown) => onCleanupFailure?.(error))
+            .catch(noteBase)
             .finally(() => lateBases.delete(late));
           lateBases.add(late);
+          if (created === "abort") {
+            clearTimeout(capTimer);
+            ending.throwIfAborted();
+          }
+          failure = { reason: "time-cap" };
         } else if ("error" in created) {
-          reviewSignal?.throwIfAborted();
+          if (ending.aborted) clearTimeout(capTimer);
+          ending.throwIfAborted();
           failure = {
             reason: "checkout-failed",
             detail: firstLine(errorMessageText(created.error)),
@@ -393,7 +426,7 @@ export async function openTaskSandboxes<
           : granted;
       };
       // Stops the base's processes from the host. A stop that cannot be confirmed keeps the worktree and branch, and is
-      // reported as a cleanup failure.
+      // recorded: the base is best effort, so this never fails the run.
       const stopUnconfirmed = async () => {
         try {
           await stopTagged(tag);
@@ -402,8 +435,8 @@ export async function openTaskSandboxes<
             `${errorMessageText(error)}; the review's base worktree ${beforePath ?? ""} and branch ${beforeBranch} are kept`,
             { cause: error },
           );
-          cleanupFailure ??= kept;
-          onCleanupFailure?.(kept);
+          baseKept = true;
+          noteBase(kept);
         }
       };
       let sandbox: S | undefined;
@@ -463,12 +496,12 @@ export async function openTaskSandboxes<
         if (before) {
           // Once more after the sandbox closed: removal waits for processes confirmed stopped.
           await stopUnconfirmed();
-          if (!cleanupFailure) {
+          if (!cleanupFailure && !baseKept) {
             try {
               await removeBase(before);
             } catch (error) {
               // Best effort: a base that is not cleaned up costs disk, not the review.
-              onCleanupFailure?.(error);
+              noteBase(error);
             }
           }
         }
@@ -547,7 +580,20 @@ export async function openTaskSandboxes<
           failures.push(error);
         }
       };
-      await Promise.all(lateBases);
+      if (lateBases.size > 0) {
+        let timer: NodeJS.Timeout | undefined;
+        const waited = await Promise.race([
+          Promise.allSettled(lateBases).then(() => true),
+          new Promise<boolean>((resolve) => {
+            timer = setTimeout(() => resolve(false), lateBaseWaitMs);
+          }),
+        ]);
+        clearTimeout(timer);
+        if (!waited)
+          noteBase(
+            `the review's base checkout was still being created ${lateBaseWaitMs} ms after the review ended; its worktree and branch ${branch}-before may be left`,
+          );
+      }
       const scoped = [activeChecks, activeReview].filter(Boolean) as S[];
       await Promise.all(
         [...scoped, model].map((sandbox) =>

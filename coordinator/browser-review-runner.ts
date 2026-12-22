@@ -93,7 +93,10 @@ interface BrowserReviewSettings {
 interface SourceGitGuard {
   around<Result>(
     work: () => Promise<Result>,
-    options: { onInformational?: (lines: string[]) => unknown },
+    options: {
+      onInformational?: (lines: string[]) => unknown;
+      ownsBaseBranch?: boolean;
+    },
   ): Promise<Result>;
 }
 
@@ -267,7 +270,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
             },
             { reviewSignal: context.signal, base },
           ),
-        { onInformational: context.recordSourceGitNotes },
+        { onInformational: context.recordSourceGitNotes, ownsBaseBranch: true },
       );
     } catch (error) {
       // The only setup run after the model sandbox's, so it may be on a later head than the run started from.

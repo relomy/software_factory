@@ -2,6 +2,7 @@
 // their setup, the source-git guard, the git reads in the model sandbox, and the close. It owns that state; the runner
 // reads it through getters. Private to `coordinator/sandcastle-runner.ts`.
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { closeExecution } from "../execution-cleanup.ts";
@@ -240,6 +241,11 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         onCleanupFailure: (error: unknown) => {
           this.#cleanupFailure ??= error;
         },
+        recordBaseCleanup: (note: string) =>
+          this.#diagnostics.write(
+            `${this.#settings.task.id}-review-base-cleanup-${randomUUID()}.txt`,
+            `${note}\n`,
+          ),
         recordTaskWorkspace: this.#recordTaskWorkspace,
         discardWorktree: (worktree: Parameters<typeof discardWorktree>[1]) =>
           discardWorktree(this.#checkout(), worktree),

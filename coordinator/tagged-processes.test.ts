@@ -5,7 +5,11 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  processTable,
   stopTagged,
   tagForBase,
   type ProcessEntry,
@@ -105,4 +109,20 @@ test("a process that stays after SIGKILL is a failure that names it", async () =
 test("a tag is unique to one base and carries a fixed prefix", () => {
   assert.notEqual(tagForBase(), tagForBase());
   assert.match(tagForBase(), /^factory-base-[0-9a-f-]{36}$/u);
+});
+
+test("a process listing that hangs ends at its time limit", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "fake-ps-"));
+  const path = process.env.PATH;
+  writeFileSync(join(directory, "ps"), "#!/bin/sh\nsleep 30\n");
+  chmodSync(join(directory, "ps"), 0o755);
+  process.env.PATH = `${directory}:${path}`;
+  try {
+    const started = Date.now();
+    await assert.rejects(processTable(100).list());
+    assert.ok(Date.now() - started < 5000);
+  } finally {
+    process.env.PATH = path;
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

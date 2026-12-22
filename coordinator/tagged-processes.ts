@@ -9,6 +9,7 @@ import { setTimeout as pause } from "node:timers/promises";
 const run = promisify(execFile);
 const POLL_MS = 50;
 const WAIT_MS = 2000;
+const PS_TIMEOUT_MS = 5000;
 
 export interface ProcessEntry {
   pid: number;
@@ -27,13 +28,13 @@ export interface ProcessTable {
   ): void;
 }
 
-export const hostProcesses: ProcessTable = {
+export const processTable = (psTimeoutMs = PS_TIMEOUT_MS): ProcessTable => ({
   async list() {
-    const { stdout } = await run("ps", [
-      "-axww",
-      "-o",
-      "pid=,ppid=,pgid=,stat=,command=",
-    ]);
+    const { stdout } = await run(
+      "ps",
+      ["-axww", "-o", "pid=,ppid=,pgid=,stat=,command="],
+      { timeout: psTimeoutMs },
+    );
     return stdout.split("\n").flatMap((line) => {
       const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/u.exec(line);
       return match
@@ -56,7 +57,9 @@ export const hostProcesses: ProcessTable = {
       // Gone already, or refused: either way the table shows whether it is still there, which `stopTagged` reports.
     }
   },
-};
+});
+
+export const hostProcesses = processTable();
 
 export const tagForBase = () => `factory-base-${randomUUID()}`;
 

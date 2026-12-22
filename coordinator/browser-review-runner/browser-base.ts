@@ -69,9 +69,9 @@ async function freePort() {
 /**
  * Serves `directory` (the base worktree, at the same path in the sandbox) with `serverCommand`. Resolves to its URL, or
  * the fixed reason it is not served with the raw text for the private evidence. `deadlineMs` bounds the wait, and the
- * host's own timer bounds the call too. The server's processes carry `tag`: on an abort or the host's timer, while the
- * server may still be starting, `stop` (from the host) ends them before this returns. Otherwise the caller stops them
- * once the review is over. Only an abort rejects.
+ * host's own timer bounds the call too. The server's processes carry `tag`: on the host's timer, while the server may
+ * still be starting, `stop` (from the host) ends them before this returns. Otherwise the caller stops them once the
+ * review is over, an abort included. Only an abort rejects.
  */
 export async function serveBase(
   sandbox: BaseSandbox,
@@ -102,8 +102,7 @@ export async function serveBase(
         void stopQuietly().then(() => resolve({ reason: "server-timed-out" })),
       deadlineMs,
     );
-    onAbort = () =>
-      void stopQuietly().then(() => reject(signal!.reason as Error));
+    onAbort = () => reject(signal!.reason as Error);
     signal?.addEventListener("abort", onAbort, { once: true });
     if (signal?.aborted) onAbort();
   });
