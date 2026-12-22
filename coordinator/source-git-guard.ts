@@ -7,7 +7,7 @@ import { isMissing } from "./missing-file.ts";
 // sandbox cannot write the source `HEAD`, `packed-refs` or `description`; `sandboxEnv` turns automatic gc off in the
 // sandbox only (gc would repack refs behind the guard's back; the operator's own git is unaffected). Detection:
 // `around(work)` snapshots every ref plus `HEAD` and the parsed `packed-refs` on the host before and after `work`,
-// and throws `sourceGitChanges` for anything but the task branch ref. Refs under `refs/remotes/` are different: a
+// and throws `sourceGitChanges` for anything but the task branch ref, and the review's base branch ref (`<task branch>-before`) around a review that takes a base (`ownsBaseBranch`). Refs under `refs/remotes/` are different: a
 // `git fetch` legitimately moves them, so they never fail the run and go to `onInformational(lines)` instead.
 // Refs can not be made read-only (the task branch lives under refs/heads), so detection is what covers them.
 // No auto-restore. `git(args)` runs git in the source repository; the caller owns that dependency.
@@ -86,7 +86,11 @@ export async function openSourceGitGuard({
       work: () => Promise<Result>,
       {
         onInformational,
-      }: { onInformational?: (lines: string[]) => unknown } = {},
+        ownsBaseBranch = false,
+      }: {
+        onInformational?: (lines: string[]) => unknown;
+        ownsBaseBranch?: boolean;
+      } = {},
     ) {
       const before = await snapshot();
       let outcome: { value?: Result; error?: unknown };
@@ -98,7 +102,7 @@ export async function openSourceGitGuard({
       const { changes, informational } = diffSnapshots(
         before,
         await snapshot(),
-        taskRef,
+        ownsBaseBranch ? [taskRef, `${taskRef}-before`] : [taskRef],
       );
       if (informational.length > 0) await onInformational?.(informational);
       if (changes.length > 0) {
@@ -208,7 +212,7 @@ function parsePackedRefs(raw: string | null): PackedRefs {
   return { raw, refs };
 }
 
-function diffSnapshots(before: Snapshot, after: Snapshot, taskRef: string) {
+function diffSnapshots(before: Snapshot, after: Snapshot, owned: string[]) {
   const changes: string[] = [];
   const informational: string[] = [];
   if (before.refsError || after.refsError) {
@@ -217,20 +221,20 @@ function diffSnapshots(before: Snapshot, after: Snapshot, taskRef: string) {
         `refs: unreadable ${after.refsError ? `after the phase (${after.refsError})` : "before the phase, readable after"}`,
       );
   } else
-    for (const line of diffRefs(before.refs!, after.refs!, taskRef))
+    for (const line of diffRefs(before.refs!, after.refs!, owned))
       (line.startsWith(REMOTES) ? informational : changes).push(line);
   if (before.head !== after.head)
     changes.push(
       `HEAD: ${JSON.stringify(before.head?.trim() ?? null)} -> ${JSON.stringify(after.head?.trim() ?? null)}`,
     );
-  changes.push(...diffPackedRefs(before.packed, after.packed, taskRef));
+  changes.push(...diffPackedRefs(before.packed, after.packed, owned));
   return { changes, informational };
 }
 
 function diffRefs(
   beforeRefs: Record<string, string>,
   afterRefs: Record<string, string>,
-  taskRef: string,
+  owned: string[],
 ) {
   const changes: string[] = [];
   const names = new Set([
@@ -238,7 +242,7 @@ function diffRefs(
     ...Object.keys(afterRefs),
   ]);
   for (const name of [...names].sort()) {
-    if (name === taskRef) continue;
+    if (owned.includes(name)) continue;
     const old = beforeRefs[name];
     const now = afterRefs[name];
     if (old === now) continue;
@@ -254,7 +258,7 @@ function diffRefs(
 function diffPackedRefs(
   before: PackedRefs,
   after: PackedRefs,
-  taskRef: string,
+  owned: string[],
 ) {
   if (after.error && after.raw !== before.raw)
     return [`packed-refs: unparseable line: ${after.error}`];
@@ -263,7 +267,7 @@ function diffPackedRefs(
   const guarded = (refs: Record<string, string>) =>
     Object.fromEntries(
       Object.entries(refs).filter(
-        ([name]) => name !== taskRef && !name.startsWith(REMOTES),
+        ([name]) => !owned.includes(name) && !name.startsWith(REMOTES),
       ),
     );
   const old = guarded(before.refs);

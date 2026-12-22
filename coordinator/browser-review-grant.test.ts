@@ -61,7 +61,9 @@ test("an opted-in review runs the reviewer in a review-only sandbox with the gra
       register: [`${PREFIX}*`],
       lookup: [`${PREFIX}*`],
     });
-    // The review sandbox differs from the model sandbox only by the grant and the tooling.
+    // The review sandbox differs from the model sandbox only by the grant, the tooling and the diff base's worktree.
+    const [base] = review!.options.mounts.slice(-1);
+    assert.equal(base!.hostPath, base!.sandboxPath);
     assert.deepEqual(review!.options.mounts, [
       ...model!.options.mounts,
       {
@@ -69,6 +71,7 @@ test("an opted-in review runs the reviewer in a review-only sandbox with the gra
         sandboxPath: FIXTURE_TOOLS.directory,
         readonly: true,
       },
+      base,
     ]);
     assert.deepEqual(review!.options.env, {
       ...model!.options.env,

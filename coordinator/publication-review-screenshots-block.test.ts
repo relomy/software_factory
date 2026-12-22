@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  BEFORE_REASONS,
+  beforeNoteFor,
+  type BeforeReason,
+} from "./before-reasons.ts";
+import {
   existingReviewScreenshotsBlock,
   withReviewScreenshotsBlock,
 } from "./publication.ts";
@@ -224,4 +229,72 @@ test("an Evidence heading below the footer is not used: the block stays above th
   const result = withReviewScreenshotsBlock(text, shots());
   assert.ok(result.indexOf(START) < result.indexOf("software-factory-run:"));
   assert.ok(result.endsWith(`${FOOTER}\n## Evidence\n\nlate note\n`));
+});
+
+const img = (name: string) => ({ name, url: `https://x/${name}?raw=true` });
+
+test("a before image sits beside the after image it pairs with, in a Before column", () => {
+  const result = withReviewScreenshotsBlock(
+    body(PLACEHOLDER),
+    shots({
+      images: [
+        img("after--home--390.png"),
+        img("before--home--390.png"),
+        img("after--new-page--390.png"),
+      ],
+    }),
+  );
+  assert.match(result, /\| Screenshot \| Before \| After \|/u);
+  assert.match(
+    result,
+    /\| `after--home--390\.png` \| !\[before--home--390\.png\]\(https:\/\/x\/before--home--390\.png\?raw=true\) \| !\[after--home--390\.png\]\(https:\/\/x\/after--home--390\.png\?raw=true\) \|/u,
+  );
+  // A new route has no before, and no reason line says why.
+  assert.match(
+    result,
+    /\| `after--new-page--390\.png` \| {3}\| !\[after--new-page--390\.png\]/u,
+  );
+  assert.equal(result.split("before--home--390.png").length - 1, 2);
+  assert.doesNotMatch(result, /Before:/u);
+});
+
+test("a before image pairs with a bare-named after image too", () => {
+  const result = withReviewScreenshotsBlock(
+    body(PLACEHOLDER),
+    shots({ images: [img("home--390.png"), img("before--home--390.png")] }),
+  );
+  assert.match(
+    result,
+    /\| `home--390\.png` \| !\[before--home--390\.png\][^|]*\| !\[home--390\.png\]/u,
+  );
+  assert.equal(result.match(/^\| `/gmu)?.length, 1);
+});
+
+test("a review with no before image keeps the After-only table", () => {
+  const result = withReviewScreenshotsBlock(body(PLACEHOLDER), shots());
+  assert.match(result, /\| Screenshot \| After \|/u);
+  assert.doesNotMatch(result, /Before/u);
+});
+
+test("the caption states a reason from the fixed set", () => {
+  for (const reason of Object.keys(BEFORE_REASONS) as BeforeReason[]) {
+    const result = withReviewScreenshotsBlock(
+      body(PLACEHOLDER),
+      shots({ beforeNote: beforeNoteFor(reason) }),
+    );
+    const caption = result.split("\n").filter((line) => /^Before:/u.test(line));
+    assert.deepEqual(caption, [`Before: not shown, ${beforeNoteFor(reason)}`]);
+  }
+});
+
+test("a reason outside the fixed set, such as raw server output, never reaches the caption", () => {
+  const result = withReviewScreenshotsBlock(
+    body(PLACEHOLDER),
+    shots({
+      beforeNote: `the base could not be served (Error: listen EADDRINUSE :::5173 at /home/factory/secret)\n<!-- software-factory:review-screenshots -->`,
+    }),
+  );
+  assert.doesNotMatch(result, /^Before:/mu);
+  assert.doesNotMatch(result, /EADDRINUSE/u);
+  assert.equal(blocks(result), 1);
 });

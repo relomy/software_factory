@@ -228,6 +228,7 @@ export async function completeReview({
   screenshots = [],
   screenshotsCommit,
   unmetNote,
+  beforeNote,
   hold = false,
 }: {
   publication: Publication & { tracker: ReviewTracker };
@@ -241,6 +242,8 @@ export async function completeReview({
   screenshotsCommit?: string;
   // Set when the review owed screenshots and has none (browser-review-runner/visual-evidence.ts).
   unmetNote?: string;
+  // Why the screenshots block shows no "before" images, when the diff base could not be served.
+  beforeNote?: string;
   // The review left a required finding unresolved or a criterion unmet: the pull request ends a draft. One that was
   // already ready is converted back, unless the factory does not own it.
   hold?: boolean;
@@ -292,6 +295,7 @@ export async function completeReview({
         editRequired,
         images,
         screenshotCommit,
+        beforeNote,
         publishFailed: shots === "failed",
       })
     : false;
@@ -353,6 +357,7 @@ async function writeReviewBody({
   editRequired,
   images,
   screenshotCommit,
+  beforeNote,
   publishFailed,
 }: {
   publication: Publication & { tracker: ReviewTracker };
@@ -362,6 +367,7 @@ async function writeReviewBody({
   editRequired: boolean;
   images: { name: string; url: string }[];
   screenshotCommit: string;
+  beforeNote: string | undefined;
   // The screenshots could not be published: the body is left as it is, unless the footer needs its edit anyway.
   publishFailed: boolean;
 }) {
@@ -406,6 +412,7 @@ async function writeReviewBody({
     head: published.commit,
     evidence: evidenceOf(readReview(state).screenshotEvidence),
     images,
+    ...(beforeNote ? { beforeNote } : {}),
     ...(live === undefined
       ? {}
       : { previousBlock: existingReviewScreenshotsBlock(live) }),

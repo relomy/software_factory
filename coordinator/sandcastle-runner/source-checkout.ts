@@ -74,23 +74,61 @@ export async function prepareSandboxHooks(
 }
 
 // Host-side removal of a throwaway worktree and its branch, each step tolerating "already gone", so the source
-// checkout's refs end as they began.
+// checkout's refs end as they began. Without a `worktreePath`, every worktree that has the branch checked out goes: a
+// leftover of an earlier review, whose path is not known.
 export function discardWorktree(
   { gitToolPath, sourcePath }: SourceCheckout,
-  { worktreePath, branch }: { worktreePath: string; branch: string },
+  { worktreePath, branch }: { worktreePath?: string; branch: string },
 ) {
   const git = (args: string[]) => {
     try {
-      execFileSync(gitToolPath, args, {
+      return execFileSync(gitToolPath, args, {
         cwd: sourcePath,
-        stdio: "ignore",
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
         env: gitChildEnv(),
       });
     } catch {
       // Already removed by Sandcastle: nothing to do.
+      return "";
     }
   };
-  if (worktreePath) git(["worktree", "remove", "--force", worktreePath]);
+  const paths = worktreePath
+    ? [worktreePath]
+    : git(["worktree", "list", "--porcelain"])
+        .split("\n\n")
+        .flatMap((entry) => {
+          const lines = entry.split("\n");
+          const path = lines
+            .find((line) => line.startsWith("worktree "))
+            ?.slice("worktree ".length);
+          return path && lines.includes(`branch refs/heads/${branch}`)
+            ? [path]
+            : [];
+        });
+  for (const path of paths) git(["worktree", "remove", "--force", path]);
   git(["worktree", "prune"]);
   git(["branch", "-D", branch]);
+}
+
+// Whether the worktree is checked out at the commit `revision` names in the source checkout.
+export function worktreeIsAt(
+  { gitToolPath, sourcePath }: SourceCheckout,
+  worktreePath: string,
+  revision: string,
+) {
+  const rev = (cwd: string, name: string) =>
+    execFileSync(gitToolPath, ["rev-parse", "--verify", name], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      env: gitChildEnv(),
+    }).trim();
+  try {
+    return (
+      rev(worktreePath, "HEAD") === rev(sourcePath, `${revision}^{commit}`)
+    );
+  } catch {
+    return false;
+  }
 }

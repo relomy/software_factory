@@ -19,3 +19,4 @@
   3. Otherwise, state the gap and why: the run then ends in human review.
      Set `screenshotEvidence` in the result that lists your findings to `{"rung": "fixture-route", "reason": null}`, `{"rung": "isolated-render", "reason": null}` or `{"rung": "stated-gap", "reason": "<one line>"}` for the rung you reached, and to null when you took no screenshots.
 - Fixture data written only to make a screenshot look good, rather than to stay plausible, is a finding.
+{{beforeNotice}}
