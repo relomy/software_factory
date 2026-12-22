@@ -70,8 +70,17 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', x => prompt += x);
 process.stdin.on('end', () => {
  if(process.env.CLAUDE_CODE_OAUTH_TOKEN !== 'fixture-token') process.exit(10);
- const review = prompt.includes('# REVIEW PROCESS');
- const correction = prompt.includes('## Blocking findings');
+ // The coordinator names each run factory-<phase>, and a resumed turn keeps its run's name, so the name decides the
+ // turn, not prompt wording.
+ const name = process.env.FIXTURE_RUN_NAME;
+ const kinds = {'factory-implementation':'implementation','factory-correction':'correction','factory-review':'review','factory-standards-review':'review'};
+ const kind = kinds[name];
+ if (!kind) {
+   console.error('fixture: unrecognised run name ' + JSON.stringify(name) + '; known: ' + Object.keys(kinds).join(', '));
+   process.exit(12);
+ }
+ const review = kind === 'review';
+ const correction = kind === 'correction';
  if (!review) {
    if(correction && !prompt.includes('[introduced]')) process.exit(11);
    fs.writeFileSync(correction ? 'correction.txt' : 'greeting.txt', correction ? 'corrected\\n' : 'hello\\n');
@@ -82,10 +91,15 @@ process.stdin.on('end', () => {
  fs.mkdirSync(dir,{recursive:true});
  const id = review ? 'fixture-review' : correction ? 'fixture-correction' : 'fixture-implementation';
  fs.writeFileSync(path.join(dir,id+'.jsonl'), [ {type:'user',message:{role:'user',content:prompt}}, {type:'assistant',message:{role:'assistant',model:'fixture-resolved',content:[]}} ].map(x=>JSON.stringify(x)).join('\\n')+'\\n');
- const result = {result:review ? 'reviewed' : 'implemented',summary:'Fixture completed',prTitle:'feat: add greeting',prBody:'Add greeting.'};
- if (review) result.audit = {commandsRun:[],red:[],claims:[],risks:[],defects:[],couldNotRun:[]};
+ // A review turn's final message is prose: the standards review ends in its verdict, and the findings turn gives a
+ // reviewed result that lists nothing.
+ const final = name === 'factory-standards-review'
+   ? 'Standards: PASS'
+   : '<factory-result>' + JSON.stringify(review
+     ? {result:'reviewed',findings:[],screenshotEvidence:null}
+     : {result:'implemented',summary:'Fixture completed',prTitle:'feat: add greeting',prBody:'Add greeting.'}) + '</factory-result>';
  console.log(JSON.stringify({type:'system',subtype:'init',session_id:id}));
- console.log(JSON.stringify({type:'result',is_error:false,result:'<factory-result>'+JSON.stringify(result)+'</factory-result>'}));
+ console.log(JSON.stringify({type:'result',is_error:false,result:final}));
 });
 `,
         );
@@ -136,7 +150,7 @@ process.stdin.on('end', () => {
                             ...built,
                             command: built.command.replace(
                               /^claude /,
-                              `${JSON.stringify(process.execPath)} fixture.cjs `,
+                              `FIXTURE_RUN_NAME=${JSON.stringify(callOptions.name)} ${JSON.stringify(process.execPath)} fixture.cjs `,
                             ),
                           };
                         },
