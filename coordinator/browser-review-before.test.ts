@@ -8,14 +8,10 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { psAvailable, testWithSkipReason } from "./test-capabilities.ts";
 import { setTimeout as pause } from "node:timers/promises";
 import { hostGit } from "./host-git.ts";
 import { withBrowserRunner, type Script } from "./browser-review-fixtures.ts";
-
-const testWithPs = testWithSkipReason(
-  psAvailable() ? undefined : "sandbox denies /bin/ps",
-);
+import { testWithPs } from "./test-capabilities.ts";
 
 const UI_CHANGE = () => ({
   exitCode: 0,

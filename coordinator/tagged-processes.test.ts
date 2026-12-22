@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { psAvailable, testWithSkipReason } from "./test-capabilities.ts";
 import { setTimeout as pause } from "node:timers/promises";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,10 +15,7 @@ import {
   type ProcessEntry,
   type ProcessTable,
 } from "./tagged-processes.ts";
-
-const testWithPs = testWithSkipReason(
-  psAvailable() ? undefined : "sandbox denies /bin/ps",
-);
+import { testWithPs } from "./test-capabilities.ts";
 
 const alive = (pid: number) => {
   try {

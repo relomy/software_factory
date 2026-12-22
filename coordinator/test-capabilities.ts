@@ -81,6 +81,15 @@ export function psAvailable(run: ProbeRun = spawnSync): boolean {
   );
 }
 
+// The skip reason for tests that need the real `ps`; undefined where it runs.
+export function psSkipReason(
+  available: () => boolean = psAvailable,
+): string | undefined {
+  return available() ? undefined : "sandbox denies /bin/ps";
+}
+
+export const testWithPs: SeatbeltTest = testWithSkipReason(psSkipReason());
+
 function classifyCapability(
   result: ProbeResult,
   unavailable: (result: ProbeResult) => boolean,
