@@ -377,11 +377,9 @@ const MIN_DEAD_ROOT_AGE_MS = 3_600_000;
 // Concurrent runs are normal, so a root is dead only when it is ours, older
 // than an hour and than the suite timeout, and no live process names it.
 // Nothing here changes the suite's result.
-function removeDeadRoots(
-  parent,
-  { suiteTimeoutMs, listEnvironmentTable, now = Date.now() },
-) {
+function removeDeadRoots(parent, { suiteTimeoutMs, listEnvironmentTable }) {
   try {
+    const now = Date.now();
     const names = readdirSync(parent).filter((name) =>
       name.startsWith(ROOT_PREFIX),
     );
