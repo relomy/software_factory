@@ -33,6 +33,7 @@ import {
   type OutcomeRecording,
   type SourceCheckout,
 } from "./source-checkout.ts";
+import { gitShow, pathWithUv, type UvSelection } from "../uv-tools.ts";
 import { checkOpenedWorkspace } from "./workspace-checks.ts";
 import {
   findBranchWorktreeHead,
@@ -68,6 +69,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
   #exec: Exec;
   #sourcePath: string;
   #runRepository: RunRepository | undefined;
+  #uv: UvSelection | undefined;
   #recordTaskWorkspace: RunnerSettings["recordTaskWorkspace"];
   #codexHome: string | undefined;
   // Set as `open` starts, and read only after it.
@@ -104,10 +106,14 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     return this.#gitToolPath;
   }
   // What goes first on the host PATH while a sandbox opens, since Seatbelt takes a sandbox's PATH from the host's:
-  // the `dotnet` shim, then the Git tool's directory. Every sandbox opens under it, the model's in `open` and each
-  // checks, baseline and review sandbox as it opens; host-side commands never see it, because each swap is undone.
+  // the run's selected uv, then the `dotnet` shim, then the Git tool's directory. Every sandbox opens under it, the
+  // model's in `open` and each checks, baseline and review sandbox as it opens; host-side commands never see it,
+  // because each swap is undone.
   get sandboxToolPath() {
-    return `${this.#dotnetShimDirectory}:${dirname(this.#gitToolPath)}`;
+    return pathWithUv(
+      this.#uv,
+      `${this.#dotnetShimDirectory}:${dirname(this.#gitToolPath)}`,
+    );
   }
   get nativeExecutionStarted() {
     return this.#nativeExecutionStarted;
@@ -166,11 +172,14 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     const originalPath = process.env.PATH ?? "";
     const gitToolPath = resolveGitTool();
     this.#gitToolPath = gitToolPath;
+    const branchHead = this.#runRepository
+      ? expectedHead
+      : settings.task.input.head;
     ensureLocalBranch(
       gitToolPath,
       this.#sourcePath,
       settings.branch,
-      this.#runRepository ? expectedHead : settings.task.input.head,
+      branchHead,
     );
     // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
     await prepareSandcastleIgnore(
@@ -178,6 +187,30 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
       this.#recording(),
       recorders.recordSandcastleIgnore,
     );
+    // The uv the starting commit's pin selects serves the whole run: provisioned before any sandbox opens, so an
+    // unmeetable pin stops the run before a model call. Each sandbox's creation puts it first on this process's `PATH`
+    // (`sandboxToolPath`), which is where Seatbelt takes a sandbox's `PATH` from.
+    // The run's starting commit, not the head this phase continues from: a pin the run's own commits change never
+    // takes effect.
+    const startingCommit =
+      this.#runRepository?.startingCommit ?? settings.task.input.head;
+    // A task with no starting commit stops in `checkOpenedWorkspace`, which names that; there is no pin to read.
+    const uv = startingCommit
+      ? await settings.selectUv({
+          show: gitShow(
+            (args) =>
+              execFileSync(gitToolPath, args, {
+                cwd: this.#sourcePath,
+                encoding: "utf8",
+                env: gitChildEnv(),
+                stdio: ["ignore", "pipe", "ignore"],
+              }),
+            startingCommit,
+          ),
+          signal,
+        })
+      : undefined;
+    this.#uv = uv;
     this.#dotnetShimDirectory = installDotnetShim(settings.cacheDirectory);
     process.env.PATH = `${this.sandboxToolPath}:${originalPath}`;
     try {

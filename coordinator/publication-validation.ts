@@ -29,6 +29,8 @@ import {
 import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.ts";
 import { runSetupCommand, setupFailureOf } from "./sandbox-setup.ts";
 import { isMissing } from "./missing-file.ts";
+import { sandboxToolPathSwap } from "./sandbox-tool-path.ts";
+import { gitShow, pathWithUv, selectUvAtCommit } from "./uv-tools.ts";
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const mount = (path: string, readonly = false) => ({
@@ -47,6 +49,8 @@ export async function validatePublication({
   destination,
   setupCommands,
   diffBase,
+  startingCommit,
+  selectUv = selectUvAtCommit,
   diagnosticsDirectory,
   secrets,
   createSetupPreparer,
@@ -61,6 +65,9 @@ export async function validatePublication({
   destination: string;
   setupCommands: string[];
   diffBase?: string;
+  /** The run's starting commit, whose uv pin selects the uv the setup commands and the hook run with. */
+  startingCommit?: string;
+  selectUv?: typeof selectUvAtCommit;
   diagnosticsDirectory?: string;
   secrets: () => readonly string[];
   createSetupPreparer: typeof privateGitSetup;
@@ -76,12 +83,18 @@ export async function validatePublication({
   );
   try {
     const gitTool = resolveCommandLineToolsGit();
+    const uv = startingCommit
+      ? await selectUv({
+          show: gitShow((args) => git(home, ...args), startingCommit),
+        })
+      : undefined;
     const validation = join(root, "repository");
     const cache = join(root, "uv-cache");
     await mkdir(cache);
     // This sandbox has no /tmp either: a multi-project dotnet command needs the shim, as in every task sandbox.
     const dotnetShim = installDotnetShim(cache);
     const toolchain = `export PATH=${quote(dotnetShim)}:${quote(dirname(gitTool))}:"$PATH"`;
+    const sandboxToolPath = pathWithUv(uv, `${dotnetShim}:${dirname(gitTool)}`);
     // pnpm 12 keeps lock files under XDG_RUNTIME_DIR when it is owner-only, else in /tmp, which stays denied.
     // The explicit chmod keeps the directory 0700 whatever the umask.
     const xdgRuntime = join(root, "xdg-runtime");
@@ -153,26 +166,30 @@ export async function validatePublication({
         },
       );
       if (hasMetadata) await copyFile(checkoutMetadata, metadata);
-      const sandbox = await worktree.createSandbox({
-        sandbox: seatbelt({
-          env: {
-            GIT_CONFIG_NOSYSTEM: "1",
-            GIT_CONFIG_GLOBAL: "/dev/null",
-            GIT_TERMINAL_PROMPT: "0",
-            UV_CACHE_DIR: cache,
-            XDG_RUNTIME_DIR: xdgRuntime,
-            ...dotnetEnvironment(cache),
-            // Setup and the pre-push hook see the run's diff base as its sandboxes did; unset when unknown.
-            ...diffBaseEnv(diffBase),
-          },
-          mounts: [
-            mount(cache),
-            mount(xdgRuntime),
-            ...(hasMetadata ? [mount(metadata, true)] : []),
-            ...(input ? [mount(input.directory, true)] : []),
-          ],
+      // Seatbelt builds the sandbox's `PATH` from this process's `PATH` as the sandbox is created: the selected uv, the
+      // dotnet shim and the Git tool go first there, not only in the setup script.
+      const sandbox = await sandboxToolPathSwap(() => sandboxToolPath)(() =>
+        worktree.createSandbox({
+          sandbox: seatbelt({
+            env: {
+              GIT_CONFIG_NOSYSTEM: "1",
+              GIT_CONFIG_GLOBAL: "/dev/null",
+              GIT_TERMINAL_PROMPT: "0",
+              UV_CACHE_DIR: cache,
+              XDG_RUNTIME_DIR: xdgRuntime,
+              ...dotnetEnvironment(cache),
+              // Setup and the pre-push hook see the run's diff base as its sandboxes did; unset when unknown.
+              ...diffBaseEnv(diffBase),
+            },
+            mounts: [
+              mount(cache),
+              mount(xdgRuntime),
+              ...(hasMetadata ? [mount(metadata, true)] : []),
+              ...(input ? [mount(input.directory, true)] : []),
+            ],
+          }),
         }),
-      });
+      );
       try {
         for (const [index, command] of setupCommands.entries()) {
           let setupOutput = "";
