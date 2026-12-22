@@ -115,6 +115,45 @@ export function conflictPhase({
   };
 }
 
+/** The runner that sets up and checks one commit of the merge, on a branch of its own, with no model phase. */
+export function openChecksRunner({
+  options,
+  pullRequest,
+  repositoryPath,
+  stateDirectory,
+  createPhaseRunner,
+  commands,
+  commit,
+  runId,
+}: {
+  options: CliOptions;
+  pullRequest: number;
+  repositoryPath: string;
+  stateDirectory: string;
+  createPhaseRunner: ExecutionDeps["createPhaseRunner"];
+  commands: { checks: unknown; setup: unknown[] };
+  commit: string;
+  runId: string;
+}) {
+  return createPhaseRunner(
+    {
+      ...options,
+      repositoryPath,
+      issue: undefined,
+      routeSavedState: false,
+      recoverPublication: false,
+      implementFromMain: false,
+      reviewPullRequest: pullRequest,
+      branch: `factory/${runId}`,
+    },
+    { id: runId, input: { head: commit } },
+    stateDirectory,
+    commands.checks,
+    commands.setup,
+    { runId, checksOnly: true },
+  );
+}
+
 // The git header a session with an explicit credential pushes with, as the publication builds it.
 function credentialEnvironment(session: ActiveSession): Record<string, string> {
   const token =
@@ -192,23 +231,16 @@ export async function runUpdateBranchCommand(
         // The target's commands come from the base tip, never from the pull request, as a review's do.
         runChecks: async (commit, { baseTip, runId }) => {
           const commands = await loadConfig(repositoryPath, baseTip);
-          const runner = await createPhaseRunner(
-            {
-              ...options,
-              repositoryPath,
-              issue: undefined,
-              routeSavedState: false,
-              recoverPublication: false,
-              implementFromMain: false,
-              reviewPullRequest: pullRequest,
-              branch: `factory/${runId}`,
-            },
-            { id: runId, input: { head: commit } },
+          const runner = await openChecksRunner({
+            options,
+            pullRequest,
+            repositoryPath,
             stateDirectory,
-            commands.checks,
-            commands.setup,
-            { runId, checksOnly: true },
-          );
+            createPhaseRunner,
+            commands,
+            commit,
+            runId,
+          });
           try {
             const checked = (await runner.run("checks", {
               head: commit,
