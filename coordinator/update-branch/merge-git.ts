@@ -1,6 +1,6 @@
 // The git work of `update-branch`: the merge in a throwaway worktree and the guards on what is about to be pushed.
 // Private to `coordinator/update-branch.ts`.
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /** Host git in a directory: its trimmed stdout, or a throw on a non-zero exit. */
@@ -207,6 +207,7 @@ export interface OwnerChoice {
   file: string;
   kind:
     | "binary"
+    | "git left no conflict markers: a link, a submodule or a file its attributes merge as binary"
     | "deleted on the pull request and changed on the base"
     | "deleted on the base and changed on the pull request";
 }
@@ -226,8 +227,20 @@ function unmergedStages(git: Git, worktree: string) {
   return stages;
 }
 
-/** The conflicted files that go to the owner without the model: a binary file, or one deleted on one side and changed on
- * the other. Read from the merge's unmerged stages (1 the common ancestor, 2 the pull request's, 3 the base's). */
+// Whether git left a text conflict in the file: a regular file with conflict markers. A link, a submodule or a file
+// that attributes (`-merge`, `binary`) make git merge as binary holds none, so there is nothing for a model to combine.
+function holdsTextConflict(worktree: string, file: string) {
+  try {
+    const path = join(worktree, file);
+    return lstatSync(path).isFile() && MARKER.test(readFileSync(path, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+/** The conflicted files that go to the owner without the model: a binary file, one git left without conflict markers, or
+ * one deleted on one side and changed on the other. Read from the merge's unmerged stages (1 the common ancestor, 2 the
+ * pull request's, 3 the base's). */
 export function ownerChoices(git: Git, worktree: string, conflicted: string[]) {
   const stages = unmergedStages(git, worktree);
   const choices: OwnerChoice[] = [];
@@ -256,6 +269,11 @@ export function ownerChoices(git: Git, worktree: string, conflicted: string[]) {
       })
     )
       choices.push({ file, kind: "binary" });
+    else if (!holdsTextConflict(worktree, file))
+      choices.push({
+        file,
+        kind: "git left no conflict markers: a link, a submodule or a file its attributes merge as binary",
+      });
   }
   return choices;
 }

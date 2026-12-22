@@ -1,6 +1,12 @@
 // The conflicts `update-branch` sends to the owner without the model, and what the model phase is handed.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -130,6 +136,66 @@ test(
     const comment = context.comments.join("\n");
     assert.match(comment, /`image\.bin`.*binary/u);
     assert.doesNotMatch(comment, /`a\.txt`.*binary/u);
+  }),
+);
+
+test(
+  "a file git merges as binary through an attribute leaves no conflict markers and goes to the owner without the model",
+  withScenario(async (context) => {
+    context.onPullRequest({
+      "f.dat": "pull request text\n",
+      ".gitattributes": "*.dat -merge\n",
+    });
+    const head = context.remoteHead();
+    context.onBase({ "f.dat": "base text\n" });
+    context.clone();
+    let model = 0;
+    const result = await run(
+      context,
+      context.dependencies({
+        resolveConflict: async () => {
+          model += 1;
+          return { result: "resolved" };
+        },
+      }),
+    );
+    assert.equal(result.outcome, "needs-human");
+    assert.equal(model, 0);
+    assert.equal(context.remoteHead(), head);
+    assert.deepEqual(context.labels, ["agent:needs-attention"]);
+    assert.match(context.comments.join("\n"), /`f\.dat`.*no conflict markers/u);
+  }),
+);
+
+test(
+  "a link that both sides add differently has no text to combine and goes to the owner without the model",
+  withScenario(async (context) => {
+    git(context.seed, "switch", "-q", PR_BRANCH);
+    symlinkSync("pull-request-target", join(context.seed, "link"));
+    git(context.seed, "add", "--", "link");
+    git(context.seed, "commit", "-q", "-m", "pr adds a link");
+    git(context.seed, "push", "-q", "origin", PR_BRANCH);
+    const head = context.remoteHead();
+    git(context.seed, "switch", "-q", "main");
+    symlinkSync("base-target", join(context.seed, "link"));
+    git(context.seed, "add", "--", "link");
+    git(context.seed, "commit", "-q", "-m", "base adds a link");
+    git(context.seed, "push", "-q", "origin", "main");
+    context.clone();
+    let model = 0;
+    const result = await run(
+      context,
+      context.dependencies({
+        resolveConflict: async () => {
+          model += 1;
+          return { result: "resolved" };
+        },
+      }),
+    );
+    assert.equal(result.outcome, "needs-human");
+    assert.equal(model, 0);
+    assert.equal(context.remoteHead(), head);
+    assert.match(context.comments.join("\n"), /`link`/u);
   }),
 );
 
