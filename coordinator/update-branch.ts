@@ -413,11 +413,18 @@ async function update({
         baseBranch,
         commit,
         conflicted,
-        remergeDiff: conflicted.length
-          ? remergeDiff(git, worktree, commit)
-          : "",
+        // The push is done: the diff is only for the comment, and failing to read it must not undo the outcome.
+        remergeDiff: conflicted.length ? readRemergeDiff(commit) : "",
       },
     };
+  }
+
+  function readRemergeDiff(commit: string) {
+    try {
+      return remergeDiff(git, worktree, commit);
+    } catch (error) {
+      return `The resolution could not be shown: ${errorMessageText(error)}`;
+    }
   }
 
   async function conclude({ end }: Ended) {

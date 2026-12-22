@@ -9,6 +9,7 @@ import {
   readFileSync,
   rmSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -181,6 +182,40 @@ test("agent:in-progress comes off when the model phase hits its deadline", () =>
     );
     assert.equal(result.outcome, "needs-human");
     assert.deepEqual([...fake.labels], [ATTENTION]);
+  }));
+
+test("a push that went through is not reported as nothing pushed when the diff of the resolution cannot be read", () =>
+  withScenario(async (context) => {
+    conflicting(context);
+    const before = context.remoteHead();
+    const fake = fakeLabels();
+    // The merge's worktree is gone once the push is done, so `git show --remerge-diff` in it fails.
+    const network = (cwd: string, args: string[]) => {
+      const out = execFileSync("git", args, { cwd, env: gitChildEnv() });
+      if (args[0] === "push")
+        rmSync(join(context.state, "update-branch"), {
+          recursive: true,
+          force: true,
+        });
+      return Promise.resolve(out);
+    };
+    const result = await run(
+      context,
+      {
+        network,
+        resolveConflict: ((request: { worktree: string }) => {
+          writeFileSync(
+            join(request.worktree, "a.txt"),
+            seedWith(3, "both lines"),
+          );
+          return Promise.resolve({ result: "resolved" });
+        }) as never,
+      },
+      fake,
+    );
+    assert.notEqual(context.remoteHead(), before, "the branch was pushed");
+    assert.equal(result.outcome, "updated");
+    assert.deepEqual([...fake.labels], []);
   }));
 
 test("agent:in-progress comes off when the end throws after the record is saved", () =>
