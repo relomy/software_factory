@@ -31,7 +31,11 @@ with Pull requests write only, opens the pull request, so the operator is
 notified. The App has no Workflows permission, so no App write touches
 `.github/workflows/`. Committing a workflow file needs the `workflow` scope on
 the operator's `gh` (`gh auth refresh -s workflow`). A branch an earlier run
-left is reused. While the onboarding pull request is open, the forwarder is
+left is reused. When its history lacks the default branch's head, as after a
+squash merge, the command adds a commit with both histories as parents, whose
+tree is the head's with the template, and moves the branch forward without
+force, so the pull request's diff is the forwarder change alone. While the
+onboarding pull request is open, the forwarder is
 reported missing with a link to it, and nothing is written. Merge it to finish.
 A second run changes nothing. The preconditions are the check's: a missing
 installation or `.factory.json` stops the command before any write, and is

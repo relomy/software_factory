@@ -104,8 +104,76 @@ const post = (
     ...(env ? { env } : {}),
   });
 
+async function branchTip(repository: string, gh: Gh) {
+  const { object } = JSON.parse(
+    await gh(["api", `repos/${repository}/git/ref/heads/${BRANCH}`]),
+  ) as { object: { sha: string } };
+  return object.sha;
+}
+
+// Whether the tip's history holds the commit: compare reports the commits the commit has that the tip lacks.
+async function containsCommit(
+  repository: string,
+  commit: string,
+  tip: string,
+  gh: Gh,
+) {
+  const { behind_by } = JSON.parse(
+    await gh(["api", `repos/${repository}/compare/${commit}...${tip}`]),
+  ) as { behind_by: number };
+  return behind_by === 0;
+}
+
+// A commit on both histories: the tip's and the assessed commit's. Its tree is the assessed commit's with the template
+// at the forwarder path, so the pull request's diff is the forwarder change alone. The ref moves forward, never forced.
+async function catchUp(
+  repository: string,
+  state: ForwarderState,
+  tip: string,
+  text: string,
+  gh: Gh,
+  message: string,
+) {
+  const { tree: base } = JSON.parse(
+    await gh(["api", `repos/${repository}/git/commits/${state.commit}`]),
+  ) as { tree: { sha: string } };
+  const { sha: tree } = JSON.parse(
+    await post(gh, `repos/${repository}/git/trees`, {
+      base_tree: base.sha,
+      tree: [
+        {
+          path: FORWARDER_PATH,
+          mode: "100644",
+          type: "blob",
+          content: text,
+        },
+      ],
+    }),
+  ) as { sha: string };
+  const { sha: commit } = JSON.parse(
+    await post(gh, `repos/${repository}/git/commits`, {
+      message,
+      tree,
+      parents: [tip, state.commit],
+    }),
+  ) as { sha: string };
+  await gh(
+    [
+      "api",
+      "--method",
+      "PATCH",
+      `repos/${repository}/git/refs/heads/${BRANCH}`,
+      "--input",
+      "-",
+    ],
+    { input: JSON.stringify({ sha: commit, force: false }) },
+  );
+}
+
 // The onboarding branch holds the template after this: made from the assessed commit, or, when an earlier run left
-// it, given a commit only if it lacks the template. No author or committer is sent, so GitHub records the operator.
+// it, given the template by a commit. Where the earlier run's history lacks the assessed commit, that commit becomes a
+// parent of the new one (catchUp); otherwise the template is committed to the branch as it is. No author or committer
+// is sent, so GitHub records the operator.
 async function pushBranch(
   repository: string,
   state: ForwarderState,
@@ -121,6 +189,9 @@ async function pushBranch(
     });
   } catch (error) {
     if ((error as { status?: unknown }).status !== 422) throw error;
+    const tip = await branchTip(repository, gh);
+    if (!(await containsCommit(repository, state.commit, tip, gh)))
+      return catchUp(repository, state, tip, text, gh, message);
     const onBranch = await forwarderAt(repository, BRANCH, gh);
     if (onBranch?.text === text) return;
     blob = onBranch?.sha;
