@@ -86,6 +86,14 @@ export function policiesHandler({
     // A create: the policy is listed from the next read on, as GitHub does.
     if (args.includes("POST")) {
       const body = JSON.parse(input ?? "{}") as Omit<ActionsPolicy, "id">;
+      // GitHub's answer on 2026-12-22 to a workflow_path that lacks its include or exclude array.
+      const path: { include?: unknown; exclude?: unknown } | undefined =
+        body.conditions?.workflow_path;
+      if (!Array.isArray(path?.include) || !Array.isArray(path?.exclude))
+        return httpError(
+          422,
+          "Invalid property /conditions: data matches no possible input.",
+        );
       policies.push({ ...body, id: nextId++ });
       return { id: nextId - 1 };
     }
