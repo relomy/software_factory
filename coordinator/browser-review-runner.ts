@@ -212,16 +212,15 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
               });
               if (!startup.ready) return { startup };
               reviewed = true;
-              const served: BaseServer | undefined = baseWorktree
-                ? "path" in baseWorktree
-                  ? await serveBase(sandbox, {
-                      directory: baseWorktree.path,
-                      serverCommand: this.settings.target.serverCommand,
-                      deadlineMs: this.settings.baseServerDeadlineMs,
-                      signal: context.signal,
-                    })
-                  : baseWorktree
-                : undefined;
+              let served: BaseServer | undefined;
+              if (baseWorktree && "path" in baseWorktree)
+                served = await serveBase(sandbox, {
+                  directory: baseWorktree.path,
+                  serverCommand: this.settings.target.serverCommand,
+                  deadlineMs: this.settings.baseServerDeadlineMs,
+                  signal: context.signal,
+                });
+              else served = baseWorktree;
               if (served && "reason" in served)
                 beforeNote = `the base could not be served (${served.reason})`;
               const headOf = async () =>
