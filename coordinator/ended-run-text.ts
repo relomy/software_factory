@@ -1,6 +1,7 @@
 // Text about an ended run that both the CLI summary (cli-output.ts) and the issue report (report.ts) print, in one
 // place so neither depends on the other.
 import { readRunOutcome } from "./run-outcome-read.ts";
+import { shellQuote } from "./shell-quote.ts";
 
 interface SavedCommitState {
   history?: {
@@ -45,17 +46,13 @@ export function savedCommitCommands(
     )
     .at(-1)?.modelWork!.head;
   if (!head || head === state.publication?.commit) return null;
-  const repo = quote(sourcePath);
+  const repo = shellQuote(sourcePath);
   const name = `${branch}-saved-${head.slice(0, 7)}`;
   return {
     head,
-    preserve: `git -C ${repo} fetch ${quote(runRepository)} ${quote(head)} && git -C ${repo} branch ${quote(name)} ${quote(head)}`,
-    push: `git -C ${repo} push origin ${quote(`${head}:refs/heads/${pushBranch}`)}`,
+    preserve: `git -C ${repo} fetch ${shellQuote(runRepository)} ${shellQuote(head)} && git -C ${repo} branch ${shellQuote(name)} ${shellQuote(head)}`,
+    push: `git -C ${repo} push origin ${shellQuote(`${head}:refs/heads/${pushBranch}`)}`,
   };
-}
-
-export function quote(value: string) {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 // An unreadable review that left no reviewer commit ends `human-review` (exit 0): the factory finished its own steps and

@@ -13,6 +13,7 @@ import {
   tagHostPreparationFailure,
   type SetupDiagnostic,
 } from "./sandbox-setup.ts";
+import { shellQuote } from "./shell-quote.ts";
 
 type SetupPreparer = ReturnType<typeof privateGitSetup>;
 type PreparedSetup = NonNullable<Awaited<ReturnType<SetupPreparer>>>;
@@ -44,7 +45,6 @@ export type ReviewBase =
     }
   | BeforeFailure;
 
-const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const lastLine = (text: string) =>
   firstLine(text.split("\n").findLast((line) => line.trim()) ?? "");
 const firstLine = (text: string) =>

@@ -11,7 +11,7 @@ import {
   TASK_ID,
 } from "./execution-run.ts";
 import { recordResolved, updateBranchEnded } from "./activity.ts";
-import { quote } from "./ended-run-text.ts";
+import { shellQuote } from "./shell-quote.ts";
 import { assessOwnership } from "./status-ownership.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
 import { isMissing } from "./missing-file.ts";
@@ -271,7 +271,7 @@ export async function inspect({
       ? {
           suggestedAbandon: {
             args,
-            command: `node coordinator/cli.ts ${args.map(quote).join(" ")}`,
+            command: `node coordinator/cli.ts ${args.map(shellQuote).join(" ")}`,
           },
         }
       : {}),
@@ -307,7 +307,7 @@ export async function inspect({
             : "Ownership is corroborated",
         ],
     statePath: path,
-    drilldown: `node coordinator/cli.ts status --state-dir ${quote(directory)} --task-id ${quote(taskId)}`,
+    drilldown: `node coordinator/cli.ts status --state-dir ${shellQuote(directory)} --task-id ${shellQuote(taskId)}`,
     executionTimestamp: timestamp,
     ownership,
     activity: activity ? { at: activity.at, source: lifecyclePath } : null,

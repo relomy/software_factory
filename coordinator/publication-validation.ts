@@ -31,8 +31,8 @@ import { runSetupCommand, setupFailureOf } from "./sandbox-setup.ts";
 import { isMissing } from "./missing-file.ts";
 import { sandboxToolPathSwap } from "./sandbox-tool-path.ts";
 import { gitShow, pathWithUv, selectUvAtCommit } from "./uv-tools.ts";
+import { shellQuote } from "./shell-quote.ts";
 
-const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const mount = (path: string, readonly = false) => ({
   hostPath: path,
   sandboxPath: path,
@@ -93,7 +93,7 @@ export async function validatePublication({
     await mkdir(cache);
     // This sandbox has no /tmp either: a multi-project dotnet command needs the shim, as in every task sandbox.
     const dotnetShim = installDotnetShim(cache);
-    const toolchain = `export PATH=${quote(dotnetShim)}:${quote(dirname(gitTool))}:"$PATH"`;
+    const toolchain = `export PATH=${shellQuote(dotnetShim)}:${shellQuote(dirname(gitTool))}:"$PATH"`;
     const sandboxToolPath = pathWithUv(uv, `${dotnetShim}:${dirname(gitTool)}`);
     // pnpm 12 keeps lock files under XDG_RUNTIME_DIR when it is owner-only, else in /tmp, which stays denied.
     // The explicit chmod keeps the directory 0700 whatever the umask.
@@ -259,7 +259,7 @@ export async function validatePublication({
               ? ""
               : `${commit} ${commit} ${ref} ${old ?? "0".repeat(commit.length)}\n`;
           const result = await sandbox.exec(
-            `${toolchain}\nexec ${quote(hook)} ${quote(destination)} ${quote(destination)}`,
+            `${toolchain}\nexec ${shellQuote(hook)} ${shellQuote(destination)} ${shellQuote(destination)}`,
             { stdin },
           );
           const prePushHook = { checkout, exitCode: result.exitCode };

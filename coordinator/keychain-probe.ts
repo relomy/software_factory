@@ -18,6 +18,7 @@ import {
 } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { hostGit } from "./host-git.ts";
+import { shellQuote } from "./shell-quote.ts";
 
 export const VECTOR_TIMEOUT_SECONDS = 10;
 const TOKEN_ENVIRONMENT_NAMES = [
@@ -124,8 +125,6 @@ else:
         p.communicate()
         emit(timedOut=True, bytes=0)
 `;
-
-const shellQuote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
 async function inSandbox(sandbox: Sandbox, spec: DriverSpec) {
   const result = await sandbox.exec(`python3 -c ${shellQuote(DRIVER)}`, {

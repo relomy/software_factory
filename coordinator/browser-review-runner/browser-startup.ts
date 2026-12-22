@@ -2,6 +2,7 @@
 // deadline is the host's own, outside native exec; the caller closes the sandbox, which kills what a hung probe left.
 import type { BrowserTools } from "../browser-tools.ts";
 import { errorMessageText } from "../error-output.ts";
+import { shellQuote } from "../shell-quote.ts";
 
 const READY = "FACTORY_BROWSER_READY";
 const ERROR_LINE_LIMIT = 600;
@@ -31,8 +32,6 @@ const REPOSITORY_PROBE = probeScript(
 export type BrowserStartup =
   | { ready: true }
   | { ready: false; error: string; output: string; repository?: true };
-
-const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 // The error Playwright raised, and the line of the browser's own log that explains it. Launch command lines run to
 // kilobytes and explain nothing.
@@ -109,11 +108,11 @@ export async function probeBrowserStartup(
   };
   const probe = async (): Promise<BrowserStartup> => {
     const factory = await launch(
-      `node --input-type=module -e ${quote(PROBE)} -- ${quote(tools.playwrightModule)}`,
+      `node --input-type=module -e ${shellQuote(PROBE)} -- ${shellQuote(tools.playwrightModule)}`,
     );
     if (!factory.ready || !repositoryVersion) return factory;
     return launch(
-      `${repositoryDirectory ? `cd ${quote(repositoryDirectory)} && ` : ""}node --input-type=module -e ${quote(REPOSITORY_PROBE)}`,
+      `${repositoryDirectory ? `cd ${shellQuote(repositoryDirectory)} && ` : ""}node --input-type=module -e ${shellQuote(REPOSITORY_PROBE)}`,
     );
   };
   const running = probe().catch((error: unknown) =>
