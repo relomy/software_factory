@@ -129,7 +129,7 @@ test("keeps an abandoned execution that closed cleanly eligible", () =>
     );
   }));
 
-test("skips unpublished runs: no pull request, another commit, review-only and Explore", () =>
+test("skips unpublished runs: no pull request, another commit, and review-only", () =>
   withPruneState(async (state) => {
     await addRun(state, { task: "no-pr", record: { publication: undefined } });
     await addRun(state, {
@@ -151,11 +151,15 @@ test("skips unpublished runs: no pull request, another commit, review-only and E
       },
     });
     const result = await prune(state, ["--dry-run"]);
-    for (const task of ["no-pr", "moved", "review-only", "explore"])
+    for (const task of ["no-pr", "moved", "review-only"])
       assert.match(
         result.text,
         new RegExp(`runtime/${task} skipped: unpublished`, "u"),
       );
+    assert.match(
+      result.text,
+      /runtime\/explore skipped: Explore run has not finished/u,
+    );
   }));
 
 test("skips a dirty run, a moved task ref and an unreadable worktree, but prunes with only ignored files", () =>
