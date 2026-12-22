@@ -8,9 +8,14 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { psAvailable, testWithSkipReason } from "./test-capabilities.ts";
 import { setTimeout as pause } from "node:timers/promises";
 import { hostGit } from "./host-git.ts";
 import { withBrowserRunner, type Script } from "./browser-review-fixtures.ts";
+
+const testWithPs = testWithSkipReason(
+  psAvailable() ? undefined : "sandbox denies /bin/ps",
+);
 
 const UI_CHANGE = () => ({
   exitCode: 0,
@@ -99,77 +104,90 @@ test("the guidance sets dark as the colour scheme for every page and names when 
     assert.match(guidance, /`before--<state>-light--390\.png`/u);
   }));
 
-test("the base server and its child are stopped from the host after a review", () => {
-  let leader = 0;
-  return withBrowserRunner(
-    reviewOf({
-      baseServer: (command) => {
-        leader = startedServer(command);
-        return { exitCode: 0, stdout: '{"ready":true,"pid":1}\n', stderr: "" };
+testWithPs(
+  "the base server and its child are stopped from the host after a review",
+  () => {
+    let leader = 0;
+    return withBrowserRunner(
+      reviewOf({
+        baseServer: (command) => {
+          leader = startedServer(command);
+          return {
+            exitCode: 0,
+            stdout: '{"ready":true,"pid":1}\n',
+            stderr: "",
+          };
+        },
+      }),
+      async (harness) => {
+        const result = await harness.review();
+
+        assert.equal(result.result, "reviewed");
+        assert.ok(leader > 0);
+        assert.equal(alive(leader), false);
+        assert.ok(
+          harness.sandboxes.every((sandbox) =>
+            sandbox.commands.every((command) => !command.startsWith("kill ")),
+          ),
+        );
       },
-    }),
-    async (harness) => {
-      const result = await harness.review();
+    );
+  },
+);
 
-      assert.equal(result.result, "reviewed");
-      assert.ok(leader > 0);
-      assert.equal(alive(leader), false);
-      assert.ok(
-        harness.sandboxes.every((sandbox) =>
-          sandbox.commands.every((command) => !command.startsWith("kill ")),
-        ),
-      );
-    },
-  );
-});
+testWithPs(
+  "a host timer that expires while the server is starting stops what it started",
+  () => {
+    let leader = 0;
+    return withBrowserRunner(
+      reviewOf(
+        {
+          baseServer: (command) => {
+            leader = startedServer(command);
+            return new Promise(() => {});
+          },
+        },
+        { baseServerDeadlineMs: 50 },
+      ),
+      async (harness) => {
+        const result = await harness.review();
 
-test("a host timer that expires while the server is starting stops what it started", () => {
-  let leader = 0;
-  return withBrowserRunner(
-    reviewOf(
-      {
+        assert.equal(result.result, "reviewed");
+        assert.ok(leader > 0);
+        assert.equal(alive(leader), false);
+        assert.deepEqual(beforeNotes(harness.evidence), [
+          "the base could not be served (its server did not answer in time)",
+        ]);
+      },
+    );
+  },
+);
+
+testWithPs(
+  "an abort while the server is starting stops what it started, and still ends the review",
+  () => {
+    let leader = 0;
+    return withBrowserRunner(
+      reviewOf({
         baseServer: (command) => {
           leader = startedServer(command);
           return new Promise(() => {});
         },
+      }),
+      async (harness) => {
+        const abort = new AbortController();
+        const review = harness.review({ signal: abort.signal });
+        review.catch(() => {});
+        await until(() => leader > 0);
+        abort.abort(new Error("run aborted"));
+
+        await assert.rejects(review, /run aborted/u);
+        await until(() => !alive(leader));
+        assert.equal(alive(leader), false);
       },
-      { baseServerDeadlineMs: 50 },
-    ),
-    async (harness) => {
-      const result = await harness.review();
-
-      assert.equal(result.result, "reviewed");
-      assert.ok(leader > 0);
-      assert.equal(alive(leader), false);
-      assert.deepEqual(beforeNotes(harness.evidence), [
-        "the base could not be served (its server did not answer in time)",
-      ]);
-    },
-  );
-});
-
-test("an abort while the server is starting stops what it started, and still ends the review", () => {
-  let leader = 0;
-  return withBrowserRunner(
-    reviewOf({
-      baseServer: (command) => {
-        leader = startedServer(command);
-        return new Promise(() => {});
-      },
-    }),
-    async (harness) => {
-      const abort = new AbortController();
-      const review = harness.review({ signal: abort.signal });
-      review.catch(() => {});
-      await until(() => leader > 0);
-      abort.abort(new Error("run aborted"));
-
-      await assert.rejects(review, /run aborted/u);
-      await until(() => !alive(leader));
-      assert.equal(alive(leader), false);
-    },
-  );
-});
+    );
+  },
+);
 
 test("a base whose server does not start gives a reason and an unchanged review", () =>
   withBrowserRunner(
