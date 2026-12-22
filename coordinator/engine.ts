@@ -163,6 +163,7 @@ export async function runTask(
       intervention,
       reopenRunRepository,
       suppliedSource: activityRequest?.source,
+      suppliedCheckout: startFromMain?.repositoryPath,
       suppliedTarget: activity?.requestedTarget,
       resumePublication,
       retryEnded,

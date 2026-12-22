@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { realpathSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,7 +69,11 @@ test("a new issue run saves its association before repository setup can fail", a
   assert.equal(saved.activity, undefined, "first-turn activity stays deferred");
 });
 
-function legacyRecord(main: string, extra: Record<string, unknown> = {}) {
+function legacyRecord(
+  main: string,
+  source: string,
+  extra: Record<string, unknown> = {},
+) {
   return {
     taskId,
     status: "checks-failed",
@@ -82,6 +87,7 @@ function legacyRecord(main: string, extra: Record<string, unknown> = {}) {
     },
     runRepository: {
       status: "initialized",
+      sourcePath: realpathSync(source),
       taskRef: `refs/heads/factory/${taskId}`,
     },
     request: { title: "Issue", request: "Do work", comments: [] },
@@ -118,7 +124,7 @@ const retry = (directory: string, source: string, activity = association) =>
 test("an explicit retry archives a setup failure and recovers its association", async (t) => {
   const { directory, source, main } = await scratch(t);
   const statePath = join(directory, `${taskId}.json`);
-  await writeFile(statePath, JSON.stringify(legacyRecord(main)), {
+  await writeFile(statePath, JSON.stringify(legacyRecord(main, source)), {
     mode: 0o600,
   });
   const state = await retry(directory, source);
@@ -138,7 +144,7 @@ test("a retry that cannot verify identity leaves the record and dispatches nothi
   const { directory, source, main } = await scratch(t);
   const statePath = join(directory, `${taskId}.json`);
   const bytes = JSON.stringify(
-    legacyRecord(main, { taskId: issueTaskId("owner-repo", 8) }),
+    legacyRecord(main, source, { taskId: issueTaskId("owner-repo", 8) }),
   );
   await writeFile(statePath, bytes, { mode: 0o600 });
   await assert.rejects(

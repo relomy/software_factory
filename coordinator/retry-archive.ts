@@ -155,6 +155,7 @@ export async function archiveRetryCandidate({
   stateDirectory,
   taskId,
   suppliedSource,
+  suppliedCheckout,
   suppliedTarget,
   diagnosticsRunId,
   task,
@@ -163,6 +164,7 @@ export async function archiveRetryCandidate({
   stateDirectory: string;
   taskId: string;
   suppliedSource?: unknown;
+  suppliedCheckout?: string;
   suppliedTarget?: ActivityTarget;
   diagnosticsRunId: string | undefined;
   task: RetryTask;
@@ -170,9 +172,14 @@ export async function archiveRetryCandidate({
   const text = (await fs.readFile(statePath)) as FileText;
   const saved = JSON.parse(text) as SavedRecord;
   // The supplied source is the trusted request; it recovers an association a setup failure never saved.
-  const trusted = isSourceAssociation(suppliedSource)
-    ? { repo: suppliedSource.repo, issue: suppliedSource.issue }
-    : undefined;
+  const trusted =
+    isSourceAssociation(suppliedSource) && suppliedCheckout !== undefined
+      ? {
+          repo: suppliedSource.repo,
+          issue: suppliedSource.issue,
+          sourcePath: await fs.realpath(suppliedCheckout),
+        }
+      : undefined;
   const eligibility = retryProblem(saved, { task, trusted });
   if (eligibility.refusal) throw new RetryRefusal(eligibility);
   assertSourceAssociation({

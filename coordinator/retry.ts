@@ -52,6 +52,12 @@ export interface SourceIssue {
   issue: number;
 }
 
+/** The request the coordinator itself resolved: the issue, its repository, and the checkout that repository was read
+ * from, as a real path. Nothing in a saved record supplies any of it. */
+export interface TrustedRequest extends SourceIssue {
+  sourcePath: string;
+}
+
 /** The refusal for a record without a source association whose identity the request cannot corroborate. */
 export const UNVERIFIED_IDENTITY =
   "The saved record's source issue identity could not be verified against this request";
@@ -64,7 +70,12 @@ export interface RetryCandidate
   status?: string;
   events?: RecordedEvent[];
   taskId?: string;
-  runRepository?: { status?: string; currentHead?: string; taskRef?: string };
+  runRepository?: {
+    status?: string;
+    currentHead?: string;
+    taskRef?: string;
+    sourcePath?: string;
+  };
   request?: { comments?: unknown };
   reasonKind?: ReasonKind | ChecksFailedKind | FaultKind;
   runNumber?: number;
@@ -127,10 +138,12 @@ function commentsChanged(state: RetryCandidate, task: RetryTask | undefined) {
   );
 }
 
-// A record without a source association is recoverable only for a setup failure on the starting commit, and only when
-// the trusted request and the saved task id and branch name the same issue. A saved activity target must not differ.
-// Filenames, titles and free text prove nothing.
-function identityCorroborated(state: RetryCandidate, trusted: SourceIssue) {
+// A record without a source association is recoverable only for a setup failure on the starting commit. The saved task
+// id names the issue; the saved run repository's `sourcePath` (written by `initializeRunRepository` as the real path
+// of the checkout, before any storage exists) names the repository, because the trusted request resolved its
+// repository from that same checkout. The task id folds case and punctuation, so it cannot name a repository alone.
+// A saved activity target must not differ. Filenames, titles and free text prove nothing.
+function identityCorroborated(state: RetryCandidate, trusted: TrustedRequest) {
   const expected = issueTaskId(
     trusted.repo.replaceAll("/", "-"),
     trusted.issue,
@@ -139,6 +152,8 @@ function identityCorroborated(state: RetryCandidate, trusted: SourceIssue) {
     .activityTarget;
   return (
     state.taskId === expected &&
+    typeof state.runRepository?.sourcePath === "string" &&
+    state.runRepository.sourcePath === trusted.sourcePath &&
     state.runRepository?.taskRef ===
       `refs/heads/${publicationBranch(expected)}` &&
     (target === undefined ||
@@ -163,7 +178,7 @@ function recoverableSetup(state: RetryCandidate) {
 // (`sourceGitDiff`): a retry starts a new run repository and leaves the old one untouched.
 export function retryProblem(
   state: RetryCandidate,
-  { task, trusted }: { task?: RetryTask; trusted?: SourceIssue } = {},
+  { task, trusted }: { task?: RetryTask; trusted?: TrustedRequest } = {},
 ): RetryDecision {
   const eligibility = retryEligibilityOf(readRunOutcome(state));
   if (

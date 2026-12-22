@@ -47,6 +47,8 @@ export interface ResumeRequest {
       ) => { currentHead: string })
     | undefined;
   suppliedSource: unknown;
+  /** The checkout the request resolved its repository from; a retry recovers a missing association against it. */
+  suppliedCheckout?: string;
   suppliedTarget?: ActivityTarget;
   resumePublication: boolean;
   retryEnded: boolean;
@@ -63,6 +65,7 @@ export async function resumeOrStartRun({
   intervention,
   reopenRunRepository,
   suppliedSource,
+  suppliedCheckout,
   suppliedTarget,
   resumePublication,
   retryEnded,
@@ -76,6 +79,7 @@ export async function resumeOrStartRun({
           stateDirectory,
           taskId: task.id,
           suppliedSource,
+          suppliedCheckout,
           suppliedTarget,
           diagnosticsRunId,
           task,

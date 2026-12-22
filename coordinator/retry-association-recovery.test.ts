@@ -8,7 +8,8 @@ import { record } from "./retry-fixture.ts";
 
 const head = "a".repeat(40);
 const taskId = issueTaskId("owner-repo", 1);
-const trusted = { repo: "owner/repo", issue: 1 };
+const checkout = "/work/owner-repo";
+const trusted = { repo: "owner/repo", issue: 1, sourcePath: checkout };
 
 // A setup failure saved before the association was persisted: the record names the task and its branch only.
 function legacy(extra: Record<string, unknown> = {}): RetryCandidate {
@@ -17,6 +18,7 @@ function legacy(extra: Record<string, unknown> = {}): RetryCandidate {
     sourceAssociation: undefined,
     runRepository: {
       status: "initialized",
+      sourcePath: checkout,
       taskRef: `refs/heads/factory/${taskId}`,
     },
     failedStage: "setup",
@@ -35,7 +37,7 @@ const options = { trusted, task: { input: { head, comments: [] } } };
 test("an explicit retry recovers the association a setup failure never saved", () => {
   assert.deepEqual(retryProblem(legacy(), options), {
     basis: "setup",
-    recoveredAssociation: trusted,
+    recoveredAssociation: { repo: trusted.repo, issue: trusted.issue },
   });
   assert.deepEqual(routeImplementRequest(legacy(), options), {
     route: "retry",
@@ -57,6 +59,25 @@ test("conflicting or ambiguous identity is refused with a next step", () => {
       "another saved target",
       legacy({
         activityTarget: { repo: "owner/other", number: 1, kind: "issue" },
+      }),
+    ],
+    [
+      "another checkout",
+      legacy({
+        runRepository: {
+          status: "initialized",
+          sourcePath: "/work/elsewhere",
+          taskRef: `refs/heads/factory/${taskId}`,
+        },
+      }),
+    ],
+    [
+      "no saved checkout",
+      legacy({
+        runRepository: {
+          status: "initialized",
+          taskRef: `refs/heads/factory/${taskId}`,
+        },
       }),
     ],
     [
@@ -84,6 +105,33 @@ test("conflicting or ambiguous identity is refused with a next step", () => {
       /inspect/iu,
       name,
     );
+  }
+});
+
+test("a repository whose task id collides with the saved one is not recovered", () => {
+  // `issueTaskId` folds case and punctuation, so these two repositories share one task id.
+  for (const [savedRepo, requested] of [
+    ["foo-bar/baz", "foo/bar-baz"],
+    ["owner/re_po", "owner/re-po"],
+    ["owner/re.po", "owner/re-po"],
+  ]) {
+    const id = issueTaskId(savedRepo!.replaceAll("/", "-"), 1);
+    assert.equal(id, issueTaskId(requested!.replaceAll("/", "-"), 1));
+    const decision = retryProblem(
+      legacy({
+        taskId: id,
+        runRepository: {
+          status: "initialized",
+          sourcePath: "/work/saved-checkout",
+          taskRef: `refs/heads/factory/${id}`,
+        },
+      }),
+      {
+        task: options.task,
+        trusted: { repo: requested!, issue: 1, sourcePath: "/work/other" },
+      },
+    );
+    assert.equal(decision.refusal, "unavailable-record", savedRepo);
   }
 });
 
