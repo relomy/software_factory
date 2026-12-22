@@ -3,7 +3,7 @@
 // each read from the run record, never from the model's text. Private to `coordinator/report.ts`.
 import type { RunHandoff } from "../handoff-tier.ts";
 import { describeCheckTimeout } from "../check-timeout.ts";
-import { codeSpan } from "../markers.ts";
+import { codeSpan, inertLine } from "../markers.ts";
 import type { RecordedCheckAttempt } from "../phase-execution-types.ts";
 import { describeSandboxHooks } from "../sandbox-hooks.ts";
 import { describeSandcastleIgnore } from "../sandcastle-ignore.ts";
@@ -128,6 +128,20 @@ export function appendVerifiedFacts(
       `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head} (${checkAttemptNote(state, check)})`,
     );
   else lines.push("- Checks were not run.");
+  if (check?.result === "passed") {
+    const commands = state.executionConfig?.checkCommands;
+    // The "Checks and review" line shortens this list; here it stays whole.
+    if (
+      Array.isArray(commands) &&
+      commands.length > 0 &&
+      commands.every(
+        (command) => typeof command === "string" && command.trim() !== "",
+      )
+    )
+      lines.push(
+        `- Configured checks: ${commands.map((command: string) => codeSpan(inertLine(command).trim())).join(", ")}`,
+      );
+  }
   const timeout = describeCheckTimeout(state);
   if (timeout) lines.push(`- ${timeout.message}`);
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.

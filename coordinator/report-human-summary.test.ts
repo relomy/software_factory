@@ -4,6 +4,7 @@ import test from "node:test";
 import { buildReviewCommentBody } from "./review-comment-body.ts";
 import { parseRunComment } from "./run-comment.ts";
 import { buildRunReport } from "./report.ts";
+import type { loadFactoryConfig } from "./factory-config.ts";
 
 const SESSION_PATH = "/Users/factory/.claude/projects/x/session.jsonl";
 
@@ -296,6 +297,68 @@ test("a ready report names the factory checks and waits for CI before merge", ()
       "**Checks and review:** Factory checks passed · Review: none",
     ],
   );
+});
+
+test("the checks line names the configured checks that passed, shortening a long list", () => {
+  const checksLine = (checkCommands: unknown) =>
+    lead(
+      buildRunReport({
+        ...base,
+        status: "human-review",
+        executionConfig: { ...base.executionConfig, checkCommands },
+      } as never),
+    )[3];
+  // The shape run-execution.ts saves: the `checks` of a loaded `.factory.json`.
+  type Checks = Awaited<ReturnType<typeof loadFactoryConfig>>["checks"];
+  const configured: Checks = ["npm run lint", "npm run test:contract"];
+  // The six checks of this repository's `.factory.json`.
+  const six: Checks = [
+    "npm run lint",
+    "npm run typecheck",
+    "npm run boundaries",
+    "npm run docs:paths",
+    "npm run format:check",
+    "npm run test:contract",
+  ];
+  const eight: Checks = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  assert.equal(
+    checksLine(configured),
+    "**Checks and review:** Factory checks passed (`npm run lint`, `npm run test:contract`) · Review: none",
+  );
+  assert.equal(
+    checksLine(six),
+    "**Checks and review:** Factory checks passed (`npm run lint`, `npm run typecheck`, `npm run boundaries`, `npm run docs:paths`, `npm run format:check`, `npm run test:contract`) · Review: none",
+  );
+  assert.equal(
+    checksLine(eight),
+    "**Checks and review:** Factory checks passed (`a`, `b`, `c`, `d`, `e`, `f` and 2 more) · Review: none",
+  );
+  assert.equal(
+    checksLine(["echo `x` <!-- m -->\nnext"]),
+    "**Checks and review:** Factory checks passed (``echo `x` <\\!-- m --> next``) · Review: none",
+  );
+  for (const absent of [undefined, [], "npm test", [1]])
+    assert.equal(
+      checksLine(absent),
+      "**Checks and review:** Factory checks passed · Review: none",
+    );
+});
+
+test("a long check command is cut at a whole character, never inside a surrogate pair", () => {
+  const body = buildRunReport({
+    ...base,
+    status: "human-review",
+    executionConfig: {
+      ...base.executionConfig,
+      checkCommands: [`${"x".repeat(78)}😀tail`],
+    },
+  } as never);
+  const line = lead(body)[3]!;
+  assert.doesNotMatch(
+    line,
+    /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u,
+  );
+  assert.ok(line.includes(`${"x".repeat(78)}😀…`));
 });
 
 test("the Actions run link comes from the env the caller passes, not from the process", () => {

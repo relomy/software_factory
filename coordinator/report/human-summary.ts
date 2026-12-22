@@ -5,6 +5,7 @@ import { readReview, type SavedReviewState } from "../saved-review.ts";
 import { describeLimit, lastCheckTimeout } from "../check-timeout.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { plainCommentLine } from "../run-comment.ts";
+import { codeSpan, inertLine } from "../markers.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
 import { checkBeforeMergingParts, unresolvedLines } from "../review-gate.ts";
 import {
@@ -27,6 +28,7 @@ export interface HumanSummaryState extends SavedReviewState {
   pullRequestReview?: unknown;
   sourceAssociation?: unknown;
   checkAttempts?: { result: string; diagnostic?: unknown }[];
+  executionConfig?: { checkCommands?: unknown } | null;
   publication?: {
     pullRequest?: { url?: string; number?: number } | null;
   } | null;
@@ -195,11 +197,38 @@ function needsHumanEnding(
   }
 }
 
+const CHECKS_NAMED = 6;
+const CHECK_COMMAND_LIMIT = 80;
+
+// The commands the run was configured with, as code spans on one line. `executionConfig.checkCommands` is written by
+// run-execution.ts (the `checks` of `.factory.json`, one string per check); the full list is in the Verified facts
+// (verified-facts.ts). A run saved before the list was kept names none.
+function configuredChecks(state: HumanSummaryState) {
+  const commands = state.executionConfig?.checkCommands;
+  if (!Array.isArray(commands)) return "";
+  const named = commands.filter(
+    (command): command is string =>
+      typeof command === "string" && command.trim() !== "",
+  );
+  if (named.length !== commands.length || named.length === 0) return "";
+  const shown = named.slice(0, CHECKS_NAMED).map((command) => {
+    // By code point, so a cut never splits a surrogate pair.
+    const characters = Array.from(inertLine(command).trim());
+    return codeSpan(
+      characters.length > CHECK_COMMAND_LIMIT
+        ? `${characters.slice(0, CHECK_COMMAND_LIMIT - 1).join("")}…`
+        : characters.join(""),
+    );
+  });
+  const more = named.length - shown.length;
+  return ` (${shown.join(", ")}${more > 0 ? ` and ${more} more` : ""})`;
+}
+
 function checksText(state: HumanSummaryState) {
   const check = state.checkAttempts?.at(-1);
   if (!check) return "Checks not run";
   return check.result === "passed"
-    ? "Factory checks passed"
+    ? `Factory checks passed${configuredChecks(state)}`
     : `Checks ${check.result}`;
 }
 
