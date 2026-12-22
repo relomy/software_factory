@@ -110,6 +110,10 @@ function finding(over: Record<string, unknown>) {
   };
 }
 
+type FailOn = "POST" | "files" | "reviews";
+// Typed, so `complete` accepts only a call it can fail.
+const DEFAULT_FAIL_ON: FailOn = "POST";
+
 // A review completion over a fake gh whose posted reviews are recorded.
 async function complete(
   findings: unknown[],
@@ -120,7 +124,7 @@ async function complete(
     failPost = undefined as Error | undefined,
     // The `gh` the tracker calls: the fake itself, or a writer session's guarded runner over it.
     through = undefined as ((gh: Gh) => Promise<Gh>) | undefined,
-    failOn = "POST",
+    failOn = DEFAULT_FAIL_ON,
     // The files a pull request review's fix commits changed.
     fixedPaths = undefined as string[] | undefined,
   } = {},
