@@ -58,6 +58,8 @@ A setup command that fails in the review sandbox ends the run as any setup failu
 
 ## Before screenshots
 
+The reviewer captures in dark by default because the allowlisted repositories' screenshot rules ask for dark. `coordinator/prompts/review-browser.md` holds the rule, including when light captures are added.
+
 Each browser review also serves its diff base (the merge-base with the target branch, otherwise the starting commit) beside the head, so the reviewer can capture "before" at 390 px for changed routes that exist at the base (`coordinator/browser-review-runner/browser-base.ts`, `coordinator/task-sandboxes.ts`). The "before" is best effort: a failure leaves the review's run, time and outcome as they would be without it, and only an abort of the run ends the review.
 
 - **Worktree:** the base is checked out into a second worktree on the branch `<task branch>-before`, mounted into the review sandbox only, and given the repository's setup there. A leftover `-before` branch or worktree of an earlier or crashed review is removed first, and the checkout must be at the requested revision, so the base served is never a stale one. The source git guard treats the `-before` ref as the factory's own, like the task branch, around a review that takes a base and nowhere else.

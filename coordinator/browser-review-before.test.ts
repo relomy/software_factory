@@ -84,6 +84,21 @@ test("a served base is named in the guidance, in the base worktree, on its own p
     assert.deepEqual(beforeNotes(harness.evidence), []);
   }));
 
+test("the guidance sets dark as the colour scheme for every page and names when and how light is captured", () =>
+  withBrowserRunner(reviewOf({}), async (harness) => {
+    await harness.review();
+
+    const [sandbox] = harness.agentSandboxes();
+    const guidance = sandbox!.runs[0]!.promptArgs.browserValidation!;
+    assert.match(
+      guidance,
+      /Open every page in dark: `browser\.newContext\(\{ colorScheme: "dark" \}\)`/u,
+    );
+    assert.match(guidance, /touches theme code or the issue asks for light/u);
+    assert.match(guidance, /`after--<state>-light--390\.png`/u);
+    assert.match(guidance, /`before--<state>-light--390\.png`/u);
+  }));
+
 test("the base server and its child are stopped from the host after a review", () => {
   let leader = 0;
   return withBrowserRunner(
