@@ -86,7 +86,13 @@ export async function run(
         );
   }
   if (
-    !["implementation", "review", "correction", "exploration"].includes(phase)
+    ![
+      "implementation",
+      "review",
+      "correction",
+      "exploration",
+      "conflict",
+    ].includes(phase)
   ) {
     throw new Error(`Unsupported Sandcastle phase: ${phase}`);
   }

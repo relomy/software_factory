@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { invalidResultPrompt } from "./agent-result-reading.ts";
 import { buildPhasePrompt } from "./prompts.ts";
 import { renderPullRequestText } from "./pull-request-text.ts";
@@ -13,6 +14,7 @@ import {
   resultExamples,
   runWithRealRunner,
 } from "./sandcastle-runner-prompt-example-fixtures.ts";
+import { phaseContext } from "./sandcastle-runner-fakes.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
 
 test("every phase prompt's result example is accepted through the real runner and coordinator, and its PR text reaches the run state", async () => {
@@ -78,6 +80,27 @@ test("every phase prompt's result example is accepted through the real runner an
           !("prTitle" in example) && !("prSummary" in example),
           `${label} carries no PR text`,
         );
+      // The conflict phase belongs to `update-branch`, not the engine: the real runner reads the example and returns it.
+      if (phase === "conflict") {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+        const harness = await agentPhaseHarness(async () => ({
+          stdout: `<factory-result>${JSON.stringify(filled)}</factory-result>`,
+          commits: [],
+          iterations: [{}],
+        }));
+        try {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+          const ran = await harness.runner.run(
+            "conflict",
+            phaseContext(harness.head, harness.context),
+          );
+          assert.equal(ran.result, filled.result, label);
+        } finally {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+          await harness.cleanup();
+        }
+        continue;
+      }
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const { state } = await runWithRealRunner(
         phase,

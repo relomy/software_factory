@@ -40,6 +40,15 @@ interface PromptContext {
   setupRan?: boolean;
   // A pull request review: the review is `pr-review.md`, one page. Any other review starts with `implement-review-list.md`.
   prReview?: boolean;
+  // A merge conflict (`update-branch`): the pull request's text and what the model is asked to resolve.
+  conflict?: {
+    title: string;
+    description: string;
+    baseBranch: string;
+    branch: string;
+    files: string[];
+    history: { pullRequest: string; base: string };
+  };
 }
 
 type PromptArguments = Record<string, string | null | undefined>;
@@ -113,6 +122,7 @@ const PHASES = new Set([
   "correction",
   "review",
   "exploration",
+  "conflict",
 ]);
 
 function hasLinkedReferences(linkedContext: unknown): boolean {
@@ -291,6 +301,15 @@ export async function buildPhasePrompt(
           await readFile(join(PROMPT_DIRECTORY, WORKSPACE_RULES_FILE), "utf8")
         ).trimEnd()
       : undefined,
+    baseBranch: context.conflict?.baseBranch,
+    branch: context.conflict?.branch,
+    pullRequestTitle: context.conflict?.title,
+    pullRequestDescription: context.conflict?.description,
+    conflictedFiles: context.conflict?.files
+      .map((file) => `- ${file}`)
+      .join("\n"),
+    pullRequestHistory: context.conflict?.history.pullRequest || "(none)",
+    baseHistory: context.conflict?.history.base || "(none)",
     // Present only when the run has the input the paragraph is about (linked references, a draft directory).
     linkedContextSection: hasLinkedReferences(task.input.linkedContext)
       ? (

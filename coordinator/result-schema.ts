@@ -43,6 +43,7 @@ import {
   MAX_CHECKS,
   MAX_CHECK_TEXT,
   MAX_KEY_POINTS,
+  CONFLICT_STOP_FIELDS,
   MODEL_RESULTS,
   VERDICTS,
   type ResultValue,
@@ -271,6 +272,10 @@ const BRANCHES: Record<keyof typeof MODEL_RESULTS, ResultSchema[]> = {
       ...fieldsOf(PULL_REQUEST_SECTION_FIELDS, nullable(text)),
     }),
     ...humanStops({ summary: nullable(text), details: nullable(text) }),
+  ],
+  conflict: [
+    branch(["resolved"], { summary: text }),
+    branch(["needs-human"], fieldsOf(CONFLICT_STOP_FIELDS, nonBlank)),
   ],
   exploration: [
     branch(MODEL_RESULTS.exploration, {

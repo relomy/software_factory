@@ -11,7 +11,13 @@ export const MODEL_RESULTS = {
   implementation: ["implemented", "question", "blocked"],
   correction: ["implemented", "question", "blocked"],
   review: ["reviewed", "question", "blocked"],
+  // A merge conflict's resolution (`update-branch`): the model edits files, and an unsure model asks a person.
+  conflict: ["resolved", "needs-human"],
 } as const satisfies Record<string, readonly string[]>;
+
+// The non-empty string members of a conflict phase's `needs-human` result: the file the model is unsure about and the
+// choice it needs a person to make. `result-schema.ts` builds the provider schema from this list too.
+export const CONFLICT_STOP_FIELDS = ["file", "question"] as const;
 
 // The non-empty string fields of an exploration result, and of each of its experiments. `result-schema.ts` builds the
 // provider schema from these same lists, so the schema and the check below cannot name different fields.
@@ -182,6 +188,10 @@ export function resultShapeError(
       if (error) return error;
     }
   }
+  if (phase === "conflict" && value.result === "needs-human")
+    for (const key of CONFLICT_STOP_FIELDS)
+      if (typeof value[key] !== "string" || !value[key].trim())
+        return `conflict needs-human result requires non-empty ${key}`;
   const humanStop = readHumanStop(phase, value);
   if (humanStop && "error" in humanStop) return humanStop.error;
   if (value.summary !== undefined && typeof value.summary !== "string")

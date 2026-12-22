@@ -1,7 +1,7 @@
 // The git work of `update-branch`: the merge in a throwaway worktree and the guards on what is about to be pushed.
 // Private to `coordinator/update-branch.ts`.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 /** Host git in a directory: its trimmed stdout, or a throw on a non-zero exit. */
 export type Git = (cwd: string, ...args: string[]) => string;
@@ -200,4 +200,101 @@ export function sideHistory(
 /** The resolution as a person would review it: the merge commit against what each parent's merge would have left. */
 export function remergeDiff(git: Git, repository: string, commit: string) {
   return git(repository, "show", "--remerge-diff", "--format=", commit);
+}
+
+/** A conflicted file the model is not asked about, with why: these are choices for the owner, not text to combine. */
+export interface OwnerChoice {
+  file: string;
+  kind:
+    | "binary"
+    | "deleted on the pull request and changed on the base"
+    | "deleted on the base and changed on the pull request";
+}
+
+// Git's own test for a binary file: a NUL byte in the first 8000 bytes.
+const BINARY_PREFIX = 8000;
+
+function unmergedStages(git: Git, worktree: string) {
+  const stages = new Map<string, Map<number, string>>();
+  for (const entry of lines(git(worktree, "ls-files", "-u"))) {
+    const [meta = "", ...path] = entry.split("\t");
+    const [, object = "", stage = ""] = meta.split(" ");
+    const file = path.join("\t");
+    const found = stages.get(file) ?? new Map<number, string>();
+    stages.set(file, found.set(Number(stage), object));
+  }
+  return stages;
+}
+
+/** The conflicted files that go to the owner without the model: a binary file, or one deleted on one side and changed on
+ * the other. Read from the merge's unmerged stages (1 the common ancestor, 2 the pull request's, 3 the base's). */
+export function ownerChoices(git: Git, worktree: string, conflicted: string[]) {
+  const stages = unmergedStages(git, worktree);
+  const choices: OwnerChoice[] = [];
+  for (const file of conflicted) {
+    const found = stages.get(file) ?? new Map<number, string>();
+    if (!found.has(2) && found.has(3))
+      choices.push({
+        file,
+        kind: "deleted on the pull request and changed on the base",
+      });
+    else if (found.has(2) && !found.has(3))
+      choices.push({
+        file,
+        kind: "deleted on the base and changed on the pull request",
+      });
+    else if (
+      [...found.values()].some((object) => {
+        try {
+          return git(worktree, "cat-file", "blob", object)
+            .slice(0, BINARY_PREFIX)
+            .includes("\0");
+        } catch {
+          // Too large to read here: not a text resolution either.
+          return true;
+        }
+      })
+    )
+      choices.push({ file, kind: "binary" });
+  }
+  return choices;
+}
+
+/** A commit the model phase can start from: the head's tree with the conflicted files as the merge left them, markers
+ * included, and the head and the base tip as parents. It is a throwaway local commit, never pushed. `scratch` is a path
+ * for the worktree that builds it, removed again here. */
+export function conflictSnapshot(
+  git: Git,
+  repository: string,
+  worktree: string,
+  {
+    head,
+    baseTip,
+    conflicted,
+    scratch,
+  }: { head: string; baseTip: string; conflicted: string[]; scratch: string },
+) {
+  git(repository, "worktree", "add", "--detach", scratch, head);
+  try {
+    for (const file of conflicted) {
+      mkdirSync(dirname(join(scratch, file)), { recursive: true });
+      copyFileSync(join(worktree, file), join(scratch, file));
+    }
+    git(scratch, "add", "-A", "--", ...conflicted);
+    return git(
+      repository,
+      ...IDENTITY,
+      "commit-tree",
+      git(scratch, "write-tree"),
+      "-p",
+      head,
+      "-p",
+      baseTip,
+      "-m",
+      "Conflict snapshot",
+    );
+  } finally {
+    succeeds(git, repository, "worktree", "remove", "--force", scratch);
+    succeeds(git, repository, "worktree", "prune");
+  }
 }
