@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  statSync,
   type Dirent,
 } from "node:fs";
 import {
@@ -21,6 +22,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { errorMessageText } from "./error-output.ts";
 
 const MANIFEST_DIRECTORY = fileURLToPath(
   new URL("browser-tools", import.meta.url),
@@ -70,7 +72,21 @@ export function locateBrowserTools(root = defaultBrowserToolsRoot()) {
     throw new Error(
       `Browser tooling (Playwright ${tools.version} and its headless Chromium) is not provisioned at ${tools.directory}; run \`node coordinator/browser-tools.ts\` on this host`,
     );
+  assertPinExecutable(tools);
   return tools;
+}
+
+/** Throws, naming the missing build's path and the repair steps, when the pin's headless-shell executable is gone. */
+function assertPinExecutable(tools: BrowserTools) {
+  try {
+    headlessShellExecutable(tools.directory, tools.browsersPath);
+  } catch (error) {
+    // Whatever is wrong with the pin's files, the way out is the same.
+    throw new Error(
+      `${errorMessageText(error)}; repair it: stop any browser review that is running, delete ${tools.directory}, then run \`node coordinator/browser-tools.ts\` on this host`,
+      { cause: error },
+    );
+  }
 }
 
 /**
@@ -116,6 +132,14 @@ function headlessShellExecutable(
       `Browser environment error: ${manifest} lists no chromium-headless-shell build`,
     );
   const build = join(browsersPath, `chromium_headless_shell-${revision}`);
+  // Follows a link, so one whose target is gone is no executable.
+  const isFile = (path: string) => {
+    try {
+      return statSync(path).isFile();
+    } catch {
+      return false;
+    }
+  };
   const findHeadlessShell = (directory: string): string | undefined => {
     let entries: Dirent[];
     try {
@@ -130,7 +154,8 @@ function headlessShellExecutable(
         const found = findHeadlessShell(path);
         if (found) return found;
       } else if (
-        /^(chrome-headless-shell|headless_shell)(\.exe)?$/u.test(entry.name)
+        /^(chrome-headless-shell|headless_shell)(\.exe)?$/u.test(entry.name) &&
+        isFile(path)
       ) {
         return path;
       }
@@ -407,12 +432,11 @@ export async function provisionRepositoryChromium(
   run: Installer = install,
   signal?: AbortSignal,
 ) {
+  assertPinExecutable(tools);
   if (version === tools.version) return;
   const marker = join(tools.directory, `.repository-chromium-${version}`);
   // The marker records the executable it vouches for, so it counts only while that file exists.
   if (existsSync(marker) && existsSync(readFileSync(marker, "utf8"))) return;
-  // Before any download: a pin whose build is gone fails the install's check below anyway, on every attempt.
-  headlessShellExecutable(tools.directory, tools.browsersPath);
   const staging = await mkdtemp(join(dirname(tools.directory), ".staging-"));
   try {
     await writeFile(
@@ -436,7 +460,7 @@ export async function provisionRepositoryChromium(
     );
     const executable = headlessShellExecutable(staging, tools.browsersPath);
     // The pin's build must have survived this install too: a broken one fails every review, whichever version it uses.
-    headlessShellExecutable(tools.directory, tools.browsersPath);
+    assertPinExecutable(tools);
     await writeFile(marker, executable);
   } finally {
     await rm(staging, { recursive: true, force: true });
