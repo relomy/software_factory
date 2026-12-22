@@ -173,8 +173,6 @@ function workflowEnd(baseBranch: string, files: string[]): UpdateBranchEnd {
 
 interface Ended {
   end: UpdateBranchEnd;
-  conflicted?: string[];
-  commit?: string;
 }
 
 async function update({
@@ -323,7 +321,6 @@ async function update({
           outcome: "checks-failed",
           detail: checked.detail ?? "The setup or checks failed.",
         },
-        conflicted,
       };
     // An ordinary push of a descendant of the head; the lease only adds that a branch that moved during the run, or
     // was rewound, is refused rather than overwritten.
@@ -340,7 +337,6 @@ async function update({
     } catch (error) {
       return {
         end: { outcome: "push-rejected", detail: errorMessageText(error) },
-        conflicted,
       };
     }
     return {
@@ -353,13 +349,12 @@ async function update({
           ? remergeDiff(git, worktree, commit)
           : "",
       },
-      conflicted,
-      commit,
     };
   }
 
-  async function conclude({ end, conflicted = [] }: Ended) {
-    const conflictResolved = end.outcome === "updated" && conflicted.length > 0;
+  async function conclude({ end }: Ended) {
+    const conflictResolved =
+      end.outcome === "updated" && end.conflicted.length > 0;
     const state = {
       kind: "update-branch",
       taskId: runId,
