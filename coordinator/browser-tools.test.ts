@@ -16,7 +16,7 @@ import {
   fakePlaywright,
   headlessShellBuild,
   withRoot,
-} from "./browser-tools-fake-playwright.ts";
+} from "./browser-tools-fakes.ts";
 
 // Stands in for `pnpm install` and `playwright install`: records each command and leaves what the real one would.
 function fakeInstaller({ failDownload = false } = {}) {
