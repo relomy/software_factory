@@ -331,6 +331,23 @@ test("the checks line names the configured checks that passed, shortening a long
     );
 });
 
+test("a long check command is cut at a whole character, never inside a surrogate pair", () => {
+  const body = buildRunReport({
+    ...base,
+    status: "human-review",
+    executionConfig: {
+      ...base.executionConfig,
+      checkCommands: [`${"x".repeat(78)}😀tail`],
+    },
+  } as never);
+  const line = lead(body)[3]!;
+  assert.doesNotMatch(
+    line,
+    /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u,
+  );
+  assert.ok(line.includes(`${"x".repeat(78)}😀…`));
+});
+
 test("the Actions run link comes from the env the caller passes, not from the process", () => {
   const body = buildRunReport({ ...base, status: "human-review" } as never, {
     GITHUB_SERVER_URL: "https://github.example",

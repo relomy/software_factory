@@ -212,11 +212,12 @@ function configuredChecks(state: HumanSummaryState) {
   );
   if (named.length !== commands.length || named.length === 0) return "";
   const shown = named.slice(0, CHECKS_NAMED).map((command) => {
-    const line = inertLine(command).trim();
+    // By code point, so a cut never splits a surrogate pair.
+    const characters = Array.from(inertLine(command).trim());
     return codeSpan(
-      line.length > CHECK_COMMAND_LIMIT
-        ? `${line.slice(0, CHECK_COMMAND_LIMIT - 1)}…`
-        : line,
+      characters.length > CHECK_COMMAND_LIMIT
+        ? `${characters.slice(0, CHECK_COMMAND_LIMIT - 1).join("")}…`
+        : characters.join(""),
     );
   });
   const more = named.length - shown.length;
