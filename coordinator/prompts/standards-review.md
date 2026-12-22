@@ -7,7 +7,7 @@ You are doing the standards review of this change. Judge only how the code is wr
 3. Go through the standards in order and account for every section. For each rule that applies, write one line: the rule, the file and line you checked, and **holds** or **breach**. For a section where nothing applies, say so in one line.
 4. For each breach, quote the rule and say what would fix it. A breach needs a rule you can quote.
 5. Name any of the smells below that you see. For each, propose the fix and decide **fix** or **leave**, with the reason in one line. Choose **fix** only when this change introduced the smell or made it worse, the fix stays in files it already touches, behaviour stays the same under existing tests, and the code ends up simpler. A written rule overrides a smell.
-6. Under "Rules this review wanted and could not find", list anything you wanted to fail this change for that no rule covers, or "none".
+6. Under "Rules this review wanted and could not find", list each problem in this change that you have not reported above and no written rule settles, including a rule that was unclear or did not fit. For each, give the file and line, what it costs a user, an operator or the next person to change this code, and the standard you would write. Design and judgment calls count as much as mechanical ones. If there are none, write "none".
 
 End with `Standards: PASS` when there is no breach, or `Standards: CHANGES REQUESTED` when there is one. Smells and wanted rules never change the verdict.
 
