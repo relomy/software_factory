@@ -65,14 +65,21 @@ export function conflictPhase({
   >
 > {
   if (options.runner !== "sandcastle") return {};
-  const chosen = namesModel(options)
-    ? {
-        modelSelection: resolveModelSelection(
-          options,
-        ) as CliOptions["modelSelection"],
-        modelSelectionSource: undefined,
-      }
-    : chooseRequestModel(options, "update-branch");
+  let chosen;
+  if (namesModel(options))
+    chosen = {
+      modelSelection: resolveModelSelection(
+        options,
+      ) as CliOptions["modelSelection"],
+      modelSelectionSource: undefined,
+    };
+  else
+    try {
+      chosen = chooseRequestModel(options, "update-branch");
+    } catch (error) {
+      // Only a conflict needs a model, so a missing credential stops a conflict, not a run that never reaches one.
+      return { resolveConflict: () => Promise.reject(error) };
+    }
   const { modelSelection, modelSelectionSource } = chosen;
   assertModelSelection(modelSelection);
   const phaseOptions = {

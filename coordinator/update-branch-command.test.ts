@@ -88,3 +88,17 @@ test("--provider and --model override the default", () => {
 test("a run with no Sandcastle runner has no conflict phase", () => {
   assert.deepEqual(phaseFor([]).phase, {});
 });
+
+test("a Sandcastle run with no model credential still builds, and only a conflict needs the credential", async () => {
+  // A run that never conflicts (up to date, a clean merge) needs no model, so no credential flag either.
+  const { phase, opened } = phaseFor(["--runner", "sandcastle"]);
+  assert.equal(phase.modelSelection, undefined);
+  await assert.rejects(
+    phase.resolveConflict!({
+      runId: "update-branch-7-ab",
+      snapshot: "1".repeat(40),
+    } as never),
+    /requires --claude-token-file/u,
+  );
+  assert.deepEqual(opened, []);
+});
