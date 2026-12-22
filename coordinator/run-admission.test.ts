@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { parseOptions, validateRunOptions } from "./cli-options.ts";
 import { withSource } from "./cli-independent-task-fixtures.ts";
+import { runTask } from "./engine.ts";
 import { admitRun } from "./run-admission.ts";
+import { savedSetupFailure } from "./setup-failure-fixture.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const dependencies = {
@@ -228,4 +230,157 @@ test("an unreadable blocker list is refused, not skipped", () =>
     );
     // The issue comment stays closed text; the cause is for the factory host's failed run.
     assert.doesNotMatch(JSON.stringify(reported), /HTTP 403/u);
+  }));
+
+const failedRun = "123e4567-e89b-12d3-a456-426614174000";
+const retryRun = "123e4567-e89b-12d3-a456-426614174001";
+const coordinatorIdentity = {
+  commit: "a".repeat(40),
+  dirty: false,
+  dirtyDigest: null,
+};
+
+// A setup failure saved before the association was persisted, in the state directory of a checkout whose origin is
+// `owner/repo`, then a new commit on `main`: the routed retry must start from that commit.
+async function legacySetupFailure({
+  root,
+  source,
+  stateDir,
+}: {
+  root: string;
+  source: string;
+  stateDir: string;
+}) {
+  git(source, "remote", "add", "origin", "https://github.com/owner/repo");
+  const failed = git(source, "rev-parse", "main");
+  const { taskId, record } = await savedSetupFailure({
+    root,
+    source,
+    repo: "owner/repo",
+    issue: 7,
+    diagnosticsRunId: failedRun,
+  });
+  await writeFile(join(source, "fix.txt"), "setup fix\n");
+  git(source, "add", ".");
+  git(source, "commit", "-q", "-m", "fix setup");
+  const options = parseOptions([
+    "--issue",
+    "7",
+    "--repo",
+    source,
+    "--state-dir",
+    stateDir,
+    "--route-saved-state",
+  ]);
+  validateRunOptions(options, { hasRequest: false });
+  const statePath = join(stateDir, `${taskId}.json`);
+  const save = async (saved: Record<string, unknown>) => {
+    await mkdir(stateDir, { recursive: true });
+    await writeFile(statePath, JSON.stringify(saved), { mode: 0o600 });
+    return readFile(statePath, "utf8");
+  };
+  return { failed, record, options, statePath, save };
+}
+
+test("a routed retry of a setup failure that never saved its association starts from current main", () =>
+  withSource(async ({ root, source, stateDir }) => {
+    const { failed, record, options, statePath, save } =
+      await legacySetupFailure({ root, source, stateDir });
+    const bytes = await save(record);
+    const summaries: unknown[] = [];
+    const admitted = await admitRun(options, undefined, {
+      ...dependencies,
+      setRequestSummary: (facts) => summaries.push(facts),
+    });
+    const main = git(source, "rev-parse", "main");
+    assert.notEqual(main, failed);
+    assert.equal(admitted.kind, "run");
+    assert.equal(admitted.retryEnded, true);
+    assert.equal(admitted.startingCommit, main);
+    assert.deepEqual(admitted.sourceIssue, { repo: "owner/repo", issue: 7 });
+    assert.deepEqual(summaries.at(-1), {
+      route: "retry",
+      runId: failedRun,
+      status: "checks-failed",
+      reason: "setup",
+      runNumber: 2,
+    });
+    assert.equal(
+      await readFile(statePath, "utf8"),
+      bytes,
+      "admission only reads",
+    );
+
+    let dispatched = 0;
+    const retried = await runTask(
+      admitted.task,
+      {
+        async run() {
+          dispatched++;
+          return { result: "question", questions: ["q"] };
+        },
+      },
+      stateDir,
+      {
+        coordinatorIdentity,
+        startFromMain: { repositoryPath: source },
+        retryEnded: admitted.retryEnded,
+        diagnosticsRunId: retryRun,
+        activity: {
+          canonicalDirectory: stateDir,
+          source: admitted.sourceIssue,
+          createTracker: () => ({}),
+        } as never,
+      },
+    );
+    assert.equal(dispatched, 1);
+    assert.deepEqual(retried.sourceAssociation, {
+      repo: "owner/repo",
+      issue: 7,
+    });
+    assert.equal(retried.startingCommit, main);
+    assert.equal(retried.runNumber, 2);
+    assert.deepEqual(
+      await readdir(join(stateDir, "archive", record.taskId as string)),
+      [`${failedRun}.json`],
+    );
+  }));
+
+test("a routed retry whose saved checkout is another repository's is refused and leaves the record", () =>
+  withSource(async ({ root, source, stateDir }) => {
+    const { record, options, statePath, save } = await legacySetupFailure({
+      root,
+      source,
+      stateDir,
+    });
+    const bytes = await save({
+      ...record,
+      runRepository: {
+        ...(record.runRepository as Record<string, unknown>),
+        sourcePath: join(root, "another-checkout"),
+      },
+    });
+    const summaries: unknown[] = [];
+    const reported: Array<{ code: string; message?: string }> = [];
+    await assert.rejects(
+      admitRun(options, undefined, {
+        ...dependencies,
+        setRequestSummary: (facts) => summaries.push(facts),
+        reportRefusal: async (refusal) => {
+          reported.push(refusal);
+        },
+      }),
+      /identity could not be verified.*inspect/su,
+    );
+    assert.deepEqual(summaries.at(-1), {
+      route: "refuse",
+      code: "unavailable-record",
+      message: reported[0]!.message,
+    });
+    assert.equal(reported.length, 1);
+    assert.equal(reported[0]!.code, "unavailable-record");
+    assert.equal(await readFile(statePath, "utf8"), bytes);
+    await assert.rejects(readdir(join(stateDir, "archive")), {
+      code: "ENOENT",
+    });
   }));
