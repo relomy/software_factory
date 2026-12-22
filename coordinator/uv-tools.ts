@@ -53,13 +53,32 @@ export function defaultUvToolsRoot(home = homedir()) {
   return join(home, ".local", "share", "software-factory", "uv-tools");
 }
 
-type Release = number[];
-
-function release(text: string): Release | undefined {
-  return /^\d+(\.\d+)*$/u.test(text) ? text.split(".").map(Number) : undefined;
+// A PEP 440 version in canonical form: a release, then an optional `a`, `b` or `rc` pre-release, `.post` and `.dev` part.
+interface Version {
+  release: number[];
+  pre?: [rank: number, number: number];
+  post?: number;
+  dev?: number;
 }
 
-function compare(left: Release, right: Release) {
+const VERSION =
+  /^(\d+(?:\.\d+)*)(?:(a|b|rc)(\d+))?(?:\.post(\d+))?(?:\.dev(\d+))?$/u;
+const PRE_RANK = { a: 0, b: 1, rc: 2 } as const;
+
+function parseVersion(text: string): Version | undefined {
+  const match = VERSION.exec(text);
+  if (!match) return undefined;
+  return {
+    release: match[1]!.split(".").map(Number),
+    ...(match[2] !== undefined && {
+      pre: [PRE_RANK[match[2] as keyof typeof PRE_RANK], Number(match[3])],
+    }),
+    ...(match[4] !== undefined && { post: Number(match[4]) }),
+    ...(match[5] !== undefined && { dev: Number(match[5]) }),
+  };
+}
+
+function compareRelease(left: number[], right: number[]) {
   for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
     const difference = (left[index] ?? 0) - (right[index] ?? 0);
     if (difference !== 0) return Math.sign(difference);
@@ -67,25 +86,94 @@ function compare(left: Release, right: Release) {
   return 0;
 }
 
-// One PEP 440 clause over release segments (uv's versions have no pre- or post-release parts). Source: PEP 440,
-// "Version specifiers" (https://peps.python.org/pep-0440/#version-specifiers), for the operators, `.*` prefix matching
-// and the compatible-release rule of `~=`. uv reads `required-version` as such a specifier set:
-// https://docs.astral.sh/uv/reference/settings/#required-version
-function clauseHolds(version: Release, clause: string) {
-  const match = /^(===|==|!=|~=|>=|<=|>|<)\s*(\d+(?:\.\d+)*)(\.\*)?$/u.exec(
-    clause.trim(),
+// PEP 440 ordering: X.devN < X.aN < X.bN < X.rcN < X < X.postN. A missing part sorts by where it falls in that order.
+function compare(left: Version, right: Version) {
+  const release = compareRelease(left.release, right.release);
+  if (release !== 0) return release;
+  const preKey = (version: Version): [number, number] =>
+    version.pre ??
+    (version.post === undefined && version.dev !== undefined
+      ? [-Infinity, 0]
+      : [Infinity, 0]);
+  const [leftPre, rightPre] = [preKey(left), preKey(right)];
+  for (const [l, r] of [
+    [leftPre[0], rightPre[0]],
+    [leftPre[1], rightPre[1]],
+    [left.post ?? -Infinity, right.post ?? -Infinity],
+    [left.dev ?? Infinity, right.dev ?? Infinity],
+  ] as const)
+    if (l !== r) return l < r ? -1 : 1;
+  return 0;
+}
+
+interface Clause {
+  operator: string;
+  version: Version;
+  wildcard: boolean;
+  /** The clause as pip reads it: the operator (`==` for a bare version) then the version. */
+  text: string;
+}
+
+function parseClause(text: string): Clause {
+  const match = /^(===|==|!=|~=|>=|<=|>|<)?\s*([^\s*]+?)(\.\*)?$/u.exec(
+    text.trim(),
   );
-  if (!match) throw new Error(`cannot read the specifier "${clause.trim()}"`);
-  const operator = match[1];
-  const wanted = release(match[2]!)!;
-  const wildcard = match[3] !== undefined;
+  const version = match && parseVersion(match[2]!);
+  const wildcard = match?.[3] !== undefined;
+  // A bare version is `==`, as in uv. `.*` prefix matching takes a plain release and only `==` or `!=`.
+  const operator = match?.[1] ?? "==";
+  if (
+    !match ||
+    !version ||
+    (wildcard &&
+      ((operator !== "==" && operator !== "!=") ||
+        version.pre ||
+        version.post !== undefined ||
+        version.dev !== undefined))
+  )
+    throw new Error(`cannot read the specifier "${text.trim()}"`);
+  return {
+    operator,
+    version,
+    wildcard,
+    text: `${operator}${match[2]}${wildcard ? ".*" : ""}`,
+  };
+}
+
+// The comma-separated clauses of a specifier set. uv tolerates an empty clause, as in `>=0.13.5,<0.15,`.
+function clausesOf(pin: string) {
+  const clauses = pin
+    .split(",")
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+  if (clauses.length === 0)
+    throw new Error(`cannot read the specifier "${pin}"`);
+  return clauses.map(parseClause);
+}
+
+/** The pin as a requirement suffix pip accepts: a bare version made `==`, spaces and an empty clause dropped. */
+export function normalisePin(pin: string) {
+  return clausesOf(pin)
+    .map(({ text }) => text)
+    .join(",");
+}
+
+// One PEP 440 clause. Source: PEP 440, "Version specifiers" (https://peps.python.org/pep-0440/#version-specifiers), for
+// the operators, `.*` prefix matching and the compatible-release rule of `~=`. uv reads `required-version` as such a
+// specifier set: https://docs.astral.sh/uv/reference/settings/#required-version
+function clauseHolds(
+  version: Version,
+  { operator, version: wanted, wildcard, text }: Clause,
+) {
   const prefix = (length: number) =>
-    compare(version.slice(0, length), wanted.slice(0, length)) === 0 &&
-    version.length >= length;
+    version.release.length >= length &&
+    compareRelease(
+      version.release.slice(0, length),
+      wanted.release.slice(0, length),
+    ) === 0;
   if (wildcard) {
-    if (operator === "==") return prefix(wanted.length);
-    if (operator === "!=") return !prefix(wanted.length);
-    throw new Error(`cannot read the specifier "${clause.trim()}"`);
+    const held = prefix(wanted.release.length);
+    return operator === "==" ? held : !held;
   }
   const order = compare(version, wanted);
   switch (operator) {
@@ -104,18 +192,18 @@ function clauseHolds(version: Release, clause: string) {
       return order < 0;
     default: {
       // `~=X.Y.Z` is `>=X.Y.Z, ==X.Y.*`; `~=X.Y` is `>=X.Y, ==X.*`.
-      if (wanted.length < 2)
-        throw new Error(`cannot read the specifier "${clause.trim()}"`);
-      return order >= 0 && prefix(wanted.length - 1);
+      if (wanted.release.length < 2)
+        throw new Error(`cannot read the specifier "${text}"`);
+      return order >= 0 && prefix(wanted.release.length - 1);
     }
   }
 }
 
 /** Whether `version` satisfies the PEP 440 specifier set `pin`, such as `>=0.13.5,<0.14`. Throws on a specifier it cannot read. */
 export function satisfiesPin(version: string, pin: string) {
-  const parsed = release(version);
+  const parsed = parseVersion(version);
   if (!parsed) throw new Error(`cannot read the version "${version}"`);
-  return pin.split(",").every((clause) => clauseHolds(parsed, clause));
+  return clausesOf(pin).every((clause) => clauseHolds(parsed, clause));
 }
 
 /**
@@ -201,7 +289,7 @@ async function reusableCopies(
     }
   }
   return found.sort((a, b) =>
-    compare(release(b.version)!, release(a.version)!),
+    compare(parseVersion(b.version)!, parseVersion(a.version)!),
   );
 }
 
@@ -225,7 +313,7 @@ async function provision(
         ":all:",
         "--target",
         staging,
-        `uv${pin}`,
+        `uv${normalisePin(pin)}`,
       ],
       { cwd: staging, signal },
     );

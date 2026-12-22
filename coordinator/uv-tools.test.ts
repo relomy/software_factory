@@ -15,6 +15,7 @@ import test from "node:test";
 import {
   gitShow,
   makeWritable,
+  normalisePin,
   pathWithUv,
   satisfiesPin,
   selectUv,
@@ -89,6 +90,39 @@ test("a version is matched against a PEP 440 specifier set", () => {
   assert.equal(satisfiesPin("0.14.0", "!=0.14.0"), false);
   assert.throws(() => satisfiesPin("0.14.0", "nonsense"), /cannot read/);
 });
+
+test("a pin is read the way uv reads it: a bare version, a trailing comma, pre-release and dev versions", () => {
+  assert.equal(satisfiesPin("0.14.0", "0.14.0"), true);
+  assert.equal(satisfiesPin("0.14.0", "0.99.0"), false);
+  assert.equal(satisfiesPin("0.14.0", ">=0.13.5,<0.15,"), true);
+  assert.equal(satisfiesPin("0.14.0", ">=0.14.0rc1"), true);
+  assert.equal(satisfiesPin("0.14.0", ">=0.14.0.dev1"), true);
+  assert.equal(satisfiesPin("0.14.0", "<0.14.0rc1"), false);
+  assert.equal(satisfiesPin("0.14.0rc1", "<0.14.0"), true);
+  assert.equal(satisfiesPin("0.14.0", "<=0.14.0.post1"), true);
+  assert.equal(satisfiesPin("0.14.0", ">= 0.13.5 , < 0.15"), true);
+  assert.throws(() => satisfiesPin("0.14.0", ""), /cannot read/);
+  assert.throws(() => satisfiesPin("0.14.0", ">=0.14.*"), /cannot read/);
+  assert.equal(normalisePin("0.13.5"), "==0.13.5");
+  assert.equal(normalisePin(">= 0.13.5 , <0.14,"), ">=0.13.5,<0.14");
+  assert.equal(normalisePin("==0.13.*"), "==0.13.*");
+});
+
+test("a bare-version pin the host's uv does not satisfy is provisioned as an exact requirement", () =>
+  withRoot(async (root) => {
+    const uv = fakeUv({ release: "0.13.5" });
+    const selected = await selectUv({ pin: "0.13.5", root, run: uv.run });
+    assert.equal(selected.version, "0.13.5");
+    assert.ok(uv.calls.some((call) => call.endsWith(" uv==0.13.5")));
+  }));
+
+test("a bare-version pin the host's uv satisfies keeps the host's uv", () =>
+  withRoot(async (root) => {
+    const uv = fakeUv();
+    const selected = await selectUv({ pin: "0.14.0", root, run: uv.run });
+    assert.deepEqual(selected, { version: "0.14.0", provisioned: false });
+    assert.deepEqual(uv.calls, ["uv --version"]);
+  }));
 
 test("no pin or a pin the host's uv satisfies uses the host's uv and downloads nothing", () =>
   withRoot(async (root) => {
