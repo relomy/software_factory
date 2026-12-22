@@ -1,7 +1,9 @@
 import { closeExecution } from "./execution-cleanup.ts";
+import { errorMessageText } from "./error-output.ts";
 import type { privateGitSetup } from "./private-git-setup.ts";
 import {
   runSetupCommand,
+  setupFailureOf,
   tagHostPreparationFailure,
   type SetupDiagnostic,
 } from "./sandbox-setup.ts";
@@ -19,6 +21,20 @@ export interface TaskWorktree<S extends OpenSandbox> {
   createSandbox(options: { sandbox: unknown }): Promise<S>;
   close(): Promise<unknown>;
 }
+
+// The review's diff base, checked out beside the head: where it is on the host (mounted at the same path in the review
+// sandbox, its setup run), or why there is none. A reason is text for the pull request, never a failure.
+export type ReviewBase = { path: string } | { reason: string };
+
+const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+const lastLine = (text: string) =>
+  firstLine(text.split("\n").findLast((line) => line.trim()) ?? "");
+const firstLine = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .find(Boolean)
+    ?.slice(0, 200) ?? "";
 
 // One task worktree, with Sandcastle sandboxes on it: `model` for every model phase and git/status read, a checks
 // sandbox per checks attempt (`withChecks`) for deterministic check commands, and a review sandbox for a review that
@@ -186,6 +202,31 @@ export async function openTaskSandboxes<
     throw error;
   }
 
+  // The repository's setup, run in the base worktree through the review sandbox that has it mounted.
+  const setUpBase = async (sandbox: S, path: string): Promise<ReviewBase> => {
+    const attempt = ++setupAttempt;
+    for (const [index, command] of setupCommands.entries())
+      try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Setup commands depend on the preceding command completing.
+        await runSetupCommand(sandbox, `cd ${shellQuote(path)} && ${command}`, {
+          scope: "review-base",
+          attempt,
+          commandIndex: index + 1,
+          workingDirectory: path,
+          setupTimeoutMs: setupTimeoutMs!,
+          signal,
+        });
+      } catch (error) {
+        signal?.throwIfAborted();
+        const failure = setupFailureOf(error);
+        const why = failure?.timedOut
+          ? "setup timed out"
+          : lastLine(failure?.output ?? errorMessageText(error));
+        return { reason: `its dependencies did not install: ${why}` };
+      }
+    return { path };
+  };
+
   let activeChecks: S | undefined;
   let activeReview: S | undefined;
   return {
@@ -195,24 +236,86 @@ export async function openTaskSandboxes<
     // A sandbox for one review phase, on the task worktree, whose options are `grant`ed what no other sandbox of the
     // run has. Closed when `use` settles, and by the host as soon as `signal` aborts: the run's deadline does not
     // rely on the native run stopping its own processes.
+    //
+    // With `base`, the review's diff base is checked out as a second worktree (branch `<branch>-before`), mounted into
+    // this sandbox only, and given the repository's setup; `use` gets where it is, or why it is not. Nothing about it
+    // can fail the review: only an abort ends it early. The worktree is removed after the sandbox closes.
     async withReviewSandbox<Result>(
       grant: (options: O) => O,
-      use: (sandbox: S) => Promise<Result>,
-      { reviewSignal }: { reviewSignal?: AbortSignal } = {},
+      use: (sandbox: S, base?: ReviewBase) => Promise<Result>,
+      {
+        reviewSignal,
+        base,
+      }: { reviewSignal?: AbortSignal; base?: { revision: string } } = {},
     ): Promise<Result> {
-      const sandbox = await open("review", worktree, undefined, "HEAD", grant);
-      activeReview = sandbox;
-      // The outcome is cached, so `closeSandbox` below sees and records a failure of this close.
-      const expire = () => closeExecution(sandbox).catch(() => {});
-      reviewSignal?.addEventListener("abort", expire, { once: true });
+      const beforeBranch = `${branch}-before`;
+      let before: TaskWorktree<S> | undefined;
+      let baseReason: string | undefined;
+      if (base) {
+        try {
+          before = await createWorktree({
+            cwd,
+            branchStrategy: {
+              type: "branch",
+              branch: beforeBranch,
+              baseBranch: base.revision,
+            },
+          });
+        } catch (error) {
+          reviewSignal?.throwIfAborted();
+          baseReason = `its checkout failed: ${firstLine(errorMessageText(error))}`;
+        }
+      }
+      const beforePath = before?.worktreePath;
+      if (before && !beforePath) baseReason = "its checkout has no path";
+      const mounted = (options: O): O => {
+        const granted = grant(options);
+        return beforePath && !baseReason
+          ? {
+              ...granted,
+              mounts: [
+                ...(granted.mounts ?? []),
+                { hostPath: beforePath, sandboxPath: beforePath },
+              ],
+            }
+          : granted;
+      };
+      let sandbox: S | undefined;
       try {
-        reviewSignal?.throwIfAborted();
-        return await use(sandbox);
+        sandbox = await open("review", worktree, undefined, "HEAD", mounted);
+        activeReview = sandbox;
+        const opened = sandbox;
+        // The outcome is cached, so `closeSandbox` below sees and records a failure of this close.
+        const expire = () => closeExecution(opened).catch(() => {});
+        reviewSignal?.addEventListener("abort", expire, { once: true });
+        try {
+          reviewSignal?.throwIfAborted();
+          let result: ReviewBase | undefined;
+          if (base)
+            result =
+              beforePath && !baseReason
+                ? await setUpBase(opened, beforePath)
+                : { reason: baseReason ?? "its checkout failed" };
+          return await use(opened, result);
+        } finally {
+          reviewSignal?.removeEventListener("abort", expire);
+          if (activeReview === opened) {
+            await closeSandbox(opened);
+            activeReview = undefined;
+          }
+        }
       } finally {
-        reviewSignal?.removeEventListener("abort", expire);
-        if (activeReview === sandbox) {
-          await closeSandbox(sandbox);
-          activeReview = undefined;
+        if (before && !cleanupFailure && !preserveBaselineWorktree) {
+          try {
+            await before.close();
+            await discardWorktree?.({
+              worktreePath: beforePath!,
+              branch: beforeBranch,
+            });
+          } catch (error) {
+            // Best effort: a base that is not cleaned up costs disk, not the review.
+            onCleanupFailure?.(error);
+          }
         }
       }
     },

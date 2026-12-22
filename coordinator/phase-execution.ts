@@ -241,6 +241,7 @@ export function makePhaseExecution({
       delete state.reviewScreenshotsCommit;
       delete state.reviewScreenshotEvidence;
       delete state.unmetVisualEvidenceNote;
+      delete state.reviewBeforeNote;
     }
     const historyEntry: HistoryEntry = {
       phase: name,
@@ -306,6 +307,7 @@ export function makePhaseExecution({
             screenshots?: { name: string; path: string }[];
             codeCommit?: string;
             unmetNote?: string;
+            beforeNote?: string;
           };
         }) => {
           // The final review publishes the screenshots the host retained for this review attempt.
@@ -329,6 +331,9 @@ export function makePhaseExecution({
           if (name === "review" && evidence.browserValidation?.unmetNote)
             state.unmetVisualEvidenceNote =
               evidence.browserValidation.unmetNote;
+          // And why the block shows no "before" screenshots, when the diff base could not be served.
+          if (name === "review" && evidence.browserValidation?.beforeNote)
+            state.reviewBeforeNote = evidence.browserValidation.beforeNote;
           if (evidence.resolvedModel)
             (historyEntry.modelObservations ??= []).push(
               evidence.resolvedModel,

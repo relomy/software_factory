@@ -29,6 +29,8 @@ export interface ReviewScreenshots {
   // The block an earlier review wrote (`existingReviewScreenshotsBlock`), for a body that was rebuilt without it: a
   // review that published nothing puts it back, with its caption updated.
   previousBlock?: string;
+  // Why no "before" screenshots were taken, when the diff base could not be served: one line in the caption.
+  beforeNote?: string;
 }
 
 interface Line {
@@ -91,6 +93,8 @@ function captionOf(shots: ReviewScreenshots) {
   ];
   const rung = rungLine(shots.evidence);
   if (rung) lines.push(rung);
+  if (shots.beforeNote)
+    lines.push(`Before: not shown, ${singleLine(shots.beforeNote)}`);
   if (shots.head !== shots.codeCommit)
     lines.push(
       `The head is now \`${short(shots.head)}\`; these screenshots predate it.`,
@@ -98,13 +102,46 @@ function captionOf(shots: ReviewScreenshots) {
   return lines;
 }
 
+const BEFORE = /^before--/u;
+
+// One row per "after" image, with the "before" image of the same state beside it: `before--<rest>.png` pairs with
+// `after--<rest>.png` or `<rest>.png`. A "before" with no "after" gets a row of its own.
 function tableOf(images: ReviewScreenshots["images"]) {
+  const afters = images.filter(({ name }) => !BEFORE.test(name));
+  const befores = images.filter(({ name }) => BEFORE.test(name));
+  const pairOf = (after: string) =>
+    befores.find(
+      ({ name }) => name.replace(BEFORE, "") === after.replace(/^after--/u, ""),
+    );
+  const paired = new Set<string>();
+  type Image = ReviewScreenshots["images"][number];
+  const rows: { label: string; before?: Image; after?: Image }[] = afters.map(
+    (after) => {
+      const before = pairOf(after.name);
+      if (before) paired.add(before.name);
+      return { label: after.name, before, after };
+    },
+  );
+  for (const before of befores)
+    if (!paired.has(before.name)) rows.push({ label: before.name, before });
+  if (befores.length === 0)
+    return [
+      "| Screenshot | After |",
+      "| --- | --- |",
+      ...rows.map(({ label, after }) => `| \`${label}\` | ${cell(after)} |`),
+    ];
   return [
-    "| Screenshot | After |",
-    "| --- | --- |",
-    ...images.map(({ name, url }) => `| \`${name}\` | ![${name}](${url}) |`),
+    "| Screenshot | Before | After |",
+    "| --- | --- | --- |",
+    ...rows.map(
+      ({ label, before, after }) =>
+        `| \`${label}\` | ${cell(before)} | ${cell(after)} |`,
+    ),
   ];
 }
+
+const cell = (image: { name: string; url: string } | undefined) =>
+  image ? `![${image.name}](${image.url})` : " ";
 
 const staleNoticeLine =
   /^(?:The head is now|This review published no new screenshots)/u;

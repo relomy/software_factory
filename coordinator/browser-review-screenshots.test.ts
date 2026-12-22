@@ -281,3 +281,40 @@ test("the screenshots are recorded at the commit they were taken at, not the one
     },
   );
 });
+
+test("past the cap, before images are dropped first and every after image is kept", () =>
+  withBrowserRunner(
+    {
+      script: {
+        agent: async (run: AgentRun) => {
+          const directory = screenshotDirectory(run);
+          for (let index = 0; index < 8; index++)
+            for (const prefix of ["before--", ""])
+              // oxlint-disable-next-line eslint/no-await-in-loop -- Write one file at a time.
+              await writeFile(
+                join(directory, `${prefix}route-${index}--390.png`),
+                png(prefix),
+              );
+        },
+      },
+    },
+    async (harness) => {
+      await harness.review();
+
+      const [record] = retention(harness.evidence);
+      const names = record!.screenshots.map(({ name }) => name);
+      assert.equal(names.length, 12);
+      assert.equal(
+        names.filter((name) => !name.startsWith("before--")).length,
+        8,
+      );
+      assert.equal(
+        names.filter((name) => name.startsWith("before--")).length,
+        4,
+      );
+      assert.deepEqual(
+        record!.rejected.map(({ name }) => name).toSorted(),
+        [4, 5, 6, 7].map((index) => `before--route-${index}--390.png`),
+      );
+    },
+  ));

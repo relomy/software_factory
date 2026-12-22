@@ -21,6 +21,8 @@ export const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 const MAX_REJECTIONS = 20;
 const MAX_NAME_LENGTH = 100;
 const MAX_REASON_LENGTH = 500;
+// A "before" screenshot (the diff base beside the head) is named `before--...`: it counts toward the cap, last.
+const BEFORE_PREFIX = "before--";
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\.png$/u;
 const PNG_SIGNATURE = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -141,7 +143,13 @@ async function checkFiles(
   result: Retention,
   reject: (name: string, reason: string) => void,
 ) {
-  for (const name of (await readdir(directory)).toSorted()) {
+  // Past the cap, a "before" gives way to every "after".
+  const names = (await readdir(directory)).toSorted(
+    (left, right) =>
+      Number(left.startsWith(BEFORE_PREFIX)) -
+        Number(right.startsWith(BEFORE_PREFIX)) || (left < right ? -1 : 1),
+  );
+  for (const name of names) {
     if (!SAFE_NAME.test(name)) {
       reject(name, "not a .png file with a safe name");
       continue;

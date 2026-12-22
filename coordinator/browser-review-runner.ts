@@ -16,7 +16,9 @@ import {
   type Sandbox,
   type SandcastleRunner,
 } from "./browser-review-runner/browser-review-base.ts";
+import type { ReviewBase } from "./task-sandboxes.ts";
 import {
+  type BeforeServer,
   noBrowserNotice,
   readyGuidance,
   unavailableGuidance,
@@ -28,6 +30,10 @@ import {
   MAX_SCREENSHOTS,
   retainScreenshots,
 } from "./browser-review-runner/browser-screenshots.ts";
+import {
+  type BaseServer,
+  serveBase,
+} from "./browser-review-runner/browser-base.ts";
 import {
   type BrowserStartup,
   probeBrowserStartup,
@@ -65,12 +71,14 @@ export { probeBrowserStartup } from "./browser-review-runner/browser-startup.ts"
 export { browserValidationTarget, visualEvidenceRequirement };
 
 const STARTUP_TIMEOUT_MS = 60_000;
+const BASE_SERVER_DEADLINE_MS = 60_000;
 
 interface BrowserReviewSettings {
   stateDirectory: string;
   target: BrowserTarget;
   tools: BrowserTools;
   startupTimeoutMs: number;
+  baseServerDeadlineMs: number;
   // What the task worktree declares of Playwright, or nothing when it declares none directly. Installs the Chromium of
   // the version its lockfile resolves when that can be read.
   repositoryPlaywright: (
@@ -160,16 +168,24 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       this.settings.target,
       await this.changedPaths(context),
     );
-    const guidance = await readyGuidance({
-      visualEvidenceNotice: evidence.notice(),
-      playwrightVersion: tools.version,
-      playwrightModule: tools.playwrightModule,
-      fixture: this.settings.target.fixture,
-      serverCommand: this.settings.target.serverCommand,
-      screenshotDirectory: screenshots,
-      maxScreenshots: String(MAX_SCREENSHOTS),
-      maxScreenshotMegabytes: String(MAX_SCREENSHOT_BYTES / 1024 / 1024),
-    });
+    const guidanceFor = (before: BeforeServer | undefined) =>
+      readyGuidance({
+        before,
+        visualEvidenceNotice: evidence.notice(),
+        playwrightVersion: tools.version,
+        playwrightModule: tools.playwrightModule,
+        fixture: this.settings.target.fixture,
+        serverCommand: this.settings.target.serverCommand,
+        screenshotDirectory: screenshots,
+        maxScreenshots: String(MAX_SCREENSHOTS),
+        maxScreenshotMegabytes: String(MAX_SCREENSHOT_BYTES / 1024 / 1024),
+      });
+    // "Before" screenshots are for a change that must show screenshots, from the base the reviewer's own diff uses.
+    const base =
+      evidence.matchedPaths.length > 0
+        ? { revision: (context.reviewBase ?? context.startingCommit)! }
+        : undefined;
+    let beforeNote: string | undefined;
     const guard: SourceGitGuard = await this.sourceGitGuard();
     let reviewed = false;
     let correctionTurn: CorrectionTurn = "unspent";
@@ -186,7 +202,10 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
         () =>
           taskSandboxes.withReviewSandbox(
             (options: GrantableOptions) => grantBrowser(options, tools),
-            async (sandbox: Sandbox): Promise<ReviewOutcome> => {
+            async (
+              sandbox: Sandbox,
+              baseWorktree?: ReviewBase,
+            ): Promise<ReviewOutcome> => {
               const startup = await probeBrowserStartup(sandbox, tools, {
                 timeoutMs: this.settings.startupTimeoutMs,
                 signal: context.signal,
@@ -196,13 +215,25 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
               });
               if (!startup.ready) return { startup };
               reviewed = true;
+              const served: BaseServer | undefined = baseWorktree
+                ? "path" in baseWorktree
+                  ? await serveBase(sandbox, {
+                      directory: baseWorktree.path,
+                      serverCommand: this.settings.target.serverCommand,
+                      deadlineMs: this.settings.baseServerDeadlineMs,
+                      signal: context.signal,
+                    })
+                  : baseWorktree
+                : undefined;
+              if (served && "reason" in served)
+                beforeNote = `the base could not be served (${served.reason})`;
               const headOf = async () =>
                 (await this.exec("git rev-parse HEAD", sandbox)).stdout.trim();
               try {
                 return {
                   review: await this.reviewIn(sandbox, {
                     ...context,
-                    browserValidation: guidance,
+                    browserValidation: await guidanceFor(served),
                     extraCorrection: screenshotCorrection(
                       evidence,
                       screenshots,
@@ -216,6 +247,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                   }),
                 };
               } finally {
+                if (served && "stop" in served) await served.stop();
                 // A turn that asked for screenshots again adds a later batch, and a review that failed or never got
                 // that far has no mark: the sandbox's HEAD when it ends is the latest the screenshots can be at.
                 if (
@@ -227,7 +259,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                   );
               }
             },
-            { reviewSignal: context.signal },
+            { reviewSignal: context.signal, base },
           ),
         { onInformational: context.recordSourceGitNotes },
       );
@@ -247,6 +279,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           correctionTurn,
           result: outcome?.review,
           codeCommit: screenshotCommit,
+          beforeNote,
         });
     }
     // Not a gap the review can carry: it would report browser checks it could not run as unconfirmed.
@@ -287,6 +320,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       correctionTurn,
       result,
       codeCommit,
+      beforeNote,
     }: {
       playwright: string;
       directory: string;
@@ -294,6 +328,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       correctionTurn: CorrectionTurn;
       result: unknown;
       codeCommit: string | undefined;
+      beforeNote: string | undefined;
     },
   ) {
     const destination = join(
@@ -324,6 +359,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
         })),
         rejected,
         ...(unmetNote ? { unmetNote } : {}),
+        ...(beforeNote ? { beforeNote } : {}),
       },
     });
   }
@@ -389,6 +425,7 @@ export function sandcastleRunner(
     locateTools = locateBrowserTools,
     supportsGrant = sandcastleSupportsGrant,
     startupTimeoutMs = STARTUP_TIMEOUT_MS,
+    baseServerDeadlineMs = BASE_SERVER_DEADLINE_MS,
     repositoryPlaywright = async (
       tools: BrowserTools,
       { worktreePath, signal }: { worktreePath?: string; signal?: AbortSignal },
@@ -409,6 +446,7 @@ export function sandcastleRunner(
     locateTools?: () => BrowserTools;
     supportsGrant?: () => boolean;
     startupTimeoutMs?: number;
+    baseServerDeadlineMs?: number;
     repositoryPlaywright?: BrowserReviewSettings["repositoryPlaywright"];
   } = {},
 ): SandcastleRunner {
@@ -440,6 +478,7 @@ export function sandcastleRunner(
     target,
     tools,
     startupTimeoutMs,
+    baseServerDeadlineMs,
     repositoryPlaywright,
   });
 }

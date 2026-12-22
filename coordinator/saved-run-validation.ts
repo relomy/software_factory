@@ -208,6 +208,10 @@ function savedRunRecord(value: unknown) {
             "unmetVisualEvidenceNote",
           ),
         }),
+    // Why the review's screenshots block shows no "before" (browser-review-runner/browser-base.ts).
+    ...(run.reviewBeforeNote === undefined
+      ? {}
+      : { reviewBeforeNote: text(run.reviewBeforeNote, "reviewBeforeNote") }),
     ...(run.publication === undefined
       ? {}
       : { publication: publicationRecord(run.publication, "publication") }),

@@ -68,6 +68,10 @@ export interface Script {
   startup?: () => Promise<ExecResult>;
   // The listing of the change's paths; empty unless a test says otherwise.
   diff?: () => ExecResult;
+  // The setup command run in the diff base's worktree; succeeds unless a test says otherwise.
+  baseSetup?: () => ExecResult;
+  // The diff base's server start, which prints one JSON line; ready unless a test says otherwise.
+  baseServer?: () => ExecResult;
   // The sandbox checkout's HEAD, asked for each time; the fixture's head unless a test says otherwise.
   head?: () => string | undefined;
   // The agent turn; a completed review unless a test says otherwise. `closed` settles when its sandbox is closed.
@@ -86,6 +90,7 @@ export interface Setup {
   // Leave the grant check to the installed Sandcastle instead of the fixture's answer.
   installedSandcastle?: boolean;
   startupTimeoutMs?: number;
+  baseServerDeadlineMs?: number;
   // The target repository's resolved Playwright version, after its Chromium is installed; none unless a test says so.
   repositoryPlaywright?: (
     tools: unknown,
@@ -181,6 +186,7 @@ async function openHarness({
   supportsGrant: grantCheck,
   installedSandcastle = false,
   startupTimeoutMs,
+  baseServerDeadlineMs,
   repositoryPlaywright = async () => undefined,
   taskWorktreePath,
   setupCommands,
@@ -227,6 +233,10 @@ async function openHarness({
             script.startup ?? (async () => ok("FACTORY_BROWSER_READY\n"))
           )();
         if (command === "npm ci") return script.setup?.(position) ?? ok();
+        if (command.startsWith("cd '") && command.endsWith(" && npm ci"))
+          return script.baseSetup?.() ?? ok();
+        if (command.includes("FACTORY_BASE_SERVER"))
+          return script.baseServer?.() ?? ok('{"ready":true,"pid":4242}\n');
         if (command.startsWith("git diff --name-only"))
           return script.diff?.() ?? ok();
         if (command === "git rev-parse HEAD")
@@ -312,7 +322,13 @@ async function openHarness({
       resolveGitTool: () => gitTool,
       sandboxProvider: (options: SandboxOptions) => ({ options }),
     },
-    { locateTools, supportsGrant, startupTimeoutMs, repositoryPlaywright },
+    {
+      locateTools,
+      supportsGrant,
+      startupTimeoutMs,
+      baseServerDeadlineMs,
+      repositoryPlaywright,
+    },
   );
   const evidence: Record<string, unknown>[] = [];
   const context = (extra: ContextExtra = {}) => ({
