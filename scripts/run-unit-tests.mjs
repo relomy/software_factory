@@ -66,6 +66,21 @@ export function suiteTimeoutFromEnv(env = process.env) {
   return Number(value);
 }
 
+// FACTORY_SPAWN_PART, when set and not empty, is "<part> of <count>" with
+// 1 <= part <= count; any other value throws.
+export const SPAWN_PART_ENV = "FACTORY_SPAWN_PART";
+export function spawnPartFromEnv(env = process.env) {
+  const value = env[SPAWN_PART_ENV];
+  if (value === undefined || value === "") return undefined;
+  const match = /^([1-9][0-9]{0,8}) of ([1-9][0-9]{0,8})$/u.exec(value);
+  if (match === null || Number(match[1]) > Number(match[2])) {
+    throw new Error(
+      `${SPAWN_PART_ENV} must be "<part> of <count>" with 1 <= part <= count, got ${JSON.stringify(value)}`,
+    );
+  }
+  return value;
+}
+
 // On macOS /usr/bin/git is an xcode-select shim that costs about 3.4 ms of CPU
 // per spawn against 1.7 ms for the real binary, and git is 92% of the suite's
 // spawns. Run the real one directly: a symlink first on PATH. Git finds its
@@ -143,6 +158,9 @@ export async function runUnitTests(
       join(process.cwd(), "spawn-counts.json"),
     // Keeps a copy of the raw records, which the isolated root otherwise takes with it.
     spawnLogDir = undefined,
+    // "1 of 2" when the run is one half of a split suite: the total line then
+    // reads `spawns (part 1 of 2): ...` (docs/TESTING.md#spawn-counts).
+    spawnPart = spawnPartFromEnv(),
   } = {},
 ) {
   const testGit = resolveTestGit();
@@ -304,6 +322,7 @@ export async function runUnitTests(
               }
             }),
             countsPath: spawnCountsPath,
+            part: spawnPart,
           }).trimEnd(),
         );
       } catch (error) {
@@ -561,6 +580,7 @@ if (import.meta.main) {
   }
   try {
     suiteTimeoutFromEnv();
+    spawnPartFromEnv();
   } catch (error) {
     console.error(error.message);
     process.exit(2);

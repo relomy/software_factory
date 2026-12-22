@@ -2,13 +2,21 @@
 
 ## Automatic CI
 
-`ci.yml` runs on pull requests and pushes to `main`: format, lint, typecheck, dependency boundaries, the documentation-path and issue-reference checks, and `npm run test:unit`. `npm test` runs the same checks locally. The hosted Linux job skips the Seatbelt tests; the advisory [macOS job](ci-macos-seatbelt.md) runs them.
+`ci.yml` runs on pull requests and pushes to `main`: format, lint, typecheck, dependency boundaries, the documentation-path and issue-reference checks, and the unit tests, which run in parallel parts ([the split](#the-unit-test-split)). `npm test` runs the same checks locally, with the whole unit suite in one run. The hosted Linux job skips the Seatbelt tests; the advisory [macOS job](ci-macos-seatbelt.md) runs them.
 
-**New CI checks are steps in the existing `ci.yml` job, not new jobs**, because each job repeats checkout, pnpm and install. The one exception is the macOS `seatbelt` job in its own workflow, which needs a different operating system. `scripts/workflow-runner.test.ts` pins the inventory of workflow files and job ids (`WORKFLOW_INVENTORY`); changing it needs the operator's approval in the PR.
+**New CI checks are steps in the existing `test` job of `ci.yml`, not new jobs**, because each job repeats checkout, pnpm and install. The exceptions are the macOS `seatbelt` job in its own workflow, which needs a different operating system, and the `unit` parts and the `spawn-counts` job of the [unit-test split](#the-unit-test-split). `scripts/workflow-runner.test.ts` pins the inventory of workflow files and job ids (`WORKFLOW_INVENTORY`); changing it needs the operator's approval in the PR.
 
-**Drafts are skipped.** The `test` job skips draft pull requests, and a skipped job satisfies a required check. While the pull request is a draft, the factory runs its review and the checks in [`.factory.json`](../.factory.json): the static checks and `npm run test:contract`, two contract test files (`scripts/unit-test-files.test.ts`, `coordinator/sandcastle-runner-prompt-examples.test.mjs`) that broke CI most often (#1169). Marking the pull request ready starts CI, which is the first full run of the unit suite for the factory's change. Merge only when CI is green. There is no pre-push hook (#437), so run the tests for what you touched before pushing.
+**Drafts are skipped.** The `test`, `unit` and `spawn-counts` jobs skip draft pull requests, and a skipped job satisfies a required check. While the pull request is a draft, the factory runs its review and the checks in [`.factory.json`](../.factory.json): the static checks and `npm run test:contract`, two contract test files (`scripts/unit-test-files.test.ts`, `coordinator/sandcastle-runner-prompt-examples.test.mjs`) that broke CI most often (#1169). Marking the pull request ready starts CI, which is the first full run of the unit suite for the factory's change. Merge only when CI is green. There is no pre-push hook (#437), so run the tests for what you touched before pushing.
 
-The `test:unit` step ends with a `spawns:` line and uploads `spawn-counts.json` as the `spawn-counts` artifact for a scheduled job outside this repository ([spawn counts](TESTING.md#spawn-counts)); neither can fail the job. Two diagnostic steps around it log host load and cannot fail the job. The last step runs `npm run test:mutation-tool` only when the change touches mutation tooling (`scripts/ci-mutation-tool-trigger.ts` decides); [where those tests run](mutation-testing.md#where-the-tools-tests-run).
+The `test` job runs the checks that need to run once: issue references, format, lint, typecheck, boundaries, documentation paths, the mutation tool's tests when the change touches mutation tooling (`scripts/ci-mutation-tool-trigger.ts` decides; [where those tests run](mutation-testing.md#where-the-tools-tests-run)) and the title.
+
+### The unit-test split
+
+The unit tests run in the `unit` job, a matrix of parts that run in parallel, each on its own hosted runner with the same pinned setup as `test`. A hosted runner has 2 CPUs and the whole suite took 136 to 297 s there against the runner's 300 s limit (`scripts/run-unit-tests.mjs`), so one slow runner could fail a good pull request (#1355). Each part works out its own files: `node scripts/unit-test-files.ts general <part> <count>` prints every `<count>`-th file of the sorted general list, starting at the part's own place, so part 1 of 2 is every other file from the first and part 2 is the rest. There is no list of files or timings to maintain. An invalid part or count is a usage error (exit 2), and the step reads the list before it starts the runner, so a part that selects nothing cannot pass. `npm run test:unit` and `npm test` still run the whole suite.
+
+**Add a part when a part regularly passes 200 s:** add the number to `matrix.part` in `ci.yml`; the count comes from `strategy.job-total`. The 300 s limit stays. Read each part's time in its `Run deterministic tests, one part` step.
+
+The `spawn-counts` job needs every part, so a failed part fails the run and no counts are combined for it. It downloads the parts' `spawn-counts-part-<n>` artifacts, checks that together they hold exactly the general list, prints the run's one `spawns: <n> from <m> files` line and uploads the one `spawn-counts` artifact (`spawn-counts.json`) for a scheduled job outside this repository ([spawn counts](TESTING.md#spawn-counts)). That job skips a run with two `spawns:` lines, so a part prints `spawns (part 1 of 2): ...` (`FACTORY_SPAWN_PART`) and uploads under its own name. Unlike the runner's own report, a gap in the combined counts fails the job. Two diagnostic steps around each part's tests log host load and cannot fail the job.
 
 ### pnpm in CI
 
@@ -40,6 +48,8 @@ Every workflow job runs on a GitHub-hosted runner, and no self-hosted runner is 
 | Job                      | Workflow             | Runner          | Seatbelt tests |
 | ------------------------ | -------------------- | --------------- | -------------- |
 | `test`                   | `ci.yml`             | `ubuntu-latest` | skip           |
+| `unit` (parts)           | `ci.yml`             | `ubuntu-latest` | skip           |
+| `spawn-counts`           | `ci.yml`             | `ubuntu-latest` | none           |
 | `seatbelt`               | `macos-seatbelt.yml` | `macos-latest`  | run            |
 | `mutation` (manual only) | `mutation.yml`       | `ubuntu-latest` | skip           |
 
@@ -47,7 +57,7 @@ The `seatbelt` job is advisory and runs nightly (`17 7 * * *`) and by manual dis
 
 ### Hosted drift
 
-A hosted runner has no git identity, and its temporary directory, `xcrun` and CPU count differ from a developer Mac. The unit runner supplies its own git identity and isolated `HOME` and `TMPDIR` ([TESTING.md](TESTING.md#unit-runner)), so the suite does not rely on the host. A hosted Linux run takes about 5 to 6 minutes on 2 CPUs against the 10-minute job limit; if a run nears 8 minutes, profile the slowest files before raising anything.
+A hosted runner has no git identity, and its temporary directory, `xcrun` and CPU count differ from a developer Mac. The unit runner supplies its own git identity and isolated `HOME` and `TMPDIR` ([TESTING.md](TESTING.md#unit-runner)), so the suite does not rely on the host. A hosted Linux run of the whole suite took 136 to 297 s on 2 CPUs in the samples behind #1355, so CI splits it ([the split](#the-unit-test-split)); each `unit` part has the 10-minute job limit, and if a part nears 8 minutes, profile the slowest files before raising anything.
 
 ## Pipelines in workflow steps
 

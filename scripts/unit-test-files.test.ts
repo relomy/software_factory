@@ -15,6 +15,7 @@ import {
   MUTATION_TOOL_TESTS,
   UNIT_TEST_GLOBS,
   unitTestFiles,
+  unitTestPart,
 } from "./unit-test-files.ts";
 
 const repoRoot = join(import.meta.dirname, "..");
@@ -150,4 +151,77 @@ test("each mutation command runs the mutation tool's tests first and stops if th
       scripts[`mutation:${mode}`],
       `npm run test:mutation-tool && node scripts/mutation.ts ${mode}`,
     );
+});
+
+test("the parts together hold every general test file exactly once, for 1, 2 and 3 parts", () => {
+  const general = unitTestFiles("general", repoRoot);
+  for (const count of [1, 2, 3]) {
+    const parts = Array.from({ length: count }, (_, index) =>
+      unitTestPart(general, index + 1, count),
+    );
+    assert.deepEqual(parts.flat().sort(), [...general].sort(), `${count}`);
+    assert.equal(new Set(parts.flat()).size, general.length, `${count}`);
+  }
+  assert.deepEqual(unitTestPart(general, 1, 1), general);
+});
+
+test("part 1 of 2 is every other file starting at the first, and part 2 is the rest", () => {
+  const files = ["a", "b", "c", "d", "e"];
+  assert.deepEqual(unitTestPart(files, 1, 2), ["a", "c", "e"]);
+  assert.deepEqual(unitTestPart(files, 2, 2), ["b", "d"]);
+  assert.deepEqual(unitTestPart(files, 3, 3), ["c"]);
+});
+
+test("an invalid part or part count is an error", () => {
+  const files = ["a", "b"];
+  for (const [part, count] of [
+    [0, 2],
+    [3, 2],
+    [1, 0],
+    [-1, 2],
+    [1.5, 2],
+    [Number.NaN, 2],
+    [1, Number.NaN],
+  ] as const)
+    assert.throws(
+      () => unitTestPart(files, part, count),
+      /part .* of .*/,
+      `${part} of ${count}`,
+    );
+});
+
+test("the command takes a part and a part count, and any other arguments are a usage error", () => {
+  const cli = join(import.meta.dirname, "unit-test-files.ts");
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [cli, ...args], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    });
+  const general = unitTestFiles("general", repoRoot);
+  const one = run("general", "1", "2");
+  assert.equal(one.status, 0);
+  assert.deepEqual(
+    one.stdout.trimEnd().split("\n"),
+    unitTestPart(general, 1, 2),
+  );
+  assert.deepEqual(
+    run("general", "2", "2").stdout.trimEnd().split("\n"),
+    unitTestPart(general, 2, 2),
+  );
+  assert.deepEqual(run("general").stdout.trimEnd().split("\n"), general);
+  for (const args of [
+    ["general", "1"],
+    ["general", "3", "2"],
+    ["general", "0", "2"],
+    ["general", "1", "0"],
+    ["general", "a", "2"],
+    ["general", "1.5", "2"],
+    ["general", "1", "2", "3"],
+    ["mutation-tool", "1", "2"],
+  ]) {
+    const bad = run(...args);
+    assert.equal(bad.status, 2, args.join(" "));
+    assert.equal(bad.stdout, "", args.join(" "));
+    assert.match(bad.stderr, /usage: node scripts\/unit-test-files\.ts/);
+  }
 });
