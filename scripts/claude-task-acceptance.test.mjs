@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "../coordinator/test-git-env.ts";
 import test from "node:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import {
   access,
   mkdir,
@@ -12,10 +13,14 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { sandboxExecAvailable } from "../coordinator/test-capabilities.ts";
+import { agentPhaseHarness } from "../coordinator/agent-phase-harness.ts";
+import { phaseContext } from "../coordinator/sandcastle-runner-fakes.ts";
+import { childEnv } from "./test-support/child-env.ts";
 import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/index.js";
 import {
   induceCheckFailure,
@@ -80,29 +85,9 @@ test("a run name the fake does not know fails with a message that says so", asyn
   await assert.rejects(explainRefusals(Promise.reject(generic), []), generic);
 });
 
-for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
-  test(
-    `fake CLI production task assembly (${mode})`,
-    {
-      skip: process.platform !== "darwin" || !sandboxExecAvailable(),
-      timeout: 120000,
-    },
-    async () => {
-      const temporaryRoot = await realpath(
-        await mkdtemp(join(tmpdir(), "task-native-")),
-      );
-      // Exercise native capture/resume above the project-directory hash boundary.
-      const root = join(temporaryRoot, "long-project-path-".repeat(10));
-      await mkdir(root, { mode: 0o700 });
-      assert.ok(root.length > 200);
-      let runner;
-      try {
-        const source = join(root, "source");
-        createScratchRepo(source);
-        await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
-        await writeFile(
-          join(source, "fixture.cjs"),
-          `
+// The fake Claude CLI the acceptance runs in place of `claude`: it reads the prompt on stdin and answers by run name.
+function fixtureSource() {
+  return `
 ${encodeClaudeProjectPath.toString()}
 const fs = require('node:fs');
 const path = require('node:path');
@@ -117,8 +102,10 @@ process.stdin.on('end', () => {
  const name = process.env.FIXTURE_RUN_NAME;
  const kinds = ${JSON.stringify(FIXTURE_TURN_KINDS)};
  const kind = kinds[name];
+ // The wrapped sandbox.run refuses a run name the fake does not know before this process starts (and the runner would
+ // hide this process's stderr), so this only guards a missing FIXTURE_RUN_NAME.
  if (!kind) {
-   console.error('fixture: unrecognised run name ' + JSON.stringify(name) + '; known: ' + Object.keys(kinds).join(', '));
+   console.error('fixture: no known FIXTURE_RUN_NAME: ' + JSON.stringify(name));
    process.exit(12);
  }
  const review = kind === 'review';
@@ -143,8 +130,125 @@ process.stdin.on('end', () => {
  console.log(JSON.stringify({type:'system',subtype:'init',session_id:id}));
  console.log(JSON.stringify({type:'result',is_error:false,result:final}));
 });
-`,
-        );
+`;
+}
+
+// Every name the real runner gives `sandbox.run` for the phases the acceptance runs, as the fake CLI would see it. The
+// runner is driven here on any platform, so a renamed run fails this test, not only the nightly macOS run.
+async function runNamesOf(phase, extra = {}) {
+  const names = [];
+  const reviewed = {
+    result: "reviewed",
+    findings: [],
+    screenshotEvidence: null,
+  };
+  const block = (value) =>
+    `<factory-result>${JSON.stringify(value)}</factory-result>`;
+  const turn = (stdout) => ({
+    stdout,
+    commits: [],
+    iterations: [{ sessionId: "sess" }],
+    resume: async () => turn(block(reviewed)),
+  });
+  const harness = await agentPhaseHarness(
+    async (options) => {
+      names.push(options.name);
+      if (options.resumeSession !== undefined) return turn(block(reviewed));
+      if (options.name === "factory-standards-review")
+        return { ...turn("Standards: PASS"), resume: undefined };
+      if (phase === "review") return turn("1. A point.");
+      return {
+        stdout: block({
+          result: "implemented",
+          summary: "Done.",
+          prTitle: "feat: x",
+          prSummary: "Change",
+          prEvidence: "Before and after",
+          prMergeDanger: "Door and scope",
+        }),
+        commits: [],
+        iterations: [{ sessionId: "sess" }],
+      };
+    },
+    { provider: "claude", scriptedStandards: true },
+  );
+  try {
+    await harness.runner
+      .run(
+        phase,
+        phaseContext(harness.head, {
+          captureEvidence: async () => undefined,
+          ...extra,
+        }),
+      )
+      .catch(() => undefined);
+    return names;
+  } finally {
+    await harness.cleanup();
+  }
+}
+
+test("the fake knows every run name the runner gives the acceptance's phases", async () => {
+  const seen = new Set();
+  for (const [phase, extra] of [
+    ["implementation", {}],
+    ["correction", {}],
+    ["review", {}],
+    ["review", { prReview: true }],
+  ])
+    for (const name of await runNamesOf(phase, extra)) seen.add(name);
+  assert.deepEqual(
+    [...seen].toSorted(),
+    Object.keys(FIXTURE_TURN_KINDS).toSorted(),
+  );
+});
+
+test("the fake CLI exits 12 when it is given no run name", () => {
+  const directory = mkdtempSync(join(tmpdir(), "task-fixture-"));
+  try {
+    writeFileSync(join(directory, "fixture.cjs"), fixtureSource());
+    const run = (name) =>
+      spawnSync(process.execPath, ["fixture.cjs"], {
+        cwd: directory,
+        input: "prompt",
+        encoding: "utf8",
+        env: {
+          ...childEnv(),
+          HOME: directory,
+          CLAUDE_CODE_OAUTH_TOKEN: "fixture-token",
+          ...(name === undefined ? {} : { FIXTURE_RUN_NAME: name }),
+        },
+      });
+    assert.equal(run(undefined).status, 12);
+    assert.match(run("factory-surprise").stderr, /no known FIXTURE_RUN_NAME/);
+    assert.equal(run("factory-standards-review").status, 0);
+    assert.match(run("factory-standards-review").stdout, /Standards: PASS/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
+  test(
+    `fake CLI production task assembly (${mode})`,
+    {
+      skip: process.platform !== "darwin" || !sandboxExecAvailable(),
+      timeout: 120000,
+    },
+    async () => {
+      const temporaryRoot = await realpath(
+        await mkdtemp(join(tmpdir(), "task-native-")),
+      );
+      // Exercise native capture/resume above the project-directory hash boundary.
+      const root = join(temporaryRoot, "long-project-path-".repeat(10));
+      await mkdir(root, { mode: 0o700 });
+      assert.ok(root.length > 200);
+      let runner;
+      try {
+        const source = join(root, "source");
+        createScratchRepo(source);
+        await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
+        await writeFile(join(source, "fixture.cjs"), fixtureSource());
         git(source, "add", ".");
         git(
           source,
