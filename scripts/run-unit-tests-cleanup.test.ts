@@ -370,3 +370,54 @@ test("a root that cannot be removed does not change the exit code", (t) => {
   assert.match(result.stderr, /not removed/u);
   assert.equal(existsSync(old), true);
 });
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  test(`${signal} during the startup sweep ends the runner before it creates a root or starts the suite`, async (t) => {
+    const base = realpathSync(
+      mkdtempSync(join(tmpdir(), "unit-test-fixture-")),
+    );
+    t.after(() => rmSync(base, { recursive: true, force: true }));
+    const parent = join(base, "parent");
+    mkdirSync(parent);
+    const old = makeRoot(parent, "old", 3 * HOUR_MS);
+    const sweeping = join(base, "sweeping");
+    const started = join(base, "started");
+    const file = join(base, "started.test.mjs");
+    writeFileSync(
+      file,
+      `import { writeFileSync } from "node:fs";
+       writeFileSync(${JSON.stringify(started)}, "");`,
+    );
+    const child = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `import { writeFileSync } from "node:fs";
+         import { runUnitTests } from ${JSON.stringify(runner.href)};
+         process.exitCode = await runUnitTests([${JSON.stringify(file)}], {
+           countSpawns: false,
+           listEnvironmentTable: () => {
+             writeFileSync(${JSON.stringify(sweeping)}, "");
+             Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);
+             return "";
+           },
+         });`,
+      ],
+      { env: childEnv({ ...process.env, TMPDIR: parent }), stdio: "ignore" },
+    );
+    t.after(() => child.kill("SIGKILL"));
+    const closed = once(child, "close");
+    const deadline = Date.now() + 30_000;
+    while (!existsSync(sweeping) && Date.now() < deadline) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Poll until the runner is inside the startup sweep.
+      await setTimeout(20);
+    }
+    assert.ok(existsSync(sweeping), "runner did not reach its startup sweep");
+    child.kill(signal);
+    const closeArgs: unknown[] = await closed;
+    assert.deepEqual(closeArgs, [null, signal]);
+    assert.equal(existsSync(started), false, "the suite was started");
+    assert.deepEqual(rootsIn(parent), [old.slice(parent.length + 1)]);
+  });
+}

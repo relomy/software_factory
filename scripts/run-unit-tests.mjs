@@ -146,6 +146,10 @@ export async function runUnitTests(
   } = {},
 ) {
   const testGit = resolveTestGit();
+  const parent = isolatedRootParent();
+  // The sweep can take a while and creates nothing, so a signal during it ends
+  // the process at once, before any root or suite exists.
+  removeDeadRoots(parent, { suiteTimeoutMs, listEnvironmentTable });
   // The handlers stay from before the root exists until it has been removed, so
   // a repeated signal cannot end the process with the root still on disk.
   let runner;
@@ -153,7 +157,6 @@ export async function runUnitTests(
   function stop() {
     if (stopped) return;
     stopped = true;
-    if (runner === undefined) return;
     try {
       killTestTree(runner.pid, listProcesses);
     } catch (error) {
@@ -164,11 +167,7 @@ export async function runUnitTests(
   process.on("SIGTERM", stop);
   let root;
   try {
-    removeDeadRoots(isolatedRootParent(), {
-      suiteTimeoutMs,
-      listEnvironmentTable,
-    });
-    root = mkdtempSync(join(isolatedRootParent(), ROOT_PREFIX));
+    root = mkdtempSync(join(parent, ROOT_PREFIX));
   } catch (error) {
     process.removeListener("SIGINT", stop);
     process.removeListener("SIGTERM", stop);
@@ -197,7 +196,6 @@ export async function runUnitTests(
     // A runner started by a test file counts on its own, not under that file.
     delete childEnv.FACTORY_SPAWN_COUNT_DIR;
     delete childEnv.FACTORY_SPAWN_COUNT_FILE;
-    if (stopped) return 1;
     runner = spawn(
       process.execPath,
       [
