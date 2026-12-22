@@ -9,7 +9,7 @@ import {
   ambiguousExecutionRun,
   TASK_ID,
 } from "./execution-run.ts";
-import { recordResolved } from "./activity.ts";
+import { recordResolved, updateBranchEnded } from "./activity.ts";
 import { quote } from "./ended-run-text.ts";
 import { assessOwnership } from "./status-ownership.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
@@ -28,6 +28,7 @@ interface InspectedState extends Omit<RecoveryState, "history"> {
   reviewIssueClosed?: unknown;
   reviewCloseError?: unknown;
   investigationOutcome?: string;
+  updateBranch?: { outcome?: unknown } | null;
   currentPhase?: string;
   inputIdentity?: unknown;
   coordinatorIdentity?: unknown;
@@ -65,7 +66,14 @@ export async function inspect({
 }: InspectionRequest) {
   const before = errors.length;
   const isExplore = state.kind === "explore";
-  const { awaitsHuman } = outcomeFacts(readRunOutcome(state));
+  // An `update-branch` record has no engine status: its outcome says whether it needs the owner.
+  const { awaitsHuman } = updateBranchEnded(state)
+    ? {
+        awaitsHuman: ["needs-human", "checks-failed", "push-rejected"].includes(
+          state.updateBranch?.outcome as string,
+        ),
+      }
+    : outcomeFacts(readRunOutcome(state));
   const ids = Array.isArray(state.diagnosticsRunIds)
     ? state.diagnosticsRunIds
     : [];
@@ -163,7 +171,7 @@ export async function inspect({
   });
   const isTerminal = isExplore
     ? state.terminationReason !== null && state.terminationReason !== undefined
-    : TERMINAL_STATUSES.has(state.status as string);
+    : TERMINAL_STATUSES.has(state.status as string) || updateBranchEnded(state);
   const reasons = [];
   if (awaitsHuman) reasons.push("Saved outcome requires human action");
   if (
@@ -267,7 +275,11 @@ export async function inspect({
       : {}),
     operatorAbandonment: abandonmentView(state),
     saved: {
-      outcome: state.status ?? state.investigationOutcome ?? null,
+      outcome:
+        state.status ??
+        state.investigationOutcome ??
+        (updateBranchEnded(state) ? state.updateBranch?.outcome : null) ??
+        null,
       phase: state.currentPhase ?? null,
       ...(isExplore
         ? {

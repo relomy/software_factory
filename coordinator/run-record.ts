@@ -4,7 +4,7 @@
 // (relomy/factory_ops#148). Every value is a number, a boolean or a string that
 // matched a closed pattern: no model text, error string, path or check output can enter it, so no issue comment or model
 // summary can forge or alter one.
-import { executionRun } from "./execution-run.ts";
+import { UPDATE_BRANCH_OUTCOMES, executionRun } from "./execution-run.ts";
 import { savedActivityTarget } from "./activity.ts";
 import { isStopCode, stopCodeOf } from "./stop-code.ts";
 import {
@@ -33,15 +33,7 @@ export type RunRecordOperation =
   | "explore"
   | "update-branch";
 
-/** How an `update-branch` run ended: the branch already had the base, the merge was pushed, or nothing was pushed
- * because a person is needed, the setup or checks failed on the merge commit, or the push was rejected. */
-export const UPDATE_BRANCH_OUTCOMES = [
-  "up-to-date",
-  "updated",
-  "needs-human",
-  "checks-failed",
-  "push-rejected",
-] as const;
+export { UPDATE_BRANCH_OUTCOMES };
 export type UpdateBranchOutcome = (typeof UPDATE_BRANCH_OUTCOMES)[number];
 
 /** What the review gate saved (#69): the counts the pull request is held on. `unknown` is a review whose result was

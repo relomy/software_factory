@@ -11,6 +11,16 @@ export const TERMINAL_STATUSES = new Set([
   "readiness-complete",
 ]);
 
+/** How an `update-branch` run ended: the branch already had the base, the merge was pushed, or nothing was pushed
+ * because a person is needed, the setup or checks failed on the merge commit, or the push was rejected. */
+export const UPDATE_BRANCH_OUTCOMES = [
+  "up-to-date",
+  "updated",
+  "needs-human",
+  "checks-failed",
+  "push-rejected",
+] as const;
+
 // The shape of a coordinator task id (also the saved record's file name).
 export const TASK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 export const RUN_UUID =
