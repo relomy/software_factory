@@ -274,56 +274,52 @@ export async function runUnitTests(
       stop();
     }, suiteTimeoutMs);
 
-    try {
-      const [status] = await once(runner, "close");
-      // The one sweep, after every end: a normal finish, the deadline and both
-      // signals all kill the runner, which closes here. A detached fixture
-      // child outlives its test: it left the test's process group and, once
-      // the parent exits, the tree walk can no longer reach it.
-      sweepMarked(root, listEnvironmentTable);
-      if (!stopped && fileDurations.length > 0) {
-        const slowest = slowestFirst(fileDurations)
-          .slice(0, SLOWEST_SHOWN)
-          .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
-        console.log(`slowest files: ${slowest.join(" · ")}`);
-      }
-      // Counting and reporting never decide the result: a failure here is one
-      // warning line, and the suite's status stands.
-      if (countSpawns && !stopped) {
-        try {
-          console.log(
-            reportSpawns({
-              dir: spawnCounts,
-              // The name the preload gives the file, from the same function.
-              // A file that cannot be resolved is left out, with a warning naming it.
-              files: files.flatMap((file) => {
-                try {
-                  return [owningTestFileName(resolve(file))];
-                } catch (error) {
-                  console.error(
-                    `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
-                  );
-                  return [];
-                }
-              }),
-              countsPath: spawnCountsPath,
-            }).trimEnd(),
-          );
-        } catch (error) {
-          console.error(`spawn report skipped: ${error.message}`);
-        }
-      }
-      if (spawnLogDir !== undefined) {
-        try {
-          cpSync(spawnCounts, spawnLogDir, { recursive: true });
-        } catch (error) {
-          console.error(`spawn records not copied: ${error.message}`);
-        }
-      }
-      return stopped ? 1 : (status ?? 1);
-    } finally {
-      clearTimeout(deadline);
+    const [status] = await once(runner, "close");
+    // The one sweep, after every end: a normal finish, the deadline and both
+    // signals all kill the runner, which closes here. A detached fixture
+    // child outlives its test: it left the test's process group and, once
+    // the parent exits, the tree walk can no longer reach it.
+    sweepMarked(root, listEnvironmentTable);
+    if (!stopped && fileDurations.length > 0) {
+      const slowest = slowestFirst(fileDurations)
+        .slice(0, SLOWEST_SHOWN)
+        .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
+      console.log(`slowest files: ${slowest.join(" · ")}`);
     }
+    // Counting and reporting never decide the result: a failure here is one
+    // warning line, and the suite's status stands.
+    if (countSpawns && !stopped) {
+      try {
+        console.log(
+          reportSpawns({
+            dir: spawnCounts,
+            // The name the preload gives the file, from the same function.
+            // A file that cannot be resolved is left out, with a warning naming it.
+            files: files.flatMap((file) => {
+              try {
+                return [owningTestFileName(resolve(file))];
+              } catch (error) {
+                console.error(
+                  `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
+                );
+                return [];
+              }
+            }),
+            countsPath: spawnCountsPath,
+          }).trimEnd(),
+        );
+      } catch (error) {
+        console.error(`spawn report skipped: ${error.message}`);
+      }
+    }
+    if (spawnLogDir !== undefined) {
+      try {
+        cpSync(spawnCounts, spawnLogDir, { recursive: true });
+      } catch (error) {
+        console.error(`spawn records not copied: ${error.message}`);
+      }
+    }
+    return stopped ? 1 : (status ?? 1);
   } finally {
     clearTimeout(deadline);
     try {
