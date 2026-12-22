@@ -200,6 +200,25 @@ test("an interrupted download's staging directory is never reused", () =>
     assert.equal(selected.binDirectory, join(root, "uv-0.13.17", "bin"));
   }));
 
+test("a copy already in the version's place that does not run is replaced by the verified download", () =>
+  withRoot(async (root) => {
+    // A `uv` with no `version` file stands in for a copy that is broken.
+    await mkdir(join(root, "uv-0.13.17", "bin"), { recursive: true });
+    await writeFile(join(root, "uv-0.13.17", "bin", "uv"), "");
+    const uv = fakeUv();
+    const selected = await selectUv({
+      pin: ">=0.13.5,<0.14",
+      root,
+      run: uv.run,
+    });
+    assert.equal(selected.binDirectory, join(root, "uv-0.13.17", "bin"));
+    assert.equal(
+      await readFile(join(root, "uv-0.13.17", "version"), "utf8"),
+      "0.13.17",
+    );
+    assert.deepEqual((await readdir(root)).sort(), ["uv-0.13.17"]);
+  }));
+
 test("a pin that cannot be met is an environment error naming the pin, the host's uv and the cause", () =>
   withRoot(async (root) => {
     const uv = fakeUv({ failure: "no such version" });

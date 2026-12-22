@@ -321,8 +321,20 @@ async function provision(
     if (!satisfiesPin(version, pin))
       throw new Error(`the download was uv ${version}, which the pin rejects`);
     const final = join(root, `${COPY_PREFIX}${version}`);
-    if (!existsSync(final)) {
+    // A copy already there that does not run is not one `reusableCopies` would use: it is replaced by the one just
+    // verified. One that appears after this check is a concurrent run's completed copy, handled at the rename.
+    const broken =
+      existsSync(final) &&
+      !(await versionAt(join(final, "bin", "uv"), run, signal).then(
+        (found) => satisfiesPin(found, pin),
+        () => false,
+      ));
+    if (broken || !existsSync(final)) {
       await makeReadOnly(staging);
+      if (broken) {
+        await makeWritable(final);
+        await rm(final, { recursive: true, force: true });
+      }
       try {
         await rename(staging, final);
       } catch (error) {
