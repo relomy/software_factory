@@ -38,6 +38,48 @@ test("cleanup evidence distinguishes a returned outcome from an exception", () =
   );
 });
 
+// The turn each run name is, as the fake CLI decides it. The coordinator names each run `factory-<phase>`.
+const FIXTURE_TURN_KINDS = {
+  "factory-implementation": "implementation",
+  "factory-correction": "correction",
+  "factory-review": "review",
+  "factory-standards-review": "review",
+};
+
+// The runner turns any failure of the fake CLI into a generic "Claude invocation failed" and keeps the CLI's own
+// message in diagnostics that the test deletes. A run name the fake does not know is therefore refused here, in the
+// test, and the refusal is kept for `explainRefusals`.
+function refuseUnrecognisedRun(callOptions, refusals) {
+  if (Object.hasOwn(FIXTURE_TURN_KINDS, callOptions.name)) return;
+  const message = `fixture: unrecognised run name ${JSON.stringify(callOptions.name)}; known: ${Object.keys(FIXTURE_TURN_KINDS).join(", ")}`;
+  refusals.push(message);
+  throw new Error(message);
+}
+
+// The failure of an execution, with the refusals it caused in place of the runner's generic message.
+function explainRefusals(execution, refusals) {
+  return execution.catch((error) => {
+    if (refusals.length === 0) throw error;
+    throw new Error(refusals.join("\n"), { cause: error });
+  });
+}
+
+test("a run name the fake does not know fails with a message that says so", async () => {
+  const refusals = [];
+  refuseUnrecognisedRun({ name: "factory-review" }, refusals);
+  assert.deepEqual(refusals, []);
+  assert.throws(
+    () => refuseUnrecognisedRun({ name: "factory-surprise" }, refusals),
+    /unrecognised run name "factory-surprise"/,
+  );
+  const generic = new Error("Claude invocation failed");
+  await assert.rejects(
+    explainRefusals(Promise.reject(generic), refusals),
+    /unrecognised run name "factory-surprise"/,
+  );
+  await assert.rejects(explainRefusals(Promise.reject(generic), []), generic);
+});
+
 for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
   test(
     `fake CLI production task assembly (${mode})`,
@@ -73,7 +115,7 @@ process.stdin.on('end', () => {
  // The coordinator names each run factory-<phase>, and a resumed turn keeps its run's name, so the name decides the
  // turn, not prompt wording.
  const name = process.env.FIXTURE_RUN_NAME;
- const kinds = {'factory-implementation':'implementation','factory-correction':'correction','factory-review':'review','factory-standards-review':'review'};
+ const kinds = ${JSON.stringify(FIXTURE_TURN_KINDS)};
  const kind = kinds[name];
  if (!kind) {
    console.error('fixture: unrecognised run name ' + JSON.stringify(name) + '; known: ' + Object.keys(kinds).join(', '));
@@ -127,6 +169,7 @@ process.stdin.on('end', () => {
         const config = taskConfiguration({ task, source, root, token });
         const tamper = mode.includes("tamper");
         const tamperCommand = `sh -c 'if [ "$(git branch --show-current)" = factory/claude-task-acceptance-baseline ]; then git update-ref -d refs/heads/factory/claude-task-acceptance-baseline; fi'`;
+        const refusals = [];
         // Both adapters complete correction/review when the guard does not detect a change.
         runner = new SandcastlePhaseRunner({
           ...config.runner,
@@ -139,6 +182,7 @@ process.stdin.on('end', () => {
                 return {
                   ...sandbox,
                   run(callOptions) {
+                    refuseUnrecognisedRun(callOptions, refusals);
                     return sandbox.run({
                       ...callOptions,
                       agent: {
@@ -169,14 +213,17 @@ process.stdin.on('end', () => {
             : {}),
         });
         const wrapped = induceCheckFailure(runner);
-        const execution = executeTask({
-          task,
-          runner: wrapped,
-          root,
-          source,
-          execution: config.execution,
-          signal: AbortSignal.timeout(90000),
-        });
+        const execution = explainRefusals(
+          executeTask({
+            task,
+            runner: wrapped,
+            root,
+            source,
+            execution: config.execution,
+            signal: AbortSignal.timeout(90000),
+          }),
+          refusals,
+        );
         let state;
         if (tamper) {
           await assert.rejects(
