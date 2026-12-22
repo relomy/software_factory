@@ -103,7 +103,11 @@ test("ci.yml, macos-seatbelt.yml and mutation.yml run on hosted runners only", (
   );
   const runs = (name: string) =>
     runsOnValues(readFileSync(`${directory}/${name}`, "utf8"));
-  assert.deepEqual(runs("ci.yml"), ["ubuntu-latest"]);
+  assert.deepEqual(runs("ci.yml"), [
+    "ubuntu-latest",
+    "ubuntu-latest",
+    "ubuntu-latest",
+  ]);
   assert.deepEqual(runs("macos-seatbelt.yml"), ["macos-latest"]);
   assert.deepEqual(runs("mutation.yml"), ["ubuntu-latest"]);
 });
@@ -138,20 +142,96 @@ test("the macOS workflow runs nightly and on dispatch, not on pushes or pull req
   assert.doesNotMatch(workflow, /pull_request/u);
 });
 
-test("the hosted CI job uploads spawn-counts.json", () => {
-  const directory = fileURLToPath(
-    new URL("../.github/workflows", import.meta.url),
+// The text of one job of ci.yml: from its two-space-indented key to the next.
+function ciJob(id: string) {
+  const workflow = readFileSync(
+    fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
+    "utf8",
   );
-  const workflow = readFileSync(`${directory}/ci.yml`, "utf8");
-  assert.match(workflow, /uses: actions\/upload-artifact@[0-9a-f]{40} /u);
-  assert.match(workflow, /path: spawn-counts\.json/u);
+  const start = workflow.search(new RegExp(`^ {2}${id}:\\s*$`, "mu"));
+  assert.notEqual(start, -1, id);
+  const rest = workflow.slice(start + 1);
+  const next = rest.search(/^ {2}[\w-]+:\s*$/mu);
+  return next === -1 ? rest : rest.slice(0, next);
+}
+
+const uses = (job: string) =>
+  [...job.matchAll(/^\s+- uses: (\S+@[0-9a-f]{40}) /gmu)].map((m) => m[1]);
+
+test("the unit tests run in parallel parts, each working out its own part", () => {
+  const job = ciJob("unit");
+  assert.match(job, /^ {6}matrix:\n {8}part: \[1, 2\]$/mu);
+  assert.match(job, /^ {6}fail-fast: false$/mu);
+  assert.match(job, /UNIT_PART: \$\{\{ matrix\.part \}\}/u);
+  assert.match(job, /UNIT_PARTS: \$\{\{ strategy\.job-total \}\}/u);
+  // The list is read on its own line, so a usage error fails the step before
+  // the runner starts; the runner never gets an empty list.
+  assert.match(
+    job,
+    /^ {10}files="\$\(node scripts\/unit-test-files\.ts general "\$UNIT_PART" "\$UNIT_PARTS"\)"\n {10}node scripts\/run-unit-tests\.mjs \$files$/mu,
+  );
+  assert.doesNotMatch(job, /continue-on-error: true\n\s+run: (node|npm) /u);
+  assert.doesNotMatch(ciJob("test"), /test:unit|run-unit-tests/u);
+});
+
+test("every ci.yml job keeps the draft pull request rule, the hosted runner and the same pinned actions", () => {
+  const draft =
+    /^ {4}if: github\.event_name != 'pull_request' \|\| !github\.event\.pull_request\.draft$/mu;
+  for (const id of ["test", "unit", "spawn-counts"]) {
+    assert.match(ciJob(id), draft, id);
+    assert.match(ciJob(id), /^ {4}runs-on: ubuntu-latest$/mu, id);
+  }
+  // The same checkout, pnpm and node pins, and the same install, as the checks job.
+  const pins = (job: string) =>
+    uses(job).filter((use) => !use?.startsWith("actions/upload-artifact@"));
+  assert.deepEqual(pins(ciJob("unit")), pins(ciJob("test")));
+  for (const step of [
+    "node-version: 24",
+    "cache: pnpm",
+    "pnpm install --frozen-lockfile --ignore-scripts",
+    "pnpm --dir coordinator install --frozen-lockfile --ignore-scripts",
+  ]) {
+    assert.ok(ciJob("unit").includes(step), step);
+    assert.ok(ciJob("test").includes(step), step);
+  }
+});
+
+test("only the combining job uploads the spawn-counts artifact, and only after every part", () => {
+  const workflow = readFileSync(
+    fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
+    "utf8",
+  );
+  const names = [...workflow.matchAll(/^ {10}name: (spawn-counts.*)$/gmu)].map(
+    (m) => m[1],
+  );
+  assert.deepEqual(names, [
+    "spawn-counts-part-${{ matrix.part }}",
+    "spawn-counts",
+  ]);
+  const combine = ciJob("spawn-counts");
+  assert.match(combine, /^ {4}needs: unit$/mu);
+  assert.doesNotMatch(combine, /^ {4}if: .*always\(\)/mu);
+  assert.doesNotMatch(combine, /continue-on-error/u);
+  assert.match(combine, /uses: actions\/upload-artifact@[0-9a-f]{40} /u);
+  assert.match(combine, /path: spawn-counts\.json/u);
+  assert.match(combine, /pattern: spawn-counts-part-\*/u);
+  assert.match(
+    combine,
+    /run: node scripts\/combine-spawn-counts\.ts parts spawn-counts\.json/u,
+  );
+  // A part's line must not be the run's `spawns:` line.
+  assert.match(
+    ciJob("unit"),
+    /FACTORY_SPAWN_PART: \$\{\{ matrix\.part \}\} of /u,
+  );
 });
 
 // The workflow and job inventory. docs/ci.md rules that new CI checks are
-// steps in the existing `ci.yml` job, so adding a workflow file or a job means
+// steps in the existing `ci.yml` job (the `unit` parts and `spawn-counts` are
+// the approved split of #1355), so adding a workflow file or a job means
 // editing this table on purpose, with the operator's approval in the PR.
 const WORKFLOW_INVENTORY = {
-  "ci.yml": ["test"],
+  "ci.yml": ["test", "unit", "spawn-counts"],
   "factory-dispatch.yml": ["dispatch"],
   "macos-seatbelt.yml": ["seatbelt"],
   "mutation.yml": ["mutation"],

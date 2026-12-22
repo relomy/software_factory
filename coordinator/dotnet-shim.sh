@@ -20,8 +20,6 @@ if [ -z "$real" ]; then
   exit 127
 fi
 
-# A repository's own single-node switch means the caller chose; leave every argument alone.
-[ -z "${VERIFY_SINGLE_NODE:-}" ] || exec "$real" "$@"
 [ "$#" -gt 0 ] || exec "$real"
 command=$1
 case "$command" in

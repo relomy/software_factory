@@ -143,12 +143,15 @@ test("a flag the caller passed is neither duplicated nor overridden", () =>
     ]);
   }));
 
-test("with VERIFY_SINGLE_NODE set, arguments reach dotnet unchanged", () =>
+test("with VERIFY_SINGLE_NODE set, the single-node flags are still added", () =>
   withFixture(({ run }) => {
-    assert.deepEqual(
-      run(["build", "a.sln"], { VERIFY_SINGLE_NODE: "1" }).seen,
-      ["build", "a.sln"],
-    );
+    for (const command of ["restore", "build", "test"]) {
+      assert.deepEqual(
+        run([command, "a.sln"], { VERIFY_SINGLE_NODE: "1" }).seen,
+        [command, ...SINGLE_NODE, "a.sln"],
+        command,
+      );
+    }
   }));
 
 test("the shim execs the real binary: exit code and arguments with spaces survive", () =>

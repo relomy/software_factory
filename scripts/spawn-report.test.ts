@@ -63,6 +63,18 @@ test("the total line has the shape the scheduled job parses", () => {
   );
 });
 
+test("one half of a split run prints a line the scheduled job does not match", (t) => {
+  const line = formatSpawnTotal({ "a.test.ts": 5 }, ["a.test.ts"], "1 of 2");
+  assert.equal(line, "spawns (part 1 of 2): 5 from 1 files\n");
+  assert.doesNotMatch(line, /^spawns: \d+ from \d+ files$/mu);
+  const dir = join(scratch(t), "counts");
+  writeCounts(dir, { "a.test.ts": 5 });
+  assert.equal(
+    reportSpawns({ dir, files: ["a.test.ts"], part: "1 of 2" }),
+    line,
+  );
+});
+
 test("writes the per-file counts of the files that ran, sorted", (t) => {
   const root = scratch(t);
   const path = join(root, "counts.json");

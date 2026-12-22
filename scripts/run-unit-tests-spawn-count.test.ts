@@ -62,6 +62,52 @@ test("starts two processes, one of them a node that starts one more", () => {
   assert.match(result.stdout, /\nspawns: 3 from 2 files\n$/u, result.stdout);
 });
 
+test("FACTORY_SPAWN_PART labels the total line, and an invalid value exits 2 before any test runs", (t) => {
+  const root = scratch(t);
+  const quiet = join(root, "quiet.test.mjs");
+  writeFileSync(
+    quiet,
+    'import { test } from "node:test";\ntest("passes", () => {});\n',
+  );
+  const half = runRunner([quiet], {
+    env: { ...process.env, FACTORY_SPAWN_PART: "1 of 2" },
+  });
+  assert.equal(half.status, 0, half.stderr + half.stdout);
+  assert.match(half.stdout, /^spawns \(part 1 of 2\): 0 from 1 files$/mu);
+  assert.doesNotMatch(half.stdout, /^spawns: /mu);
+  for (const value of ["3 of 2", "0 of 2", "1 of 0", "1/2", "x"]) {
+    const bad = runRunner([quiet], {
+      env: { ...process.env, FACTORY_SPAWN_PART: value },
+    });
+    assert.equal(bad.status, 2, value);
+    assert.match(bad.stderr, /FACTORY_SPAWN_PART must be/u, value);
+    assert.equal(bad.stdout, "", value);
+  }
+});
+
+test("a test file does not inherit the part label or the counts file of the run", (t) => {
+  const root = scratch(t);
+  const probe = join(root, "env.test.mjs");
+  writeFileSync(
+    probe,
+    `import assert from "node:assert/strict";
+import { test } from "node:test";
+test("the run's own settings are not passed on", () => {
+  assert.equal(process.env.FACTORY_SPAWN_PART, undefined);
+  assert.equal(process.env.FACTORY_SPAWN_COUNTS_FILE, undefined);
+});
+`,
+  );
+  const result = runRunner([probe], {
+    env: {
+      ...process.env,
+      FACTORY_SPAWN_PART: "1 of 2",
+      FACTORY_SPAWN_COUNTS_FILE: join(root, "counts.json"),
+    },
+  });
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
 test("--no-spawn-count runs without the counter and prints no report", (t) => {
   const root = scratch(t);
   const probe = join(root, "off.test.mjs");

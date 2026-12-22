@@ -45,6 +45,8 @@ The provider's stream lines come from `coordinator/provider-stream-fixtures.ts`,
 
 The runner counts the processes each test file starts (`scripts/run-unit-tests/spawn-count-preload.ts`) and prints `spawns: <total> from <n> files` after the totals (`scripts/spawn-report.ts`). The count is informational and never changes the exit status. A scheduled job outside this repository parses that line from main's CI output, so a test pins its format. `--no-spawn-count` is the only flag the runner accepts.
 
+CI runs the suite in parts ([the split](ci.md#the-unit-test-split)): `node scripts/unit-test-files.ts general <part> <count>` lists one part, and CI adds a part when a part regularly passes 200 s. With `FACTORY_SPAWN_PART` set to `<part> of <count>`, the runner prints `spawns (part 1 of 2): <total> from <n> files`, so a part's line never matches the one above; `FACTORY_SPAWN_COUNTS_FILE` names the counts file it writes. The `spawn-counts` job (`scripts/combine-spawn-counts.ts`) combines the parts into the one `spawns:` line and the one `spawn-counts` artifact for the whole suite. `npm run test:unit` and `npm test` run the whole suite and print the plain line.
+
 ## Unit-test time budgets
 
 When tests run inside a Seatbelt checks sandbox, macOS does not allow them to launch another Seatbelt sandbox. Tests that launch a native sandbox use the capability probe in `coordinator/test-capabilities.ts` and skip when that launch is unavailable. They still run in the macOS CI job ([ci-macos-seatbelt.md](ci-macos-seatbelt.md)), where `FACTORY_LIST_SKIPS=1` lists each skipped test with its reason; the browser Seatbelt tests run by `npm test` on a Mac with browser tooling.
