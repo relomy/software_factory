@@ -373,6 +373,21 @@ function isolatedRootParent() {
 const ROOT_PREFIX = "factory-unit-tests-";
 const MIN_DEAD_ROOT_AGE_MS = 3_600_000;
 
+// A directory (not a symlink) owned by this user whose last change is older
+// than minAge. A path that cannot be read is not old.
+function isOldOwnedRoot(path, uid, now, minAge) {
+  try {
+    const stat = lstatSync(path);
+    return (
+      stat.isDirectory() &&
+      (uid === undefined || stat.uid === uid) &&
+      now - stat.mtimeMs > minAge
+    );
+  } catch {
+    return false;
+  }
+}
+
 // Removes the roots an earlier run left behind (SIGKILL, a crash, a reboot).
 // Concurrent runs are normal, so a root is dead only when it is ours, older
 // than an hour and than the suite timeout, and no live process names it.
@@ -388,18 +403,7 @@ function removeDeadRoots(parent, { suiteTimeoutMs, listEnvironmentTable }) {
     const uid = process.getuid?.();
     const old = names
       .map((name) => join(parent, name))
-      .filter((path) => {
-        try {
-          const stat = lstatSync(path);
-          return (
-            stat.isDirectory() &&
-            (uid === undefined || stat.uid === uid) &&
-            now - stat.mtimeMs > minAge
-          );
-        } catch {
-          return false;
-        }
-      });
+      .filter((path) => isOldOwnedRoot(path, uid, now, minAge));
     if (old.length === 0) return;
     let table;
     try {
