@@ -97,6 +97,7 @@ test("the guidance sets dark as the colour scheme for every page and names how l
     assert.match(guidance, /touches theme code[^\n]*asks for light/u);
     assert.match(guidance, /`light` in the `<state>` part/u);
     assert.match(guidance, /same colour scheme/u);
+    assert.match(guidance, /Light captures share the limit of PNG files/u);
   }));
 
 test("the base server and its child are stopped from the host after a review", () => {
