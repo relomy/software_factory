@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "../coordinator/test-git-env.ts";
 import test from "node:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import {
   access,
   mkdir,
@@ -118,11 +124,14 @@ process.stdin.on('end', () => {
  }
  const dir = path.join(process.env.HOME,'.claude','projects',encodeClaudeProjectPath(process.cwd()));
  fs.mkdirSync(dir,{recursive:true});
- const id = review ? 'fixture-review' : correction ? 'fixture-correction' : 'fixture-implementation';
- fs.writeFileSync(path.join(dir,id+'.jsonl'), [ {type:'user',message:{role:'user',content:prompt}}, {type:'assistant',message:{role:'assistant',model:'fixture-resolved',content:[]}} ].map(x=>JSON.stringify(x)).join('\\n')+'\\n');
+ // Claude keeps a session's id across a resume and appends the turn to its file, so the file keeps the first prompt, which
+ // holds the request. The standards review is a session of its own.
+ const standards = name === 'factory-standards-review';
+ const id = standards ? 'fixture-standards-review' : review ? 'fixture-review' : correction ? 'fixture-correction' : 'fixture-implementation';
+ fs.appendFileSync(path.join(dir,id+'.jsonl'), [ {type:'user',message:{role:'user',content:prompt}}, {type:'assistant',message:{role:'assistant',model:'fixture-resolved',content:[]}} ].map(x=>JSON.stringify(x)).join('\\n')+'\\n');
  // A review turn's final message is prose: the standards review ends in its verdict, and the findings turn gives a
  // reviewed result that lists nothing.
- const final = name === 'factory-standards-review'
+ const final = standards
    ? 'Standards: PASS'
    : '<factory-result>' + JSON.stringify(review
      ? {result:'reviewed',findings:[],screenshotEvidence:null}
@@ -223,6 +232,49 @@ test("the fake CLI exits 12 when it is given no run name", () => {
     assert.match(run("factory-surprise").stderr, /no known FIXTURE_RUN_NAME/);
     assert.equal(run("factory-standards-review").status, 0);
     assert.match(run("factory-standards-review").stdout, /Standards: PASS/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a resumed turn of the fake CLI adds to its session file, as Claude does", () => {
+  const directory = mkdtempSync(join(tmpdir(), "task-fixture-"));
+  try {
+    writeFileSync(join(directory, "fixture.cjs"), fixtureSource());
+    for (const [name, prompt] of [
+      ["factory-standards-review", "standards prompt"],
+      ["factory-review", "the request"],
+      ["factory-review", "a follow-up"],
+    ])
+      assert.equal(
+        spawnSync(process.execPath, ["fixture.cjs"], {
+          cwd: directory,
+          input: prompt,
+          encoding: "utf8",
+          env: {
+            ...childEnv(),
+            HOME: directory,
+            CLAUDE_CODE_OAUTH_TOKEN: "fixture-token",
+            FIXTURE_RUN_NAME: name,
+          },
+        }).status,
+        0,
+      );
+    const sessions = join(
+      directory,
+      ".claude",
+      "projects",
+      encodeClaudeProjectPath(realpathSync(directory)),
+    );
+    const prompts = (id) =>
+      readFileSync(join(sessions, `${id}.jsonl`), "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+        .filter((line) => line.type === "user")
+        .map((line) => line.message.content);
+    assert.deepEqual(prompts("fixture-review"), ["the request", "a follow-up"]);
+    assert.deepEqual(prompts("fixture-standards-review"), ["standards prompt"]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -387,12 +439,16 @@ for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
           code: "ENOENT",
         });
         assert.deepEqual(
-          wrapped.evidence.map((x) => x.phase),
+          // The review records its standards session, its first turn and its list turn, one item each.
+          wrapped.evidence
+            .map((x) => x.phase)
+            .filter((phase, index, phases) => phase !== phases[index - 1]),
           tamper
             ? ["implementation"]
             : ["implementation", "correction", "review"],
         );
-        for (const item of wrapped.evidence) {
+        // The standards session's prompt does not hold the task's request, so its evidence is not a native session.
+        for (const item of wrapped.evidence.filter((x) => !x.standardsReview)) {
           assert.equal(item.resolvedModel.model, "fixture-resolved");
           assert.equal(item.promptEvidence.form, "native-session");
           assert.doesNotMatch(item.session, /fixture-token/);
