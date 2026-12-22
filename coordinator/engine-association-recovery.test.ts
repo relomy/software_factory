@@ -93,11 +93,17 @@ async function legacyRecord(
   assert.equal(saved.taskId, taskId);
   return { ...saved.record, ...extra };
 }
-const retry = (directory: string, source: string, activity = association) =>
+const retry = (
+  directory: string,
+  source: string,
+  activity = association,
+  onRun: () => void = () => {},
+) =>
   runTask(
     task,
     {
       async run() {
+        onRun();
         return { result: "question", questions: ["q"] };
       },
     },
@@ -154,3 +160,40 @@ test("a retry that cannot verify identity leaves the record and dispatches nothi
   assert.equal(await readFile(statePath, "utf8"), bytes);
   await assert.rejects(readdir(join(directory, "archive")), { code: "ENOENT" });
 });
+
+const refusedCases: Array<[string, Record<string, unknown>, RegExp]> = [
+  ["unconfirmed cleanup", { cleanupError: "x" }, /termination is unconfirmed/],
+  [
+    "publication activity",
+    { publication: {} },
+    /source changes or publication activity/,
+  ],
+  ["an exhausted retry cap", { runNumber: 3 }, /limited to 3 total runs/],
+  [
+    "another terminal outcome",
+    {
+      status: "needs-human",
+      reasonKind: "question",
+      failedStage: undefined,
+      setupFailure: undefined,
+    },
+    /saved source association/,
+  ],
+];
+for (const [name, extra, message] of refusedCases)
+  test(`a retry refused for ${name} leaves the record and dispatches nothing`, async (t) => {
+    const { directory, source, fixtures } = await scratch(t);
+    const statePath = join(directory, `${taskId}.json`);
+    const bytes = JSON.stringify(await legacyRecord(fixtures, source, extra));
+    await writeFile(statePath, bytes, { mode: 0o600 });
+    let dispatched = 0;
+    await assert.rejects(
+      retry(directory, source, association, () => dispatched++),
+      message,
+    );
+    assert.equal(await readFile(statePath, "utf8"), bytes);
+    assert.equal(dispatched, 0);
+    await assert.rejects(readdir(join(directory, "archive")), {
+      code: "ENOENT",
+    });
+  });
