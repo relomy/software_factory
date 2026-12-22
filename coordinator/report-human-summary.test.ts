@@ -311,14 +311,27 @@ test("the checks line names the configured checks that passed, shortening a long
   // The shape run-execution.ts saves: the `checks` of a loaded `.factory.json`.
   type Checks = Awaited<ReturnType<typeof loadFactoryConfig>>["checks"];
   const configured: Checks = ["npm run lint", "npm run test:contract"];
-  const six: Checks = ["a", "b", "c", "d", "e", "f"];
+  // The six checks of this repository's `.factory.json`.
+  const six: Checks = [
+    "npm run lint",
+    "npm run typecheck",
+    "npm run boundaries",
+    "npm run docs:paths",
+    "npm run format:check",
+    "npm run test:contract",
+  ];
+  const eight: Checks = ["a", "b", "c", "d", "e", "f", "g", "h"];
   assert.equal(
     checksLine(configured),
     "**Checks and review:** Factory checks passed (`npm run lint`, `npm run test:contract`) · Review: none",
   );
   assert.equal(
     checksLine(six),
-    "**Checks and review:** Factory checks passed (`a`, `b`, `c` and 3 more) · Review: none",
+    "**Checks and review:** Factory checks passed (`npm run lint`, `npm run typecheck`, `npm run boundaries`, `npm run docs:paths`, `npm run format:check`, `npm run test:contract`) · Review: none",
+  );
+  assert.equal(
+    checksLine(eight),
+    "**Checks and review:** Factory checks passed (`a`, `b`, `c`, `d`, `e`, `f` and 2 more) · Review: none",
   );
   assert.equal(
     checksLine(["echo `x` <!-- m -->\nnext"]),

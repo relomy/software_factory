@@ -197,7 +197,7 @@ function needsHumanEnding(
   }
 }
 
-const CHECKS_NAMED = 3;
+const CHECKS_NAMED = 6;
 const CHECK_COMMAND_LIMIT = 80;
 
 // The commands the run was configured with, as code spans on one line. `executionConfig.checkCommands` is written by
