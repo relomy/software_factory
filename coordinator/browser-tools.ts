@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  statSync,
   type Dirent,
 } from "node:fs";
 import {
@@ -131,6 +132,14 @@ function headlessShellExecutable(
       `Browser environment error: ${manifest} lists no chromium-headless-shell build`,
     );
   const build = join(browsersPath, `chromium_headless_shell-${revision}`);
+  // Follows a link, so one whose target is gone is no executable.
+  const isFile = (path: string) => {
+    try {
+      return statSync(path).isFile();
+    } catch {
+      return false;
+    }
+  };
   const findHeadlessShell = (directory: string): string | undefined => {
     let entries: Dirent[];
     try {
@@ -145,7 +154,8 @@ function headlessShellExecutable(
         const found = findHeadlessShell(path);
         if (found) return found;
       } else if (
-        /^(chrome-headless-shell|headless_shell)(\.exe)?$/u.test(entry.name)
+        /^(chrome-headless-shell|headless_shell)(\.exe)?$/u.test(entry.name) &&
+        isFile(path)
       ) {
         return path;
       }
