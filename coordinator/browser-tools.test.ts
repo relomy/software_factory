@@ -534,7 +534,10 @@ async function withBrokenPin(
   await withRoot(async (root) => {
     const run = fakePlaywright();
     const tools = await provisionBrowserTools(root, run);
-    const build = join(tools.browsersPath, "chromium_headless_shell-1255");
+    const build = join(
+      tools.browsersPath,
+      headlessShellBuild(browsersJson(tools.version)),
+    );
     await rm(build, { recursive: true });
     await body(
       tools,
