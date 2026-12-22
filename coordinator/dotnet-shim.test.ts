@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -165,10 +167,18 @@ test("a signal that ends the real binary is not turned into an exit code", () =>
   }));
 
 test("the shim never runs itself: with no real dotnet it fails clearly", () =>
-  withFixture(({ shimDirectory }) => {
+  withFixture(({ root, shimDirectory }) => {
+    // The shim needs `dirname`, so a directory of its own holds only that, whatever the host has in /usr/bin.
+    const tools = join(root, "tools");
+    mkdirSync(tools);
+    const dirname = ["/usr/bin", "/bin"]
+      .map((directory) => join(directory, "dirname"))
+      .find((candidate) => existsSync(candidate));
+    assert.ok(dirname, "the host has a dirname");
+    symlinkSync(dirname, join(tools, "dirname"));
     const result = spawnSync("dotnet", ["build"], {
       encoding: "utf8",
-      env: { PATH: `${shimDirectory}:/usr/bin:/bin` },
+      env: { PATH: `${shimDirectory}:${tools}` },
       timeout: 10_000,
     });
     assert.equal(result.status, 127);
