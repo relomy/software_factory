@@ -10,7 +10,7 @@ import type { WorkflowFilesGit } from "./workflow-files-need-human.ts";
 type CheckCorrection = ReturnType<typeof makeCheckCorrection>;
 
 // What `runFlow` reads of the publication writers: the base branch, for a publication recovery, and the git writer that
-// lists the files a run changed and retains its commit.
+// lists the files a run changed, retains its commit and merges the base into it.
 interface PublicationWriters {
   base?: string;
   git?: WorkflowFilesGit & {

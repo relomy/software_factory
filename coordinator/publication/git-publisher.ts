@@ -1,5 +1,5 @@
 // The publishing operations of the git transport: the intended destination and its own-repository check, the
-// retained commit, the remote branch read and the validated push. Private to `coordinator/publication.ts`, which
+// retained commit, the remote branch read, the validated push and the merge of the base into a run's commits. Private to `coordinator/publication.ts`, which
 // re-exports `createGitPublisher`; the access guard is `guarded-git.ts`.
 
 import { realpath } from "node:fs/promises";
