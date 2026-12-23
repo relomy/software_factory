@@ -23,7 +23,7 @@ export const functionLimits = {
   [complexityRule]: 40,
 };
 
-const measuredConfig = {
+export const measuredConfig = {
   rules: {
     "eslint/max-lines-per-function": [
       "error",

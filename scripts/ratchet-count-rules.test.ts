@@ -13,6 +13,7 @@ import {
   countRules,
   functionLimits,
   linesRule,
+  measuredConfig,
   oxlintRuns,
 } from "./ratchet-count-rules.ts";
 import { parseOxlintJson } from "./ratchet-oxlint.ts";
@@ -246,6 +247,13 @@ test("the local limits are the ones ts-standard sets", () => {
     };
   };
   assert.deepEqual(pick(local), pick(shared));
+  // The scratch config the measure lints with carries the same options.
+  const sharedRules = shared.rules as Record<string, unknown>;
+  assert.deepEqual(measuredConfig.rules, {
+    "eslint/max-lines-per-function":
+      sharedRules["eslint/max-lines-per-function"],
+    "eslint/complexity": sharedRules["eslint/complexity"],
+  });
   const { lines, complexity } = pick(shared) as {
     lines: [string, { max: number }];
     complexity: [string, { max: number }];
