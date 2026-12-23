@@ -125,6 +125,15 @@ test("JSX content is measured like any other, and unparseable content fails loud
   assert.throws(() => measure("export function ("));
 });
 
+test("a failure on the .tsx retry reports the .ts failure too", () => {
+  assert.throws(
+    () => countRules[linesRule]!.measure("export function (probe"),
+    (error: Error) =>
+      error.cause instanceof Error &&
+      /as \.ts \(.*Expected/s.test(error.message),
+  );
+});
+
 test("blank lines and comments do not count toward the function length", () => {
   const measure = countRules[linesRule]!.measure;
   const blanks = `export function f(): void {\n${"  void 0;\n\n".repeat(110)}}\n`;

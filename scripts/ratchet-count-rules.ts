@@ -102,8 +102,16 @@ function measureWithOxlint(content: string): Record<string, number> {
     let violations;
     try {
       violations = lint(dir, "measured.ts", content);
-    } catch {
-      violations = lint(dir, "measured.tsx", content);
+    } catch (asTs) {
+      try {
+        violations = lint(dir, "measured.tsx", content);
+      } catch (asTsx) {
+        // Report both failures; the .ts one is the first thing the text did wrong.
+        throw new Error(
+          `oxlint could not parse the content as .ts (${String(asTs)}) or .tsx`,
+          { cause: asTsx },
+        );
+      }
     }
     const excess: Record<string, number> = {};
     for (const { rule, message } of violations) {
