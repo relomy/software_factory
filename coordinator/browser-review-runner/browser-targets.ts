@@ -11,7 +11,7 @@ export interface BrowserTarget {
   // in `*` (`src/lib/live*`), and any other entry is one exact file. A `*` anywhere else matches literally, so a
   // test over the allowlist rejects it. A target repository's own document lists the same paths, so keep both lists the
   // same: dk_dashboard's is `docs/TESTING.md`, "Before claiming completion", item 6, and nba_sheet's is its `docs/TESTING.md`,
-  // which a separate PR adds. The other targets have no such list.
+  // "UI changes". The other targets have no such list.
   uiPaths: string[];
 }
 
