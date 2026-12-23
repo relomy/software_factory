@@ -2,6 +2,7 @@ import { open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { isMissing } from "./missing-file.ts";
 
 export interface Lease {
@@ -22,6 +23,9 @@ interface LeaseRecord {
 const DIRECTORY_LEASE = "active-task.lock";
 const REPOSITORY_PREFIX = "repo-lease.";
 const REPOSITORY_SUFFIX = ".lock";
+// How long a whole-directory run waits for a repository lease that a racing run is giving up, and how often it looks.
+const SETTLE_MS = 50;
+const SETTLE_POLL_MS = 5;
 const REPOSITORY_NAME = /^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/u;
 
 /** The repository lease file for `owner/name`, in lower case; `+` cannot occur in either part. Null when not that shape. */
@@ -85,7 +89,8 @@ const held = (owner: string, foundPath: string, cause?: unknown) =>
 /**
  * Takes the lease for `repository` (`owner/name`, compared in lower case), or the whole-directory lease when there is
  * none. A run takes its own file first, then looks for the other kind and gives its own up if it finds one, so the
- * two kinds are never both held.
+ * two kinds are never both held. When both race, the whole-directory run wins: it waits out the repository run, which
+ * gives its file up at once.
  */
 export async function acquireLease(
   stateDirectory: string,
@@ -116,11 +121,27 @@ export async function acquireLease(
     await handle.close();
   }
   try {
-    const other = (await readdir(stateDirectory)).filter(
-      (name) =>
-        name !== basename(path) &&
-        (repositoryFile ? name === DIRECTORY_LEASE : isLeaseFile(name)),
-    )[0];
+    const findOther = async () =>
+      (await readdir(stateDirectory)).find(
+        (name) =>
+          name !== basename(path) &&
+          (repositoryFile ? name === DIRECTORY_LEASE : isLeaseFile(name)),
+      );
+    let other = await findOther();
+    // The two sides can each find the other's file at once. The whole-directory lease has priority: a repository run
+    // that finds it gives its own file up at once, and a whole-directory run that finds a repository lease waits
+    // briefly for it to go, since a run that raced it is giving it up. A lease that is really held stays, and refuses.
+    if (!repositoryFile)
+      for (
+        let waited = 0;
+        other && waited < SETTLE_MS;
+        waited += SETTLE_POLL_MS
+      ) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each look follows the wait before it.
+        await delay(SETTLE_POLL_MS);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each look follows the wait before it.
+        other = await findOther();
+      }
     if (other) {
       const otherPath = join(stateDirectory, other);
       throw held(await describeHolder(otherPath), otherPath);

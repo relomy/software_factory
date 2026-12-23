@@ -73,7 +73,7 @@ test("a release leaves a lease file owned by another run alone", async () => {
   });
 });
 
-test("the directory and repository acquire never both succeed", async () => {
+test("the directory and repository acquire never both succeed, and never both fail", async () => {
   await withDirectory(async (directory) => {
     for (let round = 0; round < 200; round++) {
       const results = await Promise.allSettled([
@@ -82,6 +82,7 @@ test("the directory and repository acquire never both succeed", async () => {
       ]);
       const won = results.filter((result) => result.status === "fulfilled");
       assert.ok(won.length <= 1, `both held in round ${round}`);
+      assert.equal(won.length, 1, `both refused in round ${round}`);
       for (const result of won)
         await releaseLease(
           result.value,
