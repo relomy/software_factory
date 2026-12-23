@@ -4,6 +4,8 @@ import { defaultStateDirectory } from "./engine.ts";
 import { contentDigest } from "./abandon.ts";
 import { inspect } from "./status-inspection.ts";
 import { isMissing } from "./missing-file.ts";
+import { leaseCovers, listLeases } from "./lease.ts";
+import { savedActivityTarget } from "./activity.ts";
 
 type InspectRequest = Parameters<typeof inspect>[0];
 type Task = Awaited<ReturnType<typeof inspect>>;
@@ -17,9 +19,18 @@ interface StatusError {
   path: string;
   message: string;
 }
+/** A lease file the state directory holds: its path and the holder's record. */
+interface HeldLease {
+  path: string;
+  taskId?: string;
+  pid?: number;
+  acquiredAt?: string;
+  cleanupError?: string;
+}
 interface StatusResult {
   complete: boolean;
   errors: StatusError[];
+  leases: HeldLease[];
   tasks: Task[];
   requestedTaskId: string | null;
 }
@@ -51,9 +62,21 @@ export async function runStatusCommand(
       });
     names = [];
   }
-  const leasePath = join(directory, "active-task.lock");
   const digests = new Map<string, string>();
-  const lease = await readJson(leasePath, errors, "lease");
+  const leases: HeldLease[] = [];
+  for (const { path, record } of await listLeases(directory)) {
+    if (record && typeof record === "object" && !Array.isArray(record)) {
+      const { taskId, pid, acquiredAt, cleanupError } = record;
+      leases.push({ path, taskId, pid, acquiredAt, cleanupError });
+    } else {
+      errors.push({
+        scope: "lease",
+        path,
+        message: "Cannot read or parse existing evidence",
+      });
+      leases.push({ path });
+    }
+  }
   const leaseErrors = errors.filter((error) => error.scope === "lease");
   const tasks: Task[] = [];
   for (const name of names
@@ -84,8 +107,16 @@ export async function runStatusCommand(
         path,
         digest: digests.get(path)!,
         directory,
-        lease,
-        leaseErrors,
+        lease: leases.find((held) => held.taskId === taskId) ?? null,
+        // A repository's lease that cannot be read leaves only that repository's tasks incomplete.
+        leaseErrors: leaseErrors.filter((error) =>
+          leaseCovers(
+            error.path,
+            savedActivityTarget(
+              state as Parameters<typeof savedActivityTarget>[0],
+            )?.repo,
+          ),
+        ),
         errors,
         observe: dependencies.observeProcess!,
       }),
@@ -116,6 +147,7 @@ export async function runStatusCommand(
     requestedTaskId: options.taskId ?? null,
     complete: errors.length === 0,
     errors,
+    leases,
     tasks,
   };
   if (options.json) console.log(JSON.stringify(result, null, 2));
@@ -170,6 +202,10 @@ function printHuman(result: StatusResult) {
     console.log("INCOMPLETE inspection; results may be missing.");
   for (const error of result.errors)
     console.log(`${error.scope}: ${error.message} (${error.path})`);
+  for (const lease of result.leases)
+    console.log(
+      `Lease ${lease.path}: task ${lease.taskId ?? "unknown"}, pid ${lease.pid ?? "unknown"}${lease.cleanupError ? `; ${lease.cleanupError}` : ""}`,
+    );
   if (!result.tasks.length && result.complete)
     console.log(
       result.requestedTaskId

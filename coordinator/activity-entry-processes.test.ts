@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { LABEL, withFixture } from "./activity-process-fixture.ts";
+import { listLeases } from "./lease.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test(
@@ -65,10 +66,7 @@ test(
       );
       assert.equal(saved.status, "human-review");
       assert.equal(saved.activityHistory.length, 1);
-      assert.deepEqual(
-        (await readdir(join(root, "alt"))).includes("active-task.lock"),
-        false,
-      );
+      assert.deepEqual(await listLeases(join(root, "alt")), []);
       // No transport and no label call for either unmanaged run; the managed label stays.
       assert.equal(
         (await calls()).some((line) => /^(x|u1|u2) /.test(line)),

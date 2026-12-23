@@ -31,6 +31,7 @@ import type {
 } from "./review-request-fixture.ts";
 import { directPushPublisher } from "./direct-push-fixture.ts";
 import { runTask } from "./engine.ts";
+import { listLeases } from "./lease.ts";
 import {
   coordinatorIdentity,
   environment,
@@ -536,12 +537,11 @@ test("a replay writes its record, summary and lease under --state-dir, skips the
             async run(phase: string, context: { currentHead: string }) {
               if (phase === "review") {
                 const held: Record<string, string | undefined> = {};
-                for (const other of dirs)
+                for (const other of dirs) {
                   // oxlint-disable-next-line eslint/no-await-in-loop -- Read the leases in order.
-                  held[other] = await readFile(
-                    join(other, "active-task.lock"),
-                    "utf8",
-                  ).catch(() => undefined);
+                  const found = await listLeases(other);
+                  held[other] = JSON.stringify(found.at(0)?.record);
+                }
                 leases.push(held);
               }
               return runner.run(phase, context);
@@ -564,7 +564,7 @@ test("a replay writes its record, summary and lease under --state-dir, skips the
           );
         else assert.equal(leases[0]![other], undefined);
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
-      await assert.rejects(readFile(join(dir, "active-task.lock"), "utf8"));
+      assert.deepEqual(await listLeases(dir), []);
       const summary = printed(out);
       assert.equal(summary.activity?.skipReason, "replay");
       assert.equal(summary.runRecord.replay, true);

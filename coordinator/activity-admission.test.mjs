@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
+import { listLeases } from "./lease.ts";
 import {
   SOURCE,
   coordinatorIdentity,
@@ -118,7 +119,7 @@ for (const [name, [file, record, pattern]] of Object.entries(refusals)) {
       assert.deepEqual(tracker.calls, []);
       assert.equal((await readdir(state)).includes("new-task.json"), false);
       // The refusal still released the lease.
-      assert.equal((await readdir(state)).includes("active-task.lock"), false);
+      assert.deepEqual(await listLeases(state), []);
     }));
 }
 

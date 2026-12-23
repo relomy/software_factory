@@ -6,6 +6,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { main } from "./cli.ts";
+import { listLeases } from "./lease.ts";
 import {
   exploreFixture,
   type ExploreFixture,
@@ -93,6 +94,10 @@ export async function expiredWhile(
   const path = join(f.args[2]!, "state", `${runId}.json`);
   const record = JSON.parse(await readFile(path, "utf8")) as object;
   await writeFile(path, JSON.stringify({ ...record, cleanupError: undefined }));
-  await rm(join(f.args[2]!, "state", "active-task.lock"), { recursive: true });
+  await Promise.all(
+    (await listLeases(join(f.args[2]!, "state"))).map(async ({ path: lease }) =>
+      rm(lease, { recursive: true }),
+    ),
+  );
   return f;
 }

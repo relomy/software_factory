@@ -158,8 +158,8 @@ A clean `normal` or `deadline` legacy record cannot be told apart from a crash a
 
 These steps are separate; none of them proves a process stopped.
 
-1. **Inspect.** `active-task.lock` names the task id and pid. Check the process and its descendants (for example sandbox children) yourself.
-2. **Clear safely.** Only when nothing it started is still running, remove the stale lock by hand.
+1. **Inspect.** The lease file (`repo-lease.<owner>+<name>.lock` for a repository, `active-task.lock` for the whole directory; `status` lists each) names the task id and pid. Check the process and its descendants (for example sandbox children) yourself.
+2. **Clear safely.** Only when nothing it started is still running, remove the stale lease file by hand.
 3. **Recover or retire.** A supported resume continues recoverable work under its existing guards; otherwise retire the record with the local `abandon` command ([coordinator/README.md](../../coordinator/README.md#abandoning-a-stranded-execution)), which never touches labels. Until every other record in the canonical directory is resolved, managed admission is refused as above.
 4. **Remove the label separately.** After either route, remove a stale label by hand in GitHub ([below](#manual-label-repair)).
 

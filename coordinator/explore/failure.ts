@@ -72,7 +72,7 @@ export async function handleExploreFailure(
     for (const field of ["candidateFilingError", "reviewCloseError"] as const)
       if (state[field])
         state[field] =
-          `${state[field]} Before publishing, verify the previous execution and all its children stopped, then clear \`cleanupError\` from the saved record and remove \`active-task.lock\` (docs/coordinator/issue-activity.md#stranded-lock).`;
+          `${state[field]} Before publishing, verify the previous execution and all its children stopped, then clear \`cleanupError\` from the saved record and remove the lease file that \`status\` lists (docs/coordinator/issue-activity.md#stranded-lock).`;
   }
   if (deadlineExpired && progress.stage !== "publication") {
     let deadlineDraft: ExploreOutput | undefined;

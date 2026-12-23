@@ -103,7 +103,7 @@ export async function publishExploreRun(
   const directory = options.stateDir
     ? resolve(options.stateDir)
     : defaultStateDirectory();
-  const lease = await acquireLease(directory, options.runId!);
+  const lease = await acquireLease(directory, options.runId!, repo);
   const statePath = join(directory, `${options.runId}.json`);
   let state: SavedExploreRun;
   const save = () =>

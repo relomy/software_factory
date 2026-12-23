@@ -74,7 +74,10 @@ fast-forwards the standard checkout's `main`. The coordinator applies its own
 [Review eligibility rules](../coordinator/README.md#review-a-factory-pull-request).
 A forwarded Review is a workflow dispatch, so a coordinator refusal fails the
 job. Forwarded requests queue in the receiver's `factory` concurrency group and
-take the normal coordinator lease.
+take the normal coordinator lease: one per repository. A request whose repository
+already has a run holding its lease is refused, not held; the `factory` group
+still runs one forwarded request at a time, and admission still refuses a run
+while any other saved record is unresolved, so nothing overlaps yet.
 
 When a receiver GitHub call fails, the "Prepare the forwarded request" error
 names the call (`read issue`, `read pull request`, `read label events` or

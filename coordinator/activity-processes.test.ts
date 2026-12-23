@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { LABEL, exists, withFixture } from "./activity-process-fixture.ts";
+import { LABEL, withFixture } from "./activity-process-fixture.ts";
+import { listLeases } from "./lease.ts";
 
 // The pause points in the order one run reaches them. A single run is held at each in turn, with every second
 // command probed at every pause, and then released to the next.
@@ -21,8 +22,8 @@ test(
         // The lease is held through cleanup and the final synchronization.
         assert.equal(
           // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-          await exists(join(canonical, "active-task.lock")),
-          true,
+          (await listLeases(canonical)).length,
+          1,
           point,
         );
         // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -55,7 +56,7 @@ test(
       const finished = await first.done;
       assert.equal(finished.code, 0, finished.stderr);
       assert.deepEqual(await labels(), ["bug"]);
-      assert.equal(await exists(join(canonical, "active-task.lock")), false);
+      assert.deepEqual(await listLeases(canonical), []);
 
       const later = await start("c", 9).done;
       assert.equal(later.code, 0, later.stderr);
