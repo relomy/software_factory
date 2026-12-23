@@ -19,7 +19,11 @@ import { settleAndFix } from "./review-findings-turns.ts";
 import type { StandardsReviewRecord } from "../standards-review-comment.ts";
 import { writePrivate } from "../private-files.ts";
 import { phaseResultSchema } from "../result-schema.ts";
-import { reviewSessions, type ReviewRunTurn } from "./review-session.ts";
+import {
+  REVIEW_TURN_LOGS,
+  reviewSessions,
+  type ReviewRunTurn,
+} from "./review-session.ts";
 import { phaseAgent } from "./phase-agent.ts";
 import { finalMessageRecorder } from "./final-message.ts";
 import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
@@ -70,12 +74,16 @@ interface TurnsContext
     FailureContext,
     Pick<
       PhaseContext,
-      "checkFixes" | "recordFixChecks" | "deadlineAt" | "recordReviewDiscard"
+      | "checkFixes"
+      | "recordFixChecks"
+      | "deadlineAt"
+      | "recordReviewDiscard"
+      | "visualRecheck"
     > {
   observation: unknown;
   signal?: AbortSignal;
   readyForFirstTurn?: () => Promise<void>;
-  // Whether the run publishes, so the model's pull request text must be usable (a run that publishes nothing needs none).
+  // Whether the run publishes, so the model's pull request text must be usable.
   requirePullRequestText?: boolean;
   extraCorrection?: ExtraCorrection;
   recordCorrectionTurn?: (record: unknown) => Promise<void>;
@@ -484,14 +492,7 @@ export async function runAgentTurns(
       if (implementReview)
         writePrivate(standardsLogPath.replace(/\.log$/, ".raw.log"), "");
       if (reviewTurns)
-        for (const name of [
-          "screenshots",
-          "check",
-          "settle",
-          "fix",
-          "repair",
-          "description",
-        ])
+        for (const name of REVIEW_TURN_LOGS)
           writePrivate(extraLogPath(name).replace(/\.log$/, ".raw.log"), "");
     }
     // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git

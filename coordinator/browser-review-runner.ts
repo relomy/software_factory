@@ -4,7 +4,7 @@
 // evidence, not the phase: the reviewer then runs in the model sandbox, without the grant, and is told the primary error.
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
   type GrantableOptions,
   grantBrowser,
@@ -29,7 +29,6 @@ import {
   createScreenshotDirectory,
   MAX_SCREENSHOT_BYTES,
   MAX_SCREENSHOTS,
-  retainScreenshots,
 } from "./browser-review-runner/browser-screenshots.ts";
 import {
   type BaseServer,
@@ -51,6 +50,12 @@ import {
   type BrowserTools,
 } from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.ts";
+import { createVisualRecheck } from "./browser-review-runner/visual-recheck.ts";
+import {
+  evidenceFiles,
+  retainSets,
+  type ScreenshotSet,
+} from "./browser-review-runner/visual-retakes.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import type { ExtraCorrection } from "./run-task-types.ts";
 import type { ReviewResult } from "./phase-result.ts";
@@ -71,6 +76,25 @@ export {
 export { serveBase } from "./browser-review-runner/browser-base.ts";
 export { probeBrowserStartup } from "./browser-review-runner/browser-startup.ts";
 export { browserValidationTarget, visualEvidenceRequirement };
+export {
+  completesRetake,
+  requiredNames,
+  retainSets,
+  retakeOwed,
+} from "./browser-review-runner/visual-retakes.ts";
+export { MAX_SCREENSHOTS };
+
+// The review comment's note when the screenshots could not be retaken after a fix that changed the UI.
+const UNCHECKED_FIX_NOTE =
+  "**Fix not checked visually.** The fix commits changed UI paths, and the screenshots could not be retaken at the final head, so the published screenshots predate the fix.";
+
+// What the review comment opens with about the screenshots: the unmet requirement, then an unchecked fix.
+function screenshotNotes(unmet: string | undefined, uncheckedFix: boolean) {
+  const notes: string[] = [];
+  if (unmet) notes.push(unmet);
+  if (uncheckedFix) notes.push(UNCHECKED_FIX_NOTE);
+  return notes.length > 0 ? notes.join("\n\n") : undefined;
+}
 
 const STARTUP_TIMEOUT_MS = 60_000;
 const BASE_SERVER_DEADLINE_MS = 60_000;
@@ -197,6 +221,11 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     let outcome: ReviewOutcome | undefined;
     // The sandbox checkout's HEAD when the screenshots were taken: the reviewer may commit fixes afterwards.
     let screenshotCommit: string | undefined;
+    // Set once the fix turn is about to start: the commit above is then settled, and the end of the review is no mark.
+    let fixStarted = false;
+    // The complete sets taken again after a fix, oldest first, and whether a fix could not be checked in one.
+    const retakes: ScreenshotSet[] = [];
+    let uncheckedFix = false;
     // The runner opens the model sandbox with the `dotnet` shim and its Git first on PATH, and Seatbelt takes a
     // sandbox's PATH from the host's when it opens: the reviewer must run the same toolchain.
     const hostPath = process.env.PATH;
@@ -241,10 +270,27 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
               }
               const headOf = async () =>
                 (await this.exec("git rev-parse HEAD", sandbox)).stdout.trim();
+              const visualRecheck = createVisualRecheck({
+                exec: (command) => this.exec(command, sandbox),
+                runtimeDirectory: this.runtimeDirectory,
+                uiPaths: this.settings.target.uiPaths,
+                screenshots,
+                retakes,
+                headOf,
+                commit: () => screenshotCommit,
+                beforeFix: async () => {
+                  screenshotCommit = await headOf().catch(
+                    () => screenshotCommit,
+                  );
+                  fixStarted = true;
+                },
+                unchecked: () => (uncheckedFix = true),
+              });
               try {
                 return {
                   review: await this.reviewIn(sandbox, {
                     ...context,
+                    visualRecheck,
                     browserValidation: await guidanceFor(served),
                     extraCorrection: screenshotCorrection(
                       evidence,
@@ -260,10 +306,12 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                 };
               } finally {
                 // A turn that asked for screenshots again adds a later batch, and a review that failed or never got
-                // that far has no mark: the sandbox's HEAD when it ends is the latest the screenshots can be at.
+                // that far has no mark: the sandbox's HEAD when it ends is the latest the screenshots can be at. Once a fix
+                // turn has started, the mark is the head it started from: the fix commits come after the screenshots.
                 if (
-                  screenshotCommit === undefined ||
-                  correctionTurn !== "unspent"
+                  !fixStarted &&
+                  (screenshotCommit === undefined ||
+                    correctionTurn !== "unspent")
                 )
                   screenshotCommit = await headOf().catch(
                     () => screenshotCommit,
@@ -290,6 +338,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           correctionTurn,
           result: outcome?.review,
           codeCommit: screenshotCommit,
+          retakes,
+          uncheckedFix,
           beforeNote,
           beforeDetail,
         });
@@ -332,6 +382,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       correctionTurn,
       result,
       codeCommit,
+      retakes,
+      uncheckedFix,
       beforeNote,
       beforeDetail,
     }: {
@@ -341,6 +393,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       correctionTurn: CorrectionTurn;
       result: unknown;
       codeCommit: string | undefined;
+      retakes: readonly ScreenshotSet[];
+      uncheckedFix: boolean;
       beforeNote: string | undefined;
       beforeDetail: string | undefined;
     },
@@ -352,12 +406,18 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       "screenshots",
       `review-attempt-${String(context.phaseAttempt ?? 1).padStart(3, "0")}-${randomUUID()}`,
     );
-    const { retained, rejected } = await retainScreenshots(
+    const { retained, rejected, published, earlier } = await retainSets({
       directory,
+      codeCommit,
+      retakes,
       destination,
-    );
+      stateDirectory: this.settings.stateDirectory,
+    });
     const unmetNote = isReviewed(result)
-      ? evidence.unmetNote(retained.length, correctionTurn)
+      ? screenshotNotes(
+          evidence.unmetNote(retained.length, correctionTurn),
+          uncheckedFix,
+        )
       : undefined;
     await context.captureEvidence?.({
       browserValidation: {
@@ -365,12 +425,9 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
         repository: this.settings.target.repository,
         playwright,
         // Unknown when the sandbox could not say: the screenshots are kept but cannot be linked to a commit.
-        ...(codeCommit ? { codeCommit } : {}),
-        screenshots: retained.map(({ name, path, bytes }) => ({
-          name,
-          path: relative(this.settings.stateDirectory, path),
-          bytes,
-        })),
+        ...(published ? { codeCommit: published } : {}),
+        ...(earlier.length > 0 ? { earlierSets: earlier } : {}),
+        screenshots: evidenceFiles(retained, this.settings.stateDirectory),
         rejected,
         ...(unmetNote ? { unmetNote } : {}),
         ...(beforeNote ? { beforeNote } : {}),

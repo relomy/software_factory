@@ -1,6 +1,6 @@
 // How a pull request review's later turns resume the review's session with a result schema of their own (ADR 0019).
-// Sandcastle's `result.resume()` keeps the first turn's launch flags, so the list, settle and fix turns (and the repair,
-// with no schema) go through `sandbox.run({ agent, prompt, resumeSession })`, which takes an agent and so its flags.
+// Sandcastle's `result.resume()` keeps the first turn's launch flags, so the list, settle, fix and retake turns (the
+// retake's reply has the fix turn's schema) and the repair (with no schema) go through `sandbox.run({ agent, prompt, resumeSession })`, which takes an agent and so its flags.
 // Private to `coordinator/sandcastle-runner/agent-turns.ts`.
 import { join } from "node:path";
 import { writePrivate } from "../private-files.ts";
@@ -12,13 +12,25 @@ import {
 import { prReviewTurnSchema, type ResultSchema } from "../result-schema.ts";
 
 /** The turns that resume through `sandbox.run`: `repair` is the fix turn's repair, whose reply is not read. */
-export type ReviewRunTurn = "list" | "settle" | "fix" | "repair";
+export type ReviewRunTurn = "list" | "settle" | "fix" | "repair" | "retake";
 
 const TURN_RESULTS = {
   list: PR_REVIEW_LIST,
   settle: PR_REVIEW_SETTLE,
   fix: PR_REVIEW_FIX,
+  retake: PR_REVIEW_FIX,
 } as const;
+// The review's resumed turns, each with a raw model log made private before the turns.
+export const REVIEW_TURN_LOGS = [
+  "screenshots",
+  "check",
+  "settle",
+  "fix",
+  "repair",
+  "description",
+  "retake",
+] as const;
+
 const COMPLETION_TIMEOUT_SECONDS = 15;
 
 /** What a model turn gives for the next one: the session ids of its iterations. */

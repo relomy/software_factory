@@ -1,6 +1,6 @@
 // What a pull request review's turns leave in the task worktree, and what the coordinator does about it (ADR 0019): the
-// first three turns change nothing, so whatever they leave is discarded, and the fix turn's commits are kept only when it
-// ends cleanly. Private to `coordinator/sandcastle-runner/agent-turns.ts`.
+// first three turns and the retake after a fix change nothing, so whatever they leave is discarded, and the fix turn's
+// commits are kept only when it ends cleanly. Private to `coordinator/sandcastle-runner/agent-turns.ts`.
 
 import { readAgentResult } from "../agent-result-reading.ts";
 import {
@@ -235,10 +235,15 @@ async function describedBy(
   };
 }
 
-/** The names a resumed turn after the list is logged under: the settle turn, the fix turn, its repair and the
- * correction of the description it gave. */
-export type ReviewTurnName = "settle" | "fix" | "repair" | "description";
-type FixTurnName = Exclude<ReviewTurnName, "settle">;
+/** The names a resumed turn after the list is logged under: the settle turn, the fix turn, its repair, the correction of
+ * the description it gave and the retake of the screenshots after it (#1310). */
+export type ReviewTurnName =
+  | "settle"
+  | "fix"
+  | "repair"
+  | "description"
+  | "retake";
+type FixTurnName = Exclude<ReviewTurnName, "settle" | "retake">;
 
 /** The fix turn (ADR 0019): `send` resumes the review's session with the fix prompt. Its commits are kept only when it
  * ends cleanly, with a usable reply that fixes something, and no uncommitted change; otherwise everything it left is

@@ -22,7 +22,7 @@ const MAX_REJECTIONS = 20;
 const MAX_NAME_LENGTH = 100;
 const MAX_REASON_LENGTH = 500;
 // A "before" screenshot (the diff base beside the head) is named `before--...`: it counts toward the cap, last.
-const BEFORE_PREFIX = "before--";
+export const BEFORE_PREFIX = "before--";
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\.png$/u;
 const PNG_SIGNATURE = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -94,13 +94,30 @@ type Keep = (name: string, contents: Buffer) => Promise<string>;
 export async function retainScreenshots(
   directory: string,
   destination: string,
+  // Keeps only the files whose name it accepts.
+  only?: (name: string) => boolean,
+  // Screenshots already kept for the same set elsewhere: they count toward the cap.
+  already = 0,
 ) {
-  return await checkScreenshots(directory, async (name, contents) => {
-    await mkdir(destination, { recursive: true, mode: 0o700 });
-    const path = join(destination, name);
-    await writeFile(path, contents, { mode: 0o600, flag: "wx" });
-    return path;
-  });
+  return await checkScreenshots(
+    directory,
+    async (name, contents) => {
+      await mkdir(destination, { recursive: true, mode: 0o700 });
+      const path = join(destination, name);
+      await writeFile(path, contents, { mode: 0o600, flag: "wx" });
+      return path;
+    },
+    only,
+    already,
+  );
+}
+
+/** The names of the screenshots of `directory` that `retainScreenshots` would keep, in the order it keeps them. */
+export async function listScreenshots(directory: string) {
+  const { retained } = await checkScreenshots(directory, async (name) =>
+    join(directory, name),
+  );
+  return retained.map(({ name }) => name);
 }
 
 /** How many screenshots of `directory` `retainScreenshots` would keep; nothing is copied. */
@@ -111,7 +128,12 @@ export async function countScreenshots(directory: string) {
   return retained.length;
 }
 
-async function checkScreenshots(directory: string, keep: Keep) {
+async function checkScreenshots(
+  directory: string,
+  keep: Keep,
+  only?: (name: string) => boolean,
+  already = 0,
+) {
   const result: Retention = { retained: [], rejected: [] };
   const reject = (name: string, reason: string) => {
     if (result.rejected.length < MAX_REJECTIONS)
@@ -129,7 +151,7 @@ async function checkScreenshots(directory: string, keep: Keep) {
     return result;
   }
   try {
-    await checkFiles(directory, keep, result, reject);
+    await checkFiles(directory, keep, result, reject, only, already);
   } catch (error) {
     // The sandbox can make its own files unreadable. That costs evidence, never the review's outcome.
     reject("screenshots", `could not be kept: ${errorMessageText(error)}`);
@@ -142,13 +164,17 @@ async function checkFiles(
   keep: Keep,
   result: Retention,
   reject: (name: string, reason: string) => void,
+  only: (name: string) => boolean = () => true,
+  already = 0,
 ) {
   // Past the cap, a "before" gives way to every "after".
-  const names = (await readdir(directory)).toSorted(
-    (left, right) =>
-      Number(left.startsWith(BEFORE_PREFIX)) -
-        Number(right.startsWith(BEFORE_PREFIX)) || (left < right ? -1 : 1),
-  );
+  const names = (await readdir(directory))
+    .filter(only)
+    .toSorted(
+      (left, right) =>
+        Number(left.startsWith(BEFORE_PREFIX)) -
+          Number(right.startsWith(BEFORE_PREFIX)) || (left < right ? -1 : 1),
+    );
   for (const name of names) {
     if (!SAFE_NAME.test(name)) {
       reject(name, "not a .png file with a safe name");
@@ -160,7 +186,7 @@ async function checkFiles(
       reject(name, reason);
       continue;
     }
-    if (result.retained.length >= MAX_SCREENSHOTS) {
+    if (already + result.retained.length >= MAX_SCREENSHOTS) {
       reject(name, `over the limit of ${MAX_SCREENSHOTS} screenshots`);
       continue;
     }

@@ -289,6 +289,29 @@ test("the settle turn's raw model log is made private before the turns, like the
     },
   ));
 
+test("the retake turn's raw model log is made private before the turns, like the fix turn's", () =>
+  withHarness(
+    {
+      native: true,
+      replies: [
+        list(suspicion()),
+        settled({ number: 1, status: "ruled-out", reason: "Cannot happen." }),
+      ],
+    },
+    async (current) => {
+      await current.run();
+      const directory = join(current.runtimeDirectory, "diagnostics");
+      const logs = (await readdir(directory)).filter((name) =>
+        /-retake\.raw\.log$/u.test(name),
+      );
+      assert.equal(logs.length, 1);
+      assert.equal(
+        ((await stat(join(directory, logs[0]!))).mode & 0o777).toString(8),
+        "600",
+      );
+    },
+  ));
+
 const GOOD = { number: 2, status: "ruled-out", reason: "Guarded at a.ts:3." };
 for (const [name, bad] of [
   ["no reason", { number: 1, status: "ruled-out" }],

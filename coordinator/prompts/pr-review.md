@@ -28,6 +28,6 @@ These configured checks already passed on this commit:
 
 Spend the review on what they cannot catch. Leave the code as you found it.
 
-Report each problem with its file and line, what triggers it, what goes wrong, how you confirmed it, and whether it must be fixed before merging. List separately anything you suspect but could not confirm. Treat as a suspicion anything the issue or the PR description marks as not verified or assumed, when the change depends on it to work. If you find nothing, say what you tried.
+Report each problem with its file and line, what triggers it, what goes wrong, how you confirmed it, and whether it must be fixed before merging. A problem that only an edit to the pull request's title or description could resolve is not one that must be fixed before merging, unless it is about the screenshots: report it as optional. List separately anything you suspect but could not confirm. Treat as a suspicion anything the issue or the PR description marks as not verified or assumed, when the change depends on it to work. If you find nothing, say what you tried.
 
 {{browserValidation}}
