@@ -85,6 +85,14 @@ export {
 const UNCHECKED_FIX_NOTE =
   "**Fix not checked visually.** The fix commits changed UI paths, and the screenshots could not be retaken at the final head, so the published screenshots predate the fix.";
 
+// What the review comment opens with about the screenshots: the unmet requirement, then an unchecked fix.
+function screenshotNotes(unmet: string | undefined, uncheckedFix: boolean) {
+  const notes: string[] = [];
+  if (unmet) notes.push(unmet);
+  if (uncheckedFix) notes.push(UNCHECKED_FIX_NOTE);
+  return notes.length > 0 ? notes.join("\n\n") : undefined;
+}
+
 const STARTUP_TIMEOUT_MS = 60_000;
 const BASE_SERVER_DEADLINE_MS = 60_000;
 
@@ -403,12 +411,10 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       stateDirectory: this.settings.stateDirectory,
     });
     const unmetNote = isReviewed(result)
-      ? [
+      ? screenshotNotes(
           evidence.unmetNote(retained.length, correctionTurn),
-          uncheckedFix ? UNCHECKED_FIX_NOTE : undefined,
-        ]
-          .filter(Boolean)
-          .join("\n\n") || undefined
+          uncheckedFix,
+        )
       : undefined;
     await context.captureEvidence?.({
       browserValidation: {
