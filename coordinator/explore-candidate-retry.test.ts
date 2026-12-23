@@ -139,7 +139,7 @@ test("a retry completes the filing that a deadline cut off", async (t) => {
   assert.equal((await f.saved()).terminationReason, "deadline");
   assert.match(
     (await f.saved()).candidateFilingError!,
-    /Before publishing, verify the previous execution and all its children stopped, then clear `cleanupError` from the saved record and remove `active-task\.lock` \(docs\/coordinator\/issue-activity\.md#stranded-lock\)/u,
+    /Before publishing, verify the previous execution and all its children stopped, then clear `cleanupError` from the saved record and remove the lease file that `status` lists \(docs\/coordinator\/issue-activity\.md#stranded-lock\)/u,
   );
   // The investigation ended normally, but the run did not.
   assert.equal(await retry(f), 1);

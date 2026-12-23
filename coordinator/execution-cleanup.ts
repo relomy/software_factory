@@ -71,5 +71,5 @@ export function retainExecutionLease(
   lock: { cleanupError?: string },
   error: unknown,
 ): void {
-  lock.cleanupError = `${errorMessageText(error)}. Lease retained: verify the previous execution and all its children stopped before manually removing active-task.lock; keep work and evidence.`;
+  lock.cleanupError = `${errorMessageText(error)}. Lease retained: verify the previous execution and all its children stopped before manually removing the lease file that \`status\` lists; keep work and evidence.`;
 }

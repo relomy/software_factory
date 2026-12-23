@@ -194,7 +194,7 @@ async function admitAndUpdate(
     trust: dependencies.trust,
   });
   ensurePrivateDirectory(stateDirectory);
-  const lease = await acquireLease(stateDirectory, runId);
+  const lease = await acquireLease(stateDirectory, runId, repository);
   let activity: Awaited<ReturnType<typeof admitActivity>> | undefined;
   try {
     // Admission under the lease, as a Review's: the record is saved as `running` with the activity attempt before the

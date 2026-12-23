@@ -59,10 +59,10 @@ Identifies one execution and correlates its diagnostics. A task ID identifies th
 The saved record of a run that a retry superseded, kept unedited under `archive/<task id>/` in the state directory, with its run repository and evidence left where they were. It is evidence, never an unresolved record, and is not scanned by admission.
 
 **State directory**:
-The local directory holding saved run state, evidence and the lease (default `~/.local/share/software-factory/coordinator/`). Runs that share one state directory share one lease.
+The local directory holding saved run state, evidence and the lease (default `~/.local/share/software-factory/coordinator/`). Runs for one repository in a state directory share one lease; runs for different repositories do not.
 
 **Lease**:
-The single-active-task lock (`active-task.lock` in the state directory) that lets one task run at a time per state directory. A crash leaves it in place on purpose; an operator clears a stale one.
+The lock file in the state directory that lets one run at a time hold a repository. A run for `owner/name` takes `repo-lease.<owner>+<name>.lock` (lower case), so runs for different repositories may overlap and two runs for one repository never do. A run with no repository, `prune` and `abandon` take `active-task.lock`, the whole-directory lease, which excludes every other lease and is excluded by every one. A crash leaves it in place on purpose; an operator clears a stale one.
 
 **Activity label**:
 The coordinator-owned `agent:in-progress` label on a run's **Activity target**, with `agent:needs-attention` meaning a factory run on that item needs you. It reports managed executions (those in the canonical state directory) only; presence may be stale and absence proves nothing about other runs. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).

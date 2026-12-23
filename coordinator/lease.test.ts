@@ -1,0 +1,91 @@
+/* oxlint-disable eslint/no-await-in-loop -- The rounds and releases run one at a time, in order. */
+// The run lease: one per repository, and the whole-directory lease that excludes them all.
+import assert from "node:assert/strict";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { acquireLease, listLeases, releaseLease } from "./lease.ts";
+
+const HELD = /Another task holds the single-active-task lease/;
+
+async function withDirectory(run: (directory: string) => Promise<void>) {
+  const directory = await mkdtemp(join(tmpdir(), "lease-"));
+  try {
+    await run(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+test("runs for two repositories hold leases together; one repository's second run is refused in any letter case", async () => {
+  await withDirectory(async (directory) => {
+    const one = await acquireLease(directory, "a", "Owner/One");
+    const two = await acquireLease(directory, "b", "owner/two");
+    await assert.rejects(acquireLease(directory, "c", "OWNER/ONE"), HELD);
+    assert.equal((await listLeases(directory)).length, 2);
+    await releaseLease(one, "a");
+    await releaseLease(two, "b");
+    assert.deepEqual(await readdir(directory), []);
+  });
+});
+
+test("a run with no repository excludes every run and is excluded by every lease", async () => {
+  await withDirectory(async (directory) => {
+    const whole = await acquireLease(directory, "whole");
+    await assert.rejects(acquireLease(directory, "x", "o/n"), HELD);
+    await assert.rejects(acquireLease(directory, "y"), HELD);
+    await releaseLease(whole, "whole");
+    const repo = await acquireLease(directory, "r", "o/n");
+    await assert.rejects(acquireLease(directory, "z"), /o\+n|repo-lease/);
+    assert.deepEqual(await readdir(directory), [repo.path.split("/").pop()]);
+    await releaseLease(repo, "r");
+    assert.deepEqual(await readdir(directory), []);
+  });
+});
+
+test("a retained lease blocks its own repository and the directory, not another repository", async () => {
+  await withDirectory(async (directory) => {
+    const kept = await acquireLease(directory, "k", "o/kept");
+    kept.cleanupError = "children not confirmed stopped";
+    await releaseLease(kept, "k");
+    await assert.rejects(
+      acquireLease(directory, "k2", "O/Kept"),
+      /children not confirmed stopped/,
+    );
+    await assert.rejects(acquireLease(directory, "d"), HELD);
+    const other = await acquireLease(directory, "o", "o/other");
+    await releaseLease(other, "o");
+  });
+});
+
+test("a release leaves a lease file owned by another run alone", async () => {
+  await withDirectory(async (directory) => {
+    const mine = await acquireLease(directory, "mine", "o/n");
+    await writeFile(
+      mine.path,
+      JSON.stringify({ taskId: "theirs", pid: 1, token: "other" }),
+    );
+    await releaseLease(mine, "mine");
+    assert.equal((await listLeases(directory)).length, 1);
+  });
+});
+
+test("the directory and repository acquire never both succeed", async () => {
+  await withDirectory(async (directory) => {
+    for (let round = 0; round < 200; round++) {
+      const results = await Promise.allSettled([
+        acquireLease(directory, "whole"),
+        acquireLease(directory, "repo", "o/n"),
+      ]);
+      const won = results.filter((result) => result.status === "fulfilled");
+      assert.ok(won.length <= 1, `both held in round ${round}`);
+      for (const result of won)
+        await releaseLease(
+          result.value,
+          result.value.path.includes("active") ? "whole" : "repo",
+        );
+      assert.deepEqual(await readdir(directory), []);
+    }
+  });
+});

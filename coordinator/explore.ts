@@ -89,7 +89,7 @@ export async function runExploreCommand(
     ? resolve(options.stateDir)
     : defaultStateDirectory();
   ensurePrivateDirectory(directory);
-  const lease = await acquireLease(directory, id);
+  const lease = await acquireLease(directory, id, repo);
   let lifecycle;
   let state!: ExploreRunState;
   const revision = resolveCoordinatorRevision();

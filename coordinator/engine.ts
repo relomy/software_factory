@@ -97,7 +97,12 @@ export async function runTask(
     };
   validateTask(task, { headOptional: Boolean(startFromMain) });
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
-  const lock = await acquireLease(stateDirectory, task.id);
+  const lock = await acquireLease(
+    stateDirectory,
+    task.id,
+    // The repository the run's activity is about: a Review's pull request, else the source issue. None takes the whole directory.
+    activityRequest?.target?.repo ?? activityRequest?.source?.repo,
+  );
   const statePath = join(stateDirectory, `${task.id}.json`);
   let activity: Awaited<ReturnType<typeof admitActivity>> | undefined;
   let state: SavedRun | undefined;

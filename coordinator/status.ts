@@ -4,6 +4,7 @@ import { defaultStateDirectory } from "./engine.ts";
 import { contentDigest } from "./abandon.ts";
 import { inspect } from "./status-inspection.ts";
 import { isMissing } from "./missing-file.ts";
+import { listLeases } from "./lease.ts";
 
 type InspectRequest = Parameters<typeof inspect>[0];
 type Task = Awaited<ReturnType<typeof inspect>>;
@@ -17,9 +18,18 @@ interface StatusError {
   path: string;
   message: string;
 }
+/** A lease file the state directory holds: its path and the holder's record. */
+interface Lease {
+  path: string;
+  taskId?: string;
+  pid?: number;
+  acquiredAt?: string;
+  cleanupError?: string;
+}
 interface StatusResult {
   complete: boolean;
   errors: StatusError[];
+  leases: Lease[];
   tasks: Task[];
   requestedTaskId: string | null;
 }
@@ -51,9 +61,16 @@ export async function runStatusCommand(
       });
     names = [];
   }
-  const leasePath = join(directory, "active-task.lock");
   const digests = new Map<string, string>();
-  const lease = await readJson(leasePath, errors, "lease");
+  const leases: Lease[] = [];
+  for (const { path } of await listLeases(directory)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: read one lease file at a time.
+    const value = await readJson(path, errors, "lease");
+    if (value) {
+      const { taskId, pid, acquiredAt, cleanupError } = value;
+      leases.push({ path, taskId, pid, acquiredAt, cleanupError });
+    }
+  }
   const leaseErrors = errors.filter((error) => error.scope === "lease");
   const tasks: Task[] = [];
   for (const name of names
@@ -84,7 +101,7 @@ export async function runStatusCommand(
         path,
         digest: digests.get(path)!,
         directory,
-        lease,
+        lease: leases.find((held) => held.taskId === taskId) ?? null,
         leaseErrors,
         errors,
         observe: dependencies.observeProcess!,
@@ -116,6 +133,7 @@ export async function runStatusCommand(
     requestedTaskId: options.taskId ?? null,
     complete: errors.length === 0,
     errors,
+    leases,
     tasks,
   };
   if (options.json) console.log(JSON.stringify(result, null, 2));
@@ -170,6 +188,10 @@ function printHuman(result: StatusResult) {
     console.log("INCOMPLETE inspection; results may be missing.");
   for (const error of result.errors)
     console.log(`${error.scope}: ${error.message} (${error.path})`);
+  for (const lease of result.leases)
+    console.log(
+      `Lease ${lease.path}: task ${lease.taskId ?? "unknown"}, pid ${lease.pid ?? "unknown"}${lease.cleanupError ? `; ${lease.cleanupError}` : ""}`,
+    );
   if (!result.tasks.length && result.complete)
     console.log(
       result.requestedTaskId

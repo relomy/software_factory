@@ -189,7 +189,7 @@ for (const [name, result] of [
     assert.equal(cut.terminationReason, "deadline");
     assert.match(
       cut.reviewCloseError!,
-      /Before publishing, verify .* then clear `cleanupError` from the saved record and remove `active-task\.lock`/u,
+      /Before publishing, verify .* then clear `cleanupError` from the saved record and remove the lease file that `status` lists/u,
     );
     // The investigation ended normally, but the run did not.
     assert.equal(await retry(f), 1);

@@ -255,3 +255,37 @@ test("a saved end asks for human action, first in priority, for exactly needs-hu
     .toSorted();
   assert.deepEqual(first, ["human-review", "needs-human"]);
 });
+
+test("status reports every lease it finds, without the holder's token", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
+  try {
+    await writeFile(
+      join(directory, "repo-lease.o+one.lock"),
+      JSON.stringify({ taskId: "a", pid: 11, token: "secret-token" }),
+    );
+    await writeFile(
+      join(directory, "repo-lease.o+two.lock"),
+      JSON.stringify({ taskId: "b", pid: 12, cleanupError: "kept" }),
+    );
+    const result = spawnSync(
+      process.execPath,
+      ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
+      { encoding: "utf8" },
+    );
+    const output = JSON.parse(result.stdout);
+    assert.deepEqual(
+      output.leases.map((lease: { path: string; taskId: string }) => [
+        lease.path.split("/").pop(),
+        lease.taskId,
+      ]),
+      [
+        ["repo-lease.o+one.lock", "a"],
+        ["repo-lease.o+two.lock", "b"],
+      ],
+    );
+    assert.equal(output.leases[1].cleanupError, "kept");
+    assert.doesNotMatch(result.stdout, /secret-token/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
