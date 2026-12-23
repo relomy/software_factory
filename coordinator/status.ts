@@ -19,7 +19,7 @@ interface StatusError {
   message: string;
 }
 /** A lease file the state directory holds: its path and the holder's record. */
-interface Lease {
+interface HeldLease {
   path: string;
   taskId?: string;
   pid?: number;
@@ -29,7 +29,7 @@ interface Lease {
 interface StatusResult {
   complete: boolean;
   errors: StatusError[];
-  leases: Lease[];
+  leases: HeldLease[];
   tasks: Task[];
   requestedTaskId: string | null;
 }
@@ -62,7 +62,7 @@ export async function runStatusCommand(
     names = [];
   }
   const digests = new Map<string, string>();
-  const leases: Lease[] = [];
+  const leases: HeldLease[] = [];
   for (const { path, record } of await listLeases(directory)) {
     if (record && typeof record === "object" && !Array.isArray(record)) {
       const { taskId, pid, acquiredAt, cleanupError } = record;
