@@ -153,3 +153,47 @@ test("a refusal with nothing to merge is a failure, and any other push failure p
     WorkflowPushRefused,
   );
 });
+
+test("a recovery whose publisher cannot update from the base says so, not a TypeError", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-base-update-"));
+  try {
+    const state = parseSavedRun(
+      {
+        taskId: "t",
+        status: "running",
+        currentHead: HEAD,
+        startingCommit: "d".repeat(40),
+        correctionCycles: 0,
+        history: [],
+        checkAttempts: [],
+        events: [],
+        reviewedHeads: [],
+        runRepository: {
+          repositoryPath: directory,
+          currentHead: HEAD,
+          status: "initialized",
+        },
+        pushRefusal: { commit: HEAD, at: "2026-01-01T00:00:00.000Z" },
+      },
+      { taskId: "t", origin: "new" },
+    );
+    await assert.rejects(
+      publishWithBaseUpdate({
+        state,
+        statePath: join(directory, "run.json"),
+        phase: () => {
+          throw new Error("no checks expected");
+        },
+        publication: { base: "main", git: {} },
+        publish: async () => {
+          throw new Error("no push expected");
+        },
+      }),
+      (error: Error) =>
+        !(error instanceof TypeError) &&
+        /cannot update a run from the base/u.test(error.message),
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

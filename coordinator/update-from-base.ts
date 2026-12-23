@@ -31,17 +31,20 @@ export async function publishWithBaseUpdate({
   publication,
   publish,
 }: Scope): Promise<SavedRun | undefined> {
+  const updateFromBase = publication?.git?.updateFromBase;
+  const runRepository = state.runRepository;
   const refused = state.pushRefusal?.commit === state.currentHead;
   if (!refused) {
     try {
       await publish();
       return undefined;
     } catch (error) {
-      const updatable =
-        error instanceof WorkflowPushRefused &&
-        publication?.git?.updateFromBase &&
-        state.runRepository;
-      if (!updatable) throw error;
+      if (
+        !(error instanceof WorkflowPushRefused) ||
+        !updateFromBase ||
+        !runRepository
+      )
+        throw error;
       state.pushRefusal = {
         commit: state.currentHead,
         at: new Date().toISOString(),
@@ -49,10 +52,14 @@ export async function publishWithBaseUpdate({
       await persist(statePath, state);
     }
   }
+  if (!updateFromBase || !runRepository)
+    throw new Error(
+      "The saved run records a push GitHub refused, but its publisher cannot update a run from the base; inspect the saved run",
+    );
   const commit = state.currentHead;
   const base = publication?.base ?? "main";
-  const update = await publication!.git!.updateFromBase!({
-    runRepository: state.runRepository,
+  const update = await updateFromBase({
+    runRepository,
     commit,
     base,
     recovery: refused,
