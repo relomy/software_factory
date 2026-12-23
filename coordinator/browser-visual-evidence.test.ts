@@ -47,6 +47,22 @@ test("a FantasyFootballTracker ThemeToggle change requires screenshots from the 
     { repository: "relomy/FantasyFootballTracker" },
   ));
 
+test("an nba_sheet web source change requires screenshots from the Vite dev server", () =>
+  withDashboard(
+    async (fixture) => {
+      const guidance = await guidanceOf(fixture.reviewPullRequest, {
+        changes: { add: ["web/src/components/Board.tsx"] },
+      });
+      assert.match(
+        guidance,
+        /node node_modules\/vite\/bin\/vite\.js --host 127\.0\.0\.1/u,
+      );
+      assert.ok(guidance.includes(REQUIRED), guidance);
+      assert.deepEqual(listedPaths(guidance), ["web/src/components/Board.tsx"]);
+    },
+    { repository: "relomy/nba_sheet" },
+  ));
+
 test("a FantasyFootballTracker API change gets browser guidance without requiring screenshots", () =>
   withDashboard(
     async (fixture) => {
