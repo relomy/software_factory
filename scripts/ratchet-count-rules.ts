@@ -44,9 +44,15 @@ const oxlint = join(
   "oxlint",
 );
 
-const reported = {
-  [linesRule]: /too many lines \((\d+)\)/,
-  [complexityRule]: /complexity of (\d+)/,
+const sizeOf: Record<string, { pattern: RegExp; limit: number }> = {
+  [linesRule]: {
+    pattern: /too many lines \((\d+)\)/,
+    limit: functionLimits[linesRule],
+  },
+  [complexityRule]: {
+    pattern: /complexity of (\d+)/,
+    limit: functionLimits[complexityRule],
+  },
 };
 
 function excessOver(content: string): Record<string, number> {
@@ -67,12 +73,10 @@ function excessOver(content: string): Record<string, number> {
     };
     const excess: Record<string, number> = {};
     for (const { code, message } of parsed.diagnostics) {
-      if (!(code in reported)) continue;
-      const size = Number(
-        reported[code as keyof typeof reported].exec(message)?.[1],
-      );
-      const limit = functionLimits[code as keyof typeof functionLimits];
-      excess[code] = (excess[code] ?? 0) + size - limit;
+      const measured = sizeOf[code];
+      if (!measured) continue;
+      const size = Number(measured.pattern.exec(message)?.[1]);
+      excess[code] = (excess[code] ?? 0) + size - measured.limit;
     }
     return excess;
   } finally {
