@@ -285,7 +285,7 @@ test("the check prompt is the tested wording, with the checks and the descriptio
   });
   assert.ok(
     check.startsWith(
-      `Now check the change against your list: \`git diff ${built.followUp?.baseCommit}...HEAD\`.\n\nThese configured checks already passed on this commit:\n- npm run lint\n- npm test\n\nSpend the check on what they cannot catch, and run only the tests that settle a point.\n\nFor each point, try to show it is not met. Look for a case it covers that the change misses, a place it applies that the change did not touch, or a path that gets around it. Run a throwaway test where one can show it. The change's own tests show only what the author thought of. Leave the code as you found it.\n\nReport each point that is not met: what breaks it, where, and what would meet it. Report each point you could not settle: what you tried, and what stopped you. Then give the numbers of the points that are met, on one line. You are done when every number on your list appears.\n\n## PR description (the author's claims, not facts)\n\nfeat: x\n\nBody text`,
+      `Now check the change against your list: \`git diff ${built.followUp?.baseCommit}...HEAD\`.\n\nThese configured checks already passed on this commit:\n- npm run lint\n- npm test\n\nSpend the check on what they cannot catch, and run only the tests that settle a point.\n\nFor each point, try to show it is not met. Look for a case it covers that the change misses, a place it applies that the change did not touch, or a path that gets around it. Run a throwaway test where one can show it. The change's own tests show only what the author thought of. Leave the code as you found it.\n\nReport each point that is not met: what breaks it, where, and what would meet it. A problem that only an edit to the pull request's title or description could resolve does not make a point unmet, unless it is about the screenshots: report it as an optional point. Report each point you could not settle: what you tried, and what stopped you. Then give the numbers of the points that are met, on one line. You are done when every number on your list appears.\n\n## PR description (the author's claims, not facts)\n\nfeat: x\n\nBody text`,
     ),
   );
   // The browser validation is the end of the check prompt.
@@ -314,4 +314,21 @@ test("a standards breach is required unless no change on the branch can meet it"
     text,
     /Each breach it reports becomes one confirmed `required` finding with axis `standards`, unless no change on this branch can meet it, such as one about the order the work was done in or how its commits are split: that breach stays in your text above as a note for the owner and is not a finding\./u,
   );
+});
+
+test("the retake prompt names the findings, the directory and each filename, and its example is accepted by the reader", async () => {
+  const text = await prReviewFollowUp("pr-review-retake", {
+    confirmedFindings: "2. [required, spec] Cut off (src/a.ts:1)\nBody",
+    values: {
+      screenshotDirectory: "/shots/retake",
+      screenshotNames: "- `after--card--390.png`",
+    },
+  });
+  assert.match(text, /2\. \[required, spec\] Cut off/u);
+  assert.match(text, /\/shots\/retake/u);
+  assert.match(text, /after--card--390\.png/u);
+  assert.doesNotMatch(text, /\{\{/u);
+  const example = /\{"report":\{.*\}\}/u.exec(text)?.[0];
+  assert.ok(example);
+  assert.equal(readAgentResult(example, PR_REVIEW_FIX).kind, "valid");
 });

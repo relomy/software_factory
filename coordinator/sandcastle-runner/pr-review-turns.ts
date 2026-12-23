@@ -181,7 +181,7 @@ type FixChecking = Pick<
 >;
 
 // What the fix turn needs of a model turn: its reply, and whether the session can be resumed for it.
-interface FixSession {
+export interface FixSession {
   stdout: string;
   resume?: unknown;
 }
@@ -237,8 +237,13 @@ async function describedBy(
 
 /** The names a resumed turn after the list is logged under: the settle turn, the fix turn, its repair and the
  * correction of the description it gave. */
-export type ReviewTurnName = "settle" | "fix" | "repair" | "description";
-type FixTurnName = Exclude<ReviewTurnName, "settle">;
+export type ReviewTurnName =
+  | "settle"
+  | "fix"
+  | "repair"
+  | "description"
+  | "retake";
+type FixTurnName = Exclude<ReviewTurnName, "settle" | "retake">;
 
 /** The fix turn (ADR 0019): `send` resumes the review's session with the fix prompt. Its commits are kept only when it
  * ends cleanly, with a usable reply that fixes something, and no uncommitted change; otherwise everything it left is

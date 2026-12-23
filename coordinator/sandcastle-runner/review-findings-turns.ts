@@ -9,12 +9,14 @@ import {
 } from "../pr-review-result.ts";
 import type { PhaseContext } from "../run-task-types.ts";
 import {
+  discardLeftBehind,
   runFixTurn,
   runSettleTurn,
   type CaptureRead,
   type ReviewTurnName,
   type WorktreeRunner,
 } from "./pr-review-turns.ts";
+import { recheckFix } from "../visual-recheck-turns.ts";
 
 type ResumedTurn = { stdout: string; resume?: unknown };
 
@@ -49,6 +51,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
       | "deadlineAt"
       | "recordReviewDiscard"
       | "recordReviewList"
+      | "visualRecheck"
     >;
     resume: (from: Turn, prompt: string, name: ReviewTurnName) => Promise<Turn>;
     // Saves the evidence of the settle and fix turns' reads.
@@ -84,13 +87,39 @@ export async function settleAndFix<Turn extends ResumedTurn>(
   if (confirmed.length === 0)
     return prReviewResult({ prose, findings, screenshotEvidence });
   await save(findings);
-  const fix = await runFixTurn(runner, {
+  const fixing = {
     ...common,
+    checks: runner.checks,
+    ...(implement ? { implement } : { checking: context }),
+  };
+  let fix = await runFixTurn(runner, {
+    ...fixing,
     from: session,
     findings,
     confirmed,
-    checks: runner.checks,
-    ...(implement ? { implement } : { checking: context }),
   });
+  if (context.visualRecheck)
+    fix = await recheckFix(runner, {
+      fix,
+      findings,
+      confirmed,
+      recheck: context.visualRecheck,
+      deadlineAt: context.deadlineAt,
+      signal,
+      shape,
+      recordDiscard: context.recordReviewDiscard,
+      capture,
+      retake: (prompt) => common.send(prompt, "retake"),
+      discard: (from) => discardLeftBehind(runner, from),
+      // The same checks as the first fix: the second runs from the head the first left.
+      fixAgain: (again, from) =>
+        runFixTurn(runner, {
+          ...fixing,
+          from: session,
+          findings: again,
+          confirmed: again,
+          beforeHead: from,
+        }),
+    });
   return prReviewResult({ prose, findings, fix, screenshotEvidence });
 }

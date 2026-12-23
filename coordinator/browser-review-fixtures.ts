@@ -78,6 +78,12 @@ export interface Script {
   head?: () => string | undefined;
   // The agent turn; a completed review unless a test says otherwise. `closed` settles when its sandbox is closed.
   agent?: (run: AgentRun, closed: Promise<void>) => Promise<unknown>;
+  // The findings the list turn gives; none unless a test says otherwise.
+  findings?: unknown[];
+  // The turns after the list turn (the fix, the retake): the reply to a prompt, or nothing for the default "Done.".
+  turn?: (prompt: string) => Promise<string | undefined>;
+  // A command run in the sandbox that a test answers itself, ahead of the fixture's own answers.
+  command?: (command: string) => ExecResult | undefined;
 }
 
 const ok = (stdout = ""): ExecResult => ({ exitCode: 0, stdout, stderr: "" });
@@ -165,21 +171,28 @@ interface FakeTurn {
 }
 
 // What follows the check turn: the findings, none; any other turn is the script's own.
-const afterCheck = (turn: FakeTurn): FakeTurn => ({
+const afterCheck = (turn: FakeTurn, script: Script): FakeTurn => ({
   ...turn,
   resume: async (prompt) =>
     /^List what you found above/u.test(prompt)
-      ? {
-          stdout: factoryResult({ result: "reviewed", findings: [] }),
-          commits: [],
-          iterations: [],
-        }
-      : afterCheck(
-          (await turn.resume?.(prompt)) ?? {
-            stdout: "Done.",
+      ? afterCheck(
+          {
+            stdout: factoryResult({
+              result: "reviewed",
+              findings: script.findings ?? [],
+            }),
             commits: [],
             iterations: [],
           },
+          script,
+        )
+      : afterCheck(
+          (await turn.resume?.(prompt)) ?? {
+            stdout: (await script.turn?.(prompt)) ?? "Done.",
+            commits: [],
+            iterations: [],
+          },
+          script,
         ),
 });
 
@@ -228,6 +241,8 @@ async function openHarness({
       async exec(command: string) {
         assertOpen();
         record.commands.push(command);
+        const answered = script.command?.(command);
+        if (answered) return answered;
         if (command.includes("FACTORY_BROWSER_READY"))
           return (
             script.startup ?? (async () => ok("FACTORY_BROWSER_READY\n"))
@@ -272,14 +287,17 @@ async function openHarness({
               },
             };
             record.runs[record.runs.indexOf(run)] = checkRun;
-            return afterCheck({
-              stdout: "Checked.",
-              commits: [],
-              iterations: [],
-              ...((await script.agent?.(checkRun, closed.promise)) as
-                | object
-                | undefined),
-            });
+            return afterCheck(
+              {
+                stdout: "Checked.",
+                commits: [],
+                iterations: [],
+                ...((await script.agent?.(checkRun, closed.promise)) as
+                  | object
+                  | undefined),
+              },
+              script,
+            );
           },
         };
         return listed;

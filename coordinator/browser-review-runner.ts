@@ -29,7 +29,6 @@ import {
   createScreenshotDirectory,
   MAX_SCREENSHOT_BYTES,
   MAX_SCREENSHOTS,
-  retainScreenshots,
 } from "./browser-review-runner/browser-screenshots.ts";
 import {
   type BaseServer,
@@ -51,6 +50,11 @@ import {
   type BrowserTools,
 } from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.ts";
+import { createVisualRecheck } from "./browser-review-runner/visual-recheck.ts";
+import {
+  retainSets,
+  type ScreenshotSet,
+} from "./browser-review-runner/visual-retakes.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import type { ExtraCorrection } from "./run-task-types.ts";
 import type { ReviewResult } from "./phase-result.ts";
@@ -71,6 +75,15 @@ export {
 export { serveBase } from "./browser-review-runner/browser-base.ts";
 export { probeBrowserStartup } from "./browser-review-runner/browser-startup.ts";
 export { browserValidationTarget, visualEvidenceRequirement };
+export {
+  completesRetake,
+  requiredNames,
+  retakeOwed,
+} from "./browser-review-runner/visual-retakes.ts";
+
+// The review comment's note when the screenshots could not be retaken after a fix that changed the UI.
+const UNCHECKED_FIX_NOTE =
+  "**Fix not checked visually.** The fix commits changed UI paths, and the screenshots could not be retaken at the final head, so the published screenshots predate the fix.";
 
 const STARTUP_TIMEOUT_MS = 60_000;
 const BASE_SERVER_DEADLINE_MS = 60_000;
@@ -197,6 +210,9 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     let outcome: ReviewOutcome | undefined;
     // The sandbox checkout's HEAD when the screenshots were taken: the reviewer may commit fixes afterwards.
     let screenshotCommit: string | undefined;
+    // The complete sets taken again after a fix, oldest first, and whether a fix could not be checked in one.
+    const retakes: ScreenshotSet[] = [];
+    let uncheckedFix = false;
     // The runner opens the model sandbox with the `dotnet` shim and its Git first on PATH, and Seatbelt takes a
     // sandbox's PATH from the host's when it opens: the reviewer must run the same toolchain.
     const hostPath = process.env.PATH;
@@ -241,10 +257,21 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
               }
               const headOf = async () =>
                 (await this.exec("git rev-parse HEAD", sandbox)).stdout.trim();
+              const visualRecheck = createVisualRecheck({
+                exec: (command) => this.exec(command, sandbox),
+                runtimeDirectory: this.runtimeDirectory,
+                uiPaths: this.settings.target.uiPaths,
+                screenshots,
+                retakes,
+                headOf,
+                commit: () => screenshotCommit,
+                unchecked: () => (uncheckedFix = true),
+              });
               try {
                 return {
                   review: await this.reviewIn(sandbox, {
                     ...context,
+                    visualRecheck,
                     browserValidation: await guidanceFor(served),
                     extraCorrection: screenshotCorrection(
                       evidence,
@@ -290,6 +317,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
           correctionTurn,
           result: outcome?.review,
           codeCommit: screenshotCommit,
+          retakes,
+          uncheckedFix,
           beforeNote,
           beforeDetail,
         });
@@ -332,6 +361,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       correctionTurn,
       result,
       codeCommit,
+      retakes,
+      uncheckedFix,
       beforeNote,
       beforeDetail,
     }: {
@@ -341,6 +372,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       correctionTurn: CorrectionTurn;
       result: unknown;
       codeCommit: string | undefined;
+      retakes: readonly ScreenshotSet[];
+      uncheckedFix: boolean;
       beforeNote: string | undefined;
       beforeDetail: string | undefined;
     },
@@ -352,12 +385,20 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
       "screenshots",
       `review-attempt-${String(context.phaseAttempt ?? 1).padStart(3, "0")}-${randomUUID()}`,
     );
-    const { retained, rejected } = await retainScreenshots(
+    const { retained, rejected, published, earlier } = await retainSets({
       directory,
+      codeCommit,
+      retakes,
       destination,
-    );
+      stateDirectory: this.settings.stateDirectory,
+    });
     const unmetNote = isReviewed(result)
-      ? evidence.unmetNote(retained.length, correctionTurn)
+      ? [
+          evidence.unmetNote(retained.length, correctionTurn),
+          uncheckedFix ? UNCHECKED_FIX_NOTE : undefined,
+        ]
+          .filter(Boolean)
+          .join("\n\n") || undefined
       : undefined;
     await context.captureEvidence?.({
       browserValidation: {
@@ -365,7 +406,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
         repository: this.settings.target.repository,
         playwright,
         // Unknown when the sandbox could not say: the screenshots are kept but cannot be linked to a commit.
-        ...(codeCommit ? { codeCommit } : {}),
+        ...(published ? { codeCommit: published } : {}),
+        ...(earlier.length > 0 ? { earlierSets: earlier } : {}),
         screenshots: retained.map(({ name, path, bytes }) => ({
           name,
           path: relative(this.settings.stateDirectory, path),

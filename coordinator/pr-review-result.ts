@@ -171,20 +171,36 @@ export const confirmedOf = (findings: readonly ListedFinding[]) =>
 export const suspicionsOf = (findings: readonly ListedFinding[]) =>
   findings.filter((finding) => !finding.confirmed);
 
-const numberedText = (findings: readonly ListedFinding[]) =>
+const numberedText = (
+  findings: readonly ListedFinding[],
+  numbers?: readonly number[],
+) =>
   findings
     .map((finding, index) => {
       const place =
         finding.line === null
           ? finding.path
           : `${finding.path}:${finding.line}`;
-      return `${index + 1}. [${finding.severity}, ${finding.axis}] ${finding.title} (${place})\n${finding.body}`;
+      return `${numbers?.[index] ?? index + 1}. [${finding.severity}, ${finding.axis}] ${finding.title} (${place})\n${finding.body}`;
     })
     .join("\n\n");
 
 /** The confirmed findings as the fix prompt shows them, numbered from 1. */
 export const confirmedFindingsText = (findings: readonly ListedFinding[]) =>
   numberedText(confirmedOf(findings));
+
+/** The confirmed findings of `findings` that carry the given numbers (as the fix prompt numbered them), each shown
+ * under its own number. */
+export const numberedFindingsText = (
+  findings: readonly ListedFinding[],
+  numbers: readonly number[],
+) => {
+  const confirmed = confirmedOf(findings);
+  return numberedText(
+    numbers.map((number) => confirmed[number - 1]!),
+    numbers,
+  );
+};
 
 /** The suspicions as the settle prompt shows them, in the form of the fix prompt, numbered from 1. */
 export const suspicionsText = (findings: readonly ListedFinding[]) =>

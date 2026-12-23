@@ -27,6 +27,7 @@ test("every phase prompt's result example is accepted through the real runner an
       file === "pr-review-list.md" ||
       file === "pr-review-settle.md" ||
       file === "pr-review-fix.md" ||
+      file === "pr-review-retake.md" ||
       file.startsWith("implement-review-")
     )
       continue;

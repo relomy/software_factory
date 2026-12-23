@@ -71,7 +71,7 @@ export interface PhaseContext {
   recordReviewDiscard?: (discarded: {
     commits: string[];
     files: string[];
-    after: "review" | "settle" | "fix" | "checks" | "standards";
+    after: "review" | "settle" | "fix" | "retake" | "checks" | "standards";
   }) => Promise<void>;
   // A pull request review's fix commits (ADR 0019): the coordinator runs the configured checks on a head while the
   // review phase is open, and the runner records what became of a failed run, including its one repair.
@@ -87,6 +87,8 @@ export interface PhaseContext {
   // Whether the run publishes, so the phase's PR text must be usable (the correction turn applies the rules).
   requirePullRequestText?: boolean;
   extraCorrection?: ExtraCorrection;
+  // A browser review's retake of its screenshots after a fix (`browser-review-runner/visual-retakes.ts`).
+  visualRecheck?: VisualRecheck;
   recordSourceGitNotes: (notes: unknown) => void;
   recordSandboxHooks?: (outcome: unknown) => unknown;
   recordSandcastleIgnore?: (outcome: unknown) => unknown;
@@ -145,4 +147,18 @@ export interface WorkspaceRecord {
   /** `seen` when Sandcastle logged its failed-fetch warning while opening the worktree; `not-seen` is no proof the
    * fetch succeeded (a reworded warning or a worktree not reused also leaves it unseen). */
   fetchWarning: "seen" | "not-seen";
+}
+
+/** What the review turns ask of the browser review runner once a fix turn has ended and its checks have run: the runner
+ * decides whether the screenshots must be retaken, and keeps the sets of screenshots. */
+export interface VisualRecheck {
+  /** Whether the head holds a change to a UI path since the newest complete set of screenshots. After a second fix
+   * (`again`), whether the head moved at all. */
+  owed: (again: boolean) => Promise<boolean>;
+  /** A fresh directory for one retake, and the names of the "after" screenshots it must hold. */
+  open: () => Promise<{ directory: string; names: readonly string[] }>;
+  /** Ends the retake: whether the directory holds every name, so that it is now the newest complete set. */
+  close: () => Promise<boolean>;
+  /** The fix could not be checked visually: the review comment says so. */
+  unchecked: () => void;
 }

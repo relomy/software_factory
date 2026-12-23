@@ -12,12 +12,13 @@ import {
 import { prReviewTurnSchema, type ResultSchema } from "../result-schema.ts";
 
 /** The turns that resume through `sandbox.run`: `repair` is the fix turn's repair, whose reply is not read. */
-export type ReviewRunTurn = "list" | "settle" | "fix" | "repair";
+export type ReviewRunTurn = "list" | "settle" | "fix" | "repair" | "retake";
 
 const TURN_RESULTS = {
   list: PR_REVIEW_LIST,
   settle: PR_REVIEW_SETTLE,
   fix: PR_REVIEW_FIX,
+  retake: PR_REVIEW_FIX,
 } as const;
 const COMPLETION_TIMEOUT_SECONDS = 15;
 

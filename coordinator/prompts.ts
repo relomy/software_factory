@@ -163,6 +163,7 @@ export async function prReviewFollowUp(
     | "pr-review-settle"
     | "pr-review-fix"
     | "pr-review-repair"
+    | "pr-review-retake"
     | "implement-review-check"
     | "implement-review-findings"
     | "implement-review-fix",

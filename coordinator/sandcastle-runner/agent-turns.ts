@@ -70,12 +70,16 @@ interface TurnsContext
     FailureContext,
     Pick<
       PhaseContext,
-      "checkFixes" | "recordFixChecks" | "deadlineAt" | "recordReviewDiscard"
+      | "checkFixes"
+      | "recordFixChecks"
+      | "deadlineAt"
+      | "recordReviewDiscard"
+      | "visualRecheck"
     > {
   observation: unknown;
   signal?: AbortSignal;
   readyForFirstTurn?: () => Promise<void>;
-  // Whether the run publishes, so the model's pull request text must be usable (a run that publishes nothing needs none).
+  // Whether the run publishes, so the model's pull request text must be usable.
   requirePullRequestText?: boolean;
   extraCorrection?: ExtraCorrection;
   recordCorrectionTurn?: (record: unknown) => Promise<void>;
