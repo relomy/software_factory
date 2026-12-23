@@ -75,7 +75,7 @@ async function scenario(
       publish: async () => {
         calls.push(`push:${state.currentHead}`);
         if (answers.shift() === "refuse")
-          throw new WorkflowPushRefused("refused", state.currentHead);
+          throw new WorkflowPushRefused("refused");
       },
     });
     return { ended, state, calls };

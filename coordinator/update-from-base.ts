@@ -60,7 +60,6 @@ export async function publishWithBaseUpdate({
   if (update.result === "up-to-date")
     throw new WorkflowPushRefused(
       `GitHub refused the push of ${commit} for a workflow file, but the run's commits already hold the tip of ${base} (${update.baseTip}) and change none`,
-      commit,
     );
   if (update.result === "conflict")
     return await finish(statePath, state, "failed", {

@@ -32,12 +32,9 @@ export class WorkflowFilesNeedHuman extends Error {
 /** GitHub refused the push of `commit` for a workflow file, though the run's own diff has none: it compares the new branch
  * with the current base, so a base that changed a workflow file since the run began looks like the run's change. */
 export class WorkflowPushRefused extends Error {
-  readonly commit?: string;
-
-  constructor(message: string, commit?: string) {
+  constructor(message: string) {
     super(message);
     this.name = "WorkflowPushRefused";
-    if (commit) this.commit = commit;
   }
 }
 
