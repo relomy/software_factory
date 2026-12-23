@@ -20,6 +20,11 @@ interface PublicationWriters {
       base: string;
       recovery?: boolean;
     }) => Promise<BaseUpdate>;
+    moveHead?: (request: {
+      runRepository: SavedRun["runRepository"];
+      from: string;
+      to: string;
+    }) => void | Promise<void>;
   };
 }
 

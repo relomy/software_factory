@@ -8,7 +8,7 @@ import { hostGit } from "../host-git.ts";
 import { privateGitSetup } from "../private-git-setup.ts";
 import { validatePublication } from "../publication-validation.ts";
 import type { Wait } from "../retry-delays.ts";
-import { mergeBaseTip } from "./base-update.ts";
+import { mergeBaseTip, moveTaskHead } from "./base-update.ts";
 import { listChangedFiles, type ChangedFile } from "./changed-files.ts";
 
 export type { ChangedFile };
@@ -27,6 +27,13 @@ function assertPublicationDestination(destination: string) {
     throw new Error(
       "Publication validation requires a destination URL without embedded credentials or query parameters",
     );
+}
+
+interface UpdateFromBaseRequest {
+  runRepository: GitRunRepository;
+  commit: string;
+  base: string;
+  recovery?: boolean;
 }
 
 interface GitRunRepository {
@@ -162,17 +169,8 @@ export function createGitPublisher({
       return ref;
     },
     /** Merges the base's current tip into `commit` for a run whose push GitHub refused (`base-update.ts`). */
-    async updateFromBase({
-      runRepository,
-      commit,
-      base,
-      recovery = false,
-    }: {
-      runRepository: GitRunRepository;
-      commit: string;
-      base: string;
-      recovery?: boolean;
-    }) {
+    async updateFromBase(request: UpdateFromBaseRequest) {
+      const { runRepository, commit, base, recovery = false } = request;
       return await mergeBaseTip({
         run,
         home: runRepository.repositoryPath,
@@ -181,6 +179,7 @@ export function createGitPublisher({
         base,
       });
     },
+    moveHead: moveTaskHead,
     async publishScreenshots({
       pullNumber,
       files,

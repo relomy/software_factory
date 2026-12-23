@@ -472,10 +472,10 @@ This refusal does not end the run's GitHub access, because the credential still 
 2. A head that already holds the tip is not a base problem: the run ends `failed` as for any other publication failure, with `publicationNeedsAttention`.
 3. Otherwise the coordinator merges the tip into the run's commits with a merge commit of its own, in a throwaway worktree, never rewriting them. There is no model phase.
 4. A conflict ends the run `failed` with `failedStage` `update-from-base-conflict` and the conflicted files in `error`. Nothing more is pushed.
-5. The configured checks run on the merge commit. Failing checks end the run `checks-failed` with `failedStage` `update-from-base-checks`. There is no correction turn.
-6. When they pass, `currentHead` becomes the merge commit, `baseUpdate.baseTip` records the tip, and that commit is published. From here the run's own diff (the workflow-file check and the published file list) is the net difference from the tip, so the files the base changed are not counted as the run's.
+5. The run repository's task ref and task workspace move to the merge commit, and `currentHead` and `baseUpdate.baseTip` with them, so the configured checks run on the merge commit's files and a saved run at it reopens. Failing checks, or checks that cannot run, put the task ref, the workspace and `currentHead` back to the finished commit and clear `baseUpdate`. Failing checks end the run `checks-failed` with `failedStage` `update-from-base-checks`. There is no correction turn.
+6. When they pass, the merge commit is published. From here the run's own diff (the workflow-file check and the published file list) is the net difference from the tip, so the files the base changed are not counted as the run's.
 
-Both ends keep the finished commit as `currentHead`, record `publicationNeedsAttention`, remove `agent:in-progress`, add `agent:needs-attention` and post the report. Reapplying `agent:implement` goes to publication recovery, which finds `pushRefusal` on the head and starts at step 1 without pushing the refused commit again; a second refusal of the merge commit ends the run `failed` the same way.
+Both ends keep the finished commit as `currentHead`, record `publicationNeedsAttention`, remove `agent:in-progress`, add `agent:needs-attention` and post the report. Reapplying `agent:implement` goes to publication recovery, which finds `pushRefusal` on the head and starts at step 1 without pushing the refused commit again. A second refusal of the merge commit ends the run `failed` the same way; the task ref and workspace are at the merge commit, so reapplying then reopens the run repository and updates from the base again.
 
 ### Retry
 

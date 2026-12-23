@@ -1,11 +1,13 @@
 // Merging the base's current tip into a run's commits, for a run whose push GitHub refused because the base moved.
 // Private to `coordinator/publication.ts` through `git-publisher.ts`.
 
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hostGit } from "../host-git.ts";
 import type { BaseUpdate } from "../run-flow-types.ts";
+import { parseRecordedRunRepository } from "../saved-run-validation.ts";
 import type { createGuardedGit } from "./guarded-git.ts";
 
 // The coordinator's commits carry its own identity, whatever the checkout configures.
@@ -90,4 +92,40 @@ export async function mergeBaseTip({
     await rm(worktree, { recursive: true, force: true });
     hostGit(home, "worktree", "prune");
   }
+}
+
+/**
+ * Moves the run repository's task ref and task workspace from `from` to `to`, the commits `mergeBaseTip` made apart from
+ * them, so that the checks run on `to` and a saved run at `to` reopens. It refuses a workspace that is not at `from` or
+ * has uncommitted changes to tracked files.
+ */
+export function moveTaskHead({
+  runRepository,
+  from,
+  to,
+}: {
+  runRepository: unknown;
+  from: string;
+  to: string;
+}) {
+  const { repositoryPath, taskRef, taskWorkspace } =
+    parseRecordedRunRepository(runRepository);
+  const workspace =
+    taskWorkspace !== undefined && existsSync(taskWorkspace)
+      ? taskWorkspace
+      : repositoryPath;
+  const at = hostGit(workspace, "rev-parse", "HEAD");
+  if (at !== from)
+    throw new Error(
+      `The run's task workspace ${workspace} is at ${at}, not at ${from}; its work is retained untouched`,
+    );
+  if (
+    hostGit(workspace, "status", "--porcelain", "--untracked-files=no") !== ""
+  )
+    throw new Error(
+      `The run's task workspace ${workspace} has uncommitted changes; its work is retained untouched`,
+    );
+  hostGit(workspace, "reset", "--hard", "--quiet", to);
+  // A workspace on a detached head leaves the task ref behind.
+  hostGit(repositoryPath, "update-ref", taskRef, to);
 }

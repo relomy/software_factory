@@ -19,10 +19,12 @@ async function scenario(
   update: Update,
   {
     checks = "passed",
+    checksThrow = false,
     refusedBefore = false,
     pushes = [] as Array<"refuse" | "accept">,
   }: {
     checks?: "passed" | "failed";
+    checksThrow?: boolean;
     refusedBefore?: boolean;
     pushes?: Array<"refuse" | "accept">;
   } = {},
@@ -54,11 +56,14 @@ async function scenario(
     );
     const calls: string[] = [];
     const answers = [...pushes];
+    let error: unknown;
     const ended = await publishWithBaseUpdate({
       state,
       statePath,
       phase: (async (name: string, context: { head: string }) => {
-        calls.push(`${name}:${context.head}`);
+        // The phase checks the run's head: the merge commit has to be it when they run.
+        calls.push(`${name}:${context.head}@${state.currentHead}`);
+        if (checksThrow) throw new Error("sandbox lost");
         return checks === "passed"
           ? { result: "passed" }
           : { result: "failed", findings: ["lint failed"] };
@@ -70,6 +75,9 @@ async function scenario(
             calls.push(`update:${request.recovery ?? false}`);
             return update;
           },
+          moveHead: async (request: { from: string; to: string }) => {
+            calls.push(`move:${request.from}>${request.to}`);
+          },
         },
       },
       publish: async () => {
@@ -77,8 +85,12 @@ async function scenario(
         if (answers.shift() === "refuse")
           throw new WorkflowPushRefused("refused");
       },
+    }).catch((thrown: unknown) => {
+      if (!checksThrow) throw thrown;
+      error = thrown;
+      return undefined;
     });
-    return { ended, state, calls };
+    return { ended, state, calls, error };
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -93,7 +105,8 @@ test("a refused push merges the base, checks the merge and publishes it", async 
   assert.deepEqual(calls, [
     `push:${HEAD}`,
     "update:false",
-    `checks:${MERGED}`,
+    `move:${HEAD}>${MERGED}`,
+    `checks:${MERGED}@${MERGED}`,
     `push:${MERGED}`,
   ]);
   assert.equal(state.currentHead, MERGED);
@@ -108,7 +121,8 @@ test("a run that already failed this way updates without pushing the refused com
   );
   assert.deepEqual(calls, [
     "update:true",
-    `checks:${MERGED}`,
+    `move:${HEAD}>${MERGED}`,
+    `checks:${MERGED}@${MERGED}`,
     `push:${MERGED}`,
   ]);
 });
@@ -137,7 +151,30 @@ test("failed checks on the merge end the run, keep the finished commit and push 
   assert.equal(state.currentHead, HEAD);
   assert.equal(state.baseUpdate, undefined);
   assert.ok(ended);
-  assert.deepEqual(calls, [`push:${HEAD}`, "update:false", `checks:${MERGED}`]);
+  assert.deepEqual(calls, [
+    `push:${HEAD}`,
+    "update:false",
+    `move:${HEAD}>${MERGED}`,
+    `checks:${MERGED}@${MERGED}`,
+    `move:${MERGED}>${HEAD}`,
+  ]);
+});
+
+test("checks that cannot run on the merge put the finished commit back before the error ends the run", async () => {
+  const { state, calls, error } = await scenario(
+    { result: "merged", commit: MERGED, baseTip: TIP },
+    { checksThrow: true, pushes: ["refuse"] },
+  );
+  assert.match(String((error as Error).message), /sandbox lost/u);
+  assert.equal(state.currentHead, HEAD);
+  assert.equal(state.baseUpdate, undefined);
+  assert.deepEqual(calls, [
+    `push:${HEAD}`,
+    "update:false",
+    `move:${HEAD}>${MERGED}`,
+    `checks:${MERGED}@${MERGED}`,
+    `move:${MERGED}>${HEAD}`,
+  ]);
 });
 
 test("a refusal with nothing to merge is a failure, and any other push failure passes through", async () => {

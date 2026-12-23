@@ -31,7 +31,7 @@ export async function publishWithBaseUpdate({
   publication,
   publish,
 }: Scope): Promise<SavedRun | undefined> {
-  const updateFromBase = publication?.git?.updateFromBase;
+  const { updateFromBase, moveHead } = publication?.git ?? {};
   const runRepository = state.runRepository;
   const refused = state.pushRefusal?.commit === state.currentHead;
   if (!refused) {
@@ -42,6 +42,7 @@ export async function publishWithBaseUpdate({
       if (
         !(error instanceof WorkflowPushRefused) ||
         !updateFromBase ||
+        !moveHead ||
         !runRepository
       )
         throw error;
@@ -52,7 +53,7 @@ export async function publishWithBaseUpdate({
       await persist(statePath, state);
     }
   }
-  if (!updateFromBase || !runRepository)
+  if (!updateFromBase || !moveHead || !runRepository)
     throw new Error(
       "The saved run records a push GitHub refused, but its publisher cannot update a run from the base; inspect the saved run",
     );
@@ -74,7 +75,15 @@ export async function publishWithBaseUpdate({
       error: `GitHub refused the push of ${commit} because ${base} changed a workflow file since the run began, and merging ${base} (${update.baseTip}) into the run's commits conflicts in ${update.files.join(", ")}; the finished commit ${commit} is kept`,
       publicationNeedsAttention: true,
     });
-  const checks = await phase("checks", { head: update.commit });
+  const checks = await checkOnMerge({
+    state,
+    statePath,
+    phase,
+    moveHead,
+    runRepository,
+    commit,
+    merge: update,
+  });
   if (checks.result !== "passed")
     return await finish(
       statePath,
@@ -87,8 +96,6 @@ export async function publishWithBaseUpdate({
         publicationNeedsAttention: true,
       }),
     );
-  state.baseUpdate = { baseTip: update.baseTip };
-  state.currentHead = update.commit;
   state.events.push({
     type: "base-updated",
     base,
@@ -100,4 +107,50 @@ export async function publishWithBaseUpdate({
   await persist(statePath, state);
   await publish();
   return undefined;
+}
+
+/**
+ * Makes the merge commit the run's head, in its repository as in its saved record, and runs the configured checks on it.
+ * Passed, the run stays on the merge; failed or unable to run, the finished commit is put back.
+ */
+async function checkOnMerge({
+  state,
+  statePath,
+  phase,
+  moveHead,
+  runRepository,
+  commit,
+  merge,
+}: {
+  state: SavedRun;
+  statePath: string;
+  phase: Scope["phase"];
+  moveHead: (request: {
+    runRepository: SavedRun["runRepository"];
+    from: string;
+    to: string;
+  }) => void | Promise<void>;
+  runRepository: SavedRun["runRepository"];
+  commit: string;
+  merge: { commit: string; baseTip: string };
+}) {
+  await moveHead({ runRepository, from: commit, to: merge.commit });
+  state.currentHead = merge.commit;
+  state.baseUpdate = { baseTip: merge.baseTip };
+  await persist(statePath, state);
+  const putBack = async () => {
+    await moveHead({ runRepository, from: merge.commit, to: commit });
+    state.currentHead = commit;
+    delete state.baseUpdate;
+    await persist(statePath, state);
+  };
+  let checks;
+  try {
+    checks = await phase("checks", { head: merge.commit });
+  } catch (error) {
+    await putBack();
+    throw error;
+  }
+  if (checks.result !== "passed") await putBack();
+  return checks;
 }

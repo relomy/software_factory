@@ -6,6 +6,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fixture } from "./publication-independent-fixtures.ts";
+import { reopenRunRepository } from "./run-repository.ts";
 import { workflowPaths } from "./workflow-files-need-human.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -91,4 +92,74 @@ test("a commit that already holds the base's tip is up to date", async (t) => {
     base,
   });
   assert.equal(update.result, "up-to-date");
+});
+
+test("the run repository carries the merge commit, so a saved run at it reopens, and moves back", async (t) => {
+  const f = await fixture(t);
+  const base = git(f.source, "branch", "--show-current");
+  const head = await f.commitInRun("run\n");
+  await moveBase(f, "other.txt", "moved\n");
+  const update = await f.publisher.updateFromBase({
+    runRepository: f.runRepository,
+    commit: head,
+    base,
+  });
+  assert.ok(update.result === "merged");
+  // The merge is made apart from the task ref: a record of the merge commit would not reopen yet.
+  assert.throws(
+    () =>
+      reopenRunRepository(
+        { ...f.runRepository, currentHead: update.commit },
+        { git },
+      ),
+    /recorded task head differs/u,
+  );
+  f.publisher.moveHead({
+    runRepository: f.runRepository,
+    from: head,
+    to: update.commit,
+  });
+  assert.equal(
+    git(f.repo, "rev-parse", "refs/heads/factory-work"),
+    update.commit,
+  );
+  assert.equal(git(f.repo, "rev-parse", "HEAD"), update.commit);
+  assert.equal(git(f.repo, "show", "HEAD:other.txt"), "moved");
+  reopenRunRepository(
+    { ...f.runRepository, currentHead: update.commit },
+    { git },
+  );
+  f.publisher.moveHead({
+    runRepository: f.runRepository,
+    from: update.commit,
+    to: head,
+  });
+  assert.equal(git(f.repo, "rev-parse", "refs/heads/factory-work"), head);
+  assert.equal(git(f.repo, "rev-parse", "HEAD"), head);
+  reopenRunRepository({ ...f.runRepository, currentHead: head }, { git });
+});
+
+test("moving the head refuses a workspace that is not at the commit it moves from or holds uncommitted changes", async (t) => {
+  const f = await fixture(t);
+  const head = await f.commitInRun("run\n");
+  assert.throws(
+    () =>
+      f.publisher.moveHead({
+        runRepository: f.runRepository,
+        from: f.startingCommit,
+        to: head,
+      }),
+    /is at .* not at/u,
+  );
+  await writeFile(join(f.repo, "f.txt"), "edited\n");
+  assert.throws(
+    () =>
+      f.publisher.moveHead({
+        runRepository: f.runRepository,
+        from: head,
+        to: f.startingCommit,
+      }),
+    /uncommitted changes/u,
+  );
+  assert.equal(git(f.repo, "rev-parse", "HEAD"), head);
 });
