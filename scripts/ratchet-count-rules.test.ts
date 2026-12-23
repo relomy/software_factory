@@ -123,6 +123,14 @@ test("JSX content is measured like any other, and unparseable content fails loud
   assert.throws(() => measure("export function ("));
 });
 
+test("blank lines and comments do not count toward the function length", () => {
+  const measure = countRules[linesRule]!.measure;
+  const blanks = `export function f(): void {\n${"  void 0;\n\n".repeat(110)}}\n`;
+  const comments = `export function f(): void {\n${"  // note\n  void 0;\n".repeat(110)}}\n`;
+  assert.equal(measure(blanks), 0);
+  assert.equal(measure(comments), 0);
+});
+
 function oxlintExcess(file: string): Record<string, number> {
   const result = spawnSync(
     join(root, "node_modules", ".bin", "oxlint"),
