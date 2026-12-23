@@ -147,6 +147,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
       await assertCanonicalAdmission({
         stateDirectory: canonical,
         selectedTaskId: "review-9",
+        repo: "owner/repo",
       });
     } finally {
       for (const proc of processes) proc.kill("SIGKILL");

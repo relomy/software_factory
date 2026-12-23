@@ -229,9 +229,20 @@ function isLegacySideFile(name: string, record: SavedRecord) {
   );
 }
 
+/** The lower-cased repository a saved record belongs to, or `undefined` when it names none readably. */
+function savedRecordRepository(record: SavedRecord & { repo?: unknown }) {
+  const repo =
+    recordKind(record) === "explore" && typeof record.repo === "string"
+      ? record.repo
+      : savedActivityTarget(record)?.repo;
+  return typeof repo === "string" && repo !== ""
+    ? repo.toLowerCase()
+    : undefined;
+}
+
 /**
- * Refuses managed admission while the canonical directory holds unresolved or ambiguous execution. Run under the
- * existing lease. It reads only the recognized top-level records of this one directory (never a scan of other
+ * Refuses managed admission while the canonical directory holds unresolved or ambiguous execution of the run's own
+ * repository. Run under the existing lease. It reads only the recognized top-level records of this one directory (never a scan of other
  * directories), and skips the selected task's own record, which has its own supported-recovery guards. A lock that
  * is absent, a saved terminal outcome or a manually cleared stale lock is not proof that descendants stopped, so
  * only a saved terminal engine outcome (an operator-abandoned running engine record is saved as one), a
@@ -240,10 +251,13 @@ function isLegacySideFile(name: string, record: SavedRecord) {
 export async function assertCanonicalAdmission({
   stateDirectory,
   selectedTaskId,
+  repo,
 }: {
   stateDirectory: string;
   selectedTaskId: string;
+  repo: string;
 }) {
+  const runRepo = repo.toLowerCase();
   const refuse: (name: string, why: string) => never = (name, why) => {
     throw new Error(
       `Managed activity refused: ${name} ${why}. Resolve it first (inspect and stop its work, then use a supported resume or explicit abandonment); a missing lock or manually cleared lease does not resolve it`,
@@ -270,9 +284,13 @@ export async function assertCanonicalAdmission({
       if (isLegacySideFile(name, record)) continue;
       refuse(name, "has an identity that does not match its filename");
     }
+    if (recordResolved(record)) continue;
+    // An unresolved record of another repository is that repository's to resolve; one with no readable repository
+    // blocks every repository.
+    const recordRepo = savedRecordRepository(record);
+    if (recordRepo !== undefined && recordRepo !== runRepo) continue;
     const abandonment = abandonmentEvidence(record);
     if (recordKind(record) === "explore") {
-      if (exploreResolved(record)) continue;
       refuse(
         name,
         abandonment.problem
@@ -280,7 +298,6 @@ export async function assertCanonicalAdmission({
           : "is an Explore record without trustworthy final-end evidence",
       );
     }
-    if (recordResolved(record)) continue;
     if (abandonment.present)
       refuse(
         name,

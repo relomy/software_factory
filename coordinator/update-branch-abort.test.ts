@@ -88,6 +88,7 @@ async function assertCleanedUp(context: Context) {
   await assertCanonicalAdmission({
     stateDirectory: context.state,
     selectedTaskId: "review-9",
+    repo: "owner/repo",
   });
 }
 

@@ -6,7 +6,7 @@ import { defaultStateDirectory } from "../engine.ts";
 import { retainExecutionLease } from "../execution-cleanup.ts";
 import { acquireLease, releaseLease } from "../lease.ts";
 import { resolveModelSelection } from "../model-selection.ts";
-import { writePrivate } from "../private-files.ts";
+import { saveRecordAtomicallySync } from "../save-record.ts";
 import {
   parseSavedWriterIdentity,
   type ActiveWriterIdentity,
@@ -107,7 +107,7 @@ export async function publishExploreRun(
   const statePath = join(directory, `${options.runId}.json`);
   let state: SavedExploreRun;
   const save = () =>
-    writePrivate(statePath, `${JSON.stringify(state, null, 2)}\n`);
+    saveRecordAtomicallySync(statePath, `${JSON.stringify(state, null, 2)}\n`);
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(new Error("Explore publication timed out")),

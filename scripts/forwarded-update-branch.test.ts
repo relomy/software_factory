@@ -207,5 +207,6 @@ process.exit(result.status ?? 1);
   await assertCanonicalAdmission({
     stateDirectory: state,
     selectedTaskId: "review-5",
+    repo: "owner/repo",
   });
 });
