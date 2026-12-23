@@ -134,7 +134,7 @@ function merged(
         number,
         unresolved(number, outcome.reason ?? "Still visible after the fix."),
       );
-    else if (stillAgain?.includes(index + 1))
+    else if (stillAgain?.includes(number))
       outcomes.set(
         number,
         unresolved(
@@ -193,8 +193,8 @@ export async function recheckFix(
     second.commits.length > 0 &&
     (await recheck.owed(true))
   ) {
-    const positions = found.map((_, index) => index + 1);
-    stillAgain = await retaken(runner, positions, retaking);
+    // Under their original numbers: the retake's prompt and answers use the numbers of the first fix.
+    stillAgain = await retaken(runner, still, retaking);
     if (!stillAgain) recheck.unchecked();
   }
   return merged(fix, second, still, stillAgain);

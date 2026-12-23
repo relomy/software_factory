@@ -152,7 +152,7 @@ test("a retake that shows every problem gone changes nothing and asks for no sec
 
 test("a problem still visible gets one more fix and one more retake, and is fixed when the second retake shows it gone", async () => {
   const { report, log, asked } = await recheckWith({
-    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([1, "fixed"])],
+    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([2, "fixed"])],
   });
   assert.deepEqual(log, [
     "owed",
@@ -175,7 +175,7 @@ test("a problem still visible gets one more fix and one more retake, and is fixe
 
 test("a problem still visible after the second retake is unresolved, and there is no third attempt", async () => {
   const { report, log } = await recheckWith({
-    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([1, "unresolved"])],
+    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([2, "unresolved"])],
   });
   assert.equal(log.filter((entry) => entry.startsWith("fix-")).length, 1);
   assert.equal(log.filter((entry) => entry === "open").length, 2);
@@ -300,4 +300,23 @@ test("a retake that changed the repository is discarded and not used", async () 
   );
   assert.deepEqual(log, ["unchecked"]);
   assert.deepEqual(report, firstFix());
+});
+
+test("the second retake lists the finding still visible under its own number, not the first finding", async () => {
+  const { report, prompts } = await recheckWith({
+    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([2, "unresolved"])],
+  });
+  assert.match(prompts[1]!, /^2\. .*Overlaps/mu);
+  assert.doesNotMatch(prompts[1]!, /Cut off/u);
+  assert.equal(dispositionOf(report, 1), "fixed");
+  assert.equal(dispositionOf(report, 2), "unresolved");
+});
+
+test("a second retake that shows the finding still visible gone settles that finding, whichever number it has", async () => {
+  const { report, log } = await recheckWith({
+    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([2, "fixed"])],
+  });
+  assert.ok(!log.includes("unchecked"));
+  assert.equal(dispositionOf(report, 1), "fixed");
+  assert.equal(dispositionOf(report, 2), "fixed");
 });
