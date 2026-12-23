@@ -62,7 +62,12 @@ const sizeOf: Record<string, { pattern: RegExp; limit: number }> = {
   },
 };
 
+let lintRuns = 0;
+// How many times oxlint has been spawned; the cache test reads it.
+export const oxlintRuns = () => lintRuns;
+
 function lint(dir: string, name: string, content: string) {
+  lintRuns++;
   const file = join(dir, name);
   const config = join(dir, "oxlintrc.json");
   writeFileSync(file, content);
@@ -76,7 +81,19 @@ function lint(dir: string, name: string, content: string) {
   return parseOxlintJson(result.stdout);
 }
 
+// Both rules measure the same text one after the other, and each text is
+// measured at the head and the base, so the last result is kept: one oxlint
+// run serves both rules.
+let last: { content: string; excess: Record<string, number> } | undefined;
+
 function excessOver(content: string): Record<string, number> {
+  if (last?.content === content) return last.excess;
+  const excess = measureWithOxlint(content);
+  last = { content, excess };
+  return excess;
+}
+
+function measureWithOxlint(content: string): Record<string, number> {
   const dir = mkdtempSync(join(tmpdir(), "ratchet-count-"));
   try {
     // A parse error comes back without a rule code, which parseOxlintJson

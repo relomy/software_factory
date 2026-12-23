@@ -13,6 +13,7 @@ import {
   countRules,
   functionLimits,
   linesRule,
+  oxlintRuns,
 } from "./ratchet-count-rules.ts";
 import { parseOxlintJson } from "./ratchet-oxlint.ts";
 import { runRatchet, type Source } from "./ratchet.ts";
@@ -242,4 +243,12 @@ test("the local limits are the ones ts-standard sets", () => {
   };
   assert.equal(functionLimits[linesRule], lines[1].max);
   assert.equal(functionLimits[complexityRule], complexity[1].max);
+});
+
+test("one oxlint run serves both rules for the same content", () => {
+  const content = longFunction("cacheProbe", 205) + "// unique probe\n";
+  const before = oxlintRuns();
+  assert.equal(countRules[linesRule]!.measure(content), 7);
+  assert.equal(countRules[complexityRule]!.measure(content), 0);
+  assert.equal(oxlintRuns() - before, 1);
 });
