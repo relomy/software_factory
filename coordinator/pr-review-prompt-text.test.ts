@@ -328,6 +328,10 @@ test("the retake prompt names the findings, the directory and each filename, and
   assert.match(text, /\/shots\/retake/u);
   assert.match(text, /after--card--390\.png/u);
   assert.doesNotMatch(text, /\{\{/u);
+  assert.match(
+    text,
+    /A problem that screenshots cannot show is `fixed`: this turn judges only what can be seen\./u,
+  );
   const example = /\{"report":\{.*\}\}/u.exec(text)?.[0];
   assert.ok(example);
   assert.equal(readAgentResult(example, PR_REVIEW_FIX).kind, "valid");

@@ -14,4 +14,4 @@ When you are done, give your result as your final output, in its `report` member
 
 {"report":{"result":"fixed","outcomes":[{"number":1,"status":"fixed","reason":null,"commit":null},{"number":2,"status":"unresolved","reason":"What is still visible, and in which screenshot.","commit":null}]}}
 
-`status` is `fixed` when the problem is gone in the new screenshots and `unresolved` when it is still visible; an unresolved outcome needs a `reason`. `commit` is always `null`.
+`status` is `fixed` when the problem is gone in the new screenshots and `unresolved` when it is still visible; an unresolved outcome needs a `reason`. A problem that screenshots cannot show is `fixed`: this turn judges only what can be seen. `commit` is always `null`.
