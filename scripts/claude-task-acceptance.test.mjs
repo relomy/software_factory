@@ -11,7 +11,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import {
-  access,
   mkdir,
   mkdtemp,
   readFile,
@@ -22,6 +21,7 @@ import {
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { listLeases } from "../coordinator/lease.ts";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { sandboxExecAvailable } from "../coordinator/test-capabilities.ts";
 import { agentPhaseHarness } from "../coordinator/agent-phase-harness.ts";
@@ -435,9 +435,7 @@ for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
         assert.equal(git(source, "rev-parse", "HEAD"), head);
         assert.equal(git(source, "status", "--porcelain"), "");
         assert.equal(git(state.runRepository.repositoryPath, "remote"), "");
-        await assert.rejects(access(join(root, "state", "active-task.lock")), {
-          code: "ENOENT",
-        });
+        assert.deepEqual(await listLeases(join(root, "state")), []);
         assert.deepEqual(
           // The review records its standards session, its first turn and its list turn, one item each.
           wrapped.evidence

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, lstat, mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ import {
   taskConfiguration,
   verifyTask,
 } from "./claude-task-acceptance/task-run.ts";
-import { isMissing } from "../coordinator/missing-file.ts";
+import { listLeases } from "../coordinator/lease.ts";
 
 export {
   describeCleanup,
@@ -204,15 +204,7 @@ async function main() {
         status: resolvedModel?.status ?? null,
       }),
     );
-    summary.leasePresent = await access(
-      join(root, "state", "active-task.lock"),
-    ).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => {
-        if (isMissing(error)) return false;
-        throw error;
-      },
-    );
+    summary.leasePresent = (await listLeases(join(root, "state"))).length > 0;
     summary.cleanup = describeCleanup(outcome);
     await writeFile(
       join(root, "harness.json"),

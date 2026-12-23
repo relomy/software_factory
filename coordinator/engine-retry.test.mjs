@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { executionRun } from "./execution-run.ts";
-import { acquireLease } from "./lease.ts";
+import { acquireLease, listLeases } from "./lease.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize Git env scrubbing for this test's temporary repositories.
 import "./test-git-env.ts";
 import { runTask } from "./engine.ts";
@@ -235,9 +235,7 @@ test("retryEnded option guards run before acquiring a lease", async (t) => {
         runTask(task, {}, directory, options),
         /Retrying an ended run requires/,
       );
-      await assert.rejects(readFile(join(directory, "active-task.lock")), {
-        code: "ENOENT",
-      });
+      assert.deepEqual(await listLeases(directory), []);
     }),
   ]);
 });
