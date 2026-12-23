@@ -6,9 +6,11 @@ The implementation phase has no browser. For an allowlisted repository its promp
 
 ## Opt-in
 
-The allowlist is coordinator code, `coordinator/browser-review-runner/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. It includes `relomy/dk_dashboard`, `relomy/factory_ops` and `relomy/FantasyFootballTracker`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.
+The allowlist is coordinator code, `coordinator/browser-review-runner/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. It includes `relomy/dk_dashboard`, `relomy/factory_ops`, `relomy/FantasyFootballTracker` and `relomy/nba_sheet`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.
 
 FantasyFootballTracker starts with `npm --prefix web run dev:mock -- --host 127.0.0.1`. Vite serves the synthetic API fixtures from the web checkout. Changes to the web source, public assets, HTML entry point, Vite configuration or mock environment require screenshots.
+
+nba_sheet starts with `node node_modules/vite/bin/vite.js --host 127.0.0.1`, the Vite dev server for its synthetic example slate. Its `/api` answers 404, so the page runs on the synthetic data alone. Changes to the web source, public assets, the synthetic example snapshot (`web/fixtures/synthetic-example-snapshot.json`), the HTML entry point or the Vite configuration require screenshots. The server command runs from `node_modules` in the checkout, so the repository's factory setup must install dependencies before a review starts.
 
 If the installed Sandcastle lacks the native `machServices` option, an opted-in run stops before its first phase, an implementation run before implementation, with an error that says to run `npm run setup` ([ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md)). It stops there too when the browser tooling is not [provisioned](#provisioning).
 

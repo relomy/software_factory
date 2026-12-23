@@ -34,8 +34,34 @@ test("a checkout whose origin is relomy/factory_ops gets its fixture-only dashbo
   }
 });
 
+test("a checkout whose origin is relomy/nba_sheet gets its Vite server on the synthetic slate", async () => {
+  const path = await checkoutOf("https://github.com/relomy/nba_sheet.git");
+  try {
+    const target = browserValidationTarget({ repositoryPath: path });
+    assert.equal(target?.repository, "relomy/nba_sheet");
+    assert.equal(
+      target?.fixture,
+      "nba_sheet synthetic example slate (Vite dev server, /api answers 404)",
+    );
+    assert.equal(
+      target?.serverCommand,
+      "node node_modules/vite/bin/vite.js --host 127.0.0.1",
+    );
+    assert.deepEqual(target?.uiPaths, [
+      "web/src/",
+      "web/public/",
+      "web/fixtures/synthetic-example-snapshot.json",
+      "index.html",
+      "vite.config.ts",
+    ]);
+  } finally {
+    await rm(path, { recursive: true, force: true });
+  }
+});
+
 test("every allowlisted UI path is a directory or a filename prefix, or names one file", async () => {
   const origins = [
+    "https://github.com/relomy/nba_sheet.git",
     "https://github.com/relomy/FantasyFootballTracker.git",
     "https://github.com/relomy/factory_ops.git",
     "https://github.com/relomy/dk_dashboard.git",

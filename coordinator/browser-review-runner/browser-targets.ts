@@ -10,12 +10,29 @@ export interface BrowserTarget {
   // The paths whose change requires screenshots (visual-evidence.ts): a directory ends in `/`, a filename prefix ends
   // in `*` (`src/lib/live*`), and any other entry is one exact file. A `*` anywhere else matches literally, so a
   // test over the allowlist rejects it. A target repository's own document lists the same paths, so keep both lists the
-  // same: dk_dashboard's is `docs/TESTING.md`, "Before claiming completion", item 6. The other targets have no such list.
+  // same: dk_dashboard's is `docs/TESTING.md`, "Before claiming completion", item 6, and nba_sheet's is its `docs/TESTING.md`,
+  // which a separate PR adds. The other targets have no such list.
   uiPaths: string[];
 }
 
 // Keys are lower case: GitHub slugs are case-insensitive.
 const TARGETS = new Map<string, BrowserTarget>([
+  [
+    "relomy/nba_sheet",
+    {
+      repository: "relomy/nba_sheet",
+      fixture:
+        "nba_sheet synthetic example slate (Vite dev server, /api answers 404)",
+      serverCommand: "node node_modules/vite/bin/vite.js --host 127.0.0.1",
+      uiPaths: [
+        "web/src/",
+        "web/public/",
+        "web/fixtures/synthetic-example-snapshot.json",
+        "index.html",
+        "vite.config.ts",
+      ],
+    },
+  ],
   [
     "relomy/fantasyfootballtracker",
     {
