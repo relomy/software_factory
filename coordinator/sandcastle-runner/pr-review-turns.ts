@@ -181,7 +181,7 @@ type FixChecking = Pick<
 >;
 
 // What the fix turn needs of a model turn: its reply, and whether the session can be resumed for it.
-export interface FixSession {
+interface FixSession {
   stdout: string;
   resume?: unknown;
 }
