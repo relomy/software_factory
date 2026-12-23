@@ -5,7 +5,9 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { abandonExecution } from "./abandon.ts";
 import { acquireLease, listLeases, releaseLease } from "./lease.ts";
+import { runPruneCommand } from "./prune.ts";
 
 const HELD = /Another task holds the single-active-task lease/;
 
@@ -110,3 +112,37 @@ test("a refusal names the lease file it found, whichever kind holds it", async (
     );
   });
 });
+
+for (const kept of [false, true])
+  test(`prune and abandon are refused while a ${kept ? "retained " : ""}repository lease exists, and name it`, async () => {
+    await withDirectory(async (directory) => {
+      const lease = await acquireLease(directory, "held", "o/n");
+      if (kept) {
+        lease.cleanupError = "children not confirmed stopped";
+        await releaseLease(lease, "held");
+      }
+      const stderr: string[] = [];
+      assert.equal(
+        await runPruneCommand(["--state-dir", directory], {
+          stderr: (line) => stderr.push(line),
+          stdout: () => {},
+        }),
+        1,
+      );
+      assert.match(stderr.join("\n"), /lease repo-lease\.o\+n\.lock/);
+      await assert.rejects(
+        abandonExecution({
+          stateDirectory: directory,
+          taskId: "held",
+          reason: "operator inspected",
+          attestStopped: true,
+          expectedDigest: "a".repeat(64),
+        }),
+        /lease repo-lease\.o\+n\.lock/,
+      );
+      assert.deepEqual(
+        (await listLeases(directory)).map(({ path }) => path.split("/").pop()),
+        ["repo-lease.o+n.lock"],
+      );
+    });
+  });
