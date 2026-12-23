@@ -73,6 +73,8 @@ export async function retainSets({
       directory,
       destination,
       (name) => isBefore(name) && !have.has(name),
+      // The carried shots share the cap with the retake's own.
+      retained.length,
     );
     retained.push(...carried.retained);
   }

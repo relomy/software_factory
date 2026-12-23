@@ -79,8 +79,10 @@ export { browserValidationTarget, visualEvidenceRequirement };
 export {
   completesRetake,
   requiredNames,
+  retainSets,
   retakeOwed,
 } from "./browser-review-runner/visual-retakes.ts";
+export { MAX_SCREENSHOTS };
 
 // The review comment's note when the screenshots could not be retaken after a fix that changed the UI.
 const UNCHECKED_FIX_NOTE =

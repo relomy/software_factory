@@ -1,9 +1,14 @@
 // The rule for which screenshots are a complete retake and when one is owed.
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   completesRetake,
+  MAX_SCREENSHOTS,
   requiredNames,
+  retainSets,
   retakeOwed,
 } from "./browser-review-runner.ts";
 
@@ -56,4 +61,38 @@ test("a retake is owed only when a changed path is under a UI path", () => {
   assert.equal(retakeOwed(["web/src/"], ["web/src/NflView.tsx"]), true);
   assert.equal(retakeOwed(["web/src/"], ["docs/a.md", "api/x.ts"]), false);
   assert.equal(retakeOwed(["web/src/"], []), false);
+});
+
+test("the published set never holds more than the cap, carried-over before screenshots included", async () => {
+  const root = await mkdtemp(join(tmpdir(), "retakes-"));
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from("png"),
+  ]);
+  const first = join(root, "first");
+  const retake = join(root, "retake");
+  await mkdir(first);
+  await mkdir(retake);
+  await Promise.all(
+    Array.from({ length: 6 }, (_, index) =>
+      Promise.all([
+        writeFile(join(first, `before--s${index}--390.png`), png),
+        writeFile(join(first, `after--s${index}--390.png`), png),
+        writeFile(join(retake, `after--s${index}--390.png`), png),
+        writeFile(join(retake, `extra-${index}.png`), png),
+      ]),
+    ),
+  );
+  const { retained } = await retainSets({
+    directory: first,
+    codeCommit: "a".repeat(40),
+    retakes: [{ directory: retake, commit: "b".repeat(40), names: [] }],
+    destination: join(root, "published"),
+    stateDirectory: root,
+  });
+  assert.equal(retained.length, MAX_SCREENSHOTS);
+  assert.equal(
+    retained.filter(({ name }) => name.startsWith("after--")).length,
+    6,
+  );
 });

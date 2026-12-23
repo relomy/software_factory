@@ -96,6 +96,8 @@ export async function retainScreenshots(
   destination: string,
   // Keeps only the files whose name it accepts.
   only?: (name: string) => boolean,
+  // Screenshots already kept for the same set elsewhere: they count toward the cap.
+  already = 0,
 ) {
   return await checkScreenshots(
     directory,
@@ -106,6 +108,7 @@ export async function retainScreenshots(
       return path;
     },
     only,
+    already,
   );
 }
 
@@ -129,6 +132,7 @@ async function checkScreenshots(
   directory: string,
   keep: Keep,
   only?: (name: string) => boolean,
+  already = 0,
 ) {
   const result: Retention = { retained: [], rejected: [] };
   const reject = (name: string, reason: string) => {
@@ -147,7 +151,7 @@ async function checkScreenshots(
     return result;
   }
   try {
-    await checkFiles(directory, keep, result, reject, only);
+    await checkFiles(directory, keep, result, reject, only, already);
   } catch (error) {
     // The sandbox can make its own files unreadable. That costs evidence, never the review's outcome.
     reject("screenshots", `could not be kept: ${errorMessageText(error)}`);
@@ -161,6 +165,7 @@ async function checkFiles(
   result: Retention,
   reject: (name: string, reason: string) => void,
   only: (name: string) => boolean = () => true,
+  already = 0,
 ) {
   // Past the cap, a "before" gives way to every "after".
   const names = (await readdir(directory))
@@ -181,7 +186,7 @@ async function checkFiles(
       reject(name, reason);
       continue;
     }
-    if (result.retained.length >= MAX_SCREENSHOTS) {
+    if (already + result.retained.length >= MAX_SCREENSHOTS) {
       reject(name, `over the limit of ${MAX_SCREENSHOTS} screenshots`);
       continue;
     }
