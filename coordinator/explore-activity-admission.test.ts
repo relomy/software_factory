@@ -4,9 +4,15 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
+import { report } from "./fixtures/explore.ts";
 import { exploreFinalEnded } from "./activity.ts";
 import {
   fakeTracker,
@@ -239,4 +245,72 @@ test("a running record of another repository admits an Explore run, and one of i
       { rejects: true },
     );
     assert.match(refused.thrown.message, /task-same\.json/u);
+  }));
+
+test("runs for two repositories overlap in one state directory, and a second run for one of them is refused", () =>
+  withExploreFixture(async (fixture) => {
+    const elsewhere = await mkdtemp(join(tmpdir(), "factory-expl-other-"));
+    try {
+      // A second repository, `other/project`, beside the fixture's `owner/project`.
+      const other = createScratchRepo(join(elsewhere, "source"));
+      git(
+        other,
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/other/project.git",
+      );
+      await writeFile(join(other, "README.md"), "seed\n");
+      git(other, "add", ".");
+      git(other, "commit", "-q", "-m", "seed");
+      const argsFor = (repository: string) => {
+        const args = fixture.args();
+        args[args.indexOf("--repo") + 1] = repository;
+        return args;
+      };
+      // The first run holds its record unresolved, and its lease, until released.
+      let started!: () => void;
+      const running = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const first = fixture.run(
+        argsFor(fixture.source),
+        fixture.seams({
+          tracker: fakeTracker({ labels: ["bug"] }),
+          async run() {
+            started();
+            await gate;
+            return report;
+          },
+        }).dependencies,
+      );
+      await running;
+      try {
+        // Admitted beside it: the running record is of another repository.
+        const second = await fixture.run(
+          argsFor(other),
+          fixture.seams({ tracker: fakeTracker({ labels: ["bug"] }) })
+            .dependencies,
+        );
+        assert.equal(second.code, 0, second.err.join("\n"));
+        // Refused: the running run's repository is the same.
+        const again = await fixture.run(
+          argsFor(fixture.source),
+          fixture.seams({ tracker: fakeTracker({ labels: ["bug"] }) })
+            .dependencies,
+          { rejects: true },
+        );
+        assert.match(again.thrown.message, /repo-lease\.owner\+project\.lock/u);
+      } finally {
+        release();
+      }
+      const done = await first;
+      assert.equal(done.code, 0, done.err.join("\n"));
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
   }));
