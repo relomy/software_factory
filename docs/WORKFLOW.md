@@ -9,6 +9,12 @@
 - A PR that adds, removes or reorders an agent step updates [how-a-run-works.md](how-a-run-works.md): one diagram per kind of run, a box only when an agent step or a main outcome changes.
 - End at a ready-for-review PR. CI is the gate; the operator merges, only on a green CI check.
 
+## Updating a PR branch
+
+Update a PR branch when it conflicts with `main`, or when `main` has changed tooling, dependencies or CI since the branch was cut (CI tests the PR head, so an old branch can fail with a misleading error). Being behind is not a reason by itself.
+
+Apply [`agent:update-branch`](coordinator/run-lifecycle.md#updating-a-pull-requests-branch). If it stops because of workflow files, or you already have the branch checked out, merge `origin/main` locally, run the checks and push. Never rebase or force-push a PR branch.
+
 ## Reviewing a PR
 
 1. Check out the PR head detached in a worktree: `gh pr checkout <number> --detach`.
