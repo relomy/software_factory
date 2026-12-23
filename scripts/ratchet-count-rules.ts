@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseOxlintJson } from "./ratchet-oxlint.ts";
 import type { CountRule } from "./ratchet.ts";
 
 export const linesRule = "eslint(max-lines-per-function)";
@@ -44,6 +45,12 @@ const oxlint = join(
   "oxlint",
 );
 
+// How oxlint 1.94.0 (pinned in package.json) words a function that is over a
+// limit, in the `message` of its `--format json` diagnostics:
+//   The function `f` has too many lines (253). Maximum allowed is 200.
+//   function `f` has a complexity of 51. Maximum allowed is 40.
+// The agreement test in ratchet-count-rules.test.ts lints repository files
+// with real oxlint, so a reworded message fails there instead of reading as 0.
 const sizeOf: Record<string, { pattern: RegExp; limit: number }> = {
   [linesRule]: {
     pattern: /too many lines \((\d+)\)/,
@@ -68,15 +75,12 @@ function excessOver(content: string): Record<string, number> {
       { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
     );
     if (result.error) throw result.error;
-    const parsed = JSON.parse(result.stdout) as {
-      diagnostics: { code: string; message: string }[];
-    };
     const excess: Record<string, number> = {};
-    for (const { code, message } of parsed.diagnostics) {
-      const measured = sizeOf[code];
+    for (const { rule, message } of parseOxlintJson(result.stdout)) {
+      const measured = sizeOf[rule];
       if (!measured) continue;
       const size = Number(measured.pattern.exec(message)?.[1]);
-      excess[code] = (excess[code] ?? 0) + size - measured.limit;
+      excess[rule] = (excess[rule] ?? 0) + size - measured.limit;
     }
     return excess;
   } finally {
