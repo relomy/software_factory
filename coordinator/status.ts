@@ -4,7 +4,8 @@ import { defaultStateDirectory } from "./engine.ts";
 import { contentDigest } from "./abandon.ts";
 import { inspect } from "./status-inspection.ts";
 import { isMissing } from "./missing-file.ts";
-import { listLeases } from "./lease.ts";
+import { leaseCovers, listLeases } from "./lease.ts";
+import { savedActivityTarget } from "./activity.ts";
 
 type InspectRequest = Parameters<typeof inspect>[0];
 type Task = Awaited<ReturnType<typeof inspect>>;
@@ -107,7 +108,15 @@ export async function runStatusCommand(
         digest: digests.get(path)!,
         directory,
         lease: leases.find((held) => held.taskId === taskId) ?? null,
-        leaseErrors,
+        // A repository's lease that cannot be read leaves only that repository's tasks incomplete.
+        leaseErrors: leaseErrors.filter((error) =>
+          leaseCovers(
+            error.path,
+            savedActivityTarget(
+              state as Parameters<typeof savedActivityTarget>[0],
+            )?.repo,
+          ),
+        ),
         errors,
         observe: dependencies.observeProcess!,
       }),

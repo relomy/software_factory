@@ -312,3 +312,76 @@ test("status lists a lease it cannot read, beside the error", async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("an unreadable repository lease marks incomplete only that repository's tasks and those with no known repository", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
+  try {
+    await writeFile(join(directory, "repo-lease.o+bad.lock"), "{not json");
+    await Promise.all(
+      (
+        [
+          ["bad", { repo: "O/Bad", issue: 1 }],
+          ["good", { repo: "o/good", issue: 2 }],
+          ["unknown", undefined],
+        ] as const
+      ).map(async ([taskId, sourceAssociation]) =>
+        writeFile(
+          join(directory, `${taskId}.json`),
+          JSON.stringify({
+            taskId,
+            status: "human-review",
+            currentPhase: "finished",
+            sourceAssociation,
+          }),
+        ),
+      ),
+    );
+    const output = JSON.parse(
+      spawnSync(
+        process.execPath,
+        ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
+        { encoding: "utf8" },
+      ).stdout,
+    );
+    const incomplete = (output.tasks as { taskId: string; reasons: string[] }[])
+      .filter((task) =>
+        task.reasons.includes("Inspection is incomplete for this task"),
+      )
+      .map((task) => task.taskId)
+      .toSorted();
+    assert.deepEqual(incomplete, ["bad", "unknown"]);
+    assert.equal(output.complete, false);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("an unreadable whole-directory lease marks every task incomplete", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
+  try {
+    await writeFile(join(directory, "active-task.lock"), "{not json");
+    await writeFile(
+      join(directory, "good.json"),
+      JSON.stringify({
+        taskId: "good",
+        status: "human-review",
+        currentPhase: "finished",
+        sourceAssociation: { repo: "o/good", issue: 2 },
+      }),
+    );
+    const output = JSON.parse(
+      spawnSync(
+        process.execPath,
+        ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
+        { encoding: "utf8" },
+      ).stdout,
+    );
+    assert.ok(
+      output.tasks[0].reasons.includes(
+        "Inspection is incomplete for this task",
+      ),
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

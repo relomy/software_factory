@@ -163,3 +163,13 @@ test("a repository name that is not owner/name is refused, not widened to the wh
     }
   });
 });
+
+test("a refusal by a lease that cannot be read says how to clear it", async () => {
+  await withDirectory(async (directory) => {
+    await writeFile(join(directory, "repo-lease.o+n.lock"), "");
+    await assert.rejects(
+      acquireLease(directory, "r", "o/n"),
+      /an unreadable lease; lease repo-lease\.o\+n\.lock\).*remove it by hand/s,
+    );
+  });
+});

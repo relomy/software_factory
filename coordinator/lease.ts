@@ -44,6 +44,23 @@ function repositoryLeaseName(
   return `${REPOSITORY_PREFIX}${match[1]!.toLowerCase()}+${match[2]!.toLowerCase()}${REPOSITORY_SUFFIX}`;
 }
 
+/**
+ * Whether a lease file can hold up a run for `repository`: the whole-directory lease holds up every run, a repository
+ * lease only that repository's. A run whose repository is not known is held up by every lease.
+ */
+export function leaseCovers(
+  path: string,
+  repository: string | null | undefined,
+): boolean {
+  const file = basename(path);
+  if (!file.startsWith(REPOSITORY_PREFIX) || !repository) return true;
+  try {
+    return repositoryLeaseName(repository) === file;
+  } catch {
+    return true;
+  }
+}
+
 const isLeaseFile = (name: string) =>
   name === DIRECTORY_LEASE ||
   (name.startsWith(REPOSITORY_PREFIX) && name.endsWith(REPOSITORY_SUFFIX));
@@ -77,19 +94,21 @@ export async function listLeases(
   );
 }
 
+const UNREADABLE = "an unreadable lease";
+
 async function describeHolder(path: string) {
   try {
     const current: LeaseRecord = JSON.parse(await readFile(path, "utf8"));
     return `task ${current.taskId}, pid ${current.pid}${current.cleanupError ? `; ${current.cleanupError}` : ""}`;
   } catch {
-    return "an unreadable lease";
+    return UNREADABLE;
   }
 }
 
 // The refusal: the holder, and the lease file that holds it.
 const held = (owner: string, foundPath: string, cause?: unknown) =>
   new Error(
-    `Another task holds the single-active-task lease (${owner}; lease ${basename(foundPath)})`,
+    `Another task holds the single-active-task lease (${owner}; lease ${basename(foundPath)})${owner === UNREADABLE ? "; it cannot be read, so check that nothing holds it, then remove it by hand" : ""}`,
     { cause },
   );
 
