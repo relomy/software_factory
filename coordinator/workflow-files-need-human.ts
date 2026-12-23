@@ -29,12 +29,38 @@ export class WorkflowFilesNeedHuman extends Error {
   }
 }
 
+/** GitHub refused the push of `commit` for a workflow file, though the run's own diff has none: it compares the new branch
+ * with the current base, so a base that changed a workflow file since the run began looks like the run's change. */
+export class WorkflowPushRefused extends Error {
+  readonly commit?: string;
+
+  constructor(message: string, commit?: string) {
+    super(message);
+    this.name = "WorkflowPushRefused";
+    if (commit) this.commit = commit;
+  }
+}
+
+/**
+ * What the run's own commits are compared with. A run that merged the base's tip (`update-from-base.ts`) is compared
+ * with that tip by net difference, so the files the base changed are not counted as the run's.
+ */
+export function ownDiffRange(state: {
+  startingCommit?: string;
+  baseUpdate?: { baseTip: string };
+}): { startingCommit: string; netOnly?: true } {
+  return state.baseUpdate
+    ? { startingCommit: state.baseUpdate.baseTip, netOnly: true }
+    : { startingCommit: state.startingCommit! };
+}
+
 /** What the pre-checks refusal reads of the publication writers: the diff's files and the retained commit. */
 export interface WorkflowFilesGit {
   changedFiles?: (request: {
     startingCommit: string;
     commit: string;
     runRepository: unknown;
+    netOnly?: boolean;
   }) => Promise<readonly { path: string }[]>;
   retainCommit?: (request: {
     runRepository: unknown;
@@ -53,6 +79,7 @@ export async function refuseWorkflowFiles({
   publication?: { git?: WorkflowFilesGit } | undefined;
   state: {
     startingCommit?: string;
+    baseUpdate?: { baseTip: string };
     currentHead: string;
     runRepository?: unknown;
   };
@@ -63,7 +90,7 @@ export async function refuseWorkflowFiles({
   const files = workflowPaths(
     (
       await git.changedFiles({
-        startingCommit: state.startingCommit,
+        ...ownDiffRange(state),
         commit: state.currentHead,
         runRepository: state.runRepository,
       })

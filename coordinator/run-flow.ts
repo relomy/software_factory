@@ -15,11 +15,93 @@ import {
   refuseWorkflowFiles,
   WorkflowFilesNeedHuman,
 } from "./workflow-files-need-human.ts";
+import { publishWithBaseUpdate } from "./update-from-base.ts";
 import { InvalidPrTitle } from "./invalid-pr-title.ts";
 import { errorMessageText } from "./error-output.ts";
 import { stopCodeOf } from "./stop-code.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
+
+/** A publication recovery: checks the saved head again, then publishes it, or only reports on a published pull request. */
+async function resumePublicationRun({
+  state,
+  statePath,
+  task,
+  publication,
+  phase,
+  acceptOnce,
+  rangeRejected,
+  publish,
+}: Pick<
+  RunFlowScope,
+  | "state"
+  | "statePath"
+  | "task"
+  | "publication"
+  | "phase"
+  | "acceptOnce"
+  | "rangeRejected"
+  | "publish"
+>): Promise<SavedRun> {
+  const recovery = state.events.findLast(
+    (event: { type?: string } | undefined) => event?.type === "resume",
+  );
+  await acceptOnce();
+  const checks = await phase("checks", { head: state.currentHead });
+  const rejected =
+    checks.result === "passed" ? await rangeRejected(checks) : null;
+  if (checks.result !== "passed" || rejected)
+    return await finish(
+      statePath,
+      state,
+      "checks-failed",
+      checksFailed(state, {
+        failedStage: "publication-recovery-checks",
+        findings: rejected?.findings ?? checks.findings ?? [],
+      }),
+    );
+  if (!recovery)
+    throw new Error(
+      "The saved run records no publication resume; inspect the saved run",
+    );
+  if (recovery.reportOnly) {
+    state.currentPhase = "publication";
+    const intent = publicationIntent(state)!;
+    if (!state.publication)
+      throw new Error(
+        "The saved run records no publication to report on; inspect the saved run",
+      );
+    if (
+      intent.branch !== state.publication.branch ||
+      intent.base !== (publication?.base ?? "main")
+    )
+      throw new Error(
+        "The publication branch or base differs from the saved destination; inspect the saved run",
+      );
+    await publishDraftPullRequest({
+      publication: publication as Parameters<
+        typeof publishDraftPullRequest
+      >[0]["publication"],
+      task,
+      state,
+      recovery: true,
+      reportOnly: true,
+    });
+  } else {
+    const ended = await publishWithBaseUpdate({
+      state,
+      statePath,
+      phase,
+      publication,
+      publish,
+    });
+    if (ended) return ended;
+  }
+  return await finish(statePath, state, "human-review", {
+    publicationRecovered: !recovery.reportOnly,
+    ...(recovery.reportOnly ? { findings: [] } : {}),
+  });
+}
 
 export async function runFlow({
   state,
@@ -51,59 +133,17 @@ export async function runFlow({
         record: recordRunRepository,
       });
     }
-    if (resumePublication) {
-      const recovery = state.events.findLast(
-        (event: { type?: string } | undefined) => event?.type === "resume",
-      );
-      await acceptOnce();
-      const checks = await phase("checks", { head: state.currentHead });
-      const rejected =
-        checks.result === "passed" ? await rangeRejected(checks) : null;
-      if (checks.result !== "passed" || rejected)
-        return await finish(
-          statePath,
-          state,
-          "checks-failed",
-          checksFailed(state, {
-            failedStage: "publication-recovery-checks",
-            findings: rejected?.findings ?? checks.findings ?? [],
-          }),
-        );
-      if (!recovery)
-        throw new Error(
-          "The saved run records no publication resume; inspect the saved run",
-        );
-      if (recovery.reportOnly) {
-        state.currentPhase = "publication";
-        const intent = publicationIntent(state)!;
-        if (!state.publication)
-          throw new Error(
-            "The saved run records no publication to report on; inspect the saved run",
-          );
-        if (
-          intent.branch !== state.publication.branch ||
-          intent.base !== (publication?.base ?? "main")
-        )
-          throw new Error(
-            "The publication branch or base differs from the saved destination; inspect the saved run",
-          );
-        await publishDraftPullRequest({
-          publication: publication as Parameters<
-            typeof publishDraftPullRequest
-          >[0]["publication"],
-          task,
-          state,
-          recovery: true,
-          reportOnly: true,
-        });
-      } else {
-        await publish();
-      }
-      return await finish(statePath, state, "human-review", {
-        publicationRecovered: !recovery.reportOnly,
-        ...(recovery.reportOnly ? { findings: [] } : {}),
+    if (resumePublication)
+      return await resumePublicationRun({
+        state,
+        statePath,
+        task,
+        publication,
+        phase,
+        acceptOnce,
+        rangeRejected,
+        publish,
       });
-    }
     if (!resumeChecks && !reviewPullRequest) {
       const implementation = await phase("implementation");
       const { summary, choices, blocker, diffSummary } = implementation;
@@ -152,7 +192,14 @@ export async function runFlow({
 
       if (publication && state.publication?.commit !== state.currentHead) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        await publish();
+        const ended = await publishWithBaseUpdate({
+          state,
+          statePath,
+          phase,
+          publication,
+          publish,
+        });
+        if (ended) return ended;
       }
 
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.

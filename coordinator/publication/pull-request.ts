@@ -13,6 +13,7 @@ import { InvalidPrTitle, type TitleCheck } from "../invalid-pr-title.ts";
 import {
   workflowPaths,
   WorkflowFilesNeedHuman,
+  ownDiffRange,
 } from "../workflow-files-need-human.ts";
 import type { ChangedFile } from "./git-publisher.ts";
 
@@ -50,6 +51,7 @@ interface PublicationGit {
     startingCommit: string;
     commit: string;
     runRepository?: PublicationRunRepository;
+    netOnly?: boolean;
   }) => Promise<ChangedFile[]>;
   remoteBranchSha: (request: {
     branch: string;
@@ -94,6 +96,8 @@ export interface PublishState extends SavedDiffBaseInputs {
   publishedChanges?: { head: string; files: ChangedFile[] };
   currentHead: string;
   startingCommit?: string;
+  // Set once the run merged the base's tip into its commits (`update-from-base.ts`).
+  baseUpdate?: { baseTip: string };
   runRepository?: PublicationRunRepository;
   executionConfig?: { setupCommands?: string[] } & Record<string, unknown>;
   prTitle?: unknown;
@@ -181,7 +185,7 @@ export async function publishDraftPullRequest({
   };
   const setupCommands = state.executionConfig?.setupCommands ?? [];
   const changedFiles = await git.changedFiles({
-    startingCommit: state.startingCommit,
+    ...ownDiffRange(state),
     commit,
     runRepository: state.runRepository,
   });

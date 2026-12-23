@@ -13,8 +13,21 @@ type CheckCorrection = ReturnType<typeof makeCheckCorrection>;
 // lists the files a run changed and retains its commit.
 interface PublicationWriters {
   base?: string;
-  git?: WorkflowFilesGit;
+  git?: WorkflowFilesGit & {
+    updateFromBase?: (request: {
+      runRepository: SavedRun["runRepository"];
+      commit: string;
+      base: string;
+      recovery?: boolean;
+    }) => Promise<BaseUpdate>;
+  };
 }
+
+/** How merging the base's current tip into a run's commits went (`publication/git-publisher.ts`). */
+export type BaseUpdate =
+  | { result: "merged"; commit: string; baseTip: string }
+  | { result: "conflict"; baseTip: string; files: string[] }
+  | { result: "up-to-date"; baseTip: string };
 
 export interface RunFlowScope {
   state: SavedRun;

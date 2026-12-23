@@ -8,6 +8,10 @@ import { hostGit } from "../host-git.ts";
 import { privateGitSetup } from "../private-git-setup.ts";
 import { validatePublication } from "../publication-validation.ts";
 import type { Wait } from "../retry-delays.ts";
+import { mergeBaseTip } from "./base-update.ts";
+import { listChangedFiles, type ChangedFile } from "./changed-files.ts";
+
+export type { ChangedFile };
 import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
 import {
   publishScreenshots,
@@ -24,12 +28,6 @@ function assertPublicationDestination(destination: string) {
       "Publication validation requires a destination URL without embedded credentials or query parameters",
     );
 }
-
-/** A path the run's commits touched, with its net line counts from the merge-base to the published head. */
-export type ChangedFile = { path: string } & (
-  | { added: number; deleted: number }
-  | { binary: true }
-);
 
 interface GitRunRepository {
   repositoryPath: string;
@@ -130,50 +128,21 @@ export function createGitPublisher({
       startingCommit,
       commit,
       runRepository,
+      netOnly = false,
     }: {
       startingCommit: string;
       commit: string;
       runRepository?: GitRunRepository;
+      /** Lists what `commit` differs from `startingCommit` in, not each commit's own changes: for a run that merged the
+       * base, whose merge commit would otherwise list what the base changed. */
+      netOnly?: boolean;
     }) {
-      const repository = runRepository?.repositoryPath ?? repositoryPath;
-      const records = (...args: string[]) =>
-        hostGit(repository, ...args)
-          .split("\0")
-          .filter(Boolean);
-      const touched = records(
-        "log",
-        "--diff-merges=separate",
-        "--format=",
-        "--name-only",
-        "--no-renames",
-        "-z",
-        `${startingCommit}..${commit}`,
-      );
-      const net = new Map(
-        records(
-          "diff",
-          "--numstat",
-          "--no-renames",
-          "-z",
-          `${startingCommit}...${commit}`,
-        ).map((record) => {
-          const [added, deleted, ...rest] = record.split("\t");
-          const path = rest.join("\t");
-          // Git prints `-` for both counts of a binary file.
-          const file: ChangedFile =
-            added === "-"
-              ? { path, binary: true }
-              : { path, added: Number(added), deleted: Number(deleted) };
-          return [path, file];
-        }),
-      );
-      // A path whose changes cancel out has no net record; it stays listed.
-      return [...new Set(touched)]
-        .sort()
-        .map(
-          (path): ChangedFile =>
-            net.get(path) ?? { path, added: 0, deleted: 0 },
-        );
+      return listChangedFiles({
+        repository: runRepository?.repositoryPath ?? repositoryPath,
+        startingCommit,
+        commit,
+        netOnly,
+      });
     },
     async retainCommit({
       runRepository,
@@ -191,6 +160,26 @@ export function createGitPublisher({
       if (existing.stdout.trim() !== commit)
         await run(["update-ref", ref, commit, ""], home);
       return ref;
+    },
+    /** Merges the base's current tip into `commit` for a run whose push GitHub refused (`base-update.ts`). */
+    async updateFromBase({
+      runRepository,
+      commit,
+      base,
+      recovery = false,
+    }: {
+      runRepository: GitRunRepository;
+      commit: string;
+      base: string;
+      recovery?: boolean;
+    }) {
+      return await mergeBaseTip({
+        run,
+        home: runRepository.repositoryPath,
+        destination: await intended(runRepository, recovery),
+        commit,
+        base,
+      });
     },
     async publishScreenshots({
       pullNumber,

@@ -5,7 +5,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { gitChildEnv } from "../git-env.ts";
+import { WorkflowPushRefused } from "../workflow-files-need-human.ts";
 import {
+  WORKFLOW_PUSH_REFUSED,
   appendPushRejections,
   gitFailureReason,
   isRetryableReason,
@@ -129,6 +131,11 @@ export function createGuardedGit({
             args[0] === "push"
               ? (error as GitFailure).reason
               : gitFailureReason(error);
+          // GitHub refused the commits' paths, not the credential: the run's GitHub access goes on.
+          if (args[0] === "push" && reason === WORKFLOW_PUSH_REFUSED)
+            throw new WorkflowPushRefused(
+              failureMessage(reason, args[0], category, exit, "", undefined),
+            );
           const delay = RETRY_DELAYS_MS[attempt - 1];
           if (
             retried &&

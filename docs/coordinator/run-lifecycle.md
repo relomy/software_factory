@@ -462,6 +462,21 @@ Before any model call, a conflicted file that is binary, was deleted on one side
 
 An implementation, correction or review commit that adds, changes or deletes a path under `.github/workflows/` cannot be pushed by the unattended App, which has no Workflows permission. The run checks the diff from the starting commit before every checks attempt, so a workflow edit added by a correction turn is caught too. A run that will publish and has such a diff ends `failed` with category `workflow-files-need-human` before its checks run. A diff found before publication leaves no `publication-started` event; a reviewer's commit is found before the final checks, after the draft pull request opened, so its record has one. The commit is retained at `refs/factory/publication/<commit>` in the run repository. Publication runs the same check before it accesses the remote branch and ends the same way (a backstop, for a commit that reaches it unchecked); there the checks have passed. The issue report says whether the checks passed or did not run, and gives the retained SHA and ref and commands to fetch the ref, push it under an operator identity and open a pull request. This is a failed outcome, not a retryable `needs-human` result. Reapplying `agent:implement` is refused with code `workflow-files-need-human`, with or without a `publication-started` event and whatever new input the issue has; a person publishes the retained commit, or opens a new issue. The refusal is permanent: editing the issue does not lift it.
 
+### A push refused because the base moved
+
+GitHub can refuse the first push of a run's branch with `refusing to allow a GitHub App to create or update workflow ... without workflows permission` when the run's own diff has no path under `.github/workflows/`, because a workflow file changed on the base while the run worked. The cause is inferred, not reproduced: the refusal is a server-side check, GitHub's documentation only ties it to commits that touch a workflow path, and the observed case (a run that began before a workflow edit merged to `main`) fits GitHub reading the branch's older copy of the file as a change. A run whose diff does change a workflow file is not affected: it still ends `workflow-files-need-human` before this point.
+
+This refusal does not end the run's GitHub access, because the credential still works; every other push failure still does (`HTTP status`, credential rejection, a hook failure, a transport failure). The run therefore keeps going:
+
+1. It saves `pushRefusal` (the refused commit) and fetches the base's current tip into the run repository.
+2. A head that already holds the tip is not a base problem: the run ends `failed` as for any other publication failure, with `publicationNeedsAttention`.
+3. Otherwise the coordinator merges the tip into the run's commits with a merge commit of its own, in a throwaway worktree, never rewriting them. There is no model phase.
+4. A conflict ends the run `failed` with `failedStage` `update-from-base-conflict` and the conflicted files in `error`. Nothing more is pushed.
+5. The configured checks run on the merge commit. Failing checks end the run `checks-failed` with `failedStage` `update-from-base-checks`. There is no correction turn.
+6. When they pass, `currentHead` becomes the merge commit, `baseUpdate.baseTip` records the tip, and that commit is published. From here the run's own diff (the workflow-file check and the published file list) is the net difference from the tip, so the files the base changed are not counted as the run's.
+
+Both ends keep the finished commit as `currentHead`, record `publicationNeedsAttention`, remove `agent:in-progress`, add `agent:needs-attention` and post the report. Reapplying `agent:implement` goes to publication recovery, which finds `pushRefusal` on the head and starts at step 1 without pushing the refused commit again; a second refusal of the merge commit ends the run `failed` the same way.
+
 ### Retry
 
 Reapplying `agent:implement` or manually dispatching `implement` routes the

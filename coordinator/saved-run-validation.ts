@@ -215,6 +215,31 @@ function savedRunRecord(value: unknown) {
     ...(run.publication === undefined
       ? {}
       : { publication: publicationRecord(run.publication, "publication") }),
+    // GitHub refused the push of this head for a workflow file, and the base's tip merged since (`update-from-base.ts`).
+    ...(run.pushRefusal === undefined
+      ? {}
+      : {
+          pushRefusal: {
+            commit: text(
+              fields(run.pushRefusal, "pushRefusal").commit,
+              "pushRefusal.commit",
+            ),
+            at: text(
+              fields(run.pushRefusal, "pushRefusal").at,
+              "pushRefusal.at",
+            ),
+          },
+        }),
+    ...(run.baseUpdate === undefined
+      ? {}
+      : {
+          baseUpdate: {
+            baseTip: text(
+              fields(run.baseUpdate, "baseUpdate").baseTip,
+              "baseUpdate.baseTip",
+            ),
+          },
+        }),
     ...(run.runRepository === undefined
       ? {}
       : {

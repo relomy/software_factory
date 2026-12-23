@@ -114,8 +114,15 @@ const NETWORK_FAILURES: [RegExp, string][] = [
   ],
 ];
 
+/** The closed reason of a push GitHub refused because its commits touch a workflow file the App may not write. */
+export const WORKFLOW_PUSH_REFUSED = "workflow push refused";
+// GitHub's remote rejection text; the credential still works after it.
+const WORKFLOW_REFUSAL =
+  /refusing to allow a GitHub App to create or update workflow `[^`\n]*` without `workflows` permission/u;
+
 // A closed status or credential reason from a Git transport failure that no hook rejected.
 export function failureReason(text: string) {
+  if (WORKFLOW_REFUSAL.test(text)) return WORKFLOW_PUSH_REFUSED;
   const status = HTTP_STATUS.exec(text)?.[1];
   if (status) return `HTTP status ${status}`;
   if (UNATTENDED_HTTP_REJECTION.test(text)) return "HTTP credential rejection";
