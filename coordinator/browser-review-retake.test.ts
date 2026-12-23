@@ -69,12 +69,15 @@ async function reviewWith({
   uiAfterFix = true,
   secondFix = false,
   fixReply,
+  correction = false,
 }: {
   taken?: string[];
   retakes: Array<{ verdict: "fixed" | "unresolved"; names: string[] } | Error>;
   uiAfterFix?: boolean;
   secondFix?: boolean;
   fixReply?: (commit: string) => string;
+  // The check turn takes no screenshots; the Correction turn does.
+  correction?: boolean;
 }) {
   let head: string | undefined;
   const prompts: string[] = [];
@@ -109,6 +112,7 @@ async function reviewWith({
       return undefined;
     },
     agent: async (run: AgentRun) => {
+      if (correction) return;
       const directory = directoryOf(run.promptArgs.browserValidation!);
       await Promise.all(
         taken.map((name) => writeFile(join(directory, name), png(name))),
@@ -116,6 +120,13 @@ async function reviewWith({
     },
     turn: async (prompt) => {
       prompts.push(prompt);
+      if (/none were retained/u.test(prompt)) {
+        const directory = directoryOf(prompt);
+        await Promise.all(
+          taken.map((name) => writeFile(join(directory, name), png(name))),
+        );
+        return factoryResult({ result: "reviewed" });
+      }
       if (/^Now fix the confirmed findings/u.test(prompt)) {
         fixes += 1;
         head = fixes === 1 || !secondFix ? FIXED : FIXED_AGAIN;
@@ -214,4 +225,14 @@ test("a retake with the same number of screenshots under another name is partial
   assert.match(record.unmetNote!, /Fix not checked visually/u);
   assert.ok(!names(record).includes("after--other--390.png"));
   assert.equal(record.earlierSets, undefined);
+});
+
+test("after a Correction turn, a retake that fails leaves the earlier set labelled with the commit it was taken at, not the final head", async () => {
+  const { records } = await reviewWith({
+    correction: true,
+    retakes: [new Error("crash")],
+  });
+  const record = records.at(-1)!;
+  assert.match(record.unmetNote!, /Fix not checked visually/u);
+  assert.notEqual(record.codeCommit, FIXED);
 });

@@ -210,6 +210,8 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
     let outcome: ReviewOutcome | undefined;
     // The sandbox checkout's HEAD when the screenshots were taken: the reviewer may commit fixes afterwards.
     let screenshotCommit: string | undefined;
+    // Set once the fix turn is about to start: the commit above is then settled, and the end of the review is no mark.
+    let fixStarted = false;
     // The complete sets taken again after a fix, oldest first, and whether a fix could not be checked in one.
     const retakes: ScreenshotSet[] = [];
     let uncheckedFix = false;
@@ -265,6 +267,12 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                 retakes,
                 headOf,
                 commit: () => screenshotCommit,
+                beforeFix: async () => {
+                  screenshotCommit = await headOf().catch(
+                    () => screenshotCommit,
+                  );
+                  fixStarted = true;
+                },
                 unchecked: () => (uncheckedFix = true),
               });
               try {
@@ -287,10 +295,12 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
                 };
               } finally {
                 // A turn that asked for screenshots again adds a later batch, and a review that failed or never got
-                // that far has no mark: the sandbox's HEAD when it ends is the latest the screenshots can be at.
+                // that far has no mark: the sandbox's HEAD when it ends is the latest the screenshots can be at. Once a fix
+                // turn has started, the mark is the head it started from: the fix commits come after the screenshots.
                 if (
-                  screenshotCommit === undefined ||
-                  correctionTurn !== "unspent"
+                  !fixStarted &&
+                  (screenshotCommit === undefined ||
+                    correctionTurn !== "unspent")
                 )
                   screenshotCommit = await headOf().catch(
                     () => screenshotCommit,

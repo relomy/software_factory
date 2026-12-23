@@ -152,6 +152,8 @@ export interface WorkspaceRecord {
 /** What the review turns ask of the browser review runner once a fix turn has ended and its checks have run: the runner
  * decides whether the screenshots must be retaken, and keeps the sets of screenshots. */
 export interface VisualRecheck {
+  /** The fix turn is about to start: the screenshots taken so far cannot be later than the head now. */
+  beforeFix: () => Promise<void>;
   /** Whether the head holds a change to a UI path since the newest complete set of screenshots. After a second fix
    * (`again`), whether the head moved at all. */
   owed: (again: boolean) => Promise<boolean>;

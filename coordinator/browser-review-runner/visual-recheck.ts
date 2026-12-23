@@ -20,6 +20,7 @@ export function createVisualRecheck({
   retakes,
   headOf,
   commit,
+  beforeFix,
   unchecked,
 }: {
   // A git command in the review sandbox.
@@ -32,6 +33,7 @@ export function createVisualRecheck({
   retakes: ScreenshotSet[];
   headOf: () => Promise<string>;
   commit: () => string | undefined;
+  beforeFix: () => Promise<void>;
   unchecked: () => void;
 }): VisualRecheck {
   let first: ScreenshotSet | undefined;
@@ -47,6 +49,7 @@ export function createVisualRecheck({
   };
   let pending: string | undefined;
   return {
+    beforeFix,
     owed: async (again) => {
       const set = await newest();
       if (!set || requiredNames(set).length === 0) return false;

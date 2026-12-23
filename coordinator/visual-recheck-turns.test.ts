@@ -70,6 +70,7 @@ async function recheckWith({
   const prompts: string[] = [];
   const asked: ListedFinding[][] = [];
   const recheck: VisualRecheck = {
+    beforeFix: async () => undefined,
     owed: async (isAgain) => {
       log.push(isAgain ? "owed-again" : "owed");
       return owed.shift() ?? false;
@@ -279,6 +280,7 @@ test("a retake that changed the repository is discarded and not used", async () 
       findings,
       confirmed: findings,
       recheck: {
+        beforeFix: async () => undefined,
         owed: async () => true,
         open: async () => ({ directory: "/s", names: ["after--a.png"] }),
         close: async () => {

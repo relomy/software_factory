@@ -92,6 +92,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
     checks: runner.checks,
     ...(implement ? { implement } : { checking: context }),
   };
+  await context.visualRecheck?.beforeFix();
   let fix = await runFixTurn(runner, {
     ...fixing,
     from: session,
