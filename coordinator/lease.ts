@@ -25,7 +25,7 @@ const REPOSITORY_SUFFIX = ".lock";
 const REPOSITORY_NAME = /^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/u;
 
 /** The repository lease file for `owner/name`, in lower case; `+` cannot occur in either part. Null when not that shape. */
-export function repositoryLeaseName(
+function repositoryLeaseName(
   repository: string | null | undefined,
 ): string | null {
   const match = REPOSITORY_NAME.exec(repository ?? "");
