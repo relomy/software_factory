@@ -186,7 +186,11 @@ export async function admitActivity({
     if (!scope.managed) skipReason = scope.reason;
   }
   if (!skipReason)
-    await assertCanonicalAdmission({ stateDirectory, selectedTaskId: taskId });
+    await assertCanonicalAdmission({
+      stateDirectory,
+      selectedTaskId: taskId,
+      repo: target!.repo,
+    });
 
   let state: AcceptedState;
   let attempt: string | undefined;

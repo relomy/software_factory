@@ -213,3 +213,30 @@ test("final-end evidence: a current-format end needs finalEndedAt; legacy record
     false,
   );
 });
+
+test("a running record of another repository admits an Explore run, and one of its own repository refuses it", () =>
+  withExploreFixture(async (fixture) => {
+    await seedRecord(fixture.canonical, {
+      taskId: "task-other",
+      status: "running",
+      history: [],
+      sourceAssociation: { repo: "someone/else", issue: 3 },
+    });
+    const admitted = await fixture.run(
+      fixture.args(),
+      fixture.seams({ tracker: fakeTracker({ labels: ["bug"] }) }).dependencies,
+    );
+    assert.equal(admitted.code, 0, admitted.err.join("\n"));
+    await seedRecord(fixture.canonical, {
+      taskId: "task-same",
+      status: "running",
+      history: [],
+      sourceAssociation: { repo: "OWNER/Project", issue: 3 },
+    });
+    const refused = await fixture.run(
+      fixture.args(),
+      fixture.seams({ tracker: fakeTracker({ labels: ["bug"] }) }).dependencies,
+      { rejects: true },
+    );
+    assert.match(refused.thrown.message, /task-same\.json/u);
+  }));

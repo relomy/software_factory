@@ -314,6 +314,7 @@ test("a killed run's record blocks admission, status offers abandon, and abandon
       assertCanonicalAdmission({
         stateDirectory: context.state,
         selectedTaskId: "review-9",
+        repo: "owner/repo",
       }),
       /unresolved running execution/u,
     );
@@ -347,6 +348,7 @@ test("a killed run's record blocks admission, status offers abandon, and abandon
     await assertCanonicalAdmission({
       stateDirectory: context.state,
       selectedTaskId: "review-9",
+      repo: "owner/repo",
     });
     // Abandonment never touches a label: the operator removes agent:in-progress by hand.
     assert.ok(fake.labels.has(WORKING));

@@ -98,6 +98,7 @@ for (const outcome of UPDATE_BRANCH_OUTCOMES)
           assertCanonicalAdmission({
             stateDirectory: context.state,
             selectedTaskId,
+            repo: "owner/repo",
           }),
         ),
       );
@@ -123,6 +124,7 @@ test("a malformed update-branch record is still refused", () =>
         assertCanonicalAdmission({
           stateDirectory: context.state,
           selectedTaskId: "review-9",
+          repo: "owner/repo",
         }),
         /unrecognized status/u,
       );

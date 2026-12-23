@@ -1,7 +1,8 @@
 // Persistence setup of an Explore run: the saved state file, the private draft and evidence directories and the report
 // renderers. Private to `coordinator/explore.ts`.
 import { join } from "node:path";
-import { ensurePrivateDirectory, writePrivate } from "../private-files.ts";
+import { ensurePrivateDirectory } from "../private-files.ts";
+import { saveRecordAtomicallySync } from "../save-record.ts";
 import { createExploreReports } from "./report.ts";
 
 interface ExplorePersistenceState {
@@ -34,11 +35,13 @@ export function createExplorePersistence({
   id,
   head,
 }: ExplorePersistenceInputs) {
-  const save = () =>
-    writePrivate(
+  const save = () => {
+    ensurePrivateDirectory(directory);
+    saveRecordAtomicallySync(
       join(directory, `${id}.json`),
       `${JSON.stringify(state, null, 2)}\n`,
     );
+  };
   // Individual immutable milestone files survive interruption and sandbox disposal.
   // Ignore incomplete/invalid/newer drafts rather than losing the last usable one.
   const draftDirectory = join(directory, "runtime", id, "explore-drafts");
