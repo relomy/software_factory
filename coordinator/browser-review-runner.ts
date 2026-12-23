@@ -4,7 +4,7 @@
 // evidence, not the phase: the reviewer then runs in the model sandbox, without the grant, and is told the primary error.
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
   type GrantableOptions,
   grantBrowser,
@@ -52,6 +52,7 @@ import {
 import { errorMessageText } from "./error-output.ts";
 import { createVisualRecheck } from "./browser-review-runner/visual-recheck.ts";
 import {
+  evidenceFiles,
   retainSets,
   type ScreenshotSet,
 } from "./browser-review-runner/visual-retakes.ts";
@@ -424,11 +425,7 @@ class BrowserReviewRunner extends SandcastlePhaseRunner {
         // Unknown when the sandbox could not say: the screenshots are kept but cannot be linked to a commit.
         ...(published ? { codeCommit: published } : {}),
         ...(earlier.length > 0 ? { earlierSets: earlier } : {}),
-        screenshots: retained.map(({ name, path, bytes }) => ({
-          name,
-          path: relative(this.settings.stateDirectory, path),
-          bytes,
-        })),
+        screenshots: evidenceFiles(retained, this.settings.stateDirectory),
         rejected,
         ...(unmetNote ? { unmetNote } : {}),
         ...(beforeNote ? { beforeNote } : {}),

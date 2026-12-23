@@ -27,6 +27,17 @@ export const completesRetake = (
   names: readonly string[],
 ) => required.length > 0 && required.every((name) => names.includes(name));
 
+/** The retained screenshots as the run's evidence records them: each path relative to the state directory. */
+export const evidenceFiles = (
+  retained: readonly { name: string; path: string; bytes: number }[],
+  stateDirectory: string,
+) =>
+  retained.map(({ name, path, bytes }) => ({
+    name,
+    path: relative(stateDirectory, path),
+    bytes,
+  }));
+
 /** Whether the commits between the newest set and the head change a path of the target's UI. After a second fix, any
  * move of the head owes a retake. */
 export const retakeOwed = (
@@ -77,11 +88,7 @@ export async function retainSets({
     );
     earlier.push({
       ...(set.commit ? { codeCommit: set.commit } : {}),
-      screenshots: kept.retained.map(({ name, path, bytes }) => ({
-        name,
-        path: relative(stateDirectory, path),
-        bytes,
-      })),
+      screenshots: evidenceFiles(kept.retained, stateDirectory),
     });
   }
   return {
