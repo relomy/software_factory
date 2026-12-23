@@ -222,8 +222,8 @@ importers:
         specifier: 0.8.7
         version: 0.8.7
       ts-standard:
-        specifier: github:relomy/ts-standard#v0.7.0
-        version: https://codeload.github.com/relomy/ts-standard/tar.gz/2abbf5196bc6bd979f05407acc75fa2074e9d6cf(oxfmt@0.81.0)(oxlint-tsgolint@7.0.2008)(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))(typescript@7.0.2)
+        specifier: github:relomy/ts-standard#v0.8.0
+        version: https://codeload.github.com/relomy/ts-standard/tar.gz/68f5b1514ef165fe8d3750f632cf767b971ac496(oxfmt@0.81.0)(oxlint-tsgolint@7.0.2008)(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))(typescript@7.0.2)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -1651,8 +1651,8 @@ packages:
     resolution: {integrity: sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A==}
     hasBin: true
 
-  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/2abbf5196bc6bd979f05407acc75fa2074e9d6cf:
-    resolution: {gitHosted: true, integrity: sha512-BdIJ4IU9QexmE5gzlli44aykRpBCaLhm0UoDywTg+wuuAOEHVTarEutsQzBWLjwR50oJVOQ5BSCSL5leclcrHQ==, tarball: https://codeload.github.com/relomy/ts-standard/tar.gz/2abbf5196bc6bd979f05407acc75fa2074e9d6cf}
+  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/68f5b1514ef165fe8d3750f632cf767b971ac496:
+    resolution: {gitHosted: true, integrity: sha512-xXLBbwdBXabUF2UqEiu2LgzdKMv1W4S1ReS9dJFgZoP13AbrbnIQ26rgdpjaOwHAtBk8FQm2hI31Ieb5C8fUoQ==, tarball: https://codeload.github.com/relomy/ts-standard/tar.gz/68f5b1514ef165fe8d3750f632cf767b971ac496}
     version: 0.6.0
     hasBin: true
     peerDependencies:
@@ -2950,7 +2950,7 @@ snapshots:
 
   tree-kill@1.2.2: {}
 
-  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/2abbf5196bc6bd979f05407acc75fa2074e9d6cf(oxfmt@0.81.0)(oxlint-tsgolint@7.0.2008)(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))(typescript@7.0.2):
+  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/68f5b1514ef165fe8d3750f632cf767b971ac496(oxfmt@0.81.0)(oxlint-tsgolint@7.0.2008)(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))(typescript@7.0.2):
     dependencies:
       '@nkzw/oxlint-config': 4.1.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))
     optionalDependencies:

@@ -18,6 +18,13 @@
   "rules": {
     // Repeat the shared rule locally so the ratchet sees it in this raw config.
     "ts-standard/max-llm-tokens": "error",
+    // Same limits and options as ts-standard; named here because the ratchet
+    // reads this raw file. Both are count rules (scripts/ratchet-count-rules.ts).
+    "eslint/max-lines-per-function": [
+      "error",
+      { "max": 200, "skipBlankLines": true, "skipComments": true }
+    ],
+    "eslint/complexity": ["error", { "max": 40 }],
     // Named here so the ratchet sees it introduced (it reads this raw file, not
     // extends); the shared config also enables it. Existing hits are grandfathered.
     "quality/no-object-parameters": "error",
@@ -33,6 +40,17 @@
   // excluded: its diagnostics come from untyped JS and unresolved imports, and it
   // is converted to TypeScript anyway.
   "overrides": [
+    {
+      "files": [
+        "**/*.{test,spec}.*",
+        "**/{test,tests,__tests__,testing,test-support,e2e,fixtures}/**",
+        "**/*{fixture,fixtures,fake,fakes,harness}.*"
+      ],
+      "rules": {
+        "eslint/max-lines-per-function": "off",
+        "eslint/complexity": "off"
+      }
+    },
     {
       "files": ["**/*.ts"],
       // typescript/no-explicit-any only sees the keyword. These rules flag every

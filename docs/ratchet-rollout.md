@@ -39,6 +39,8 @@ Merge the split PR, then label the next ticket. Keep one split open at a time.
 A rule whose violations carry a per-file count (a measure) is a count rule.
 Count rules remain a generic ratchet mechanism for rules whose violations carry a per-file count. The former line-count rule has been removed; ts-standard now enforces a 5,000 estimated LLM-token budget directly. Split along a concept, not by size.
 
+Two count rules are live: `eslint(max-lines-per-function)` (200 lines, blank lines and comments not counted) and `eslint(complexity)` (40), the limits `ts-standard` v0.8.0 sets for production code. Test files are exempt through the same override as in `ts-standard`. The count is the file's total excess: the sum, over its functions, of how far each is past the limit, so a longer listed function raises it and so does a second function that goes over. `measure` receives only the file's text, so it lints that text with oxlint in a scratch directory and sums the excess it reports; it agrees with `npm run lint` at the head and at the merge-base. `.oxlintrc.json` names both rules with the same limits, options and test-file override, because the ratchet does not follow `extends`; `scripts/ratchet-count-rules.test.ts` fails when they differ from `ts-standard`. To fix a listed function, split it by the jobs it does, not by size: a cut that only brings the number under the limit leaves one tangled job in two pieces.
+
 The Allowance entry for a count rule stays `1`. It stores no number: it exempts
 the file only while its count does not grow past the count of the same file at
 the merge-base. There is nothing to seed, lower or migrate; `--init` writes `1`.
