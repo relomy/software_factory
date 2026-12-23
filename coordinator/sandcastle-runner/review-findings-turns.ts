@@ -1,5 +1,6 @@
 // The turns after a review's list of findings (ADR 0019, 0021): a pull request review settles its suspicions first, then
-// both reviews fix what is confirmed. Returns the one `reviewed` result built from the findings and what became of
+// both reviews fix what is confirmed, and a browser review whose fix changed a UI path retakes its screenshots and fixes
+// once more what is still visible (#1310). Returns the one `reviewed` result built from the findings and what became of
 // them. Private to `coordinator/sandcastle-runner/agent-turns.ts`.
 import {
   confirmedOf,
@@ -54,7 +55,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
       | "visualRecheck"
     >;
     resume: (from: Turn, prompt: string, name: ReviewTurnName) => Promise<Turn>;
-    // Saves the evidence of the settle and fix turns' reads.
+    // Saves the evidence of the settle, fix and retake turns' reads.
     capture?: CaptureRead;
   },
 ) {

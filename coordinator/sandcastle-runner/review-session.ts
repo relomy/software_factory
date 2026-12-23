@@ -1,6 +1,6 @@
 // How a pull request review's later turns resume the review's session with a result schema of their own (ADR 0019).
-// Sandcastle's `result.resume()` keeps the first turn's launch flags, so the list, settle and fix turns (and the repair,
-// with no schema) go through `sandbox.run({ agent, prompt, resumeSession })`, which takes an agent and so its flags.
+// Sandcastle's `result.resume()` keeps the first turn's launch flags, so the list, settle, fix and retake turns (the
+// retake's reply has the fix turn's schema) and the repair (with no schema) go through `sandbox.run({ agent, prompt, resumeSession })`, which takes an agent and so its flags.
 // Private to `coordinator/sandcastle-runner/agent-turns.ts`.
 import { join } from "node:path";
 import { writePrivate } from "../private-files.ts";

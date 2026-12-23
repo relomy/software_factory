@@ -88,11 +88,15 @@ flowchart TB
     list --> settle["3. Settle<br/>proves or rules out each suspicion"]
     settle -- "some confirmed" --> fix["4. Fix<br/>fixes the confirmed ones"]
     repair["5. Repair, once<br/>fixes what its fixes broke"]
+    retake["6. Retake, when the page changed<br/>takes the screenshots again and looks"]
   end
 
   settle -- "none confirmed" --> post([Review posted])
   fix --> check{"Coordinator<br/>checks the fixes"}
-  check -- "pass" --> push([Fixes pushed, review posted])
+  check -- "pass, page unchanged" --> push([Fixes pushed, review posted])
+  check -- "pass, a fix changed the page" --> retake
+  retake -- "a problem still visible: one more fix, once" --> fix
+  retake -- "gone, or could not be retaken" --> push
   check -- "the fixes broke one" --> repair
   repair --> recheck{"Coordinator<br/>checks again"}
   recheck -- "pass" --> push
@@ -102,11 +106,11 @@ flowchart TB
   classDef same fill:#dcfce7,stroke:#16a34a,color:#0f172a
   classDef code fill:#e5e7eb,stroke:#6b7280,color:#0f172a
   class review fresh
-  class list,settle,fix,repair same
+  class list,settle,fix,repair,retake same
   class pre,check,recheck code
 ```
 
-If there is nothing to settle, that step is skipped. Anything it still can't prove or rule out is left for you in the review.
+If there is nothing to settle, that step is skipped. In a repository the factory reviews in a browser, a fix that changed a page's files is followed by a retake of the screenshots, so the review shows the fixed page: a problem still visible gets one more fix and one more retake, and is left for you after that. Anything it still can't prove or rule out is left for you in the review.
 
 This agent never sees the implementer's or the reviewer's conversation from the run that wrote the change. It isn't given that reviewer's posted comment either, so it starts with its own view of the change.
 
