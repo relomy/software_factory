@@ -146,6 +146,34 @@ async function savedTarget(statePath: string, taskId: string) {
   }
 }
 
+/** The warning for a label write that failed or whose result is unknown, with the repair to make by hand. */
+function syncWarning({
+  label,
+  want,
+  ended,
+  target,
+  outcome,
+}: {
+  label: string;
+  want: "present" | "absent";
+  ended: boolean;
+  target: ActivityTarget | undefined;
+  outcome: { status: string; detail?: string };
+}) {
+  // Labels never gate execution (ADR 0007): fix them by hand; a clear at admission depends on the final outcome.
+  const atAdmission = label === ATTENTION_LABEL && !ended;
+  const onTarget = target ? ` on ${describeActivityTarget(target)}` : "";
+  const operation = `${want === "present" ? "add" : "removal"}${atAdmission ? " at admission" : ""}`;
+  const correction = atAdmission
+    ? `keep the ${label} label in GitHub only if the final saved outcome needs attention, and remove it otherwise`
+    : `${want === "present" ? "add the" : "remove the stale"} ${label} label in GitHub`;
+  const repair =
+    ended || atAdmission
+      ? `; after \`status\` shows the execution ended (or after \`abandon\`), ${correction}`
+      : "";
+  return `Activity label ${label}${onTarget} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`;
+}
+
 /**
  * Decides this execution's policy under the lease and returns its lifecycle controller. Throws only for an
  * admission refusal of a managed run. `accept` saves association, policy and attempt, then adds the label;
@@ -277,20 +305,7 @@ export async function admitActivity({
       budgetMs,
     });
     if (outcome.status === "failed" || outcome.status === "unknown") {
-      // Labels never gate execution (ADR 0007): fix them by hand; a clear at admission depends on the final outcome.
-      const atAdmission = label === ATTENTION_LABEL && !ended;
-      const onTarget = target ? ` on ${describeActivityTarget(target)}` : "";
-      const operation = `${want === "present" ? "add" : "removal"}${atAdmission ? " at admission" : ""}`;
-      const correction = atAdmission
-        ? `keep the ${label} label in GitHub only if the final saved outcome needs attention, and remove it otherwise`
-        : `${want === "present" ? "add the" : "remove the stale"} ${label} label in GitHub`;
-      const repair =
-        ended || atAdmission
-          ? `; after \`status\` shows the execution ended (or after \`abandon\`), ${correction}`
-          : "";
-      warn(
-        `Activity label ${label}${onTarget} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`,
-      );
+      warn(syncWarning({ label, want, ended, target, outcome }));
     }
     return outcome;
   };
