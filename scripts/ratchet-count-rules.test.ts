@@ -4,7 +4,8 @@
 // itself on repository files further down.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -180,6 +181,35 @@ test("test code is not checked", () => {
     "eslint/complexity": "off",
   });
   assert.ok(override?.files.includes("**/*.{test,spec}.*"));
+});
+
+test("oxlint with the repository config skips test code and checks the rest", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ratchet-count-test-"));
+  try {
+    const long = longFunction("f", 250);
+    const reported = (name: string) => {
+      writeFileSync(join(dir, name), long);
+      const result = spawnSync(
+        join(root, "node_modules", ".bin", "oxlint"),
+        [
+          "-c",
+          join(root, ".oxlintrc.json"),
+          "--format",
+          "json",
+          join(dir, name),
+        ],
+        { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      );
+      return parseOxlintJson(result.stdout, dir)
+        .map(({ rule }) => rule)
+        .filter((rule) => rule in countRules);
+    };
+    assert.deepEqual(reported("big.ts"), [linesRule]);
+    assert.deepEqual(reported("big.test.ts"), []);
+    assert.deepEqual(reported("big-fake.ts"), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the local limits are the ones ts-standard sets", () => {
