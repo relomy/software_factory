@@ -175,6 +175,14 @@ function executionConfigRecord(value: unknown, at: string) {
   });
 }
 
+function pushRefusalRecord(value: unknown) {
+  const refusal = fields(value, "pushRefusal");
+  return {
+    commit: text(refusal.commit, "pushRefusal.commit"),
+    at: text(refusal.at, "pushRefusal.at"),
+  };
+}
+
 function savedRunRecord(value: unknown) {
   const run = fields(value, "the record");
   return open(run, {
@@ -218,18 +226,7 @@ function savedRunRecord(value: unknown) {
     // GitHub refused the push of this head for a workflow file, and the base's tip merged since (`update-from-base.ts`).
     ...(run.pushRefusal === undefined
       ? {}
-      : {
-          pushRefusal: {
-            commit: text(
-              fields(run.pushRefusal, "pushRefusal").commit,
-              "pushRefusal.commit",
-            ),
-            at: text(
-              fields(run.pushRefusal, "pushRefusal").at,
-              "pushRefusal.at",
-            ),
-          },
-        }),
+      : { pushRefusal: pushRefusalRecord(run.pushRefusal) }),
     ...(run.baseUpdate === undefined
       ? {}
       : {
