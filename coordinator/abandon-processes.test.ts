@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { contentDigest } from "./abandon.ts";
+import { listLeases } from "./lease.ts";
 import {
   abandonCommand,
   abandonedEvents,
@@ -226,8 +227,11 @@ test("after a crashed Explore process, a null termination becomes interrupted on
   ]);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /single-active-task lease/u);
-  assert.equal(await exists(lock(state)), true);
-  await rm(lock(state));
+  // The crashed Explore held its repository's lease: the whole-directory abandonment names it and leaves it.
+  const [stranding, ...others] = await listLeases(state);
+  assert.ok(stranding && others.length === 0);
+  assert.match(refused.stderr, /lease repo-lease\./u);
+  await rm(stranding.path);
   const accepted = abandonCommand(state, id, stranded, [
     "--expected-run-id",
     id,
@@ -240,5 +244,5 @@ test("after a crashed Explore process, a null termination becomes interrupted on
     fields(after.publication, "publication").status,
     "not-published",
   );
-  assert.equal(await exists(lock(state)), false);
+  assert.deepEqual(await listLeases(state), []);
 });

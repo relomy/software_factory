@@ -9,7 +9,8 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { exists, LABEL } from "./activity-process-fixture.ts";
+import { LABEL } from "./activity-process-fixture.ts";
+import { listLeases } from "./lease.ts";
 import { SYNC_BUDGET_MS } from "./activity.ts";
 import { withFixture } from "./explore-activity-process-fixture.ts";
 
@@ -45,8 +46,8 @@ test(
           // The lease is held through cleanup, the final-end save and the final synchronization.
           assert.equal(
             // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-            await exists(join(canonical, "active-task.lock")),
-            true,
+            (await listLeases(canonical)).length,
+            1,
             point,
           );
           // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -84,7 +85,7 @@ test(
         const finished = await first.done;
         assert.equal(finished.code, 0, finished.stderr);
         assert.deepEqual(await labels(), ["bug"]);
-        assert.equal(await exists(join(canonical, "active-task.lock")), false);
+        assert.deepEqual(await listLeases(canonical), []);
 
         // Released: the same commands now proceed.
         const record = await exploreRecord();
@@ -174,10 +175,11 @@ test(
         const refused = await (await abandon("leased-abandon", taskId)).done;
         assert.equal(refused.code, 1);
         assert.match(refused.stderr, /single-active-task lease/u);
-        assert.equal(await exists(join(canonical, "active-task.lock")), true);
+        const [stranding, ...others] = await listLeases(canonical);
+        assert.ok(stranding && others.length === 0);
 
         // Manual clearance does not resolve it: managed admission refuses the unresolved record.
-        await rm(join(canonical, "active-task.lock"));
+        await rm(stranding.path);
         assert.match(
           (await engine("blocked", 8).done).stderr,
           /Explore record without trustworthy final-end evidence/u,

@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { mock } from "node:test";
 import { childEnv } from "../scripts/test-support/child-env.ts";
+import { listLeases } from "./lease.ts";
 import { assertCanonicalAdmission } from "./activity.ts";
 import { waitForFile } from "./file-barrier.ts";
 import { PR_BRANCH, scenario, seedWith } from "./update-branch-fixture.ts";
@@ -120,7 +121,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
         // oxlint-disable-next-line eslint/no-await-in-loop -- Poll until the stopped step is gone.
         await new Promise((resolve) => setTimeout(resolve, 50));
       assert.equal(alive(slow), false, "the slow step was stopped");
-      assert.equal(existsSync(join(canonical, "active-task.lock")), false);
+      assert.deepEqual(await listLeases(canonical), []);
       assert.deepEqual(
         JSON.parse(readFileSync(join(shared, "labels.json"), "utf8")),
         ["bug", "agent:needs-attention"],
