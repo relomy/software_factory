@@ -289,3 +289,26 @@ test("status reports every lease it finds, without the holder's token", async ()
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("status lists a lease it cannot read, beside the error", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
+  try {
+    await writeFile(join(directory, "repo-lease.o+bad.lock"), "{not json");
+    const result = spawnSync(
+      process.execPath,
+      ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
+      { encoding: "utf8" },
+    );
+    const output = JSON.parse(result.stdout);
+    assert.deepEqual(
+      output.leases.map((lease: { path: string }) =>
+        lease.path.split("/").pop(),
+      ),
+      ["repo-lease.o+bad.lock"],
+    );
+    assert.equal(output.complete, false);
+    assert.equal(output.errors[0].scope, "lease");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -64,12 +64,13 @@ export async function runStatusCommand(
   const digests = new Map<string, string>();
   const leases: Lease[] = [];
   for (const { path } of await listLeases(directory)) {
+    const failures = errors.length;
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: read one lease file at a time.
     const value = await readJson(path, errors, "lease");
     if (value) {
       const { taskId, pid, acquiredAt, cleanupError } = value;
       leases.push({ path, taskId, pid, acquiredAt, cleanupError });
-    }
+    } else if (errors.length > failures) leases.push({ path });
   }
   const leaseErrors = errors.filter((error) => error.scope === "lease");
   const tasks: Task[] = [];
