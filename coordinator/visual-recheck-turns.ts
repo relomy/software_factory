@@ -51,7 +51,7 @@ interface Retaking {
 // The numbers, among `numbers`, that the retake says are still visible, or undefined when no verdict came: the retake
 // failed, left something behind, gave no usable reply, or did not answer for each number, or its screenshots are not
 // the complete set.
-async function retaken(
+async function stillVisibleAfterRetake(
   runner: WorktreeRunner,
   numbers: readonly number[],
   retaking: Retaking,
@@ -179,7 +179,7 @@ export async function recheckFix(
     .filter(({ status }) => status === "fixed")
     .map(({ number }) => number);
   if (fixed.length === 0) return fix;
-  const still = await retaken(runner, fixed, retaking);
+  const still = await stillVisibleAfterRetake(runner, fixed, retaking);
   if (!still) {
     recheck.unchecked();
     return fix;
@@ -194,7 +194,7 @@ export async function recheckFix(
     (await recheck.owed(true))
   ) {
     // Under their original numbers: the retake's prompt and answers use the numbers of the first fix.
-    stillAgain = await retaken(runner, still, retaking);
+    stillAgain = await stillVisibleAfterRetake(runner, still, retaking);
     if (!stillAgain) recheck.unchecked();
   }
   return merged(fix, second, still, stillAgain);
