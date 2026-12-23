@@ -431,9 +431,6 @@
   "scripts/mutation.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/ratchet-cli.ts": {
-    "eslint(complexity)": 1
-  },
   "scripts/ratchet-new-entries-cli.test.ts": {
     "quality(no-object-parameters)": 1
   },

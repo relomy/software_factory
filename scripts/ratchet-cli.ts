@@ -65,7 +65,21 @@ const readAllowance = (contents?: string) =>
 const writeAllowance = (allowance: Allowance) =>
   writeAllowanceFile(allowancePath, allowance);
 
-function main(argv: string[], git: GitRun): number {
+type Mode =
+  | "--check"
+  | "--init"
+  | "--shrink"
+  | "--transfer"
+  | "--report"
+  | "--staged"
+  | "--committed";
+type ComparisonRequest = Parameters<typeof readComparison>[1];
+type Invocation =
+  | { usage: string }
+  | { mode: Mode; args: string[]; comparisonRequest: ComparisonRequest };
+
+// Reads the mode flag and file arguments; a usage message means exit code 2.
+function parseArguments(argv: string[]): Invocation {
   const modes = argv.filter((arg) => arg.startsWith("--"));
   if (
     modes.some(
@@ -81,10 +95,9 @@ function main(argv: string[], git: GitRun): number {
     ) ||
     modes.length > 1
   ) {
-    console.error("ratchet: invalid mode flag");
-    return 2;
+    return { usage: "ratchet: invalid mode flag" };
   }
-  const mode = modes[0] ?? "--check";
+  const mode = (modes[0] ?? "--check") as Mode;
   const args = argv.filter((arg) => !arg.startsWith("--"));
   const [revision] = args;
   const comparisonRequest =
@@ -97,128 +110,136 @@ function main(argv: string[], git: GitRun): number {
     comparisonRequest === undefined ||
     (mode === "--staged" && args.length !== 0)
   ) {
-    console.error("usage: --staged or --committed <comparison-revision>");
-    return 2;
+    return { usage: "usage: --staged or --committed <comparison-revision>" };
   }
   if (mode === "--transfer" && args.length !== 2) {
-    console.error("usage: --transfer <from> <to>");
-    return 2;
+    return { usage: "usage: --transfer <from> <to>" };
   }
   if ((mode === "--report" || mode === "--init") && args.length) {
-    console.error(`${mode} does not take file paths`);
-    return 2;
+    return { usage: `${mode} does not take file paths` };
   }
-  const files = mode === "--committed" ? [] : args;
-  const sources =
-    mode === "--staged" ? [] : [oxlintSource({ run: runOxlint, root })];
-  const scope =
-    files.length > 0
-      ? files.map((file) => (isAbsolute(file) ? relative(root, file) : file))
-      : undefined;
-  if (mode === "--init") {
-    const { nextAllowance } = runRatchet({
-      mode: "init",
-      files: scope,
-      sources,
-      allowance: {},
-      counts: {
-        rules: countRules,
-        base: () => undefined,
-        head: () => undefined,
-      },
+  return { mode, args, comparisonRequest };
+}
+
+type Sources = Parameters<typeof runRatchet>[0]["sources"];
+
+function runInit(scope: string[] | undefined, sources: Sources): number {
+  const { nextAllowance } = runRatchet({
+    mode: "init",
+    files: scope,
+    sources,
+    allowance: {},
+    counts: {
+      rules: countRules,
+      base: () => undefined,
+      head: () => undefined,
+    },
+  });
+  writeAllowance(
+    mergeAllowances(nextAllowance ?? {}, typescriptAllowance(readAllowance())),
+  );
+  console.log(
+    `Wrote ${Object.keys(nextAllowance ?? {}).length} allowance entries.`,
+  );
+  return 0;
+}
+
+// --shrink, --report and --transfer: read the allowance, then rewrite or print it.
+function runRewrite(
+  mode: "--shrink" | "--report" | "--transfer",
+  files: string[],
+  scope: string[] | undefined,
+  sources: Sources,
+  git: GitRun,
+): number {
+  const allowance = readAllowance();
+  const [from, to] = files;
+  const seedFor = (next: Allowance) =>
+    sources[0] === undefined
+      ? next
+      : seedConversion(next, from!, to!, sources[0]([to!]));
+  if (
+    mode === "--transfer" &&
+    !lintAllowance(allowance)[from!] &&
+    allowance[from!]?.[typescriptRule]
+  ) {
+    const refusal = typeScriptTransferRefusal(from!, to!, {
+      root,
+      git,
+      baseRef: process.env.RATCHET_BASE_REF,
     });
-    writeAllowance(
-      mergeAllowances(
-        nextAllowance ?? {},
-        typescriptAllowance(readAllowance()),
-      ),
-    );
-    console.log(
-      `Wrote ${Object.keys(nextAllowance ?? {}).length} allowance entries.`,
-    );
-    return 0;
-  }
-  if (mode === "--shrink" || mode === "--report" || mode === "--transfer") {
-    const allowance = readAllowance();
-    const [from, to] = files;
-    const seedFor = (next: Allowance) =>
-      sources[0] === undefined
-        ? next
-        : seedConversion(next, from!, to!, sources[0]([to!]));
-    if (
-      mode === "--transfer" &&
-      !lintAllowance(allowance)[from!] &&
-      allowance[from!]?.[typescriptRule]
-    ) {
-      const refusal = typeScriptTransferRefusal(from!, to!, {
-        root,
-        git,
-        baseRef: process.env.RATCHET_BASE_REF,
-      });
-      if (refusal) {
-        console.error(refusal);
-        return 1;
-      }
-      delete allowance[from!];
-      const seeded = seedFor(allowance);
-      writeAllowance(seeded);
-      console.log(
-        `Dropped ${typescriptRule} for ${from} after Git detected the rename to ${to}. Later staged and committed checks cannot verify the pairing.`,
-      );
-      const note = seededMessage(allowance, seeded, to!);
-      if (note) console.log(note);
-      return 0;
-    }
-    const paths = mode === "--transfer" ? [] : trackedJavaScript(git);
-    const result = runRatchet({
-      mode: mode.slice(2) as "shrink" | "report" | "transfer",
-      files: mode === "--shrink" ? scope : undefined,
-      sources: [...sources, typescriptSource(paths)],
-      allowance: mode === "--transfer" ? lintAllowance(allowance) : allowance,
-      transfer:
-        mode === "--transfer" ? { from: files[0]!, to: files[1]! } : undefined,
-    });
-    if (!result.ok) {
-      if (result.reason) console.error(`ratchet: ${result.reason}`);
+    if (refusal) {
+      console.error(refusal);
       return 1;
     }
-    if (result.report) {
-      const row = result.report.rules[typescriptRule] ?? {
-        files: 0,
-        violations: 0,
-      };
-      console.log(
-        JSON.stringify({
-          rules: {
-            ...result.report.rules,
-            [typescriptRule]: { ...row, paths },
-          },
-        }),
-      );
-    } else if (result.nextAllowance) {
-      if (mode === "--transfer") {
-        const merged = mergeAllowances(
-          result.nextAllowance,
-          transferredTypeScript(allowance, from!, to!),
-        );
-        const next = seedFor(merged);
-        writeAllowance(next);
-        console.log(
-          `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
-            result.moved ?? {},
-          )
-            .map(([rule, amount]) => `${rule}=${amount}`)
-            .join(", ")}. ${transferNote}`,
-        );
-        const note = seededMessage(merged, next, to!);
-        if (note) console.log(note);
-      } else {
-        writeAllowance(result.nextAllowance);
-        console.log("Shrank ratchet allowance.");
-      }
-    }
+    delete allowance[from!];
+    const seeded = seedFor(allowance);
+    writeAllowance(seeded);
+    console.log(
+      `Dropped ${typescriptRule} for ${from} after Git detected the rename to ${to}. Later staged and committed checks cannot verify the pairing.`,
+    );
+    const note = seededMessage(allowance, seeded, to!);
+    if (note) console.log(note);
     return 0;
   }
+  const paths = mode === "--transfer" ? [] : trackedJavaScript(git);
+  const result = runRatchet({
+    mode: mode.slice(2) as "shrink" | "report" | "transfer",
+    files: mode === "--shrink" ? scope : undefined,
+    sources: [...sources, typescriptSource(paths)],
+    allowance: mode === "--transfer" ? lintAllowance(allowance) : allowance,
+    transfer:
+      mode === "--transfer" ? { from: files[0]!, to: files[1]! } : undefined,
+  });
+  if (!result.ok) {
+    if (result.reason) console.error(`ratchet: ${result.reason}`);
+    return 1;
+  }
+  if (result.report) {
+    const row = result.report.rules[typescriptRule] ?? {
+      files: 0,
+      violations: 0,
+    };
+    console.log(
+      JSON.stringify({
+        rules: {
+          ...result.report.rules,
+          [typescriptRule]: { ...row, paths },
+        },
+      }),
+    );
+  } else if (result.nextAllowance) {
+    if (mode === "--transfer") {
+      const merged = mergeAllowances(
+        result.nextAllowance,
+        transferredTypeScript(allowance, from!, to!),
+      );
+      const next = seedFor(merged);
+      writeAllowance(next);
+      console.log(
+        `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
+          result.moved ?? {},
+        )
+          .map(([rule, amount]) => `${rule}=${amount}`)
+          .join(", ")}. ${transferNote}`,
+      );
+      const note = seededMessage(merged, next, to!);
+      if (note) console.log(note);
+    } else {
+      writeAllowance(result.nextAllowance);
+      console.log("Shrank ratchet allowance.");
+    }
+  }
+  return 0;
+}
+
+function runCheck(
+  mode: "--check" | "--staged" | "--committed",
+  comparisonRequest: ComparisonRequest,
+  scope: string[] | undefined,
+  sources: Sources,
+  git: GitRun,
+): number {
   let comparison;
   try {
     comparison = readComparison(
@@ -261,6 +282,29 @@ function main(argv: string[], git: GitRun): number {
     );
   }
   return failures.length ? 1 : 0;
+}
+
+function main(argv: string[], git: GitRun): number {
+  const invocation = parseArguments(argv);
+  if ("usage" in invocation) {
+    console.error(invocation.usage);
+    return 2;
+  }
+  const { mode, args, comparisonRequest } = invocation;
+  const files = mode === "--committed" ? [] : args;
+  const sources =
+    mode === "--staged" ? [] : [oxlintSource({ run: runOxlint, root })];
+  const scope =
+    files.length > 0
+      ? files.map((file) => (isAbsolute(file) ? relative(root, file) : file))
+      : undefined;
+  if (mode === "--init") {
+    return runInit(scope, sources);
+  }
+  if (mode === "--shrink" || mode === "--report" || mode === "--transfer") {
+    return runRewrite(mode, files, scope, sources, git);
+  }
+  return runCheck(mode, comparisonRequest, scope, sources, git);
 }
 
 if (import.meta.main) {
