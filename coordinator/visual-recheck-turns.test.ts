@@ -3,11 +3,11 @@ import "./test-git-env.ts";
 // The retake after a review's fix turn: when it runs, what a still visible problem costs, and every way it can fail.
 // Fake sessions and a fake worktree; no model.
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { mock } from "node:test";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import type { FixReport, ListedFinding } from "./pr-review-result.ts";
 import type { VisualRecheck } from "./run-task-types.ts";
-import { recheckFix } from "./visual-recheck-turns.ts";
+import { RETAKE_MINIMUM_MS, recheckFix } from "./visual-recheck-turns.ts";
 
 const FIRST = "a".repeat(40);
 const SECOND = "b".repeat(40);
@@ -57,6 +57,8 @@ async function recheckWith({
   }),
   deadlineAt,
   heads = [FIRST, FIRST, SECOND, SECOND],
+  override = {},
+  onRetake,
 }: {
   fix?: FixReport;
   owed?: boolean[];
@@ -65,6 +67,10 @@ async function recheckWith({
   again?: (found: readonly ListedFinding[]) => Promise<FixReport>;
   deadlineAt?: number;
   heads?: string[];
+  // Replaces members of the fake `VisualRecheck`, to make one of them fail.
+  override?: Partial<VisualRecheck>;
+  // Runs when a retake turn is sent.
+  onRetake?: () => void;
 }) {
   const log: string[] = [];
   const prompts: string[] = [];
@@ -84,6 +90,7 @@ async function recheckWith({
       return closes.shift() ?? false;
     },
     unchecked: () => log.push("unchecked"),
+    ...override,
   };
   const queue = [...heads];
   const runner = {
@@ -101,6 +108,7 @@ async function recheckWith({
     discard: async () => undefined,
     retake: async (prompt) => {
       prompts.push(prompt);
+      onRetake?.();
       const next = retakes.shift();
       if (next === undefined) throw new Error("no retake scripted");
       if (next instanceof Error) throw next;
@@ -321,4 +329,63 @@ test("a second retake that shows the finding still visible gone settles that fin
   assert.ok(!log.includes("unchecked"));
   assert.equal(dispositionOf(report, 1), "fixed");
   assert.equal(dispositionOf(report, 2), "fixed");
+});
+
+test("a retake whose directory cannot be opened leaves the fix unchecked and the review going", async () => {
+  const { report, log } = await recheckWith({
+    retakes: [],
+    override: {
+      open: async () => {
+        throw new Error("no space left");
+      },
+    },
+  });
+  assert.deepEqual(log, ["owed", "unchecked"]);
+  assert.deepEqual(report, firstFix());
+});
+
+test("a failure in deciding whether a retake is owed leaves the fix unchecked and the review going", async () => {
+  const { report, log } = await recheckWith({
+    retakes: [],
+    override: {
+      owed: async () => {
+        throw new Error("git failed");
+      },
+    },
+  });
+  assert.deepEqual(log, ["unchecked"]);
+  assert.deepEqual(report, firstFix());
+});
+
+test("a failure in closing the retake leaves the fix unchecked", async () => {
+  const { report, log } = await recheckWith({
+    retakes: [reply([1, "fixed"], [2, "fixed"])],
+    override: {
+      close: async () => {
+        throw new Error("unreadable");
+      },
+    },
+  });
+  assert.deepEqual(log, ["owed", "open", "unchecked"]);
+  assert.deepEqual(report, firstFix());
+});
+
+test("with too little time left, a problem still visible gets no second fix and is unresolved", async () => {
+  mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  try {
+    const { report, log, asked } = await recheckWith({
+      deadlineAt: 1_000_000 + RETAKE_MINIMUM_MS + 1_000,
+      retakes: [reply([1, "fixed"], [2, "unresolved"])],
+      // The first retake uses up the time that was left.
+      onRetake: () => mock.timers.tick(2_000),
+    });
+    assert.equal(asked.length, 0);
+    assert.equal(log.filter((entry) => entry.startsWith("fix-")).length, 0);
+    assert.equal(dispositionOf(report, 1), "fixed");
+    assert.equal(dispositionOf(report, 2), "unresolved");
+    assert.ok("outcomes" in report);
+    assert.match(report.outcomes.get(2)!.reason!, /time/u);
+  } finally {
+    mock.timers.reset();
+  }
 });

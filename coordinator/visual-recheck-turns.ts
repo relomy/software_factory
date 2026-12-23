@@ -59,8 +59,12 @@ async function stillVisibleAfterRetake(
   const { recheck, deadlineAt, signal } = retaking;
   if (deadlineAt !== undefined && deadlineAt - Date.now() < RETAKE_MINIMUM_MS)
     return undefined;
-  const { directory, names } = await recheck.open();
-  const beforeHead = await runner.readHead();
+  const opened = await attempt(signal, async () => ({
+    ...(await recheck.open()),
+    beforeHead: await runner.readHead(),
+  }));
+  if (!opened) return undefined;
+  const { directory, names, beforeHead } = opened;
   let outcomes: Outcomes | undefined;
   try {
     const session = await retaking.retake(
@@ -90,8 +94,22 @@ async function stillVisibleAfterRetake(
   }
   if (!outcomes || numbers.some((number) => !outcomes.has(number)))
     return undefined;
-  if (!(await recheck.close())) return undefined;
+  if (!(await attempt(signal, () => recheck.close()))) return undefined;
   return numbers.filter((number) => outcomes.get(number)!.status !== "fixed");
+}
+
+// What `run` gives, or undefined when it fails: a retake that cannot finish never fails the review. The run's own abort
+// still ends the phase.
+async function attempt<Value>(
+  signal: AbortSignal | undefined,
+  run: () => Promise<Value>,
+): Promise<Value | undefined> {
+  try {
+    return await run();
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return undefined;
+  }
 }
 
 const unresolved = (number: number, reason: string) =>
@@ -174,7 +192,12 @@ export async function recheckFix(
 ): Promise<FixReport> {
   const { fix, recheck, confirmed } = retaking;
   if ("failure" in fix || fix.commits.length === 0) return fix;
-  if (!(await recheck.owed(false))) return fix;
+  const owed = await attempt(retaking.signal, () => recheck.owed(false));
+  if (owed === undefined) {
+    recheck.unchecked();
+    return fix;
+  }
+  if (!owed) return fix;
   const fixed = [...fix.outcomes.values()]
     .filter(({ status }) => status === "fixed")
     .map(({ number }) => number);
@@ -186,15 +209,18 @@ export async function recheckFix(
   }
   if (still.length === 0) return fix;
   const found = still.map((number) => confirmed[number - 1]!);
-  const second = await retaking.fixAgain(found, await runner.readHead());
+  const { deadlineAt } = retaking;
+  const second: FixReport =
+    deadlineAt !== undefined && deadlineAt - Date.now() < RETAKE_MINIMUM_MS
+      ? { failure: "Too little time was left for a second fix." }
+      : await retaking.fixAgain(found, await runner.readHead());
   let stillAgain: number[] | undefined = [];
-  if (
-    !("failure" in second) &&
-    second.commits.length > 0 &&
-    (await recheck.owed(true))
-  ) {
+  if (!("failure" in second) && second.commits.length > 0) {
+    const again = await attempt(retaking.signal, () => recheck.owed(true));
     // Under their original numbers: the retake's prompt and answers use the numbers of the first fix.
-    stillAgain = await stillVisibleAfterRetake(runner, still, retaking);
+    if (again === undefined) stillAgain = undefined;
+    else if (again)
+      stillAgain = await stillVisibleAfterRetake(runner, still, retaking);
     if (!stillAgain) recheck.unchecked();
   }
   return merged(fix, second, still, stillAgain);
