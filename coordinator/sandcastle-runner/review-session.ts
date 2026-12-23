@@ -20,6 +20,17 @@ const TURN_RESULTS = {
   fix: PR_REVIEW_FIX,
   retake: PR_REVIEW_FIX,
 } as const;
+// The review's resumed turns, each with a raw model log made private before the turns.
+export const REVIEW_TURN_LOGS = [
+  "screenshots",
+  "check",
+  "settle",
+  "fix",
+  "repair",
+  "description",
+  "retake",
+] as const;
+
 const COMPLETION_TIMEOUT_SECONDS = 15;
 
 /** What a model turn gives for the next one: the session ids of its iterations. */
