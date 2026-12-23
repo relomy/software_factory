@@ -124,7 +124,13 @@ function merged(
   stillAgain: readonly number[] | undefined,
 ): FixReport {
   const outcomes = new Map(first.outcomes);
-  const lastCommit = first.commits.at(-1);
+  // Once commits were dropped, an outcome that names no commit must stay unresolved, so it is not given the last kept one.
+  const lastCommit = first.dropped?.length ? undefined : first.commits.at(-1);
+  // Likewise for the second fix: its last commit stands in only when it dropped nothing.
+  const secondCommit =
+    "failure" in second || second.dropped?.length
+      ? undefined
+      : second.commits.at(-1);
   for (const [number, outcome] of outcomes)
     if (outcome.status === "fixed" && !outcome.commit && lastCommit)
       outcomes.set(number, { ...outcome, commit: lastCommit });
@@ -160,7 +166,12 @@ function merged(
           "Still visible in the second retake, after a second fix.",
         ),
       );
-    else outcomes.set(number, { ...outcome, number });
+    else
+      outcomes.set(number, {
+        ...outcome,
+        number,
+        commit: outcome.commit ?? secondCommit,
+      });
   }
   const after = "failure" in second ? undefined : second;
   return {

@@ -5,7 +5,11 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
-import type { FixReport, ListedFinding } from "./pr-review-result.ts";
+import {
+  prReviewResult,
+  type FixReport,
+  type ListedFinding,
+} from "./pr-review-result.ts";
 import type { VisualRecheck } from "./run-task-types.ts";
 import { RETAKE_MINIMUM_MS, recheckFix } from "./visual-recheck-turns.ts";
 
@@ -388,4 +392,89 @@ test("with too little time left, a problem still visible gets no second fix and 
   } finally {
     mock.timers.reset();
   }
+});
+
+const DROPPED = "d".repeat(40);
+
+// What the review reports for each finding after the fix and the retakes.
+const dispositionsAfter = (report: FixReport) =>
+  prReviewResult({ prose: "", findings, fix: report }).findings.map((item) => ({
+    disposition: item.disposition,
+    commit: "commit" in item ? item.commit : undefined,
+    reason: "reason" in item ? item.reason : undefined,
+  }));
+
+test("a finding fixed with no commit stays unresolved after a second fix when the first fix dropped commits", async () => {
+  const fix: FixReport = {
+    outcomes: new Map([
+      [1, { number: 1, status: "fixed" }],
+      [2, { number: 2, status: "fixed", commit: FIRST }],
+    ]),
+    commits: [FIRST],
+    dropped: [DROPPED],
+  };
+  const { report } = await recheckWith({
+    fix,
+    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([2, "fixed"])],
+    again: async () => ({
+      outcomes: new Map([
+        [1, { number: 1, status: "fixed" as const, commit: SECOND }],
+      ]),
+      commits: [SECOND],
+    }),
+  });
+  assert.deepEqual(dispositionsAfter(report), [
+    {
+      disposition: "unresolved",
+      commit: undefined,
+      reason: "Its fix commit was dropped.",
+    },
+    { disposition: "fixed", commit: SECOND, reason: undefined },
+  ]);
+});
+
+test("a finding the second fix fixed with no commit gets the second fix's commit even when the first fix dropped commits", async () => {
+  const fix: FixReport = {
+    outcomes: new Map([
+      [1, { number: 1, status: "fixed", commit: FIRST }],
+      [2, { number: 2, status: "fixed", commit: FIRST }],
+    ]),
+    commits: [FIRST],
+    dropped: [DROPPED],
+  };
+  const { report } = await recheckWith({
+    fix,
+    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([2, "fixed"])],
+  });
+  assert.deepEqual(dispositionsAfter(report), [
+    { disposition: "fixed", commit: FIRST, reason: undefined },
+    { disposition: "fixed", commit: SECOND, reason: undefined },
+  ]);
+});
+
+test("a finding the second fix fixed with no commit stays unresolved when the second fix dropped commits", async () => {
+  const { report } = await recheckWith({
+    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([2, "fixed"])],
+    again: async () => ({
+      outcomes: new Map([[1, { number: 1, status: "fixed" as const }]]),
+      commits: [SECOND],
+      dropped: [DROPPED],
+    }),
+  });
+  assert.equal(dispositionsAfter(report)[1]!.disposition, "unresolved");
+});
+
+test("without dropped commits a finding fixed with no commit gets the first fix's last commit", async () => {
+  const fix: FixReport = {
+    outcomes: new Map([
+      [1, { number: 1, status: "fixed" }],
+      [2, { number: 2, status: "fixed" }],
+    ]),
+    commits: [FIRST],
+  };
+  const { report } = await recheckWith({
+    fix,
+    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([2, "fixed"])],
+  });
+  assert.equal(dispositionsAfter(report)[0]!.commit, FIRST);
 });
