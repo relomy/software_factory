@@ -116,7 +116,10 @@ const NETWORK_FAILURES: [RegExp, string][] = [
 
 /** The closed reason of a push GitHub refused because its commits touch a workflow file the App may not write. */
 export const WORKFLOW_PUSH_REFUSED = "workflow push refused";
-// GitHub's remote rejection text; the credential still works after it.
+// GitHub's remote rejection text; the credential still works after it. Source: the refusal captured from a real run's
+// first push, quoted in issue #1392 (relomy/factory_ops#326, run c6139075-b75f-4b42-acf5-881a3757c346):
+// `[remote rejected] (refusing to allow a GitHub App to create or update workflow `.github/workflows/factory.yml` without `workflows` permission)`
+// A rewording by GitHub falls back to the fatal path below, which ends GitHub access.
 const WORKFLOW_REFUSAL =
   /refusing to allow a GitHub App to create or update workflow `[^`\n]*` without `workflows` permission/u;
 

@@ -9,6 +9,7 @@ import { createGuardedGit } from "./publication.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 import { WorkflowPushRefused } from "./workflow-files-need-human.ts";
 
+// The line GitHub sent for the first push of a real run, verbatim from issue #1392 (see `WORKFLOW_REFUSAL` in `push-output.ts`).
 const REFUSAL =
   "[remote rejected] (refusing to allow a GitHub App to create or update workflow `.github/workflows/factory.yml` without `workflows` permission)";
 
