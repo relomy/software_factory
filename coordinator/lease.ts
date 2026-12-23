@@ -75,10 +75,10 @@ async function describeHolder(path: string) {
   }
 }
 
-// Today's message; a refusal for the other kind of lease also names the lease file it found.
-const held = (owner: string, foundPath?: string, cause?: unknown) =>
+// The refusal: the holder, and the lease file that holds it.
+const held = (owner: string, foundPath: string, cause?: unknown) =>
   new Error(
-    `Another task holds the single-active-task lease (${owner}${foundPath ? `; lease ${basename(foundPath)}` : ""})`,
+    `Another task holds the single-active-task lease (${owner}; lease ${basename(foundPath)})`,
     { cause },
   );
 
@@ -100,7 +100,7 @@ export async function acquireLease(
     handle = await open(path, "wx", 0o600);
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === "EEXIST")
-      throw held(await describeHolder(path), undefined, error);
+      throw held(await describeHolder(path), path, error);
     throw error;
   }
   try {

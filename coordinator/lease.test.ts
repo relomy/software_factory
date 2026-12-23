@@ -89,3 +89,24 @@ test("the directory and repository acquire never both succeed", async () => {
     }
   });
 });
+
+test("a refusal names the lease file it found, whichever kind holds it", async () => {
+  await withDirectory(async (directory) => {
+    await acquireLease(directory, "whole");
+    await assert.rejects(
+      acquireLease(directory, "y"),
+      /lease active-task\.lock/,
+    );
+    await writeFile(join(directory, "active-task.lock"), "{not json");
+    await assert.rejects(
+      acquireLease(directory, "z"),
+      /an unreadable lease; lease active-task\.lock/,
+    );
+    await rm(join(directory, "active-task.lock"));
+    await acquireLease(directory, "r", "o/n");
+    await assert.rejects(
+      acquireLease(directory, "r2", "O/N"),
+      /lease repo-lease\.o\+n\.lock/,
+    );
+  });
+});
