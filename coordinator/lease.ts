@@ -28,12 +28,19 @@ const SETTLE_MS = 50;
 const SETTLE_POLL_MS = 5;
 const REPOSITORY_NAME = /^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/u;
 
-/** The repository lease file for `owner/name`, in lower case; `+` cannot occur in either part. Null when not that shape. */
+/**
+ * The repository lease file for `owner/name`, in lower case; `+` cannot occur in either part. Null when there is no
+ * repository. A repository that is not `owner/name` throws: it is never widened to the whole-directory lease.
+ */
 function repositoryLeaseName(
   repository: string | null | undefined,
 ): string | null {
-  const match = REPOSITORY_NAME.exec(repository ?? "");
-  if (!match) return null;
+  if (!repository) return null;
+  const match = REPOSITORY_NAME.exec(repository);
+  if (!match)
+    throw new Error(
+      `Invalid repository for a lease: expected owner/name, got ${JSON.stringify(repository)}`,
+    );
   return `${REPOSITORY_PREFIX}${match[1]!.toLowerCase()}+${match[2]!.toLowerCase()}${REPOSITORY_SUFFIX}`;
 }
 

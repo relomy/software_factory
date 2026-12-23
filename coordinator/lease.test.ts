@@ -147,3 +147,19 @@ for (const kept of [false, true])
       );
     });
   });
+
+test("a repository name that is not owner/name is refused, not widened to the whole directory", async () => {
+  await withDirectory(async (directory) => {
+    for (const repository of ["not a repo", "owner", "a/b/c", "o/n#1"])
+      await assert.rejects(
+        acquireLease(directory, "bad", repository),
+        /Invalid repository/,
+      );
+    assert.deepEqual(await readdir(directory), []);
+    for (const none of [undefined, null, ""]) {
+      const whole = await acquireLease(directory, "whole", none);
+      assert.equal(whole.path.split("/").pop(), "active-task.lock");
+      await releaseLease(whole, "whole");
+    }
+  });
+});
