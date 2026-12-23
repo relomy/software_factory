@@ -1,5 +1,144 @@
 // Count-valued Ratchet rules, when a real lint rule needs a per-file measure.
 // The generic comparison mechanism is exercised with injected rules in ratchet-count.test.ts.
+//
+// Function length and complexity come from oxlint, which `measure` cannot ask
+// for the checked tree: it receives only a file's text. It lints that text
+// alone, in a scratch directory, with the two rules at ts-standard's limits, and
+// sums how far each reported function is past its limit. The ratchet reads
+// `.oxlintrc.json` without following `extends`, so that file names both rules
+// too; ratchet-count-rules.test.ts fails when any of these limits differ from
+// the ones in ts-standard.
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseOxlintJson } from "./ratchet-oxlint.ts";
 import type { CountRule } from "./ratchet.ts";
 
-export const countRules: Record<string, CountRule> = {};
+export const linesRule = "eslint(max-lines-per-function)";
+export const complexityRule = "eslint(complexity)";
+
+export const functionLimits = {
+  [linesRule]: 200,
+  [complexityRule]: 40,
+};
+
+export const measuredConfig = {
+  rules: {
+    "eslint/max-lines-per-function": [
+      "error",
+      {
+        max: functionLimits[linesRule],
+        skipBlankLines: true,
+        skipComments: true,
+      },
+    ],
+    "eslint/complexity": ["error", { max: functionLimits[complexityRule] }],
+  },
+};
+
+const oxlint = join(
+  import.meta.dirname,
+  "..",
+  "node_modules",
+  ".bin",
+  "oxlint",
+);
+
+// How oxlint 1.94.0 (pinned in package.json) words a function that is over a
+// limit, in the `message` of its `--format json` diagnostics:
+//   The function `f` has too many lines (253). Maximum allowed is 200.
+//   function `f` has a complexity of 51. Maximum allowed is 40.
+// The agreement test in ratchet-count-rules.test.ts lints repository files
+// with real oxlint, so a reworded message fails there instead of reading as 0.
+const sizeOf: Record<string, { pattern: RegExp; limit: number }> = {
+  [linesRule]: {
+    pattern: /too many lines \((\d+)\)/,
+    limit: functionLimits[linesRule],
+  },
+  [complexityRule]: {
+    pattern: /complexity of (\d+)/,
+    limit: functionLimits[complexityRule],
+  },
+};
+
+let lintRuns = 0;
+// How many times oxlint has been spawned; the cache test reads it.
+export const oxlintRuns = () => lintRuns;
+
+function lint(dir: string, name: string, content: string) {
+  lintRuns++;
+  const file = join(dir, name);
+  const config = join(dir, "oxlintrc.json");
+  writeFileSync(file, content);
+  writeFileSync(config, JSON.stringify(measuredConfig));
+  const result = spawnSync(
+    oxlint,
+    ["--config", config, "--format", "json", file],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (result.error) throw result.error;
+  return parseOxlintJson(result.stdout);
+}
+
+// Both rules measure the same text one after the other, and each text is
+// measured at the head and the base, so the last result is kept: one oxlint
+// run serves both rules.
+let last: { content: string; excess: Record<string, number> } | undefined;
+
+function excessOver(content: string): Record<string, number> {
+  if (last?.content === content) return last.excess;
+  const excess = measureWithOxlint(content);
+  last = { content, excess };
+  return excess;
+}
+
+function measureWithOxlint(content: string): Record<string, number> {
+  const dir = mkdtempSync(join(tmpdir(), "ratchet-count-"));
+  try {
+    // A parse error comes back without a rule code, which parseOxlintJson
+    // rejects. JSX is one: the text is retried as .tsx, and a second failure
+    // propagates rather than reading as no excess.
+    let violations;
+    try {
+      violations = lint(dir, "measured.ts", content);
+    } catch (asTs) {
+      try {
+        violations = lint(dir, "measured.tsx", content);
+      } catch (asTsx) {
+        // Report both failures; the .ts one is the first thing the text did wrong.
+        throw new Error(
+          `oxlint could not parse the content as .ts (${String(asTs)}) or .tsx`,
+          { cause: asTsx },
+        );
+      }
+    }
+    const excess: Record<string, number> = {};
+    for (const { rule, message } of violations) {
+      const measured = sizeOf[rule];
+      if (!measured) continue;
+      const size = Number(measured.pattern.exec(message)?.[1]);
+      excess[rule] = (excess[rule] ?? 0) + size - measured.limit;
+    }
+    return excess;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function excessRule(rule: keyof typeof functionLimits, unit: string) {
+  return {
+    unit,
+    // Any excess is a violation; the limit is already inside the measure.
+    limit: 0,
+    measure: (content: string) => excessOver(content)[rule] ?? 0,
+  } satisfies CountRule;
+}
+
+export const countRules: Record<string, CountRule> = {
+  [linesRule]: excessRule(linesRule, "lines over the function limit"),
+  [complexityRule]: excessRule(
+    complexityRule,
+    "complexity over the function limit",
+  ),
+};

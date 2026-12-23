@@ -1,5 +1,6 @@
 {
   "coordinator/abandon.ts": {
+    "eslint(complexity)": 1,
     "typescript(no-unsafe-argument)": 4,
     "typescript(no-unsafe-assignment)": 16,
     "typescript(no-unsafe-call)": 1,
@@ -22,6 +23,9 @@
   },
   "coordinator/activity-review-pr.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/check-correction.ts": {
+    "eslint(max-lines-per-function)": 1
   },
   "coordinator/check-temp-seatbelt.test.mjs": {
     "typescript-only": 1
@@ -164,9 +168,18 @@
   "coordinator/explore-evidence.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/explore.ts": {
+    "eslint(max-lines-per-function)": 1
+  },
+  "coordinator/explore/investigation.ts": {
+    "eslint(max-lines-per-function)": 1
+  },
   "coordinator/factory-config.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
+  },
+  "coordinator/gh/pull-requests.ts": {
+    "eslint(max-lines-per-function)": 1
   },
   "coordinator/independent-phases-seatbelt.test.mjs": {
     "typescript-only": 1
@@ -184,10 +197,28 @@
     "quality(no-object-parameters)": 1
   },
   "coordinator/phase-execution.ts": {
+    "eslint(complexity)": 1,
+    "eslint(max-lines-per-function)": 1,
     "quality(no-object-parameters)": 1,
     "typescript(no-unsafe-assignment)": 13,
     "typescript(no-unsafe-call)": 1,
     "typescript(no-unsafe-member-access)": 13
+  },
+  "coordinator/private-git-setup.ts": {
+    "eslint(complexity)": 1,
+    "eslint(max-lines-per-function)": 1
+  },
+  "coordinator/prompts.ts": {
+    "eslint(complexity)": 1
+  },
+  "coordinator/publication-validation.ts": {
+    "eslint(max-lines-per-function)": 1
+  },
+  "coordinator/publication/git-publisher.ts": {
+    "eslint(max-lines-per-function)": 1
+  },
+  "coordinator/publication/pull-request.ts": {
+    "eslint(complexity)": 1
   },
   "coordinator/readiness-retirement.test.mjs": {
     "typescript-only": 1
@@ -199,10 +230,18 @@
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
   },
+  "coordinator/result-shape.ts": {
+    "eslint(complexity)": 1
+  },
   "coordinator/retry-guards.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/retry.ts": {
+    "eslint(complexity)": 1
+  },
   "coordinator/run-admission.ts": {
+    "eslint(complexity)": 1,
+    "eslint(max-lines-per-function)": 1,
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 11,
     "typescript(no-unsafe-member-access)": 8
@@ -211,6 +250,8 @@
     "quality(no-object-parameters)": 1
   },
   "coordinator/run-execution.ts": {
+    "eslint(complexity)": 1,
+    "eslint(max-lines-per-function)": 1,
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 5,
     "typescript(no-unsafe-call)": 1,
@@ -220,6 +261,8 @@
     "quality(no-object-parameters)": 2
   },
   "coordinator/run-flow.ts": {
+    "eslint(complexity)": 1,
+    "eslint(max-lines-per-function)": 1,
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 3,
     "typescript(no-unsafe-member-access)": 6
@@ -298,6 +341,16 @@
   "coordinator/sandcastle-runner.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/sandcastle-runner/agent-turns.ts": {
+    "eslint(max-lines-per-function)": 1
+  },
+  "coordinator/sandcastle-runner/runner-settings.ts": {
+    "eslint(complexity)": 1
+  },
+  "coordinator/saved-run-resume.ts": {
+    "eslint(complexity)": 1,
+    "eslint(max-lines-per-function)": 1
+  },
   "coordinator/source-git-seatbelt.test.mjs": {
     "typescript-only": 1
   },
@@ -309,6 +362,8 @@
     "typescript(no-unsafe-return)": 1
   },
   "coordinator/status-inspection.ts": {
+    "eslint(complexity)": 1,
+    "eslint(max-lines-per-function)": 1,
     "typescript(no-unsafe-argument)": 1
   },
   "coordinator/status.test.ts": {
@@ -318,6 +373,7 @@
     "typescript(no-unsafe-member-access)": 28
   },
   "coordinator/status.ts": {
+    "eslint(complexity)": 1,
     "typescript(no-unsafe-assignment)": 5,
     "typescript(no-unsafe-member-access)": 1,
     "typescript(no-unsafe-return)": 1
@@ -328,13 +384,25 @@
   "coordinator/task-sandboxes-setup.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/task-sandboxes.ts": {
+    "eslint(max-lines-per-function)": 1
+  },
+  "coordinator/update-branch.ts": {
+    "eslint(max-lines-per-function)": 1
+  },
   "coordinator/writer-identity.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/writer-session/app-session.ts": {
+    "eslint(max-lines-per-function)": 1
   },
   "scripts/claude-acceptance.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-member-access)": 9,
     "typescript(no-unsafe-return)": 3
+  },
+  "scripts/claude-failure-acceptance/scenario.ts": {
+    "eslint(max-lines-per-function)": 1
   },
   "scripts/claude-task-acceptance.test.mjs": {
     "typescript-only": 1
@@ -379,6 +447,12 @@
   },
   "scripts/run-unit-tests.test.mjs": {
     "typescript-only": 1
+  },
+  "scripts/shell-words.ts": {
+    "eslint(complexity)": 1
+  },
+  "scripts/test-inventory-pairs.ts": {
+    "eslint(max-lines-per-function)": 1
   },
   "scripts/test-inventory-reporter.test.ts": {
     "typescript(no-unsafe-return)": 2
