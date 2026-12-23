@@ -1,6 +1,6 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { admitActivity } from "./activity.ts";
+import { admitActivity, savedSourceAssociation } from "./activity.ts";
 import { hostGit } from "./host-git.ts";
 import { captureCoordinatorIdentity } from "./coordinator-identity.ts";
 import { persist } from "./run-persistence.ts";
@@ -8,7 +8,7 @@ import { cleanUpRun } from "./run-cleanup.ts";
 import { defaultStateDirectory } from "./state-directory.ts";
 import { driveRun } from "./drive-run.ts";
 import { seedRun } from "./run-start.ts";
-import { acquireLease } from "./lease.ts";
+import { acquireLease, releaseLease } from "./lease.ts";
 import { requireHead, validateTask } from "./task-validation.ts";
 import { parseTaskFile } from "./task-file.ts";
 import {
@@ -97,13 +97,31 @@ export async function runTask(
     };
   validateTask(task, { headOptional: Boolean(startFromMain) });
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
-  const lock = await acquireLease(
-    stateDirectory,
-    task.id,
-    // The repository the run's activity is about: a Review's pull request, else the source issue. None takes the whole directory.
-    activityRequest?.target?.repo ?? activityRequest?.source?.repo,
-  );
   const statePath = join(stateDirectory, `${task.id}.json`);
+  // The repository the run's activity is about: a Review's pull request, else the source issue, else (a resume that
+  // names none) the source its saved run carries. None takes the whole directory.
+  const suppliedRepository =
+    activityRequest?.target?.repo ?? activityRequest?.source?.repo;
+  const savedRepository = async () =>
+    activityRequest && !suppliedRepository
+      ? (
+          await savedSourceAssociation(statePath, task.id).catch(
+            () => undefined,
+          )
+        )?.repo
+      : undefined;
+  const leaseRepository = suppliedRepository ?? (await savedRepository());
+  const lock = await acquireLease(stateDirectory, task.id, leaseRepository);
+  // The lease is for the repository read before it was taken: refuse if the saved run's repository moved since.
+  if (
+    (await savedRepository()) !==
+    (suppliedRepository ? undefined : leaseRepository)
+  ) {
+    await releaseLease(lock, task.id);
+    throw new Error(
+      `The saved source repository of task ${task.id} changed while its lease was being taken; run it again`,
+    );
+  }
   let activity: Awaited<ReturnType<typeof admitActivity>> | undefined;
   let state: SavedRun | undefined;
   // Observers receive only closed lifecycle facts and never decide execution.

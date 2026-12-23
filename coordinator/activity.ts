@@ -44,6 +44,7 @@ export {
   normalizeSourceIssue,
   parseSourceIssueFlag,
   sameSourceIssue,
+  savedSourceAssociation,
   taskSourceIssue,
 } from "./activity/source-association.ts";
 export {
