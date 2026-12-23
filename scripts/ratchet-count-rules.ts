@@ -62,21 +62,34 @@ const sizeOf: Record<string, { pattern: RegExp; limit: number }> = {
   },
 };
 
+function lint(dir: string, name: string, content: string) {
+  const file = join(dir, name);
+  const config = join(dir, "oxlintrc.json");
+  writeFileSync(file, content);
+  writeFileSync(config, JSON.stringify(measuredConfig));
+  const result = spawnSync(
+    oxlint,
+    ["--config", config, "--format", "json", file],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (result.error) throw result.error;
+  return parseOxlintJson(result.stdout);
+}
+
 function excessOver(content: string): Record<string, number> {
   const dir = mkdtempSync(join(tmpdir(), "ratchet-count-"));
   try {
-    const file = join(dir, "measured.ts");
-    const config = join(dir, "oxlintrc.json");
-    writeFileSync(file, content);
-    writeFileSync(config, JSON.stringify(measuredConfig));
-    const result = spawnSync(
-      oxlint,
-      ["--config", config, "--format", "json", file],
-      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-    );
-    if (result.error) throw result.error;
+    // A parse error comes back without a rule code, which parseOxlintJson
+    // rejects. JSX is one: the text is retried as .tsx, and a second failure
+    // propagates rather than reading as no excess.
+    let violations;
+    try {
+      violations = lint(dir, "measured.ts", content);
+    } catch {
+      violations = lint(dir, "measured.tsx", content);
+    }
     const excess: Record<string, number> = {};
-    for (const { rule, message } of parseOxlintJson(result.stdout)) {
+    for (const { rule, message } of violations) {
       const measured = sizeOf[rule];
       if (!measured) continue;
       const size = Number(measured.pattern.exec(message)?.[1]);

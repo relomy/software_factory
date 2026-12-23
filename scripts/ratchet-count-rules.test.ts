@@ -116,6 +116,13 @@ for (const { rule, over, ok } of cases) {
   });
 }
 
+test("JSX content is measured like any other, and unparseable content fails loudly", () => {
+  const measure = countRules[linesRule]!.measure;
+  const jsx = `export function C() {\n${bodyLines(250)}  return <div />;\n}\n`;
+  assert.equal(measure(jsx), 53);
+  assert.throws(() => measure("export function ("));
+});
+
 function oxlintExcess(file: string): Record<string, number> {
   const result = spawnSync(
     join(root, "node_modules", ".bin", "oxlint"),
