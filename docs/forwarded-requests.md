@@ -76,8 +76,10 @@ A forwarded Review is a workflow dispatch, so a coordinator refusal fails the
 job. Forwarded requests queue in the receiver's `factory` concurrency group and
 take the normal coordinator lease: one per repository. A request whose repository
 already has a run holding its lease is refused, not held; the `factory` group
-still runs one forwarded request at a time, and admission still refuses a run
-while any other saved record is unresolved, so nothing overlaps yet.
+still runs one forwarded request at a time, so forwarded requests do not overlap
+each other. Admission refuses a run only for an unresolved record of its own
+repository, or one whose repository cannot be read, so a manual run for another
+repository may start beside a forwarded one.
 
 When a receiver GitHub call fails, the "Prepare the forwarded request" error
 names the call (`read issue`, `read pull request`, `read label events` or
