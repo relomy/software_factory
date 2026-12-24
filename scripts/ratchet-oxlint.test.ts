@@ -7,6 +7,7 @@ import {
   oxlintThreadArgs,
   parseOxlintJson,
 } from "./ratchet-oxlint.ts";
+import { syntaxErrorRule } from "./ratchet.ts";
 
 // Captured from `oxlint --format json`, trimmed to one count-rule error, one
 // warning and one error.
@@ -69,10 +70,6 @@ test("a clean oxlint run has no violations", () => {
 test("rejects output that is not oxlint JSON", () => {
   assert.throws(() => parseOxlintJson("{}"), /no diagnostics/);
   assert.throws(() => parseOxlintJson("not json"));
-  assert.throws(
-    () => parseOxlintJson('{"diagnostics":[{"message":"x"}]}'),
-    /lacks a filename, code or message/,
-  );
 });
 
 test("the source runs oxlint on the whole tree without a file list", () => {
@@ -120,4 +117,28 @@ test("a malformed RATCHET_OXLINT_THREADS is an error, not a silent default", () 
       JSON.stringify(value),
     );
   }
+});
+
+test("a diagnostic without a code is a syntax-error violation", () => {
+  const [violation] = parseOxlintJson(
+    '{"diagnostics":[{"message":"Expected `,` but found `:`","severity":"error","filename":"a.ts","labels":[{"span":{"line":3,"column":9}}]}]}',
+  );
+  assert.deepEqual(violation, {
+    file: "a.ts",
+    rule: syntaxErrorRule,
+    line: 3,
+    column: 9,
+    message: "Expected `,` but found `:`",
+  });
+});
+
+test("a diagnostic without a filename or a message still throws", () => {
+  assert.throws(
+    () => parseOxlintJson('{"diagnostics":[{"message":"x"}]}'),
+    /lacks a filename or message/,
+  );
+  assert.throws(
+    () => parseOxlintJson('{"diagnostics":[{"filename":"a.ts","code":"c"}]}'),
+    /lacks a filename or message/,
+  );
 });

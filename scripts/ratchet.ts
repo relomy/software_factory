@@ -13,6 +13,10 @@ export type Violation = {
   message: string;
 };
 
+// The rule of a diagnostic oxlint gives no code, which is a syntax error. It is
+// never exempted by an allowance and never written to one.
+export const syntaxErrorRule = "syntax-error";
+
 // A source reports the violations for the listed files, or for the whole tree
 // when `files` is undefined.
 export type Source = (
@@ -164,14 +168,15 @@ function countGrowth(input: RatchetInput): Failure[] {
 
 export function runRatchet(input: RatchetInput): RatchetResult {
   const violations = collect(input.sources, input.files);
+  const recordable = violations.filter(({ rule }) => rule !== syntaxErrorRule);
   if (input.mode === "init") {
     return {
       ok: true,
       failures: [],
-      nextAllowance: sorted(exemptions(count(violations), input.counts)),
+      nextAllowance: sorted(exemptions(count(recordable), input.counts)),
     };
   }
-  const live = count(violations);
+  const live = count(recordable);
   if (input.mode === "report") {
     const rules: Record<string, { files: number; violations: number }> = {};
     for (const fileRules of Object.values(live)) {
@@ -240,7 +245,10 @@ export function runRatchet(input: RatchetInput): RatchetResult {
   // An allowance entry exempts its file and rule as a whole, so a grandfathered
   // file may grow. Deleting the entry while the violation remains fails.
   const failures = violations
-    .filter(({ file, rule }) => (input.allowance[file]?.[rule] ?? 0) < 1)
+    .filter(
+      ({ file, rule }) =>
+        rule === syntaxErrorRule || (input.allowance[file]?.[rule] ?? 0) < 1,
+    )
     .map(({ file, rule, line, column, message }): Failure => ({
       file,
       rule,
