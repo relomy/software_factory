@@ -1,5 +1,5 @@
 // The standards review (ADR 0020) as the review comment shows it: one collapsed section with the verdict in its title,
-// or one line saying it did not run. Its text is the model's, so it is redacted and its markers neutralised.
+// or one line saying it did not run. Its text is the model's, so it is redacted, its markers neutralised and its mentions made inert.
 import { neutralizeMentions } from "./mentions.ts";
 import { homedir } from "node:os";
 import { neutralizeMarkers } from "./markers.ts";
