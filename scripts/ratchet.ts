@@ -168,9 +168,31 @@ function countGrowth(input: RatchetInput): Failure[] {
   return failures;
 }
 
+// oxlint stops at a syntax error, so the file's other violations are unseen and
+// its live counts are wrong. A mode that writes the allowance refuses instead of
+// dropping the entries the hidden violations still need.
+function syntaxErrorRefusal(violations: readonly Violation[]): string {
+  const files = [
+    ...new Set(
+      violations
+        .filter(({ rule }) => rule === syntaxErrorRule)
+        .map((v) => v.file),
+    ),
+  ].sort();
+  return `syntax error in ${files.join(", ")}; fix it before rewriting the allowance`;
+}
+
 export function runRatchet(input: RatchetInput): RatchetResult {
   const violations = collect(input.sources, input.files);
   const recordable = violations.filter(({ rule }) => rule !== syntaxErrorRule);
+  const writes = ["init", "shrink", "transfer"].includes(input.mode);
+  if (writes && recordable.length < violations.length) {
+    return {
+      ok: false,
+      failures: [],
+      reason: syntaxErrorRefusal(violations),
+    };
+  }
   if (input.mode === "init") {
     return {
       ok: true,

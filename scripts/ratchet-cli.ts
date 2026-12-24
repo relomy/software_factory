@@ -124,7 +124,7 @@ function parseArguments(argv: string[]): Invocation {
 type Sources = Parameters<typeof runRatchet>[0]["sources"];
 
 function runInit(scope: string[] | undefined, sources: Sources): number {
-  const { nextAllowance } = runRatchet({
+  const { nextAllowance, ok, reason } = runRatchet({
     mode: "init",
     files: scope,
     sources,
@@ -135,6 +135,10 @@ function runInit(scope: string[] | undefined, sources: Sources): number {
       head: () => undefined,
     },
   });
+  if (!ok) {
+    console.error(`ratchet: ${reason}`);
+    return 1;
+  }
   writeAllowance(
     mergeAllowances(nextAllowance ?? {}, typescriptAllowance(readAllowance())),
   );

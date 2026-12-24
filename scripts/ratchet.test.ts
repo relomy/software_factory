@@ -186,24 +186,29 @@ test("a syntax error fails even when the allowance lists it", () => {
   );
 });
 
-test("init, shrink and transfer never record a syntax error", () => {
+test("init, shrink and transfer refuse while a syntax error hides a file's violations", () => {
   const syntax = { ...v("a.mjs"), rule: syntaxErrorRule };
-  const sources = [
-    fakeSource([syntax, v("a.mjs"), { ...syntax, file: "c.mjs" }]),
-  ];
-  const init = runRatchet({ mode: "init", sources, allowance: {} });
-  assert.deepEqual(init.nextAllowance, { "a.mjs": { [rule]: 1 } });
-  const shrink = runRatchet({
+  const sources = [fakeSource([syntax, { ...syntax, file: "c.mjs" }])];
+  const allowance = { "a.mjs": { [rule]: 2 }, "b.mjs": { [rule]: 1 } };
+  for (const mode of ["init", "shrink"] as const) {
+    const result = runRatchet({ mode, sources, allowance });
+    assert.equal(result.ok, false, mode);
+    assert.equal(result.nextAllowance, undefined, mode);
+    assert.match(result.reason ?? "", /syntax error.*a\.mjs, c\.mjs/, mode);
+  }
+  const scoped = runRatchet({
     mode: "shrink",
+    files: ["a.mjs"],
     sources,
-    allowance: { "a.mjs": { [rule]: 1, [syntaxErrorRule]: 1 } },
+    allowance,
   });
-  assert.deepEqual(shrink.nextAllowance, { "a.mjs": { [rule]: 1 } });
+  assert.equal(scoped.ok, false);
   const transfer = runRatchet({
     mode: "transfer",
     sources,
-    allowance: { "b.mjs": { [syntaxErrorRule]: 1 } },
-    transfer: { from: "b.mjs", to: "c.mjs" },
+    allowance,
+    transfer: { from: "b.mjs", to: "d.mjs" },
   });
   assert.equal(transfer.ok, false);
+  assert.match(transfer.reason ?? "", /syntax error/);
 });
