@@ -484,3 +484,21 @@ test("a final review saves what the reviewer changed, and an unreadable diff doe
     /the reviewer committed a change: 1 file, \+3\/-1 \(`coordinator\/cli\.ts`\)/u,
   );
 });
+
+test("a reviewer commit that replaced the reviewed head saves no diff, and the reason stays plain", async () => {
+  const { status, saved, comments } = await runReview(
+    { ...reviewed, head: edited, ...prText },
+    {
+      mode: "implementation",
+      changedFiles: small,
+      reviewerBuildsOnHead: false,
+    },
+  );
+  assert.equal(status, "human-review");
+  assert.equal(
+    (saved as { reviewerChanges?: unknown }).reviewerChanges,
+    undefined,
+  );
+  assert.match(comments[0]!, /: the reviewer committed a change\n/u);
+  assert.doesNotMatch(comments[0]!, /the reviewer committed a change:/u);
+});

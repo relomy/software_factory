@@ -1,6 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
@@ -66,4 +67,27 @@ test("a binary file is marked binary instead of counted", () =>
     assert.deepEqual(await changedFiles(work, startingCommit, head), [
       { path: "image.bin", binary: true },
     ]);
+  }));
+
+test("a commit builds on another only when it descends from it, not when it replaced it", () =>
+  environment(async ({ work }) => {
+    git(work, "checkout", "-q", "-b", "task");
+    const reviewed = await commitFile(work, "a.txt", "a\n");
+    const publisher = createGitPublisher({
+      secrets: () => [],
+      repositoryPath: work,
+    });
+    const builtOn = await commitFile(work, "b.txt", "b\n");
+    assert.equal(
+      await publisher.isAncestor({ ancestor: reviewed, commit: builtOn }),
+      true,
+    );
+    writeFileSync(join(work, "c.txt"), "c\n");
+    git(work, "add", "-f", "c.txt");
+    git(work, "commit", "-q", "--amend", "-m", "replaced");
+    const replaced = git(work, "rev-parse", "HEAD");
+    assert.equal(
+      await publisher.isAncestor({ ancestor: builtOn, commit: replaced }),
+      false,
+    );
   }));
