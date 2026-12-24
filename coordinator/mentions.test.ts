@@ -169,3 +169,20 @@ test("the status explanation makes a mention in a recorded reason and in hook ev
 test("inertProse neutralizes a marker and a mention together", () => {
   assert.equal(inertProse("<!-- x --> @bob"), `<\\!-- x --> @${ZW}bob`);
 });
+
+test("a bare URL ends where an HTML tag starts, and a tag's attributes keep their @", () => {
+  assert.equal(
+    neutralizeMentions("https://x.com/a<b>@bob"),
+    `https://x.com/a<b>@${ZW}bob`,
+  );
+  assert.equal(
+    neutralizeMentions('<a href="https://x/@y">@z</a>'),
+    `<a href="https://x/@y">@${ZW}z</a>`,
+  );
+  assert.equal(neutralizeMentions("a <b @bob> c"), `a <b @${ZW}bob> c`);
+  // GitHub reads a URL up to whitespace or `<`, so punctuation inside it does not end it.
+  assert.equal(
+    neutralizeMentions("https://github.com/x,@dave"),
+    "https://github.com/x,@dave",
+  );
+});

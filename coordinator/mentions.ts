@@ -20,10 +20,13 @@ const TOKEN = new RegExp(
     // A matched code span, never across a blank line or into a line that starts another block (a list item, quote,
     // heading or table row), where GitHub reads each backtick on its own.
     "(?<!`)(`+)(?!`)(?:(?!\\n[ \\t]*(?:\\n|[-*+][ \\t]|\\d{1,9}[.)][ \\t]|#{1,6}(?:[ \\t]|\\n|$)|>|\\|))[\\s\\S])*?(?<!`)\\1(?!`)",
-    // An inline link destination (with balanced parentheses), then an autolink, a bare URL and a reference definition.
+    // An inline link destination (with balanced parentheses), then an autolink.
     String.raw`\]\((?:<[^>\n]*>|(?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))*)`,
     String.raw`<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*>`,
-    String.raw`\b[a-zA-Z][a-zA-Z0-9+.-]*://\S+`,
+    // An HTML tag, whose attributes are not prose; a bare URL, which GitHub reads up to whitespace or `<`; and a
+    // reference definition.
+    String.raw`</?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][\w:.-]*(?:\s*=\s*(?:[^\s"'=<>\x60]+|'[^']*'|"[^"]*"))?)*\s*/?>`,
+    String.raw`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s<]+`,
     String.raw`^[ \t]{0,3}\[[^\]\n]*\]:[ \t]*\S+`,
     // A mention: not after a letter, digit or slash, and before a name character. An underscore before it can be
     // emphasis (`_@bob_`), so it does not rule one out.
