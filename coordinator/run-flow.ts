@@ -18,39 +18,32 @@ import {
 import { InvalidPrTitle } from "./invalid-pr-title.ts";
 import { errorMessageText } from "./error-output.ts";
 import { stopCodeOf } from "./stop-code.ts";
+import { startRunRepository } from "./run-repository-start.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
 
-export async function runFlow({
-  state,
-  statePath,
-  stateDirectory,
-  task,
-  resumeChecks,
-  resumePublication,
-  reviewPullRequest,
-  publication,
-  initializeRunRepository,
-  recordRunRepository,
-  phase,
-  acceptOnce,
-  attributedChecks,
-  correctIfNeeded,
-  rangeRejected,
-  finalReview,
-  endOnInvalidResult,
-  publish,
-}: RunFlowScope): Promise<SavedRun> {
+export async function runFlow(scope: RunFlowScope): Promise<SavedRun> {
+  const {
+    state,
+    statePath,
+    stateDirectory,
+    task,
+    resumeChecks,
+    resumePublication,
+    reviewPullRequest,
+    publication,
+    phase,
+    acceptOnce,
+    attributedChecks,
+    correctIfNeeded,
+    rangeRejected,
+    finalReview,
+    endOnInvalidResult,
+    publish,
+  } = scope;
   try {
-    if (initializeRunRepository && !state.runRepository) {
-      state.currentPhase = "repository-initialization";
-      await persist(statePath, state);
-      await initializeRunRepository({
-        startingCommit: state.startingCommit,
-        taskId: task.id,
-        record: recordRunRepository,
-      });
-    }
+    const ended = await startRunRepository(scope);
+    if (ended) return ended;
     if (resumePublication) {
       const recovery = state.events.findLast(
         (event: { type?: string } | undefined) => event?.type === "resume",

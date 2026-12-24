@@ -49,14 +49,17 @@ test("a retry after a failed PR create still leaves the remote branch at the com
       /gh down/,
     );
     // Someone moves the remote branch before the retry.
+    git(work, "checkout", "-q", "-b", "elsewhere", main);
+    const stray = await commitChange(work, "stray\n");
     git(
       work,
       "push",
       "-q",
       "--force",
       "origin",
-      `${main}:refs/heads/factory/issue-8`,
+      `${stray}:refs/heads/factory/issue-8`,
     );
+    git(work, "checkout", "-q", "main");
     publication.tracker = fakeTracker([]);
     await assert.rejects(
       publishDraftPullRequest({
@@ -66,7 +69,7 @@ test("a retry after a failed PR create still leaves the remote branch at the com
       }),
       /points to a different commit/,
     );
-    assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), main);
+    assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), stray);
     const published = await publishDraftPullRequest({
       publication,
       ...reviewable(head, { startingCommit: main }),
@@ -182,3 +185,58 @@ test("closed-unmerged pull requests are superseded: a new pull request links eac
     );
     assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), head);
   }));
+
+// A reserved branch (`branch-reservation.ts`) is at the starting commit after a failed or interrupted first publication.
+for (const [name, existing, outcome] of [
+  ["no pull request", null, "opens"],
+  [
+    "a superseded pull request",
+    {
+      number: 3,
+      url: "https://example.invalid/pull/3",
+      draft: false,
+      state: "closed",
+    },
+    "opens",
+  ],
+  [
+    "an open pull request",
+    {
+      number: 3,
+      url: "https://example.invalid/pull/3",
+      draft: true,
+      state: "open",
+    },
+    "refuses",
+  ],
+] as const)
+  test(`recovery with the remote branch at the starting commit and ${name} ${outcome}`, () =>
+    environment(async ({ remote, work }) => {
+      const main = git(work, "rev-parse", "main");
+      const head = await commitChange(work, "two\n");
+      git(work, "push", "-q", "origin", `${main}:refs/heads/factory/issue-8`);
+      const calls: Call[] = [];
+      const publication = {
+        git: directPushPublisher({ secrets: () => [], repositoryPath: work }),
+        tracker: fakeTracker(calls, existing),
+      };
+      const request = {
+        publication,
+        recovery: true,
+        ...reviewable(head, { startingCommit: main }),
+      };
+      if (outcome === "refuses") {
+        await assert.rejects(publishDraftPullRequest(request), /pull request/u);
+        assert.equal(
+          git(remote, "rev-parse", "refs/heads/factory/issue-8"),
+          main,
+        );
+        return;
+      }
+      await publishDraftPullRequest(request);
+      assert.equal(
+        git(remote, "rev-parse", "refs/heads/factory/issue-8"),
+        head,
+      );
+      assert.ok(calls.some(([kind]) => kind === "create"));
+    }));

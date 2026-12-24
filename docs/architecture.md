@@ -51,6 +51,8 @@ Writer identity (the GitHub App for every factory run, through the `factory_ops`
 
 The coordinator injects `{ git, tracker, base?, closes? }`. The base defaults to `main`. A closing reference such as `#8` or `owner/repo#8` links the source issue for closure on merge.
 
+Before any model phase, a new implement run with writers also reserves its task branch: `reserveBranch` pushes the starting commit to `factory/<task id>` without force, lease or hook, and a failure of that push does not end GitHub access ([Branch reservation](coordinator/run-lifecycle.md#branch-reservation)). Publication recovery accepts a remote branch at the starting commit.
+
 Publication reads the remote ref before pushing and verifies afterward that it points to the intended commit. Independent publication leases against the expected remote SHA or expected absence, and a review update requires an existing branch and refuses an unexpected remote head.
 
 The tracker deduplicates review comments by marker, and confirms `bodyPresent` only when it posts the requested body or finds that exact body already present; an ID alone gives no body confirmation.

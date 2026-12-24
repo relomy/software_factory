@@ -59,7 +59,11 @@ export function createGuardedGit({
     cwd = repositoryPath,
     {
       transport = "ordinary",
-    }: { transport?: "ordinary" | "validated-push" } = {},
+    }: {
+      // A "reservation" push or `ls-remote` fails with its closed message and leaves GitHub access open: the run
+      // still has to label the issue and post its report (`branch-reservation.ts`).
+      transport?: "ordinary" | "validated-push" | "reservation";
+    } = {},
   ): Promise<GitResult> => {
     const network = ["push", "ls-remote", "fetch"].includes(args[0]);
     if (network) {
@@ -153,16 +157,17 @@ export function createGuardedGit({
           const stderrDiagnostics = (error as GitFailure).stderrOutputPath
             ? `; push-output=${(error as GitFailure).stderrOutputPath}`
             : "";
-          throw access.reject(
-            failureMessage(
-              reason,
-              args[0],
-              category,
-              exit,
-              stderrDiagnostics,
-              retried ? attempt : undefined,
-            ),
+          const message = failureMessage(
+            reason,
+            args[0],
+            category,
+            exit,
+            stderrDiagnostics,
+            retried ? attempt : undefined,
           );
+          throw transport === "reservation"
+            ? new Error(message)
+            : access.reject(message);
         }
         if (transport === "validated-push")
           appendPushRejections(error as Error & { stdout?: unknown });
