@@ -2,8 +2,8 @@
 // message text. The run record maps it to a stop category (`stopCategoryOf` in `run-outcome-read.ts`). An error with no
 // code is a fault of the factory.
 
-/** Every closed stop code: the request was refused, GitHub refused the writer (an HTTP 403), the run's deadline
- * passed, or anything else (`fault`). */
+/** Every closed stop code: the request was refused, GitHub refused the writer (an HTTP 403), a deadline passed (the
+ * run's, or a single check's limit), or anything else (`fault`). */
 export const STOP_CODE_LIST = [
   "refusal",
   "infra-auth",
