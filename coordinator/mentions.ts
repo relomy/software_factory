@@ -15,8 +15,9 @@ const FENCE_OPEN = /^[ \t]*(`{3,}|~{3,})/u;
 // A token left as written, or an `@` that may be a mention.
 const TOKEN = new RegExp(
   [
-    // A matched code span, never across a blank line.
-    "(?<!`)(`+)(?!`)(?:(?!\\n[ \\t]*\\n)[\\s\\S])*?(?<!`)\\1(?!`)",
+    // A matched code span, never across a blank line or into a line that starts another block (a list item, quote,
+    // heading or table row), where GitHub reads each backtick on its own.
+    "(?<!`)(`+)(?!`)(?:(?!\\n[ \\t]*(?:\\n|[-*+][ \\t]|\\d{1,9}[.)][ \\t]|#{1,6}(?:[ \\t]|\\n|$)|>|\\|))[\\s\\S])*?(?<!`)\\1(?!`)",
     // An inline link destination, then an autolink, a bare URL and a reference definition.
     String.raw`\]\((?:<[^>\n]*>|[^)\s]*)`,
     String.raw`<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*>`,

@@ -112,3 +112,19 @@ test("a mention inside underscore emphasis is made inert", () => {
   assert.equal(neutralizeMentions("_@bob_"), `_@${ZW}bob_`);
   assert.equal(neutralizeMentions("__@bob__"), `__@${ZW}bob__`);
 });
+
+test("a lone backtick does not pair with one in the next list item, table row, heading or quote", () => {
+  for (const [text, expected] of [
+    ["- a ` x @bob\n- b ` y", `- a \` x @${ZW}bob\n- b \` y`],
+    ["1. a ` x @bob\n2. b ` y", `1. a \` x @${ZW}bob\n2. b \` y`],
+    ["| a ` | @bob |\n| b ` | c |", `| a \` | @${ZW}bob |\n| b \` | c |`],
+    ["# h ` @bob\n# i `", `# h \` @${ZW}bob\n# i \``],
+    ["> a ` @bob\n> b `", `> a \` @${ZW}bob\n> b \``],
+  ] as const)
+    assert.equal(neutralizeMentions(text), expected);
+  // Within one paragraph a span still runs over a line break.
+  assert.equal(
+    neutralizeMentions("a `x\n@bob y` @carol"),
+    `a \`x\n@bob y\` @${ZW}carol`,
+  );
+});
