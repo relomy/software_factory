@@ -6,7 +6,7 @@
 import { hostGit } from "../host-git.ts";
 import type { createGuardedGit } from "./guarded-git.ts";
 
-type Reservation =
+export type Reservation =
   | { outcome: "reserved" | "not-reserved" | "not-published" }
   | { outcome: "failed"; error: string };
 
