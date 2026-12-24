@@ -191,3 +191,36 @@ test("an escaped backtick starts no code span, an escaped backslash does not esc
   assert.equal(neutralizeMentions("\\`@bob\\`"), `\\\`@${ZW}bob\\\``);
   assert.equal(neutralizeMentions("\\\\`@bob` @c"), `\\\\\`@bob\` @${ZW}c`);
 });
+
+test("a list item of model prose keeps a fence it opens inside the item", async () => {
+  const { buildRunReport } = await import("./report.ts");
+  const report = buildRunReport({
+    taskId: "task",
+    status: "human-review",
+    implementationReport: {
+      summary: "s",
+      choices: ["```\n@keep\n```\nthen @bob"],
+    },
+    findings: ["x\n\n```\n@keep\n```"],
+    hookBypass: { detected: true, evidence: ["```\n@keep\n```\nthen @bob"] },
+  });
+  assert.ok(
+    report.includes(`- \`\`\`\n  @keep\n  \`\`\`\n  then @${ZW}bob`),
+    report,
+  );
+  assert.ok(report.includes("- x\n\n  ```\n  @keep\n  ```"), report);
+});
+
+test("a question of model prose is one list item", async () => {
+  const { buildRunReport } = await import("./report.ts");
+  const report = buildRunReport({
+    taskId: "task",
+    status: "needs-human",
+    reasonKind: "question",
+    questions: ["```\n@keep\n```\nask @bob"],
+  } as never);
+  assert.ok(
+    report.includes(`- \`\`\`\n  @keep\n  \`\`\`\n  ask @${ZW}bob`),
+    report,
+  );
+});

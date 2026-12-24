@@ -1,7 +1,7 @@
 // The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
 // question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
 // to `coordinator/report.ts`.
-import { inertProse, neutralizeMentions } from "../mentions.ts";
+import { inertItem, inertProse, neutralizeMentions } from "../mentions.ts";
 import { readReview, type SavedReviewState } from "../saved-review.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
@@ -227,7 +227,7 @@ function hookBypassLines(evidence: string[]) {
     "This run stopped on a contract violation: a hook bypass was detected. The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.",
     "",
     "Hook bypass evidence:",
-    ...evidence.map((item) => `- ${neutralizeMentions(item)}`),
+    ...evidence.map((item) => inertItem(item)),
   ];
 }
 
@@ -248,7 +248,9 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
     lines.push(
       "",
       "Questions:",
-      ...state.questions.map((question) => `- ${inertProse(question)}`),
+      ...state.questions.map((question) =>
+        inertItem(neutralizeMarkers(question)),
+      ),
     );
   return lines;
 }

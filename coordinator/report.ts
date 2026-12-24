@@ -6,7 +6,7 @@
 //   client.updateComment(issue, id, body) -> { id }
 // The reporter itself only enforces the writer-credential policy (`writer-session.ts`); it never shells out to
 // `gh` and never reads ambient credentials.
-import { neutralizeMentions } from "./mentions.ts";
+import { inertItem, neutralizeMentions } from "./mentions.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.ts";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { RUN_UUID, TASK_ID } from "./execution-run.ts";
@@ -197,7 +197,7 @@ function renderRunReport(
     summaries.push(
       "",
       "Choices made:",
-      ...model.choices.map((choice) => `- ${neutralizeMentions(choice)}`),
+      ...model.choices.map((choice) => inertItem(choice)),
     );
   if (model.diffSummary)
     summaries.push(
@@ -238,7 +238,7 @@ function renderRunReport(
     summaries.push(
       "",
       "Findings:",
-      ...state.findings.map((finding) => `- ${neutralizeMentions(finding)}`),
+      ...state.findings.map((finding) => inertItem(finding)),
     );
 
   const facts: string[] = [];

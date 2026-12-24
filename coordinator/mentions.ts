@@ -85,3 +85,9 @@ export function neutralizeMentions(text: string): string {
 export function inertProse(text: string): string {
   return neutralizeMentions(neutralizeMarkers(text));
 }
+
+/** One bullet of model prose: no mention, and the text after its first line indented under the bullet, so a fence the
+ * text opens ends with the bullet and does not hide the text that follows the list. */
+export function inertItem(text: string): string {
+  return `- ${neutralizeMentions(text).replaceAll(/\n(?=[^\n])/gu, "\n  ")}`;
+}
