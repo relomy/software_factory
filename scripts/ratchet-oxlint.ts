@@ -43,6 +43,8 @@ export function parseOxlintJson(output: string, root?: string): Violation[] {
     const file =
       root && isAbsolute(filename) ? relative(root, filename) : filename;
     const { line, column } = position(fields);
+    // oxlint 1.94.0 gives a syntax error a message, filename and labels but no
+    // code; the capture is test-support/oxlint-syntax-error.json.
     return { file, rule: code ?? syntaxErrorRule, message, line, column };
   });
 }

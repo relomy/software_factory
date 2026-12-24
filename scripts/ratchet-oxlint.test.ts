@@ -119,17 +119,23 @@ test("a malformed RATCHET_OXLINT_THREADS is an error, not a silent default", () 
   }
 });
 
+// Captured from `oxlint --format json` (oxlint 1.94.0) on a file with a syntax
+// error, trimmed to its diagnostics: a message, filename and labels, no code.
+const capturedSyntaxError = readFileSync(
+  join(import.meta.dirname, "test-support", "oxlint-syntax-error.json"),
+  "utf8",
+);
+
 test("a diagnostic without a code is a syntax-error violation", () => {
-  const [violation] = parseOxlintJson(
-    '{"diagnostics":[{"message":"Expected `,` but found `:`","severity":"error","filename":"a.ts","labels":[{"span":{"line":3,"column":9}}]}]}',
-  );
-  assert.deepEqual(violation, {
-    file: "a.ts",
-    rule: syntaxErrorRule,
-    line: 3,
-    column: 9,
-    message: "Expected `,` but found `:`",
-  });
+  assert.deepEqual(parseOxlintJson(capturedSyntaxError), [
+    {
+      file: "coordinator/publication/git-publisher.ts",
+      rule: syntaxErrorRule,
+      line: 1,
+      column: 14,
+      message: "Expected `,` or `)` but found `:`",
+    },
+  ]);
 });
 
 test("a diagnostic without a filename or a message still throws", () => {
