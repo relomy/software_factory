@@ -59,10 +59,8 @@ interface LinkedIssue extends ExploreIssue {
 function labelNames(labels: unknown): string[] {
   if (!Array.isArray(labels)) return [];
   return labels.flatMap((label: unknown) => {
-    const name =
-      typeof label === "string"
-        ? label
-        : (label as { name?: unknown } | null)?.name;
+    if (typeof label === "string") return [label];
+    const name = (label as { name?: unknown } | null)?.name;
     return typeof name === "string" ? [name] : [];
   });
 }
