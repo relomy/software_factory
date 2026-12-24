@@ -186,3 +186,8 @@ test("a bare URL ends where an HTML tag starts, and a tag's attributes keep thei
     "https://github.com/x,@dave",
   );
 });
+
+test("an escaped backtick starts no code span, an escaped backslash does not escape one", () => {
+  assert.equal(neutralizeMentions("\\`@bob\\`"), `\\\`@${ZW}bob\\\``);
+  assert.equal(neutralizeMentions("\\\\`@bob` @c"), `\\\\\`@bob\` @${ZW}c`);
+});
