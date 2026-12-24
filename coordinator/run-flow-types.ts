@@ -1,5 +1,6 @@
 // The views `runFlow` takes of the run: its scope, and the closures it calls that other modules build. Types only, so the
 // flow stays under the file limit.
+import type { ReservationGit } from "./branch-reservation.ts";
 import type { makeCheckCorrection } from "./check-correction.ts";
 import type { PhaseCall } from "./phase-execution-types.ts";
 import type { makeInvalidResultEnding } from "./invalid-result-ending.ts";
@@ -13,7 +14,7 @@ type CheckCorrection = ReturnType<typeof makeCheckCorrection>;
 // lists the files a run changed and retains its commit.
 interface PublicationWriters {
   base?: string;
-  git?: WorkflowFilesGit;
+  git?: WorkflowFilesGit & ReservationGit;
 }
 
 export interface RunFlowScope {

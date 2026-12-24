@@ -229,3 +229,12 @@ test("a workflow-file refusal is summarized as stopped at branch publication, wi
   );
   assert.match(next, /retained commit .*steps in the issue report/u);
 });
+
+test("a run that ended at its task branch reservation is summarized as stopped there", () => {
+  const { stoppedAt } = publicationSummary({
+    status: "failed",
+    failedPhase: "branch-reservation",
+    failedStage: "branch-reservation",
+  });
+  assert.equal(stoppedAt, "branch-reservation");
+});

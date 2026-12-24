@@ -1,6 +1,7 @@
 // Running git for publication behind the network access guard: a push or `ls-remote` through an access guard goes to
-// the validated URL, and its failure keeps only fixed reasons and process metadata. Private to
-// `coordinator/publication.ts` through `git-publisher.ts`.
+// the validated URL, and its failure keeps only fixed reasons and process metadata and ends GitHub access. The
+// `reservation` transport (the task branch reservation, `branch-reservation.ts`) fails with the same closed message but
+// leaves access open. Private to `coordinator/publication.ts` through `git-publisher.ts`.
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -59,9 +60,18 @@ export function createGuardedGit({
     cwd = repositoryPath,
     {
       transport = "ordinary",
-    }: { transport?: "ordinary" | "validated-push" } = {},
+    }: {
+      // A "reservation" push or `ls-remote` fails with its closed message and leaves GitHub access open: the run
+      // still has to label the issue and post its report (`branch-reservation.ts`).
+      transport?: "ordinary" | "validated-push" | "reservation";
+    } = {},
   ): Promise<GitResult> => {
     const network = ["push", "ls-remote", "fetch"].includes(args[0]);
+    // A reservation fails with its closed message and leaves access open; any other failure ends it.
+    const fail = (message: string): Error =>
+      transport === "reservation"
+        ? new Error(message)
+        : access!.reject(message);
     if (network) {
       access?.assertActive(cwd);
       if (access) {
@@ -78,7 +88,9 @@ export function createGuardedGit({
               ).stdout.trim()
             : destination;
         if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url))
-          throw access.reject();
+          throw transport === "reservation"
+            ? new Error(`git ${args[0]}; destination is not a GitHub HTTPS URL`)
+            : access.reject();
         // A named remote can push to multiple URLs. Use the validated URL.
         args = [...args];
         args[destinationIndex] = url;
@@ -143,7 +155,7 @@ export function createGuardedGit({
               // oxlint-disable-next-line eslint/no-await-in-loop -- The pause before the next attempt.
               await wait(delay);
             } catch {
-              throw access.reject(
+              throw fail(
                 failureMessage(reason, args[0], category, exit, "", attempt),
               );
             }
@@ -153,16 +165,15 @@ export function createGuardedGit({
           const stderrDiagnostics = (error as GitFailure).stderrOutputPath
             ? `; push-output=${(error as GitFailure).stderrOutputPath}`
             : "";
-          throw access.reject(
-            failureMessage(
-              reason,
-              args[0],
-              category,
-              exit,
-              stderrDiagnostics,
-              retried ? attempt : undefined,
-            ),
+          const message = failureMessage(
+            reason,
+            args[0],
+            category,
+            exit,
+            stderrDiagnostics,
+            retried ? attempt : undefined,
           );
+          throw fail(message);
         }
         if (transport === "validated-push")
           appendPushRejections(error as Error & { stdout?: unknown });

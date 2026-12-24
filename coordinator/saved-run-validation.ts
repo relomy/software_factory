@@ -223,6 +223,10 @@ function savedRunRecord(value: unknown) {
             "runRepository",
           ),
         }),
+    // Whether the run pushed its task branch at its starting commit before any phase (`branch-reservation.ts`).
+    ...(run.branchReserved === undefined
+      ? {}
+      : { branchReserved: flag(run.branchReserved, "branchReserved") }),
     ...(run.hookBypass === undefined
       ? {}
       : { hookBypass: hookBypassRecord(run.hookBypass, "hookBypass") }),

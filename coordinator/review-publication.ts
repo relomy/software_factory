@@ -77,7 +77,8 @@ interface PublishScope {
   task: { id: string };
 }
 
-// The start of a publication, saved before anything is pushed; the retained ref is added once it exists.
+// The start of a publication, saved before the publication pushes anything (a task branch reservation is earlier);
+// the retained ref is added once it exists.
 type PublicationStarted = {
   type: string;
   commit: string;

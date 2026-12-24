@@ -1,5 +1,6 @@
 // Publishing the draft pull request of a run: read the remote branch, take the lease, push, verify, then find or
-// create the draft pull request (ADR 0001 order), and the body of a reviewed one. Private to
+// create the draft pull request (ADR 0001 order), and the body of a reviewed one. A recovery also accepts a branch
+// still at the run's starting commit, the task branch reservation (`branch-reservation.ts`). Private to
 // `coordinator/publication.ts`, which re-exports these.
 
 import { diffBaseOfSavedRun, type SavedDiffBaseInputs } from "../diff-base.ts";
@@ -111,6 +112,23 @@ function isSuperseded(
   return pullRequest?.state === "closed" && !saved;
 }
 
+// A report-only recovery posts on a pull request that still is the open draft the run published.
+function assertMatchesSavedOutcome(
+  pullRequest: PullRequest,
+  saved: { commit: string; base: string; draft: PullRequest["draft"] },
+) {
+  if (
+    pullRequest.head !== saved.commit ||
+    pullRequest.baseBranch !== saved.base ||
+    pullRequest.state !== "open" ||
+    pullRequest.crossRepository !== false ||
+    pullRequest.draft !== saved.draft
+  )
+    throw new Error(
+      "The published pull request no longer matches the saved outcome; inspect it before retrying",
+    );
+}
+
 export function publicationBranch(taskId: string) {
   return `factory/${taskId}`;
 }
@@ -194,8 +212,10 @@ export async function publishDraftPullRequest({
   const remoteSha = await git.remoteBranchSha({ branch, ...independent });
   const marker = runMarker(task.id);
   let recoveredPullRequest;
+  // A reserved branch (`branch-reservation.ts`) is still at the starting commit when a first publication failed or was interrupted.
+  const reserved = recovery && remoteSha === state.startingCommit;
   if (recovery) {
-    if (remoteSha && remoteSha !== commit)
+    if (remoteSha && remoteSha !== commit && !reserved)
       throw new Error(
         "The remote publication branch points to a different commit; inspect the branch before retrying",
       );
@@ -208,6 +228,7 @@ export async function publishDraftPullRequest({
       recoveredPullRequest &&
       !isSuperseded(recoveredPullRequest, prior?.pullRequest) &&
       (!remoteSha ||
+        reserved ||
         recoveredPullRequest.state === "merged" ||
         (recoveredPullRequest.state === "closed" && prior?.pullRequest) ||
         recoveredPullRequest.crossRepository ||
@@ -224,21 +245,16 @@ export async function publishDraftPullRequest({
       throw new Error(
         "The saved pull request could not be reconciled; inspect it before retrying",
       );
-    if (
-      reportOnly &&
-      recoveredPullRequest &&
-      (recoveredPullRequest.head !== commit ||
-        recoveredPullRequest.baseBranch !== base ||
-        recoveredPullRequest.state !== "open" ||
-        recoveredPullRequest.crossRepository !== false ||
-        recoveredPullRequest.draft !== prior!.pullRequest!.draft)
-    )
-      throw new Error(
-        "The published pull request no longer matches the saved outcome; inspect it before retrying",
-      );
+    if (reportOnly && recoveredPullRequest)
+      assertMatchesSavedOutcome(recoveredPullRequest, {
+        commit,
+        base,
+        draft: prior!.pullRequest!.draft,
+      });
     if (reportOnly) return prior;
   }
-  let expectedRemoteSha = state.runRepository ? remoteSha : undefined;
+  let expectedRemoteSha =
+    state.runRepository || reserved ? remoteSha : undefined;
   if (prior) {
     if (remoteSha !== commit && remoteSha !== prior.commit) {
       throw new Error(

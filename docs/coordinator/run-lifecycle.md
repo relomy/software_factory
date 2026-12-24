@@ -162,7 +162,7 @@ Verification:
 
 Result:
 
-- A rejection means the commit was made with hooks skipped. Nothing is pushed or published; a rejection before the draft push means no branch and no pull request. The run then enters correction.
+- A rejection means the commit was made with hooks skipped. Nothing is published; a rejection before the draft push means no pull request, and no branch except the task branch the run reserved at its starting commit ([Branch reservation](#branch-reservation)). The run then enters correction.
 - The result is recorded as `hookBypass: { detected, evidence, hookChanges }`.
 - `hookChanges` lists every model commit that changes hook files or hook config paths (`[{ commit, paths }]`). It is a flag, not a failure, and such an edit never loosens the gate.
 - The ended-run report lists a detected bypass and any hook-file changes.
@@ -346,7 +346,7 @@ Policy lives in [writer-identity.md](writer-identity.md). Mechanics:
 ### Draft pull request
 
 - Publication runs when a `publication` option (git and tracker seams) is supplied.
-- The first push after passing checks creates a draft pull request based on `main`.
+- The first publication push after passing checks creates a draft pull request based on `main` (the [branch reservation](#branch-reservation) is an earlier push of the task branch and opens none).
 - Its body carries the factory marker and `Closes #<issue>` so the issue closes on merge.
 - Publication finds an existing pull request by marker, creates the draft, dedupes the review comment by marker, and marks the pull request ready.
 
@@ -363,6 +363,16 @@ Review is the final step.
 - A failed write of that comment is recorded as a `final-checks-notice-failed` event and does not change the outcome.
 - With no pull request, no writers, or any other end, nothing is posted.
 - Merge and deployment stay manual: the coordinator has no merge, deployment or trigger integration.
+
+### Branch reservation
+
+A new implement run with publication writers pushes its task branch `factory/<task id>` at its starting commit right after its run repository is initialized and before any model phase (`coordinator/branch-reservation.ts`, `reserveBranch` of the publication git writer). GitHub refuses an App without the Workflows permission a push whose tip holds a workflow file version that no live branch tip holds; a workflow change merged to `main` while the run works would otherwise make its final push fail although the run touched no workflow file. The reserved branch holds the starting versions until the run publishes.
+
+- It is a plain push of `<starting commit>:refs/heads/factory/<task id>` from the run repository to the destination `publishBranch` uses, with the writer credential, with `--no-verify`, no force and no lease. It creates a missing branch, does nothing at that commit and fast-forwards a branch behind it. It runs no setup command and no hook and adds no commit to GitHub.
+- It is made only when the starting commit is reachable from the source checkout's `origin/main`, so unpublished local commits are not pushed early. A review of a pull request, `update-branch`, Explore, a `--no-writers` run, a resume and a publication recovery push no reservation.
+- It records no `publication-started` event and no `publication`, so a relabel does not go to publication recovery and retry stays possible. The saved run records `branchReserved`.
+- A failed push, or the `ls-remote` after it, does not end GitHub access ([writer-identity.md](writer-identity.md)). The remote branch is then read. At the starting commit, the reservation is made. At another commit (commits an earlier run left, or one that cannot fast-forward), the run continues without a reservation and publishes as before. Absent or unreadable, the run ends `failed` with `failedStage` `branch-reservation` and the closed Git failure reason in `error`, before any model phase. One cause is a workflow change on `main` after the run resolved its starting commit; a retry starts from the new tip. The run is accepted first ([issue-activity.md](issue-activity.md)), so the issue is labelled and the report posted, and reapplying `agent:implement` retries it.
+- The coordinator never deletes the branch. A run that ends before publication leaves it at its starting commit; a retry fast-forwards it. Publication recovery accepts a remote branch at the run's starting commit when no pull request exists other than a superseded (closed, unmerged) one, and pushes over it with that commit as the lease. Any other commit that is not the run's head is still refused.
 
 ### Independent runs
 

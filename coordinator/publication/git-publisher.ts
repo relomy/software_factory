@@ -1,6 +1,6 @@
 // The publishing operations of the git transport: the intended destination and its own-repository check, the
-// retained commit, the remote branch read and the validated push. Private to `coordinator/publication.ts`, which
-// re-exports `createGitPublisher`; the access guard is `guarded-git.ts`.
+// retained commit, the remote branch read, the task branch reservation (`reservation-push.ts`) and the validated push.
+// Private to `coordinator/publication.ts`, which re-exports `createGitPublisher`; the access guard is `guarded-git.ts`.
 
 import { realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
@@ -9,6 +9,10 @@ import { privateGitSetup } from "../private-git-setup.ts";
 import { validatePublication } from "../publication-validation.ts";
 import type { Wait } from "../retry-delays.ts";
 import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
+import {
+  reservationPush,
+  type ReservationRequest,
+} from "./reservation-push.ts";
 import {
   publishScreenshots,
   type ScreenshotFile,
@@ -140,6 +144,67 @@ const onRange =
   }) =>
     read(runRepository?.repositoryPath ?? repositoryPath, ancestor, commit);
 
+// The destination a publication pushes to: the push URL of the remote, checked against the saved repository on a
+// recovery and refused when it resolves to one of the run's own repositories.
+async function intendedDestination(
+  {
+    run,
+    remote,
+    repo,
+    repositoryPath,
+  }: {
+    run: ReturnType<typeof createGuardedGit>;
+    remote: string;
+    repo: string | undefined;
+    repositoryPath: string;
+  },
+  runRepository: GitRunRepository,
+  recovery: boolean,
+) {
+  // Resolve the actual push URL, including pushurl and pushInsteadOf.
+  const configured = (
+    await run([
+      "remote",
+      "get-url",
+      "--push",
+      ...(recovery ? ["--all"] : []),
+      remote,
+    ]).catch((error) => {
+      if (recovery) throw error;
+      return { stdout: remote };
+    })
+  ).stdout.trim();
+  assertPublicationDestination(configured);
+  if (recovery && repo) {
+    const target =
+      /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/iu.exec(
+        configured,
+      )?.[1];
+    if (target?.replace(/\.git$/iu, "").toLowerCase() !== repo.toLowerCase())
+      throw new Error(
+        "The Git publication destination does not match the saved GitHub repository; inspect origin and its push URL",
+      );
+  }
+  const destination =
+    configured.includes("://") ||
+    /^[^/]+@[^/]+:/u.test(configured) ||
+    isAbsolute(configured)
+      ? configured
+      : resolve(repositoryPath, configured);
+  const own = [
+    runRepository.sourcePath,
+    runRepository.sourceCommonDirectory,
+    runRepository.repositoryPath,
+  ].filter(Boolean) as string[];
+  const real = await realpath(destination).catch(() => destination);
+  const candidates = await Promise.all(own.map((path) => realpath(path)));
+  if (candidates.some((path) => real === path || real === join(path, ".git")))
+    throw new Error(
+      `Publication remote ${remote} resolves to a run's own repository (${destination}); refusing to publish to it`,
+    );
+  return destination;
+}
+
 // Without explicit Git credentials, Git uses ambient authentication.
 // Independent publication resolves the destination from read-only source configuration,
 // validates in a separate repository, and pushes from the run repository.
@@ -177,53 +242,12 @@ export function createGitPublisher({
     secrets,
     ...(wait ? { wait } : {}),
   });
-  const intended = async (
-    runRepository: GitRunRepository,
-    recovery: boolean,
-  ) => {
-    // Resolve the actual push URL, including pushurl and pushInsteadOf.
-    const configured = (
-      await run([
-        "remote",
-        "get-url",
-        "--push",
-        ...(recovery ? ["--all"] : []),
-        remote,
-      ]).catch((error) => {
-        if (recovery) throw error;
-        return { stdout: remote };
-      })
-    ).stdout.trim();
-    assertPublicationDestination(configured);
-    if (recovery && repo) {
-      const target =
-        /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/iu.exec(
-          configured,
-        )?.[1];
-      if (target?.replace(/\.git$/iu, "").toLowerCase() !== repo.toLowerCase())
-        throw new Error(
-          "The Git publication destination does not match the saved GitHub repository; inspect origin and its push URL",
-        );
-    }
-    const destination =
-      configured.includes("://") ||
-      /^[^/]+@[^/]+:/u.test(configured) ||
-      isAbsolute(configured)
-        ? configured
-        : resolve(repositoryPath, configured);
-    const own = [
-      runRepository.sourcePath,
-      runRepository.sourceCommonDirectory,
-      runRepository.repositoryPath,
-    ].filter(Boolean) as string[];
-    const real = await realpath(destination).catch(() => destination);
-    const candidates = await Promise.all(own.map((path) => realpath(path)));
-    if (candidates.some((path) => real === path || real === join(path, ".git")))
-      throw new Error(
-        `Publication remote ${remote} resolves to a run's own repository (${destination}); refusing to publish to it`,
-      );
-    return destination;
-  };
+  const intended = (runRepository: GitRunRepository, recovery: boolean) =>
+    intendedDestination(
+      { run, remote, repo, repositoryPath },
+      runRepository,
+      recovery,
+    );
   return {
     changedFiles: ({
       startingCommit,
@@ -305,6 +329,21 @@ export function createGitPublisher({
         : await run(["ls-remote", remote, `refs/heads/${branch}`]);
       return stdout.trim().split(/\s+/u)[0] || null;
     },
+    // The task branch reservation (`reservation-push.ts`).
+    reserveBranch: ({
+      branch,
+      startingCommit,
+      runRepository,
+    }: ReservationRequest<GitRunRepository>) =>
+      reservationPush({
+        run,
+        sourcePath: repositoryPath,
+        destination: () => intended(runRepository, false),
+        home: runRepository.repositoryPath,
+        branch,
+        startingCommit,
+        guarded: access !== undefined,
+      }),
     async publishBranch({
       branch,
       commit,
