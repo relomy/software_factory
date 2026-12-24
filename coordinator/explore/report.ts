@@ -67,8 +67,8 @@ interface ExploreOutput extends ArchitectureReviewFields {
 // Quoting the first word keeps text from reading as a filed candidate's footer, however it is spaced or cased.
 const unfooted = (text: string) =>
   text.replaceAll(/proposed(?=\s+by\s+explore\s+run)/giu, '"$&"');
-// An architecture review's text must not forge a factory marker or a candidate footer, or open or close a wrapper
-// around the report or a filed issue.
+// An architecture review's text must not forge a factory marker or a candidate footer, open or close a wrapper
+// around the report or a filed issue, or mention an account (`neutralizeMentions`).
 const inert = (text: string) =>
   neutralizeMentions(
     unfooted(neutralizeMarkers(text)).replaceAll(
