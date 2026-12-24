@@ -47,6 +47,15 @@ Resolve the conflict in each conflicted file by editing it.
 
    The first shows what the base changed in the file since the two diverged; the second shows what the pull request changed. Read both before you edit. `git merge-base HEAD^1 HEAD^2` is the commit where they diverged.
 
+   A side may have renamed the file, and then the other side's change is recorded under the old path: the diff for the new path shows the file as new, or nothing. List each side's renames:
+
+   ```sh
+   git diff -M --name-status --diff-filter=R HEAD^1...HEAD^2
+   git diff -M --name-status --diff-filter=R HEAD^2...HEAD^1
+   ```
+
+   Each line is `R<score>`, the old path, the new path. When a conflicted file is a new path there, run the two diffs above for the old path as well.
+
 2. **Resolve** — keep both sides' intent and add no behaviour of your own. Remove every conflict marker. Touch no file that is not listed above.
 3. **Check** — read each file again and confirm no marker remains. For each resolved conflict, re-read the whole function or section around it, including the lines above and below the markers, and confirm it still makes sense and is complete: the conflict can sit in the middle of a construct that begins above the markers.
 
