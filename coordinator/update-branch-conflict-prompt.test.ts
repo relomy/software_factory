@@ -133,3 +133,8 @@ test("the prompt asks for the whole construct around each resolution to be re-re
   assert.match(prompt, /whole function or section/u);
   assert.match(prompt, /above and below the markers/u);
 });
+
+test("the prompt does not rely on a single merge base", () => {
+  assert.ok(commands.includes("git merge-base --all HEAD^1 HEAD^2"));
+  assert.match(prompt, /multiple merge bases/u);
+});

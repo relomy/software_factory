@@ -45,7 +45,13 @@ Resolve the conflict in each conflicted file by editing it.
    git diff HEAD^2...HEAD^1 -- <file>
    ```
 
-   The first shows what the base changed in the file since the two diverged; the second shows what the pull request changed. Read both before you edit. `git merge-base HEAD^1 HEAD^2` is the commit where they diverged.
+   The first shows what the base changed in the file since the two diverged; the second shows what the pull request changed. Read both before you edit.
+
+   ```sh
+   git merge-base --all HEAD^1 HEAD^2
+   ```
+
+   That is the commit where they diverged. When it prints more than one commit, or a diff warns of multiple merge bases, the history has crossed merges and a diff may also show changes the other side already holds: the conflict markers, not the diff, say what conflicts.
 
    A side may have renamed the file, and then the other side's change is recorded under the old path: the diff for the new path shows the file as new, or nothing. List each side's renames:
 
