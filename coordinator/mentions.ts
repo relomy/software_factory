@@ -18,8 +18,8 @@ const TOKEN = new RegExp(
     // A matched code span, never across a blank line or into a line that starts another block (a list item, quote,
     // heading or table row), where GitHub reads each backtick on its own.
     "(?<!`)(`+)(?!`)(?:(?!\\n[ \\t]*(?:\\n|[-*+][ \\t]|\\d{1,9}[.)][ \\t]|#{1,6}(?:[ \\t]|\\n|$)|>|\\|))[\\s\\S])*?(?<!`)\\1(?!`)",
-    // An inline link destination, then an autolink, a bare URL and a reference definition.
-    String.raw`\]\((?:<[^>\n]*>|[^)\s]*)`,
+    // An inline link destination (with balanced parentheses), then an autolink, a bare URL and a reference definition.
+    String.raw`\]\((?:<[^>\n]*>|(?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))*)`,
     String.raw`<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*>`,
     String.raw`\b[a-zA-Z][a-zA-Z0-9+.-]*://\S+`,
     String.raw`^[ \t]{0,3}\[[^\]\n]*\]:[ \t]*\S+`,

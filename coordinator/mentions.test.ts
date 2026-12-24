@@ -128,3 +128,14 @@ test("a lone backtick does not pair with one in the next list item, table row, h
     `a \`x\n@bob y\` @${ZW}carol`,
   );
 });
+
+test("a link destination with balanced parentheses keeps its @", () => {
+  assert.equal(
+    neutralizeMentions("[link](http://x/a(b)@c) @d"),
+    `[link](http://x/a(b)@c) @${ZW}d`,
+  );
+  assert.equal(
+    neutralizeMentions("[l](https://x.org/wiki/A_(b_(c))@y) @d"),
+    `[l](https://x.org/wiki/A_(b_(c))@y) @${ZW}d`,
+  );
+});
