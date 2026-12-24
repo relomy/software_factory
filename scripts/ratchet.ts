@@ -1,7 +1,9 @@
 // Ratchet core: every rule is ratcheted uniformly. A violation passes only
 // when the allowance has an entry for its file and rule, so a rule with no
-// entries behaves as an ordinary lint error. Pure: sources are injected, and
-// nothing here touches oxlint, git or the filesystem.
+// entries behaves as an ordinary lint error. The one exception is `syntax-error`
+// (`syntaxErrorRule`): it always fails, whatever the allowance lists, and no
+// mode records it. Pure: sources are injected, and nothing here touches oxlint,
+// git or the filesystem.
 // See GLOSSARY.md "Ratchets".
 import { allowanceGrowth } from "./ratchet-growth.ts";
 
