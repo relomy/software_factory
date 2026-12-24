@@ -49,7 +49,16 @@ export async function reservationPush({
   if (!onOriginMain(sourcePath, startingCommit))
     return { outcome: "not-published" };
   const ref = `refs/heads/${branch}`;
-  const url = await destination();
+  let url: string;
+  try {
+    url = await destination();
+  } catch {
+    // A destination the publication refuses (credentials in the URL, a run's own repository) ends the run as a failed push does.
+    return {
+      outcome: "failed",
+      error: "git push; the reservation destination is not usable",
+    };
+  }
   const reservation = { transport: "reservation" } as const;
   try {
     await run(

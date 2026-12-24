@@ -83,6 +83,24 @@ test("a push that fails with no branch on the remote reports a failure", async (
   assert.equal(result.outcome, "failed");
 });
 
+test("a destination the publication refuses reports a failure instead of throwing", async (t) => {
+  const f = await fixture(t);
+  git(f.source, "update-ref", "refs/remotes/origin/main", f.startingCommit);
+  git(
+    f.source,
+    "remote",
+    "set-url",
+    "origin",
+    "https://user:pw@github.com/o/r.git",
+  );
+  const result = await f.publisher.reserveBranch({
+    branch,
+    startingCommit: f.startingCommit,
+    runRepository: f.runRepository,
+  });
+  assert.equal(result.outcome, "failed");
+});
+
 const run = () =>
   parseSavedRun(
     {
