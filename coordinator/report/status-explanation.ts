@@ -183,7 +183,7 @@ function needsHumanLines(
     case "invalid-pr-title":
       return [
         "The target repository's commit-msg hook rejected the pull request title the implementation wrote.",
-        `Detail: ${state.reason ?? "no detail was recorded"}`,
+        `Detail: ${neutralizeMentions(state.reason ?? "no detail was recorded")}`,
         "No draft pull request was opened.",
       ];
     case "unresolved-findings":
@@ -208,7 +208,7 @@ const NEEDS_HUMAN = "This run stopped and needs a human.";
 // Invalid PR text from the implementation (before any draft) or from a reviewer's commit (after the draft), by the phase
 // the end saved. A record saved before ends named that phase came from a reviewer's commit, the only producer then.
 function invalidPrTextLines(state: StatusExplanationState) {
-  const detail = `Detail: ${state.reason ?? "no detail was recorded"}`;
+  const detail = `Detail: ${neutralizeMentions(state.reason ?? "no detail was recorded")}`;
   if (state.reasonPhase === "implementation")
     return [
       "The pull request title or body the implementation returned was missing or unusable.",
@@ -227,7 +227,7 @@ function hookBypassLines(evidence: string[]) {
     "This run stopped on a contract violation: a hook bypass was detected. The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.",
     "",
     "Hook bypass evidence:",
-    ...evidence.map((item) => `- ${item}`),
+    ...evidence.map((item) => `- ${neutralizeMentions(item)}`),
   ];
 }
 

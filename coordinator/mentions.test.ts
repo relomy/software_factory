@@ -139,3 +139,29 @@ test("a link destination with balanced parentheses keeps its @", () => {
     `[l](https://x.org/wiki/A_(b_(c))@y) @${ZW}d`,
   );
 });
+
+test("the status explanation makes a mention in a recorded reason and in hook evidence inert", async () => {
+  const { buildRunReport } = await import("./report.ts");
+  const reason =
+    'The target\'s commit-msg hook rejected the pull request title "bump @types/node": too long';
+  for (const reasonKind of ["invalid-pr-title", "invalid-pr-text"]) {
+    const report = buildRunReport({
+      taskId: "task",
+      status: "needs-human",
+      reasonKind,
+      reasonPhase: "implementation",
+      reason,
+    } as never);
+    assert.match(report, new RegExp(`Detail: .*@${ZW}types/node`), reasonKind);
+  }
+  const bypass = buildRunReport({
+    taskId: "task",
+    status: "needs-human",
+    reasonKind: "correction-exhausted",
+    hookBypass: {
+      detected: true,
+      evidence: ["abc1234: commit-msg rejects this commit: no @bob here"],
+    },
+  } as never);
+  assert.match(bypass, new RegExp(`no @${ZW}bob here`));
+});
