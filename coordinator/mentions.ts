@@ -8,6 +8,8 @@
 // definitions are left as written; so is an email address, whose `@` follows a word character. A backtick with no
 // matching run of the same length starts no code span. The result has no `@` followed by a name character where one
 // was changed, so applying it again changes nothing.
+import { neutralizeMarkers } from "./markers.ts";
+
 const ZERO_WIDTH_SPACE = "\u200b";
 
 const FENCE_OPEN = /^[ \t]*(`{3,}|~{3,})/u;
@@ -72,4 +74,9 @@ export function neutralizeMentions(text: string): string {
   }
   flush();
   return out.join("\n");
+}
+
+/** Model-written prose for a comment body: no factory marker, and no `@` that could mention an account. */
+export function inertProse(text: string): string {
+  return neutralizeMentions(neutralizeMarkers(text));
 }

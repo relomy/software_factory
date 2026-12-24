@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { neutralizeMentions } from "./mentions.ts";
+import { inertProse, neutralizeMentions } from "./mentions.ts";
 
 const ZW = "\u200b";
 
@@ -164,4 +164,8 @@ test("the status explanation makes a mention in a recorded reason and in hook ev
     },
   } as never);
   assert.match(bypass, new RegExp(`no @${ZW}bob here`));
+});
+
+test("inertProse neutralizes a marker and a mention together", () => {
+  assert.equal(inertProse("<!-- x --> @bob"), `<\\!-- x --> @${ZW}bob`);
 });

@@ -1,7 +1,7 @@
 // The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
 // question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
 // to `coordinator/report.ts`.
-import { neutralizeMentions } from "../mentions.ts";
+import { inertProse, neutralizeMentions } from "../mentions.ts";
 import { readReview, type SavedReviewState } from "../saved-review.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
@@ -234,7 +234,7 @@ function hookBypassLines(evidence: string[]) {
 // A blocker as the report shows it, for a question and a blocked end alike: the model's own text, so marker- and mention-neutralized.
 function shownBlocker(state: StatusExplanationState) {
   const blocker = blockerOf(state);
-  return blocker ? neutralizeMentions(neutralizeMarkers(blocker)) : undefined;
+  return blocker ? inertProse(blocker) : undefined;
 }
 
 function questionLines(state: StatusExplanationState, model: ModelReport) {
@@ -248,9 +248,7 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
     lines.push(
       "",
       "Questions:",
-      ...state.questions.map(
-        (question) => `- ${neutralizeMentions(neutralizeMarkers(question))}`,
-      ),
+      ...state.questions.map((question) => `- ${inertProse(question)}`),
     );
   return lines;
 }
@@ -269,12 +267,7 @@ function unresolvedFindingsLines(state: StatusExplanationState) {
       : "The review left problems unresolved, so the factory did not mark the pull request ready.",
     ...(gate ? ["", reviewGateSentence(gate)] : []),
     ...(outcome.held
-      ? [
-          "",
-          ...unresolvedLines(review).map((line) =>
-            neutralizeMentions(neutralizeMarkers(line)),
-          ),
-        ]
+      ? ["", ...unresolvedLines(review).map((line) => inertProse(line))]
       : []),
   ];
 }

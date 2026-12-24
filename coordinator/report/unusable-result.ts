@@ -1,7 +1,7 @@
 // The ended-run report's section for a result report that stayed invalid after the resume, and for a review whose
 // result was unreadable: the raw blocks as evidence, the head the model left and how to keep it. Private to
 // `coordinator/report.ts`.
-import { neutralizeMentions } from "../mentions.ts";
+import { inertProse } from "../mentions.ts";
 import {
   savedCommitCommands,
   unreadableReviewNote,
@@ -63,7 +63,7 @@ function turnLabel(index: number, total: number) {
 // body, so each is marker-neutralized (see `neutralizeMarkers`), and the error line is mention-neutralized too (see
 // `neutralizeMentions`).
 function rawResultLines({ error, blocks, turns }: RawResult) {
-  const lines = [`Error: ${neutralizeMentions(neutralizeMarkers(error))}`];
+  const lines = [`Error: ${inertProse(error)}`];
   blocks.forEach((rawBlock, index) => {
     const block = neutralizeMarkers(rawBlock);
     const fence = fenceFor(block);
@@ -123,7 +123,7 @@ export function invalidResultLines(state: UnusableResultState) {
     entry.phase === "review"
       ? `The reviewer left commit ${head} on the local task branch. No final checks ran on it, and nothing was pushed or published.`
       : entry.checksError
-        ? `The model left commit ${head} on the local task branch. The configured checks could not complete on it (${neutralizeMentions(neutralizeMarkers(entry.checksError))}), so nothing is known about whether it passes. Nothing was pushed or published.`
+        ? `The model left commit ${head} on the local task branch. The configured checks could not complete on it (${inertProse(entry.checksError)}), so nothing is known about whether it passes. Nothing was pushed or published.`
         : `The model left commit ${head} on the local task branch. The configured checks ran on it, once, with no correction. Nothing was pushed or published.`,
   );
   if (entry.commits?.length)
