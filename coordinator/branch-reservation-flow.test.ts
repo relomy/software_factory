@@ -4,6 +4,7 @@ import test from "node:test";
 import { activityFor } from "./activity-run-fixture.ts";
 import { fakeTracker } from "./activity-typed-fixtures.ts";
 import { runTask } from "./engine.ts";
+import { routeImplementRequest } from "./implement-routing.ts";
 import {
   coordinatorIdentity,
   task,
@@ -16,8 +17,10 @@ for (const failure of [true, false])
     withEnvironment(async ({ stateDirectory, source, metadata }) => {
       const order: string[] = [];
       const tracker = fakeTracker({ labels: ["bug"] });
+      const reports: string[] = [];
+      const issueTask = { ...task, input: { comments: [] } };
       const state = await runTask(
-        task,
+        issueTask,
         {
           async run(phase: string) {
             order.push(phase);
@@ -29,6 +32,17 @@ for (const failure of [true, false])
         stateDirectory,
         {
           coordinatorIdentity,
+          diagnosticsRunId: "123e4567-e89b-12d3-a456-426614174000",
+          report: {
+            repo: "o/r",
+            issue: 7,
+            reporter: {
+              async publish({ body }: { body: string }) {
+                reports.push(body);
+                return { status: "published", commentId: 42 };
+              },
+            },
+          },
           startFromMain: { repositoryPath: source },
           async initializeRunRepository({
             record,
@@ -61,6 +75,13 @@ for (const failure of [true, false])
         assert.deepEqual(tracker.labels, ["bug", "agent:needs-attention"]);
         assert.equal(state.status, "failed");
         assert.equal(state.failedStage, "branch-reservation");
+        assert.equal(reports.length, 1);
+        assert.match(reports[0]!, /git push; refused/u);
+        // Reapplying `agent:implement` with this record starts a retry.
+        assert.deepEqual(routeImplementRequest(state, { task: issueTask }), {
+          route: "retry",
+          basis: "failed",
+        });
       } else {
         assert.deepEqual(order.slice(0, 3), [
           "initialize",

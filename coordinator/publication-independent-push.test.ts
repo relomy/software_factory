@@ -10,6 +10,8 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 import { fixture, ref } from "./publication-independent-fixtures.ts";
+import { fakeTracker, reviewable } from "./publication-fixtures.ts";
+import type { Call } from "./publication-fixtures.ts";
 
 test("initial publication force-replaces the remote branch and updates lease against the expected head", async (t) => {
   const f = await fixture(t);
@@ -156,4 +158,33 @@ test("publishDraftPullRequest uses independent storage, rejects an absent branch
   assert.equal(retried!.commit, head);
   assert.equal(retried!.pullRequest!.number, 7);
   assert.deepEqual(calls, ["factory/issue-8"]);
+});
+
+test("a first publication pushes over the reserved branch and opens the draft pull request", async (t) => {
+  const f = await fixture(t);
+  git(f.source, "update-ref", "refs/remotes/origin/main", f.startingCommit);
+  assert.deepEqual(
+    await f.publisher.reserveBranch({
+      branch: "factory/issue-8",
+      startingCommit: f.startingCommit,
+      runRepository: f.runRepository,
+    }),
+    { outcome: "reserved" },
+  );
+  assert.equal(git(f.remote, "rev-parse", ref), f.startingCommit);
+  const head = await f.commitInRun("two\n");
+  const calls: Call[] = [];
+  const published = await publishDraftPullRequest({
+    publication: { git: f.publisher, tracker: fakeTracker(calls) },
+    ...reviewable(head, {
+      startingCommit: f.startingCommit,
+      state: { runRepository: f.runRepository },
+    }),
+  });
+  assert.equal(git(f.remote, "rev-parse", ref), head);
+  assert.equal(published?.pullRequest?.number, 7);
+  assert.deepEqual(
+    calls.filter(([kind]) => kind === "create").map(([, sent]) => sent.branch),
+    ["factory/issue-8"],
+  );
 });
