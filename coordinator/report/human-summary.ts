@@ -113,13 +113,14 @@ function outcomeAndAction(state: HumanSummaryState): Ending {
           "Apply the workflow change yourself.",
         );
       const checkTimeout = lastCheckTimeout(state);
+      if (checkTimeout)
+        return failed(
+          `${checkTimeout.check} (${plainCommentLine(checkTimeout.command, 120)}) hit its ${describeLimit(checkTimeout.limitMs)} limit`,
+          "Raise the check's limit or speed the check up, then re-run.",
+        );
       return failed(
-        checkTimeout
-          ? `${checkTimeout.check} (${plainCommentLine(checkTimeout.command, 120)}) hit its ${describeLimit(checkTimeout.limitMs)} limit`
-          : "a technical failure",
-        checkTimeout
-          ? "Raise the check's limit or speed the check up, then re-run."
-          : "Read the error in the details below, then re-run once the cause is fixed.",
+        "a technical failure",
+        "Read the error in the details below, then re-run once the cause is fixed.",
       );
     default:
       return needsYou(
