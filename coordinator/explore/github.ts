@@ -40,6 +40,10 @@ interface LinkedState {
   pull_request?: unknown;
 }
 
+// The shapes read here follow GitHub's documented REST responses: "Get an issue" (`state_reason`, `labels`,
+// `created_at`, `user.login`; a label is a string or an object with a `name`) at
+// https://docs.github.com/en/rest/issues/issues#get-an-issue, and "List issue comments" (`body`, `created_at`,
+// `user.login`) at https://docs.github.com/en/rest/issues/comments#list-issue-comments.
 interface LinkedComment extends RestEntry {
   body?: unknown;
   created_at?: unknown;
