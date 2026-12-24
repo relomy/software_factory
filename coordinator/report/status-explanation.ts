@@ -231,7 +231,7 @@ function hookBypassLines(evidence: string[]) {
   ];
 }
 
-// A blocker as the report shows it, for a question and a blocked end alike: the model's own text, so marker-neutralized.
+// A blocker as the report shows it, for a question and a blocked end alike: the model's own text, so marker- and mention-neutralized.
 function shownBlocker(state: StatusExplanationState) {
   const blocker = blockerOf(state);
   return blocker ? neutralizeMentions(neutralizeMarkers(blocker)) : undefined;
