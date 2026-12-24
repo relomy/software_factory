@@ -2,7 +2,11 @@
 // review), followed by bounded excerpts of any items that caused the run to stop for the owner.
 // Private to `coordinator/report.ts`.
 import { readReview, type SavedReviewState } from "../saved-review.ts";
-import { describeLimit, lastCheckTimeout } from "../check-timeout.ts";
+import {
+  describeCheckTimeout,
+  describeLimit,
+  lastCheckTimeout,
+} from "../check-timeout.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { plainCommentLine } from "../run-comment.ts";
 import { codeSpan, inertLine } from "../markers.ts";
@@ -19,6 +23,7 @@ export interface HumanSummaryState extends SavedReviewState {
   status?: string;
   reasonKind?: ReasonKind | FaultKind | null;
   failedStage?: string;
+  failedPhase?: string;
   publicationRecovered?: boolean;
   hookBypass?: { detected?: boolean } | null;
   setupFailure?: unknown;
@@ -90,7 +95,9 @@ function outcomeAndAction(state: HumanSummaryState): Ending {
         "Open the details below, fix the cause, then re-run.",
       );
     case "failed":
-      if (outcome.stopCode === "timeout")
+      // A check timeout that ended the run is `timeout` too; it keeps its own text. A run's own deadline reads "Timed out"
+      // even when a check timed out earlier in the run.
+      if (outcome.stopCode === "timeout" && !describeCheckTimeout(state))
         return {
           outcome: "⏱ Timed out",
           action: "Re-run the task, or narrow it if it keeps running long.",
@@ -106,10 +113,13 @@ function outcomeAndAction(state: HumanSummaryState): Ending {
           "Apply the workflow change yourself.",
         );
       const checkTimeout = lastCheckTimeout(state);
+      if (checkTimeout)
+        return failed(
+          `${checkTimeout.check} (${plainCommentLine(checkTimeout.command, 120)}) hit its ${describeLimit(checkTimeout.limitMs)} limit`,
+          "Raise the check's limit or speed the check up, then re-run.",
+        );
       return failed(
-        checkTimeout
-          ? `${checkTimeout.check} (${plainCommentLine(checkTimeout.command, 120)}) hit its ${describeLimit(checkTimeout.limitMs)} limit`
-          : "a technical failure",
+        "a technical failure",
         "Read the error in the details below, then re-run once the cause is fixed.",
       );
     default:

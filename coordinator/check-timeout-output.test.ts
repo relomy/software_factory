@@ -12,7 +12,9 @@ import { coordinatorIdentity, implemented, task } from "./engine-fixtures.ts";
 import type { RunReportState } from "./report.ts";
 import type { EndedRecord } from "./cli-output.ts";
 import { buildRunReport } from "./report.ts";
-import { describeCheckTimeout } from "./check-timeout.ts";
+import { readRunOutcome, stopCategoryOf } from "./run-outcome-read.ts";
+import { withStopCode } from "./stop-code.ts";
+import { describeCheckTimeout, isCheckTimeout } from "./check-timeout.ts";
 import type { CheckTimeoutDiagnostic } from "./check-timeout.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
@@ -54,6 +56,7 @@ function timeoutDiagnostic(
 async function runToTimeout(
   head: string,
   checks: (context: PhaseContext) => Promise<unknown>,
+  expectedError = /exceeded its .* limit/,
 ) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-timeout-"));
   try {
@@ -70,7 +73,7 @@ async function runToTimeout(
         stateDirectory,
         { coordinatorIdentity },
       ),
-      /exceeded its .* limit/,
+      expectedError,
     );
     return {
       state: JSON.parse(
@@ -86,10 +89,14 @@ async function runToTimeout(
 // Runs a task whose checks phase throws the way the runner does for a timed-out check, and returns the saved run.
 function runTimedOut(diagnostic: unknown) {
   return runToTimeout(HEAD, async () => {
-    throw Object.assign(new Error(reason), {
-      diagnostics: ["check-attempt-001-check-02.error.json"],
-      checkDiagnostic: diagnostic,
-    });
+    const error = new Error(reason);
+    throw Object.assign(
+      isCheckTimeout(diagnostic) ? withStopCode(error, "timeout") : error,
+      {
+        diagnostics: ["check-attempt-001-check-02.error.json"],
+        checkDiagnostic: diagnostic,
+      },
+    );
   });
 }
 
@@ -116,6 +123,7 @@ test("a real check timeout in the runner reaches the ended run's report and term
       runner.run("checks", context),
     );
     assert.equal(state.status, "failed");
+    assert.equal(stopCategoryOf(readRunOutcome(state)), "timeout");
     const expected =
       "check-02 (`npm test`) hit the 5 ms limit; check-03 was skipped and the run ended failed.";
     assert.ok(buildRunReport(state).includes(expected));
@@ -132,6 +140,7 @@ test("a real check timeout in the runner reaches the ended run's report and term
 test("a timed-out check reaches the ended run's report and terminal JSON through the engine", async () => {
   const { state, stateDirectory } = await runTimedOut(timeoutDiagnostic());
   assert.equal(state.status, "failed");
+  assert.equal(stopCategoryOf(readRunOutcome(state)), "timeout");
   const expected =
     "check-02 (`npm test`) hit the 5-minute limit; check-03 and check-04 were skipped and the run ended failed.";
   const report = buildRunReport(state);
@@ -140,6 +149,8 @@ test("a timed-out check reaches the ended run's report and terminal JSON through
     /^\*\*Outcome:\*\* ❌ Failed: check-02 \(npm test\) hit its 5-minute limit$/mu,
   );
   assert.ok(report.includes(expected));
+  assert.doesNotMatch(report, /Timed out/u);
+  assert.match(report, /Raise the check's limit/u);
   const summary = describeEndedRun({ state, stateDirectory });
   assert.equal(summary.status, "failed");
   assert.deepEqual(summary.checkTimeout, {
@@ -199,4 +210,24 @@ test("a timed-out check is named only when the run failed in the checks, not in 
       null,
       `a run that failed in ${failedPhase}`,
     );
+});
+
+test("a run stopped by its own deadline reports Timed out even after a check timed out earlier", async () => {
+  const { state } = await runToTimeout(
+    HEAD,
+    async () => {
+      throw withStopCode(new Error("Run deadline passed"), "timeout");
+    },
+    /deadline passed/u,
+  );
+  state.checkAttempts = [
+    {
+      ...state.checkAttempts![0]!,
+      result: "error",
+      diagnostic: timeoutDiagnostic(),
+    },
+  ];
+  state.failedPhase = "publication";
+  assert.equal(stopCategoryOf(readRunOutcome(state)), "timeout");
+  assert.match(buildRunReport(state), /⏱ Timed out/u);
 });

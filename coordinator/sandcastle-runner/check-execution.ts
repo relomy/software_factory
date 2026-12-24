@@ -11,6 +11,7 @@ import type { Diagnostics } from "./diagnostics.ts";
 import { checkOutputExcerpt } from "../check-output-excerpt.ts";
 import { errorMessageText } from "../error-output.ts";
 import { closeExecution } from "../execution-cleanup.ts";
+import { withStopCode } from "../stop-code.ts";
 import { shellQuote } from "../shell-quote.ts";
 
 export const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
@@ -297,8 +298,11 @@ export async function execWithDeadline(
   let abortHandler: (() => void) | undefined;
   const interrupted = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      const timeout: CheckFailure = new Error(
-        `Deterministic check exceeded its ${describeLimit(milliseconds)} limit`,
+      const timeout: CheckFailure = withStopCode(
+        new Error(
+          `Deterministic check exceeded its ${describeLimit(milliseconds)} limit`,
+        ),
+        "timeout",
       );
       timeout.timedOut = true;
       timeout.limitMs = milliseconds;
