@@ -91,3 +91,27 @@ test("a commit builds on another only when it descends from it, not when it repl
       false,
     );
   }));
+
+test("a range holds a merge when a commit in it merged another branch in", () =>
+  environment(async ({ work }) => {
+    git(work, "checkout", "-q", "-b", "task");
+    const reviewed = await commitFile(work, "a.txt", "a\n");
+    const publisher = createGitPublisher({
+      secrets: () => [],
+      repositoryPath: work,
+    });
+    const linear = await commitFile(work, "b.txt", "b\n");
+    assert.equal(
+      await publisher.hasMerge({ ancestor: reviewed, commit: linear }),
+      false,
+    );
+    git(work, "checkout", "-q", "main");
+    await commitFile(work, "main.txt", "m\n");
+    git(work, "checkout", "-q", "task");
+    git(work, "merge", "-q", "--no-edit", "main");
+    const merged = git(work, "rev-parse", "HEAD");
+    assert.equal(
+      await publisher.hasMerge({ ancestor: reviewed, commit: merged }),
+      true,
+    );
+  }));

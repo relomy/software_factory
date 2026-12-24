@@ -102,6 +102,44 @@ async function isAncestorIn(
   }
 }
 
+// Whether a commit after `ancestor` up to `commit` is a merge: it brings in commits that no one on this branch wrote.
+async function hasMergeIn(
+  repository: string,
+  ancestor: string,
+  commit: string,
+) {
+  return (
+    hostGit(
+      repository,
+      "rev-list",
+      "--merges",
+      "--count",
+      `${ancestor}..${commit}`,
+    ) !== "0"
+  );
+}
+
+// A read of the commits after `ancestor` up to `commit`, in the run repository when the request names one.
+const onRange =
+  <Result>(
+    repositoryPath: string,
+    read: (
+      repository: string,
+      ancestor: string,
+      commit: string,
+    ) => Promise<Result>,
+  ) =>
+  ({
+    ancestor,
+    commit,
+    runRepository,
+  }: {
+    ancestor: string;
+    commit: string;
+    runRepository?: GitRunRepository;
+  }) =>
+    read(runRepository?.repositoryPath ?? repositoryPath, ancestor, commit);
+
 // Without explicit Git credentials, Git uses ambient authentication.
 // Independent publication resolves the destination from read-only source configuration,
 // validates in a separate repository, and pushes from the run repository.
@@ -201,20 +239,8 @@ export function createGitPublisher({
         startingCommit,
         commit,
       ),
-    isAncestor: ({
-      ancestor,
-      commit,
-      runRepository,
-    }: {
-      ancestor: string;
-      commit: string;
-      runRepository?: GitRunRepository;
-    }) =>
-      isAncestorIn(
-        runRepository?.repositoryPath ?? repositoryPath,
-        ancestor,
-        commit,
-      ),
+    isAncestor: onRange(repositoryPath, isAncestorIn),
+    hasMerge: onRange(repositoryPath, hasMergeIn),
     async retainCommit({
       runRepository,
       commit,
