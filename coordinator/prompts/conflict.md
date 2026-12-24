@@ -38,9 +38,17 @@ The base's side:
 
 Resolve the conflict in each conflicted file by editing it.
 
-1. **Read** — read each conflicted file and the history of both sides. Use `git log`, `git show` and `git diff` to see what each side changed.
+1. **Read** — read each conflicted file and the history of both sides. The current commit is a snapshot of the merge, not a merge in progress, so there is no `MERGE_HEAD`. Its first parent, `HEAD^1`, is the pull request's side; its second parent, `HEAD^2`, is the base's side. For each conflicted file, run these with the file's path in place of `<file>`:
+
+   ```sh
+   git diff HEAD^1...HEAD^2 -- <file>
+   git diff HEAD^2...HEAD^1 -- <file>
+   ```
+
+   The first shows what the base changed in the file since the two diverged; the second shows what the pull request changed. Read both before you edit. `git merge-base HEAD^1 HEAD^2` is the commit where they diverged.
+
 2. **Resolve** — keep both sides' intent and add no behaviour of your own. Remove every conflict marker. Touch no file that is not listed above.
-3. **Check** — read each file again and confirm no marker remains and the text still makes sense.
+3. **Check** — read each file again and confirm no marker remains. For each resolved conflict, re-read the whole function or section around it, including the lines above and below the markers, and confirm it still makes sense and is complete: the conflict can sit in the middle of a construct that begins above the markers.
 
 Done when each listed file is resolved, or when you are unsure.
 
