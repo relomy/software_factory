@@ -1,6 +1,7 @@
 // Running git for publication behind the network access guard: a push or `ls-remote` through an access guard goes to
-// the validated URL, and its failure keeps only fixed reasons and process metadata. Private to
-// `coordinator/publication.ts` through `git-publisher.ts`.
+// the validated URL, and its failure keeps only fixed reasons and process metadata and ends GitHub access. The
+// `reservation` transport (the task branch reservation, `branch-reservation.ts`) fails with the same closed message but
+// leaves access open. Private to `coordinator/publication.ts` through `git-publisher.ts`.
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";

@@ -1,5 +1,6 @@
 // Publishing the draft pull request of a run: read the remote branch, take the lease, push, verify, then find or
-// create the draft pull request (ADR 0001 order), and the body of a reviewed one. Private to
+// create the draft pull request (ADR 0001 order), and the body of a reviewed one. A recovery also accepts a branch
+// still at the run's starting commit, the task branch reservation (`branch-reservation.ts`). Private to
 // `coordinator/publication.ts`, which re-exports these.
 
 import { diffBaseOfSavedRun, type SavedDiffBaseInputs } from "../diff-base.ts";
