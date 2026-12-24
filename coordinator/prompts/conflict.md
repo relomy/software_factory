@@ -38,9 +38,32 @@ The base's side:
 
 Resolve the conflict in each conflicted file by editing it.
 
-1. **Read** — read each conflicted file and the history of both sides. Use `git log`, `git show` and `git diff` to see what each side changed.
+1. **Read** — read each conflicted file and the history of both sides. The current commit is a snapshot of the merge, not a merge in progress, so there is no `MERGE_HEAD`. Its first parent, `HEAD^1`, is the pull request's side; its second parent, `HEAD^2`, is the base's side. For each conflicted file, run these with the file's path in place of `<file>`:
+
+   ```sh
+   git diff HEAD^1...HEAD^2 -- <file>
+   git diff HEAD^2...HEAD^1 -- <file>
+   ```
+
+   The first shows what the base changed in the file since the two diverged; the second shows what the pull request changed. Read both before you edit.
+
+   ```sh
+   git merge-base --all HEAD^1 HEAD^2
+   ```
+
+   That is the commit where they diverged. When it prints more than one commit, or a diff warns of multiple merge bases, the history has crossed merges and a diff may also show changes the other side already holds: the conflict markers, not the diff, say what conflicts.
+
+   A side may have renamed the file, and then the other side's change is recorded under the old path: the diff for the new path shows the file as new, or nothing. List each side's renames:
+
+   ```sh
+   git diff -M --name-status --diff-filter=R HEAD^1...HEAD^2
+   git diff -M --name-status --diff-filter=R HEAD^2...HEAD^1
+   ```
+
+   Each line is `R<score>`, the old path, the new path. When a conflicted file is a new path there, run the two diffs above for the old path as well.
+
 2. **Resolve** — keep both sides' intent and add no behaviour of your own. Remove every conflict marker. Touch no file that is not listed above.
-3. **Check** — read each file again and confirm no marker remains and the text still makes sense.
+3. **Check** — read each file again and confirm no marker remains. For each resolved conflict, re-read the whole function or section around it, including the lines above and below the markers, and confirm it still makes sense and is complete: the conflict can sit in the middle of a construct that begins above the markers.
 
 Done when each listed file is resolved, or when you are unsure.
 
