@@ -346,7 +346,7 @@ Policy lives in [writer-identity.md](writer-identity.md). Mechanics:
 ### Draft pull request
 
 - Publication runs when a `publication` option (git and tracker seams) is supplied.
-- The first push after passing checks creates a draft pull request based on `main`.
+- The first publication push after passing checks creates a draft pull request based on `main` (the [branch reservation](#branch-reservation) is an earlier push of the task branch and opens none).
 - Its body carries the factory marker and `Closes #<issue>` so the issue closes on merge.
 - Publication finds an existing pull request by marker, creates the draft, dedupes the review comment by marker, and marks the pull request ready.
 

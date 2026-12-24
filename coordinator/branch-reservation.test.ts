@@ -3,11 +3,13 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { reserveTaskBranch } from "./branch-reservation.ts";
 import { fixture, ref } from "./publication-independent-fixtures.ts";
+import { initializeRunRepository } from "./run-repository.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { parseSavedRun } from "./saved-run-validation.ts";
 
@@ -39,7 +41,7 @@ test("a starting commit that origin/main does not hold is not pushed", async (t)
   assert.throws(() => git(f.remote, "rev-parse", ref));
 });
 
-test("the reservation fast-forwards a branch behind the starting commit and leaves one that cannot", async (t) => {
+test("the reservation keeps a branch at the starting commit and leaves one that cannot fast-forward", async (t) => {
   const f = await fixture(t);
   git(f.source, "update-ref", "refs/remotes/origin/main", f.startingCommit);
   const older = git(f.source, "rev-parse", "HEAD");
@@ -69,6 +71,64 @@ test("the reservation fast-forwards a branch behind the starting commit and leav
     { outcome: "not-reserved" },
   );
   assert.equal(git(f.remote, "rev-parse", ref), newer);
+});
+
+test("a retry fast-forwards the branch an earlier run left behind", async (t) => {
+  const f = await fixture(t);
+  // The earlier run's reservation, then `main` moves and the retry starts from the new tip.
+  git(f.source, "push", "-q", "origin", `${f.startingCommit}:${ref}`);
+  await writeFile(join(f.source, "f.txt"), "two\n");
+  git(f.source, "commit", "-q", "-am", "two");
+  const newer = git(f.source, "rev-parse", "HEAD");
+  git(f.source, "update-ref", "refs/remotes/origin/main", newer);
+  const runRepository = await initializeRunRepository({
+    sourcePath: f.source,
+    startingCommit: newer,
+    runId: "run-2",
+    taskId: "issue-8",
+    taskRef: "refs/heads/factory-work",
+    directory: join(f.root, "retry"),
+    git,
+    record: async () => {},
+  });
+  assert.deepEqual(
+    await f.publisher.reserveBranch({
+      branch,
+      startingCommit: newer,
+      runRepository,
+    }),
+    { outcome: "reserved" },
+  );
+  assert.equal(git(f.remote, "rev-parse", ref), newer);
+});
+
+test("a push that reaches the remote but reports failure counts as reserved", async (t) => {
+  const f = await fixture(t);
+  git(f.source, "update-ref", "refs/remotes/origin/main", f.startingCommit);
+  const real = execFileSync("/bin/sh", ["-c", "command -v git"]);
+  const bin = join(f.root, "bin");
+  await mkdir(bin);
+  await writeFile(
+    join(bin, "git"),
+    `#!/bin/sh\n'${real.toString().trim()}' "$@"\nstatus=$?\n[ "$1" = push ] && { echo pushed >> '${join(f.root, "pushes")}'; exit 1; }\nexit $status\n`,
+    { mode: 0o700 },
+  );
+  const previous = process.env.PATH;
+  process.env.PATH = `${bin}:${previous}`;
+  t.after(() => {
+    process.env.PATH = previous;
+  });
+  assert.deepEqual(
+    await f.publisher.reserveBranch({
+      branch,
+      startingCommit: f.startingCommit,
+      runRepository: f.runRepository,
+    }),
+    { outcome: "reserved" },
+  );
+  // The push did report failure, so the outcome comes from reading the branch back.
+  assert.equal(await readFile(join(f.root, "pushes"), "utf8"), "pushed\n");
+  assert.equal(git(f.remote, "rev-parse", ref), f.startingCommit);
 });
 
 test("a push that fails with no branch on the remote reports a failure", async (t) => {
@@ -165,10 +225,16 @@ test("a reserved run records the reservation and continues", async () => {
   assert.equal(state.branchReserved, true);
 });
 
-test("a branch left at another commit continues without a reservation", async () => {
+test("a branch left at another commit continues and says the branch was not reserved", async (t) => {
+  const lines: string[] = [];
+  t.mock.method(console, "error", (...parts: unknown[]) => {
+    lines.push(parts.join(" "));
+  });
   const { state, request } = scope({ outcome: "not-reserved" });
   assert.equal(await reserveTaskBranch(request), undefined);
   assert.equal(state.branchReserved, false);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0]!, /factory\/issue-8 not reserved.*another commit/u);
 });
 
 test("a review of a pull request and a run without writers reserve nothing", async () => {

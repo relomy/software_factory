@@ -60,6 +60,10 @@ export async function reserveTaskBranch({
     console.error(
       `Task branch ${publicationBranch(task.id)} not reserved: the starting commit is not on the source checkout's origin/main (fetch origin if that ref is stale)`,
     );
+  if (result.outcome === "not-reserved")
+    console.error(
+      `Task branch ${publicationBranch(task.id)} not reserved: it is at another commit on the remote and was not moved`,
+    );
   state.branchReserved = result.outcome === "reserved";
   await persist(statePath, state);
   return undefined;
