@@ -33,6 +33,14 @@ export function isChangedFile(value: unknown) {
     : isLineCount(file.added) && isLineCount(file.deleted);
 }
 
+/** A review that committed and then failed: its commit is on the phase's entry, not on a reviewed head. */
+export const hasUnrecordedReviewCommit = (
+  history: ReviewerChangeRun["history"],
+) =>
+  history.some(
+    (entry) => entry.phase === "review" && Boolean(entry.modelWork?.head),
+  );
+
 function savedChange(saved: unknown, head: string, resultHead: string) {
   if (!Array.isArray(saved)) return undefined;
   const change = saved.find(
@@ -70,12 +78,7 @@ function linkOf(
  * when any of the commits has no readable saved diff.
  */
 export function reviewerChangeText(run: ReviewerChangeRun) {
-  if (
-    run.history.some(
-      (entry) => entry.phase === "review" && Boolean(entry.modelWork?.head),
-    )
-  )
-    return undefined;
+  if (hasUnrecordedReviewCommit(run.history)) return undefined;
   const commits: ReviewerChange[] = [];
   for (const { head, resultHead } of run.reviewedHeads) {
     if (!resultHead || resultHead === head) continue;

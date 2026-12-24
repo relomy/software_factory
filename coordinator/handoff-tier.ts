@@ -4,7 +4,11 @@
 import { matchesGlob } from "node:path";
 import { neutralizeMarkers } from "./markers.ts";
 import type { ChangedFile } from "./publication.ts";
-import { isChangedFile, reviewerChangeText } from "./reviewer-change.ts";
+import {
+  hasUnrecordedReviewCommit,
+  isChangedFile,
+  reviewerChangeText,
+} from "./reviewer-change.ts";
 
 /** What the rules read about a run. An absent fact is one the run cannot supply. */
 export interface HandoffFacts {
@@ -155,9 +159,7 @@ function reviewerCommitOf({ reviewedHeads, history, events }: HandoffRun) {
     reviewedHeads.some(
       ({ head, resultHead }) => resultHead && resultHead !== head,
     ) ||
-    history.some(
-      (entry) => entry.phase === "review" && Boolean(entry.modelWork?.head),
-    )
+    hasUnrecordedReviewCommit(history)
   )
     return true;
   return events.some((event) => event.type === "head-reconciled")
