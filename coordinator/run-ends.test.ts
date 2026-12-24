@@ -287,3 +287,39 @@ test("every stop category and every End status appears in the table", () => {
       status,
     );
 });
+
+test("the failed ends prose gives a check timeout's own Your action", () => {
+  const report = buildRunReport(
+    {
+      ...BASE_RUN,
+      status: "failed",
+      stopCode: "timeout",
+      failedPhase: "checks",
+      checkAttempts: [
+        {
+          result: "error",
+          diagnostic: {
+            result: "error",
+            attempt: 1,
+            check: "check-01",
+            reason: "limit",
+            timedOut: true,
+            limitMs: 300_000,
+            command: "npm test",
+            skippedChecks: [],
+          },
+        },
+      ],
+    } as never,
+    {},
+  );
+  const action = String(report)
+    .split("\n")
+    .find((line) => line.startsWith("**Your action:**"))!
+    .slice("**Your action:** ".length);
+  const doc = readFileSync(
+    new URL("../docs/coordinator/run-ends.md", import.meta.url),
+    "utf8",
+  );
+  assert.ok(doc.includes(`Your action \`${action}\``), action);
+});
