@@ -341,6 +341,7 @@ test("a linked issue is measured by its useful text: metadata is dropped, so a r
   });
   const [reference] = context.references;
   assert.equal(reference?.status, "read");
+  assert.match(reference?.reason ?? "", /reduced to its useful fields/);
   assert.deepEqual(reference?.content, {
     issue: {
       number: 12,
