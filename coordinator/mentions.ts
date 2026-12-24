@@ -30,7 +30,7 @@ const TOKEN = new RegExp(
   "gmu",
 );
 
-function proseWithoutFences(text: string) {
+function neutralizeInProse(text: string) {
   return text.replaceAll(TOKEN, (match) =>
     match === "@" ? `@${ZERO_WIDTH_SPACE}` : match,
   );
@@ -43,7 +43,7 @@ export function neutralizeMentions(text: string): string {
   let prose: string[] = [];
   let fence: { char: string; length: number } | undefined;
   const flush = () => {
-    if (prose.length) out.push(proseWithoutFences(prose.join("\n")));
+    if (prose.length) out.push(neutralizeInProse(prose.join("\n")));
     prose = [];
   };
   for (const line of text.split("\n")) {
