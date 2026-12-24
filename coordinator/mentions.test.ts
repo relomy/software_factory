@@ -107,3 +107,8 @@ test("each place that renders model prose makes a mention inert", async () => {
   assert.match(report, new RegExp(`chose @${ZW}types/node`));
   assert.match(report, new RegExp(`found @${ZW}media`));
 });
+
+test("a mention inside underscore emphasis is made inert", () => {
+  assert.equal(neutralizeMentions("_@bob_"), `_@${ZW}bob_`);
+  assert.equal(neutralizeMentions("__@bob__"), `__@${ZW}bob__`);
+});

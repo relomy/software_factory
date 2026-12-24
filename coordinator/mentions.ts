@@ -3,8 +3,8 @@
 // method `plainCommentLine` uses. This is separate from `neutralizeMarkers`, whose callers also feed fences and
 // code spans.
 //
-// An `@` is changed only where GitHub could read a mention (a user or `org/team` name after it, nothing word-like or
-// a slash before it). Fenced blocks, matched code spans, link destinations, autolinks, bare URLs and reference
+// An `@` is changed only where GitHub could read a mention (a user or `org/team` name after it, no letter, digit or
+// slash before it). Fenced blocks, matched code spans, link destinations, autolinks, bare URLs and reference
 // definitions are left as written; so is an email address, whose `@` follows a word character. A backtick with no
 // matching run of the same length starts no code span. The result has no `@` followed by a name character where one
 // was changed, so applying it again changes nothing.
@@ -22,8 +22,9 @@ const TOKEN = new RegExp(
     String.raw`<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*>`,
     String.raw`\b[a-zA-Z][a-zA-Z0-9+.-]*://\S+`,
     String.raw`^[ \t]{0,3}\[[^\]\n]*\]:[ \t]*\S+`,
-    // A mention: not after a word character or a slash, and before a name character.
-    String.raw`(?<![\p{L}\p{N}_/])@(?=[A-Za-z0-9])`,
+    // A mention: not after a letter, digit or slash, and before a name character. An underscore before it can be
+    // emphasis (`_@bob_`), so it does not rule one out.
+    String.raw`(?<![\p{L}\p{N}/])@(?=[A-Za-z0-9])`,
   ].join("|"),
   "gmu",
 );
