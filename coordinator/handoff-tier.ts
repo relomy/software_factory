@@ -4,7 +4,7 @@
 import { matchesGlob } from "node:path";
 import { neutralizeMarkers } from "./markers.ts";
 import type { ChangedFile } from "./publication.ts";
-import { reviewerChangeText } from "./reviewer-change.ts";
+import { isChangedFile, reviewerChangeText } from "./reviewer-change.ts";
 
 /** What the rules read about a run. An absent fact is one the run cannot supply. */
 export interface HandoffFacts {
@@ -163,17 +163,6 @@ function reviewerCommitOf({ reviewedHeads, history, events }: HandoffRun) {
   return events.some((event) => event.type === "head-reconciled")
     ? undefined
     : false;
-}
-
-const isLineCount = (value: unknown) =>
-  Number.isInteger(value) && (value as number) >= 0;
-
-function isChangedFile(value: unknown) {
-  const file = value as Record<string, unknown> | null;
-  if (typeof file?.path !== "string") return false;
-  return "binary" in file
-    ? file.binary === true
-    : isLineCount(file.added) && isLineCount(file.deleted);
 }
 
 // The diff saved at publication describes one commit; for any other head it is unknown.

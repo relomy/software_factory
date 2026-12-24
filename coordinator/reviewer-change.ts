@@ -24,7 +24,8 @@ const PULL_URL = /^(https:\/\/github\.com\/[^/\s]+\/[^/\s]+)\/pull\/\d+$/u;
 const isLineCount = (value: unknown) =>
   Number.isInteger(value) && (value as number) >= 0;
 
-function isFile(value: unknown) {
+/** Whether a saved changed file is a path with line counts, or a path marked binary. */
+export function isChangedFile(value: unknown) {
   const file = value as Record<string, unknown> | null;
   if (typeof file?.path !== "string") return false;
   return "binary" in file
@@ -38,7 +39,7 @@ function savedChange(saved: unknown, head: string, resultHead: string) {
     (entry: ReviewerChange | null) =>
       entry?.head === head && entry.resultHead === resultHead,
   ) as ReviewerChange | undefined;
-  return Array.isArray(change?.files) && change.files.every(isFile)
+  return Array.isArray(change?.files) && change.files.every(isChangedFile)
     ? change
     : undefined;
 }
