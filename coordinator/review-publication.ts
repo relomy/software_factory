@@ -10,6 +10,7 @@ import {
   publicationBranch,
   publishDraftPullRequest,
   completeReview,
+  type ChangedFile,
 } from "./publication.ts";
 import type { TitleCheck } from "./invalid-pr-title.ts";
 import { reviewOutcome } from "./review-gate.ts";
@@ -46,6 +47,17 @@ interface PublicationWriters {
   };
 }
 
+// What the final review reads of the publication writers to learn what the reviewer changed.
+interface ReviewDiffWriters {
+  git?: {
+    changedFiles?: (request: {
+      startingCommit: string;
+      commit: string;
+      runRepository?: unknown;
+    }) => Promise<ChangedFile[]>;
+  };
+}
+
 interface PublishScope {
   state: SavedRun;
   statePath: string;
@@ -77,6 +89,26 @@ export function makeFinalReview({
   // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
   // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
   // the guarded update, review comment, and ready transition.
+  // What the reviewer's commit changed, for the handoff tier's reason. A diff that cannot be read is left unsaved: the
+  // reason then stays plain and the run goes on.
+  const saveReviewerChange = async (head: string, resultHead: string) => {
+    const git = (publication as ReviewDiffWriters | undefined)?.git;
+    if (!git?.changedFiles) return;
+    try {
+      const files = await git.changedFiles({
+        startingCommit: head,
+        commit: resultHead,
+        runRepository: state.runRepository,
+      });
+      state.reviewerChanges = [
+        ...((state.reviewerChanges as unknown[] | undefined) ?? []),
+        { head, resultHead, files },
+      ];
+    } catch {
+      // Unreadable: the reason says only that the reviewer committed.
+    }
+  };
+
   const finalReview = async ({
     review,
     publishedHead = state.currentHead,
@@ -121,6 +153,7 @@ export function makeFinalReview({
     });
     const reviewerHead = review.head;
     const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
+    if (reviewerCommit) await saveReviewerChange(publishedHead, reviewerHead);
     state.unpushedReviewCommit = reviewerCommit ? reviewerHead : undefined;
     // A question needs a human decision; a blocked reviewer could not finish (an unresolved correctness finding, a
     // material criterion it could not verify) and names what stopped it. Neither is published.

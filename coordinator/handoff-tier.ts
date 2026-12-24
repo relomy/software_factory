@@ -4,11 +4,14 @@
 import { matchesGlob } from "node:path";
 import { neutralizeMarkers } from "./markers.ts";
 import type { ChangedFile } from "./publication.ts";
+import { reviewerChangeText } from "./reviewer-change.ts";
 
 /** What the rules read about a run. An absent fact is one the run cannot supply. */
 export interface HandoffFacts {
   verdictReadable?: boolean;
   reviewerCommitted?: boolean;
+  // What the reviewer's commits changed, as the reason words it. Absent when it cannot be read.
+  reviewerChange?: string;
   changedFiles?: readonly ChangedFile[];
 }
 
@@ -62,7 +65,12 @@ const shown = (files: readonly ChangedFile[]) =>
   );
 
 function blockers(
-  { verdictReadable, reviewerCommitted, changedFiles }: HandoffFacts,
+  {
+    verdictReadable,
+    reviewerCommitted,
+    reviewerChange,
+    changedFiles,
+  }: HandoffFacts,
   sensitivePaths: readonly string[],
 ) {
   const reasons: string[] = [];
@@ -72,7 +80,12 @@ function blockers(
     reasons.push("there is no readable review verdict");
   if (reviewerCommitted === undefined)
     reasons.push("whether the reviewer committed is unknown");
-  else if (reviewerCommitted) reasons.push("the reviewer committed a change");
+  else if (reviewerCommitted)
+    reasons.push(
+      reviewerChange
+        ? `the reviewer committed a change: ${reviewerChange}`
+        : "the reviewer committed a change",
+    );
   if (!changedFiles) return [...reasons, "the changed files are unknown"];
   const binary = changedFiles.filter((file) => "binary" in file);
   if (binary.length > 0) reasons.push(`binary change: ${shown(binary)}`);
@@ -127,6 +140,9 @@ export interface HandoffRun {
   events: { type: string }[];
   unreadableReview?: unknown;
   publishedChanges?: unknown;
+  // The diff of each review that committed, saved when the review ended.
+  reviewerChanges?: unknown;
+  publication?: unknown;
   // The rules saved when the run started (checked where a saved run is read back). A run that saved none, having
   // read no .factory.json or predating them, has the defaults.
   executionConfig?: object;
@@ -185,6 +201,7 @@ export function runHandoff(run: HandoffRun): RunHandoff {
       {
         verdictReadable: !run.unreadableReview && run.reviewedHeads.length > 0,
         reviewerCommitted: reviewerCommitOf(run),
+        reviewerChange: reviewerChangeText(run),
         changedFiles: publishedFiles(run),
       },
       savedRules(run) ?? DEFAULT_HANDOFF_CONFIG,
