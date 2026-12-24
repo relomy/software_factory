@@ -1,4 +1,5 @@
 import { readReview, type SavedReviewState } from "./saved-review.ts";
+import { neutralizeMentions } from "./mentions.ts";
 import {
   formatReviewDetails,
   formatReviewSummary,
@@ -27,7 +28,7 @@ function foldedSection(title: string, lines: string[]) {
     "<details>",
     `<summary>${title} (${lines.length})</summary>`,
     "",
-    ...lines.map(inertLine),
+    ...lines.map((line) => neutralizeMentions(inertLine(line))),
     "",
     "</details>",
   ].join("\n");
@@ -90,8 +91,8 @@ export function buildReviewCommentBody({
                 : `${left} The factory does not own this pull request, so it left its draft state as it was.`,
             ]
           : []),
-        ...(needsAction.length ? needsAction : [emptyLine]).map(
-          neutralizeMarkers,
+        ...(needsAction.length ? needsAction : [emptyLine]).map((line) =>
+          neutralizeMentions(neutralizeMarkers(line)),
         ),
       ].join("\n"),
     );
@@ -102,13 +103,16 @@ export function buildReviewCommentBody({
     const fixed = saved.prReview ? fixedFindingLines(saved) : [];
     if (fixed.length)
       review.push(
-        ["**Fixed by the review:**", ...fixed.map(neutralizeMarkers)].join(
-          "\n",
-        ),
+        [
+          "**Fixed by the review:**",
+          ...fixed.map((line) => neutralizeMentions(neutralizeMarkers(line))),
+        ].join("\n"),
       );
   }
   if (state.reviewFixChecksNote)
-    review.push(neutralizeMarkers(state.reviewFixChecksNote));
+    review.push(
+      neutralizeMentions(neutralizeMarkers(state.reviewFixChecksNote)),
+    );
   // The result carried a corrected body that the factory could not apply to a pull request it does not own.
   if (
     state.prEditRequired &&
@@ -142,5 +146,5 @@ export function buildReviewCommentBody({
 
 function handoffLine(run: HandoffRun) {
   const { tier, reasons, head } = runHandoff(run);
-  return `**Handoff tier: ${tier}** for commit ${head}: ${reasons.join("; ")}`;
+  return `**Handoff tier: ${tier}** for commit ${head}: ${neutralizeMentions(reasons.join("; "))}`;
 }

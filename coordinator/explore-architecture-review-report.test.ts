@@ -310,3 +310,22 @@ test("the deadline report publishes a draft that has no Areas examined yet", asy
   assert.doesNotMatch(f.published[0]!, /No usable partial report/u);
   assert.doesNotMatch(f.published[0]!, /### Areas examined/u);
 });
+
+test("a review makes a mention in a candidate inert and keeps one in a code span", async (t) => {
+  const review = await publishedFor(t, REVIEW_FOOTER, {
+    ...report,
+    ...FIELDS,
+    candidates: [
+      {
+        ...CANDIDATE,
+        problemAndEvidence: "Ask @dave about `@types/node`.",
+        options: [
+          { option: "Notify @org/team", tradeOffs: "One larger module" },
+          CANDIDATE.options[1]!,
+        ],
+      },
+    ],
+  });
+  assert.ok(review.includes("Ask @\u200bdave about `@types/node`."), review);
+  assert.ok(review.includes("Notify @\u200borg/team"), review);
+});

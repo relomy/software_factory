@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { neutralizeMentions } from "./mentions.ts";
+
+const ZW = "\u200b";
+
+test("a scoped package, a CSS at-rule, a user and a team are made inert", () => {
+  assert.equal(
+    neutralizeMentions("Install @types/node and use @media, ask @alice."),
+    `Install @${ZW}types/node and use @${ZW}media, ask @${ZW}alice.`,
+  );
+  assert.equal(
+    neutralizeMentions("cc @octo-org/reviewers"),
+    `cc @${ZW}octo-org/reviewers`,
+  );
+  assert.equal(neutralizeMentions("(@types/node)"), `(@${ZW}types/node)`);
+});
+
+test("an email address, a URL and a link destination keep their @", () => {
+  for (const text of [
+    "mail dev@example.com now",
+    "see https://unpkg.com/@types/node today",
+    "[the types](https://unpkg.com/@types/node)",
+    "[ref]: https://unpkg.com/@types/node",
+    "<https://example.com/?u=@bob>",
+  ])
+    assert.equal(neutralizeMentions(text), text);
+});
+
+test("a link's text is prose but its destination is not", () => {
+  assert.equal(
+    neutralizeMentions("[@bob](https://example.com/@bob)"),
+    `[@${ZW}bob](https://example.com/@bob)`,
+  );
+});
+
+test("a code span and a fence keep their @, a lone backtick does not start a span", () => {
+  assert.equal(
+    neutralizeMentions("run `npm i @types/node` @bob"),
+    `run \`npm i @types/node\` @${ZW}bob`,
+  );
+  assert.equal(
+    neutralizeMentions("run ``a ` @x`` @bob"),
+    `run \`\`a \` @x\`\` @${ZW}bob`,
+  );
+  const fenced = "```sh\nnpm i @types/node\n```";
+  assert.equal(neutralizeMentions(fenced), fenced);
+  const tilde = "~~~\n@bob\n~~~\n@bob";
+  assert.equal(neutralizeMentions(tilde), `~~~\n@bob\n~~~\n@${ZW}bob`);
+  assert.equal(neutralizeMentions("it`s @bob here"), `it\`s @${ZW}bob here`);
+  assert.equal(neutralizeMentions("```\n@bob"), "```\n@bob");
+});
+
+test("applying it twice gives the text of applying it once", () => {
+  const text =
+    "@a `@b` @org/team x@y.z https://h/@u\n```\n@c\n```\n@@d `lone @e";
+  const once = neutralizeMentions(text);
+  assert.equal(neutralizeMentions(once), once);
+});
+
+test("each place that renders model prose makes a mention inert", async () => {
+  const { renderPullRequestText } = await import("./pull-request-text.ts");
+  const { updateBranchComment } = await import("./update-branch/comment.ts");
+  const { standardsReviewSection } =
+    await import("./standards-review-comment.ts");
+  const { formatReviewSummary } = await import("./run-report-summary.ts");
+  const { buildRunReport } = await import("./report.ts");
+
+  const rendered = renderPullRequestText(
+    {
+      prTitle: "Bump @types/node",
+      prSummary: "Uses @bob.\n\n```text\n@keep\n```",
+      prEvidence: "ran @media",
+      prMergeDanger: "ping @org/team",
+    },
+    { title: true },
+  );
+  assert.equal(rendered.prTitle, "Bump @types/node");
+  assert.match(rendered.prBody, new RegExp(`Uses @${ZW}bob`));
+  assert.match(rendered.prBody, /\n@keep\n/u);
+  assert.match(rendered.prBody, new RegExp(`@${ZW}org/team`));
+
+  const update = updateBranchComment("run", {
+    outcome: "needs-human",
+    reason: "The model could not resolve `@keep.ts`.",
+    question: "Should @alice decide?",
+  });
+  assert.match(update, new RegExp(`@${ZW}alice`));
+  assert.match(update, /`@keep\.ts`/u);
+
+  assert.match(
+    standardsReviewSection({ ran: true, verdict: "ok", text: "see @carol" }),
+    new RegExp(`@${ZW}carol`),
+  );
+  assert.match(formatReviewSummary("x @frank"), new RegExp(`@${ZW}frank`));
+
+  const report = buildRunReport({
+    taskId: "task",
+    status: "human-review",
+    implementationReport: {
+      summary: "s @gina",
+      choices: ["chose @types/node"],
+    },
+    findings: ["found @media"],
+  });
+  assert.match(report, new RegExp(`@${ZW}gina`));
+  assert.match(report, new RegExp(`chose @${ZW}types/node`));
+  assert.match(report, new RegExp(`found @${ZW}media`));
+});

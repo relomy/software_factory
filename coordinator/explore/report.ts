@@ -12,6 +12,7 @@ import type {
   ArchitectureReviewFields,
 } from "../architecture-review-result.ts";
 import { neutralizeMarkers } from "../markers.ts";
+import { neutralizeMentions } from "../mentions.ts";
 import type { CheckKind, Verdict } from "../result-shape.ts";
 import { exploreOutcomeAndAction, exploreSummaryLines } from "../report.ts";
 import { composeRunRecord } from "../run-record.ts";
@@ -69,9 +70,11 @@ const unfooted = (text: string) =>
 // An architecture review's text must not forge a factory marker or a candidate footer, or open or close a wrapper
 // around the report or a filed issue.
 const inert = (text: string) =>
-  unfooted(neutralizeMarkers(text)).replaceAll(
-    /<(?=\/?(?:details|summary)\b)/giu,
-    "&lt;",
+  neutralizeMentions(
+    unfooted(neutralizeMarkers(text)).replaceAll(
+      /<(?=\/?(?:details|summary)\b)/giu,
+      "&lt;",
+    ),
   );
 // A title or list entry stays on its own line, so it cannot start a heading.
 const singleLine = (text: string) => text.replaceAll(/\s+/gu, " ").trim();

@@ -1,5 +1,6 @@
 // The standards review (ADR 0020) as the review comment shows it: one collapsed section with the verdict in its title,
 // or one line saying it did not run. Its text is the model's, so it is redacted and its markers neutralised.
+import { neutralizeMentions } from "./mentions.ts";
 import { homedir } from "node:os";
 import { neutralizeMarkers } from "./markers.ts";
 import { redact } from "./redaction.ts";
@@ -17,11 +18,13 @@ const TEMP_DIRECTORY = /\/(?:private\/)?(?:tmp|var\/folders)(?:\/\S*)?/gu;
 
 function shown(text: string) {
   const withoutHome = homedir() ? text.replaceAll(homedir(), "~") : text;
-  return neutralizeMarkers(
-    redact(withoutHome, [])
-      .replaceAll(HOME_DIRECTORY, "~")
-      .replaceAll(TEMP_DIRECTORY, "<tmp>")
-      .replaceAll(/<(\/?\s*(?:details|summary)\b)/giu, "<\\$1"),
+  return neutralizeMentions(
+    neutralizeMarkers(
+      redact(withoutHome, [])
+        .replaceAll(HOME_DIRECTORY, "~")
+        .replaceAll(TEMP_DIRECTORY, "<tmp>")
+        .replaceAll(/<(\/?\s*(?:details|summary)\b)/giu, "<\\$1"),
+    ),
   );
 }
 

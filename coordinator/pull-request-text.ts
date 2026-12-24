@@ -1,4 +1,5 @@
 import { errorMessageText } from "./error-output.ts";
+import { neutralizeMentions } from "./mentions.ts";
 // Pull request text the coordinator renders instead of detects. The model writes a title and three plain strings, one
 // per template heading (`prSummary`, `prEvidence`, `prMergeDanger`); the coordinator writes the headings, in order,
 // and normalizes what it safely can (a multi-line title keeps its first line, a leftover issue-closing directive
@@ -121,7 +122,9 @@ export function renderPullRequestText(
       normalizations.push("prTitle: kept its first line only");
   }
   const sections = SECTIONS.map((section) => {
-    const body = renderSection(value[section.field], section, normalizations);
+    const body = neutralizeMentions(
+      renderSection(value[section.field], section, normalizations),
+    );
     return `## ${section.heading}\n\n${body}\n`;
   });
   return {

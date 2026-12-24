@@ -3,6 +3,7 @@
 // it does no I/O and never throws. Private to `coordinator/publication.ts`, which re-exports it.
 import { isBeforeNote } from "../before-reasons.ts";
 import { neutralizeMarkers } from "../markers.ts";
+import { neutralizeMentions } from "../mentions.ts";
 
 const START = "<!-- software-factory:review-screenshots -->";
 const END = "<!-- /software-factory:review-screenshots -->";
@@ -77,7 +78,9 @@ const short = (commit: string) => commit.slice(0, 7);
 
 function singleLine(text: string) {
   const clean = neutralizeMarkers(text.replaceAll(/\s+/gu, " ").trim());
-  return clean.length > MAX_REASON ? `${clean.slice(0, MAX_REASON)}…` : clean;
+  return neutralizeMentions(
+    clean.length > MAX_REASON ? `${clean.slice(0, MAX_REASON)}…` : clean,
+  );
 }
 
 function rungLine({ rung, reason }: Evidence) {

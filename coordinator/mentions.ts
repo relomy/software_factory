@@ -1,0 +1,73 @@
+// Model-written prose posted to GitHub must not mention an account by accident: `@types/node` or `@media` in a
+// report would notify whoever owns that name. A zero-width space after the `@` stops GitHub reading a mention, the
+// method `plainCommentLine` uses. This is separate from `neutralizeMarkers`, whose callers also feed fences and
+// code spans.
+//
+// An `@` is changed only where GitHub could read a mention (a user or `org/team` name after it, nothing word-like or
+// a slash before it). Fenced blocks, matched code spans, link destinations, autolinks, bare URLs and reference
+// definitions are left as written; so is an email address, whose `@` follows a word character. A backtick with no
+// matching run of the same length starts no code span. The result has no `@` followed by a name character where one
+// was changed, so applying it again changes nothing.
+const ZERO_WIDTH_SPACE = "\u200b";
+
+const FENCE_OPEN = /^[ \t]*(`{3,}|~{3,})/u;
+
+// A token left as written, or an `@` that may be a mention.
+const TOKEN = new RegExp(
+  [
+    // A matched code span, never across a blank line.
+    "(?<!`)(`+)(?!`)(?:(?!\\n[ \\t]*\\n)[\\s\\S])*?(?<!`)\\1(?!`)",
+    // An inline link destination, then an autolink, a bare URL and a reference definition.
+    String.raw`\]\((?:<[^>\n]*>|[^)\s]*)`,
+    String.raw`<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*>`,
+    String.raw`\b[a-zA-Z][a-zA-Z0-9+.-]*://\S+`,
+    String.raw`^[ \t]{0,3}\[[^\]\n]*\]:[ \t]*\S+`,
+    // A mention: not after a word character or a slash, and before a name character.
+    String.raw`(?<![\p{L}\p{N}_/])@(?=[A-Za-z0-9])`,
+  ].join("|"),
+  "gmu",
+);
+
+function proseWithoutFences(text: string) {
+  return text.replaceAll(TOKEN, (match) =>
+    match === "@" ? `@${ZERO_WIDTH_SPACE}` : match,
+  );
+}
+
+/** Model-written prose with every `@` that could mention an account followed by a zero-width space. */
+export function neutralizeMentions(text: string): string {
+  if (!text.includes("@")) return text;
+  const out: string[] = [];
+  let prose: string[] = [];
+  let fence: { char: string; length: number } | undefined;
+  const flush = () => {
+    if (prose.length) out.push(proseWithoutFences(prose.join("\n")));
+    prose = [];
+  };
+  for (const line of text.split("\n")) {
+    if (fence) {
+      out.push(line);
+      const trimmed = line.trim();
+      if (
+        trimmed.length >= fence.length &&
+        trimmed === fence.char.repeat(trimmed.length)
+      )
+        fence = undefined;
+      continue;
+    }
+    const open = FENCE_OPEN.exec(line);
+    const run = open?.[1];
+    if (
+      run &&
+      !(run.startsWith("`") && line.slice(open[0].length).includes("`"))
+    ) {
+      flush();
+      out.push(line);
+      fence = { char: run[0] as string, length: run.length };
+      continue;
+    }
+    prose.push(line);
+  }
+  flush();
+  return out.join("\n");
+}

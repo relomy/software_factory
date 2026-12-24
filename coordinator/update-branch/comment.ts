@@ -1,5 +1,6 @@
 // The comment `update-branch` leaves on the pull request: what happened, and for a resolved conflict the files and the
 // resolution. Private to `coordinator/update-branch.ts`.
+import { neutralizeMentions } from "../mentions.ts";
 
 export const UPDATE_BRANCH_MARKER_PREFIX = "software-factory-update-branch:";
 
@@ -72,8 +73,10 @@ function body(end: UpdateBranchEnd) {
       return [
         "Nothing was pushed, and this pull request needs a person.",
         "",
-        end.reason,
-        ...(end.question ? ["", `The question: ${end.question}`] : []),
+        neutralizeMentions(end.reason),
+        ...(end.question
+          ? ["", `The question: ${neutralizeMentions(end.question)}`]
+          : []),
       ].join("\n");
     case "checks-failed":
       return [
