@@ -91,9 +91,6 @@ export function makeFinalReview({
   publication,
   task,
 }: FinalReviewScope) {
-  // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
-  // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
-  // the guarded update, review comment, and ready transition.
   // What the reviewer's commit changed, for the handoff tier's reason. A diff that cannot be read is left unsaved: the
   // reason then stays plain and the run goes on. So is the diff of a commit that does not build on the reviewed head
   // (the reviewer amended or reset): it would count the implementer's changes as the reviewer's.
@@ -123,6 +120,9 @@ export function makeFinalReview({
     }
   };
 
+  // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
+  // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
+  // the guarded update, review comment, and ready transition.
   const finalReview = async ({
     review,
     publishedHead = state.currentHead,
