@@ -224,3 +224,24 @@ test("a question of model prose is one list item", async () => {
     report,
   );
 });
+
+test("the phase list makes a mention in a recorded phase error inert", async () => {
+  const { buildRunReport } = await import("./report.ts");
+  const report = buildRunReport({
+    taskId: "task",
+    status: "failed",
+    history: [
+      {
+        phase: "implementation",
+        status: "invalid-result",
+        error: "Unsupported implementation result: @bob",
+      },
+    ],
+  });
+  assert.match(
+    report,
+    new RegExp(
+      `- implementation: invalid-result \\(Unsupported implementation result: @${ZW}bob\\)`,
+    ),
+  );
+});

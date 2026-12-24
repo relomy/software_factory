@@ -247,7 +247,7 @@ function renderRunReport(
   const phases: string[] = [];
   for (const entry of state.history ?? []) {
     phases.push(
-      `- ${entry.phase}: ${entry.status}${entry.error ? ` (${entry.error})` : ""}`,
+      `- ${entry.phase}: ${entry.status}${entry.error ? ` (${neutralizeMentions(entry.error)})` : ""}`,
     );
     if (entry.continuation)
       phases.push(
