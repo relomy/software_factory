@@ -445,6 +445,15 @@ test("a long list of paths is cut to three with the number left out, on one line
   );
 });
 
+test("a path with a Unicode line separator stays on one line", () => {
+  const files = [{ path: "a\u2028b\u2029c.ts", added: 1, deleted: 0 }];
+  const [reason] = runHandoff(
+    reviewerRun([{ head: impl, resultHead: edit1, files }]),
+  ).reasons;
+  assert.doesNotMatch(reason!, /[\u2028\u2029]/u);
+  assert.match(reason!, /\(`a b c\.ts`\)/u);
+});
+
 test("an unreadable reviewer change leaves the reason as it was, and the tier full-review", () => {
   const plain = ["the reviewer committed a change"];
   for (const changes of [

@@ -27,9 +27,9 @@ export function fenceFor(text: string): string {
 
 // A code span the text cannot close early: its delimiter is one backtick longer than the longest backtick run in
 // the text, padded with a space when the text starts or ends with a backtick. A line break would end the line, so
-// control characters become spaces.
+// control characters and the Unicode line and paragraph separators become spaces.
 export function codeSpan(text: string) {
-  const flat = text.replaceAll(/\p{Cc}/gu, " ");
+  const flat = text.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ");
   const longest = Math.max(
     0,
     ...(flat.match(/`+/gu) ?? []).map((run) => run.length),
