@@ -97,6 +97,8 @@ export function reviewerChangeText(run: ReviewerChangeRun) {
     totals.set(file.path, total);
   }
   const paths = [...totals.keys()].sort();
+  // A commit with no changed path has nothing to say.
+  if (paths.length === 0) return undefined;
   const added = [...totals.values()].reduce((sum, t) => sum + t.added, 0);
   const deleted = [...totals.values()].reduce((sum, t) => sum + t.deleted, 0);
   const shown = paths.slice(0, SHOWN_PATHS).map(codeSpan);

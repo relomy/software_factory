@@ -459,6 +459,14 @@ test("an unreadable reviewer change leaves the reason as it was, and the tier fu
   }
 });
 
+test("a reviewer commit that changed no path leaves the reason as it was", () => {
+  const saved = reviewerRun([{ head: impl, resultHead: edit1, files: [] }]);
+  assert.deepEqual(runHandoff(saved).reasons, [
+    "the reviewer committed a change",
+  ]);
+  assert.equal(runHandoff(saved).tier, "full-review");
+});
+
 test("no link is given without a GitHub pull request URL", () => {
   const saved = {
     ...reviewerRun([{ head: impl, resultHead: edit1, files: [foo] }]),
