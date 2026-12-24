@@ -74,6 +74,7 @@ export function publicationSummary(state: PublicationState) {
   const humanReview = readRunOutcome(state).status === "human-review";
   const knownPhase = [
     "repository-initialization",
+    "branch-reservation",
     "setup",
     "implementation",
     "checks",
