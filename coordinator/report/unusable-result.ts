@@ -60,7 +60,8 @@ function turnLabel(index: number, total: number) {
 
 // The error, every raw block (fenced longer than any backtick run inside it) and the evidence paths of an unusable
 // result. The raw text is evidence for the human only: nothing in it is used. Both are untrusted text in a comment
-// body, so each is marker-neutralized (see `neutralizeMarkers`).
+// body, so each is marker-neutralized (see `neutralizeMarkers`), and the error line is mention-neutralized too (see
+// `neutralizeMentions`).
 function rawResultLines({ error, blocks, turns }: RawResult) {
   const lines = [`Error: ${neutralizeMentions(neutralizeMarkers(error))}`];
   blocks.forEach((rawBlock, index) => {
