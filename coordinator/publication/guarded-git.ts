@@ -66,6 +66,11 @@ export function createGuardedGit({
     } = {},
   ): Promise<GitResult> => {
     const network = ["push", "ls-remote", "fetch"].includes(args[0]);
+    // A reservation fails with its closed message and leaves access open; any other failure ends it.
+    const fail = (message: string): Error =>
+      transport === "reservation"
+        ? new Error(message)
+        : access!.reject(message);
     if (network) {
       access?.assertActive(cwd);
       if (access) {
@@ -82,7 +87,9 @@ export function createGuardedGit({
               ).stdout.trim()
             : destination;
         if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url))
-          throw access.reject();
+          throw transport === "reservation"
+            ? new Error(`git ${args[0]}; destination is not a GitHub HTTPS URL`)
+            : access.reject();
         // A named remote can push to multiple URLs. Use the validated URL.
         args = [...args];
         args[destinationIndex] = url;
@@ -147,7 +154,7 @@ export function createGuardedGit({
               // oxlint-disable-next-line eslint/no-await-in-loop -- The pause before the next attempt.
               await wait(delay);
             } catch {
-              throw access.reject(
+              throw fail(
                 failureMessage(reason, args[0], category, exit, "", attempt),
               );
             }
@@ -165,9 +172,7 @@ export function createGuardedGit({
             stderrDiagnostics,
             retried ? attempt : undefined,
           );
-          throw transport === "reservation"
-            ? new Error(message)
-            : access.reject(message);
+          throw fail(message);
         }
         if (transport === "validated-push")
           appendPushRejections(error as Error & { stdout?: unknown });
