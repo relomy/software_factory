@@ -4,18 +4,20 @@
 // to publication recovery, and a retry stays possible.
 import { persist } from "./run-persistence.ts";
 import { finish } from "./run-outcome.ts";
-import { publicationBranch, type Reservation } from "./publication.ts";
+import {
+  publicationBranch,
+  type Reservation,
+  type ReservationRequest,
+} from "./publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 
 /** The `failedStage` of a run that ended because its reservation push failed and the branch is not on the remote. */
 export const BRANCH_RESERVATION_FAILED = "branch-reservation";
 
 export interface ReservationGit {
-  reserveBranch?: (request: {
-    branch: string;
-    startingCommit: string;
-    runRepository: NonNullable<SavedRun["runRepository"]>;
-  }) => Promise<Reservation>;
+  reserveBranch?: (
+    request: ReservationRequest<NonNullable<SavedRun["runRepository"]>>,
+  ) => Promise<Reservation>;
 }
 
 /**

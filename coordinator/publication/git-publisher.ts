@@ -9,7 +9,10 @@ import { privateGitSetup } from "../private-git-setup.ts";
 import { validatePublication } from "../publication-validation.ts";
 import type { Wait } from "../retry-delays.ts";
 import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
-import { reservationPush } from "./reservation-push.ts";
+import {
+  reservationPush,
+  type ReservationRequest,
+} from "./reservation-push.ts";
 import {
   publishScreenshots,
   type ScreenshotFile,
@@ -331,11 +334,7 @@ export function createGitPublisher({
       branch,
       startingCommit,
       runRepository,
-    }: {
-      branch: string;
-      startingCommit: string;
-      runRepository: GitRunRepository;
-    }) =>
+    }: ReservationRequest<GitRunRepository>) =>
       reservationPush({
         run,
         sourcePath: repositoryPath,

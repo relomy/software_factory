@@ -6,6 +6,13 @@
 import { hostGit } from "../host-git.ts";
 import type { createGuardedGit } from "./guarded-git.ts";
 
+/** What a reservation is asked to push: the task branch, the commit it holds and the run repository to push from. */
+export interface ReservationRequest<RunRepository> {
+  branch: string;
+  startingCommit: string;
+  runRepository: RunRepository;
+}
+
 export type Reservation =
   | { outcome: "reserved" | "not-reserved" | "not-published" }
   | { outcome: "failed"; error: string };

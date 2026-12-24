@@ -33,7 +33,10 @@ export {
   createGitPublisher,
   type ChangedFile,
 } from "./publication/git-publisher.ts";
-export type { Reservation } from "./publication/reservation-push.ts";
+export type {
+  Reservation,
+  ReservationRequest,
+} from "./publication/reservation-push.ts";
 export {
   checksFailedMarker,
   completeReview,
