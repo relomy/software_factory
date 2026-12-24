@@ -40,12 +40,53 @@ interface LinkedState {
   pull_request?: unknown;
 }
 
+// The shapes read here follow GitHub's documented REST responses: "Get an issue" (`state_reason`, `labels`,
+// `created_at`, `user.login`; a label is a string or an object with a `name`) at
+// https://docs.github.com/en/rest/issues/issues#get-an-issue, and "List issue comments" (`body`, `created_at`,
+// `user.login`) at https://docs.github.com/en/rest/issues/comments#list-issue-comments.
 interface LinkedComment extends RestEntry {
   body?: unknown;
+  created_at?: unknown;
 }
 
 interface LinkedIssue extends ExploreIssue {
   comments: number;
+  state_reason?: unknown;
+  labels?: unknown;
+  created_at?: unknown;
+}
+
+function labelNames(labels: unknown): string[] {
+  if (!Array.isArray(labels)) return [];
+  return labels.flatMap((label: unknown) => {
+    if (typeof label === "string") return [label];
+    const name = (label as { name?: unknown } | null)?.name;
+    return typeof name === "string" ? [name] : [];
+  });
+}
+
+/** The fields the investigator uses; the rest of the REST payload is metadata and is neither measured nor sent. */
+function reduceLinkedIssue(
+  issue: LinkedIssue,
+  comments: readonly LinkedComment[],
+) {
+  return {
+    issue: {
+      number: issue.number,
+      title: issue.title,
+      state: issue.state,
+      stateReason: issue.state_reason ?? null,
+      labels: labelNames(issue.labels),
+      author: issue.user?.login ?? null,
+      createdAt: issue.created_at ?? null,
+      body: issue.body,
+    },
+    comments: comments.map((comment) => ({
+      author: comment.user?.login ?? null,
+      createdAt: comment.created_at ?? null,
+      body: comment.body,
+    })),
+  };
 }
 
 interface LinkedDocument {
@@ -193,7 +234,7 @@ export async function createExploreGithub({
         )
           throw new Error("Incomplete linked discussion");
         const comments = readTrusted(source, everyComment, trust);
-        return { issue, comments };
+        return reduceLinkedIssue(issue, comments);
       }
       const [, target, ref, path] = blob!;
       const doc = await read<LinkedDocument>(

@@ -163,7 +163,7 @@ export async function loadExploreReferences({
       bytes += size;
       Object.assign(reference, {
         status: "read",
-        reason: "Loaded in full for investigation",
+        reason: "Loaded for investigation, reduced to its useful fields",
         content,
       });
     } catch (error) {

@@ -49,10 +49,12 @@ test("production linked reads keep credentials host-side and load complete issue
   const issue = await github.getReference(
     "https://github.com/other/repo/issues/12",
   );
-  assert.equal(issue.comments?.at(-1)?.body, "Last");
+  assert.ok("comments" in issue);
+  assert.equal(issue.comments.at(-1)?.body, "Last");
   const doc = await github.getReference(
     "https://github.com/other/repo/blob/main/docs/contract.md",
   );
+  assert.ok("content" in doc);
   assert.equal(doc.content, "Document text");
   assert.ok(
     calls.some(
@@ -285,4 +287,126 @@ test("an untrusted author's issue is omitted unread but carries its stub, with n
     closedAt: "2026-11-02",
   });
   assert.doesNotMatch(JSON.stringify(reference), /SECRET/);
+});
+
+test("a linked issue is measured by its useful text: metadata is dropped, so a raw-oversized issue is read", async () => {
+  // The fixture mirrors GitHub's documented "Get an issue" and "List issue comments" responses
+  // (https://docs.github.com/en/rest/issues/issues#get-an-issue, https://docs.github.com/en/rest/issues/comments#list-issue-comments);
+  // the long `reactions.url` values pad the metadata past the 8 KiB reference cap.
+  const apiUser = {
+    login: "operator",
+    id: 1,
+    node_id: "MDQ6VXNlcjE=",
+    avatar_url: "https://github.com/images/error/operator_happy.gif",
+    gravatar_id: "",
+    url: "https://api.github.com/users/operator",
+    html_url: "https://github.com/operator",
+    type: "User",
+    site_admin: false,
+  };
+  const apiReactions = (padding: number) => ({
+    url: `https://api.github.com/repos/owner/project/issues/12/reactions/${"y".repeat(padding)}`,
+    total_count: 3,
+    "+1": 3,
+    "-1": 0,
+    laugh: 0,
+    hooray: 0,
+    confused: 0,
+    heart: 0,
+    rocket: 0,
+    eyes: 0,
+  });
+  const github = await createExploreGithub({
+    repo: "owner/project",
+    session: fakeWriterSession({
+      mode: "gh-fallback",
+      gh: async (args) => {
+        if (args.includes("--paginate"))
+          return JSON.stringify([
+            [
+              {
+                id: 9,
+                node_id: "MDEyOklzc3VlQ29tbWVudDk=",
+                url: "https://api.github.com/repos/owner/project/issues/comments/9",
+                html_url:
+                  "https://github.com/owner/project/issues/12#issuecomment-9",
+                issue_url:
+                  "https://api.github.com/repos/owner/project/issues/12",
+                body: "Comment text",
+                user: apiUser,
+                created_at: "2026-12-02T00:00:00Z",
+                updated_at: "2026-12-03T00:00:00Z",
+                author_association: "OWNER",
+                reactions: apiReactions(3000),
+              },
+            ],
+          ]);
+        return JSON.stringify({
+          id: 1,
+          node_id: "MDU6SXNzdWUx",
+          url: "https://api.github.com/repos/owner/project/issues/12",
+          html_url: "https://github.com/owner/project/issues/12",
+          number: 12,
+          title: "Prior",
+          body: "Evidence",
+          state: "closed",
+          state_reason: "completed",
+          labels: [
+            {
+              id: 208045946,
+              node_id: "MDU6TGFiZWwyMDgwNDU5NDY=",
+              url: "https://api.github.com/repos/owner/project/labels/bug",
+              name: "bug",
+              description: "Something isn't working",
+              color: "f29513",
+              default: true,
+            },
+            "triage",
+          ],
+          user: apiUser,
+          created_at: "2026-12-01T00:00:00Z",
+          updated_at: "2026-12-03T00:00:00Z",
+          closed_at: "2026-12-03T00:00:00Z",
+          author_association: "OWNER",
+          reactions: apiReactions(5000),
+          comments: 1,
+        });
+      },
+    }),
+  });
+  const context: Parameters<typeof loadExploreReferences>[0]["context"] = {
+    references: [],
+    additionalOmissions: 0,
+  };
+  await loadExploreReferences({
+    repo: "owner/project",
+    head: "main",
+    issue: { number: 1, body: "see #12" },
+    comments: [],
+    github,
+    bounded: async (read) => read(),
+    context,
+  });
+  const [reference] = context.references;
+  assert.equal(reference?.status, "read");
+  assert.match(reference?.reason ?? "", /reduced to its useful fields/);
+  assert.deepEqual(reference?.content, {
+    issue: {
+      number: 12,
+      title: "Prior",
+      state: "closed",
+      stateReason: "completed",
+      labels: ["bug", "triage"],
+      author: "operator",
+      createdAt: "2026-12-01T00:00:00Z",
+      body: "Evidence",
+    },
+    comments: [
+      {
+        author: "operator",
+        createdAt: "2026-12-02T00:00:00Z",
+        body: "Comment text",
+      },
+    ],
+  });
 });
