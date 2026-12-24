@@ -10,6 +10,7 @@ import {
   publicationBranch,
   publishDraftPullRequest,
   completeReview,
+  type ChangedFile,
 } from "./publication.ts";
 import type { TitleCheck } from "./invalid-pr-title.ts";
 import { reviewOutcome } from "./review-gate.ts";
@@ -46,6 +47,27 @@ interface PublicationWriters {
   };
 }
 
+// What the final review reads of the publication writers to learn what the reviewer changed.
+interface ReviewDiffWriters {
+  git?: {
+    changedFiles?: (request: {
+      startingCommit: string;
+      commit: string;
+      runRepository?: unknown;
+    }) => Promise<ChangedFile[]>;
+    isAncestor?: (request: {
+      ancestor: string;
+      commit: string;
+      runRepository?: unknown;
+    }) => Promise<boolean>;
+    hasMerge?: (request: {
+      ancestor: string;
+      commit: string;
+      runRepository?: unknown;
+    }) => Promise<boolean>;
+  };
+}
+
 interface PublishScope {
   state: SavedRun;
   statePath: string;
@@ -74,6 +96,34 @@ export function makeFinalReview({
   publication,
   task,
 }: FinalReviewScope) {
+  // What the reviewer's commit changed, for the handoff tier's reason. A diff that cannot be read is left unsaved: the
+  // reason then stays plain and the run goes on. So is the diff of a commit that does not build on the reviewed head
+  // (the reviewer amended or reset): it would count the implementer's changes as the reviewer's. So is the diff of a
+  // range that holds a merge: it would count what the merge brought in.
+  const saveReviewerChange = async (head: string, resultHead: string) => {
+    const git = (publication as ReviewDiffWriters | undefined)?.git;
+    if (!git?.changedFiles || !git.isAncestor || !git.hasMerge) return;
+    try {
+      const range = {
+        ancestor: head,
+        commit: resultHead,
+        runRepository: state.runRepository,
+      };
+      if (!(await git.isAncestor(range)) || (await git.hasMerge(range))) return;
+      const files = await git.changedFiles({
+        startingCommit: head,
+        commit: resultHead,
+        runRepository: state.runRepository,
+      });
+      state.reviewerChanges = [
+        ...((state.reviewerChanges as unknown[] | undefined) ?? []),
+        { head, resultHead, files },
+      ];
+    } catch {
+      // Unreadable: the reason says only that the reviewer committed.
+    }
+  };
+
   // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
   // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
   // the guarded update, review comment, and ready transition.
@@ -121,6 +171,7 @@ export function makeFinalReview({
     });
     const reviewerHead = review.head;
     const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
+    if (reviewerCommit) await saveReviewerChange(publishedHead, reviewerHead);
     state.unpushedReviewCommit = reviewerCommit ? reviewerHead : undefined;
     // A question needs a human decision; a blocked reviewer could not finish (an unresolved correctness finding, a
     // material criterion it could not verify) and names what stopped it. Neither is published.

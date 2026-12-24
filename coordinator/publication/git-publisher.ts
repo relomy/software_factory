@@ -41,6 +41,105 @@ interface GitRunRepository {
 const LEGACY_RUN_REFUSAL =
   "This saved run predates independent publication and has no run repository; re-run the task";
 
+// The paths the commits after `startingCommit` up to `commit` touched, each with its net line counts.
+async function changedFilesIn(
+  repository: string,
+  startingCommit: string,
+  commit: string,
+) {
+  const records = (...args: string[]) =>
+    hostGit(repository, ...args)
+      .split("\0")
+      .filter(Boolean);
+  const touched = records(
+    "log",
+    "--diff-merges=separate",
+    "--format=",
+    "--name-only",
+    "--no-renames",
+    "-z",
+    `${startingCommit}..${commit}`,
+  );
+  const net = new Map(
+    records(
+      "diff",
+      "--numstat",
+      "--no-renames",
+      "-z",
+      `${startingCommit}...${commit}`,
+    ).map((record) => {
+      const [added, deleted, ...rest] = record.split("\t");
+      const path = rest.join("\t");
+      // Git prints `-` for both counts of a binary file.
+      const file: ChangedFile =
+        added === "-"
+          ? { path, binary: true }
+          : { path, added: Number(added), deleted: Number(deleted) };
+      return [path, file];
+    }),
+  );
+  // A path whose changes cancel out has no net record; it stays listed.
+  return [...new Set(touched)]
+    .sort()
+    .map(
+      (path): ChangedFile => net.get(path) ?? { path, added: 0, deleted: 0 },
+    );
+}
+
+// Whether `commit` builds on `ancestor` (or is it), rather than replacing it: git exits 1 for "no" and anything else
+// is a read that failed.
+async function isAncestorIn(
+  repository: string,
+  ancestor: string,
+  commit: string,
+) {
+  try {
+    hostGit(repository, "merge-base", "--is-ancestor", ancestor, commit);
+    return true;
+  } catch (error) {
+    if ((error as { status?: number }).status === 1) return false;
+    throw error;
+  }
+}
+
+// Whether a commit after `ancestor` up to `commit` is a merge: it brings in commits that no one on this branch wrote.
+async function hasMergeIn(
+  repository: string,
+  ancestor: string,
+  commit: string,
+) {
+  return (
+    hostGit(
+      repository,
+      "rev-list",
+      "--merges",
+      "--count",
+      `${ancestor}..${commit}`,
+    ) !== "0"
+  );
+}
+
+// A read of the commits after `ancestor` up to `commit`, in the run repository when the request names one.
+const onRange =
+  <Result>(
+    repositoryPath: string,
+    read: (
+      repository: string,
+      ancestor: string,
+      commit: string,
+    ) => Promise<Result>,
+  ) =>
+  ({
+    ancestor,
+    commit,
+    runRepository,
+  }: {
+    ancestor: string;
+    commit: string;
+    runRepository?: GitRunRepository;
+  }) =>
+    read(runRepository?.repositoryPath ?? repositoryPath, ancestor, commit);
+
 // Without explicit Git credentials, Git uses ambient authentication.
 // Independent publication resolves the destination from read-only source configuration,
 // validates in a separate repository, and pushes from the run repository.
@@ -126,7 +225,7 @@ export function createGitPublisher({
     return destination;
   };
   return {
-    async changedFiles({
+    changedFiles: ({
       startingCommit,
       commit,
       runRepository,
@@ -134,47 +233,14 @@ export function createGitPublisher({
       startingCommit: string;
       commit: string;
       runRepository?: GitRunRepository;
-    }) {
-      const repository = runRepository?.repositoryPath ?? repositoryPath;
-      const records = (...args: string[]) =>
-        hostGit(repository, ...args)
-          .split("\0")
-          .filter(Boolean);
-      const touched = records(
-        "log",
-        "--diff-merges=separate",
-        "--format=",
-        "--name-only",
-        "--no-renames",
-        "-z",
-        `${startingCommit}..${commit}`,
-      );
-      const net = new Map(
-        records(
-          "diff",
-          "--numstat",
-          "--no-renames",
-          "-z",
-          `${startingCommit}...${commit}`,
-        ).map((record) => {
-          const [added, deleted, ...rest] = record.split("\t");
-          const path = rest.join("\t");
-          // Git prints `-` for both counts of a binary file.
-          const file: ChangedFile =
-            added === "-"
-              ? { path, binary: true }
-              : { path, added: Number(added), deleted: Number(deleted) };
-          return [path, file];
-        }),
-      );
-      // A path whose changes cancel out has no net record; it stays listed.
-      return [...new Set(touched)]
-        .sort()
-        .map(
-          (path): ChangedFile =>
-            net.get(path) ?? { path, added: 0, deleted: 0 },
-        );
-    },
+    }) =>
+      changedFilesIn(
+        runRepository?.repositoryPath ?? repositoryPath,
+        startingCommit,
+        commit,
+      ),
+    isAncestor: onRange(repositoryPath, isAncestorIn),
+    hasMerge: onRange(repositoryPath, hasMergeIn),
     async retainCommit({
       runRepository,
       commit,

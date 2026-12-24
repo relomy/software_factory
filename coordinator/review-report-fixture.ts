@@ -52,6 +52,10 @@ interface ReviewFixtureOptions {
   resume?: ReviewReply | Error | "push-error";
   // What the published commits change.
   changedFiles?: ChangedFile[];
+  // Whether a commit the reviewer made builds on the head it reviewed (false: it replaced that commit).
+  reviewerBuildsOnHead?: boolean;
+  // Whether a commit the reviewer made merged another branch into the head it reviewed.
+  reviewerMergesIn?: boolean;
   // The execution config both the first run and a resume record; a resume must match the saved one.
   executionConfig?: RunTaskOptions["executionConfig"];
 }
@@ -70,6 +74,8 @@ export async function runReview(
     failReady = false,
     resume,
     changedFiles = [],
+    reviewerBuildsOnHead = true,
+    reviewerMergesIn = false,
     executionConfig,
   }: ReviewFixtureOptions = {},
 ) {
@@ -98,6 +104,12 @@ export async function runReview(
       },
       async changedFiles() {
         return changedFiles;
+      },
+      async isAncestor() {
+        return reviewerBuildsOnHead;
+      },
+      async hasMerge() {
+        return reviewerMergesIn;
       },
       async remoteBranchSha() {
         if (failPreflight) throw preflightError;

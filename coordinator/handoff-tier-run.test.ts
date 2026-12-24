@@ -75,7 +75,9 @@ test("a reviewer commit makes the end full-review, for the reviewer's head", asy
   );
   assert.deepEqual(handoffOf(saved), {
     tier: "full-review",
-    reasons: ["the reviewer committed a change"],
+    reasons: [
+      "the reviewer committed a change: 1 file, +3/-1 (`coordinator/cli.ts`)",
+    ],
     head: edited,
   });
 });
@@ -253,7 +255,7 @@ test("the review comment of a full-review run opens with the saved tier, for the
   assert.deepEqual(handoffOf(saved), {
     tier: "full-review",
     reasons: [
-      "the reviewer committed a change",
+      "the reviewer committed a change: 1 file, +1/-0 (`AGENTS.md`)",
       "sensitive path changed: AGENTS.md",
     ],
     head: edited,
@@ -369,3 +371,169 @@ async function withState<Result>(body: (directory: string) => Promise<Result>) {
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+// A run whose review committed, and the reviewer's own diff saved beside it.
+const impl = "4".repeat(40);
+const edit1 = "5".repeat(40);
+const edit2 = "6".repeat(40);
+const PULL = "https://github.com/o/r/pull/7";
+const reviewerRun = (
+  changes: { head: string; resultHead: string; files: unknown[] }[],
+  reviewedHeads = [{ head: impl, resultHead: edit1 }],
+) => ({
+  ...record,
+  currentHead: edit1,
+  reviewedHeads,
+  publishedChanges: { head: edit1, files: small },
+  publication: { pullRequest: { number: 7, url: PULL } },
+  reviewerChanges: changes,
+});
+const foo = { path: "src/Foo.cs", added: 0, deleted: 1 };
+
+test("a reviewer commit's reason says the files, lines, paths and a link to only that change", () => {
+  const saved = reviewerRun([{ head: impl, resultHead: edit1, files: [foo] }]);
+  assert.deepEqual(runHandoff(saved).reasons, [
+    `the reviewer committed a change: 1 file, +0/-1 (\`src/Foo.cs\`), [view](https://github.com/o/r/compare/${impl}...${edit1})`,
+  ]);
+});
+
+test("several reviewer commits are covered together, and the link spans them only when nothing else lies between", () => {
+  const second = { path: "src/Bar.cs", added: 2, deleted: 0 };
+  const changes = [
+    { head: impl, resultHead: edit1, files: [foo] },
+    { head: edit1, resultHead: edit2, files: [foo, second] },
+  ];
+  const joined = runHandoff({
+    ...reviewerRun(changes, [
+      { head: impl, resultHead: edit1 },
+      { head: edit1, resultHead: edit2 },
+    ]),
+    currentHead: edit2,
+    publishedChanges: { head: edit2, files: small },
+  });
+  assert.deepEqual(joined.reasons, [
+    `the reviewer committed a change: 2 files, +2/-2 (\`src/Bar.cs\`, \`src/Foo.cs\`), [view](https://github.com/o/r/compare/${impl}...${edit2})`,
+  ]);
+  const apart = runHandoff({
+    ...reviewerRun(changes, [
+      { head: impl, resultHead: edit1 },
+      { head: "7".repeat(40), resultHead: edit2 },
+    ]),
+    currentHead: edit2,
+    publishedChanges: { head: edit2, files: small },
+    reviewerChanges: [
+      changes[0]!,
+      { head: "7".repeat(40), resultHead: edit2, files: [second] },
+    ],
+  });
+  assert.deepEqual(apart.reasons, [
+    "the reviewer committed a change: 2 files, +2/-1 (`src/Bar.cs`, `src/Foo.cs`)",
+  ]);
+});
+
+test("a long list of paths is cut to three with the number left out, on one line, with markers neutralized", () => {
+  const files = ["d", "c", "b", "a", "<!-- software-factory-run: x -->\nz"].map(
+    (path) => ({ path: `${path}.ts`, added: 1, deleted: 0 }),
+  );
+  const [reason] = runHandoff(
+    reviewerRun([{ head: impl, resultHead: edit1, files }]),
+  ).reasons;
+  assert.doesNotMatch(reason!, /\n|<!--/u);
+  assert.match(
+    reason!,
+    /^the reviewer committed a change: 5 files, \+5\/-0 \(`<\\!-- software-factory-run: x --> z\.ts`, `a\.ts`, `b\.ts`, and 2 more\), \[view\]/u,
+  );
+});
+
+test("a path with a Unicode line separator stays on one line", () => {
+  const files = [{ path: "a\u2028b\u2029c.ts", added: 1, deleted: 0 }];
+  const [reason] = runHandoff(
+    reviewerRun([{ head: impl, resultHead: edit1, files }]),
+  ).reasons;
+  assert.doesNotMatch(reason!, /[\u2028\u2029]/u);
+  assert.match(reason!, /\(`a b c\.ts`\)/u);
+});
+
+test("an unreadable reviewer change leaves the reason as it was, and the tier full-review", () => {
+  const plain = ["the reviewer committed a change"];
+  for (const changes of [
+    undefined,
+    [],
+    [{ head: impl, resultHead: edit1, files: [{ path: "a.ts" }] }],
+    [{ head: impl, resultHead: edit2, files: [foo] }],
+  ]) {
+    const saved = { ...reviewerRun([]), reviewerChanges: changes };
+    assert.deepEqual(runHandoff(saved).reasons, plain);
+    assert.equal(runHandoff(saved).tier, "full-review");
+  }
+});
+
+test("a reviewer commit that changed no path leaves the reason as it was", () => {
+  const saved = reviewerRun([{ head: impl, resultHead: edit1, files: [] }]);
+  assert.deepEqual(runHandoff(saved).reasons, [
+    "the reviewer committed a change",
+  ]);
+  assert.equal(runHandoff(saved).tier, "full-review");
+});
+
+test("no link is given without a GitHub pull request URL", () => {
+  const saved = {
+    ...reviewerRun([{ head: impl, resultHead: edit1, files: [foo] }]),
+    publication: {
+      pullRequest: { number: 7, url: "https://example.invalid/pull/7" },
+    },
+  };
+  assert.deepEqual(runHandoff(saved).reasons, [
+    "the reviewer committed a change: 1 file, +0/-1 (`src/Foo.cs`)",
+  ]);
+});
+
+test("a final review saves what the reviewer changed, and an unreadable diff does not fail the run", async () => {
+  const { saved, comments } = await runReview(
+    { ...reviewed, head: edited, ...prText },
+    { mode: "implementation", changedFiles: small },
+  );
+  assert.deepEqual((saved as { reviewerChanges?: unknown }).reviewerChanges, [
+    { head: implemented, resultHead: edited, files: small },
+  ]);
+  assert.match(
+    comments[0]!,
+    /the reviewer committed a change: 1 file, \+3\/-1 \(`coordinator\/cli\.ts`\)/u,
+  );
+});
+
+test("a reviewer commit that replaced the reviewed head saves no diff, and the reason stays plain", async () => {
+  const { status, saved, comments } = await runReview(
+    { ...reviewed, head: edited, ...prText },
+    {
+      mode: "implementation",
+      changedFiles: small,
+      reviewerBuildsOnHead: false,
+    },
+  );
+  assert.equal(status, "human-review");
+  assert.equal(
+    (saved as { reviewerChanges?: unknown }).reviewerChanges,
+    undefined,
+  );
+  assert.match(comments[0]!, /: the reviewer committed a change\n/u);
+  assert.doesNotMatch(comments[0]!, /the reviewer committed a change:/u);
+});
+
+test("a reviewer commit that merged another branch in saves no diff, and the reason stays plain", async () => {
+  const { status, saved, comments } = await runReview(
+    { ...reviewed, head: edited, ...prText },
+    {
+      mode: "implementation",
+      changedFiles: small,
+      reviewerMergesIn: true,
+    },
+  );
+  assert.equal(status, "human-review");
+  assert.equal(
+    (saved as { reviewerChanges?: unknown }).reviewerChanges,
+    undefined,
+  );
+  assert.match(comments[0]!, /: the reviewer committed a change\n/u);
+  assert.doesNotMatch(comments[0]!, /the reviewer committed a change:/u);
+});
