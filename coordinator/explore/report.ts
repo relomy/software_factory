@@ -12,6 +12,7 @@ import type {
   ArchitectureReviewFields,
 } from "../architecture-review-result.ts";
 import { neutralizeMarkers } from "../markers.ts";
+import { neutralizeMentions } from "../mentions.ts";
 import type { CheckKind, Verdict } from "../result-shape.ts";
 import { exploreOutcomeAndAction, exploreSummaryLines } from "../report.ts";
 import { composeRunRecord } from "../run-record.ts";
@@ -66,12 +67,14 @@ interface ExploreOutput extends ArchitectureReviewFields {
 // Quoting the first word keeps text from reading as a filed candidate's footer, however it is spaced or cased.
 const unfooted = (text: string) =>
   text.replaceAll(/proposed(?=\s+by\s+explore\s+run)/giu, '"$&"');
-// An architecture review's text must not forge a factory marker or a candidate footer, or open or close a wrapper
-// around the report or a filed issue.
+// An architecture review's text must not forge a factory marker or a candidate footer, open or close a wrapper
+// around the report or a filed issue, or mention an account (`neutralizeMentions`).
 const inert = (text: string) =>
-  unfooted(neutralizeMarkers(text)).replaceAll(
-    /<(?=\/?(?:details|summary)\b)/giu,
-    "&lt;",
+  neutralizeMentions(
+    unfooted(neutralizeMarkers(text)).replaceAll(
+      /<(?=\/?(?:details|summary)\b)/giu,
+      "&lt;",
+    ),
   );
 // A title or list entry stays on its own line, so it cannot start a heading.
 const singleLine = (text: string) => text.replaceAll(/\s+/gu, " ").trim();

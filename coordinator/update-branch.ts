@@ -11,6 +11,7 @@ import type { Writers } from "./execution-inputs.ts";
 import { hostGit } from "./host-git.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
+import { codeSpan } from "./markers.ts";
 import { composeRunRecord, type UpdateBranchOutcome } from "./run-record.ts";
 import { persist } from "./run-persistence.ts";
 import { errorMessageText } from "./error-output.ts";
@@ -426,7 +427,7 @@ async function update({
         return {
           end: {
             outcome: "needs-human",
-            reason: `The model could not resolve the conflict in \`${answer.file}\` with confidence.`,
+            reason: `The model could not resolve the conflict in ${codeSpan(answer.file)} with confidence.`,
             question: answer.question,
           },
         };

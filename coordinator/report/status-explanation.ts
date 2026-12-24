@@ -1,6 +1,7 @@
 // The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
 // question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
 // to `coordinator/report.ts`.
+import { inertItem, inertProse, neutralizeMentions } from "../mentions.ts";
 import { readReview, type SavedReviewState } from "../saved-review.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
@@ -182,7 +183,7 @@ function needsHumanLines(
     case "invalid-pr-title":
       return [
         "The target repository's commit-msg hook rejected the pull request title the implementation wrote.",
-        `Detail: ${state.reason ?? "no detail was recorded"}`,
+        `Detail: ${neutralizeMentions(state.reason ?? "no detail was recorded")}`,
         "No draft pull request was opened.",
       ];
     case "unresolved-findings":
@@ -207,7 +208,7 @@ const NEEDS_HUMAN = "This run stopped and needs a human.";
 // Invalid PR text from the implementation (before any draft) or from a reviewer's commit (after the draft), by the phase
 // the end saved. A record saved before ends named that phase came from a reviewer's commit, the only producer then.
 function invalidPrTextLines(state: StatusExplanationState) {
-  const detail = `Detail: ${state.reason ?? "no detail was recorded"}`;
+  const detail = `Detail: ${neutralizeMentions(state.reason ?? "no detail was recorded")}`;
   if (state.reasonPhase === "implementation")
     return [
       "The pull request title or body the implementation returned was missing or unusable.",
@@ -226,14 +227,14 @@ function hookBypassLines(evidence: string[]) {
     "This run stopped on a contract violation: a hook bypass was detected. The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.",
     "",
     "Hook bypass evidence:",
-    ...evidence.map((item) => `- ${item}`),
+    ...evidence.map((item) => inertItem(item)),
   ];
 }
 
-// A blocker as the report shows it, for a question and a blocked end alike: the model's own text, so marker-neutralized.
+// A blocker as the report shows it, for a question and a blocked end alike: the model's own text, so marker- and mention-neutralized.
 function shownBlocker(state: StatusExplanationState) {
   const blocker = blockerOf(state);
-  return blocker ? neutralizeMarkers(blocker) : undefined;
+  return blocker ? inertProse(blocker) : undefined;
 }
 
 function questionLines(state: StatusExplanationState, model: ModelReport) {
@@ -247,7 +248,9 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
     lines.push(
       "",
       "Questions:",
-      ...state.questions.map((question) => `- ${neutralizeMarkers(question)}`),
+      ...state.questions.map((question) =>
+        inertItem(neutralizeMarkers(question)),
+      ),
     );
   return lines;
 }
@@ -266,7 +269,7 @@ function unresolvedFindingsLines(state: StatusExplanationState) {
       : "The review left problems unresolved, so the factory did not mark the pull request ready.",
     ...(gate ? ["", reviewGateSentence(gate)] : []),
     ...(outcome.held
-      ? ["", ...unresolvedLines(review).map(neutralizeMarkers)]
+      ? ["", ...unresolvedLines(review).map((line) => inertProse(line))]
       : []),
   ];
 }

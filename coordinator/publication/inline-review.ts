@@ -1,6 +1,7 @@
 // The review's open findings, posted as inline comments of one pull request review. Private to
 // `coordinator/publication.ts`. Best-effort: it never throws and never changes the run's end; a failure comes back as a
 // reason the verdict comment shows in one line.
+import { inertProse } from "../mentions.ts";
 import { errorMessageText } from "../error-output.ts";
 import { neutralizeMarkers } from "../markers.ts";
 import { unsettledNote, type ReviewFinding } from "../review-findings.ts";
@@ -49,12 +50,12 @@ function commentBody(marker: string, finding: ReviewFinding) {
   const lines = [
     marker,
     "",
-    `**${finding.severity} ${finding.axis} finding, ${finding.disposition}: ${neutralizeMarkers(finding.title)}**`,
+    `**${finding.severity} ${finding.axis} finding, ${finding.disposition}: ${inertProse(finding.title)}**`,
     "",
-    neutralizeMarkers(finding.body),
+    inertProse(finding.body),
   ];
   const reason = unsettledNote(finding) ?? finding.reason;
-  if (reason) lines.push("", `Reason: ${neutralizeMarkers(reason)}`);
+  if (reason) lines.push("", `Reason: ${inertProse(reason)}`);
   return lines.join("\n");
 }
 

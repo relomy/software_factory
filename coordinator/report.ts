@@ -6,6 +6,7 @@
 //   client.updateComment(issue, id, body) -> { id }
 // The reporter itself only enforces the writer-credential policy (`writer-session.ts`); it never shells out to
 // `gh` and never reads ambient credentials.
+import { inertItem, neutralizeMentions } from "./mentions.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.ts";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { RUN_UUID, TASK_ID } from "./execution-run.ts";
@@ -196,7 +197,7 @@ function renderRunReport(
     summaries.push(
       "",
       "Choices made:",
-      ...model.choices.map((choice) => `- ${choice}`),
+      ...model.choices.map((choice) => inertItem(choice)),
     );
   if (model.diffSummary)
     summaries.push(
@@ -237,7 +238,7 @@ function renderRunReport(
     summaries.push(
       "",
       "Findings:",
-      ...state.findings.map((finding) => `- ${finding}`),
+      ...state.findings.map((finding) => inertItem(finding)),
     );
 
   const facts: string[] = [];
@@ -246,19 +247,19 @@ function renderRunReport(
   const phases: string[] = [];
   for (const entry of state.history ?? []) {
     phases.push(
-      `- ${entry.phase}: ${entry.status}${entry.error ? ` (${entry.error})` : ""}`,
+      `- ${entry.phase}: ${entry.status}${entry.error ? ` (${neutralizeMentions(entry.error)})` : ""}`,
     );
     if (entry.continuation)
       phases.push(
-        `  - The model was resumed once after ${continuationCause(entry.continuation.kind)} (${entry.continuation.reason}).`,
+        `  - The model was resumed once after ${continuationCause(entry.continuation.kind)} (${neutralizeMentions(entry.continuation.reason)}).`,
       );
     if (entry.correctionTurn)
       phases.push(
-        `  - The model was resumed once more to correct ${correctionCause(entry.correctionTurn.kind)} (${entry.correctionTurn.reason}).`,
+        `  - The model was resumed once more to correct ${correctionCause(entry.correctionTurn.kind)} (${neutralizeMentions(entry.correctionTurn.reason)}).`,
       );
     for (const normalization of entry.result?.prTextNormalizations ?? [])
       phases.push(
-        `  - The coordinator normalized the pull request text: ${normalization}.`,
+        `  - The coordinator normalized the pull request text: ${neutralizeMentions(normalization)}.`,
       );
   }
   if (!state.history?.length) phases.push("- none");

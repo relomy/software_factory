@@ -1,14 +1,14 @@
-import { neutralizeMarkers } from "./markers.ts";
+import { inertProse } from "./mentions.ts";
 import type { EndDetails } from "./run-outcome.ts";
 import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
 import { readReview, type SavedReviewState } from "./saved-review.ts";
 
 export function formatReviewSummary(summary: string) {
-  return `Review summary (model-reported, unverified)\n\n${neutralizeMarkers(summary)}`;
+  return `Review summary (model-reported, unverified)\n\n${inertProse(summary)}`;
 }
 
 export function formatReviewDetails(details: string) {
-  return `Review details (model-reported, unverified)\n\n${neutralizeMarkers(details)}`;
+  return `Review details (model-reported, unverified)\n\n${inertProse(details)}`;
 }
 
 function reviewCommentLink(prUrl: string | undefined, commentId: unknown) {
@@ -42,7 +42,7 @@ export function appendRunReportSummary(
   const summaries: string[] = [];
   if (model.summary) {
     summaries.push(
-      `Implementation summary (model-reported, unverified)\n\n${neutralizeMarkers(model.summary)}`,
+      `Implementation summary (model-reported, unverified)\n\n${inertProse(model.summary)}`,
     );
   }
   const reviewLink = reviewCommentLink(
