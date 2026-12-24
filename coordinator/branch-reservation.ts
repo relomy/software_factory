@@ -56,6 +56,10 @@ export async function reserveTaskBranch({
       error: result.error,
     });
   }
+  if (result.outcome === "not-published")
+    console.error(
+      `Task branch ${publicationBranch(task.id)} not reserved: the starting commit is not on the source checkout's origin/main (fetch origin if that ref is stale)`,
+    );
   state.branchReserved = result.outcome === "reserved";
   await persist(statePath, state);
   return undefined;

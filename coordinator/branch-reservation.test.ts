@@ -191,3 +191,17 @@ test("a failed reservation accepts the run, then ends it failed", async () => {
   assert.equal((ended as { error?: string }).error, "git push; x");
   assert.deepEqual(calls, ["reserve factory/issue-8", "accept"]);
 });
+
+test("a starting commit that origin/main does not hold continues and says the branch was not reserved", async (t) => {
+  const lines: string[] = [];
+  t.mock.method(console, "error", (...parts: unknown[]) => {
+    lines.push(parts.join(" "));
+  });
+  const { state, request } = scope({ outcome: "not-published" });
+  assert.equal(await reserveTaskBranch(request), undefined);
+  assert.equal(state.branchReserved, false);
+  assert.match(
+    lines.join("\n"),
+    /factory\/issue-8 not reserved.*origin\/main/u,
+  );
+});
