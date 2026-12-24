@@ -49,10 +49,12 @@ test("production linked reads keep credentials host-side and load complete issue
   const issue = await github.getReference(
     "https://github.com/other/repo/issues/12",
   );
-  assert.equal(issue.comments?.at(-1)?.body, "Last");
+  assert.ok("comments" in issue);
+  assert.equal(issue.comments.at(-1)?.body, "Last");
   const doc = await github.getReference(
     "https://github.com/other/repo/blob/main/docs/contract.md",
   );
+  assert.ok("content" in doc);
   assert.equal(doc.content, "Document text");
   assert.ok(
     calls.some(
@@ -285,4 +287,73 @@ test("an untrusted author's issue is omitted unread but carries its stub, with n
     closedAt: "2026-11-02",
   });
   assert.doesNotMatch(JSON.stringify(reference), /SECRET/);
+});
+
+test("a linked issue is measured by its useful text: metadata is dropped, so a raw-oversized issue is read", async () => {
+  const metadata = {
+    user: { login: "operator", avatar_url: "u".repeat(300) },
+    author_association: "OWNER",
+    url: "x".repeat(1500),
+    reactions: { url: "y".repeat(1500), total_count: 3 },
+  };
+  const github = await createExploreGithub({
+    repo: "owner/project",
+    session: fakeWriterSession({
+      mode: "gh-fallback",
+      gh: async (args) => {
+        if (args.includes("--paginate"))
+          return JSON.stringify([
+            [
+              {
+                id: 9,
+                body: "Comment text",
+                created_at: "2026-12-02",
+                ...metadata,
+              },
+            ],
+          ]);
+        return JSON.stringify({
+          number: 12,
+          title: "Prior",
+          body: "Evidence",
+          state: "closed",
+          state_reason: "completed",
+          labels: [{ name: "bug", color: "ff0000", url: "z".repeat(5000) }],
+          created_at: "2026-12-01",
+          comments: 1,
+          ...metadata,
+        });
+      },
+    }),
+  });
+  const context: Parameters<typeof loadExploreReferences>[0]["context"] = {
+    references: [],
+    additionalOmissions: 0,
+  };
+  await loadExploreReferences({
+    repo: "owner/project",
+    head: "main",
+    issue: { number: 1, body: "see #12" },
+    comments: [],
+    github,
+    bounded: async (read) => read(),
+    context,
+  });
+  const [reference] = context.references;
+  assert.equal(reference?.status, "read");
+  assert.deepEqual(reference?.content, {
+    issue: {
+      number: 12,
+      title: "Prior",
+      state: "closed",
+      stateReason: "completed",
+      labels: ["bug"],
+      author: "operator",
+      createdAt: "2026-12-01",
+      body: "Evidence",
+    },
+    comments: [
+      { author: "operator", createdAt: "2026-12-02", body: "Comment text" },
+    ],
+  });
 });
