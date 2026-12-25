@@ -336,3 +336,20 @@ test("the retake prompt names the findings, the directory and each filename, and
   assert.ok(example);
   assert.equal(readAgentResult(example, PR_REVIEW_FIX).kind, "valid");
 });
+
+test("review-browser.md names the ordinary after-screenshot pattern", async () => {
+  const text = await readFile(
+    new URL("./prompts/review-browser.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(text, /`after--<state>--<width>\.png`/u);
+});
+
+test("review-browser.md's citation example follows the after-screenshot pattern", async () => {
+  const text = await readFile(
+    new URL("./prompts/review-browser.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(text, /for example `after--[a-z-]+--\d+\.png: fixture/u);
+  assert.doesNotMatch(text, /nav-after-click\.png/u);
+});

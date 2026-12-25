@@ -108,40 +108,70 @@ function captionOf(shots: ReviewScreenshots) {
 }
 
 const BEFORE = /^before--/u;
+const VISIBLE_ROWS = 3;
+// The width is the last token of the key, so a state name that contains 390 is not a phone row.
+const PHONE = /(?:^|[-_.])390$/u;
 
-// One row per "after" image, with the "before" image of the same state beside it: `before--<rest>.png` pairs with
-// `after--<rest>.png` or `<rest>.png`. A "before" with no "after" gets a row of its own.
+// What names a state and width, whatever the prefix and however many hyphens separate them: `before--ready--390.png`
+// and `after--ready-390.png` both give `ready-390`.
+const keyOf = (name: string) =>
+  name
+    .replace(/^(?:before|after)--/u, "")
+    .replace(/\.png$/iu, "")
+    .replaceAll(/-+/gu, "-");
+
+// One row per "after" image, with the "before" image of the same state and width beside it. A "before" with no "after"
+// gets a row of its own. Phone-width rows come first; otherwise the order is kept. Rows past the first few are folded.
 function tableOf(images: ReviewScreenshots["images"]) {
   const afters = images.filter(({ name }) => !BEFORE.test(name));
   const befores = images.filter(({ name }) => BEFORE.test(name));
-  const pairOf = (after: string) =>
-    befores.find(
-      ({ name }) => name.replace(BEFORE, "") === after.replace(/^after--/u, ""),
-    );
   const paired = new Set<string>();
   type Image = ReviewScreenshots["images"][number];
-  const rows: { label: string; before?: Image; after?: Image }[] = afters.map(
-    (after) => {
-      const before = pairOf(after.name);
-      if (before) paired.add(before.name);
-      return { label: after.name, before, after };
-    },
-  );
+  type Row = { label: string; before?: Image; after?: Image };
+  const rows: Row[] = afters.map((after) => {
+    const before = befores.find(
+      ({ name }) => !paired.has(name) && keyOf(name) === keyOf(after.name),
+    );
+    if (before) paired.add(before.name);
+    return { label: after.name, before, after };
+  });
   for (const before of befores)
     if (!paired.has(before.name)) rows.push({ label: before.name, before });
-  if (befores.length === 0)
-    return [
-      "| Screenshot | After |",
-      "| --- | --- |",
-      ...rows.map(({ label, after }) => `| \`${label}\` | ${cell(after)} |`),
-    ];
+  const phone = (row: Row) => PHONE.test(keyOf(row.label));
+  const ordered = [...rows.filter(phone), ...rows.filter((r) => !phone(r))];
+  const withBefore = befores.length > 0;
+  const table = (part: Row[]) =>
+    withBefore
+      ? [
+          "| Screenshot | Before | After |",
+          "| --- | --- | --- |",
+          ...part.map(
+            ({ label, before, after }) =>
+              `| \`${label}\` | ${cell(before)} | ${cell(after)} |`,
+          ),
+        ]
+      : [
+          "| Screenshot | After |",
+          "| --- | --- |",
+          ...part.map(
+            ({ label, after }) => `| \`${label}\` | ${cell(after)} |`,
+          ),
+        ];
+  if (ordered.length <= VISIBLE_ROWS) return table(ordered);
+  const folded = ordered.slice(VISIBLE_ROWS);
+  const hidden = folded.reduce(
+    (sum, { before, after }) => sum + (before ? 1 : 0) + (after ? 1 : 0),
+    0,
+  );
   return [
-    "| Screenshot | Before | After |",
-    "| --- | --- | --- |",
-    ...rows.map(
-      ({ label, before, after }) =>
-        `| \`${label}\` | ${cell(before)} | ${cell(after)} |`,
-    ),
+    ...table(ordered.slice(0, VISIBLE_ROWS)),
+    "",
+    "<details>",
+    `<summary>${hidden} more screenshot${hidden === 1 ? "" : "s"}</summary>`,
+    "",
+    ...table(folded),
+    "",
+    "</details>",
   ];
 }
 
