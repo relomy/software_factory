@@ -40,8 +40,8 @@ export type UpdateBranchOutcome = (typeof UPDATE_BRANCH_OUTCOMES)[number];
  * unreadable; `not-reviewed` is a run that saved no gate. */
 export type RunRecordReview = "unknown" | "not-reviewed" | RunRecordReviewGate;
 
-/** The gate as a record holds it. `findings` and `fixed` are `null` (unknown, not zero) in a record saved before they
- * were kept; a review that submitted no findings has `0` for both. */
+/** The gate as a record holds it. `findings`, `fixed` and `fixes` are `null` (unknown, not zero) in a record saved
+ * before they were kept; a review that submitted no findings has `0` for the first two. */
 export type RunRecordReviewGate = NormalisedReviewGate;
 
 /** The status a record names: one a saved record holds, or `ended` for an Explore run that ended normally. */

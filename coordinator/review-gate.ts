@@ -75,7 +75,8 @@ export interface ReviewGate {
   held: boolean;
 }
 
-/** A gate as read back from saved state: `findings` and `fixed` are absent from one saved before they were kept. */
+/** A gate as read back from saved state: `findings`, `fixed` and `fixes` are absent from one saved before they were
+ * kept. */
 export type SavedReviewGate = Omit<
   ReviewGate,
   "findings" | "fixed" | "fixes" | "repairs" | AuditGateField
