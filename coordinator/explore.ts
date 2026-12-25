@@ -14,6 +14,7 @@ import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
 
 import { createProcessDiagnostics } from "./process-diagnostics.ts";
 import { admitActivity } from "./activity.ts";
+import { reportUnstartedRun } from "./request-refusal.ts";
 import type { ExecutionDeps } from "./execution-inputs.ts";
 import { saveRecordAtomically } from "./save-record.ts";
 import { createExploreGithub } from "./explore/github.ts";
@@ -51,20 +52,8 @@ interface ExploreDependencies {
   writeRunRecord?: WriteRunRecord;
 }
 
-export async function runExploreCommand(
-  args: string[],
-  {
-    createPhaseRunner,
-    hostAccess,
-    createExploreGithub: createGithub,
-    // The persistence for the accepted record, label diagnostics and the final-end save: one atomic file replace.
-    saveRecord = saveRecordAtomically,
-    canonicalDirectory = defaultStateDirectory(),
-    writeRunRecord = writeRunRecordOutput,
-  }: ExploreDependencies,
-) {
-  const { publishing, options, repo } = parseExploreOptions(args);
-  if (publishing) return publishExploreRun(options, repo, createGithub);
+// The run's model, starting commit, id and state directory, all settled before the lease is taken.
+function exploreStart(options: ParsedExploreOptions) {
   // With no model flag the issue's footer or the Explore default decides, after the investigation checks the author.
   if (options.runner !== "sandcastle" || namesModel(options)) {
     options.modelSelection = resolveModelSelection(options) as
@@ -81,13 +70,47 @@ export async function runExploreCommand(
   const head =
     options.startingCommit ??
     hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
-  const id: string = `explore-${randomUUID()}`;
+  const id = `explore-${randomUUID()}`;
   Object.assign(options, { branch: `factory/${id}`, exploration: true });
   const directory = options.stateDir
     ? resolve(options.stateDir)
     : defaultStateDirectory();
   ensurePrivateDirectory(directory);
+  return { head, id, directory };
+}
+
+export async function runExploreCommand(
+  args: string[],
+  {
+    createPhaseRunner,
+    hostAccess,
+    createExploreGithub: createGithub,
+    // The persistence for the accepted record, label diagnostics and the final-end save: one atomic file replace.
+    saveRecord = saveRecordAtomically,
+    canonicalDirectory = defaultStateDirectory(),
+    writeRunRecord = writeRunRecordOutput,
+  }: ExploreDependencies,
+) {
+  const { publishing, options, repo } = parseExploreOptions(args);
+  if (publishing) return publishExploreRun(options, repo, createGithub);
+  // A run that fails before its investigation starts has no accepted record to end a label from: its request is
+  // consumed and nothing retries it, so it leaves `agent:needs-attention`. A request that finds the lease held changes
+  // no label: it belongs to the run that holds it.
+  const attendFailure = () =>
+    reportUnstartedRun({ repo, issue: options.issue }, () =>
+      createGithub({ repo, activityIssue: options.issue }),
+    );
+  let start: ReturnType<typeof exploreStart>;
+  try {
+    start = exploreStart(options);
+  } catch (error) {
+    await attendFailure();
+    throw error;
+  }
+  const { head, id, directory } = start;
   const lease = await acquireLease(directory, id, repo);
+  // Set once the managed admission has passed (a refusal of it chose no label) and until the investigation starts.
+  let settingUp = false;
   let lifecycle;
   let state!: ExploreRunState;
   const revision = resolveCoordinatorRevision();
@@ -117,6 +140,7 @@ export async function runExploreCommand(
       persist: (path, record) =>
         saveRecord(path, `${JSON.stringify(record, null, 2)}\n`),
     });
+    settingUp = true;
     lifecycle = createProcessDiagnostics({
       diagnosticsDirectory: join(directory, "diagnostics", id),
       taskId: id,
@@ -188,6 +212,8 @@ export async function runExploreCommand(
         signal.removeEventListener("abort", abort);
       }
     };
+    // From here the run's own lifecycle ends its label (`finalizeExplore`).
+    settingUp = false;
     try {
       await runExploreInvestigation({
         state,
@@ -243,6 +269,9 @@ export async function runExploreCommand(
         id,
       });
     }
+  } catch (error) {
+    if (settingUp) await attendFailure();
+    throw error;
   } finally {
     await releaseLease(lease, id);
   }

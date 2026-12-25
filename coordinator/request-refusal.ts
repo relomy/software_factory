@@ -202,6 +202,14 @@ const labelRepair = (label: string, issue: number) =>
 async function labelRefusal(facts: RequestRefusalFacts, client: CommentClient) {
   const label = REFUSAL_LABEL[closedRefusalCode(facts.code)];
   if (label === null) return;
+  await addLabel(facts, label, client);
+}
+
+async function addLabel(
+  facts: Pick<RequestRefusalFacts, "repo" | "issue">,
+  label: string,
+  client: CommentClient,
+) {
   try {
     if (typeof client.addIssueLabel !== "function")
       throw new Error("The writer has no issue label transport");
@@ -209,4 +217,24 @@ async function labelRefusal(facts: RequestRefusalFacts, client: CommentClient) {
   } catch {
     console.error(labelRepair(label, facts.issue));
   }
+}
+
+/**
+ * A request that failed before its run started (no refusal chose a label, so none was written): its request is
+ * consumed and nothing retries it, so it leaves `agent:needs-attention` and no comment. `tracker` opens the run's
+ * writer on demand; when it cannot open, the manual repair is logged. Never throws, so it cannot hide the failure.
+ */
+export async function reportUnstartedRun(
+  facts: Pick<RequestRefusalFacts, "repo" | "issue">,
+  tracker: () => Promise<unknown>,
+): Promise<void> {
+  const label = "agent:needs-attention";
+  let client: CommentClient;
+  try {
+    client = commentClientOf(await tracker());
+  } catch {
+    console.error(labelRepair(label, facts.issue));
+    return;
+  }
+  await addLabel(facts, label, client);
 }
