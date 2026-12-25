@@ -140,6 +140,11 @@ function reviewTarget(repositoryPath: string | undefined, number: number) {
 // The pull request an Implement run published, which the receiver's automatic review takes unless its ledger already
 // lists it (`plan` in scripts/auto-review.ts, which coordinator/ cannot import). A ledger that cannot be read says the
 // review will not follow, so the label never outlives a review nothing will start.
+//
+// The ledger is JSON lines that `start` and `finish` in scripts/auto-review.ts write (as of commit 5c7670d): each row
+// has `repo` (owner/repo) and `pr` (the number) beside `event` and the times, and a torn line is skipped. This is a
+// second implementation of the check in `plan`; the test "the coordinator's reader of the ledger agrees with plan on
+// the rows the writers wrote" in scripts/auto-review.test.ts runs both over rows the writers produced.
 function automaticReviewFollows(ledger: string, repo: string) {
   return (state: PublishedState) => {
     const number = publishedPullRequestNumber(state);

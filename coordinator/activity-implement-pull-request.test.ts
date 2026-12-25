@@ -7,9 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { admitActivity } from "./activity.ts";
-import type { CliOptions } from "./cli-options.ts";
 import { automaticReviews, finish } from "./run-outcome.ts";
-import { issueActivity } from "./source-association-request.ts";
 
 const IN_PROGRESS = "agent:in-progress";
 const ATTENTION = "agent:needs-attention";
@@ -237,47 +235,6 @@ test("a later attempt that opens no pull request removes an in-progress an earli
     await persistJson(statePath, state);
     await attempt.finalize();
     assert.deepEqual([...fake.of(PULL_REQUEST)], []);
-  }));
-
-// What the engine asks of the receiver's ledger: the pull request is handed to the automatic review only when its
-// ledger does not list it yet.
-test("an Implement run hands its pull request to the automatic review unless the ledger lists it", () =>
-  withDirectory(async (directory) => {
-    const ledger = join(directory, "reviews.jsonl");
-    const request = (path: string) =>
-      issueActivity({
-        options: {
-          issue: ISSUE,
-          runner: "sandcastle",
-          automaticReviewLedger: path,
-        } as CliOptions,
-        writers: undefined,
-        sourceIssue: { repo: "o/r", issue: ISSUE },
-        createActivityTracker: () => undefined,
-      }).reviewFollows!;
-    const state = { publication: { pullRequest: { number: PULL_REQUEST } } };
-    assert.equal(request(ledger)(state), true, "no ledger yet");
-    await writeFile(
-      ledger,
-      `torn\n${JSON.stringify({ repo: "O/R", pr: 99, event: "started" })}\n`,
-    );
-    assert.equal(request(ledger)(state), true, "another pull request");
-    await writeFile(
-      ledger,
-      `${JSON.stringify({ repo: "O/R", pr: PULL_REQUEST, event: "finished" })}\n`,
-    );
-    assert.equal(request(ledger)(state), false, "already reviewed");
-    assert.equal(request(ledger)({}), false, "no pull request");
-    assert.equal(
-      issueActivity({
-        options: { issue: ISSUE, runner: "sandcastle" } as CliOptions,
-        writers: undefined,
-        sourceIssue: { repo: "o/r", issue: ISSUE },
-        createActivityTracker: () => undefined,
-      }).reviewFollows,
-      undefined,
-      "no ledger option, no review follows",
-    );
   }));
 
 test("only a clean implement end is saved as followed by the automatic review", () =>
