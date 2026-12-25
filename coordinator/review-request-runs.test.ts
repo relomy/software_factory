@@ -72,7 +72,7 @@ test("a review request passes the saved association to the review path, so admis
       .filter((call) => call.operation !== "read")
       .map(({ signal: _signal, ...call }) => call);
     // The labels go to the reviewed pull request; the source issue is never touched. The review ended
-    // checks-failed, which adds no attention label.
+    // checks-failed, which needs the owner.
     assert.deepEqual(writes, [
       { operation: "add", repo: "o/r", issue: 7, label: "agent:in-progress" },
       {
@@ -80,6 +80,12 @@ test("a review request passes the saved association to the review path, so admis
         repo: "o/r",
         issue: 7,
         label: "agent:in-progress",
+      },
+      {
+        operation: "add",
+        repo: "o/r",
+        issue: 7,
+        label: "agent:needs-attention",
       },
     ]);
     assert.deepEqual((saved as { activityTarget?: unknown }).activityTarget, {
