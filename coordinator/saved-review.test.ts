@@ -152,7 +152,8 @@ test("a result with no screenshot evidence leaves it unset and reads it as undef
 });
 
 test("a review retry starts from a state with every review field set, and none survives", () => {
-  const state: SavedReviewState = {
+  // `Required` makes a field added to SavedReviewState fail typecheck here until it is set, so clearReview must clear it.
+  const state: Required<SavedReviewState> = {
     reviewSummary: "s",
     reviewDetails: "d",
     reviewFindings: [],
