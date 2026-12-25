@@ -228,7 +228,7 @@ The coordinator-written line at the top of the review comment, above the **Revie
 The reviewer's full unverified account behind the review summary, covering its findings, their evidence and what was checked.
 
 **Review finding**:
-One structured problem a reviewer returns in its `reviewed` result: its axis (`standards` or `spec`), title, path, line (null when not tied to a line), body, **Required finding** or **Optional finding** severity, and **Disposition**. The coordinator validates it and decides the gate from it. "Finding" stays off **Architecture candidate**.
+One structured problem a reviewer returns in its `reviewed` result: its axis (`standards` or `spec`), title, path, line (null when not tied to a line), body, **Required finding** or **Optional finding** severity, a **Mistake type** and **Disposition**. The coordinator validates it and decides the gate from it. "Finding" stays off **Architecture candidate**.
 
 **Suspicion**:
 A **Review finding** of a pull request review that the reviewer neither reproduced nor fully traced (not `confirmed`). It is never fixed unless the **Settle turn** confirms it, and it never holds the pull request.
@@ -241,6 +241,9 @@ The turn of a pull request review, between the list and the fix, that resumes th
 
 **Required finding** / **Optional finding**:
 The severity of a **Review finding**. Required: a correctness bug, a deviation from the spec or an acceptance criterion, or a break of a written rule in the repository's coding standards. Optional: anything else, such as a simplification. A required finding is never declined; an optional one never holds the pull request.
+
+**Mistake type**:
+The kind of mistake a **Review finding** is, from a closed list of ten (`MISTAKE_TYPES`, `coordinator/review-findings.ts`): duplication and readability, missing or vacuous test, docs, comments or pull request text out of step, wrong logic or performance, request point not met, unhandled input, missing interaction or visual state, rule or scope not followed, format or lint, and `other`. The run record keeps each fixed finding's mistake type beside its severity; the severity is what the reviewer said, never a must-fix rating, and a finding saved without a type reads as not recorded, not as `other`.
 
 **Disposition**:
 What the reviewer did about a **Review finding**: `fixed`, `declined` (with a reason; optional findings only) or `unresolved` (with a reason). A confirmed required finding left unresolved keeps the pull request a draft and ends the run `needs-human` (`unresolved-findings`).

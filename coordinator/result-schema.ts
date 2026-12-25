@@ -20,6 +20,7 @@ import {
   FINDING_AXES,
   FINDING_DISPOSITIONS,
   FINDING_SEVERITIES,
+  MISTAKE_TYPES,
 } from "./review-findings.ts";
 import {
   AUDIT_COMMAND_RESULTS,
@@ -177,6 +178,7 @@ const reviewFindings: ResultSchema = {
     severity: enumOf(FINDING_SEVERITIES),
     disposition: enumOf(FINDING_DISPOSITIONS),
     reason: nullable(text),
+    mistakeType: nullable(enumOf(MISTAKE_TYPES)),
   }),
 };
 // Where the review's screenshots show the changed state (`publication/review-screenshots-block.ts`): the coordinator copies
@@ -322,6 +324,7 @@ const REVIEW_TURN_BRANCHES: Record<string, ResultSchema[]> = {
           body: nonBlank,
           severity: enumOf(FINDING_SEVERITIES),
           confirmed: { type: "boolean" },
+          mistakeType: nullable(enumOf(MISTAKE_TYPES)),
         }),
       },
       screenshotEvidence,
