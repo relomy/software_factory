@@ -109,7 +109,8 @@ function captionOf(shots: ReviewScreenshots) {
 
 const BEFORE = /^before--/u;
 const VISIBLE_ROWS = 3;
-const PHONE = /(?:^|[-_.])390(?:$|[-_.])/u;
+// The width is the last token of the key, so a state name that contains 390 is not a phone row.
+const PHONE = /(?:^|[-_.])390$/u;
 
 // What names a state and width, whatever the prefix and however many hyphens separate them: `before--ready--390.png`
 // and `after--ready-390.png` both give `ready-390`.

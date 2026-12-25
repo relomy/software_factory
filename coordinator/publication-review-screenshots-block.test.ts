@@ -384,3 +384,24 @@ test("replacing a folded block and moving its head keep it intact, once", () => 
   assert.equal(rowsOf(moved).length, 5);
   assert.match(moved, /The head is now|published no new screenshots/u);
 });
+
+test("a state name containing 390 does not make a wider row a phone row", () => {
+  const result = withReviewScreenshotsBlock(
+    body(PLACEHOLDER),
+    shots({
+      images: [
+        img("after--a--1280.png"),
+        img("after--card-390-items--1280.png"),
+        img("after--b--390.png"),
+      ],
+    }),
+  );
+  assert.deepEqual(
+    rowsOf(result).map((row) => /`([^`]*)`/u.exec(row)![1]),
+    [
+      "after--b--390.png",
+      "after--a--1280.png",
+      "after--card-390-items--1280.png",
+    ],
+  );
+});
