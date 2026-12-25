@@ -128,6 +128,9 @@ interface ActivityAttempt {
 /** The fields of a run record that this lifecycle controller reads and writes. */
 interface ActivityRunState {
   status?: string;
+  kind?: string;
+  /** The verdict of an Explore's saved report; absent for any other run and for an Explore that ended without one. */
+  verdict?: string;
   publicationNeedsAttention?: unknown;
   publication?: unknown;
   /** Saved at the run's end: the receiver's automatic review follows, so the pull request keeps its label. */
@@ -243,8 +246,7 @@ const SETTLED = ["confirmed", "unchanged"];
 // The Explore verdicts that want the owner's decision on the issue.
 const DECISION_VERDICTS = ["needs-decision", "resolved", "stale"];
 const exploreWantsDecision = (state: AcceptedState) =>
-  (state as { kind?: string }).kind === "explore" &&
-  DECISION_VERDICTS.includes((state as { verdict?: string }).verdict ?? "");
+  state.kind === "explore" && DECISION_VERDICTS.includes(state.verdict ?? "");
 
 // A clean end clears the issue's attention label when its in-progress label came off and attention is not settled yet.
 const attentionToClear = (state: AcceptedState, removal: string) =>
