@@ -35,7 +35,12 @@ interface DriveRunScope
   task: RunTaskInput;
   options: RunTaskOptions;
   phaseRunner: PhaseRunner;
-  activity: { accept(state: SavedRun): unknown } | undefined;
+  activity:
+    | {
+        accept(state: SavedRun): unknown;
+        pullRequestOpened(number: number): unknown;
+      }
+    | undefined;
   phaseObservation: Parameters<
     typeof makeCheckCorrection
   >[0]["phaseObservation"];
@@ -137,6 +142,7 @@ export async function driveRun({
     publication,
     resumePublication,
     task,
+    pullRequestOpened: (number) => activity?.pullRequestOpened(number),
   });
 
   return await runFlow({

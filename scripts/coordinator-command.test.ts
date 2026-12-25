@@ -60,6 +60,38 @@ test("the command names no model and passes both credentials, whatever the opera
     );
 });
 
+test("an Implement run names the review ledger only once the operator turns the hand-over on", () => {
+  const implement = { ...env, OPERATION: "implement" };
+  assert.ok(!coordinatorArgs(implement).includes("--automatic-review-ledger"));
+  assert.deepEqual(
+    coordinatorArgs({ ...implement, AUTO_REVIEW_HANDOFF: "1" }).slice(-2),
+    [
+      "--automatic-review-ledger",
+      "/home/factory/.local/share/software-factory/auto-review/reviews.jsonl",
+    ],
+  );
+  assert.deepEqual(
+    coordinatorArgs({
+      ...implement,
+      AUTO_REVIEW_HANDOFF: "1",
+      AUTO_REVIEW_LEDGER: "/ledger.jsonl",
+    }).slice(-2),
+    ["--automatic-review-ledger", "/ledger.jsonl"],
+  );
+  assert.ok(
+    !coordinatorArgs({
+      ...env,
+      OPERATION: "review",
+      AUTO_REVIEW_HANDOFF: "1",
+    }).includes("--automatic-review-ledger"),
+  );
+  assert.equal(
+    parseOptions(["--automatic-review-ledger", "/ledger.jsonl"])
+      .automaticReviewLedger,
+    "/ledger.jsonl",
+  );
+});
+
 test("a set Langfuse env file wraps the coordinator with the loader", () => {
   assert.deepEqual(
     coordinatorArgs({ ...env, LANGFUSE_ENV_FILE: "/synthetic/env" }),

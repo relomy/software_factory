@@ -189,3 +189,84 @@ test("route refusal summary names a model refusal plainly, with no raw value", a
   assert.match(summary, /Refusal: model-not-allowed/);
   assert.doesNotMatch(summary, /Refused: .*not-retryable/);
 });
+
+// An Implement run labels the pull request it published as well as its issue; a failed write there is a stale label
+// the operator must fix by hand, on the pull request.
+async function summaryOfPullRequestLabels(
+  activity: Record<string, unknown>,
+  extra: Record<string, unknown> = {},
+) {
+  let summary!: string;
+  await writePublicationSummary({
+    taskId: "github-o-r-issue-7",
+    state: {
+      activityTarget: { repo: "o/r", number: 7, kind: "issue" },
+      publication: { pullRequest: { number: 12 } },
+      activity: { policy: "enabled", ...activity },
+      ...extra,
+    },
+    stoppedAt: "review",
+    next: "Inspect the saved run.",
+    env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
+    append: async (_path, content) => {
+      summary = content;
+    },
+  });
+  return summary;
+}
+
+test("the Actions summary repair text names the pull request whose in-progress removal failed", async () => {
+  const summary = await summaryOfPullRequestLabels({
+    sync: { operation: "remove", status: "confirmed" },
+    pullRequestSync: { operation: "remove", status: "failed" },
+  });
+  assert.match(
+    summary,
+    /remove its stale `agent:in-progress` label on pull request o\/r#12 in GitHub/,
+  );
+});
+
+test("the Actions summary repair text names the pull request in the repository its URL names, not the issue's", async () => {
+  const summary = await summaryOfPullRequestLabels(
+    { pullRequestSync: { operation: "remove", status: "failed" } },
+    {
+      activityTarget: { repo: "other/repo", number: 7, kind: "issue" },
+      publication: {
+        pullRequest: { number: 12, url: "https://github.com/o/r/pull/12" },
+      },
+    },
+  );
+  assert.match(summary, /label on pull request o\/r#12 in GitHub/);
+});
+
+test("the Actions summary repair text names the pull request whose attention label was not set", async () => {
+  const summary = await summaryOfPullRequestLabels(
+    {
+      sync: { operation: "remove", status: "confirmed" },
+      attentionSync: { operation: "add", status: "confirmed" },
+      pullRequestAttentionSync: { operation: "add", status: "failed" },
+    },
+    { publicationNeedsAttention: true },
+  );
+  assert.match(
+    summary,
+    /add `agent:needs-attention` on pull request o\/r#12 in GitHub/,
+  );
+});
+
+test("the Actions summary asks for no pull request repair when its labels settled", async () => {
+  const settled = await summaryOfPullRequestLabels({
+    sync: { operation: "remove", status: "confirmed" },
+    pullRequestSync: { operation: "remove", status: "confirmed" },
+  });
+  assert.doesNotMatch(settled, /o\/r#12/);
+  // The label an automatic review is to remove is on the pull request on purpose.
+  const followed = await summaryOfPullRequestLabels(
+    {
+      sync: { operation: "remove", status: "confirmed" },
+      pullRequestSync: { operation: "add", status: "confirmed" },
+    },
+    { automaticReviewFollows: true },
+  );
+  assert.doesNotMatch(followed, /o\/r#12/);
+});

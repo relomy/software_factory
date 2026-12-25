@@ -1,6 +1,7 @@
 // The two steps that put a run's work in front of people: publishing the draft pull request, and the final review
 // that ends the run (or marks the pull request ready). Each is a factory `runTask` calls where its closure was
 // defined, after the saved run is loaded.
+import { publishedPullRequestNumber } from "./activity.ts";
 import { persist } from "./run-persistence.ts";
 import { finish, humanStop } from "./run-outcome.ts";
 import type { ReviewResult } from "./phase-result.ts";
@@ -75,6 +76,8 @@ interface PublishScope {
   publication: PublicationWriters | undefined;
   resumePublication: boolean;
   task: { id: string };
+  /** Called once the draft pull request is saved: the label that says the factory is working on it goes on. */
+  pullRequestOpened?: (number: number) => unknown;
 }
 
 // The start of a publication, saved before the publication pushes anything (a task branch reservation is earlier);
@@ -263,6 +266,7 @@ export function makePublish({
   publication,
   resumePublication,
   task,
+  pullRequestOpened,
 }: PublishScope) {
   const publish = async () => {
     signal?.throwIfAborted();
@@ -308,6 +312,8 @@ export function makePublish({
       at: new Date().toISOString(),
     });
     await persist(statePath, state);
+    const number = publishedPullRequestNumber(state);
+    if (number !== undefined) await pullRequestOpened?.(number);
   };
   return { publish };
 }

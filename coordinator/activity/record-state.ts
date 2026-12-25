@@ -65,6 +65,29 @@ type AbandonmentEvidence =
   | { present: true; event: RecordEvent; problem?: undefined }
   | { present: true; problem: string; event?: undefined };
 
+/** The part of a saved run that says which pull request it published. */
+export interface PublishedState {
+  publication?: unknown;
+}
+
+/** The number of the pull request a saved run published, or undefined. */
+export function publishedPullRequestNumber(state: PublishedState) {
+  const number = (
+    state.publication as { pullRequest?: { number?: unknown } } | null
+  )?.pullRequest?.number;
+  return Number.isSafeInteger(number) ? (number as number) : undefined;
+}
+
+/** The repository (`owner/name`) of the pull request a saved run published, read from its URL, or undefined. The pull
+ * request is in the checkout's repository, which is not the source issue's when the task names another one. */
+export function publishedPullRequestRepository(state: PublishedState) {
+  const url = (state.publication as { pullRequest?: { url?: unknown } } | null)
+    ?.pullRequest?.url;
+  return typeof url === "string"
+    ? /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+/.exec(url)?.[1]
+    : undefined;
+}
+
 export function issueNeedsAttention(state?: AttentionState | null) {
   // An `update-branch` run needs the owner when its saved outcome says so.
   if (state?.kind === "update-branch")
@@ -73,9 +96,13 @@ export function issueNeedsAttention(state?: AttentionState | null) {
       UPDATE_BRANCH_NEEDS_OWNER.includes(state.updateBranch!.outcome as string)
     );
   const outcome = readRunOutcome(state);
-  // A Review needs attention when it ends `failed` or `needs-human` alone.
+  // A Review needs attention when it ends `failed`, `checks-failed` or `needs-human`.
   if (isReviewTarget(savedActivityTarget(state)))
-    return outcome.status === "failed" || outcome.status === "needs-human";
+    return (
+      outcome.status === "failed" ||
+      outcome.status === "checks-failed" ||
+      outcome.status === "needs-human"
+    );
   return (
     state?.publicationNeedsAttention === true ||
     (state?.activity?.managesAttention === true &&

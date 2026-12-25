@@ -2,6 +2,9 @@ import { appendFile } from "node:fs/promises";
 import {
   describeActivityTarget,
   issueNeedsAttention,
+  publishedPullRequestNumber,
+  publishedPullRequestRepository,
+  pullRequestTarget,
   savedActivityTarget,
 } from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
@@ -27,11 +30,16 @@ interface PublicationSummaryState {
   cleanupError?: unknown;
   sourceAssociation?: unknown;
   activityTarget?: unknown;
+  publication?: unknown;
+  /** The receiver's automatic review follows the run's end, so the pull request keeps `agent:in-progress` on purpose. */
+  automaticReviewFollows?: unknown;
   activity?: {
     managesAttention?: unknown;
     policy?: string;
     sync?: SyncFacts;
     attentionSync?: SyncFacts;
+    pullRequestSync?: SyncFacts;
+    pullRequestAttentionSync?: SyncFacts;
   } | null;
 }
 
@@ -102,6 +110,12 @@ export async function writePublicationSummary({
       `After \`status\` shows execution \`${taskId}\` ended (or after \`abandon\`), remove its stale \`agent:in-progress\` label${where} in GitHub${attentionLabel}.`,
     );
   }
+  const pullRequest = pullRequestRepair(state, needsAttention);
+  if (pullRequest && typeof taskId === "string" && TASK_ID.test(taskId))
+    lines.push(
+      "",
+      `After \`status\` shows execution \`${taskId}\` ended (or after \`abandon\`), also correct the pull request it published: ${pullRequest} in GitHub.`,
+    );
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>
     console.error("Could not write the Actions publication summary"),
   );
@@ -181,6 +195,48 @@ function requestRouteLine({
   }
   if (route === "refuse") return `refused: \`${closedRefusalCode(code)}\``;
   return "unknown route";
+}
+
+// The labels an Implement run failed to settle on the pull request it published, worded for the operator, or undefined
+// when they settled. Its `agent:in-progress` is meant to stay on while the automatic review that follows is to come.
+function pullRequestRepair(
+  state: PublicationSummaryState | null | undefined,
+  needsAttention: boolean,
+) {
+  const activity = state?.activity;
+  const issue = savedActivityTarget(state);
+  const number = publishedPullRequestNumber(state ?? {});
+  if (activity?.policy !== "enabled" || issue?.kind !== "issue") return;
+  if (number === undefined) return;
+  const removal = activity.pullRequestSync;
+  const attention = activity.pullRequestAttentionSync;
+  const staleInProgress =
+    removal &&
+    (!confirmed(removal) ||
+      (removal.operation !== "remove" &&
+        state?.automaticReviewFollows !== true));
+  const staleAttention = needsAttention
+    ? !attention || attention.operation !== "add" || !confirmed(attention)
+    : attention !== undefined && !confirmed(attention);
+  if (!staleInProgress && !staleAttention) return;
+  const where = describeActivityTarget(
+    pullRequestTarget(
+      publishedPullRequestRepository(state ?? {}) ?? issue.repo,
+      number,
+    ),
+  );
+  return [
+    staleInProgress
+      ? `remove its stale \`agent:in-progress\` label on ${where}`
+      : undefined,
+    staleAttention
+      ? needsAttention
+        ? `add \`agent:needs-attention\` on ${where}`
+        : `remove any stale \`agent:needs-attention\` label on ${where}`
+      : undefined,
+  ]
+    .filter(Boolean)
+    .join(" and ");
 }
 
 function confirmed(sync: SyncFacts) {

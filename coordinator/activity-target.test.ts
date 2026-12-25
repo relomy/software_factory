@@ -65,7 +65,7 @@ test("a hand-opened pull request with no source association is labelled, not ski
     assert.deepEqual(tracker.labels, ["bug"]);
   }));
 
-for (const status of ["needs-human", "failed"]) {
+for (const status of ["needs-human", "failed", "checks-failed"]) {
   test(`a review ending ${status} leaves the attention label on the pull request and no in-progress label`, () =>
     withDirectories(async ({ state }) => {
       const tracker = fakeTracker({ labels: ["bug"] });
@@ -107,7 +107,7 @@ test("a review whose pull request cannot be resolved skips as missing-associatio
     );
   }));
 
-for (const status of ["checks-failed", "human-review"]) {
+for (const status of ["human-review"]) {
   test(`a review ending ${status} leaves no attention label`, () =>
     withDirectories(async ({ state }) => {
       const tracker = fakeTracker({ labels: ["bug"] });

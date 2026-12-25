@@ -1,4 +1,5 @@
 // The Source association and Activity label request for the engine: which source issue a run is tied to, and when and how its labels are applied.
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
 import { repositorySlug } from "./host-git.ts";
@@ -8,8 +9,10 @@ import {
   parseSourceIssueFlag,
   sameSourceIssue,
   taskSourceIssue,
+  publishedPullRequestNumber,
   pullRequestTarget,
   type ActivityTarget,
+  type PublishedState,
 } from "./activity.ts";
 import type { CliOptions } from "./cli-options.ts";
 import type { Writers } from "./execution-inputs.ts";
@@ -85,6 +88,14 @@ export function issueActivity({
       ? { clearAttention: true }
       : {}),
     ...(skipReason ? { skipReason } : {}),
+    ...(options.automaticReviewLedger && options.issue !== undefined && source
+      ? {
+          reviewFollows: automaticReviewFollows(
+            options.automaticReviewLedger,
+            source.repo,
+          ),
+        }
+      : {}),
     // One transport serves the add and the removal; a failed construction is never cached.
     // The engine passes the target it resolved (a saved one included).
     createTracker: async (request: { target: ActivityTarget }) => {
@@ -124,4 +135,37 @@ function reviewTarget(repositoryPath: string | undefined, number: number) {
   } catch {
     return undefined;
   }
+}
+
+// The pull request an Implement run published, which the receiver's automatic review takes unless its ledger already
+// lists it (`plan` in scripts/auto-review.ts, which coordinator/ cannot import). A ledger that cannot be read says the
+// review will not follow, so the label never outlives a review nothing will start.
+//
+// The ledger is JSON lines that `start` and `finish` in scripts/auto-review.ts write (as of commit 5c7670d): each row
+// has `repo` (owner/repo) and `pr` (the number) beside `event` and the times, and a torn line is skipped. This is a
+// second implementation of the check in `plan`; the test "the coordinator's reader of the ledger agrees with plan on
+// the rows the writers wrote" in scripts/auto-review.test.ts runs both over rows the writers produced.
+function automaticReviewFollows(ledger: string, repo: string) {
+  return (state: PublishedState) => {
+    const number = publishedPullRequestNumber(state);
+    if (number === undefined) return false;
+    try {
+      return !readFileSync(ledger, "utf8")
+        .split("\n")
+        .some((line) => {
+          try {
+            const row = JSON.parse(line) as { repo?: unknown; pr?: unknown };
+            return (
+              typeof row.repo === "string" &&
+              row.repo.toLowerCase() === repo.toLowerCase() &&
+              row.pr === number
+            );
+          } catch {
+            return false;
+          }
+        });
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT";
+    }
+  };
 }

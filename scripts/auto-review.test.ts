@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { issueActivity } from "../coordinator/source-association-request.ts";
+import type { CliOptions } from "../coordinator/cli-options.ts";
 import {
   finish,
   main,
@@ -288,4 +290,38 @@ test("the entry point refuses an empty repository or a non-integer pull request"
   );
   assert.throws(() => main(["unknown"], {}), /usage/);
   assert.throws(() => main(["toString"], {}), /usage/);
+});
+
+// `coordinator/` cannot import this file, so its reader of the ledger (`automaticReviewFollows` in
+// coordinator/source-association-request.ts) is a second implementation of `plan`'s ledger check. It must agree with
+// `plan` on the rows this file's own writers (`start`, `finish`) wrote.
+test("the coordinator's reader of the ledger agrees with plan on the rows the writers wrote", (t) => {
+  const ledger = ledgerPath(t);
+  const follows = (options: Partial<CliOptions>, number = ref.number) =>
+    issueActivity({
+      options: { issue: 7, runner: "sandcastle", ...options } as CliOptions,
+      writers: undefined,
+      sourceIssue: { repo, issue: 7 },
+      createActivityTracker: () => undefined,
+    }).reviewFollows?.({ publication: { pullRequest: { number } } });
+  const agrees = (message: string, expected: boolean) => {
+    assert.equal(
+      plan({ repo, record: opened, ledger }) !== undefined,
+      expected,
+    );
+    assert.equal(follows({ automaticReviewLedger: ledger }), expected, message);
+  };
+  agrees("no ledger yet", true);
+  start({ ref: { repo, number: 99 }, ledger, now: t0 });
+  agrees("another pull request's started row", true);
+  start({ ref, ledger, now: t0 });
+  agrees("a started row", false);
+  finish({ ref, ledger, now: t0, outcome: "success", record: "", warn() {} });
+  agrees("a finished row", false);
+  assert.equal(
+    follows({ automaticReviewLedger: ledger }, 5),
+    true,
+    "a pull request the ledger does not list",
+  );
+  assert.equal(follows({}), undefined, "no ledger option, no review follows");
 });

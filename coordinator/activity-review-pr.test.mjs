@@ -188,7 +188,8 @@ test("a PR review with an explicit --source-issue labels the pull request and ke
       [...new Set(tracker.calls.map((call) => call.issue))],
       [7],
     );
-    assert.deepEqual(tracker.labels, ["bug"]);
+    // The review ended checks-failed, which leaves the owner a pull request to look at.
+    assert.deepEqual(tracker.labels, ["bug", "agent:needs-attention"]);
   }));
 
 test("a PR review without a source issue labels the pull request: it is not skipped", () =>
