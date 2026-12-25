@@ -46,8 +46,8 @@ async function planInputs(
   stateDirectory: string,
   records: Records,
   prunedTasks: Set<string>,
-  now = Date.now(),
 ): Promise<InputsPlan[]> {
+  const now = Date.now();
   const root = join(stateDirectory, "inputs");
   let names: string[];
   try {
