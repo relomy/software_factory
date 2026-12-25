@@ -68,16 +68,22 @@ async function planInputs(
     const path = inputsDirectoryOf(stateDirectory, name);
     // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
     const stats = await lstat(path);
-    if (!stats.isDirectory())
+    if (!stats.isDirectory()) {
       plans.push({ path, skipped: "not a folder, left in place" });
-    else if (recorded.has(name)) {
+      continue;
+    }
+    if (recorded.has(name)) {
       if (prunedTasks.has(name)) plans.push({ path });
-    } else if (now - stats.mtimeMs < STARTING_RUN_GRACE_MS)
+      continue;
+    }
+    if (now - stats.mtimeMs < STARTING_RUN_GRACE_MS) {
       plans.push({
         path,
         skipped: "no record, and a starting run may still be needed",
       });
-    else plans.push({ path });
+      continue;
+    }
+    plans.push({ path });
   }
   return plans;
 }
@@ -105,21 +111,29 @@ export async function pruneInputs(
     records,
     prunedTasks,
   )) {
-    if (skipped) stdout(`${path} skipped: ${skipped}`);
-    else if (dryRun) stdout(`${path} would prune`);
-    else if (stopped()) stdout(`${path} skipped: interrupted`);
-    else
-      try {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time; nothing is retried.
-        await assertContained(path, join(directory, "inputs"));
-        // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time; nothing is retried.
-        await remove(path);
-        stdout(`${path} pruned`);
-      } catch (error) {
-        failed++;
-        stdout(`${path} partly pruned`);
-        stdout(`  failed: ${errorMessageText(error)}`);
-      }
+    if (skipped) {
+      stdout(`${path} skipped: ${skipped}`);
+      continue;
+    }
+    if (dryRun) {
+      stdout(`${path} would prune`);
+      continue;
+    }
+    if (stopped()) {
+      stdout(`${path} skipped: interrupted`);
+      continue;
+    }
+    try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time; nothing is retried.
+      await assertContained(path, join(directory, "inputs"));
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time; nothing is retried.
+      await remove(path);
+      stdout(`${path} pruned`);
+    } catch (error) {
+      failed++;
+      stdout(`${path} partly pruned`);
+      stdout(`  failed: ${errorMessageText(error)}`);
+    }
   }
   return failed;
 }
