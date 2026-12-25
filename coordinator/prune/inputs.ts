@@ -1,6 +1,7 @@
 // The inputs folders `prune` removes: `<state directory>/inputs/<task id>/`, the images a run downloaded from its issue.
 // A folder follows its task's run directories (removed when every run directory of the task is one `prune` would prune);
 // a folder no record names goes only once no starting run can still need it. Private to `prune.ts`.
+import type { Stats } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { inputsDirectoryOf } from "../run-storage-directory.ts";
@@ -57,7 +58,7 @@ async function planInputs(
     names = (await readdir(root)).sort();
   } catch (error) {
     if (isMissing(error, { notADirectory: true })) return [];
-    throw error;
+    return [{ path: root, skipped: `error: ${errorMessageText(error)}` }];
   }
   const recorded = new Set([
     ...records.saved.map((saved) => saved.taskId),
@@ -66,8 +67,16 @@ async function planInputs(
   const plans: InputsPlan[] = [];
   for (const name of names) {
     const path = inputsDirectoryOf(stateDirectory, name);
-    // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
-    const stats = await lstat(path);
+    let stats: Stats;
+    try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
+      stats = await lstat(path);
+    } catch (error) {
+      // An entry that went between `readdir` and here is gone; any other failure leaves it in place, reported.
+      if (!isMissing(error))
+        plans.push({ path, skipped: `error: ${errorMessageText(error)}` });
+      continue;
+    }
     if (!stats.isDirectory()) {
       plans.push({ path, skipped: "not a folder, left in place" });
       continue;

@@ -4,6 +4,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   rm,
@@ -153,5 +154,21 @@ test("never follows inputs/ itself when it is a symlink", () =>
       assert.match(result.text, /inputs skipped: not a folder/u);
     } finally {
       await rm(outside, { recursive: true, force: true });
+    }
+  }));
+
+test("reports an inputs/ it cannot read and still finishes the run", () =>
+  withPruneState(async (state) => {
+    await addRun(state, { task: "alpha" });
+    const root = join(state.stateDirectory, "inputs");
+    await mkdir(root, { recursive: true });
+    await chmod(root, 0o000);
+    try {
+      const result = await prune(state);
+      assert.doesNotMatch(result.errorText, /Prune failed/u);
+      assert.match(result.text, /inputs skipped: error: .*EACCES/u);
+      assert.match(result.text, /runs: total 1, pruned 1/u);
+    } finally {
+      await chmod(root, 0o700);
     }
   }));
