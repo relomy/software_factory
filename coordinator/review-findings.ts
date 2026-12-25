@@ -144,7 +144,7 @@ const isRecord = (value: unknown): value is Raw =>
 // A provider that must list every member gives null for one a result leaves out.
 const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
-const isOneOf = <T extends string>(
+export const isOneOf = <T extends string>(
   list: readonly T[],
   value: unknown,
 ): value is T => list.includes(value as T);

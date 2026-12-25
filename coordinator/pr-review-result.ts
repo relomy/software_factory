@@ -6,6 +6,7 @@
 import {
   FINDING_AXES,
   FINDING_SEVERITIES,
+  isOneOf,
   MISTAKE_TYPES,
   type ReviewFinding,
 } from "./review-findings.ts";
@@ -83,7 +84,7 @@ function listedFindingError(item: unknown, index: number) {
   if (
     item.mistakeType !== null &&
     item.mistakeType !== undefined &&
-    !MISTAKE_TYPES.includes(item.mistakeType as never)
+    !isOneOf(MISTAKE_TYPES, item.mistakeType)
   )
     return `${at} mistakeType must be one of ${MISTAKE_TYPES.join(", ")}`;
   return undefined;
@@ -169,8 +170,8 @@ export function listedFindings(value: Raw): ListedFinding[] {
         item.severity === "required" && confirmed ? "required" : "optional",
       confirmed,
     };
-    if (MISTAKE_TYPES.includes(item.mistakeType as never))
-      finding.mistakeType = item.mistakeType as ListedFinding["mistakeType"];
+    if (isOneOf(MISTAKE_TYPES, item.mistakeType))
+      finding.mistakeType = item.mistakeType;
     return finding;
   });
 }
