@@ -3,7 +3,14 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -93,6 +100,22 @@ test("past the size cap the file ends with the cut marker and grows no further",
     reason: "size-cap",
   });
   assert.ok(!text.includes("late"));
+});
+
+// factory_ops reads this file (coordinator/README.md); `UPDATE_GOLDEN=1` rewrites it on purpose.
+test("a stream cut at the size cap is byte-identical to its fixture", async (t) => {
+  const fixture = new URL(
+    "./fixtures/written-format/stream-cut.jsonl",
+    import.meta.url,
+  );
+  const big = JSON.stringify({ text: "x".repeat(17 * 1024 * 1024) });
+  const { root, stream } = await phaseStreaming(t, [
+    '{"type":"system","subtype":"init"}',
+    big,
+  ]);
+  const actual = await readFile(join(root.diagnostics, stream ?? ""), "utf8");
+  if (process.env.UPDATE_GOLDEN) await writeFile(fixture, actual);
+  assert.equal(actual, await readFile(fixture, "utf8"));
 });
 
 test("a failing stream write is recorded once and the phase still completes", async (t) => {

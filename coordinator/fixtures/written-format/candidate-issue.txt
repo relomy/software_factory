@@ -1,0 +1,25 @@
+**Problem and evidence**
+
+Three callers repeat the defaults (`src/config.ts`).
+
+**Option 1**
+
+Merge the loaders
+
+Trade-offs:
+
+One larger module
+
+**Option 2**
+
+Move defaults into the schema
+
+Trade-offs:
+
+A schema change
+
+**Open questions**
+
+Who owns the environment overrides?
+
+Proposed by Explore run <RUN-ID> from architecture review #9

@@ -3,7 +3,8 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
@@ -16,31 +17,14 @@ import {
 } from "./explore-candidate-fixtures.ts";
 import type { PhaseContext } from "./explore-fixtures.ts";
 
-const brief = (runId: string) => `**Problem and evidence**
+const FIXTURE = new URL(
+  "./fixtures/written-format/candidate-issue.txt",
+  import.meta.url,
+);
 
-Three callers repeat the defaults (\`src/config.ts\`).
-
-**Option 1**
-
-Merge the loaders
-
-Trade-offs:
-
-One larger module
-
-**Option 2**
-
-Move defaults into the schema
-
-Trade-offs:
-
-A schema change
-
-**Open questions**
-
-Who owns the environment overrides?
-
-Proposed by Explore run ${runId} from architecture review #9`;
+// The filed body is the fixture factory_ops reads, with this run's id in place of its placeholder.
+const brief = (runId: string) =>
+  readFileSync(FIXTURE, "utf8").replaceAll("<RUN-ID>", runId);
 
 test("a review publishes its report, then files one needs-triage issue per candidate", async (t) => {
   const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
@@ -64,6 +48,16 @@ test("a review publishes its report, then files one needs-triage issue per candi
     assert.ok(labels.includes("needs-triage"));
     assert.ok(!labels.includes("agent:implement"));
   }
+});
+
+// factory_ops reads this file (coordinator/README.md); `UPDATE_GOLDEN=1` rewrites it on purpose.
+test("a filed candidate issue body is byte-identical to its fixture", async (t) => {
+  const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
+  assert.equal(await main(f.args, f.dependencies), 0);
+  const { runId } = await f.saved();
+  const actual = f.filed[0]!.body.replaceAll(runId, "<RUN-ID>");
+  if (process.env.UPDATE_GOLDEN) await writeFile(FIXTURE, actual);
+  assert.equal(actual, await readFile(FIXTURE, "utf8"));
 });
 
 test("hostile candidate text leaves each filed body with exactly one footer, the host's", async (t) => {
