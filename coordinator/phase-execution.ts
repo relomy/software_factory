@@ -217,9 +217,7 @@ export function makePhaseExecution({
     if (name !== "checks" && state.executionConfig?.runner === "sandcastle")
       assertModelSelection(modelSelection);
     state.currentPhase = name;
-    if (name === "review") {
-      clearReview(state);
-    }
+    if (name === "review") clearReview(state);
     const historyEntry: HistoryEntry = {
       phase: name,
       status: "started",
