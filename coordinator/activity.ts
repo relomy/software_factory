@@ -12,6 +12,7 @@ import {
   assertCanonicalAdmission,
   issueNeedsAttention,
   publishedPullRequestNumber,
+  publishedPullRequestRepository,
   recordEnded,
   type FactsRecord,
   type PublishedState,
@@ -65,6 +66,7 @@ export {
   exploreResolved,
   issueNeedsAttention,
   publishedPullRequestNumber,
+  publishedPullRequestRepository,
   recordEnded,
   recordResolved,
   updateBranchEnded,
@@ -187,6 +189,14 @@ async function finishPullRequestLabels({
       onTarget: pullRequest,
     });
 }
+
+// The pull request a run published: in the repository its URL names (the checkout's), else the source issue's.
+const publishedTarget = (
+  state: PublishedState,
+  issueRepo: string,
+  number: number,
+) =>
+  pullRequestTarget(publishedPullRequestRepository(state) ?? issueRepo, number);
 
 // The current local facts of a label operation, reread from the saved record: null when the saved attempt does not own
 // the requested running or terminal projection.
@@ -478,7 +488,7 @@ export async function admitActivity({
     async pullRequestOpened(number: number) {
       if (!enabled || target?.kind !== "issue") return;
       await synchronize("present", {
-        onTarget: pullRequestTarget(target.repo, number),
+        onTarget: publishedTarget(state, target.repo, number),
       });
     },
     async finalize() {
@@ -490,7 +500,7 @@ export async function admitActivity({
         await finishPullRequestLabels({
           synchronize,
           state,
-          pullRequest: pullRequestTarget(target.repo, number),
+          pullRequest: publishedTarget(state, target.repo, number),
           needsAttention,
         });
       if (needsAttention)

@@ -3,6 +3,7 @@ import {
   describeActivityTarget,
   issueNeedsAttention,
   publishedPullRequestNumber,
+  publishedPullRequestRepository,
   pullRequestTarget,
   savedActivityTarget,
 } from "./activity.ts";
@@ -218,7 +219,12 @@ function pullRequestRepair(
     ? !attention || attention.operation !== "add" || !confirmed(attention)
     : attention !== undefined && !confirmed(attention);
   if (!staleInProgress && !staleAttention) return;
-  const where = describeActivityTarget(pullRequestTarget(issue.repo, number));
+  const where = describeActivityTarget(
+    pullRequestTarget(
+      publishedPullRequestRepository(state ?? {}) ?? issue.repo,
+      number,
+    ),
+  );
   return [
     staleInProgress
       ? `remove its stale \`agent:in-progress\` label on ${where}`

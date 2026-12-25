@@ -273,3 +273,68 @@ test("only a clean implement end is saved as followed by the automatic review", 
       }),
     );
   }));
+
+// The source issue may be in another repository than the checkout, where the draft is published: the pull request's
+// labels go to the repository its URL names, never to the issue's repository.
+test("a source issue in another repository leaves that repository's item of the pull request's number alone", () =>
+  withDirectory(async (directory) => {
+    const written: string[] = [];
+    const labels = new Map<string, Set<string>>();
+    const of = (repo: string, issue: number) => {
+      const key = `${repo}#${issue}`;
+      if (!labels.has(key)) labels.set(key, new Set());
+      return labels.get(key)!;
+    };
+    type Request = { repo: string; issue: number; label: string };
+    const tracker = {
+      readIssueLabels: ({ repo, issue }: Omit<Request, "label">) =>
+        Promise.resolve([...of(repo, issue)]),
+      addIssueLabel: ({ repo, issue, label }: Request) => {
+        written.push(`${repo}#${issue}`);
+        of(repo, issue).add(label);
+        return Promise.resolve({});
+      },
+      removeIssueLabel: ({ repo, issue, label }: Request) => {
+        written.push(`${repo}#${issue}`);
+        of(repo, issue).delete(label);
+        return Promise.resolve({});
+      },
+    };
+    const activity = await admitActivity({
+      activity: {
+        source: { repo: "other/repo", issue: ISSUE },
+        clearAttention: true,
+        createTracker: () => tracker,
+        canonicalDirectory: directory,
+      },
+      stateDirectory: directory,
+      taskId: "task",
+      statePath: join(directory, "task.json"),
+      persist: persistJson,
+    });
+    const state: Record<string, unknown> = {
+      taskId: "task",
+      status: "running",
+      events: [],
+    };
+    await activity.accept(state);
+    state.publication = {
+      pullRequest: {
+        number: PULL_REQUEST,
+        url: `https://github.com/o/r/pull/${PULL_REQUEST}`,
+      },
+    };
+    await activity.pullRequestOpened(PULL_REQUEST);
+    assert.deepEqual([...of("o/r", PULL_REQUEST)], [IN_PROGRESS]);
+    Object.assign(state, {
+      status: "needs-human",
+      reasonKind: "question",
+    });
+    await persistJson(join(directory, "task.json"), state);
+    await activity.finalize();
+    assert.deepEqual([...of("o/r", PULL_REQUEST)], [ATTENTION]);
+    assert.deepEqual(
+      written.filter((item) => item === `other/repo#${PULL_REQUEST}`),
+      [],
+    );
+  }));

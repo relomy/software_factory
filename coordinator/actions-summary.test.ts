@@ -226,6 +226,19 @@ test("the Actions summary repair text names the pull request whose in-progress r
   );
 });
 
+test("the Actions summary repair text names the pull request in the repository its URL names, not the issue's", async () => {
+  const summary = await summaryOfPullRequestLabels(
+    { pullRequestSync: { operation: "remove", status: "failed" } },
+    {
+      activityTarget: { repo: "other/repo", number: 7, kind: "issue" },
+      publication: {
+        pullRequest: { number: 12, url: "https://github.com/o/r/pull/12" },
+      },
+    },
+  );
+  assert.match(summary, /label on pull request o\/r#12 in GitHub/);
+});
+
 test("the Actions summary repair text names the pull request whose attention label was not set", async () => {
   const summary = await summaryOfPullRequestLabels(
     {

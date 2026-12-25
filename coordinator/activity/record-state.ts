@@ -78,6 +78,16 @@ export function publishedPullRequestNumber(state: PublishedState) {
   return Number.isSafeInteger(number) ? (number as number) : undefined;
 }
 
+/** The repository (`owner/name`) of the pull request a saved run published, read from its URL, or undefined. The pull
+ * request is in the checkout's repository, which is not the source issue's when the task names another one. */
+export function publishedPullRequestRepository(state: PublishedState) {
+  const url = (state.publication as { pullRequest?: { url?: unknown } } | null)
+    ?.pullRequest?.url;
+  return typeof url === "string"
+    ? /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+/.exec(url)?.[1]
+    : undefined;
+}
+
 export function issueNeedsAttention(state?: AttentionState | null) {
   // An `update-branch` run needs the owner when its saved outcome says so.
   if (state?.kind === "update-branch")
