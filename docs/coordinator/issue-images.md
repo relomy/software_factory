@@ -13,7 +13,7 @@ Documented by GitHub ([Get an issue](https://docs.github.com/en/rest/issues/issu
 
 ## The inputs folder
 
-`<state directory>/inputs/<task id>/`, replaced each time the issue is read. The coordinator names the files `image-<n>.png` or `image-<n>.jpg`; no name comes from the issue, and the files are mode 0444.
+`<state directory>/inputs/<task id>/`, replaced each time the issue is read for that task id. A `run --issue` task id is fixed by the issue, so a rerun replaces the folder. A `review --pr` task id is new for every review (`review-<pr>-<hex>`), so each review keeps its own folder and the next review does not replace it; `prune` does not remove `inputs/`, so these folders stay until the operator deletes them. The coordinator names the files `image-<n>.png` or `image-<n>.jpg`; no name comes from the issue, and the files are mode 0444.
 
 - It is read-only in the model and review sandboxes (every sandbox but the checks sandbox) and holds nothing the sandbox may write. It is outside the worktree, so an image cannot be committed by accident.
 - It is separate from the runtime directory, where a review's screenshots and evidence are made and from which retained screenshots are published to the pull request. Nothing in the inputs folder is read by that retention or publication.
