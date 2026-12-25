@@ -15,9 +15,9 @@ import type { Records } from "./prune-records.ts";
  * folder this young may belong to a run that is between those two steps. The folder's modification time is the time its
  * images were written (they are replaced as a whole).
  */
-export const STARTING_RUN_GRACE_MS = 60 * 60 * 1000;
+const STARTING_RUN_GRACE_MS = 60 * 60 * 1000;
 
-export interface InputsPlan {
+interface InputsPlan {
   /** The folder, or the entry of `inputs/` a record-less name gives. */
   path: string;
   /** Why it stays, when it does. */

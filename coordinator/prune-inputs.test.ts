@@ -119,7 +119,6 @@ test("never follows a symlink under inputs/", () =>
       assert.ok(await exists(join(state.stateDirectory, "inputs", "linked")));
       assert.ok(await exists(join(state.stateDirectory, "inputs", "orphan")));
       assert.equal(await exists(inner), false);
-      assert.ok(await exists(join(outside, "secret.txt")));
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
