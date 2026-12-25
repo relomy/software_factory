@@ -26,8 +26,8 @@ import { assessReview } from "./review-evidence.ts";
 import type { ReviewFindingSet } from "./review-findings.ts";
 import {
   clearReview,
+  recordScreenshotEvidence,
   recordReview,
-  type SavedReviewState,
 } from "./saved-review.ts";
 import { diffTestFiles, movedTestFiles } from "./review-diff-tests.ts";
 import { hostGit } from "./host-git.ts";
@@ -64,12 +64,7 @@ export function makePhaseExecution({
     reviewed?: ReviewFindingSet,
     repairs?: number,
   ) => {
-    recordReview(
-      state as SavedReviewState,
-      { summary, details },
-      reviewed,
-      repairs,
-    );
+    recordReview(state, { summary, details }, reviewed, repairs);
   };
 
   // The test files of the diff the reviewer is told to read, from the run repository; undefined when it cannot be listed.
@@ -222,16 +217,7 @@ export function makePhaseExecution({
       assertModelSelection(modelSelection);
     state.currentPhase = name;
     if (name === "review") {
-      clearReview(state as SavedReviewState);
-      delete state.standardsReview;
-      delete state.reviewFixedPaths;
-      delete state.reviewFixChecksNote;
-      delete state.reviewCommentPosted;
-      delete state.reviewCommentId;
-      delete state.reviewScreenshots;
-      delete state.reviewScreenshotsCommit;
-      delete state.unmetVisualEvidenceNote;
-      delete state.reviewBeforeNote;
+      clearReview(state);
     }
     const historyEntry: HistoryEntry = {
       phase: name,
@@ -300,30 +286,14 @@ export function makePhaseExecution({
             beforeNote?: string;
           };
         }) => {
-          // The final review publishes the screenshots the host retained for this review attempt.
-          // With the commit they were taken at, which the reviewer's later commits do not move.
-          if (
-            name === "review" &&
-            evidence.browserValidation?.screenshots &&
-            evidence.browserValidation.codeCommit
-          ) {
-            state.reviewScreenshotsCommit =
-              evidence.browserValidation.codeCommit;
-            state.reviewScreenshots =
-              evidence.browserValidation.screenshots.map(
-                ({ name: file, path }) => ({
-                  name: file,
-                  path: resolve(stateDirectory, path),
-                }),
-              );
-          }
-          // And opens its comment with the runner's note that required screenshots are missing.
-          if (name === "review" && evidence.browserValidation?.unmetNote)
-            state.unmetVisualEvidenceNote =
-              evidence.browserValidation.unmetNote;
-          // And why the block shows no "before" screenshots, when the diff base could not be served.
-          if (name === "review" && evidence.browserValidation?.beforeNote)
-            state.reviewBeforeNote = evidence.browserValidation.beforeNote;
+          // The final review publishes the screenshots the host retained for this review attempt, and opens its
+          // comment with the runner's notes on missing screenshots or a missing "before".
+          if (name === "review")
+            recordScreenshotEvidence(
+              state,
+              evidence.browserValidation,
+              stateDirectory,
+            );
           if (evidence.resolvedModel)
             (historyEntry.modelObservations ??= []).push(
               evidence.resolvedModel,

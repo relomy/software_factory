@@ -3,7 +3,9 @@ import test from "node:test";
 import {
   clearReview,
   readReview,
+  readScreenshotEvidence,
   recordReview,
+  recordScreenshotEvidence,
   type SavedReviewState,
 } from "./saved-review.ts";
 
@@ -147,4 +149,70 @@ test("a result with no screenshot evidence leaves it unset and reads it as undef
   assert.equal("reviewScreenshotEvidence" in state, false);
   assert.equal(readReview(state).screenshotEvidence, undefined);
   assert.equal(readReview({}).screenshotEvidence, undefined);
+});
+
+test("a review retry starts from a state with every review field set, and none survives", () => {
+  const state: SavedReviewState = {
+    reviewSummary: "s",
+    reviewDetails: "d",
+    reviewFindings: [],
+    reviewCriteria: [],
+    reviewGate: null,
+    reviewAudit: null,
+    reviewAuditFlags: [],
+    reviewPrReview: true,
+    reviewScreenshotEvidence: null,
+    standardsReview: {},
+    reviewFixedPaths: ["a.ts"],
+    reviewFixChecksNote: "n",
+    reviewCommentPosted: true,
+    reviewCommentId: 1,
+    reviewScreenshots: [{ name: "a", path: "/a" }],
+    reviewScreenshotsCommit: "abc",
+    unmetVisualEvidenceNote: "u",
+    reviewBeforeNote: "b",
+  };
+  clearReview(state);
+  assert.deepEqual(Object.keys(state), []);
+});
+
+test("screenshots are recorded with their commit, resolved against the state directory, and read back", () => {
+  const state: SavedReviewState = {};
+  recordScreenshotEvidence(
+    state,
+    {
+      screenshots: [{ name: "a.png", path: "shots/a.png" }],
+      codeCommit: "abc",
+      unmetNote: "missing",
+      beforeNote: "no base",
+    },
+    "/state",
+  );
+  assert.deepEqual(readScreenshotEvidence(state), {
+    screenshots: [{ name: "a.png", path: "/state/shots/a.png" }],
+    screenshotsCommit: "abc",
+    unmetNote: "missing",
+    beforeNote: "no base",
+  });
+});
+
+test("screenshots without a commit are not recorded, and notes are recorded only when present", () => {
+  const state: SavedReviewState = {};
+  recordScreenshotEvidence(
+    state,
+    { screenshots: [{ name: "a.png", path: "a.png" }] },
+    "/state",
+  );
+  assert.deepEqual(Object.keys(state), []);
+  recordScreenshotEvidence(state, undefined, "/state");
+  assert.deepEqual(Object.keys(state), []);
+});
+
+test("a saved run with none of the screenshot fields reads as empty", () => {
+  assert.deepEqual(readScreenshotEvidence({}), {
+    screenshots: [],
+    screenshotsCommit: undefined,
+    unmetNote: undefined,
+    beforeNote: undefined,
+  });
 });

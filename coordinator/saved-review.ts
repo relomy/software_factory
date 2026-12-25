@@ -2,6 +2,7 @@
 // clear a review retry makes and the read every report goes through. The field names are the on-disk saved-run format;
 // a record saved before a field existed reads it as its default.
 
+import { resolve } from "node:path";
 import type { AuditFlag, ReviewAudit } from "./review-audit.ts";
 import type {
   ReviewCriterion,
@@ -28,6 +29,54 @@ export interface SavedReviewState {
   reviewPrReview?: boolean;
   // The evidence rung the reviewer reported for its screenshots; read back unvalidated, as saved state.
   reviewScreenshotEvidence?: ScreenshotEvidence | null;
+  // The review's other run state, cleared with the result; only the screenshot evidence has a typed home below.
+  standardsReview?: unknown;
+  reviewFixedPaths?: unknown;
+  reviewFixChecksNote?: unknown;
+  reviewCommentPosted?: unknown;
+  reviewCommentId?: unknown;
+  // The screenshot evidence: the files the host kept, the commit they were taken at and the runner's notes.
+  reviewScreenshots?: { name: string; path: string }[];
+  reviewScreenshotsCommit?: string;
+  unmetVisualEvidenceNote?: string;
+  reviewBeforeNote?: string;
+}
+
+/** What the runner reports of a review's browser validation. */
+export interface BrowserValidationEvidence {
+  screenshots?: { name: string; path: string }[];
+  codeCommit?: string;
+  unmetNote?: string;
+  beforeNote?: string;
+}
+
+/** Records the screenshots a review's browser validation kept, only together with the commit they were taken at, and
+ * each note only when there is one. The screenshot paths are kept absolute, resolved against the state directory. */
+export function recordScreenshotEvidence(
+  state: SavedReviewState,
+  validation: BrowserValidationEvidence | undefined,
+  stateDirectory: string,
+) {
+  if (validation?.screenshots && validation.codeCommit) {
+    state.reviewScreenshotsCommit = validation.codeCommit;
+    state.reviewScreenshots = validation.screenshots.map(({ name, path }) => ({
+      name,
+      path: resolve(stateDirectory, path),
+    }));
+  }
+  if (validation?.unmetNote)
+    state.unmetVisualEvidenceNote = validation.unmetNote;
+  if (validation?.beforeNote) state.reviewBeforeNote = validation.beforeNote;
+}
+
+/** The screenshot evidence a review kept, with a record that lacks it read as none. */
+export function readScreenshotEvidence(state: SavedReviewState) {
+  return {
+    screenshots: state.reviewScreenshots ?? [],
+    screenshotsCommit: state.reviewScreenshotsCommit,
+    unmetNote: state.unmetVisualEvidenceNote,
+    beforeNote: state.reviewBeforeNote,
+  };
 }
 
 /** Records a review's narrative, and for a `reviewed` result its structured part with the counts the gate is tuned on
@@ -62,6 +111,15 @@ export function clearReview(state: SavedReviewState) {
   delete state.reviewAuditFlags;
   delete state.reviewPrReview;
   delete state.reviewScreenshotEvidence;
+  delete state.standardsReview;
+  delete state.reviewFixedPaths;
+  delete state.reviewFixChecksNote;
+  delete state.reviewCommentPosted;
+  delete state.reviewCommentId;
+  delete state.reviewScreenshots;
+  delete state.reviewScreenshotsCommit;
+  delete state.unmetVisualEvidenceNote;
+  delete state.reviewBeforeNote;
 }
 
 /** What a saved review holds, with a field an old record lacks read as its default. `saved` tells a review that
