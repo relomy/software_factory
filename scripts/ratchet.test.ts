@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runRatchet, type Source } from "./ratchet.ts";
+import { runRatchet, syntaxErrorRule, type Source } from "./ratchet.ts";
 import { fakeSource, rule, v } from "./ratchet-fakes.ts";
 
 test("a new violation in an ungrandfathered file fails", () => {
@@ -170,4 +170,45 @@ test("failures keep each diagnostic's position and message, ordered by place", (
     { ...early, kind: "violation" },
     { ...late, kind: "violation" },
   ]);
+});
+
+test("a syntax error fails even when the allowance lists it", () => {
+  const syntax = { ...v("a.mjs"), rule: syntaxErrorRule };
+  const result = runRatchet({
+    mode: "check",
+    sources: [fakeSource([syntax, v("b.mjs")])],
+    allowance: { "a.mjs": { [syntaxErrorRule]: 1 } },
+  });
+  assert.equal(result.ok, false);
+  assert.deepEqual(
+    result.failures.map(({ file }) => file),
+    ["a.mjs", "b.mjs"],
+  );
+});
+
+test("init, shrink and transfer refuse while a syntax error hides a file's violations", () => {
+  const syntax = { ...v("a.mjs"), rule: syntaxErrorRule };
+  const sources = [fakeSource([syntax, { ...syntax, file: "c.mjs" }])];
+  const allowance = { "a.mjs": { [rule]: 2 }, "b.mjs": { [rule]: 1 } };
+  for (const mode of ["init", "shrink"] as const) {
+    const result = runRatchet({ mode, sources, allowance });
+    assert.equal(result.ok, false, mode);
+    assert.equal(result.nextAllowance, undefined, mode);
+    assert.match(result.reason ?? "", /syntax error.*a\.mjs, c\.mjs/, mode);
+  }
+  const scoped = runRatchet({
+    mode: "shrink",
+    files: ["a.mjs"],
+    sources,
+    allowance,
+  });
+  assert.equal(scoped.ok, false);
+  const transfer = runRatchet({
+    mode: "transfer",
+    sources,
+    allowance,
+    transfer: { from: "b.mjs", to: "d.mjs" },
+  });
+  assert.equal(transfer.ok, false);
+  assert.match(transfer.reason ?? "", /syntax error/);
 });

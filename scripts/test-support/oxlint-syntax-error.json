@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "message": "Expected `,` or `)` but found `:`",
+      "severity": "error",
+      "filename": "coordinator/publication/git-publisher.ts",
+      "labels": [
+        {
+          "label": "`,` or `)` expected",
+          "span": {
+            "offset": 13,
+            "length": 1,
+            "line": 1,
+            "column": 14
+          }
+        },
+        {
+          "label": "Opened here",
+          "span": {
+            "offset": 10,
+            "length": 1,
+            "line": 1,
+            "column": 11
+          }
+        }
+      ]
+    }
+  ]
+}

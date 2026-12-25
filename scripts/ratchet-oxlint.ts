@@ -1,8 +1,9 @@
 // Ratchet source one: oxlint. Parses `oxlint --format json` and reports every
 // diagnostic as a violation, whatever its severity: the ratchet treats warnings
 // exactly like errors. The rule id is oxlint's own code, for example
-// `test/count`. The runner is injected so tests need no oxlint.
-import type { Source, Violation } from "./ratchet.ts";
+// `test/count`. A diagnostic with no code is a syntax error and gets
+// `syntaxErrorRule`. The runner is injected so tests need no oxlint.
+import { syntaxErrorRule, type Source, type Violation } from "./ratchet.ts";
 import { isAbsolute, relative } from "node:path";
 
 function position(diagnostic: Record<string, unknown>): {
@@ -32,17 +33,19 @@ export function parseOxlintJson(output: string, root?: string): Violation[] {
     const { filename, code, message } = fields;
     if (
       typeof filename !== "string" ||
-      typeof code !== "string" ||
+      (code !== undefined && typeof code !== "string") ||
       typeof message !== "string"
     ) {
       throw new Error(
-        `oxlint diagnostic lacks a filename, code or message: ${JSON.stringify(diagnostic)}`,
+        `oxlint diagnostic lacks a filename or message: ${JSON.stringify(diagnostic)}`,
       );
     }
     const file =
       root && isAbsolute(filename) ? relative(root, filename) : filename;
     const { line, column } = position(fields);
-    return { file, rule: code, message, line, column };
+    // oxlint 1.94.0 gives a syntax error a message, filename and labels but no
+    // code; the capture is test-support/oxlint-syntax-error.json.
+    return { file, rule: code ?? syntaxErrorRule, message, line, column };
   });
 }
 
