@@ -137,3 +137,22 @@ test("a dry run names the folders and removes nothing", () =>
     assert.ok(result.out.includes(`${orphan} would prune`), result.text);
     assert.deepEqual(await snapshot(state.stateDirectory), before);
   }));
+
+test("never follows inputs/ itself when it is a symlink", () =>
+  withPruneState(async (state) => {
+    const outside = await mkdtemp(join(tmpdir(), "factory-prune-outside-"));
+    try {
+      const victim = join(outside, "victim");
+      await mkdir(victim);
+      await writeFile(join(victim, "image-1.png"), "keep");
+      const old = new Date(Date.now() - 100 * 3_600_000);
+      await utimes(victim, old, old);
+      await symlink(outside, join(state.stateDirectory, "inputs"));
+      const result = await prune(state);
+      assert.equal(result.exitCode, 0, result.text + result.errorText);
+      assert.ok(await exists(join(victim, "image-1.png")));
+      assert.match(result.text, /inputs skipped: not a folder/u);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  }));

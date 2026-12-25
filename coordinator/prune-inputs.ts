@@ -51,6 +51,9 @@ async function planInputs(
   const root = join(stateDirectory, "inputs");
   let names: string[];
   try {
+    // `inputs/` itself must be a real folder: through a link, its entries (and the containment check) would be the target's.
+    if (!(await lstat(root)).isDirectory())
+      return [{ path: root, skipped: "not a folder, left in place" }];
     names = (await readdir(root)).sort();
   } catch (error) {
     if (isMissing(error, { notADirectory: true })) return [];
