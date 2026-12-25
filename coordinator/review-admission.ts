@@ -199,6 +199,12 @@ function resolveSourceIssue(
     : { repo: repository.toLowerCase(), issue };
 }
 
+type SourceIssue = {
+  title: string;
+  body?: string | null;
+  images?: IssueImages;
+};
+
 // Reads the source issue. A closing reference that names a missing issue or a pull request is `unusable` with its reason,
 // not an error: it is the pull request author's text, and a typo must not fail the review. A saved association that
 // cannot be read still fails it, as does an untrusted author.
@@ -207,10 +213,7 @@ async function readSourceIssue(
   { repo, issue }: { repo: string; issue: number },
   fromBody: boolean,
   inputsDirectory: string,
-): Promise<
-  | { source: { title: string; body?: string | null; images?: IssueImages } }
-  | { unusable: string }
-> {
+): Promise<{ source: SourceIssue } | { unusable: string }> {
   let record: unknown;
   try {
     record = await fetchIssue(repo, issue, { inputsDirectory });
@@ -224,13 +227,7 @@ async function readSourceIssue(
   }
   if (fromBody && isPullRequestRecord(record))
     return { unusable: "it is a pull request, not an issue" };
-  return {
-    source: record as {
-      title: string;
-      body?: string | null;
-      images?: IssueImages;
-    },
-  };
+  return { source: record as SourceIssue };
 }
 
 // A read that found no such issue: GitHub's 404 (or 410), however the session reports it.
