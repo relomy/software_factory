@@ -404,11 +404,11 @@ export async function admitActivity({
   // inherits it). A legacy record with none saved is never inferred from: without one the run skips visibly.
   const savedSource = await savedSourceAssociation(statePath, taskId);
   const source = activity.source ?? savedSource;
-  const savedLabelled = await savedTarget(statePath, taskId);
+  const savedRunTarget = await savedTarget(statePath, taskId);
   const { requested: requestedTarget, target } = resolveActivityTarget({
     review: activity.review,
     supplied: activity.target,
-    saved: savedLabelled,
+    saved: savedRunTarget,
     source: activity.source,
     savedSource,
   });
@@ -571,7 +571,7 @@ export async function admitActivity({
     async finalize({ refused = false }: { refused?: boolean } = {}) {
       if (!enabled) {
         const own = !namesOtherWork(
-          savedLabelled,
+          savedRunTarget,
           target,
           savedSource,
           activity.source,
