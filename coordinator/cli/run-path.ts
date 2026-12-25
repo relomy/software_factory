@@ -20,8 +20,11 @@ import {
 } from "../review-admission.ts";
 import {
   reportRequestRefusal,
+  reportUnstartedRun,
   type RequestRefusalFacts,
 } from "../request-refusal.ts";
+import { defaultStateDirectory } from "../engine.ts";
+import { issueTaskId } from "../issue-task.ts";
 import { lockRequestConversation } from "../request-lock.ts";
 import { ModelRefusal } from "../request-model.ts";
 import { admitRun } from "../run-admission.ts";
@@ -67,94 +70,149 @@ async function executeRun(
     createWriters,
     fetchIssue,
     fetchOpenBlockers,
-    ...execution
+    ...dependencies
   }: RunDependencies,
 ) {
-  const { hostAccess } = execution;
   validateRunOptions(options, { hasRequest: Boolean(request) });
+  // The run's writers for `task`, built from the session opened in `main`.
+  const openWriters = (
+    task: Parameters<typeof createRunWriters>[0]["task"],
+    stateDirectory: string,
+  ) =>
+    createRunWriters({ options, request, task, stateDirectory, createWriters });
+  // A refusal chooses its own label (or none), so a refused request gets no second write.
+  let refusalReported = false;
+  // A requested Implement run that fails before the engine starts it: its request is consumed and nothing retries it,
+  // so it leaves `agent:needs-attention`. From the engine on, the run's own lifecycle labels.
+  const reportUnstarted = async () => {
+    if (
+      refusalReported ||
+      options.noWriters ||
+      request ||
+      options.issue === undefined ||
+      options.reviewPullRequest !== undefined
+    )
+      return;
+    try {
+      const repo = repositorySlug(resolve(options.repositoryPath)) as string;
+      const stateDirectory = options.stateDir
+        ? resolve(options.stateDir)
+        : defaultStateDirectory();
+      const taskId = issueTaskId(repo.replaceAll("/", "-"), options.issue);
+      await reportUnstartedRun(
+        { repo, issue: options.issue },
+        async () =>
+          (await openWriters({ id: taskId, input: {} }, stateDirectory))
+            ?.tracker,
+        {
+          stateDirectory,
+          canonicalDirectory: defaultStateDirectory(),
+          fixture: options.runner === "fixture",
+        },
+      );
+    } catch {
+      // The failure being reported stays the run's error.
+    }
+  };
+  const beforeEngine = async <T>(step: () => Promise<T>): Promise<T> => {
+    try {
+      return await step();
+    } catch (error) {
+      await reportUnstarted();
+      throw error;
+    }
+  };
+  const execution = {
+    ...dependencies,
+    createPhaseRunner: ((
+      ...runner: Parameters<typeof dependencies.createPhaseRunner>
+    ) =>
+      beforeEngine(() =>
+        dependencies.createPhaseRunner(...runner),
+      )) as typeof dependencies.createPhaseRunner,
+  };
+  const { hostAccess } = execution;
   // The writer session is opened in `main` before admission; a refusal builds the run's writers from it on demand, so
   // its comment goes through the same session and no other.
   const reportRefusal = ({
     stateDirectory,
     ...refusal
-  }: Omit<RequestRefusalFacts, "repo"> & { stateDirectory: string }) =>
-    reportRequestRefusal(
+  }: Omit<RequestRefusalFacts, "repo"> & { stateDirectory: string }) => {
+    refusalReported = true;
+    return reportRequestRefusal(
       // Admission has resolved this checkout's repository, so the issue's repository is known.
       {
         ...refusal,
         repo: repositorySlug(resolve(options.repositoryPath!)) as string,
       },
       async () =>
-        (
-          await createRunWriters({
-            options,
-            request,
-            task: { id: refusal.taskId, input: {} },
-            stateDirectory,
-            createWriters,
-          })
-        )?.tracker,
+        (await openWriters({ id: refusal.taskId, input: {} }, stateDirectory))
+          ?.tracker,
     );
-  const admitted = await admitRun(options, request, {
-    fetchIssue,
-    fetchOpenBlockers,
-    ...execution,
-    reportRefusal,
-  });
+  };
+  const admitted = await beforeEngine(() =>
+    admitRun(options, request, {
+      fetchIssue,
+      fetchOpenBlockers,
+      ...execution,
+      reportRefusal,
+    }),
+  );
   const { stateDirectory } = admitted;
 
-  const { commands, savedExecution, savedState } = await resolveExecutionInputs(
-    {
+  const { commands, savedExecution, savedState } = await beforeEngine(() =>
+    resolveExecutionInputs({
       ...admitted,
       options,
       hostAccess,
-    },
-  ).catch(async (error: unknown) => {
-    // Only an implementation request reads a footer, so a model refusal always has an issue.
-    if (!(error instanceof ModelRefusal) || options.issue === undefined)
+    }).catch(async (error: unknown) => {
+      // Only an implementation request reads a footer, so a model refusal always has an issue.
+      if (!(error instanceof ModelRefusal) || options.issue === undefined)
+        throw error;
+      execution.setRequestSummary({ route: "refuse", code: error.code });
+      if (!options.noWriters) {
+        const taskId = admitted.task.id;
+        await reportRefusal({
+          code: error.code,
+          message: error.message,
+          taskId,
+          // A retry is refused against the saved run it would have replaced.
+          runId: await readSavedState(stateDirectory, taskId)
+            .then(
+              (record: Parameters<typeof executionRun>[0] | undefined) =>
+                executionRun(record ?? {}, taskId).runId,
+            )
+            .catch(() => null),
+          issue: options.issue,
+          stateDirectory,
+        });
+      }
       throw error;
-    execution.setRequestSummary({ route: "refuse", code: error.code });
-    if (!options.noWriters) {
-      const taskId = admitted.task.id;
-      await reportRefusal({
-        code: error.code,
-        message: error.message,
-        taskId,
-        // A retry is refused against the saved run it would have replaced.
-        runId: await readSavedState(stateDirectory, taskId)
-          .then(
-            (record: Parameters<typeof executionRun>[0] | undefined) =>
-              executionRun(record ?? {}, taskId).runId,
-          )
-          .catch(() => null),
-        issue: options.issue,
-        stateDirectory,
-      });
-    }
-    throw error;
-  });
+    }),
+  );
 
-  const writers = await createRunWriters({
-    options,
-    request,
-    task: admitted.task,
-    stateDirectory,
-    createWriters,
-  });
-  const resolved = await resolveReviewPullRequest({
-    options,
-    request,
-    task: admitted.task,
-    commands,
-    writers,
-    stateDirectory,
-    hostAccess,
-  });
+  const { runWriters: writers, resolvedRun: resolved } = await beforeEngine(
+    async () => {
+      const runWriters = await openWriters(admitted.task, stateDirectory);
+      const resolvedRun = await resolveReviewPullRequest({
+        options,
+        request,
+        task: admitted.task,
+        commands,
+        writers: runWriters,
+        stateDirectory,
+        hostAccess,
+      });
+      return { runWriters, resolvedRun };
+    },
+  );
   // The author checks have passed (the issue's author at admission), so lock the issue's conversation. Managed
   // admission (`assertCanonicalAdmission`) runs later and may still refuse the owner's request. A review does not lock
   // its pull request: GitHub refuses the App's own review comment on a locked pull request (HTTP 403).
   if (writers && !request && options.issue !== undefined)
-    await lockRequestConversation(writers.tracker, { number: options.issue });
+    await beforeEngine(() =>
+      lockRequestConversation(writers.tracker, { number: options.issue }),
+    );
   return executeAdmittedRun(
     { ...admitted, task: resolved.task },
     {

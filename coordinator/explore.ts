@@ -14,6 +14,7 @@ import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
 
 import { createProcessDiagnostics } from "./process-diagnostics.ts";
 import { admitActivity } from "./activity.ts";
+import { reportUnstartedRun } from "./request-refusal.ts";
 import type { ExecutionDeps } from "./execution-inputs.ts";
 import { saveRecordAtomically } from "./save-record.ts";
 import { createExploreGithub } from "./explore/github.ts";
@@ -51,6 +52,73 @@ interface ExploreDependencies {
   writeRunRecord?: WriteRunRecord;
 }
 
+// An operator's model flags, settled before the run starts: one that is refused is a usage error and leaves no label,
+// as `validateRunOptions` does for an Implement run.
+function selectExploreModel(options: ParsedExploreOptions) {
+  // With no model flag the issue's footer or the Explore default decides, after the investigation checks the author.
+  if (options.runner !== "sandcastle" || namesModel(options)) {
+    options.modelSelection = resolveModelSelection(options) as
+      | ModelSelection
+      | undefined;
+    if (options.modelSelection) {
+      assertModelSelection(options.modelSelection);
+      Object.assign(
+        options,
+        selectedModelOptions(options, options.modelSelection),
+      );
+    }
+  }
+}
+
+// The run's starting commit, id and state directory, all settled before the lease is taken.
+function exploreStart(options: ParsedExploreOptions) {
+  const head =
+    options.startingCommit ??
+    hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
+  const id = `explore-${randomUUID()}`;
+  Object.assign(options, { branch: `factory/${id}`, exploration: true });
+  const directory = options.stateDir
+    ? resolve(options.stateDir)
+    : defaultStateDirectory();
+  ensurePrivateDirectory(directory);
+  return { head, id, directory };
+}
+
+function reportUnstartedExplore(
+  options: ParsedExploreOptions,
+  repo: string,
+  createGithub: ExploreDependencies["createExploreGithub"],
+  canonicalDirectory: string,
+  ownLease: boolean,
+) {
+  return reportUnstartedRun(
+    { repo, issue: options.issue },
+    () => createGithub({ repo, activityIssue: options.issue }),
+    {
+      stateDirectory: options.stateDir
+        ? resolve(options.stateDir)
+        : defaultStateDirectory(),
+      canonicalDirectory,
+      fixture: options.runner === "fixture",
+      ownLease,
+    },
+  );
+}
+
+// The run's start; a failure of it is reported as a run that never started, then rethrown unchanged.
+async function startOrReport(
+  options: ParsedExploreOptions,
+  report: (ownLease: boolean) => Promise<void>,
+) {
+  selectExploreModel(options);
+  try {
+    return exploreStart(options);
+  } catch (error) {
+    await report(false);
+    throw error;
+  }
+}
+
 export async function runExploreCommand(
   args: string[],
   {
@@ -65,29 +133,21 @@ export async function runExploreCommand(
 ) {
   const { publishing, options, repo } = parseExploreOptions(args);
   if (publishing) return publishExploreRun(options, repo, createGithub);
-  // With no model flag the issue's footer or the Explore default decides, after the investigation checks the author.
-  if (options.runner !== "sandcastle" || namesModel(options)) {
-    options.modelSelection = resolveModelSelection(options) as
-      | ModelSelection
-      | undefined;
-    if (options.modelSelection) {
-      assertModelSelection(options.modelSelection);
-      Object.assign(
-        options,
-        selectedModelOptions(options, options.modelSelection),
-      );
-    }
-  }
-  const head =
-    options.startingCommit ??
-    hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
-  const id: string = `explore-${randomUUID()}`;
-  Object.assign(options, { branch: `factory/${id}`, exploration: true });
-  const directory = options.stateDir
-    ? resolve(options.stateDir)
-    : defaultStateDirectory();
-  ensurePrivateDirectory(directory);
+  // A run that fails before its investigation starts has no accepted record to end a label from: its request is
+  // consumed and nothing retries it, so it leaves `agent:needs-attention`. A request that finds the lease held changes
+  // no label: it belongs to the run that holds it.
+  const reportUnstarted = (ownLease: boolean) =>
+    reportUnstartedExplore(
+      options,
+      repo,
+      createGithub,
+      canonicalDirectory,
+      ownLease,
+    );
+  const { head, id, directory } = await startOrReport(options, reportUnstarted);
   const lease = await acquireLease(directory, id, repo);
+  // Set once the managed admission has passed (a refusal of it chose no label) and until the investigation starts.
+  let settingUp = false;
   let lifecycle;
   let state!: ExploreRunState;
   const revision = resolveCoordinatorRevision();
@@ -117,6 +177,7 @@ export async function runExploreCommand(
       persist: (path, record) =>
         saveRecord(path, `${JSON.stringify(record, null, 2)}\n`),
     });
+    settingUp = true;
     lifecycle = createProcessDiagnostics({
       diagnosticsDirectory: join(directory, "diagnostics", id),
       taskId: id,
@@ -188,6 +249,8 @@ export async function runExploreCommand(
         signal.removeEventListener("abort", abort);
       }
     };
+    // From here the run's own lifecycle ends its label (`finalizeExplore`).
+    settingUp = false;
     try {
       await runExploreInvestigation({
         state,
@@ -243,6 +306,9 @@ export async function runExploreCommand(
         id,
       });
     }
+  } catch (error) {
+    if (settingUp) await reportUnstarted(true);
+    throw error;
   } finally {
     await releaseLease(lease, id);
   }

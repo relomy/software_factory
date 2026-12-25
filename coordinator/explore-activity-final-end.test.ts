@@ -83,7 +83,7 @@ test("a failed authoritative final save permits no removal, keeps the attempt, a
     await releaseLease(lease, "next");
   }));
 
-test("a fallible setup step after lease acquisition releases the lease and touches no label", () =>
+test("a fallible setup step after lease acquisition releases the lease and adds only agent:needs-attention", () =>
   withExploreFixture(async (fixture) => {
     // The runtime directory cannot be created because its parent is a file.
     await writeFile(join(fixture.canonical, "runtime"), "not a directory");
@@ -93,7 +93,9 @@ test("a fallible setup step after lease acquisition releases the lease and touch
       rejects: true,
     });
     assert.ok(out.thrown);
-    assert.deepEqual(tracker.calls, []);
+    // The run never started, so it leaves the one label a run that fails before acceptance leaves, and no other.
+    assert.deepEqual(operations(tracker), ["add"]);
+    assert.deepEqual(tracker.labels, ["bug", "agent:needs-attention"]);
     assert.equal(seams.phaseRunners.length, 0);
     const lease = await acquireLease(fixture.canonical, "next");
     await releaseLease(lease, "next");

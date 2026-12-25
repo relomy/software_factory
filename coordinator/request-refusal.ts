@@ -3,7 +3,10 @@
 // leaves one issue comment)") or Explore model refusal. A refusal makes at most two GitHub writes, the comment and,
 // when the owner must act, the `agent:needs-attention` label (`REFUSAL_LABEL`); a routing input that could not be read
 // gets the label only. Both go through the run's own writer session; when it cannot write, the refusal stays in the
-// failed run.
+// failed run. A run that fails before it starts is not a refusal: `reportUnstartedRun` adds `agent:needs-attention`
+// to its issue through the same session and writes no comment.
+import { resolveActivityScope } from "./activity.ts";
+import { leaseCovers, listLeases } from "./lease.ts";
 import { RUN_UUID } from "./execution-run.ts";
 import { findByMarker } from "./markers.ts";
 
@@ -202,6 +205,14 @@ const labelRepair = (label: string, issue: number) =>
 async function labelRefusal(facts: RequestRefusalFacts, client: CommentClient) {
   const label = REFUSAL_LABEL[closedRefusalCode(facts.code)];
   if (label === null) return;
+  await addLabel(facts, label, client);
+}
+
+async function addLabel(
+  facts: Pick<RequestRefusalFacts, "repo" | "issue">,
+  label: string,
+  client: CommentClient,
+) {
   try {
     if (typeof client.addIssueLabel !== "function")
       throw new Error("The writer has no issue label transport");
@@ -209,4 +220,59 @@ async function labelRefusal(facts: RequestRefusalFacts, client: CommentClient) {
   } catch {
     console.error(labelRepair(label, facts.issue));
   }
+}
+
+// Where a run that failed before it started ran: only a managed run (the canonical state directory, as for any other
+// label) that is not the fixture runner may leave a label; a run in another state directory touches none.
+// A lease that covers the repository belongs to a run in progress, whose labels are not this request's to change; the
+// run's own lease (`ownLease`) does not count.
+interface UnstartedScope {
+  stateDirectory: string;
+  canonicalDirectory: string;
+  fixture: boolean;
+  ownLease?: boolean;
+}
+
+async function mayLabelUnstarted(
+  { stateDirectory, canonicalDirectory, fixture, ownLease }: UnstartedScope,
+  repo: string,
+) {
+  if (fixture) return false;
+  if (
+    !(await resolveActivityScope({ stateDirectory, canonicalDirectory }))
+      .managed
+  )
+    return false;
+  return (
+    ownLease === true ||
+    !(await listLeases(stateDirectory)).some(({ path }) =>
+      leaseCovers(path, repo),
+    )
+  );
+}
+
+/**
+ * A request that failed before its run started (no refusal chose a label, so none was written): its request is
+ * consumed and nothing retries it, so it leaves `agent:needs-attention` and no comment, when its scope allows (`mayLabelUnstarted`: the canonical state directory, no run holding the lease). `tracker`
+ * opens the run's writer on demand; when it cannot open, the manual repair is logged. Never throws, so it cannot hide the failure.
+ */
+export async function reportUnstartedRun(
+  facts: Pick<RequestRefusalFacts, "repo" | "issue">,
+  tracker: () => Promise<unknown>,
+  scope: UnstartedScope,
+): Promise<void> {
+  const label = "agent:needs-attention";
+  try {
+    if (!(await mayLabelUnstarted(scope, facts.repo))) return;
+  } catch {
+    return;
+  }
+  let client: CommentClient;
+  try {
+    client = commentClientOf(await tracker());
+  } catch {
+    console.error(labelRepair(label, facts.issue));
+    return;
+  }
+  await addLabel(facts, label, client);
 }
