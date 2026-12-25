@@ -89,7 +89,10 @@ export function resolveActivityTarget({
 export const describeActivityTarget = (target: ActivityTarget) =>
   `${target.kind === "issue" ? "issue" : "pull request"} ${target.repo}#${target.number}`;
 
-const sameActivityTarget = (left: ActivityTarget, right: ActivityTarget) =>
+export const sameActivityTarget = (
+  left: ActivityTarget,
+  right: ActivityTarget,
+) =>
   left.repo.toLowerCase() === right.repo.toLowerCase() &&
   left.number === right.number &&
   left.kind === right.kind;

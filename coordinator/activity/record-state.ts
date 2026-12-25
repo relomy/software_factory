@@ -53,7 +53,9 @@ interface AttentionState {
   kind?: string;
   updateBranch?: { outcome?: unknown } | null;
   publicationNeedsAttention?: unknown;
+  publication?: unknown;
   status?: string;
+  terminationReason?: unknown;
   activity?: { managesAttention?: unknown } | null;
   activityTarget?: unknown;
   sourceAssociation?: unknown;
@@ -88,12 +90,30 @@ export function publishedPullRequestRepository(state: PublishedState) {
     : undefined;
 }
 
+/** An Explore whose report is not on the issue: a verdict it reached is not one the owner can read. */
+export function exploreReportUnpublished(
+  state?: {
+    publication?: unknown;
+  } | null,
+) {
+  return (
+    (state?.publication as { status?: unknown } | null | undefined)?.status !==
+    "published"
+  );
+}
+
 export function issueNeedsAttention(state?: AttentionState | null) {
   // An `update-branch` run needs the owner when its saved outcome says so.
   if (state?.kind === "update-branch")
     return (
       updateBranchEnded(state) &&
       UPDATE_BRANCH_NEEDS_OWNER.includes(state.updateBranch!.outcome as string)
+    );
+  // An accepted Explore that timed out or failed without a verdict, or whose report was never published, needs the owner.
+  if (state?.kind === "explore")
+    return (
+      typeof state.terminationReason === "string" &&
+      (state.terminationReason !== "normal" || exploreReportUnpublished(state))
     );
   const outcome = readRunOutcome(state);
   // A Review needs attention when it ends `failed`, `checks-failed` or `needs-human`.

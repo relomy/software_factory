@@ -56,7 +56,7 @@ test("the deadline path ends with final-end evidence before the label is removed
     const state = await fixture.savedExplore();
     assert.equal(state.terminationReason, "deadline");
     assert.equal(exploreFinalEnded(state), true);
-    assert.deepEqual(tracker.labels, ["bug"]);
+    assert.deepEqual(tracker.labels, ["bug", "agent:needs-attention"]);
   }));
 
 test("a failed authoritative final save permits no removal, keeps the attempt, and still releases the lease", () =>

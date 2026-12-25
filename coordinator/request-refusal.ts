@@ -1,7 +1,9 @@
 // A refused request, as the operator reads it: the closed next action per refusal code (shared with the Actions
 // summary) and one factory-marked issue comment per refused Implement request (ADR 0009, "Amendment (a routing refusal
-// leaves one issue comment)") or Explore model refusal. The comment is the only GitHub write a refusal makes and goes
-// through the run's own writer session; when that cannot post, the refusal stays in the failed run.
+// leaves one issue comment)") or Explore model refusal. A refusal makes at most two GitHub writes, the comment and,
+// when the owner must act, the `agent:needs-attention` label (`REFUSAL_LABEL`); a routing input that could not be read
+// gets the label only. Both go through the run's own writer session; when it cannot write, the refusal stays in the
+// failed run.
 import { RUN_UUID } from "./execution-run.ts";
 import { findByMarker } from "./markers.ts";
 
@@ -35,6 +37,40 @@ export const REQUEST_NEXT_ACTION = {
 /** The closed set of refusal codes a summary or comment may name. */
 export type RefusalCode = keyof typeof REQUEST_NEXT_ACTION;
 
+/** The refusal codes of a Review request, which name a pull request and post no comment. */
+type ReviewRefusalCode =
+  | "untrusted-author"
+  | "not-open"
+  | "cross-repository"
+  | "unverified-marker";
+
+/**
+ * What each refusal leaves on the issue: `agent:needs-attention` when the owner must act (change something before the
+ * same request can succeed, or see that the factory could not read an input and nothing retries the request), nothing
+ * when the request only has to wait. A refusal never touches the labels of a run that is
+ * in progress (`running`). The review codes name a pull request, which the issue alert does not read, so they leave none.
+ */
+export const REFUSAL_LABEL = {
+  "no-new-input": "agent:needs-attention",
+  "cap-reached": "agent:needs-attention",
+  running: null,
+  "human-review": null,
+  published: "agent:needs-attention",
+  "cleanup-unconfirmed": "agent:needs-attention",
+  "unavailable-record": "agent:needs-attention",
+  "routing-input-unavailable": "agent:needs-attention",
+  "not-retryable": "agent:needs-attention",
+  "publication-recovery": "agent:needs-attention",
+  "workflow-files-need-human": "agent:needs-attention",
+  "open-blocker": null,
+  "blockers-unreadable": "agent:needs-attention",
+  "model-not-allowed": "agent:needs-attention",
+  "untrusted-author": null,
+  "not-open": null,
+  "cross-repository": null,
+  "unverified-marker": null,
+} as const satisfies Record<RefusalCode | ReviewRefusalCode, string | null>;
+
 /** The code a summary or comment may name: a refusal outside the closed set reads as `not-retryable`. */
 export function closedRefusalCode(code: string | undefined): RefusalCode {
   return code !== undefined && Object.hasOwn(REQUEST_NEXT_ACTION, code)
@@ -48,15 +84,28 @@ export interface RequestRefusalFacts {
   /** The refusal's closed explanation, when the route decided it; absent for a refusal the engine raised. */
   message?: string | undefined;
   taskId: string;
+  /** The repository of the issue, which the label write names. */
+  repo: string;
   /** The saved run the request was refused against; null when the record names none. */
   runId: string | null;
   issue: number;
+  /** `false` for a routing input that could not be read, which leaves the label only (ADR 0009). */
+  comment?: false;
 }
 
-export type RefusalCommentStatus = "posted" | "already-present" | "failed";
+export type RefusalCommentStatus =
+  | "posted"
+  | "already-present"
+  | "skipped"
+  | "failed";
 
-/** The issue comments, as far as the refusal reads them: the writer's tracker. */
+/** The issue comments and labels, as far as the refusal reads and writes them: the writer's tracker. */
 interface CommentClient {
+  addIssueLabel?(request: {
+    repo: string;
+    issue: number;
+    label: string;
+  }): Promise<unknown>;
   listComments(
     issue: number,
   ): Promise<readonly { id?: number; body?: string | null }[]>;
@@ -100,16 +149,38 @@ function commentClientOf(tracker: unknown): CommentClient {
 
 /**
  * Posts the refusal comment unless one with the same marker (task, saved run and code) is already on the issue, so a
- * repeated label does not stack comments. `tracker` opens the run's writer on demand: when it cannot open or the
- * post fails, nothing else is attempted and the refusal stays in the failed run's step summary. Never throws, so it
- * cannot hide the refusal it reports.
+ * repeated label does not stack comments (`comment: false` posts none), then adds the code's label, whether or not the
+ * comment was posted. `tracker` opens the run's writer on demand: when it cannot open, nothing is written and the
+ * refusal stays in the failed run's step summary. Never throws, so it cannot hide the refusal it reports.
  */
 export async function reportRequestRefusal(
   facts: RequestRefusalFacts,
   tracker: () => Promise<unknown>,
 ): Promise<RefusalCommentStatus> {
+  let client: CommentClient;
   try {
-    const client = commentClientOf(await tracker());
+    client = commentClientOf(await tracker());
+  } catch {
+    if (facts.comment !== false)
+      console.error("Could not post the request refusal comment on the issue");
+    // The same writer would have added the label, so its repair is by hand too.
+    const label = REFUSAL_LABEL[closedRefusalCode(facts.code)];
+    if (label !== null) console.error(labelRepair(label, facts.issue));
+    return "failed";
+  }
+  const status =
+    facts.comment === false
+      ? "skipped"
+      : await postRefusalComment(facts, client);
+  await labelRefusal(facts, client);
+  return status;
+}
+
+async function postRefusalComment(
+  facts: RequestRefusalFacts,
+  client: CommentClient,
+): Promise<RefusalCommentStatus> {
+  try {
     const existing = findByMarker(
       await client.listComments(facts.issue),
       refusalMarker(facts),
@@ -121,5 +192,21 @@ export async function reportRequestRefusal(
     // No error text: it can carry GitHub response detail the closed summary keeps out.
     console.error("Could not post the request refusal comment on the issue");
     return "failed";
+  }
+}
+
+const labelRepair = (label: string, issue: number) =>
+  `Could not add the ${label} label to issue #${issue}; add it in GitHub by hand`;
+
+// A refusal the owner must act on leaves `agent:needs-attention`; a failed write only warns, with the repair by hand.
+async function labelRefusal(facts: RequestRefusalFacts, client: CommentClient) {
+  const label = REFUSAL_LABEL[closedRefusalCode(facts.code)];
+  if (label === null) return;
+  try {
+    if (typeof client.addIssueLabel !== "function")
+      throw new Error("The writer has no issue label transport");
+    await client.addIssueLabel({ repo: facts.repo, issue: facts.issue, label });
+  } catch {
+    console.error(labelRepair(label, facts.issue));
   }
 }

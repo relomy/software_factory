@@ -125,6 +125,7 @@ export async function runTask(
   }
   let activity: Awaited<ReturnType<typeof admitActivity>> | undefined;
   let state: SavedRun | undefined;
+  let refused = false;
   // Observers receive only closed lifecycle facts and never decide execution.
   const observe = (kind: string, facts: object) => {
     try {
@@ -224,8 +225,12 @@ export async function runTask(
       observationIdentity,
       phaseObservation,
     });
+  } catch (error) {
+    refused = (error as { stopCode?: unknown } | null)?.stopCode === "refusal";
+    throw error;
   } finally {
     await cleanUpRun({
+      refused,
       phaseRunner,
       lock,
       state,

@@ -1,5 +1,7 @@
 // The run path shared by `run` and `review`: admission, execution inputs, writers, the review pull request and
 // the admitted run, with the Actions request summary around it. Private to `coordinator/cli.ts`.
+import { resolve } from "node:path";
+import { repositorySlug } from "../host-git.ts";
 import { writeRequestSummary } from "../actions-summary.ts";
 import { ReviewRefusal } from "../review-request.ts";
 import { validateRunOptions, type CliOptions } from "../cli-options.ts";
@@ -75,9 +77,13 @@ async function executeRun(
   const reportRefusal = ({
     stateDirectory,
     ...refusal
-  }: RequestRefusalFacts & { stateDirectory: string }) =>
+  }: Omit<RequestRefusalFacts, "repo"> & { stateDirectory: string }) =>
     reportRequestRefusal(
-      refusal,
+      // Admission has resolved this checkout's repository, so the issue's repository is known.
+      {
+        ...refusal,
+        repo: repositorySlug(resolve(options.repositoryPath!)) as string,
+      },
       async () =>
         (
           await createRunWriters({

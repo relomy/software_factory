@@ -7,6 +7,8 @@ import { isMissing } from "../missing-file.ts";
 
 export const ACTIVITY_LABEL = "agent:in-progress";
 export const ATTENTION_LABEL = "agent:needs-attention";
+/** The label an Explore leaves when its verdict wants the owner; nothing removes it but the owner. */
+export const DECISION_LABEL = "needs-decision";
 // One small total budget per synchronization (observe, delta, verify and at most one fresh retry).
 export const SYNC_BUDGET_MS = 10_000;
 const DETAIL_LIMIT = 300;

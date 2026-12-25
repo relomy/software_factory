@@ -46,9 +46,17 @@ import { parseRecordedRunRepository } from "./saved-run-validation.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import { issueActivity } from "./source-association-request.ts";
 import { installRunAbort } from "./run-abort.ts";
-// Two non-null assertions, links the types cannot express (a guard would be new behaviour):
+function retryRefusalFacts(
+  { code }: { code: string },
+  taskId: string,
+  runId: string | null,
+  source: { repo: string; issue: number },
+) {
+  return { code, taskId, runId, ...source };
+}
+// Three non-null assertions, links the types cannot express (a guard would be new behaviour):
 // `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`), and
-// `options.issue!` in a retry refusal (a retry is routed from `--issue`).
+// `options.issue!` and `sourceIssue!` in a retry refusal (a retry is routed from `--issue`, which names the source issue).
 export async function executeAdmittedRun(
   {
     task,
@@ -297,12 +305,10 @@ export async function executeAdmittedRun(
         .then((record) => executionRun(record ?? {}, task.id).runId)
         .catch(() => null);
       await reportRequestRefusal(
-        {
-          code: error.code,
-          taskId: task.id,
-          runId: refusedRun,
+        retryRefusalFacts(error, task.id, refusedRun, {
+          repo: sourceIssue!.repo,
           issue: options.issue!,
-        },
+        }),
         async () => writers?.tracker,
       );
       throw error;

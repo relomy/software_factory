@@ -4,7 +4,7 @@ import test from "node:test";
 import { CHECKS_FAILED_KIND_BASIS } from "./checks-failed-kind.ts";
 import { buildRunReport } from "./report.ts";
 import { invalidResultState } from "./report-fixtures.ts";
-import { REQUEST_NEXT_ACTION } from "./request-refusal.ts";
+import { REFUSAL_LABEL, REQUEST_NEXT_ACTION } from "./request-refusal.ts";
 import { NEW_INPUT } from "./retry.ts";
 import {
   REVIEW_REFUSAL_CODES,
@@ -271,6 +271,21 @@ test("each row's exit code, job conclusion, stop category, Retried and Your acti
 test("each refusal row's Your action is the refusal comment's next action", () => {
   for (const [code, next] of Object.entries(REQUEST_NEXT_ACTION))
     assert.equal(readRows().get(`refused/${code}`)!.action, next, code);
+});
+
+test("each refusal row shows the label its code leaves", () => {
+  for (const [code, label] of Object.entries(REFUSAL_LABEL)) {
+    const cell = readRows().get(`refused/${code}`)!.labels;
+    if (label === null) assert.match(cell, /^none/u, code);
+    else assert.match(cell, /^\+`needs-attention` on the issue/u, code);
+  }
+});
+
+test("every refusal code is classified, so none is missing from the label rule", () => {
+  const codes = [...readRows().keys()]
+    .filter((key) => key.startsWith("refused/"))
+    .map((key) => key.slice("refused/".length));
+  assert.deepEqual(codes.sort(), Object.keys(REFUSAL_LABEL).sort());
 });
 
 test("every stop category and every End status appears in the table", () => {

@@ -51,9 +51,14 @@ const earlyFailures = {
 
 // The writer's issue comment transport, as the production tracker offers it: `comments` is what is on the issue.
 function commentTracker(comments = []) {
+  const labels = [];
   return {
     comments,
+    labels,
     tracker: {
+      addIssueLabel: async (request) => {
+        labels.push(request);
+      },
       listComments: async () => comments,
       createComment: async (issue, body) => {
         comments.push({ id: comments.length + 1, issue, body });
@@ -332,14 +337,18 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
     }, kind));
 
 // A `no-new` fixture is refused with `no-new-input`: the saved request's comments are unchanged.
-const refuse = ({ repo, stateDir }, createWriters) =>
+const refuse = (
+  { repo, stateDir },
+  createWriters,
+  fetchIssue = async () => ({
+    title: "Task",
+    body: "Do it",
+    comments: ["old comment"],
+  }),
+) =>
   main(routeArgs(repo, stateDir), {
     coordinatorIdentity,
-    fetchIssue: async () => ({
-      title: "Task",
-      body: "Do it",
-      comments: ["old comment"],
-    }),
+    fetchIssue,
     createWriters,
     createPhaseRunner: async () => ({
       run() {
@@ -383,8 +392,10 @@ test("a refused request whose writers cannot open posts nothing and fails with i
         }),
         /post a comment on the issue/,
       );
+      // The same writer would have added the label, so both are reported.
       assert.deepEqual(logged, [
         "Could not post the request refusal comment on the issue",
+        "Could not add the agent:needs-attention label to issue #1; add it in GitHub by hand",
       ]);
     });
     // One attempt to open the writers, and no other route to the issue.
@@ -409,3 +420,51 @@ test("a refusal comment that fails to post is not retried through another write 
     });
     assert.equal(posts, 1);
   }, "no-new"));
+
+// A routing input that cannot be read ends the request before any route: no comment (ADR 0009), only the label.
+const attention = {
+  repo: "owner/repo",
+  issue: 1,
+  label: "agent:needs-attention",
+};
+for (const [input, breakInput, fetchIssue, error] of [
+  [
+    "issue",
+    async () => {},
+    async () => {
+      throw new Error("issue read failed");
+    },
+    /issue read failed/u,
+  ],
+  [
+    "saved record",
+    async ({ stateDir, taskId }) =>
+      writeFile(join(stateDir, `${taskId}.json`), "not json"),
+    undefined,
+    /JSON/u,
+  ],
+  [
+    "main tip",
+    async ({ repo }) => git(repo, "branch", "-m", "main", "other"),
+    undefined,
+    /Cannot resolve main to a commit/u,
+  ],
+])
+  test(`a request whose ${input} cannot be read adds only the attention label`, () =>
+    fixture(async (paths) => {
+      await breakInput(paths);
+      const { tracker, comments, labels } = commentTracker();
+      await quietly(async (logged) => {
+        await assert.rejects(
+          refuse(
+            paths,
+            () => ({ identity: { mode: "gh-fallback" }, tracker }),
+            fetchIssue,
+          ),
+          error,
+        );
+        assert.deepEqual(logged, []);
+      });
+      assert.deepEqual(labels, [attention]);
+      assert.deepEqual(comments, []);
+    }, "no-new"));
