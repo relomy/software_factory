@@ -109,20 +109,6 @@ async function executeRun(
       // The failure being reported stays the run's error.
     }
   };
-  const execution = {
-    ...dependencies,
-    createPhaseRunner: (async (
-      ...runner: Parameters<typeof dependencies.createPhaseRunner>
-    ) => {
-      try {
-        return await dependencies.createPhaseRunner(...runner);
-      } catch (error) {
-        await attendFailure();
-        throw error;
-      }
-    }) as typeof dependencies.createPhaseRunner,
-  };
-  const { hostAccess } = execution;
   const beforeEngine = async <T>(step: () => Promise<T>): Promise<T> => {
     try {
       return await step();
@@ -131,6 +117,16 @@ async function executeRun(
       throw error;
     }
   };
+  const execution = {
+    ...dependencies,
+    createPhaseRunner: ((
+      ...runner: Parameters<typeof dependencies.createPhaseRunner>
+    ) =>
+      beforeEngine(() =>
+        dependencies.createPhaseRunner(...runner),
+      )) as typeof dependencies.createPhaseRunner,
+  };
+  const { hostAccess } = execution;
   // The writer session is opened in `main` before admission; a refusal builds the run's writers from it on demand, so
   // its comment goes through the same session and no other.
   const reportRefusal = ({
