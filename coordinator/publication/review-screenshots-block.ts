@@ -127,21 +127,20 @@ function tableOf(images: ReviewScreenshots["images"]) {
   const befores = images.filter(({ name }) => BEFORE.test(name));
   const paired = new Set<string>();
   type Image = ReviewScreenshots["images"][number];
-  const rows: { label: string; before?: Image; after?: Image }[] = afters.map(
-    (after) => {
-      const before = befores.find(
-        ({ name }) => !paired.has(name) && keyOf(name) === keyOf(after.name),
-      );
-      if (before) paired.add(before.name);
-      return { label: after.name, before, after };
-    },
-  );
+  type Row = { label: string; before?: Image; after?: Image };
+  const rows: Row[] = afters.map((after) => {
+    const before = befores.find(
+      ({ name }) => !paired.has(name) && keyOf(name) === keyOf(after.name),
+    );
+    if (before) paired.add(before.name);
+    return { label: after.name, before, after };
+  });
   for (const before of befores)
     if (!paired.has(before.name)) rows.push({ label: before.name, before });
-  const phone = (row: (typeof rows)[number]) => PHONE.test(keyOf(row.label));
+  const phone = (row: Row) => PHONE.test(keyOf(row.label));
   const ordered = [...rows.filter(phone), ...rows.filter((r) => !phone(r))];
   const withBefore = befores.length > 0;
-  const table = (part: typeof rows) =>
+  const table = (part: Row[]) =>
     withBefore
       ? [
           "| Screenshot | Before | After |",
