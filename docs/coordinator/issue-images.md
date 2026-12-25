@@ -1,6 +1,6 @@
 # Issue images
 
-An issue that holds a mock-up or a screenshot reaches the agents as a link, and the sandbox holds no GitHub credential, so a link to an image in a private repository answers 404 there. Before the first model phase of `run --issue`, the coordinator downloads the images of the issue body and names the files in the prompt. `coordinator/issue-images.ts` does the download; `coordinator/issue-fetcher.ts` calls it.
+An issue that holds a mock-up or a screenshot reaches the agents as a link, and the sandbox holds no GitHub credential, so a link to an image in a private repository answers 404 there. Before the first model phase of `run --issue`, and of `review --pr` (the automatic review) for the issue the review already reads as its source issue, the coordinator downloads the images of the issue body and names the files in the prompt. A correction that follows from a review gets the same files. `run --review-pr` gets no images: it takes a hand-written task file and reads no issue. A pull request with no source issue, or whose issue has no image, gets the prompts it always had, and a closing reference that names a pull request downloads nothing. `coordinator/issue-images.ts` does the download; `coordinator/issue-fetcher.ts` calls it.
 
 ## How an image is downloaded
 
@@ -34,4 +34,4 @@ A refused or failed image never fails the run, and neither does a failed read of
 
 ## The prompt
 
-The implementation, review and correction prompts take `{{issueImages}}` after the task request: each file's path, alt text and place as task data, and the instruction to open the images that matter. A mock-up is built to, and the review compares its own screenshots with it. See [the prompts README](../../coordinator/prompts/README.md).
+The implementation, review (including the first turn of a pull request review) and correction prompts take `{{issueImages}}` after the task request: each file's path, alt text and place as task data, and the instruction to open the images that matter. A mock-up is built to, and the review compares its own screenshots with it. See [the prompts README](../../coordinator/prompts/README.md).

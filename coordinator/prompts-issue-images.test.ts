@@ -50,3 +50,14 @@ for (const phase of ["implementation", "review", "correction"])
       /\{\{issueImages\}\}/u,
     );
   });
+
+test("the first turn of a pull request review names each image file", async () => {
+  const built = await buildPhasePrompt(
+    "review",
+    withImages,
+    { ...context, prReview: true },
+    ["npm test"],
+  );
+  assert.ok(String(built.arguments.issueImages).includes("image-1.png"));
+  assert.ok(built.template.includes("{{issueImages}}"));
+});

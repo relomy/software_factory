@@ -145,6 +145,42 @@ test("a review request supplies source issue text to the phase task while labell
     });
   }));
 
+test("a review names its own inputs folder to the source issue read and carries the images to the phase task", () =>
+  withReviewRequest({}, async ({ deps, args }) => {
+    const images = {
+      directory: "",
+      images: [{ path: "/x/image-1.png", alt: "Home", place: "line 1" }],
+      failures: [],
+    };
+    let folder: string | undefined;
+    let seen: { id?: string; input?: { images?: unknown } } | undefined;
+    const withImages = {
+      ...deps,
+      fetchIssue: async (
+        _repo: string,
+        _issue: number,
+        options?: { inputsDirectory?: string },
+      ) => {
+        folder = options?.inputsDirectory;
+        return { title: "T", body: "B", images };
+      },
+      createPhaseRunner: async () => ({
+        async run(
+          phase: string,
+          options: { task: { id?: string; input?: { images?: unknown } } },
+        ) {
+          seen = options.task;
+          if (phase === "checks") return { result: "passed" };
+          return { result: "failed", findings: ["red"] };
+        },
+      }),
+    };
+    await runCli(args(), withImages);
+    assert.match(folder ?? "", /\/inputs\/review-7-[a-f0-9]{8}$/u);
+    assert.ok(folder?.endsWith(`/inputs/${seen?.id}`));
+    assert.deepEqual(seen?.input?.images, images);
+  }));
+
 test("a review of a pull request written by an untrusted author is refused before any model turn", () =>
   withReviewRequest(
     { pr: { author: { login: "mallory", association: "NONE" } } },
