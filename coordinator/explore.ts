@@ -96,7 +96,7 @@ export async function runExploreCommand(
   // A run that fails before its investigation starts has no accepted record to end a label from: its request is
   // consumed and nothing retries it, so it leaves `agent:needs-attention`. A request that finds the lease held changes
   // no label: it belongs to the run that holds it.
-  const attendFailure = () =>
+  const reportUnstarted = () =>
     reportUnstartedRun({ repo, issue: options.issue }, () =>
       createGithub({ repo, activityIssue: options.issue }),
     );
@@ -104,7 +104,7 @@ export async function runExploreCommand(
   try {
     start = exploreStart(options);
   } catch (error) {
-    await attendFailure();
+    await reportUnstarted();
     throw error;
   }
   const { head, id, directory } = start;
@@ -270,7 +270,7 @@ export async function runExploreCommand(
       });
     }
   } catch (error) {
-    if (settingUp) await attendFailure();
+    if (settingUp) await reportUnstarted();
     throw error;
   } finally {
     await releaseLease(lease, id);

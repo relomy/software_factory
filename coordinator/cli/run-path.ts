@@ -84,7 +84,7 @@ async function executeRun(
   let refusalReported = false;
   // A requested Implement run that fails before the engine starts it: its request is consumed and nothing retries it,
   // so it leaves `agent:needs-attention`. From the engine on, the run's own lifecycle labels.
-  const attendFailure = async () => {
+  const reportUnstarted = async () => {
     if (
       refusalReported ||
       options.noWriters ||
@@ -113,7 +113,7 @@ async function executeRun(
     try {
       return await step();
     } catch (error) {
-      await attendFailure();
+      await reportUnstarted();
       throw error;
     }
   };
