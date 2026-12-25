@@ -298,3 +298,89 @@ test("a reason outside the fixed set, such as raw server output, never reaches t
   assert.doesNotMatch(result, /EADDRINUSE/u);
   assert.equal(blocks(result), 1);
 });
+
+const rowsOf = (text: string) => text.match(/^\| `[^\n]*$/gmu) ?? [];
+
+test("before--ready--390 and after--ready-390 share one row; other states or widths do not pair", () => {
+  const result = withReviewScreenshotsBlock(
+    body(PLACEHOLDER),
+    shots({
+      images: [
+        img("before--ready--390.png"),
+        img("after--ready-390.png"),
+        img("before--busy--390.png"),
+        img("after--ready-1280.png"),
+      ],
+    }),
+  );
+  const rows = rowsOf(result);
+  assert.equal(rows.length, 3);
+  assert.ok(
+    rows.some(
+      (row) =>
+        row.includes("![before--ready--390.png]") &&
+        row.includes("![after--ready-390.png]"),
+    ),
+  );
+  assert.ok(
+    rows.every(
+      (row) =>
+        (row.match(/!\[/gu) ?? []).length === 1 || row.includes("ready-390"),
+    ),
+  );
+});
+
+test("phone-width rows come before other rows, otherwise in order", () => {
+  const result = withReviewScreenshotsBlock(
+    body(PLACEHOLDER),
+    shots({
+      images: [
+        img("a--1280.png"),
+        img("b--390.png"),
+        img("c--768.png"),
+        img("d--390.png"),
+      ],
+    }),
+  );
+  assert.deepEqual(
+    rowsOf(result).map((row) => /`([^`]*)`/u.exec(row)![1]),
+    ["b--390.png", "d--390.png", "a--1280.png", "c--768.png"],
+  );
+});
+
+test("more than 3 rows fold the rest in one details; 3 or fewer do not", () => {
+  const many = ["a", "b", "c", "d", "e"].map((n) => img(`${n}--390.png`));
+  const result = withReviewScreenshotsBlock(
+    body(PLACEHOLDER),
+    shots({ images: many }),
+  );
+  assert.equal(result.split("<details>").length - 1, 1);
+  assert.equal(result.split("</details>").length - 1, 1);
+  const at = result.indexOf("<details>");
+  assert.equal(rowsOf(result.slice(0, at)).length, 3);
+  assert.equal(rowsOf(result.slice(at)).length, 2);
+  assert.ok(result.indexOf("</details>") < result.indexOf(END));
+  const three = withReviewScreenshotsBlock(
+    body(PLACEHOLDER),
+    shots({ images: many.slice(0, 3) }),
+  );
+  assert.doesNotMatch(three, /<details>/u);
+});
+
+test("replacing a folded block and moving its head keep it intact, once", () => {
+  const many = ["a", "b", "c", "d", "e"].map((n) => img(`${n}--390.png`));
+  const first = withReviewScreenshotsBlock(
+    body(PLACEHOLDER),
+    shots({ images: many }),
+  );
+  const second = withReviewScreenshotsBlock(first, shots({ images: many }));
+  assert.equal(second, first);
+  const moved = withReviewScreenshotsBlock(
+    first,
+    shots({ images: [], head: HEAD }),
+  );
+  assert.equal(blocks(moved), 1);
+  assert.equal(moved.split("<details>").length - 1, 1);
+  assert.equal(rowsOf(moved).length, 5);
+  assert.match(moved, /The head is now|published no new screenshots/u);
+});
