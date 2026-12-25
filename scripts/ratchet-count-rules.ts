@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseOxlintJson } from "./ratchet-oxlint.ts";
-import type { CountRule } from "./ratchet.ts";
+import { syntaxErrorRule, type CountRule } from "./ratchet.ts";
 
 export const linesRule = "eslint(max-lines-per-function)";
 export const complexityRule = "eslint(complexity)";
@@ -78,7 +78,10 @@ function lint(dir: string, name: string, content: string) {
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );
   if (result.error) throw result.error;
-  return parseOxlintJson(result.stdout);
+  const violations = parseOxlintJson(result.stdout);
+  const syntaxError = violations.find(({ rule }) => rule === syntaxErrorRule);
+  if (syntaxError) throw new Error(syntaxError.message);
+  return violations;
 }
 
 // Both rules measure the same text one after the other, and each text is
@@ -96,9 +99,9 @@ function excessOver(content: string): Record<string, number> {
 function measureWithOxlint(content: string): Record<string, number> {
   const dir = mkdtempSync(join(tmpdir(), "ratchet-count-"));
   try {
-    // A parse error comes back without a rule code, which parseOxlintJson
-    // rejects. JSX is one: the text is retried as .tsx, and a second failure
-    // propagates rather than reading as no excess.
+    // `lint` throws on a syntax error, which would otherwise read as no excess.
+    // JSX is one in a .ts file: the text is retried as .tsx, and a second
+    // failure propagates.
     let violations;
     try {
       violations = lint(dir, "measured.ts", content);
