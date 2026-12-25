@@ -90,7 +90,7 @@ async function planInputs(
 
 /** Removes (or, in a dry run, lists) the folders `planInputs` chooses and reports each; returns how many removals failed. */
 export async function pruneInputs(
-  directory: string,
+  stateDirectory: string,
   records: Records,
   prunedTasks: Set<string>,
   {
@@ -107,7 +107,7 @@ export async function pruneInputs(
 ) {
   let failed = 0;
   for (const { path, skipped } of await planInputs(
-    directory,
+    stateDirectory,
     records,
     prunedTasks,
   )) {
@@ -125,7 +125,7 @@ export async function pruneInputs(
     }
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time; nothing is retried.
-      await assertContained(path, join(directory, "inputs"));
+      await assertContained(path, join(stateDirectory, "inputs"));
       // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time; nothing is retried.
       await remove(path);
       stdout(`${path} pruned`);
