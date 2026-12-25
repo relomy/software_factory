@@ -58,7 +58,7 @@ export interface BrowserValidationEvidence {
 
 /** Records the screenshots a review's browser validation kept, only together with the commit they were taken at, and
  * each note only when there is one. The screenshot paths are kept absolute, resolved against the state directory. */
-export function recordScreenshotEvidence(
+export function recordKeptScreenshots(
   state: SavedReviewState,
   validation: BrowserValidationEvidence | undefined,
   stateDirectory: string,
@@ -75,8 +75,16 @@ export function recordScreenshotEvidence(
   if (validation?.beforeNote) state.reviewBeforeNote = validation.beforeNote;
 }
 
-/** The screenshot evidence a review kept, with a record that lacks it read as none. */
-export function readScreenshotEvidence(state: SavedReviewState) {
+/** The screenshots a review kept with their commit and the runner's notes. */
+export interface KeptScreenshots {
+  screenshots: ScreenshotFile[];
+  screenshotsCommit?: string;
+  unmetNote?: string;
+  beforeNote?: string;
+}
+
+/** The screenshots a review kept, with a record that lacks them read as none. */
+export function readKeptScreenshots(state: SavedReviewState): KeptScreenshots {
   return {
     screenshots: state.reviewScreenshots ?? [],
     screenshotsCommit: state.reviewScreenshotsCommit,

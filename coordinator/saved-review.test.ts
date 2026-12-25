@@ -3,9 +3,9 @@ import test from "node:test";
 import {
   clearReview,
   readReview,
-  readScreenshotEvidence,
+  readKeptScreenshots,
   recordReview,
-  recordScreenshotEvidence,
+  recordKeptScreenshots,
   type SavedReviewState,
 } from "./saved-review.ts";
 
@@ -178,7 +178,7 @@ test("a review retry starts from a state with every review field set, and none s
 
 test("screenshots are recorded with their commit, resolved against the state directory, and read back", () => {
   const state: SavedReviewState = {};
-  recordScreenshotEvidence(
+  recordKeptScreenshots(
     state,
     {
       screenshots: [{ name: "a.png", path: "shots/a.png" }],
@@ -188,7 +188,7 @@ test("screenshots are recorded with their commit, resolved against the state dir
     },
     "/state",
   );
-  assert.deepEqual(readScreenshotEvidence(state), {
+  assert.deepEqual(readKeptScreenshots(state), {
     screenshots: [{ name: "a.png", path: "/state/shots/a.png" }],
     screenshotsCommit: "abc",
     unmetNote: "missing",
@@ -198,18 +198,18 @@ test("screenshots are recorded with their commit, resolved against the state dir
 
 test("screenshots without a commit are not recorded, and notes are recorded only when present", () => {
   const state: SavedReviewState = {};
-  recordScreenshotEvidence(
+  recordKeptScreenshots(
     state,
     { screenshots: [{ name: "a.png", path: "a.png" }] },
     "/state",
   );
   assert.deepEqual(Object.keys(state), []);
-  recordScreenshotEvidence(state, undefined, "/state");
+  recordKeptScreenshots(state, undefined, "/state");
   assert.deepEqual(Object.keys(state), []);
 });
 
 test("a saved run with none of the screenshot fields reads as empty", () => {
-  assert.deepEqual(readScreenshotEvidence({}), {
+  assert.deepEqual(readKeptScreenshots({}), {
     screenshots: [],
     screenshotsCommit: undefined,
     unmetNote: undefined,

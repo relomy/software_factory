@@ -26,7 +26,7 @@ import { assessReview } from "./review-evidence.ts";
 import type { ReviewFindingSet } from "./review-findings.ts";
 import {
   clearReview,
-  recordScreenshotEvidence,
+  recordKeptScreenshots,
   type BrowserValidationEvidence,
   recordReview,
 } from "./saved-review.ts";
@@ -286,7 +286,7 @@ export function makePhaseExecution({
           // The final review publishes the screenshots the host retained for this review attempt, and opens its
           // comment with the runner's notes on missing screenshots or a missing "before".
           if (name === "review")
-            recordScreenshotEvidence(
+            recordKeptScreenshots(
               state,
               evidence.browserValidation,
               stateDirectory,

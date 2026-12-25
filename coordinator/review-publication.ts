@@ -14,7 +14,7 @@ import {
   type ChangedFile,
 } from "./publication.ts";
 import type { TitleCheck } from "./invalid-pr-title.ts";
-import { readScreenshotEvidence } from "./saved-review.ts";
+import { readKeptScreenshots } from "./saved-review.ts";
 import { reviewOutcome } from "./review-gate.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 
@@ -230,7 +230,7 @@ export function makeFinalReview({
         : finish(statePath, state, "human-review", { findings: [] });
     if (!publish) return await end();
     const { screenshots, screenshotsCommit, unmetNote, beforeNote } =
-      readScreenshotEvidence(state);
+      readKeptScreenshots(state);
     const completed = await completeReview({
       publication: publication as CompleteArgs["publication"],
       task,
