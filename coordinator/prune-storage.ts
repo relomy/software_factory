@@ -47,3 +47,18 @@ export async function assertContained(path: string, container: string) {
   if (inside.dev !== outside.dev)
     throw new Error(`${path} is on another filesystem than ${container}`);
 }
+
+/** What no removal reaches, relative to a run directory: `.git` is also refused at any depth. */
+const KEEP_LIST = [
+  "repository/.git",
+  "diagnostics",
+  "archive",
+  "explore-evidence",
+  "explore-drafts",
+  "tmp",
+  "xdg-runtime",
+] as const;
+
+export const keptPath = (path: string, runDirectory: string) =>
+  path.split(sep).includes(".git") ||
+  KEEP_LIST.some((kept) => contains(join(runDirectory, kept), path));

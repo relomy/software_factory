@@ -1,0 +1,122 @@
+// The inputs folders `prune` removes: `<state directory>/inputs/<task id>/`, the images a run downloaded from its issue.
+// A folder follows its task's run directories (removed when every run directory of the task is one `prune` would prune);
+// a folder no record names goes only once no starting run can still need it. Private to `prune.ts`.
+import { lstat, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { inputsDirectoryOf } from "./run-storage-directory.ts";
+import { errorMessageText } from "./error-output.ts";
+import { isMissing } from "./missing-file.ts";
+import { assertContained } from "./prune-storage.ts";
+import type { Records } from "./prune-records.ts";
+
+/**
+ * How long a folder with no record is left alone. A review downloads its images while it is prepared, before it takes its
+ * lease and saves its first record; `prune` holds the whole-directory lease, so no run holds a lease meanwhile, and a
+ * folder this young may belong to a run that is between those two steps. The folder's modification time is the time its
+ * images were written (they are replaced as a whole).
+ */
+export const STARTING_RUN_GRACE_MS = 60 * 60 * 1000;
+
+export interface InputsPlan {
+  /** The folder, or the entry of `inputs/` a record-less name gives. */
+  path: string;
+  /** Why it stays, when it does. */
+  skipped?: string;
+}
+
+/** The tasks none of whose run directories is skipped, even one with nothing to remove: their inputs folders go. */
+export function tasksToPrune(plans: { skipped?: string; tasks: string[] }[]) {
+  const kept = new Set(
+    plans.filter((plan) => plan.skipped).flatMap((plan) => plan.tasks),
+  );
+  return new Set(
+    plans
+      .filter((plan) => !plan.skipped)
+      .flatMap((plan) => plan.tasks)
+      .filter((task) => !kept.has(task)),
+  );
+}
+
+/**
+ * One plan for each folder under `inputs/` that a record names through a pruned run, and for each folder no record names.
+ * `prunedTasks` holds the tasks whose every run directory `prune` selects; any other task named by a record keeps its
+ * folder and is not listed.
+ */
+async function planInputs(
+  stateDirectory: string,
+  records: Records,
+  prunedTasks: Set<string>,
+  now = Date.now(),
+): Promise<InputsPlan[]> {
+  const root = join(stateDirectory, "inputs");
+  let names: string[];
+  try {
+    names = (await readdir(root)).sort();
+  } catch (error) {
+    if (isMissing(error, { notADirectory: true })) return [];
+    throw error;
+  }
+  const recorded = new Set([
+    ...records.saved.map((saved) => saved.taskId),
+    ...records.unreadableTasks,
+  ]);
+  const plans: InputsPlan[] = [];
+  for (const name of names) {
+    const path = inputsDirectoryOf(stateDirectory, name);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
+    const stats = await lstat(path);
+    if (!stats.isDirectory())
+      plans.push({ path, skipped: "not a folder, left in place" });
+    else if (recorded.has(name)) {
+      if (prunedTasks.has(name)) plans.push({ path });
+    } else if (now - stats.mtimeMs < STARTING_RUN_GRACE_MS)
+      plans.push({
+        path,
+        skipped: "no record, and a starting run may still be needed",
+      });
+    else plans.push({ path });
+  }
+  return plans;
+}
+
+/** Removes (or, in a dry run, lists) the folders `planInputs` chooses and reports each; returns how many removals failed. */
+export async function pruneInputs(
+  directory: string,
+  records: Records,
+  prunedTasks: Set<string>,
+  {
+    dryRun,
+    stopped,
+    remove,
+    stdout,
+  }: {
+    dryRun: boolean;
+    stopped: () => boolean;
+    remove: (path: string) => Promise<void>;
+    stdout: (line: string) => void;
+  },
+) {
+  let failed = 0;
+  for (const { path, skipped } of await planInputs(
+    directory,
+    records,
+    prunedTasks,
+  )) {
+    if (skipped) stdout(`${path} skipped: ${skipped}`);
+    else if (dryRun) stdout(`${path} would prune`);
+    else if (stopped()) stdout(`${path} skipped: interrupted`);
+    else
+      try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time; nothing is retried.
+        await assertContained(path, join(directory, "inputs"));
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time; nothing is retried.
+        await remove(path);
+        stdout(`${path} pruned`);
+      } catch (error) {
+        failed++;
+        stdout(`${path} partly pruned`);
+        stdout(`  failed: ${errorMessageText(error)}`);
+      }
+  }
+  return failed;
+}
