@@ -74,6 +74,12 @@ async function executeRun(
   }: RunDependencies,
 ) {
   validateRunOptions(options, { hasRequest: Boolean(request) });
+  // The run's writers for `task`, built from the session opened in `main`.
+  const openWriters = (
+    task: Parameters<typeof createRunWriters>[0]["task"],
+    stateDirectory: string,
+  ) =>
+    createRunWriters({ options, request, task, stateDirectory, createWriters });
   // A refusal chooses its own label (or none), so a refused request gets no second write.
   let refusalReported = false;
   // A requested Implement run that fails before the engine starts it: its request is consumed and nothing retries it,
@@ -96,15 +102,8 @@ async function executeRun(
       await reportUnstartedRun(
         { repo, issue: options.issue },
         async () =>
-          (
-            await createRunWriters({
-              options,
-              request,
-              task: { id: taskId, input: {} },
-              stateDirectory,
-              createWriters,
-            })
-          )?.tracker,
+          (await openWriters({ id: taskId, input: {} }, stateDirectory))
+            ?.tracker,
       );
     } catch {
       // The failure being reported stays the run's error.
@@ -146,15 +145,8 @@ async function executeRun(
         repo: repositorySlug(resolve(options.repositoryPath!)) as string,
       },
       async () =>
-        (
-          await createRunWriters({
-            options,
-            request,
-            task: { id: refusal.taskId, input: {} },
-            stateDirectory,
-            createWriters,
-          })
-        )?.tracker,
+        (await openWriters({ id: refusal.taskId, input: {} }, stateDirectory))
+          ?.tracker,
     );
   };
   const admitted = await beforeEngine(() =>
@@ -200,13 +192,7 @@ async function executeRun(
 
   const { runWriters: writers, resolvedRun: resolved } = await beforeEngine(
     async () => {
-      const runWriters = await createRunWriters({
-        options,
-        request,
-        task: admitted.task,
-        stateDirectory,
-        createWriters,
-      });
+      const runWriters = await openWriters(admitted.task, stateDirectory);
       const resolvedRun = await resolveReviewPullRequest({
         options,
         request,
