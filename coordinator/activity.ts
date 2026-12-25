@@ -151,9 +151,15 @@ function diagnosticField(
   return inProgress ? "sync" : "attentionSync";
 }
 
+interface SynchronizeOptions {
+  label?: string;
+  ended?: boolean;
+  onTarget?: ActivityTarget;
+}
+
 type Synchronize = (
   want: "present" | "absent",
-  options?: { label?: string; ended?: boolean; onTarget?: ActivityTarget },
+  options?: SynchronizeOptions,
 ) => Promise<unknown>;
 
 // The end of a run's labels on the pull request its saved publication names, whether this attempt opened it or an
@@ -381,7 +387,7 @@ export async function admitActivity({
       label = ACTIVITY_LABEL,
       ended = want === "absent",
       onTarget,
-    }: { label?: string; ended?: boolean; onTarget?: ActivityTarget } = {},
+    }: SynchronizeOptions = {},
   ) => {
     const field = diagnosticField(label, onTarget !== undefined);
     const outcome = await synchronizeActivity({
