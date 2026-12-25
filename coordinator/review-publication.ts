@@ -14,6 +14,7 @@ import {
   type ChangedFile,
 } from "./publication.ts";
 import type { TitleCheck } from "./invalid-pr-title.ts";
+import { readKeptScreenshots } from "./saved-review.ts";
 import { reviewOutcome } from "./review-gate.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 
@@ -228,18 +229,17 @@ export function makeFinalReview({
         ? finish(statePath, state, "needs-human", UNRESOLVED_FINDINGS)
         : finish(statePath, state, "human-review", { findings: [] });
     if (!publish) return await end();
+    const { screenshots, screenshotsCommit, unmetNote, beforeNote } =
+      readKeptScreenshots(state);
     const completed = await completeReview({
       publication: publication as CompleteArgs["publication"],
       task,
       state: state as CompleteArgs["state"],
       onPush: () => clearUnpushedReviewCommit(statePath, state),
-      screenshots:
-        (state.reviewScreenshots as
-          | { name: string; path: string }[]
-          | undefined) ?? [],
-      screenshotsCommit: state.reviewScreenshotsCommit as string | undefined,
-      unmetNote: state.unmetVisualEvidenceNote,
-      beforeNote: state.reviewBeforeNote,
+      screenshots,
+      screenshotsCommit,
+      unmetNote,
+      beforeNote,
       hold: held,
       onPost: async (commentId) => {
         state.reviewCommentId = commentId;
