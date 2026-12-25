@@ -22,7 +22,7 @@ import {
   retiredEnd,
 } from "./prune-records.ts";
 import type { Records, SavedRecord } from "./prune-records.ts";
-import { pruneInputs, tasksToPrune } from "./prune-inputs.ts";
+import { pruneInputs, tasksToPrune } from "./prune/inputs.ts";
 
 export const PRUNE_USAGE =
   "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run]";

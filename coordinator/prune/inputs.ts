@@ -3,11 +3,11 @@
 // a folder no record names goes only once no starting run can still need it. Private to `prune.ts`.
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { inputsDirectoryOf } from "./run-storage-directory.ts";
-import { errorMessageText } from "./error-output.ts";
-import { isMissing } from "./missing-file.ts";
-import { assertContained } from "./prune-storage.ts";
-import type { Records } from "./prune-records.ts";
+import { inputsDirectoryOf } from "../run-storage-directory.ts";
+import { errorMessageText } from "../error-output.ts";
+import { isMissing } from "../missing-file.ts";
+import { assertContained } from "../prune-storage.ts";
+import type { Records } from "../prune-records.ts";
 
 /**
  * How long a folder with no record is left alone. A review downloads its images while it is prepared, before it takes its
