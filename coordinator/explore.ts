@@ -79,6 +79,25 @@ function exploreStart(options: ParsedExploreOptions) {
   return { head, id, directory };
 }
 
+function reportUnstartedExplore(
+  options: ParsedExploreOptions,
+  repo: string,
+  createGithub: ExploreDependencies["createExploreGithub"],
+  canonicalDirectory: string,
+) {
+  return reportUnstartedRun(
+    { repo, issue: options.issue },
+    () => createGithub({ repo, activityIssue: options.issue }),
+    {
+      stateDirectory: options.stateDir
+        ? resolve(options.stateDir)
+        : defaultStateDirectory(),
+      canonicalDirectory,
+      fixture: options.runner === "fixture",
+    },
+  );
+}
+
 export async function runExploreCommand(
   args: string[],
   {
@@ -97,9 +116,7 @@ export async function runExploreCommand(
   // consumed and nothing retries it, so it leaves `agent:needs-attention`. A request that finds the lease held changes
   // no label: it belongs to the run that holds it.
   const reportUnstarted = () =>
-    reportUnstartedRun({ repo, issue: options.issue }, () =>
-      createGithub({ repo, activityIssue: options.issue }),
-    );
+    reportUnstartedExplore(options, repo, createGithub, canonicalDirectory);
   let start: ReturnType<typeof exploreStart>;
   try {
     start = exploreStart(options);

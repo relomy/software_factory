@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
+import { defaultStateDirectory } from "./state-directory.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import {
   createScratchRepo,
@@ -40,7 +41,10 @@ const args = (repo: string, stateDir: string, extra: string[] = []) => [
 
 interface Paths {
   repo: string;
+  // The canonical state directory, under the fixture's own home.
   stateDir: string;
+  // A state directory that is not the canonical one.
+  alternate: string;
 }
 interface Options {
   tracker?: unknown;
@@ -70,6 +74,7 @@ async function fixture(body: (paths: Paths) => Promise<void>) {
     `factory-unstarted-${process.pid}-${Date.now()}-${Math.random()}`,
   );
   await mkdir(root, { recursive: true });
+  const home = process.env.HOME;
   try {
     const repo = createScratchRepo(join(root, "repo"));
     git(repo, "remote", "add", "origin", "https://github.com/owner/repo.git");
@@ -79,10 +84,16 @@ async function fixture(body: (paths: Paths) => Promise<void>) {
     );
     git(repo, "add", ".");
     git(repo, "commit", "-q", "-m", "seed");
-    const stateDir = join(root, "state");
+    // The canonical state directory derives from the home directory, so the fixture points HOME at its own.
+    process.env.HOME = join(root, "home");
+    const stateDir = defaultStateDirectory();
     await mkdir(stateDir, { recursive: true });
-    await body({ repo, stateDir });
+    const alternate = join(root, "alternate");
+    await mkdir(alternate, { recursive: true });
+    await body({ repo, stateDir, alternate });
   } finally {
+    if (home === undefined) delete process.env.HOME;
+    else process.env.HOME = home;
     await rm(root, { recursive: true, force: true });
   }
 }
@@ -101,7 +112,7 @@ async function quietly(body: (logged: unknown[]) => unknown) {
 }
 
 const run = (
-  { repo, stateDir }: Paths,
+  { repo, stateDir }: Pick<Paths, "repo" | "stateDir">,
   {
     tracker,
     extra,
@@ -252,6 +263,30 @@ test("a request that finds the lease held leaves the labels of the run that hold
           }),
         }),
         /lock|lease/iu,
+      ),
+    );
+    assert.deepEqual(labels, []);
+  }));
+
+test("a run in a state directory that is not the canonical one writes no label", () =>
+  fixture(async (paths) => {
+    const { tracker, labels } = issueTracker();
+    await quietly(() =>
+      assert.rejects(
+        run({ repo: paths.repo, stateDir: paths.alternate }, { tracker }),
+        /runner failed/u,
+      ),
+    );
+    assert.deepEqual(labels, []);
+  }));
+
+test("the fixture runner writes no label", () =>
+  fixture(async (paths) => {
+    const { tracker, labels } = issueTracker();
+    await quietly(() =>
+      assert.rejects(
+        run(paths, { tracker, extra: ["--runner", "fixture"] }),
+        /runner failed/u,
       ),
     );
     assert.deepEqual(labels, []);

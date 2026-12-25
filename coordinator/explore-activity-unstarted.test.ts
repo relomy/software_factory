@@ -73,3 +73,29 @@ test("an Explore that fails to start with writers that cannot open logs the manu
     ]);
     assert.deepEqual(tracker.labels, ["bug"]);
   }));
+
+test("an Explore that fails to start in a state directory that is not the canonical one adds no label", () =>
+  withExploreFixture(async (fixture) => {
+    fixture.git(fixture.source, "symbolic-ref", "HEAD", "refs/heads/missing");
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seams = fixture.seams({ tracker });
+    await fixture.run(
+      fixture.args(["--state-dir", fixture.alternate]),
+      seams.dependencies,
+      { rejects: true },
+    );
+    assert.deepEqual(tracker.calls, []);
+  }));
+
+test("a fixture-runner Explore that fails to start adds no label", () =>
+  withExploreFixture(async (fixture) => {
+    fixture.git(fixture.source, "symbolic-ref", "HEAD", "refs/heads/missing");
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seams = fixture.seams({ tracker });
+    await fixture.run(
+      fixture.args(["--runner", "fixture"]),
+      seams.dependencies,
+      { rejects: true },
+    );
+    assert.deepEqual(tracker.calls, []);
+  }));

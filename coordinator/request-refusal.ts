@@ -5,6 +5,7 @@
 // gets the label only. Both go through the run's own writer session; when it cannot write, the refusal stays in the
 // failed run. A run that fails before it starts is not a refusal: `reportUnstartedRun` adds `agent:needs-attention`
 // to its issue through the same session and writes no comment.
+import { resolveActivityScope } from "./activity.ts";
 import { RUN_UUID } from "./execution-run.ts";
 import { findByMarker } from "./markers.ts";
 
@@ -220,16 +221,40 @@ async function addLabel(
   }
 }
 
+// Where a run that failed before it started ran: only a managed run (the canonical state directory, as for any other
+// label) that is not the fixture runner may leave a label; a run in another state directory touches none.
+interface UnstartedScope {
+  stateDirectory: string;
+  canonicalDirectory: string;
+  fixture: boolean;
+}
+
+async function mayLabelUnstarted({
+  stateDirectory,
+  canonicalDirectory,
+  fixture,
+}: UnstartedScope) {
+  if (fixture) return false;
+  return (await resolveActivityScope({ stateDirectory, canonicalDirectory }))
+    .managed;
+}
+
 /**
  * A request that failed before its run started (no refusal chose a label, so none was written): its request is
- * consumed and nothing retries it, so it leaves `agent:needs-attention` and no comment. `tracker` opens the run's
- * writer on demand; when it cannot open, the manual repair is logged. Never throws, so it cannot hide the failure.
+ * consumed and nothing retries it, so it leaves `agent:needs-attention` and no comment, when its scope allows (`mayLabelUnstarted`). `tracker`
+ * opens the run's writer on demand; when it cannot open, the manual repair is logged. Never throws, so it cannot hide the failure.
  */
 export async function reportUnstartedRun(
   facts: Pick<RequestRefusalFacts, "repo" | "issue">,
   tracker: () => Promise<unknown>,
+  scope: UnstartedScope,
 ): Promise<void> {
   const label = "agent:needs-attention";
+  try {
+    if (!(await mayLabelUnstarted(scope))) return;
+  } catch {
+    return;
+  }
   let client: CommentClient;
   try {
     client = commentClientOf(await tracker());

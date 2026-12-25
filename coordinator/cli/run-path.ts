@@ -104,6 +104,11 @@ async function executeRun(
         async () =>
           (await openWriters({ id: taskId, input: {} }, stateDirectory))
             ?.tracker,
+        {
+          stateDirectory,
+          canonicalDirectory: defaultStateDirectory(),
+          fixture: options.runner === "fixture",
+        },
       );
     } catch {
       // The failure being reported stays the run's error.
