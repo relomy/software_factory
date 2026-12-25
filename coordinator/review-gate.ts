@@ -10,6 +10,7 @@ import {
 } from "./review-audit.ts";
 import {
   FINDING_SEVERITIES,
+  isOneOf,
   MISTAKE_TYPES,
   unsettledNote,
   type MistakeType,
@@ -152,7 +153,7 @@ const savedCount = (value: unknown) =>
     : null;
 
 const oneOf = <T extends string>(list: readonly T[], value: unknown) =>
-  list.find((item) => item === value) ?? null;
+  isOneOf(list, value) ? value : null;
 
 /** A saved `fixes` list read entry by entry through the closed lists; null when it is not a list. */
 const savedFixes = (value: unknown): GateFix[] | null =>
