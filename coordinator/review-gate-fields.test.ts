@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { buildRunReport } from "./report.ts";
-import type { ReviewFindingSet } from "./review-findings.ts";
+import {
+  PR_REVIEW_LIST,
+  listedFindings,
+  prReviewShapeError,
+} from "./pr-review-result.ts";
+import {
+  reviewFindingsError,
+  type ReviewFindingSet,
+} from "./review-findings.ts";
 import {
   GATE_FIELD_NAMES,
   reviewGateOf,
@@ -49,6 +57,7 @@ test("savedReviewGate fills each missing field with its default", () => {
   assert.deepEqual(savedReviewGate({ held: false }), {
     findings: null,
     fixed: null,
+    fixes: null,
     requiredUnresolved: 0,
     optionalDeclined: 0,
     inferredDeferred: 0,
@@ -151,4 +160,92 @@ test("every importer takes the gate's names from the gate module", () => {
     "utf8",
   );
   assert.doesNotMatch(source, /export \{[^}]*\} from "\.\/review-gate\.ts"/);
+});
+
+test("a review's gate gives each fix's severity and mistake type, and not a finding that was not fixed", () => {
+  const base = {
+    axis: "spec" as const,
+    title: "t",
+    path: "a.ts",
+    line: null,
+    body: "b",
+  };
+  const gate = reviewGateOf({
+    findings: [
+      {
+        ...base,
+        severity: "required",
+        disposition: "fixed",
+        mistakeType: "unhandled-input",
+      },
+      { ...base, severity: "optional", disposition: "fixed" },
+      {
+        ...base,
+        severity: "optional",
+        disposition: "declined",
+        reason: "r",
+        mistakeType: "other",
+      },
+    ],
+  });
+  assert.deepEqual(gate.fixes, [
+    { severity: "required", mistakeType: "unhandled-input" },
+    { severity: "optional", mistakeType: null },
+  ]);
+});
+
+test("a saved gate reads a fix's severity and type only from the closed lists", () => {
+  const gate = savedReviewGate({
+    held: false,
+    fixes: [
+      { severity: "required", mistakeType: "format-or-lint" },
+      { severity: "optional", mistakeType: "made-up" },
+      { severity: "blocker" },
+      "junk",
+    ],
+  });
+  assert.deepEqual(gate?.fixes, [
+    { severity: "required", mistakeType: "format-or-lint" },
+    { severity: "optional", mistakeType: null },
+    { severity: null, mistakeType: null },
+    { severity: null, mistakeType: null },
+  ]);
+  assert.equal(savedReviewGate({ held: false, fixes: "x" })?.fixes, null);
+});
+
+const LISTED = {
+  axis: "spec",
+  title: "t",
+  path: "a.ts",
+  line: 1,
+  body: "b",
+  severity: "required",
+  confirmed: true,
+};
+
+test("a mistake type outside the list is not accepted from a review's finding list or result", () => {
+  const list = (mistakeType: unknown) => ({
+    result: "reviewed",
+    findings: [{ ...LISTED, mistakeType }],
+  });
+  assert.match(
+    prReviewShapeError(PR_REVIEW_LIST, list("sloppy")) ?? "",
+    /mistakeType must be one of/u,
+  );
+  assert.equal(prReviewShapeError(PR_REVIEW_LIST, list(null)), undefined);
+  assert.equal(prReviewShapeError(PR_REVIEW_LIST, list("other")), undefined);
+  assert.equal(
+    listedFindings(list("unhandled-input") as never)[0]?.mistakeType,
+    "unhandled-input",
+  );
+  const result = (mistakeType: unknown) => ({
+    findings: [
+      { ...LISTED, disposition: "fixed", mistakeType, confirmed: undefined },
+    ],
+  });
+  assert.match(
+    reviewFindingsError(result("sloppy")) ?? "",
+    /mistakeType must be one of/u,
+  );
+  assert.equal(reviewFindingsError(result("other")), undefined);
 });

@@ -19,6 +19,7 @@ import type { TrackerEvent } from "./final-review-fixture.ts";
 import { editAt } from "./final-review-calls-fixture.ts";
 import { prReviewResult, type ListedFinding } from "./pr-review-result.ts";
 import type { PhaseContext } from "./run-task-types.ts";
+import type { ReviewGate } from "./review-gate.ts";
 import type { StandardsReviewRecord } from "./standards-review-comment.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -247,4 +248,28 @@ test("an issue-closing directive in a corrected description does not reach the p
   const { body } = editAt(run.events, 1);
   assert.match(body, /Stops the retry loop\./u);
   assert.doesNotMatch(body, /#5/u);
+});
+
+test("a smell marked fix, once fixed, is counted in the run record with its severity and type", async () => {
+  const run = await implementRun({
+    findings: [
+      finding({
+        axis: "standards",
+        title: "A smell to fix",
+        severity: "optional",
+        mistakeType: "duplication-readability",
+      }),
+    ],
+    commitText: "tidied\n",
+    fix: {
+      outcomes: new Map([[1, { number: 1, status: "fixed" as const }]]),
+      commits: ["1234567"],
+    },
+  });
+  const { reviewGate } = run.state as { reviewGate?: ReviewGate };
+  assert.equal(reviewGate?.findings, 1);
+  assert.equal(reviewGate?.fixed, 1);
+  assert.deepEqual(reviewGate?.fixes, [
+    { severity: "optional", mistakeType: "duplication-readability" },
+  ]);
 });

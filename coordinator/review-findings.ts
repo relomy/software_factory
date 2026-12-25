@@ -13,6 +13,22 @@ import {
 
 export const FINDING_AXES = ["standards", "spec"] as const;
 export const FINDING_SEVERITIES = ["required", "optional"] as const;
+/** What kind of mistake a finding is: a closed list, so the run record can say what the implementer keeps getting
+ * wrong. A finding that fits none is `other`; a finding saved without one has no type recorded. */
+export const MISTAKE_TYPES = [
+  "duplication-readability",
+  "missing-or-vacuous-test",
+  "text-out-of-step",
+  "wrong-logic-or-performance",
+  "request-point-not-met",
+  "unhandled-input",
+  "missing-interaction-or-visual-state",
+  "rule-or-scope-not-followed",
+  "format-or-lint",
+  "other",
+] as const;
+export type MistakeType = (typeof MISTAKE_TYPES)[number];
+
 export const FINDING_DISPOSITIONS = [
   "fixed",
   "declined",
@@ -44,6 +60,8 @@ export interface ReviewFinding {
   severity: (typeof FINDING_SEVERITIES)[number];
   disposition: (typeof FINDING_DISPOSITIONS)[number];
   reason?: string;
+  /** The kind of mistake the reviewer named; absent when it named none. */
+  mistakeType?: MistakeType;
   /** A pull request review only: true when the review reproduced the finding or traced the whole path. */
   confirmed?: boolean;
   /** A pull request review only: the commit that fixed a `fixed` finding. */
@@ -126,7 +144,7 @@ const isRecord = (value: unknown): value is Raw =>
 // A provider that must list every member gives null for one a result leaves out.
 const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
-const isOneOf = <T extends string>(
+export const isOneOf = <T extends string>(
   list: readonly T[],
   value: unknown,
 ): value is T => list.includes(value as T);
@@ -151,6 +169,12 @@ function findingError(item: unknown, index: number): string | undefined {
     return `${at} disposition must be one of ${FINDING_DISPOSITIONS.join(", ")}`;
   if (item.confirmed !== undefined && typeof item.confirmed !== "boolean")
     return `${at} confirmed must be true or false`;
+  if (
+    item.mistakeType !== null &&
+    item.mistakeType !== undefined &&
+    !isOneOf(MISTAKE_TYPES, item.mistakeType)
+  )
+    return `${at} mistakeType must be one of ${MISTAKE_TYPES.join(", ")}`;
   if (item.commit !== undefined && typeof item.commit !== "string")
     return `${at} commit must be a string`;
   if (
@@ -256,6 +280,9 @@ export function readReviewFindings(value: Record<string, unknown>): {
         severity: item.severity,
         disposition: item.disposition,
         ...reasonOf(item),
+        ...(isOneOf(MISTAKE_TYPES, item.mistakeType)
+          ? { mistakeType: item.mistakeType }
+          : {}),
         ...(typeof item.confirmed === "boolean"
           ? { confirmed: item.confirmed }
           : {}),

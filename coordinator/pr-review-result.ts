@@ -6,6 +6,8 @@
 import {
   FINDING_AXES,
   FINDING_SEVERITIES,
+  isOneOf,
+  MISTAKE_TYPES,
   type ReviewFinding,
 } from "./review-findings.ts";
 
@@ -40,6 +42,8 @@ export interface ListedFinding {
   body: string;
   severity: ReviewFinding["severity"];
   confirmed: boolean;
+  /** The kind of mistake the list turn named; absent when it named none. */
+  mistakeType?: ReviewFinding["mistakeType"];
   /** Set when the settle turn was asked about this suspicion. */
   settle?: ReviewFinding["settle"];
 }
@@ -77,6 +81,12 @@ function listedFindingError(item: unknown, index: number) {
     return `${at} severity must be one of ${FINDING_SEVERITIES.join(", ")}`;
   if (typeof item.confirmed !== "boolean")
     return `${at} confirmed must be true or false`;
+  if (
+    item.mistakeType !== null &&
+    item.mistakeType !== undefined &&
+    !isOneOf(MISTAKE_TYPES, item.mistakeType)
+  )
+    return `${at} mistakeType must be one of ${MISTAKE_TYPES.join(", ")}`;
   return undefined;
 }
 
@@ -150,7 +160,7 @@ export function prReviewShapeError(phase: string, value: unknown) {
 export function listedFindings(value: Raw): ListedFinding[] {
   return (value.findings as Raw[]).map((item) => {
     const confirmed = item.confirmed === true;
-    return {
+    const finding: ListedFinding = {
       axis: item.axis as ListedFinding["axis"],
       title: String(item.title),
       path: String(item.path),
@@ -160,6 +170,9 @@ export function listedFindings(value: Raw): ListedFinding[] {
         item.severity === "required" && confirmed ? "required" : "optional",
       confirmed,
     };
+    if (isOneOf(MISTAKE_TYPES, item.mistakeType))
+      finding.mistakeType = item.mistakeType;
+    return finding;
   });
 }
 
@@ -349,6 +362,7 @@ export function prReviewResult({
       body: finding.body,
       severity: finding.severity,
       confirmed: finding.confirmed,
+      ...(finding.mistakeType ? { mistakeType: finding.mistakeType } : {}),
       ...(finding.settle ? { settle: finding.settle } : {}),
     };
     if (!finding.confirmed)

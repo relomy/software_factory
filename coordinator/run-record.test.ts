@@ -78,6 +78,7 @@ test("a run that publishes a pull request records every field", () => {
     review: {
       findings: 4,
       fixed: 2,
+      fixes: null,
       requiredUnresolved: 1,
       optionalDeclined: 2,
       inferredDeferred: 3,
@@ -166,6 +167,7 @@ test("the record's review carries the counts the gate computed from the findings
     body: "Two requests make two comments.",
     severity: "required" as const,
     disposition: "fixed" as const,
+    mistakeType: "unhandled-input" as const,
   };
   const reviewGate = reviewGateOf({
     findings: [finding, { ...finding, disposition: "unresolved" }, finding],
@@ -175,6 +177,10 @@ test("the record's review carries the counts the gate computed from the findings
   assert.ok(typeof record.review === "object");
   assert.equal(record.review.findings, 3);
   assert.equal(record.review.fixed, 2);
+  assert.deepEqual(record.review.fixes, [
+    { severity: "required", mistakeType: "unhandled-input" },
+    { severity: "required", mistakeType: "unhandled-input" },
+  ]);
 });
 
 test("a run with no pull request, a retried run and a deadline run", () => {

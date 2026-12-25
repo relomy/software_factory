@@ -94,6 +94,7 @@ const EXAMPLES: Record<string, Record<string, Record<string, unknown>>> = {
           severity: "required",
           disposition: "fixed",
           reason: null,
+          mistakeType: "unhandled-input",
         },
       ],
       criteria: [

@@ -119,6 +119,7 @@ test("a reviewed result without findings or criteria still records zero counts a
     assert.deepEqual(state.reviewGate, {
       findings: 0,
       fixed: 0,
+      fixes: [],
       requiredUnresolved: 0,
       optionalDeclined: 0,
       inferredDeferred: 0,
@@ -152,6 +153,10 @@ test("the gate counts the findings the review submitted and the ones it fixed", 
   assert.deepEqual(state.reviewGate, {
     findings: 4,
     fixed: 2,
+    fixes: [
+      { severity: "required", mistakeType: null },
+      { severity: "required", mistakeType: null },
+    ],
     requiredUnresolved: 1,
     optionalDeclined: 0,
     inferredDeferred: 0,
@@ -188,6 +193,7 @@ test("an unresolved required finding keeps the pull request draft and ends needs
   assert.deepEqual(state.reviewGate, {
     findings: 1,
     fixed: 0,
+    fixes: [],
     requiredUnresolved: 1,
     optionalDeclined: 0,
     inferredDeferred: 0,

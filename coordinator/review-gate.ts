@@ -9,7 +9,11 @@ import {
   type AuditFlagKind,
 } from "./review-audit.ts";
 import {
+  FINDING_SEVERITIES,
+  isOneOf,
+  MISTAKE_TYPES,
   unsettledNote,
+  type MistakeType,
   type ReviewCriterion,
   type ReviewFinding,
   type ReviewFindingSet,
@@ -25,11 +29,21 @@ export type TestFileCheck = (typeof TEST_FILE_CHECKS)[number];
 export const testFileCheckOf = (value: unknown) =>
   TEST_FILE_CHECKS.find((check) => check === value);
 
+/** One fix as the run record keeps it: the severity the reviewer gave the finding (`required` or `optional`, what the
+ * reviewer said and not a must-fix rating) and its mistake type. Each is `null` when the finding or the saved record
+ * did not give a valid one: not recorded, never `optional` or `other`. */
+export interface GateFix {
+  severity: ReviewFinding["severity"] | null;
+  mistakeType: MistakeType | null;
+}
+
 /** The counts a review's run record keeps, so the gate can be tuned after a number of gated runs. */
 export interface ReviewGate {
   /** The findings the review submitted, and how many of them it marked fixed: what a review's yield is compared on. */
   findings: number;
   fixed: number;
+  /** Each fixed finding's severity and mistake type; `null` in a record saved before they were kept. */
+  fixes: GateFix[] | null;
   requiredUnresolved: number;
   optionalDeclined: number;
   inferredDeferred: number;
@@ -62,12 +76,18 @@ export interface ReviewGate {
   held: boolean;
 }
 
-/** A gate as read back from saved state: `findings` and `fixed` are absent from one saved before they were kept. */
+/** A gate as read back from saved state: `findings`, `fixed` and `fixes` are absent from one saved before they were
+ * kept. */
 export type SavedReviewGate = Omit<
   ReviewGate,
-  "findings" | "fixed" | "repairs" | AuditGateField
+  "findings" | "fixed" | "fixes" | "repairs" | AuditGateField
 > &
-  Partial<Pick<ReviewGate, "findings" | "fixed" | "repairs" | AuditGateField>>;
+  Partial<
+    Pick<
+      ReviewGate,
+      "findings" | "fixed" | "fixes" | "repairs" | AuditGateField
+    >
+  >;
 
 /** The gate's audit counts, which a record saved before the audit existed lacks. */
 type AuditGateField =
@@ -96,13 +116,15 @@ type GateField = keyof ReviewGate;
 type FieldSpec =
   | { kind: "count"; fallback: number | null }
   | { kind: "boolean" }
-  | { kind: "testFileCheck"; fallback: TestFileCheck };
+  | { kind: "testFileCheck"; fallback: TestFileCheck }
+  | { kind: "fixes" };
 
 /** Each gate field's kind and the value a record saved before the field existed reads as. `held` has no fallback: a
  * saved gate whose `held` is not a boolean was never reviewed. */
 export const GATE_FIELDS: Record<GateField, FieldSpec> = {
   findings: { kind: "count", fallback: null },
   fixed: { kind: "count", fallback: null },
+  fixes: { kind: "fixes" },
   requiredUnresolved: { kind: "count", fallback: 0 },
   optionalDeclined: { kind: "count", fallback: 0 },
   inferredDeferred: { kind: "count", fallback: 0 },
@@ -130,6 +152,24 @@ const savedCount = (value: unknown) =>
     ? value
     : null;
 
+const oneOf = <T extends string>(list: readonly T[], value: unknown) =>
+  isOneOf(list, value) ? value : null;
+
+/** A saved `fixes` list read entry by entry through the closed lists; null when it is not a list. */
+const savedFixes = (value: unknown): GateFix[] | null =>
+  Array.isArray(value)
+    ? value.map((entry: unknown) => {
+        const item =
+          entry && typeof entry === "object"
+            ? (entry as Record<string, unknown>)
+            : {};
+        return {
+          severity: oneOf(FINDING_SEVERITIES, item.severity),
+          mistakeType: oneOf(MISTAKE_TYPES, item.mistakeType),
+        };
+      })
+    : null;
+
 function savedField(spec: FieldSpec, value: unknown) {
   switch (spec.kind) {
     case "count":
@@ -138,6 +178,8 @@ function savedField(spec: FieldSpec, value: unknown) {
       return value === true;
     case "testFileCheck":
       return testFileCheckOf(value) ?? spec.fallback;
+    case "fixes":
+      return savedFixes(value);
   }
 }
 
@@ -261,6 +303,10 @@ export function reviewGateOf(
   return assembleReviewGate({
     findings: review.findings?.length ?? 0,
     fixed: outcome.fixedFindings.length,
+    fixes: outcome.fixedFindings.map((finding) => ({
+      severity: finding.severity,
+      mistakeType: finding.mistakeType ?? null,
+    })),
     requiredUnresolved: outcome.unresolvedFindings.length,
     optionalDeclined: outcome.declinedFindings.filter(
       (finding) => finding.severity === "optional",

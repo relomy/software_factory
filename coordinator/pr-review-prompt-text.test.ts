@@ -248,6 +248,29 @@ test("the settle prompt numbers the suspicions and asks for one outcome each, wi
   assert.doesNotMatch(settle, /\{\{/u);
 });
 
+test("the settle prompt keeps the list turn's mistake type", async () => {
+  const settle = await prReviewFollowUp("pr-review-settle", {
+    suspicions: "1. [optional, spec] Hunch (a.ts:1)\nWhy.",
+  });
+  assert.match(settle, /`mistakeType`.*kept/su);
+});
+
+test("the list and settle prompts give one severity rule, and call the severity what the reviewer said, not a blocking verdict", async () => {
+  const texts = await Promise.all([
+    prReviewFollowUp("pr-review-list"),
+    prReviewFollowUp("implement-review-findings"),
+    prReviewFollowUp("pr-review-settle", { suspicions: "1. x" }),
+  ]);
+  for (const text of texts) {
+    const bullet = text.split("\n").find((line) => /`severity`/u.test(line));
+    assert.match(
+      bullet ?? "",
+      /`required` when (?:you wrote that )?it must change before merging/u,
+    );
+    assert.match(bullet ?? "", /not a blocking verdict/u);
+  }
+});
+
 test("the implement run's list prompt is the issue, its discussion and the tested instruction, with no diff and no description", async () => {
   const { template, arguments: args } = await buildPhasePrompt(
     "review",
