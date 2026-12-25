@@ -35,6 +35,39 @@ export const REQUEST_NEXT_ACTION = {
 /** The closed set of refusal codes a summary or comment may name. */
 export type RefusalCode = keyof typeof REQUEST_NEXT_ACTION;
 
+/** The refusal codes of a Review request, which name a pull request and post no comment. */
+type ReviewRefusalCode =
+  | "untrusted-author"
+  | "not-open"
+  | "cross-repository"
+  | "unverified-marker";
+
+/**
+ * What each refusal leaves on the issue: `agent:needs-attention` when the owner must change something before the same
+ * request can succeed, nothing when the request only has to wait. A refusal never touches the labels of a run that is
+ * in progress (`running`). The review codes name a pull request, which the issue alert does not read, so they leave none.
+ */
+export const REFUSAL_LABEL = {
+  "no-new-input": "agent:needs-attention",
+  "cap-reached": "agent:needs-attention",
+  running: null,
+  "human-review": null,
+  published: "agent:needs-attention",
+  "cleanup-unconfirmed": "agent:needs-attention",
+  "unavailable-record": "agent:needs-attention",
+  "routing-input-unavailable": null,
+  "not-retryable": "agent:needs-attention",
+  "publication-recovery": "agent:needs-attention",
+  "workflow-files-need-human": "agent:needs-attention",
+  "open-blocker": null,
+  "blockers-unreadable": null,
+  "model-not-allowed": "agent:needs-attention",
+  "untrusted-author": null,
+  "not-open": null,
+  "cross-repository": null,
+  "unverified-marker": null,
+} as const satisfies Record<RefusalCode | ReviewRefusalCode, string | null>;
+
 /** The code a summary or comment may name: a refusal outside the closed set reads as `not-retryable`. */
 export function closedRefusalCode(code: string | undefined): RefusalCode {
   return code !== undefined && Object.hasOwn(REQUEST_NEXT_ACTION, code)
@@ -48,6 +81,8 @@ export interface RequestRefusalFacts {
   /** The refusal's closed explanation, when the route decided it; absent for a refusal the engine raised. */
   message?: string | undefined;
   taskId: string;
+  /** The repository of the issue, which the label write names. */
+  repo: string;
   /** The saved run the request was refused against; null when the record names none. */
   runId: string | null;
   issue: number;
@@ -57,6 +92,11 @@ export type RefusalCommentStatus = "posted" | "already-present" | "failed";
 
 /** The issue comments, as far as the refusal reads them: the writer's tracker. */
 interface CommentClient {
+  addIssueLabel?(request: {
+    repo: string;
+    issue: number;
+    label: string;
+  }): Promise<unknown>;
   listComments(
     issue: number,
   ): Promise<readonly { id?: number; body?: string | null }[]>;
@@ -108,8 +148,23 @@ export async function reportRequestRefusal(
   facts: RequestRefusalFacts,
   tracker: () => Promise<unknown>,
 ): Promise<RefusalCommentStatus> {
+  let client: CommentClient;
   try {
-    const client = commentClientOf(await tracker());
+    client = commentClientOf(await tracker());
+  } catch {
+    console.error("Could not post the request refusal comment on the issue");
+    return "failed";
+  }
+  const status = await postRefusalComment(facts, client);
+  await labelRefusal(facts, client);
+  return status;
+}
+
+async function postRefusalComment(
+  facts: RequestRefusalFacts,
+  client: CommentClient,
+): Promise<RefusalCommentStatus> {
+  try {
     const existing = findByMarker(
       await client.listComments(facts.issue),
       refusalMarker(facts),
@@ -121,5 +176,20 @@ export async function reportRequestRefusal(
     // No error text: it can carry GitHub response detail the closed summary keeps out.
     console.error("Could not post the request refusal comment on the issue");
     return "failed";
+  }
+}
+
+// A refusal the owner must act on leaves `agent:needs-attention`; a failed write only warns, with the repair by hand.
+async function labelRefusal(facts: RequestRefusalFacts, client: CommentClient) {
+  const label = REFUSAL_LABEL[closedRefusalCode(facts.code)];
+  if (label === null) return;
+  try {
+    if (typeof client.addIssueLabel !== "function")
+      throw new Error("The writer has no issue label transport");
+    await client.addIssueLabel({ repo: facts.repo, issue: facts.issue, label });
+  } catch {
+    console.error(
+      `Could not add the ${label} label to issue #${facts.issue}; add it in GitHub by hand`,
+    );
   }
 }

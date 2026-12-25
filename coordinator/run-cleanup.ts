@@ -27,6 +27,8 @@ interface CleanupScope {
   options: { observer?: Pick<RunObserver, "flush"> };
   observe: (kind: string, facts: object) => void;
   observationIdentity: () => object;
+  /** The run ended on a refusal of its request, which labels nothing for a run that never started. */
+  refused?: boolean;
 }
 
 export async function cleanUpRun({
@@ -41,6 +43,7 @@ export async function cleanUpRun({
   options,
   observe,
   observationIdentity,
+  refused,
 }: CleanupScope) {
   try {
     await closeExecution(phaseRunner);
@@ -64,7 +67,7 @@ export async function cleanUpRun({
     try {
       // Still under the lease: end the label from the saved terminal outcome (contained; never throws).
       if (!state?.cleanupError || !publicationIntent(state))
-        await activity?.finalize();
+        await activity?.finalize({ refused });
     } finally {
       try {
         await releaseLease(lock, task.id);

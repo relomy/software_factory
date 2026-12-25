@@ -59,7 +59,7 @@ test("a runner that reports readiness is accepted only when it announces the fir
     assert.equal(seen.atReference, 0);
     assert.equal(seen.beforeReady, 0);
     assert.equal(seen.recordBeforeReady.activity, undefined);
-    assert.deepEqual(seen.afterReady, ["read", "add", "read"]);
+    assert.deepEqual(seen.afterReady, ["read", "add", "read", "read"]);
     assert.equal(operations(tracker).filter((x) => x === "add").length, 1);
     assert.equal(operations(tracker).filter((x) => x === "remove").length, 1);
     assert.deepEqual(tracker.labels, ["bug"]);
@@ -166,7 +166,7 @@ const PRE_WORK_FAILURES: [string, string, RegExp, PreWorkScript][] = [
 ];
 
 for (const [name, termination, message, script] of PRE_WORK_FAILURES) {
-  test(`${name} before the first turn adds and removes no label and still ends failed`, () =>
+  test(`${name} before the first turn adds only agent:needs-attention and still ends failed`, () =>
     withExploreFixture(async (fixture) => {
       await script.prepare?.(fixture);
       const tracker = fakeTracker({ labels: ["bug"] });
@@ -174,7 +174,8 @@ for (const [name, termination, message, script] of PRE_WORK_FAILURES) {
       const seams = fixture.seams({ tracker, ...seamOptions });
       const out = await fixture.run(fixture.args(), seams.dependencies);
       assert.equal(out.code, 1, out.err.join("\n"));
-      assert.deepEqual(tracker.calls, []);
+      assert.deepEqual(operations(tracker), ["read", "add", "read"]);
+      assert.deepEqual(tracker.labels, ["bug", "agent:needs-attention"]);
       const state = await fixture.savedExplore();
       assert.equal(state.terminationReason, termination);
       assert.match(JSON.stringify(state.errors ?? state.error ?? ""), message);

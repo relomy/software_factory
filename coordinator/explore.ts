@@ -65,8 +65,7 @@ export async function runExploreCommand(
 ) {
   const { publishing, options, repo } = parseExploreOptions(args);
   if (publishing) return publishExploreRun(options, repo, createGithub);
-  // With no model flag the issue's footer or the Explore default decides, once the investigation has checked the
-  // issue's author.
+  // With no model flag the issue's footer or the Explore default decides, after the investigation checks the author.
   if (options.runner !== "sandcastle" || namesModel(options)) {
     options.modelSelection = resolveModelSelection(options) as
       | ModelSelection
@@ -83,8 +82,7 @@ export async function runExploreCommand(
     options.startingCommit ??
     hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
   const id: string = `explore-${randomUUID()}`;
-  options.branch = `factory/${id}`;
-  options.exploration = true;
+  Object.assign(options, { branch: `factory/${id}`, exploration: true });
   const directory = options.stateDir
     ? resolve(options.stateDir)
     : defaultStateDirectory();
@@ -103,6 +101,7 @@ export async function runExploreCommand(
       activity: {
         // Explore's saved repository and issue are its explicit source association.
         source: { repo, issue: options.issue },
+        clearAttention: true,
         ...(options.runner === "fixture" ? { skipReason: "fixture" } : {}),
         createTracker: async () =>
           (activityGithub ??= await createGithub({

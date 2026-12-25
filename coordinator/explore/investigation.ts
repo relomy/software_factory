@@ -85,6 +85,20 @@ type InvestigationRun = Pick<
   | "renderReport"
 >;
 
+// Every Explore run has a new id, so the comment is known by its issue: a repeat does not stack it.
+const modelRefusalFacts = (
+  { code, message }: ModelRefusal,
+  repo: string,
+  issue: number,
+) => ({
+  code,
+  message,
+  taskId: `explore-issue-${issue}`,
+  repo,
+  runId: null,
+  issue,
+});
+
 export async function runExploreInvestigation(run: InvestigationRun) {
   const {
     state,
@@ -159,14 +173,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
       if (error instanceof ModelRefusal)
         await bounded(() =>
           reportRequestRefusal(
-            {
-              code: error.code,
-              message: error.message,
-              // Every Explore run has a new id, so the comment is known by its issue: a repeat does not stack it.
-              taskId: `explore-issue-${options.issue}`,
-              runId: null,
-              issue: options.issue,
-            },
+            modelRefusalFacts(error, repo, options.issue),
             async () => progress.github,
           ),
         );
@@ -343,6 +350,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   if (unfit) throw new Error(unfit);
   retainExperiments(output);
   state.investigationOutcome = output.result;
+  if (output.verdict) state.verdict = output.verdict;
   state.terminationReason = "normal";
   state.history.push({ phase: "exploration", result: output });
   state.report = renderReport(output);

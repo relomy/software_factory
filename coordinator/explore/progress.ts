@@ -80,6 +80,8 @@ export interface ExploreRunState {
   continuations?: unknown[];
   sourceGitNotes?: unknown[];
   investigationOutcome: string | null;
+  /** The verdict of the saved report; absent for an architecture review and for a run that ended without one. */
+  verdict?: string;
   terminationReason: string | null;
   history: unknown[];
   report?: string;

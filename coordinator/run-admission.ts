@@ -104,7 +104,7 @@ export async function admitRun(
     summarizeInActions: boolean;
     // Leaves the refusal's issue comment (see `reportRequestRefusal`); it never throws.
     reportRefusal: (
-      refusal: RequestRefusalFacts & { stateDirectory: string },
+      refusal: Omit<RequestRefusalFacts, "repo"> & { stateDirectory: string },
     ) => Promise<unknown>;
   },
 ): Promise<Admission> {

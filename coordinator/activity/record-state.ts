@@ -54,6 +54,7 @@ interface AttentionState {
   updateBranch?: { outcome?: unknown } | null;
   publicationNeedsAttention?: unknown;
   status?: string;
+  terminationReason?: unknown;
   activity?: { managesAttention?: unknown } | null;
   activityTarget?: unknown;
   sourceAssociation?: unknown;
@@ -94,6 +95,12 @@ export function issueNeedsAttention(state?: AttentionState | null) {
     return (
       updateBranchEnded(state) &&
       UPDATE_BRANCH_NEEDS_OWNER.includes(state.updateBranch!.outcome as string)
+    );
+  // An accepted Explore that timed out or failed without a verdict needs the owner.
+  if (state?.kind === "explore")
+    return (
+      typeof state.terminationReason === "string" &&
+      state.terminationReason !== "normal"
     );
   const outcome = readRunOutcome(state);
   // A Review needs attention when it ends `failed`, `checks-failed` or `needs-human`.

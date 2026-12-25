@@ -19,6 +19,7 @@ import {
 } from "./activity/record-state.ts";
 import { updateBranchSetAttention } from "./activity/attention-evidence.ts";
 import {
+  sameSourceIssue,
   savedSourceAssociation,
   type SourceIssue,
 } from "./activity/source-association.ts";
@@ -26,12 +27,14 @@ import {
   describeActivityTarget,
   pullRequestTarget,
   resolveActivityTarget,
+  sameActivityTarget,
   savedActivityTarget,
   type ActivityTarget,
 } from "./activity/activity-target.ts";
 import {
   ACTIVITY_LABEL,
   ATTENTION_LABEL,
+  DECISION_LABEL,
   SYNC_BUDGET_MS,
   bounded,
   normalizeCreatedTracker,
@@ -117,6 +120,8 @@ interface ActivityAttempt {
   /** The latest diagnostics of the labels written to the pull request the run published. */
   pullRequestSync?: SavedDiagnostic | null;
   pullRequestAttentionSync?: SavedDiagnostic | null;
+  /** The latest diagnostic of the `needs-decision` label an Explore's verdict asked for. */
+  decisionSync?: SavedDiagnostic | null;
 }
 
 /** The fields of a run record that this lifecycle controller reads and writes. */
@@ -140,13 +145,15 @@ type DiagnosticField =
   | "sync"
   | "attentionSync"
   | "pullRequestSync"
-  | "pullRequestAttentionSync";
+  | "pullRequestAttentionSync"
+  | "decisionSync";
 
 // Which saved diagnostic a label operation reports to: the issue's, or the pull request's own.
 function diagnosticField(
   label: string,
   onPullRequest: boolean,
 ): DiagnosticField {
+  if (label === DECISION_LABEL) return "decisionSync";
   const inProgress = label === ACTIVITY_LABEL;
   if (onPullRequest)
     return inProgress ? "pullRequestSync" : "pullRequestAttentionSync";
@@ -232,6 +239,12 @@ async function loadActivityFacts({
 
 const SETTLED = ["confirmed", "unchanged"];
 
+// The Explore verdicts that want the owner's decision on the issue.
+const DECISION_VERDICTS = ["needs-decision", "resolved", "stale"];
+const exploreWantsDecision = (state: AcceptedState) =>
+  (state as { kind?: string }).kind === "explore" &&
+  DECISION_VERDICTS.includes((state as { verdict?: string }).verdict ?? "");
+
 // A clean end clears the issue's attention label when its in-progress label came off and attention is not settled yet.
 const attentionToClear = (state: AcceptedState, removal: string) =>
   SETTLED.includes(removal) &&
@@ -249,6 +262,78 @@ const SKIP_EXPLANATIONS: Record<string, string> = {
   "missing-association":
     "no explicit source issue or pull request is associated with this run",
 };
+
+// Saves the accepted attempt and its start event on the run's record.
+function startAttempt(
+  state: AcceptedState,
+  {
+    attempt,
+    reason,
+    managesAttention,
+  }: { attempt: string; reason?: string; managesAttention: boolean },
+) {
+  state.activity = {
+    label: ACTIVITY_LABEL,
+    policy: reason ? "skipped" : "enabled",
+    ...(reason ? { skipReason: reason } : {}),
+    attempt,
+    ...(managesAttention ? { managesAttention: true } : {}),
+    acceptedAt: new Date().toISOString(),
+  };
+  (state.events ??= []).push({
+    type: "activity-attempt-started",
+    attempt,
+    policy: state.activity.policy,
+    ...(reason ? { skipReason: reason } : {}),
+    at: new Date().toISOString(),
+  });
+}
+
+// The end of a run that was never accepted (and was not refused: `finalize({ refused })`): its request is consumed and
+// nothing retries it, so it leaves `agent:needs-attention`. Nothing is saved for it, so the label is written without a
+// record.
+async function attendUnaccepted(
+  activity: ActivityRequest,
+  target: ActivityTarget | undefined,
+  createTracker: (options?: { signal?: AbortSignal }) => Promise<unknown>,
+) {
+  if (!target || activity.clearAttention !== true) return;
+  const warn = activity.warn ?? (() => {});
+  const budgetMs = activity.budgetMs ?? SYNC_BUDGET_MS;
+  const outcome = await synchronizeActivity({
+    createTracker: createTracker as never,
+    loadFacts: async () => ({ target, desired: "present" }),
+    record: () => {},
+    label: ATTENTION_LABEL,
+    budgetMs,
+  });
+  if (outcome.status === "failed" || outcome.status === "unknown")
+    warn(
+      syncWarning({
+        label: ATTENTION_LABEL,
+        want: "present",
+        ended: true,
+        target,
+        outcome,
+      }),
+    );
+}
+
+// A request that names other work than the saved run's is refused before the run reopens: the saved work's labels are
+// not this request's to change.
+function namesOtherWork(
+  saved: ActivityTarget | undefined,
+  target: ActivityTarget | undefined,
+  savedSource: SourceIssue | null | undefined,
+  source: SourceIssue | null | undefined,
+) {
+  return (
+    (saved !== undefined &&
+      target !== undefined &&
+      !sameActivityTarget(saved, target)) ||
+    (!!savedSource && !!source && !sameSourceIssue(savedSource, source))
+  );
+}
 
 // The target saved with this run's own record, or undefined for a new record. A legacy record reads as its issue.
 async function savedTarget(statePath: string, taskId: string) {
@@ -316,10 +401,11 @@ export async function admitActivity({
   // inherits it). A legacy record with none saved is never inferred from: without one the run skips visibly.
   const savedSource = await savedSourceAssociation(statePath, taskId);
   const source = activity.source ?? savedSource;
+  const savedLabelled = await savedTarget(statePath, taskId);
   const { requested: requestedTarget, target } = resolveActivityTarget({
     review: activity.review,
     supplied: activity.target,
-    saved: await savedTarget(statePath, taskId),
+    saved: savedLabelled,
     source: activity.source,
     savedSource,
   });
@@ -447,22 +533,10 @@ export async function admitActivity({
       // A Review with no target saves `null`, so its source association never reads as one.
       if (!state.activityTarget && (target || activity.review))
         state.activityTarget = target ? { ...target } : null;
-      state.activity = {
-        label: ACTIVITY_LABEL,
-        policy: reason ? "skipped" : "enabled",
-        ...(reason ? { skipReason: reason } : {}),
+      startAttempt(state, {
         attempt,
-        ...(activity.clearAttention || ownsAttention
-          ? { managesAttention: true }
-          : {}),
-        acceptedAt: new Date().toISOString(),
-      };
-      (state.events ??= []).push({
-        type: "activity-attempt-started",
-        attempt,
-        policy: state.activity.policy,
-        ...(reason ? { skipReason: reason } : {}),
-        at: new Date().toISOString(),
+        reason,
+        managesAttention: Boolean(activity.clearAttention || ownsAttention),
       });
       if (reason) {
         warn(
@@ -491,8 +565,18 @@ export async function admitActivity({
         onTarget: publishedTarget(state, target.repo, number),
       });
     },
-    async finalize() {
-      if (!enabled) return;
+    async finalize({ refused = false }: { refused?: boolean } = {}) {
+      if (!enabled) {
+        const own = !namesOtherWork(
+          savedLabelled,
+          target,
+          savedSource,
+          activity.source,
+        );
+        if (attempt === undefined && !refused && !skipReason && own)
+          await attendUnaccepted(activity, target, createTracker);
+        return;
+      }
       const removal = await synchronize("absent");
       const needsAttention = issueNeedsAttention(state);
       const number = publishedPullRequestNumber(state);
@@ -507,6 +591,8 @@ export async function admitActivity({
         await synchronize("present", { label: ATTENTION_LABEL, ended: true });
       else if (attentionToClear(state, removal.status))
         await synchronize("absent", { label: ATTENTION_LABEL, ended: true });
+      if (exploreWantsDecision(state))
+        await synchronize("present", { label: DECISION_LABEL, ended: true });
     },
   };
 }
