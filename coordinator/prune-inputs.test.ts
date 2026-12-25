@@ -172,3 +172,11 @@ test("reports an inputs/ it cannot read and still finishes the run", () =>
       await chmod(root, 0o700);
     }
   }));
+
+test("removes a folder with no record whose modification time is far in the future", () =>
+  withPruneState(async (state) => {
+    const skewed = await addInputs(state, "review-9-skewed", -100);
+    const result = await prune(state);
+    assert.equal(result.exitCode, 0, result.text + result.errorText);
+    assert.equal(await exists(skewed), false);
+  }));

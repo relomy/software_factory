@@ -85,7 +85,8 @@ async function planInputs(
       if (prunedTasks.has(name)) plans.push({ path });
       continue;
     }
-    if (now - stats.mtimeMs < STARTING_RUN_GRACE_MS) {
+    // Within the grace either way: a time ahead of the clock by more than the grace is not a starting run's.
+    if (Math.abs(now - stats.mtimeMs) < STARTING_RUN_GRACE_MS) {
       plans.push({
         path,
         skipped: "no record, and a starting run may still be needed",
