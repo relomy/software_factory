@@ -44,8 +44,9 @@ type ReviewRefusalCode =
   | "unverified-marker";
 
 /**
- * What each refusal leaves on the issue: `agent:needs-attention` when the owner must change something before the same
- * request can succeed, nothing when the request only has to wait. A refusal never touches the labels of a run that is
+ * What each refusal leaves on the issue: `agent:needs-attention` when the owner must act (change something before the
+ * same request can succeed, or see that the factory could not read an input and nothing retries the request), nothing
+ * when the request only has to wait. A refusal never touches the labels of a run that is
  * in progress (`running`). The review codes name a pull request, which the issue alert does not read, so they leave none.
  */
 export const REFUSAL_LABEL = {
@@ -56,12 +57,12 @@ export const REFUSAL_LABEL = {
   published: "agent:needs-attention",
   "cleanup-unconfirmed": "agent:needs-attention",
   "unavailable-record": "agent:needs-attention",
-  "routing-input-unavailable": null,
+  "routing-input-unavailable": "agent:needs-attention",
   "not-retryable": "agent:needs-attention",
   "publication-recovery": "agent:needs-attention",
   "workflow-files-need-human": "agent:needs-attention",
   "open-blocker": null,
-  "blockers-unreadable": null,
+  "blockers-unreadable": "agent:needs-attention",
   "model-not-allowed": "agent:needs-attention",
   "untrusted-author": null,
   "not-open": null,
@@ -87,9 +88,15 @@ export interface RequestRefusalFacts {
   /** The saved run the request was refused against; null when the record names none. */
   runId: string | null;
   issue: number;
+  /** `false` for a routing input that could not be read, which leaves the label only (ADR 0009). */
+  comment?: false;
 }
 
-export type RefusalCommentStatus = "posted" | "already-present" | "failed";
+export type RefusalCommentStatus =
+  | "posted"
+  | "already-present"
+  | "skipped"
+  | "failed";
 
 /** The issue comments and labels, as far as the refusal reads and writes them: the writer's tracker. */
 interface CommentClient {
@@ -153,13 +160,17 @@ export async function reportRequestRefusal(
   try {
     client = commentClientOf(await tracker());
   } catch {
-    console.error("Could not post the request refusal comment on the issue");
+    if (facts.comment !== false)
+      console.error("Could not post the request refusal comment on the issue");
     // The same writer would have added the label, so its repair is by hand too.
     const label = REFUSAL_LABEL[closedRefusalCode(facts.code)];
     if (label !== null) console.error(labelRepair(label, facts.issue));
     return "failed";
   }
-  const status = await postRefusalComment(facts, client);
+  const status =
+    facts.comment === false
+      ? "skipped"
+      : await postRefusalComment(facts, client);
   await labelRefusal(facts, client);
   return status;
 }

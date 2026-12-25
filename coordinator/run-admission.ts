@@ -34,6 +34,18 @@ export interface AdmittedTask {
 
 type SavedRecord = Awaited<ReturnType<typeof readSavedState>>;
 
+// Leaves the refusal's issue comment and, when the owner must act, its label (see `reportRequestRefusal`); it never
+// throws.
+type ReportRefusal = (
+  refusal: Omit<RequestRefusalFacts, "repo"> & { stateDirectory: string },
+) => Promise<unknown>;
+
+// Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
+const ROUTING_INPUT_UNAVAILABLE = {
+  route: "refuse",
+  code: "routing-input-unavailable",
+};
+
 // What the rest of `executeRun` reads from admission; the route, the routed task, the saved record and the resolved
 // repository stay inside `admitRun`.
 export interface RunAdmission {
@@ -81,13 +93,87 @@ async function blockerRefusalOf(
   };
 }
 
+// A routing input that cannot be read ends the request before any route; the read's own error still propagates.
+async function readForRouting<T>(
+  read: () => Promise<T>,
+  unread: () => Promise<unknown>,
+): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    await unread();
+    throw error;
+  }
+}
+
+// Routes a labelled request against its saved record (ADR 0007, ADR 0010). A refusal reports itself and throws.
+async function routeSavedRequest({
+  repositoryPath,
+  issue,
+  repo,
+  taskId,
+  savedRecord,
+  stateDirectory,
+  fetchIssueTask,
+  unreadTask,
+  setRequestSummary,
+  reportRefusal,
+}: {
+  repositoryPath: string;
+  issue: number;
+  repo: string;
+  taskId: string;
+  savedRecord: SavedRecord;
+  stateDirectory: string;
+  fetchIssueTask: () => ReturnType<typeof taskFromIssue>;
+  unreadTask: () => Promise<unknown>;
+  setRequestSummary: (facts: unknown) => void;
+  reportRefusal: ReportRefusal;
+}) {
+  // The trusted request: `--issue` and the repository resolved from the checkout, never the saved record.
+  const trusted = {
+    repo,
+    issue,
+    sourcePath: realpathSync(resolve(repositoryPath)),
+  };
+  let requestRoute = routeImplementRequest(savedRecord, { trusted });
+  let routedTask: Awaited<ReturnType<typeof taskFromIssue>> | undefined;
+  if (needsCurrentTask(requestRoute)) {
+    setRequestSummary(ROUTING_INPUT_UNAVAILABLE);
+    routedTask = await readForRouting(async () => {
+      const current = await fetchIssueTask();
+      current.input.head = resolveMainTip({
+        repositoryPath: resolve(repositoryPath),
+      });
+      return current;
+    }, unreadTask);
+    requestRoute = routeImplementRequest(savedRecord, {
+      task: routedTask,
+      trusted,
+    });
+  }
+  if (requestRoute.route === "refuse") {
+    setRequestSummary(requestRoute);
+    await reportRefusal({
+      code: requestRoute.code,
+      message: requestRoute.message,
+      taskId,
+      runId: executionRun(savedRecord, taskId).runId,
+      issue,
+      stateDirectory,
+    });
+    throw new Error(requestRoute.message);
+  }
+  return { requestRoute, routedTask };
+}
+
 // Mutates `options` (`branch`); returning an immutable result instead is design debt.
-// Five non-null assertions, each a link the types cannot express across separate values (a
-// runtime guard would be new behaviour): `resolvedRepository!` twice (`--recover-publication` and `--route-saved-state`
-// both require `--issue`, which sets `resolvedRepository`: validateRunOptions, validateRouteFlagUsage; the issue fetch
-// runs only under `--issue`), `recoveryTaskId!` and `options.issue!` in the refusal (`--route-saved-state` sets both),
-// and `options.task!` (a run with no prebuilt `request` and no `--issue` has `--task`: validateRunOptions refuses it
-// otherwise).
+// Six non-null assertions, each a link the types cannot express across separate values (a
+// runtime guard would be new behaviour): `resolvedRepository!` three times (`--recover-publication` and
+// `--route-saved-state` both require `--issue`, which sets `resolvedRepository`: validateRunOptions,
+// validateRouteFlagUsage; the issue fetch runs only under `--issue`), `recoveryTaskId!` twice for a routed request
+// (`--route-saved-state` sets it), and `options.task!` (a run with no prebuilt `request` and no `--issue` has `--task`:
+// validateRunOptions refuses it otherwise).
 export async function admitRun(
   options: RunOptions,
   request: { task: AdmittedTask } | undefined,
@@ -102,19 +188,9 @@ export async function admitRun(
     fetchOpenBlockers: FetchOpenBlockers;
     setRequestSummary: (facts: unknown) => void;
     summarizeInActions: boolean;
-    // Leaves the refusal's issue comment and, when the owner must act, its label (see `reportRequestRefusal`); it never
-    // throws.
-    reportRefusal: (
-      refusal: Omit<RequestRefusalFacts, "repo"> & { stateDirectory: string },
-    ) => Promise<unknown>;
+    reportRefusal: ReportRefusal;
   },
 ): Promise<Admission> {
-  // Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
-  const routingInputUnavailable = {
-    route: "refuse",
-    code: "routing-input-unavailable",
-  };
-  if (options.routeSavedState) setRequestSummary(routingInputUnavailable);
   // Only direct issue input names a source issue; a task name, text or report destination never does.
   const resolvedRepository =
     options.issue !== undefined
@@ -129,11 +205,25 @@ export async function admitRun(
       : undefined;
   if (options.routeSavedState)
     setRequestSummary({ route: "refuse", code: "unavailable-record" });
+  // Nothing retries a label request whose routing input cannot be read, so it leaves the code's label and no comment
+  // (ADR 0009).
+  const unread = (code: string) => async () => {
+    if (options.routeSavedState && !options.noWriters)
+      await reportRefusal({
+        code,
+        comment: false,
+        taskId: recoveryTaskId!,
+        runId: null,
+        issue: options.issue,
+        stateDirectory,
+      });
+  };
   const savedRecord = recoveryTaskId
-    ? await readSavedState(stateDirectory, recoveryTaskId)
+    ? await readForRouting(
+        () => readSavedState(stateDirectory, recoveryTaskId),
+        unread("unavailable-record"),
+      )
     : undefined;
-  let requestRoute;
-  let routedTask;
   const fetchIssueTask = () =>
     taskFromIssue(
       {
@@ -147,38 +237,20 @@ export async function admitRun(
         inputsDirectory: (id) => inputsDirectoryOf(stateDirectory, id),
       },
     );
-  if (options.routeSavedState) {
-    // The trusted request: `--issue` and the repository resolved from the checkout, never the saved record.
-    const trusted = {
-      repo: resolvedRepository!,
-      issue: options.issue,
-      sourcePath: realpathSync(resolve(options.repositoryPath)),
-    };
-    requestRoute = routeImplementRequest(savedRecord, { trusted });
-    if (needsCurrentTask(requestRoute)) {
-      setRequestSummary(routingInputUnavailable);
-      routedTask = await fetchIssueTask();
-      routedTask.input.head = resolveMainTip({
-        repositoryPath: resolve(options.repositoryPath),
-      });
-      requestRoute = routeImplementRequest(savedRecord, {
-        task: routedTask,
-        trusted,
-      });
-    }
-    if (requestRoute.route === "refuse") {
-      setRequestSummary(requestRoute);
-      await reportRefusal({
-        code: requestRoute.code,
-        message: requestRoute.message,
-        taskId: recoveryTaskId!,
-        runId: executionRun(savedRecord, recoveryTaskId).runId,
+  const { requestRoute, routedTask } = options.routeSavedState
+    ? await routeSavedRequest({
+        repositoryPath: options.repositoryPath,
         issue: options.issue,
+        repo: resolvedRepository!,
+        taskId: recoveryTaskId!,
+        savedRecord,
         stateDirectory,
-      });
-      throw new Error(requestRoute.message);
-    }
-  }
+        fetchIssueTask,
+        unreadTask: unread("routing-input-unavailable"),
+        setRequestSummary,
+        reportRefusal,
+      })
+    : {};
   setRequestSummary(
     requestRoute?.route === "retry"
       ? {

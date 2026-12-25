@@ -172,6 +172,17 @@ for (const [code] of waits) {
   });
 }
 
+// The factory could not read something and nothing retries the request, so these do not count as waiting.
+for (const code of ["blockers-unreadable", "routing-input-unavailable"])
+  test(`refused/${code} adds ${ATTENTION}`, async () => {
+    const { labels, tracker } = issue();
+    await reportRequestRefusal({ ...facts, code }, tracker);
+    assert.deepEqual(
+      labels.map(({ label }) => label),
+      [ATTENTION],
+    );
+  });
+
 test("a repeat of an owner-must-act refusal posts no second comment and still labels", async () => {
   const { comments, labels, tracker } = issue();
   await reportRequestRefusal(facts, tracker);
