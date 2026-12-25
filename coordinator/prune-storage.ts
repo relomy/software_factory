@@ -1,5 +1,5 @@
-// The filesystem side of `prune`: measuring a tree, removing one without following links, and checking a path stays
-// inside the directory it belongs to.
+// The filesystem side of `prune`: measuring a tree, removing one without following links, checking a path stays inside
+// the directory it belongs to, and the keep list of paths in a run directory that no removal reaches.
 import { lstat, readdir, realpath, rmdir, unlink } from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
 
@@ -47,3 +47,18 @@ export async function assertContained(path: string, container: string) {
   if (inside.dev !== outside.dev)
     throw new Error(`${path} is on another filesystem than ${container}`);
 }
+
+/** What no removal reaches, relative to a run directory: `.git` is also refused at any depth. */
+const KEEP_LIST = [
+  "repository/.git",
+  "diagnostics",
+  "archive",
+  "explore-evidence",
+  "explore-drafts",
+  "tmp",
+  "xdg-runtime",
+] as const;
+
+export const keptPath = (path: string, runDirectory: string) =>
+  path.split(sep).includes(".git") ||
+  KEEP_LIST.some((kept) => contains(join(runDirectory, kept), path));

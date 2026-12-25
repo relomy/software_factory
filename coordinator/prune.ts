@@ -1,6 +1,6 @@
 import { lstat, readdir, realpath, statfs } from "node:fs/promises";
 import type { Dirent } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { defaultStateDirectory } from "./state-directory.ts";
 import { errorMessageText } from "./error-output.ts";
 import { hostGit } from "./host-git.ts";
@@ -10,6 +10,7 @@ import {
   allocatedBytes,
   assertContained,
   contains,
+  keptPath,
   removeEntry,
 } from "./prune-storage.ts";
 import {
@@ -21,22 +22,12 @@ import {
   retiredEnd,
 } from "./prune-records.ts";
 import type { Records, SavedRecord } from "./prune-records.ts";
+import { pruneInputs, tasksToPrune } from "./prune/inputs.ts";
 
 export const PRUNE_USAGE =
   "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run]";
 
 const OWNER = "prune";
-/** What no removal reaches, relative to a run directory: `.git` is also refused at any depth. */
-const KEEP_LIST = [
-  "repository/.git",
-  "diagnostics",
-  "archive",
-  "explore-evidence",
-  "explore-drafts",
-  "tmp",
-  "xdg-runtime",
-] as const;
-
 /** The directory names prune treats as removable dependency or cache directories. */
 export const DEPENDENCY_NAMES = new Set([
   "node_modules",
@@ -374,10 +365,14 @@ async function planRuns(directory: string, records: Records) {
   }));
   plans.push(...byRecord);
   await pairCaches(cacheRoot, byRecord);
+  const prunedTasks = tasksToPrune(byRecord);
   for (const plan of byRecord)
     if (!plan.skipped && plan.paths.length === 0)
       plan.skipped = "nothing to remove";
-  return plans.sort((a, b) => (a.directory < b.directory ? -1 : 1));
+  return {
+    plans: plans.sort((a, b) => (a.directory < b.directory ? -1 : 1)),
+    prunedTasks,
+  };
 }
 
 // Chooses one run directory's dependency directories into `plan.paths`; returns why the run is skipped, if it is.
@@ -428,10 +423,6 @@ async function selectRun(
   }
   return undefined;
 }
-
-const keptPath = (path: string, runDirectory: string) =>
-  path.split(sep).includes(".git") ||
-  KEEP_LIST.some((kept) => contains(join(runDirectory, kept), path));
 
 // Removes one plan's paths, in order, returning why each one that stayed did. A dependency failure keeps the task's
 // cache (`failedRuns`), and an interrupt stops after the current path. Shared by `prune` and the end-of-run removal.
@@ -531,7 +522,8 @@ async function pruneLocked(
   stderr: (line: string) => void,
   signal: AbortSignal,
 ) {
-  const plans = await planRuns(directory, await loadRecords(directory));
+  const records = await loadRecords(directory);
+  const { plans, prunedTasks } = await planRuns(directory, records);
   const seen = new Set<string>();
   let estimate = 0;
   for (const plan of plans)
@@ -566,6 +558,12 @@ async function pruneLocked(
     for (const path of plan.paths) stdout(`  ${path}`);
     for (const failure of failures) stdout(`  failed: ${failure}`);
   }
+  counts.partly += await pruneInputs(directory, records, prunedTasks, {
+    dryRun,
+    stopped: interrupted,
+    remove,
+    stdout,
+  });
   if (interrupted()) stderr(errorMessageText(signal.reason));
   const done = dryRun ? "would prune" : "pruned";
   stdout(
