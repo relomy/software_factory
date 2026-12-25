@@ -14,6 +14,7 @@ import {
   issueNeedsAttention,
   publishedPullRequestNumber,
   publishedPullRequestRepository,
+  exploreReportUnpublished,
   recordEnded,
   type FactsRecord,
   type PublishedState,
@@ -246,7 +247,9 @@ const SETTLED = ["confirmed", "unchanged"];
 // The Explore verdicts that want the owner's decision on the issue.
 const DECISION_VERDICTS = ["needs-decision", "resolved", "stale"];
 const exploreWantsDecision = (state: AcceptedState) =>
-  state.kind === "explore" && DECISION_VERDICTS.includes(state.verdict ?? "");
+  state.kind === "explore" &&
+  DECISION_VERDICTS.includes(state.verdict ?? "") &&
+  !exploreReportUnpublished(state);
 
 // A clean end clears the issue's attention label when its in-progress label came off and attention is not settled yet.
 const attentionToClear = (state: AcceptedState, removal: string) =>

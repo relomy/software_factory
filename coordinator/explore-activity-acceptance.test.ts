@@ -147,7 +147,8 @@ const TERMINATIONS: [string, string, Script][] = [
   ],
 ];
 
-// An accepted Explore that ends with any other termination than a normal one needs the owner.
+// An accepted Explore that ends with any other termination than a normal one, or whose report is not published, needs
+// the owner.
 for (const [name, termination, script] of TERMINATIONS) {
   test(`${name} ends with final-end evidence, then removes the label, and keeps its termination and errors`, () =>
     withExploreFixture(async (fixture) => {
@@ -160,10 +161,7 @@ for (const [name, termination, script] of TERMINATIONS) {
       assert.equal(state.terminationReason, termination);
       assert.equal(exploreFinalEnded(state), true);
       assert.equal(operations(tracker).includes("remove"), true);
-      assert.deepEqual(
-        tracker.labels,
-        termination === "normal" ? ["bug"] : ["bug", "agent:needs-attention"],
-      );
+      assert.deepEqual(tracker.labels, ["bug", "agent:needs-attention"]);
       if (script.close) assert.match(state.cleanupError!, /close failed/u);
     }));
 }

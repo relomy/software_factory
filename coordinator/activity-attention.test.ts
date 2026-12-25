@@ -48,11 +48,18 @@ test("a review needs attention when it ends failed, needs-human or checks-failed
   assert.equal(review("human-review", true), false);
 });
 
-test("an accepted Explore needs attention for every end but a normal one", () => {
-  const explore = (terminationReason: string | null) =>
-    issueNeedsAttention({ kind: "explore", terminationReason });
+test("an accepted Explore needs attention for every end but a normal one with its report published", () => {
+  const explore = (terminationReason: string | null, status = "published") =>
+    issueNeedsAttention({
+      kind: "explore",
+      terminationReason,
+      publication: { status },
+    });
   assert.equal(explore("normal"), false);
   assert.equal(explore(null), false);
   for (const reason of ["deadline", "interrupted", "execution-failure"])
     assert.equal(explore(reason), true, reason);
+  // A report that never reached the issue is a stop even when the investigation ended normally.
+  for (const status of ["publishing", "failed", "not-published"])
+    assert.equal(explore("normal", status), true, status);
 });

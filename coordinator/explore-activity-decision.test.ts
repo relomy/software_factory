@@ -113,3 +113,20 @@ test("a failed needs-decision write warns with the manual repair and does not ch
     );
     assert.deepEqual(tracker.labels, ["bug"]);
   }));
+
+for (const verdict of [...WANTING_THE_OWNER, ...OTHERS]) {
+  test(`verdict ${verdict} whose report fails to publish leaves agent:needs-attention and no needs-decision`, () =>
+    withExploreFixture(async (fixture) => {
+      const tracker = fakeTracker({ labels: ["bug"] });
+      const seams = fixture.seams({
+        tracker,
+        run: async () => ({ ...report, verdict }),
+        createComment: async () => {
+          throw new Error("HTTP 502");
+        },
+      });
+      const out = await fixture.run(fixture.args(), seams.dependencies);
+      assert.equal(out.code, 1);
+      assert.deepEqual(tracker.labels, ["bug", ATTENTION]);
+    }));
+}
