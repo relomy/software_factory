@@ -28,6 +28,7 @@ const saved = {
 };
 
 for (const [kind, diagnostic, code] of [
+  ["origin", /origin|remote/iu, "routing-input-unavailable"],
   ["read", /EISDIR/u, "unavailable-record"],
   ["parse", /JSON/u, "unavailable-record"],
   ["issue", /private-issue-diagnostic/u, "routing-input-unavailable"],
@@ -37,11 +38,12 @@ for (const [kind, diagnostic, code] of [
     const root = await mkdtemp(join(tmpdir(), "factory-routing-failure-"));
     t.after(() => rm(root, { recursive: true, force: true }));
     createScratchRepo(root);
-    execFileSync(
-      "git",
-      ["remote", "add", "origin", "https://github.com/owner/repo.git"],
-      { cwd: root },
-    );
+    if (kind !== "origin")
+      execFileSync(
+        "git",
+        ["remote", "add", "origin", "https://github.com/owner/repo.git"],
+        { cwd: root },
+      );
     const record = join(root, `${taskId}.json`);
     if (kind === "read") await mkdir(record);
     else

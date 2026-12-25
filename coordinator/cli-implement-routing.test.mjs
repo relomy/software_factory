@@ -443,6 +443,12 @@ for (const [input, breakInput, fetchIssue, error] of [
     undefined,
     /JSON/u,
   ],
+  [
+    "main tip",
+    async ({ repo }) => git(repo, "branch", "-m", "main", "other"),
+    undefined,
+    /Cannot resolve main to a commit/u,
+  ],
 ])
   test(`a request whose ${input} cannot be read adds only the attention label`, () =>
     fixture(async (paths) => {

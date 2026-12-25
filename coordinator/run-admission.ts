@@ -34,17 +34,17 @@ export interface AdmittedTask {
 
 type SavedRecord = Awaited<ReturnType<typeof readSavedState>>;
 
-// Leaves the refusal's issue comment and, when the owner must act, its label (see `reportRequestRefusal`); it never
-// throws.
+// Leaves the refusal's issue comment (unless `comment: false`) and, when the owner must act, its label (see
+// `reportRequestRefusal`); it never throws.
 type ReportRefusal = (
   refusal: Omit<RequestRefusalFacts, "repo"> & { stateDirectory: string },
 ) => Promise<unknown>;
 
-// Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
 const ROUTING_INPUT_UNAVAILABLE = {
   route: "refuse",
   code: "routing-input-unavailable",
 };
+const UNAVAILABLE_RECORD = { route: "refuse", code: "unavailable-record" };
 
 // What the rest of `executeRun` reads from admission; the route, the routed task, the saved record and the resolved
 // repository stay inside `admitRun`.
@@ -167,6 +167,15 @@ async function routeSavedRequest({
   return { requestRoute, routedTask };
 }
 
+// The closed facts a routed request's summary shows until its route is known; an error still propagates to the CLI.
+function summarizeUnrouted(
+  options: RunOptions,
+  setRequestSummary: (facts: unknown) => void,
+  facts: { route: string; code: string },
+) {
+  if (options.routeSavedState) setRequestSummary(facts);
+}
+
 // Mutates `options` (`branch`); returning an immutable result instead is design debt.
 // Six non-null assertions, each a link the types cannot express across separate values (a
 // runtime guard would be new behaviour): `resolvedRepository!` three times (`--recover-publication` and
@@ -191,6 +200,7 @@ export async function admitRun(
     reportRefusal: ReportRefusal;
   },
 ): Promise<Admission> {
+  summarizeUnrouted(options, setRequestSummary, ROUTING_INPUT_UNAVAILABLE);
   // Only direct issue input names a source issue; a task name, text or report destination never does.
   const resolvedRepository =
     options.issue !== undefined
@@ -203,12 +213,11 @@ export async function admitRun(
     options.recoverPublication || options.routeSavedState
       ? issueTaskId(resolvedRepository!.replaceAll("/", "-"), options.issue)
       : undefined;
-  if (options.routeSavedState)
-    setRequestSummary({ route: "refuse", code: "unavailable-record" });
+  summarizeUnrouted(options, setRequestSummary, UNAVAILABLE_RECORD);
   // Nothing retries a label request whose routing input cannot be read, so it leaves the code's label and no comment
   // (ADR 0009).
   const unread = (code: string) => async () => {
-    if (options.routeSavedState && !options.noWriters)
+    if (options.routeSavedState)
       await reportRefusal({
         code,
         comment: false,

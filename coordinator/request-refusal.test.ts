@@ -183,6 +183,21 @@ for (const code of ["blockers-unreadable", "routing-input-unavailable"])
     );
   });
 
+test("a label-only refusal posts no comment, and with no writer reports only the label's repair", async (t) => {
+  const logged: unknown[] = [];
+  t.mock.method(console, "error", (message: unknown) => logged.push(message));
+  const { comments, labels, tracker } = issue();
+  const labelOnly = { ...facts, comment: false } as const;
+  assert.equal(await reportRequestRefusal(labelOnly, tracker), "skipped");
+  assert.deepEqual([comments.length, labels.length, logged.length], [0, 1, 0]);
+  await reportRequestRefusal(labelOnly, async () => {
+    throw new Error("no session");
+  });
+  assert.deepEqual(logged, [
+    `Could not add the ${ATTENTION} label to issue #1; add it in GitHub by hand`,
+  ]);
+});
+
 test("a repeat of an owner-must-act refusal posts no second comment and still labels", async () => {
   const { comments, labels, tracker } = issue();
   await reportRequestRefusal(facts, tracker);
