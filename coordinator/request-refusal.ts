@@ -3,7 +3,8 @@
 // leaves one issue comment)") or Explore model refusal. A refusal makes at most two GitHub writes, the comment and,
 // when the owner must act, the `agent:needs-attention` label (`REFUSAL_LABEL`); a routing input that could not be read
 // gets the label only. Both go through the run's own writer session; when it cannot write, the refusal stays in the
-// failed run.
+// failed run. A run that fails before it starts is not a refusal: `reportUnstartedRun` adds `agent:needs-attention`
+// to its issue through the same session and writes no comment.
 import { RUN_UUID } from "./execution-run.ts";
 import { findByMarker } from "./markers.ts";
 
