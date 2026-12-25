@@ -1,7 +1,8 @@
 // A refused request, as the operator reads it: the closed next action per refusal code (shared with the Actions
 // summary) and one factory-marked issue comment per refused Implement request (ADR 0009, "Amendment (a routing refusal
-// leaves one issue comment)") or Explore model refusal. The comment is the only GitHub write a refusal makes and goes
-// through the run's own writer session; when that cannot post, the refusal stays in the failed run.
+// leaves one issue comment)") or Explore model refusal. A refusal makes two GitHub writes, the comment and, when the
+// owner must act before the same request can succeed, the `agent:needs-attention` label (`REFUSAL_LABEL`). Both go
+// through the run's own writer session; when it cannot write, the refusal stays in the failed run.
 import { RUN_UUID } from "./execution-run.ts";
 import { findByMarker } from "./markers.ts";
 
@@ -90,7 +91,7 @@ export interface RequestRefusalFacts {
 
 export type RefusalCommentStatus = "posted" | "already-present" | "failed";
 
-/** The issue comments, as far as the refusal reads them: the writer's tracker. */
+/** The issue comments and labels, as far as the refusal reads and writes them: the writer's tracker. */
 interface CommentClient {
   addIssueLabel?(request: {
     repo: string;

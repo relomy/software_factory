@@ -532,7 +532,7 @@ the refusal names the escape hatch: post a comment on the issue, then reapply th
 label. Refusals preserve the live record and retained runtime data. A routing refusal
 also leaves one factory-marked comment on the issue with its code, reason and next
 action (`coordinator/request-refusal.ts`, [ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)),
-skipped when the same request already has one. That comment is not new input.
+skipped when the same request already has one. That comment is not new input. When the owner must change something before the same request can succeed, the refusal also adds `agent:needs-attention` to the issue; a refusal that only has to wait adds none ([run-ends.md](run-ends.md)).
 
 The retry line names the ended run as "Retry of run <id> (ended
 <status>/<reason>)". A `checks-failed` or `failed` run names its retry

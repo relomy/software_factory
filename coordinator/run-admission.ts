@@ -102,7 +102,8 @@ export async function admitRun(
     fetchOpenBlockers: FetchOpenBlockers;
     setRequestSummary: (facts: unknown) => void;
     summarizeInActions: boolean;
-    // Leaves the refusal's issue comment (see `reportRequestRefusal`); it never throws.
+    // Leaves the refusal's issue comment and, when the owner must act, its label (see `reportRequestRefusal`); it never
+    // throws.
     reportRefusal: (
       refusal: Omit<RequestRefusalFacts, "repo"> & { stateDirectory: string },
     ) => Promise<unknown>;

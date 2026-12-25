@@ -1,6 +1,7 @@
 // Activity: the coordinator-owned `agent:in-progress` label on a run's activity target. An issue run labels its
 // source issue, and an Implement run also labels the pull request it published; a Review labels the pull request it
-// reviews.
+// reviews. The same lifecycle sets and clears `agent:needs-attention` when a run stops needing the owner, including a
+// run that fails before it was accepted, and adds `needs-decision` for an Explore verdict that wants a decision.
 //
 // The label describes managed executions only: runs whose state directory is the canonical one (by physical
 // identity), so it is never a claim about unmanaged runs, other hosts or global inactivity. Reporting is
