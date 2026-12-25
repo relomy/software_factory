@@ -281,3 +281,29 @@ test("the ended-run summary's blocker is the end's own, and the implementation's
   );
   assert.equal(blockerOf({ reasonKind: "question" }), null);
 });
+
+test("status reports the diagnostics of the labels written to the pull request a run published", () => {
+  const described = describeEndedRun({
+    state: {
+      taskId: "t",
+      status: "human-review",
+      activity: {
+        label: "agent:in-progress",
+        policy: "enabled",
+        attempt: "a",
+        sync: { operation: "remove", status: "confirmed" },
+        pullRequestSync: { operation: "remove", status: "failed" },
+        pullRequestAttentionSync: { operation: "add", status: "failed" },
+      },
+    },
+    stateDirectory: "/state",
+  });
+  assert.deepEqual(described.activity?.pullRequestSync, {
+    operation: "remove",
+    status: "failed",
+  });
+  assert.deepEqual(described.activity?.pullRequestAttentionSync, {
+    operation: "add",
+    status: "failed",
+  });
+});

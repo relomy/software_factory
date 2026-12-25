@@ -57,6 +57,8 @@ export interface EndedRecord {
     attempt?: unknown;
     sync?: unknown;
     attentionSync?: unknown;
+    pullRequestSync?: unknown;
+    pullRequestAttentionSync?: unknown;
   };
   sourceAssociation?: unknown;
   activityTarget?: unknown;
@@ -174,8 +176,16 @@ export function describeEndedRun({
 // diagnostic. The diagnostic is not a lifecycle state, and absence of the label proves nothing about other runs.
 function describeActivity(state: EndedRecord) {
   if (!state.activity) return null;
-  const { label, policy, skipReason, attempt, sync, attentionSync } =
-    state.activity;
+  const {
+    label,
+    policy,
+    skipReason,
+    attempt,
+    sync,
+    attentionSync,
+    pullRequestSync,
+    pullRequestAttentionSync,
+  } = state.activity;
   return {
     label,
     policy,
@@ -185,6 +195,9 @@ function describeActivity(state: EndedRecord) {
     attempt,
     sync: sync ?? null,
     ...(attentionSync ? { attentionSync } : {}),
+    // The labels written to the pull request an Implement run published, apart from its source issue's.
+    ...(pullRequestSync ? { pullRequestSync } : {}),
+    ...(pullRequestAttentionSync ? { pullRequestAttentionSync } : {}),
   };
 }
 
