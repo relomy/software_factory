@@ -84,6 +84,7 @@ function reportUnstartedExplore(
   repo: string,
   createGithub: ExploreDependencies["createExploreGithub"],
   canonicalDirectory: string,
+  ownLease: boolean,
 ) {
   return reportUnstartedRun(
     { repo, issue: options.issue },
@@ -94,8 +95,22 @@ function reportUnstartedExplore(
         : defaultStateDirectory(),
       canonicalDirectory,
       fixture: options.runner === "fixture",
+      ownLease,
     },
   );
+}
+
+// The run's start; a failure of it is reported as a run that never started, then rethrown unchanged.
+async function startOrReport(
+  options: ParsedExploreOptions,
+  report: (ownLease: boolean) => Promise<void>,
+) {
+  try {
+    return exploreStart(options);
+  } catch (error) {
+    await report(false);
+    throw error;
+  }
 }
 
 export async function runExploreCommand(
@@ -115,16 +130,15 @@ export async function runExploreCommand(
   // A run that fails before its investigation starts has no accepted record to end a label from: its request is
   // consumed and nothing retries it, so it leaves `agent:needs-attention`. A request that finds the lease held changes
   // no label: it belongs to the run that holds it.
-  const reportUnstarted = () =>
-    reportUnstartedExplore(options, repo, createGithub, canonicalDirectory);
-  let start: ReturnType<typeof exploreStart>;
-  try {
-    start = exploreStart(options);
-  } catch (error) {
-    await reportUnstarted();
-    throw error;
-  }
-  const { head, id, directory } = start;
+  const reportUnstarted = (ownLease: boolean) =>
+    reportUnstartedExplore(
+      options,
+      repo,
+      createGithub,
+      canonicalDirectory,
+      ownLease,
+    );
+  const { head, id, directory } = await startOrReport(options, reportUnstarted);
   const lease = await acquireLease(directory, id, repo);
   // Set once the managed admission has passed (a refusal of it chose no label) and until the investigation starts.
   let settingUp = false;
@@ -287,7 +301,7 @@ export async function runExploreCommand(
       });
     }
   } catch (error) {
-    if (settingUp) await reportUnstarted();
+    if (settingUp) await reportUnstarted(true);
     throw error;
   } finally {
     await releaseLease(lease, id);

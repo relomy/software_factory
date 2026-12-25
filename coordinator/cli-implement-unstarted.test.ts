@@ -291,3 +291,26 @@ test("the fixture runner writes no label", () =>
     );
     assert.deepEqual(labels, []);
   }));
+
+test("a failure before the engine takes the lease leaves the labels of a run that holds it", () =>
+  fixture(async (paths) => {
+    await writeFile(join(paths.stateDir, "active-task.lock"), "{}");
+    const { tracker, labels } = issueTracker();
+    await quietly(() =>
+      assert.rejects(run(paths, { tracker }), /runner failed/u),
+    );
+    assert.deepEqual(labels, []);
+  }));
+
+test("a failure while another repository's run holds its lease still adds the label", () =>
+  fixture(async (paths) => {
+    await writeFile(
+      join(paths.stateDir, "repo-lease.other+project.lock"),
+      "{}",
+    );
+    const { tracker, labels } = issueTracker();
+    await quietly(() =>
+      assert.rejects(run(paths, { tracker }), /runner failed/u),
+    );
+    assert.deepEqual(labels, [ATTENTION]);
+  }));

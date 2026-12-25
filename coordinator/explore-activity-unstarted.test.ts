@@ -99,3 +99,16 @@ test("a fixture-runner Explore that fails to start adds no label", () =>
     );
     assert.deepEqual(tracker.calls, []);
   }));
+
+test("an Explore that fails to start while another run holds the lease leaves that run's labels", () =>
+  withExploreFixture(async (fixture) => {
+    fixture.git(fixture.source, "symbolic-ref", "HEAD", "refs/heads/missing");
+    await writeFile(join(fixture.canonical, "active-task.lock"), "{}");
+    const tracker = fakeTracker({ labels: ["bug", "agent:in-progress"] });
+    const seams = fixture.seams({ tracker });
+    const out = await fixture.run(fixture.args(), seams.dependencies, {
+      rejects: true,
+    });
+    assert.match(out.thrown.message, /rev-parse|HEAD|git/iu);
+    assert.deepEqual(tracker.calls, []);
+  }));

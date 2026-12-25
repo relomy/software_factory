@@ -6,6 +6,7 @@
 // failed run. A run that fails before it starts is not a refusal: `reportUnstartedRun` adds `agent:needs-attention`
 // to its issue through the same session and writes no comment.
 import { resolveActivityScope } from "./activity.ts";
+import { leaseCovers, listLeases } from "./lease.ts";
 import { RUN_UUID } from "./execution-run.ts";
 import { findByMarker } from "./markers.ts";
 
@@ -223,25 +224,36 @@ async function addLabel(
 
 // Where a run that failed before it started ran: only a managed run (the canonical state directory, as for any other
 // label) that is not the fixture runner may leave a label; a run in another state directory touches none.
+// A lease that covers the repository belongs to a run in progress, whose labels are not this request's to change; the
+// run's own lease (`ownLease`) does not count.
 interface UnstartedScope {
   stateDirectory: string;
   canonicalDirectory: string;
   fixture: boolean;
+  ownLease?: boolean;
 }
 
-async function mayLabelUnstarted({
-  stateDirectory,
-  canonicalDirectory,
-  fixture,
-}: UnstartedScope) {
+async function mayLabelUnstarted(
+  { stateDirectory, canonicalDirectory, fixture, ownLease }: UnstartedScope,
+  repo: string,
+) {
   if (fixture) return false;
-  return (await resolveActivityScope({ stateDirectory, canonicalDirectory }))
-    .managed;
+  if (
+    !(await resolveActivityScope({ stateDirectory, canonicalDirectory }))
+      .managed
+  )
+    return false;
+  return (
+    ownLease === true ||
+    !(await listLeases(stateDirectory)).some(({ path }) =>
+      leaseCovers(path, repo),
+    )
+  );
 }
 
 /**
  * A request that failed before its run started (no refusal chose a label, so none was written): its request is
- * consumed and nothing retries it, so it leaves `agent:needs-attention` and no comment, when its scope allows (`mayLabelUnstarted`). `tracker`
+ * consumed and nothing retries it, so it leaves `agent:needs-attention` and no comment, when its scope allows (`mayLabelUnstarted`: the canonical state directory, no run holding the lease). `tracker`
  * opens the run's writer on demand; when it cannot open, the manual repair is logged. Never throws, so it cannot hide the failure.
  */
 export async function reportUnstartedRun(
@@ -251,7 +263,7 @@ export async function reportUnstartedRun(
 ): Promise<void> {
   const label = "agent:needs-attention";
   try {
-    if (!(await mayLabelUnstarted(scope))) return;
+    if (!(await mayLabelUnstarted(scope, facts.repo))) return;
   } catch {
     return;
   }
