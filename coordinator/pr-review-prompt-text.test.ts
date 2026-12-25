@@ -248,6 +248,15 @@ test("the settle prompt numbers the suspicions and asks for one outcome each, wi
   assert.doesNotMatch(settle, /\{\{/u);
 });
 
+test("the settle prompt gives `required` as the reviewer's label, not a must-fix rating, and keeps the list turn's mistake type", async () => {
+  const settle = await prReviewFollowUp("pr-review-settle", {
+    suspicions: "1. [optional, spec] Hunch (a.ts:1)\nWhy.",
+  });
+  assert.doesNotMatch(settle, /must change before merging/u);
+  assert.match(settle, /not a must-fix rating/u);
+  assert.match(settle, /`mistakeType`.*kept/su);
+});
+
 test("the implement run's list prompt is the issue, its discussion and the tested instruction, with no diff and no description", async () => {
   const { template, arguments: args } = await buildPhasePrompt(
     "review",
