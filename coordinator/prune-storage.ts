@@ -1,5 +1,5 @@
-// The filesystem side of `prune`: measuring a tree, removing one without following links, and checking a path stays
-// inside the directory it belongs to.
+// The filesystem side of `prune`: measuring a tree, removing one without following links, checking a path stays inside
+// the directory it belongs to, and the keep list of paths in a run directory that no removal reaches.
 import { lstat, readdir, realpath, rmdir, unlink } from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
 
