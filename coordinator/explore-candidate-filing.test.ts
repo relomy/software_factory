@@ -3,7 +3,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
@@ -64,6 +64,20 @@ test("a review publishes its report, then files one needs-triage issue per candi
     assert.ok(labels.includes("needs-triage"));
     assert.ok(!labels.includes("agent:implement"));
   }
+});
+
+// factory_ops reads this file (coordinator/README.md); `UPDATE_GOLDEN=1` rewrites it on purpose.
+test("a filed candidate issue body is byte-identical to its fixture", async (t) => {
+  const fixture = new URL(
+    "./fixtures/written-format/candidate-issue.txt",
+    import.meta.url,
+  );
+  const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
+  assert.equal(await main(f.args, f.dependencies), 0);
+  const { runId } = await f.saved();
+  const actual = f.filed[0]!.body.replaceAll(runId, "<RUN-ID>");
+  if (process.env.UPDATE_GOLDEN) await writeFile(fixture, actual);
+  assert.equal(actual, await readFile(fixture, "utf8"));
 });
 
 test("hostile candidate text leaves each filed body with exactly one footer, the host's", async (t) => {
