@@ -4,6 +4,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { diffBaseEnv } from "./diff-base.ts";
+import type { IssueImages } from "./issue-images.ts";
 import { containsPath } from "./run-repository.ts";
 
 // A host path made visible inside the sandbox at `sandboxPath`; read-only when `readonly` is set.
@@ -28,6 +29,19 @@ interface NativeSandboxFacts {
   diffBase?: string;
   /** The run's downloaded issue images; mounted read-only, never writable (`issue-images.ts`). */
   inputsDirectory?: string;
+}
+
+/**
+ * The inputs folder a sandbox of `scope` is given: the run's, for a run whose issue had an image file, in every sandbox
+ * but the checks sandbox, which runs the repository's own commands and never reads the images.
+ */
+export function inputsDirectoryForScope(
+  scope: string,
+  images: IssueImages | undefined,
+) {
+  return scope !== "checks" && images?.images.length
+    ? images.directory
+    : undefined;
 }
 
 // The per-user Darwin temp directory, where xcrun keeps its cache; "/nonexistent" off macOS so nothing is found.

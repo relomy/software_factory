@@ -54,6 +54,26 @@ test("a fresh run with an introduced check failure is corrected, then passes", a
   });
 });
 
+test("a correction carries the images its task was given", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const images = {
+      directory: "/x",
+      images: [{ path: "/x/image-1.png", alt: "Home", place: "line 1" }],
+      failures: [],
+    };
+    const { images: seen } = await correctionRun({
+      from: { ...task, input: { ...task.input, images } },
+      checks: {
+        [startingCommit]: passed,
+        [implemented]: failing("check-02 exited with code 1"),
+        [corrected]: passed,
+      },
+    })(stateDirectory);
+    assert.deepEqual(seen.correction, images);
+    assert.deepEqual(seen.review, images);
+  });
+});
+
 test("a pre-existing check failure ends checks-failed, says main is red, and publishes nothing", async () => {
   await inTemporaryState(async (stateDirectory) => {
     const { state, calls } = await correctionRun({
