@@ -8,6 +8,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   fakeTracker,
+  operations,
   withExploreFixture,
 } from "./explore-activity-typed-fixtures.ts";
 
@@ -33,4 +34,42 @@ test("an Explore that finds the lease held leaves the labels of the run that hol
     const seams = fixture.seams({ tracker });
     await fixture.run(fixture.args(), seams.dependencies, { rejects: true });
     assert.deepEqual(tracker.labels, ["bug", "agent:in-progress"]);
+  }));
+
+test("an Explore whose setup fails after admission, before its investigation, adds agent:needs-attention once", () =>
+  withExploreFixture(async (fixture) => {
+    // The run's directories are made under `runtime`; a file there fails the setup after the managed admission passed.
+    await writeFile(join(fixture.canonical, "runtime"), "not a directory");
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seams = fixture.seams({ tracker });
+    const out = await fixture.run(fixture.args(), seams.dependencies, {
+      rejects: true,
+    });
+    assert.match(out.thrown.message, /ENOTDIR|runtime/u);
+    assert.deepEqual(tracker.labels, ["bug", ATTENTION]);
+    // One label write, and no acceptance, so no `agent:in-progress` came first.
+    assert.deepEqual(operations(tracker), ["add"]);
+    assert.equal(seams.phaseRunners.length, 0);
+  }));
+
+test("an Explore that fails to start with writers that cannot open logs the manual repair and keeps its error", () =>
+  withExploreFixture(async (fixture) => {
+    fixture.git(fixture.source, "symbolic-ref", "HEAD", "refs/heads/missing");
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seams = fixture.seams({ tracker });
+    const out = await fixture.run(
+      fixture.args(),
+      {
+        ...seams.dependencies,
+        createExploreGithub: async () => {
+          throw new Error("writers cannot open");
+        },
+      },
+      { rejects: true },
+    );
+    assert.match(out.thrown.message, /rev-parse|HEAD|git/iu);
+    assert.deepEqual(out.err, [
+      "Could not add the agent:needs-attention label to issue #9; add it in GitHub by hand",
+    ]);
+    assert.deepEqual(tracker.labels, ["bug"]);
   }));
