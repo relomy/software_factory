@@ -30,6 +30,8 @@ export interface CliOptions {
   replayHead?: string;
   implementFromMain?: boolean;
   intervention?: string;
+  /** The receiver's review ledger: an Implement run that ends ready hands its pull request over to the automatic review. */
+  automaticReviewLedger?: string;
   /** The receiver's GitHub Actions run id and attempt, as passed; the lifecycle records them only when both are valid. */
   actionsRun?: { id: number; attempt: number };
 }
@@ -61,6 +63,10 @@ export function parseOptions(args: string[]): CliOptions {
     ["--repo", (value) => (options.repositoryPath = value)],
     ["--issue", (value) => (options.issue = Number(value))],
     ["--source-issue", (value) => (options.sourceIssue = value)],
+    [
+      "--automatic-review-ledger",
+      (value) => (options.automaticReviewLedger = value),
+    ],
     ["--branch", (value) => (options.branch = value)],
     ["--model", (value) => (options.model = value)],
     ["--provider", (value) => (options.provider = value)],

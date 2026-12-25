@@ -65,6 +65,19 @@ type AbandonmentEvidence =
   | { present: true; event: RecordEvent; problem?: undefined }
   | { present: true; problem: string; event?: undefined };
 
+/** The part of a saved run that says which pull request it published. */
+export interface PublishedState {
+  publication?: unknown;
+}
+
+/** The number of the pull request a saved run published, or undefined. */
+export function publishedPullRequestNumber(state: PublishedState) {
+  const number = (
+    state.publication as { pullRequest?: { number?: unknown } } | null
+  )?.pullRequest?.number;
+  return Number.isSafeInteger(number) ? (number as number) : undefined;
+}
+
 export function issueNeedsAttention(state?: AttentionState | null) {
   // An `update-branch` run needs the owner when its saved outcome says so.
   if (state?.kind === "update-branch")
@@ -73,9 +86,13 @@ export function issueNeedsAttention(state?: AttentionState | null) {
       UPDATE_BRANCH_NEEDS_OWNER.includes(state.updateBranch!.outcome as string)
     );
   const outcome = readRunOutcome(state);
-  // A Review needs attention when it ends `failed` or `needs-human` alone.
+  // A Review needs attention when it ends `failed`, `checks-failed` or `needs-human`.
   if (isReviewTarget(savedActivityTarget(state)))
-    return outcome.status === "failed" || outcome.status === "needs-human";
+    return (
+      outcome.status === "failed" ||
+      outcome.status === "checks-failed" ||
+      outcome.status === "needs-human"
+    );
   return (
     state?.publicationNeedsAttention === true ||
     (state?.activity?.managesAttention === true &&

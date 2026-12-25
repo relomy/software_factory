@@ -38,6 +38,8 @@ export interface HumanSummaryState extends SavedReviewState {
     pullRequest?: { url?: string; number?: number } | null;
   } | null;
   unreadableReview?: unknown;
+  /** The receiver's automatic review follows this end: implementation is done, the review is still to come. */
+  automaticReviewFollows?: boolean;
 }
 
 /** The run's Actions URL, when the coordinator ran inside one. */
@@ -79,6 +81,13 @@ function outcomeAndAction(state: HumanSummaryState): Ending {
           "publication recovered at the retained commit",
           "Request Review on the pull request to continue.",
         );
+      if (state.automaticReviewFollows === true)
+        return {
+          outcome:
+            "✅ Implementation done; the automatic review is still to come",
+          action:
+            "Wait for the automatic review. The pull request is ready for you when `agent:in-progress` is off it.",
+        };
       return {
         outcome: "✅ Ready for review",
         action: hasPullRequest

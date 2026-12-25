@@ -61,6 +61,16 @@ export function coordinatorArgs(env: NodeJS.ProcessEnv) {
     "--writer-app-slug",
     required(env, "APP_SLUG"),
     ...extra,
+    // An Implement run keeps `agent:in-progress` on its pull request for the automatic review that follows it, and the
+    // receiver's step for a review that never starts removes it. Off until the operator sets AUTO_REVIEW_HANDOFF=1, so
+    // no label is left that nothing removes. The ledger is the one `scripts/auto-review.ts` reads.
+    ...(operation === "implement" && env.AUTO_REVIEW_HANDOFF === "1"
+      ? [
+          "--automatic-review-ledger",
+          env.AUTO_REVIEW_LEDGER ||
+            `${required(env, "HOME")}/.local/share/software-factory/auto-review/reviews.jsonl`,
+        ]
+      : []),
     // The receiver's own Actions run, so the Review's diagnostics name it. Only a Review takes it: Explore's parser rejects it.
     ...(operation === "review" && env.GITHUB_RUN_ID && env.GITHUB_RUN_ATTEMPT
       ? [

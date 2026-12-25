@@ -1,5 +1,6 @@
 // How a run ends: the terminal state write, the outcome report, and the invocation-local registries behind them.
 import { reportRun } from "./report.ts";
+import type { PublishedState } from "./activity.ts";
 import type { ReportTarget, RunReportState } from "./report.ts";
 import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
@@ -90,6 +91,8 @@ interface OutcomeState {
   failedStage?: string;
   publicationNeedsAttention?: boolean;
   publication?: { pullRequest?: unknown };
+  /** Saved with the end: the receiver's automatic review follows, so the report and the labels say so. */
+  automaticReviewFollows?: boolean;
   report?: Awaited<ReturnType<typeof reportRun>>;
   reportHistory?: unknown[];
 }
@@ -134,6 +137,17 @@ export async function finish<State extends OutcomeState & HandoffRun>(
     state.handoff = runHandoff(state);
   if (state.failedStage === "publication-recovery-checks")
     state.publicationNeedsAttention = true;
+  // Only a clean implement end hands its pull request to the receiver's review; a recovered publication does not.
+  const followed = automaticReviews.get(state);
+  if (followed) {
+    const follows =
+      status === "human-review" &&
+      !state.pullRequestReview &&
+      !(state as { publicationRecovered?: boolean }).publicationRecovered &&
+      followed(state);
+    if (follows) state.automaticReviewFollows = true;
+    else delete state.automaticReviewFollows;
+  }
   await persist(statePath, state);
   terminalObservations.set(state, {
     start: state.startedAt,
@@ -162,6 +176,11 @@ export async function finish<State extends OutcomeState & HandoffRun>(
   return state;
 }
 
+/** Whether the receiver's automatic review follows a run's end; set only for a run that the receiver may review. */
+export const automaticReviews = new WeakMap<
+  object,
+  (state: PublishedState) => boolean
+>();
 export const reportTargets = new WeakMap<object, ReportTarget>();
 export const reportRecoveries = new WeakSet<object>();
 // Invocation-local facts only: never reconstruct a root from a recovered record.

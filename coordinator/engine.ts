@@ -8,6 +8,7 @@ import { cleanUpRun } from "./run-cleanup.ts";
 import { defaultStateDirectory } from "./state-directory.ts";
 import { driveRun } from "./drive-run.ts";
 import { seedRun } from "./run-start.ts";
+import { automaticReviews } from "./run-outcome.ts";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { requireHead, validateTask } from "./task-validation.ts";
 import { parseTaskFile } from "./task-file.ts";
@@ -200,6 +201,8 @@ export async function runTask(
       writerIdentity,
       options,
     );
+    if (activityRequest?.reviewFollows)
+      automaticReviews.set(state, activityRequest.reviewFollows);
 
     return await driveRun({
       state,

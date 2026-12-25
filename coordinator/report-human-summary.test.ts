@@ -46,6 +46,11 @@ const ENDS: [string, Record<string, unknown>, RegExp][] = [
     /^\*\*Outcome:\*\* ✅ Ready for review$/u,
   ],
   [
+    "human-review followed by the automatic review",
+    { status: "human-review", automaticReviewFollows: true },
+    /^\*\*Outcome:\*\* ✅ Implementation done; the automatic review is still to come$/u,
+  ],
+  [
     "needs-human",
     { status: "needs-human", reasonKind: "question", questions: ["Which?"] },
     /^\*\*Outcome:\*\* ⚠️ Needs you: .+/u,

@@ -10,8 +10,10 @@ import { recordKind } from "./execution-run.ts";
 import {
   assertCanonicalAdmission,
   issueNeedsAttention,
+  publishedPullRequestNumber,
   recordEnded,
   type FactsRecord,
+  type PublishedState,
 } from "./activity/record-state.ts";
 import { updateBranchSetAttention } from "./activity/attention-evidence.ts";
 import {
@@ -20,6 +22,7 @@ import {
 } from "./activity/source-association.ts";
 import {
   describeActivityTarget,
+  pullRequestTarget,
   resolveActivityTarget,
   savedActivityTarget,
   type ActivityTarget,
@@ -60,9 +63,11 @@ export {
   exploreFinalEnded,
   exploreResolved,
   issueNeedsAttention,
+  publishedPullRequestNumber,
   recordEnded,
   recordResolved,
   updateBranchEnded,
+  type PublishedState,
 } from "./activity/record-state.ts";
 export {
   ACTIVITY_LABEL,
@@ -92,6 +97,8 @@ export interface ActivityRequest {
   /** An `update-branch` run: no clearing at admission, and a clean end removes the label only when an earlier
    * `update-branch` run added it (`updateBranchSetAttention`). It never clears one a Review or a person set. */
   clearOwnAttention?: boolean;
+  /** An implement run only: whether the receiver's automatic review follows the run's saved end (`run-outcome.ts`). */
+  reviewFollows?: (state: PublishedState) => boolean;
 }
 
 /** The activity facts a run record carries for the current attempt (and its latest diagnostics). */
@@ -104,12 +111,19 @@ interface ActivityAttempt {
   acceptedAt?: string;
   sync?: SavedDiagnostic | null;
   attentionSync?: SavedDiagnostic | null;
+  /** The pull request this attempt opened and labelled `agent:in-progress`, with its own latest diagnostics. */
+  pullRequest?: number;
+  pullRequestSync?: SavedDiagnostic | null;
+  pullRequestAttentionSync?: SavedDiagnostic | null;
 }
 
 /** The fields of a run record that this lifecycle controller reads and writes. */
 interface ActivityRunState {
   status?: string;
   publicationNeedsAttention?: unknown;
+  publication?: unknown;
+  /** Saved at the run's end: the receiver's automatic review follows, so the pull request keeps its label. */
+  automaticReviewFollows?: unknown;
   sourceAssociation?: SourceIssue | null;
   activityTarget?: ActivityTarget | null;
   activity?: ActivityAttempt | null;
@@ -119,6 +133,94 @@ interface ActivityRunState {
 }
 
 type AcceptedState = ActivityRunState & { activity: ActivityAttempt };
+
+type DiagnosticField =
+  | "sync"
+  | "attentionSync"
+  | "pullRequestSync"
+  | "pullRequestAttentionSync";
+
+// Which saved diagnostic a label operation reports to: the issue's, or the pull request's own.
+function diagnosticField(
+  label: string,
+  onPullRequest: boolean,
+): DiagnosticField {
+  const inProgress = label === ACTIVITY_LABEL;
+  if (onPullRequest)
+    return inProgress ? "pullRequestSync" : "pullRequestAttentionSync";
+  return inProgress ? "sync" : "attentionSync";
+}
+
+type Synchronize = (
+  want: "present" | "absent",
+  options?: { label?: string; ended?: boolean; onTarget?: ActivityTarget },
+) => Promise<unknown>;
+
+// The end of a run's labels on the pull request it opened: `agent:in-progress` comes off unless the automatic review
+// that follows removes it, and `agent:needs-attention` is set or, for a run that manages it, cleared.
+async function finishPullRequestLabels({
+  synchronize,
+  state,
+  pullRequest,
+  needsAttention,
+}: {
+  synchronize: Synchronize;
+  state: AcceptedState;
+  pullRequest: ActivityTarget;
+  needsAttention: boolean;
+}) {
+  if (
+    state.activity.pullRequest === pullRequest.number &&
+    state.automaticReviewFollows !== true
+  )
+    await synchronize("absent", { onTarget: pullRequest });
+  if (needsAttention || state.activity.managesAttention)
+    await synchronize(needsAttention ? "present" : "absent", {
+      label: ATTENTION_LABEL,
+      ended: true,
+      onTarget: pullRequest,
+    });
+}
+
+// The current local facts of a label operation, reread from the saved record: null when the saved attempt does not own
+// the requested running or terminal projection.
+async function loadActivityFacts({
+  statePath,
+  attempt,
+  want,
+  requiresEnd,
+  onTarget,
+}: {
+  statePath: string;
+  attempt: string | undefined;
+  want: "present" | "absent";
+  requiresEnd: boolean;
+  onTarget?: ActivityTarget;
+}) {
+  let saved: FactsRecord;
+  try {
+    saved = JSON.parse(await readFile(statePath, "utf8")) as FactsRecord;
+  } catch {
+    return null;
+  }
+  if (saved.activity?.attempt !== attempt) return null;
+  const labelled = savedActivityTarget(saved);
+  if (!labelled) return null;
+  // An Explore record has no engine status: it ends when its final-end evidence is saved.
+  const ended = recordEnded(saved);
+  const running =
+    recordKind(saved) === "explore" ? !ended : saved.status === "running";
+  if (requiresEnd ? !ended : !running) return null;
+  return { target: onTarget ?? labelled, desired: want };
+}
+
+const SETTLED = ["confirmed", "unchanged"];
+
+// A clean end clears the issue's attention label when its in-progress label came off and attention is not settled yet.
+const attentionToClear = (state: AcceptedState, removal: string) =>
+  SETTLED.includes(removal) &&
+  state.activity.managesAttention === true &&
+  !SETTLED.includes(state.activity.attentionSync?.status as string);
 
 const SKIP_EXPLANATIONS: Record<string, string> = {
   "alternate-state-directory":
@@ -223,33 +325,17 @@ export async function admitActivity({
   let state: AcceptedState;
   let attempt: string | undefined;
   let enabled = false;
-
   const facts =
-    (want: "present" | "absent", requiresEnd: boolean) => async () => {
-      let saved: FactsRecord;
-      try {
-        saved = JSON.parse(await readFile(statePath, "utf8")) as FactsRecord;
-      } catch {
-        return null;
-      }
-      if (saved.activity?.attempt !== attempt) return null;
-      const labelled = savedActivityTarget(saved);
-      if (!labelled) return null;
-      // An Explore record has no engine status: it ends when its final-end evidence is saved.
-      const ended = recordEnded(saved);
-      const running =
-        recordKind(saved) === "explore" ? !ended : saved.status === "running";
-      // The saved attempt must own the requested running or terminal projection.
-      if (requiresEnd ? !ended : !running) return null;
-      return {
-        target: labelled,
-        desired: want,
-      };
-    };
-
+    (
+      want: "present" | "absent",
+      requiresEnd: boolean,
+      onTarget?: ActivityTarget,
+    ) =>
+    () =>
+      loadActivityFacts({ statePath, attempt, want, requiresEnd, onTarget });
   const record = async (
     diagnostic: SavedDiagnostic,
-    field: "sync" | "attentionSync",
+    field: DiagnosticField,
   ) => {
     if (state.activity.attempt !== attempt)
       throw new Error("a later attempt owns this record");
@@ -294,22 +380,29 @@ export async function admitActivity({
     {
       label = ACTIVITY_LABEL,
       ended = want === "absent",
-    }: { label?: string; ended?: boolean } = {},
+      onTarget,
+    }: { label?: string; ended?: boolean; onTarget?: ActivityTarget } = {},
   ) => {
+    const field = diagnosticField(label, onTarget !== undefined);
     const outcome = await synchronizeActivity({
       createTracker,
-      loadFacts: facts(want, ended),
-      record: (diagnostic) =>
-        record(diagnostic, label === ACTIVITY_LABEL ? "sync" : "attentionSync"),
+      loadFacts: facts(want, ended, onTarget),
+      record: (diagnostic) => record(diagnostic, field),
       label,
       budgetMs,
     });
-    if (outcome.status === "failed" || outcome.status === "unknown") {
-      warn(syncWarning({ label, want, ended, target, outcome }));
-    }
+    if (outcome.status === "failed" || outcome.status === "unknown")
+      warn(
+        syncWarning({
+          label,
+          want,
+          ended,
+          target: onTarget ?? target,
+          outcome,
+        }),
+      );
     return outcome;
   };
-
   return {
     /** The target the caller asked for, before any saved one: what a resume checks against the saved record. */
     requestedTarget,
@@ -375,18 +468,29 @@ export async function admitActivity({
       if (activity.clearAttention)
         await synchronize("absent", { label: ATTENTION_LABEL, ended: false });
     },
+    // The draft is open: it carries `agent:in-progress` from now on (best effort, like every label).
+    async pullRequestOpened(number: number) {
+      if (!enabled || target?.kind !== "issue") return;
+      state.activity.pullRequest = number;
+      await synchronize("present", {
+        onTarget: pullRequestTarget(target.repo, number),
+      });
+    },
     async finalize() {
       if (!enabled) return;
       const removal = await synchronize("absent");
-      if (issueNeedsAttention(state))
+      const needsAttention = issueNeedsAttention(state);
+      const number = publishedPullRequestNumber(state);
+      if (target?.kind === "issue" && number !== undefined)
+        await finishPullRequestLabels({
+          synchronize,
+          state,
+          pullRequest: pullRequestTarget(target.repo, number),
+          needsAttention,
+        });
+      if (needsAttention)
         await synchronize("present", { label: ATTENTION_LABEL, ended: true });
-      else if (
-        ["confirmed", "unchanged"].includes(removal.status) &&
-        state.activity.managesAttention &&
-        !["confirmed", "unchanged"].includes(
-          state.activity.attentionSync?.status as string,
-        )
-      )
+      else if (attentionToClear(state, removal.status))
         await synchronize("absent", { label: ATTENTION_LABEL, ended: true });
     },
   };

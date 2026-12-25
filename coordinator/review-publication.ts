@@ -75,6 +75,8 @@ interface PublishScope {
   publication: PublicationWriters | undefined;
   resumePublication: boolean;
   task: { id: string };
+  /** Called once the draft pull request is saved: the label that says the factory is working on it goes on. */
+  pullRequestOpened?: (number: number) => unknown;
 }
 
 // The start of a publication, saved before the publication pushes anything (a task branch reservation is earlier);
@@ -263,6 +265,7 @@ export function makePublish({
   publication,
   resumePublication,
   task,
+  pullRequestOpened,
 }: PublishScope) {
   const publish = async () => {
     signal?.throwIfAborted();
@@ -308,6 +311,9 @@ export function makePublish({
       at: new Date().toISOString(),
     });
     await persist(statePath, state);
+    const number = (state.publication as { pullRequest?: { number?: unknown } })
+      ?.pullRequest?.number;
+    if (typeof number === "number") await pullRequestOpened?.(number);
   };
   return { publish };
 }
