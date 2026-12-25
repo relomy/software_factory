@@ -405,3 +405,15 @@ test("a state name containing 390 does not make a wider row a phone row", () => 
     ],
   );
 });
+
+test("the fold summary counts the images folded, not the rows", () => {
+  const images = ["a", "b", "c", "d"].flatMap((n) => [
+    img(`before--${n}--390.png`),
+    img(`after--${n}--390.png`),
+  ]);
+  const result = withReviewScreenshotsBlock(
+    body(PLACEHOLDER),
+    shots({ images }),
+  );
+  assert.match(result, /<summary>2 more screenshots<\/summary>/u);
+});

@@ -159,11 +159,15 @@ function tableOf(images: ReviewScreenshots["images"]) {
         ];
   if (ordered.length <= VISIBLE_ROWS) return table(ordered);
   const folded = ordered.slice(VISIBLE_ROWS);
+  const hidden = folded.reduce(
+    (sum, { before, after }) => sum + (before ? 1 : 0) + (after ? 1 : 0),
+    0,
+  );
   return [
     ...table(ordered.slice(0, VISIBLE_ROWS)),
     "",
     "<details>",
-    `<summary>${folded.length} more screenshot${folded.length === 1 ? "" : "s"}</summary>`,
+    `<summary>${hidden} more screenshot${hidden === 1 ? "" : "s"}</summary>`,
     "",
     ...table(folded),
     "",
