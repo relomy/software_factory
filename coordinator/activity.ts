@@ -111,8 +111,7 @@ interface ActivityAttempt {
   acceptedAt?: string;
   sync?: SavedDiagnostic | null;
   attentionSync?: SavedDiagnostic | null;
-  /** The pull request this attempt opened and labelled `agent:in-progress`, with its own latest diagnostics. */
-  pullRequest?: number;
+  /** The latest diagnostics of the labels written to the pull request the run published. */
   pullRequestSync?: SavedDiagnostic | null;
   pullRequestAttentionSync?: SavedDiagnostic | null;
 }
@@ -156,8 +155,9 @@ type Synchronize = (
   options?: { label?: string; ended?: boolean; onTarget?: ActivityTarget },
 ) => Promise<unknown>;
 
-// The end of a run's labels on the pull request it opened: `agent:in-progress` comes off unless the automatic review
-// that follows removes it, and `agent:needs-attention` is set or, for a run that manages it, cleared.
+// The end of a run's labels on the pull request its saved publication names, whether this attempt opened it or an
+// earlier one did. `agent:in-progress` is put (back) on for the automatic review that follows to remove, or comes off;
+// `agent:needs-attention` is set or, for a run that manages it, cleared.
 async function finishPullRequestLabels({
   synchronize,
   state,
@@ -169,11 +169,10 @@ async function finishPullRequestLabels({
   pullRequest: ActivityTarget;
   needsAttention: boolean;
 }) {
-  if (
-    state.activity.pullRequest === pullRequest.number &&
-    state.automaticReviewFollows !== true
-  )
-    await synchronize("absent", { onTarget: pullRequest });
+  // The pull request is the one the saved publication names, whether this attempt opened it or an earlier one did.
+  if (state.automaticReviewFollows === true)
+    await synchronize("present", { onTarget: pullRequest, ended: true });
+  else await synchronize("absent", { onTarget: pullRequest });
   if (needsAttention || state.activity.managesAttention)
     await synchronize(needsAttention ? "present" : "absent", {
       label: ATTENTION_LABEL,
@@ -471,7 +470,6 @@ export async function admitActivity({
     // The draft is open: it carries `agent:in-progress` from now on (best effort, like every label).
     async pullRequestOpened(number: number) {
       if (!enabled || target?.kind !== "issue") return;
-      state.activity.pullRequest = number;
       await synchronize("present", {
         onTarget: pullRequestTarget(target.repo, number),
       });

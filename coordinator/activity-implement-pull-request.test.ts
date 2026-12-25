@@ -46,6 +46,25 @@ function fakeLabels() {
   };
 }
 
+const persistJson = (path: string, saved: unknown) =>
+  writeFile(path, JSON.stringify(saved));
+
+// One attempt's activity controller over the saved record in `directory`, with the fake labels as its transport.
+function admit(fake: ReturnType<typeof fakeLabels>, directory: string) {
+  return admitActivity({
+    activity: {
+      source: { repo: "o/r", issue: ISSUE },
+      clearAttention: true,
+      createTracker: () => fake.tracker,
+      canonicalDirectory: directory,
+    },
+    stateDirectory: directory,
+    taskId: "task",
+    statePath: join(directory, "task.json"),
+    persist: persistJson,
+  });
+}
+
 type Run = {
   status: string;
   pullRequest?: boolean;
@@ -66,20 +85,7 @@ async function implement(
     status: "running",
     events: [],
   };
-  const persist = (path: string, saved: unknown) =>
-    writeFile(path, JSON.stringify(saved));
-  const activity = await admitActivity({
-    activity: {
-      source: { repo: "o/r", issue: ISSUE },
-      clearAttention: true,
-      createTracker: () => fake.tracker,
-      canonicalDirectory: directory,
-    },
-    stateDirectory: directory,
-    taskId: "task",
-    statePath,
-    persist,
-  });
+  const activity = await admit(fake, directory);
   await activity.accept(state);
   const during = openPullRequest
     ? await (async () => {
@@ -90,7 +96,7 @@ async function implement(
     : [];
   const { pullRequest: _, ...rest } = end;
   Object.assign(state, rest);
-  await persist(statePath, state);
+  await persistJson(statePath, state);
   await activity.finalize();
   return { during, state };
 }
@@ -163,6 +169,73 @@ test("a run that never opened a pull request writes nothing to one", () =>
       { openPullRequest: false },
     );
     assert.deepEqual([...fake.of(ISSUE)], [ATTENTION]);
+    assert.deepEqual([...fake.of(PULL_REQUEST)], []);
+  }));
+
+// A later attempt of the task that finds its draft already published at the current head never opens a pull request
+// itself (`publish` is skipped), yet the pull request is still the one its labels end on.
+async function laterAttempt(
+  fake: ReturnType<typeof fakeLabels>,
+  directory: string,
+  end: Run,
+  { firstEnd }: { firstEnd: Run },
+) {
+  const statePath = join(directory, "task.json");
+  const state: Record<string, unknown> = {
+    taskId: "task",
+    status: "running",
+    events: [],
+  };
+  const persist = persistJson;
+  const first = await admit(fake, directory);
+  await first.accept(state);
+  state.publication = { pullRequest: { number: PULL_REQUEST } };
+  await first.pullRequestOpened(PULL_REQUEST);
+  Object.assign(state, firstEnd);
+  await persist(statePath, state);
+  await first.finalize();
+  const during = [...fake.of(PULL_REQUEST)];
+  state.status = "running";
+  await persist(statePath, state);
+  const second = await admit(fake, directory);
+  await second.accept(state);
+  Object.assign(state, end);
+  await persist(statePath, state);
+  await second.finalize();
+  return { during, state };
+}
+
+test("a later attempt that opens no pull request still leaves in-progress on it when the automatic review follows", () =>
+  withDirectory(async (directory) => {
+    const fake = fakeLabels();
+    const { during } = await laterAttempt(
+      fake,
+      directory,
+      { status: "human-review", automaticReviewFollows: true },
+      { firstEnd: { status: "needs-human", reasonKind: "question" } },
+    );
+    assert.deepEqual(during, [ATTENTION], "the held end took it off");
+    assert.deepEqual([...fake.of(PULL_REQUEST)], [IN_PROGRESS]);
+    assert.deepEqual([...fake.of(ISSUE)], []);
+  }));
+
+test("a later attempt that opens no pull request removes an in-progress an earlier attempt left on it", () =>
+  withDirectory(async (directory) => {
+    const fake = fakeLabels();
+    // The first attempt never finalized: its label is still on the pull request.
+    fake.of(PULL_REQUEST).add(IN_PROGRESS);
+    const statePath = join(directory, "task.json");
+    const state: Record<string, unknown> = {
+      taskId: "task",
+      status: "running",
+      events: [],
+      publication: { pullRequest: { number: PULL_REQUEST } },
+    };
+    const attempt = await admit(fake, directory);
+    await attempt.accept(state);
+    state.status = "human-review";
+    await persistJson(statePath, state);
+    await attempt.finalize();
     assert.deepEqual([...fake.of(PULL_REQUEST)], []);
   }));
 
