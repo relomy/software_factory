@@ -112,3 +112,16 @@ test("an Explore that fails to start while another run holds the lease leaves th
     assert.match(out.thrown.message, /rev-parse|HEAD|git/iu);
     assert.deepEqual(tracker.calls, []);
   }));
+
+test("an Explore with a flag the model selection refuses adds no label", () =>
+  withExploreFixture(async (fixture) => {
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seams = fixture.seams({ tracker });
+    const out = await fixture.run(
+      fixture.args(["--provider", "bogus"]),
+      seams.dependencies,
+      { rejects: true },
+    );
+    assert.match(out.thrown.message, /Unknown provider: bogus/u);
+    assert.deepEqual(tracker.calls, []);
+  }));

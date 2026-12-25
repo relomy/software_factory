@@ -52,8 +52,9 @@ interface ExploreDependencies {
   writeRunRecord?: WriteRunRecord;
 }
 
-// The run's model, starting commit, id and state directory, all settled before the lease is taken.
-function exploreStart(options: ParsedExploreOptions) {
+// An operator's model flags, settled before the run starts: one that is refused is a usage error and leaves no label,
+// as `validateRunOptions` does for an Implement run.
+function selectExploreModel(options: ParsedExploreOptions) {
   // With no model flag the issue's footer or the Explore default decides, after the investigation checks the author.
   if (options.runner !== "sandcastle" || namesModel(options)) {
     options.modelSelection = resolveModelSelection(options) as
@@ -67,6 +68,10 @@ function exploreStart(options: ParsedExploreOptions) {
       );
     }
   }
+}
+
+// The run's starting commit, id and state directory, all settled before the lease is taken.
+function exploreStart(options: ParsedExploreOptions) {
   const head =
     options.startingCommit ??
     hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
@@ -105,6 +110,7 @@ async function startOrReport(
   options: ParsedExploreOptions,
   report: (ownLease: boolean) => Promise<void>,
 ) {
+  selectExploreModel(options);
   try {
     return exploreStart(options);
   } catch (error) {
