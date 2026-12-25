@@ -189,3 +189,30 @@ test("an issue without images, or a read that names no inputs folder, makes no f
   assert.equal(unplaced.task.input.images, undefined);
   assert.equal(unplaced.fetched.length, 0);
 });
+
+test("a pull request read downloads none of its images", async () => {
+  const directory = join(await mkdtemp(join(tmpdir(), "issue-fetch-")), "in");
+  const fetched: string[] = [];
+  const gh = async (args: string[]) => {
+    if (args.includes("--paginate")) return "[[]]";
+    if (args.includes("Accept: application/vnd.github.html+json"))
+      throw new Error("the rendered body of a pull request must not be read");
+    return JSON.stringify({
+      ...withImage(
+        `![Home](https://github.com/user-attachments/assets/${ATTACHMENT})`,
+      ),
+      html_url: "https://github.com/o/r/pull/7",
+    });
+  };
+  const record = (await issueFetcher(gh, {
+    trust: async () => ({ appLogin: APP }),
+    images: {
+      fetch: async (url: unknown) => {
+        fetched.push(String(url));
+        return new Response(PNG);
+      },
+    },
+  })("o/r", 7, { inputsDirectory: directory })) as { images?: unknown };
+  assert.equal(record.images, undefined);
+  assert.deepEqual(fetched, []);
+});

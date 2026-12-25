@@ -34,6 +34,8 @@ export interface CorrectionRun {
   checks: Record<string, ChecksOutcome | (() => ChecksOutcome)>;
   options?: RunTaskOptions;
   implementedHead?: string;
+  /** The task the run starts from; `task` by default. */
+  from?: typeof task & { input: { images?: unknown } };
 }
 
 /** The context fields the scripted runner reads; the engine passes `head` to a checks phase. */
@@ -41,6 +43,7 @@ interface CorrectionContext {
   head: string;
   currentHead: string;
   findings: unknown;
+  task?: { input: { images?: unknown } };
 }
 
 // Scripted runner for implementation-check correction. Checks outcomes are keyed by commit; the starting
@@ -49,15 +52,19 @@ export function correctionRun({
   checks,
   options = {},
   implementedHead = implemented,
+  from = task,
 }: CorrectionRun) {
   return async (stateDirectory: string) => {
     const calls: string[] = [];
     const prompts: unknown[] = [];
+    // What each phase's task carried as images, by phase name.
+    const images: Record<string, unknown> = {};
     let nextHead = 4;
     const state = await runTask(
-      task,
+      from,
       {
         async run(phase: string, context: CorrectionContext) {
+          images[phase] = context.task?.input.images;
           calls.push(
             phase === "checks" ? `checks@${context.head.slice(0, 1)}` : phase,
           );
@@ -89,7 +96,7 @@ export function correctionRun({
       stateDirectory,
       { coordinatorIdentity, report: { local: true }, ...options },
     );
-    return { state, calls, prompts };
+    return { state, calls, prompts, images };
   };
 }
 

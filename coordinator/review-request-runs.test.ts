@@ -10,6 +10,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { createGhTracker, createImplementationWriters } from "./gh.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
+import { issueFetcher } from "./issue-fetcher.ts";
+import { renderIssueImages, type IssueImages } from "./issue-images.ts";
 import {
   reviewRecords,
   runCli,
@@ -144,6 +146,94 @@ test("a review request supplies source issue text to the phase task while labell
       );
     });
   }));
+
+test("a review names its own inputs folder to the source issue read and carries the images to the phase task", () =>
+  withReviewRequest({}, async ({ deps, args }) => {
+    const images = {
+      directory: "",
+      images: [{ path: "/x/image-1.png", alt: "Home", place: "line 1" }],
+      failures: [],
+    };
+    let folder: string | undefined;
+    let seen: { id?: string; input?: { images?: unknown } } | undefined;
+    const withImages = {
+      ...deps,
+      fetchIssue: async (
+        _repo: string,
+        _issue: number,
+        options?: { inputsDirectory?: string },
+      ) => {
+        folder = options?.inputsDirectory;
+        return { title: "T", body: "B", images };
+      },
+      createPhaseRunner: async () => ({
+        async run(
+          phase: string,
+          options: { task: { id?: string; input?: { images?: unknown } } },
+        ) {
+          seen = options.task;
+          if (phase === "checks") return { result: "passed" };
+          return { result: "failed", findings: ["red"] };
+        },
+      }),
+    };
+    await runCli(args(), withImages);
+    assert.match(folder ?? "", /\/inputs\/review-7-[a-f0-9]{8}$/u);
+    assert.ok(folder?.endsWith(`/inputs/${seen?.id}`));
+    assert.deepEqual(seen?.input?.images, images);
+  }));
+
+for (const [reason, answer] of [
+  ["answered 404", () => new Response("", { status: 404 })],
+  ["answered 500", () => new Response("", { status: 500 })],
+  [
+    // A network failure that is not the 60 second limit: the signal is not aborted, so the reason is the generic one.
+    "could not be downloaded",
+    () => {
+      throw new TypeError("fetch failed");
+    },
+  ],
+] as const)
+  test(`a review whose image read fails (${reason}) runs on, and its prompt names the image that could not be downloaded`, () =>
+    withReviewRequest({}, async ({ deps, args }) => {
+      const attachment = "3f9a1c52-8d7e-4b0a-9c11-2e5d6a7b8c90";
+      const gh = async (command: string[]) => {
+        if (command.includes("--paginate")) return "[[]]";
+        if (command.includes("Accept: application/vnd.github.html+json"))
+          return JSON.stringify({ body_html: "" });
+        return JSON.stringify({
+          title: "T",
+          body: `![Home](https://github.com/user-attachments/assets/${attachment})`,
+          html_url: "https://github.com/o/r/issues/12",
+          user: { login: "app[bot]", type: "Bot" },
+          author_association: "OWNER",
+        });
+      };
+      let task: { input?: { images?: IssueImages } } | undefined;
+      const out = await runCli(args(), {
+        ...deps,
+        fetchIssue: issueFetcher(gh, {
+          trust: async () => ({ appLogin: "app[bot]" }),
+          images: { fetch: async () => answer() },
+        }),
+        createPhaseRunner: async () => ({
+          async run(
+            phase: string,
+            options: { task: { input?: { images?: IssueImages } } },
+          ) {
+            task = options.task;
+            if (phase === "checks") return { result: "passed" };
+            return { result: "failed", findings: ["red"] };
+          },
+        }),
+      });
+      assert.equal(out.thrown, undefined);
+      assert.deepEqual(task?.input?.images?.images, []);
+      assert.equal(task?.input?.images?.failures.length, 1);
+      const prompt = renderIssueImages(task?.input?.images);
+      assert.match(prompt, /could not be downloaded/u);
+      assert.ok(prompt.includes(reason), prompt);
+    }));
 
 test("a review of a pull request written by an untrusted author is refused before any model turn", () =>
   withReviewRequest(

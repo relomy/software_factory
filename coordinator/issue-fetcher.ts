@@ -68,7 +68,10 @@ export const issueFetcher =
       report,
     );
     const downloaded =
-      images && inputsDirectory && typeof read.body === "string"
+      images &&
+      inputsDirectory &&
+      !isPullRequest &&
+      typeof read.body === "string"
         ? await downloadIssueImages({
             body: read.body,
             // The documented `body_html` of the `application/vnd.github.html+json` media type of "Get an issue"

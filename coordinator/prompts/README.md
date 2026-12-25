@@ -9,7 +9,7 @@ conditional prose.
 
 ## Issue images
 
-`implementation.md` and `correction.md` take `{{issueImages}}` straight after `</task-request>`, and `implement-review-list.md` straight after the request: empty for an issue without images, so that prompt is unchanged, otherwise the files of the run's inputs folder and the images that could not be downloaded ([issue-images.md](../../docs/coordinator/issue-images.md)).
+`implementation.md` and `correction.md` take `{{issueImages}}` straight after `</task-request>`, and `implement-review-list.md` and `pr-review.md` straight after the request: empty for an issue without images, so that prompt is unchanged, otherwise the files of the run's inputs folder and the images that could not be downloaded ([issue-images.md](../../docs/coordinator/issue-images.md)).
 
 ## Deviations from the Sandcastle text (implementation.md)
 

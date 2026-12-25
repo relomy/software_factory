@@ -1,6 +1,6 @@
 # Issue images
 
-An issue that holds a mock-up or a screenshot reaches the agents as a link, and the sandbox holds no GitHub credential, so a link to an image in a private repository answers 404 there. Before the first model phase of `run --issue`, the coordinator downloads the images of the issue body and names the files in the prompt. `coordinator/issue-images.ts` does the download; `coordinator/issue-fetcher.ts` calls it.
+An issue that holds a mock-up or a screenshot reaches the agents as a link, and the sandbox holds no GitHub credential, so a link to an image in a private repository answers 404 there. Before the first model phase of `run --issue`, and of `review --pr` (the automatic review) for the issue the review already reads as its source issue, the coordinator downloads the images of the issue body and names the files in the prompt. A correction that follows from a review gets the same files. `run --review-pr` gets no images: it takes a hand-written task file and reads no issue. A pull request with no source issue, or whose issue has no image, gets the prompts it always had, and a closing reference that names a pull request downloads nothing. `coordinator/issue-images.ts` does the download; `coordinator/issue-fetcher.ts` calls it.
 
 ## How an image is downloaded
 
@@ -13,7 +13,7 @@ Documented by GitHub ([Get an issue](https://docs.github.com/en/rest/issues/issu
 
 ## The inputs folder
 
-`<state directory>/inputs/<task id>/`, replaced each time the issue is read. The coordinator names the files `image-<n>.png` or `image-<n>.jpg`; no name comes from the issue, and the files are mode 0444.
+`<state directory>/inputs/<task id>/`, replaced each time the issue is read for that task id. A `run --issue` task id is fixed by the issue, so a rerun replaces the folder. A `review --pr` task id is new for every review (`review-<pr>-<hex>`), so each review keeps its own folder and the next review does not replace it; `prune` does not remove `inputs/`, so these folders stay until the operator deletes them. The coordinator names the files `image-<n>.png` or `image-<n>.jpg`; no name comes from the issue, and the files are mode 0444.
 
 - It is read-only in the model and review sandboxes (every sandbox but the checks sandbox) and holds nothing the sandbox may write. It is outside the worktree, so an image cannot be committed by accident.
 - It is separate from the runtime directory, where a review's screenshots and evidence are made and from which retained screenshots are published to the pull request. Nothing in the inputs folder is read by that retention or publication.
@@ -34,4 +34,4 @@ A refused or failed image never fails the run, and neither does a failed read of
 
 ## The prompt
 
-The implementation, review and correction prompts take `{{issueImages}}` after the task request: each file's path, alt text and place as task data, and the instruction to open the images that matter. A mock-up is built to, and the review compares its own screenshots with it. See [the prompts README](../../coordinator/prompts/README.md).
+The implementation, review (including the first turn of a pull request review) and correction prompts take `{{issueImages}}` after the task request: each file's path, alt text and place as task data, and the instruction to open the images that matter. A mock-up is built to, and the review compares its own screenshots with it. See [the prompts README](../../coordinator/prompts/README.md).

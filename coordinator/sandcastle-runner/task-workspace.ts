@@ -13,6 +13,7 @@ import { createHostGitExecutor, ensureLocalBranch } from "../host-git-tool.ts";
 import {
   existingFiles,
   hostDarwinTempDirectory,
+  inputsDirectoryForScope,
   nativeSandboxOptions,
 } from "../native-sandbox-options.ts";
 import { observeSetup } from "../phase-observations.ts";
@@ -322,11 +323,10 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
             originalSourceCommonDirectory:
               this.#runRepository?.sourceCommonDirectory,
             diffBase: settings.diffBase,
-            // Checks run the repository's own commands, which never read the images.
-            inputsDirectory:
-              scope !== "checks" && settings.task.input.images?.images.length
-                ? settings.task.input.images.directory
-                : undefined,
+            inputsDirectory: inputsDirectoryForScope(
+              scope,
+              settings.task.input.images,
+            ),
           }),
       });
       this.#sandbox = this.#taskSandboxes.model;

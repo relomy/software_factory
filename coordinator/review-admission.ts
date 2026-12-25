@@ -2,6 +2,7 @@
 import { appendFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describeSourceIssue } from "./activity.ts";
+import type { FetchIssue } from "./cli-dependencies.ts";
 import { parseOptions, type RunOptions } from "./cli-options.ts";
 import { defaultStateDirectory } from "./engine.ts";
 import {
@@ -12,11 +13,13 @@ import {
   type Writers,
 } from "./execution-inputs.ts";
 import { repositorySlug } from "./host-git.ts";
+import type { IssueImages } from "./issue-images.ts";
 import { firstClosingReference } from "./issue-references.ts";
 import {
   NO_SOURCE_ISSUE_NOTICE,
   unusableSourceNotice,
 } from "./review-no-source.ts";
+import { inputsDirectoryOf } from "./run-storage-directory.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
 import {
   newReviewTaskId,
@@ -79,7 +82,7 @@ export async function prepareReview(
     createPullRequestReader: CreatePullRequestReader;
     /** Who is trusted besides owners and collaborators, for a replay, which has no writer identity. */
     trust: () => Promise<TrustPolicy>;
-    fetchIssue: (repo: string, issue: number) => Promise<unknown>;
+    fetchIssue: FetchIssue;
   },
 ) {
   const { pullRequest, runArguments, replay, head, actionsRun } =
@@ -151,7 +154,12 @@ export async function prepareReview(
     : resolveSourceIssue(provenance.pullRequest.body, repository);
   const sourceIssue = provenance.source ?? closing;
   const read = sourceIssue
-    ? await readSourceIssue(fetchIssue, sourceIssue, Boolean(closing))
+    ? await readSourceIssue(
+        fetchIssue,
+        sourceIssue,
+        Boolean(closing),
+        inputsDirectoryOf(stateDirectory, taskId),
+      )
     : undefined;
   if (sourceIssue && read && "source" in read) {
     options.sourceIssue = describeSourceIssue(sourceIssue);
@@ -159,6 +167,7 @@ export async function prepareReview(
       ...task,
       title: read.source.title,
       request: read.source.body ?? "",
+      input: read.source.images ? { images: read.source.images } : {},
     };
   } else {
     task = {
@@ -190,19 +199,24 @@ function resolveSourceIssue(
     : { repo: repository.toLowerCase(), issue };
 }
 
+type SourceIssue = {
+  title: string;
+  body?: string | null;
+  images?: IssueImages;
+};
+
 // Reads the source issue. A closing reference that names a missing issue or a pull request is `unusable` with its reason,
 // not an error: it is the pull request author's text, and a typo must not fail the review. A saved association that
 // cannot be read still fails it, as does an untrusted author.
 async function readSourceIssue(
-  fetchIssue: (repo: string, issue: number) => Promise<unknown>,
+  fetchIssue: FetchIssue,
   { repo, issue }: { repo: string; issue: number },
   fromBody: boolean,
-): Promise<
-  { source: { title: string; body?: string | null } } | { unusable: string }
-> {
+  inputsDirectory: string,
+): Promise<{ source: SourceIssue } | { unusable: string }> {
   let record: unknown;
   try {
-    record = await fetchIssue(repo, issue);
+    record = await fetchIssue(repo, issue, { inputsDirectory });
   } catch (error) {
     // The source issue's title and body reach the model: one written by an untrusted author refuses the review.
     if (error instanceof UntrustedAuthorError)
@@ -213,7 +227,7 @@ async function readSourceIssue(
   }
   if (fromBody && isPullRequestRecord(record))
     return { unusable: "it is a pull request, not an issue" };
-  return { source: record as { title: string; body?: string | null } };
+  return { source: record as SourceIssue };
 }
 
 // A read that found no such issue: GitHub's 404 (or 410), however the session reports it.
