@@ -27,6 +27,7 @@ import type { ReviewFindingSet } from "./review-findings.ts";
 import {
   clearReview,
   recordScreenshotEvidence,
+  type BrowserValidationEvidence,
   recordReview,
 } from "./saved-review.ts";
 import { diffTestFiles, movedTestFiles } from "./review-diff-tests.ts";
@@ -278,12 +279,8 @@ export function makePhaseExecution({
           resolvedModel?: unknown;
           modelCommands?: ModelCommandsRecord;
           standardsReview?: true;
-          browserValidation?: {
+          browserValidation?: BrowserValidationEvidence & {
             status?: string;
-            screenshots?: { name: string; path: string }[];
-            codeCommit?: string;
-            unmetNote?: string;
-            beforeNote?: string;
           };
         }) => {
           // The final review publishes the screenshots the host retained for this review attempt, and opens its

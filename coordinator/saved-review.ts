@@ -16,6 +16,12 @@ import {
   type ReviewGate,
 } from "./review-gate.ts";
 
+/** A screenshot file the host kept for a review. */
+export interface ScreenshotFile {
+  name: string;
+  path: string;
+}
+
 /** The run-state fields a review's result is kept in. */
 export interface SavedReviewState {
   reviewSummary?: string | null;
@@ -36,7 +42,7 @@ export interface SavedReviewState {
   reviewCommentPosted?: unknown;
   reviewCommentId?: unknown;
   // The screenshot evidence: the files the host kept, the commit they were taken at and the runner's notes.
-  reviewScreenshots?: { name: string; path: string }[];
+  reviewScreenshots?: ScreenshotFile[];
   reviewScreenshotsCommit?: string;
   unmetVisualEvidenceNote?: string;
   reviewBeforeNote?: string;
@@ -44,7 +50,7 @@ export interface SavedReviewState {
 
 /** What the runner reports of a review's browser validation. */
 export interface BrowserValidationEvidence {
-  screenshots?: { name: string; path: string }[];
+  screenshots?: ScreenshotFile[];
   codeCommit?: string;
   unmetNote?: string;
   beforeNote?: string;
