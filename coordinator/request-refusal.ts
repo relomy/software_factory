@@ -153,6 +153,9 @@ export async function reportRequestRefusal(
     client = commentClientOf(await tracker());
   } catch {
     console.error("Could not post the request refusal comment on the issue");
+    // The same writer would have added the label, so its repair is by hand too.
+    const label = REFUSAL_LABEL[closedRefusalCode(facts.code)];
+    if (label !== null) console.error(labelRepair(label, facts.issue));
     return "failed";
   }
   const status = await postRefusalComment(facts, client);
@@ -179,6 +182,9 @@ async function postRefusalComment(
   }
 }
 
+const labelRepair = (label: string, issue: number) =>
+  `Could not add the ${label} label to issue #${issue}; add it in GitHub by hand`;
+
 // A refusal the owner must act on leaves `agent:needs-attention`; a failed write only warns, with the repair by hand.
 async function labelRefusal(facts: RequestRefusalFacts, client: CommentClient) {
   const label = REFUSAL_LABEL[closedRefusalCode(facts.code)];
@@ -188,8 +194,6 @@ async function labelRefusal(facts: RequestRefusalFacts, client: CommentClient) {
       throw new Error("The writer has no issue label transport");
     await client.addIssueLabel({ repo: facts.repo, issue: facts.issue, label });
   } catch {
-    console.error(
-      `Could not add the ${label} label to issue #${facts.issue}; add it in GitHub by hand`,
-    );
+    console.error(labelRepair(label, facts.issue));
   }
 }

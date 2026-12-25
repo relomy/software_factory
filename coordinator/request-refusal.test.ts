@@ -205,3 +205,21 @@ test("a label that cannot be added warns with the manual repair and the refusal 
   assert.equal(comments.length, 2);
   assert.deepEqual(logged, [repair, repair]);
 });
+
+test("a writer that cannot open leaves the label's manual repair for an owner-must-act refusal and none for a wait", async (t) => {
+  const logged: unknown[] = [];
+  t.mock.method(console, "error", (message: unknown) => logged.push(message));
+  const noWriter = async () => {
+    throw new Error("no session");
+  };
+  assert.equal(await reportRequestRefusal(waiting, noWriter), "failed");
+  assert.deepEqual(logged, [
+    "Could not post the request refusal comment on the issue",
+  ]);
+  logged.length = 0;
+  assert.equal(await reportRequestRefusal(facts, noWriter), "failed");
+  assert.deepEqual(logged, [
+    "Could not post the request refusal comment on the issue",
+    `Could not add the ${ATTENTION} label to issue #1; add it in GitHub by hand`,
+  ]);
+});
