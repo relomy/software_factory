@@ -1,6 +1,7 @@
 // The two steps that put a run's work in front of people: publishing the draft pull request, and the final review
 // that ends the run (or marks the pull request ready). Each is a factory `runTask` calls where its closure was
 // defined, after the saved run is loaded.
+import { publishedPullRequestNumber } from "./activity.ts";
 import { persist } from "./run-persistence.ts";
 import { finish, humanStop } from "./run-outcome.ts";
 import type { ReviewResult } from "./phase-result.ts";
@@ -311,9 +312,8 @@ export function makePublish({
       at: new Date().toISOString(),
     });
     await persist(statePath, state);
-    const number = (state.publication as { pullRequest?: { number?: unknown } })
-      ?.pullRequest?.number;
-    if (typeof number === "number") await pullRequestOpened?.(number);
+    const number = publishedPullRequestNumber(state);
+    if (number !== undefined) await pullRequestOpened?.(number);
   };
   return { publish };
 }
