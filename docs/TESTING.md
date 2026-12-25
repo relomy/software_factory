@@ -13,7 +13,7 @@ The PR's **Before** evidence is that red run, pasted. If the code came first, re
 3. Run `npm run setup` in `<dir>`, then run those test files there. A test of a new module fails on the missing import, which is the red for that module.
 4. Paste that run, then `git worktree remove --force <dir>` (the copied files and `node_modules` are untracked, so a plain remove refuses).
 
-The run-comment goldens in `coordinator/fixtures/run-comment/` change only on purpose: run `UPDATE_GOLDEN=1 node scripts/run-unit-tests.mjs coordinator/run-comment.test.ts` to rewrite them, then read the diff.
+The goldens factory_ops reads ([the list](../coordinator/README.md#fixtures-factory_ops-reads)) change only on purpose: the run comments in `coordinator/fixtures/run-comment/` (`coordinator/run-comment.test.ts`), the candidate issue and the cut stream in `coordinator/fixtures/written-format/` (`coordinator/explore-candidate-filing.test.ts`, `coordinator/sandcastle-runner-agent-stream.test.ts`). Run `UPDATE_GOLDEN=1 node scripts/run-unit-tests.mjs <test-file>` to rewrite one set, then read the diff.
 
 ## Unit runner
 
