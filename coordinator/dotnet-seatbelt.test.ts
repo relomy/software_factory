@@ -19,6 +19,7 @@ import {
   limited,
   multiProjectFixture,
   openRunner,
+  pinSdk,
   scriptSdks,
   skipReason,
   startOutsideBuild,
@@ -160,10 +161,8 @@ for (const { major, sdk } of scriptSdks) {
       let sockets: string[] = [];
       try {
         const { source } = await multiProjectFixture(root);
-        await writeFile(
-          join(source, "global.json"),
-          `{"sdk":{"version":"${sdk}","rollForward":"disable"}}\n`,
-        );
+        assert.ok(sdk);
+        await pinSdk(source, sdk);
         await writeFile(join(source, "script.cs"), script);
         git(source, "add", ".");
         git(source, "commit", "--quiet", "-m", "script");

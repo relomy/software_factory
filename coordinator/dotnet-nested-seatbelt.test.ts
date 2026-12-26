@@ -19,6 +19,7 @@ import {
   assertNoTmp,
   multiProjectFixture,
   openRunner,
+  pinSdk,
   scriptSdks,
   skipReason,
   startOutsideBuild,
@@ -29,7 +30,7 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 // A stand-in for a test project and its testhost that needs no package from the network: `dotnet test` builds it and
 // runs it as `dotnet t.dll`, and it starts `dotnet build x.cs` the way a test does.
-const project = `<Project>
+const testProject = `<Project>
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
@@ -39,7 +40,7 @@ const project = `<Project>
 </Project>
 `;
 
-const program = `using System.Diagnostics;
+const testProgram = `using System.Diagnostics;
 using var process = Process.Start(new ProcessStartInfo("dotnet", ["build", "../scripts/x.cs", "--no-incremental"]))!;
 process.WaitForExit();
 return process.ExitCode;
@@ -48,12 +49,9 @@ return process.ExitCode;
 const addNestedBuild = async (source: string, sdk: string) => {
   await mkdir(join(source, "tests"));
   await mkdir(join(source, "scripts"));
-  await writeFile(
-    join(source, "global.json"),
-    `{"sdk":{"version":"${sdk}","rollForward":"disable"}}\n`,
-  );
-  await writeFile(join(source, "tests", "t.csproj"), project);
-  await writeFile(join(source, "tests", "Program.cs"), program);
+  await pinSdk(source, sdk);
+  await writeFile(join(source, "tests", "t.csproj"), testProject);
+  await writeFile(join(source, "tests", "Program.cs"), testProgram);
   await writeFile(
     join(source, "scripts", "x.cs"),
     '#:property PublishAot=false\nSystem.Console.WriteLine("x");\n',
@@ -95,13 +93,14 @@ const startOutsideCompiler = (root: string, salt: string) => {
 
 for (const { major, sdk } of scriptSdks) {
   test(
-    `in the real profile a script build that a test starts on .NET ${major} passes and reaches no outside node or server`,
+    `in the real profile a script build that a test starts on .NET ${major} passes and reaches no outside server`,
     {
       skip:
         skipReason() ||
         processToolsSkipReason() ||
         (!sdk && `no dotnet ${major} SDK`),
-      timeout: 400_000,
+      // Longer than the limits of the builds below together, so the cleanup gets to run.
+      timeout: 600_000,
     },
     async () => {
       assert.ok(sdk);
@@ -120,7 +119,7 @@ for (const { major, sdk } of scriptSdks) {
           sockets.length > 0,
           "the outside build must leave a node or server to find",
         );
-        const compiles = startOutsideCompiler(root, salt);
+        const compileRequests = startOutsideCompiler(root, salt);
         runner = openRunner(root, "dotnet-nested", head);
         await runner.run("checks", phaseContext(head, {}));
         const { sandbox } = runner;
@@ -128,10 +127,12 @@ for (const { major, sdk } of scriptSdks) {
         await assertNoTmp(sandbox);
         const run = { root, salt };
         const command = `export SharedCompilationId='${salt}' && dotnet test tests/t.csproj`;
+        // A script build asks for no MSBuild node or server even without MSBUILDDISABLENODEREUSE, so of the outside
+        // servers only the compiler has a control of its own; the s.slnx control shows the trace would name the others.
         assertNoMsbuildSocket(
           await tracedBuild(sandbox, run, "nested", 180, command),
         );
-        assert.equal(compiles(), 0, "no compile may leave the sandbox");
+        assert.equal(compileRequests(), 0, "no compile may leave the sandbox");
 
         // Control: the program really does bypass the shim. Run without `dotnet test`, nothing gives the nested build
         // a user home, though the shim is first on PATH.
@@ -159,7 +160,10 @@ for (const { major, sdk } of scriptSdks) {
           ),
         );
         assert.equal(reached.exitCode, 0, `${reached.stdout}${reached.stderr}`);
-        assert.ok(compiles() > 0, "the outside compiler server was reachable");
+        assert.ok(
+          compileRequests() > 0,
+          "the outside compiler server was reachable",
+        );
         await assertControlReachesOutside(sandbox, run, outside);
       } finally {
         try {

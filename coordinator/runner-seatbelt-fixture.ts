@@ -305,6 +305,12 @@ const newestSdk = (major: string) => {
   );
 };
 
+export const pinSdk = (source: string, sdk: string) =>
+  writeFile(
+    join(source, "global.json"),
+    `{"sdk":{"version":"${sdk}","rollForward":"disable"}}\n`,
+  );
+
 // File-based apps came with .NET 10. Each of these majors gets its own run, and one that is not installed says so.
 export const scriptSdks = ["10", "11"].map((major) => ({
   major,
