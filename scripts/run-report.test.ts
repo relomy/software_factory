@@ -202,3 +202,27 @@ test("counts by operation and stop category", () => {
   assert.equal(report.byOperation.explore, 1);
   assert.equal(report.byStopCategory.completed, 2);
 });
+
+test("a checks phase of a review run counts as Checks, with tokens not applicable", () => {
+  const review = record({
+    operation: "review",
+    runId: "run-4",
+    phases: [
+      { name: "review", attempt: 1, seconds: 20 },
+      { name: "checks", attempt: 1, seconds: 15 },
+    ],
+    cost: {
+      run: tokens(0),
+      phases: [
+        { name: "review", attempt: 1, tokens: tokens(200) },
+        { name: "checks", attempt: 1, tokens: "not-reported" },
+      ],
+    },
+  });
+  const report = build([comment(block(review))]);
+  const byName = new Map(report.steps.map((step) => [step.name, step]));
+  assert.equal(byName.get("Separate PR review")?.seconds, 20);
+  assert.equal(byName.get("Separate PR review")?.missingTokens, 0);
+  assert.equal(byName.get("Checks")?.seconds, 15);
+  assert.equal(byName.get("Checks")?.tokens, "not-applicable");
+});

@@ -88,6 +88,8 @@ const weighted = (
   tokens.output * w.output;
 
 function stepOf(record: RunRecord, phase: string): StepName {
+  // The checks run no model, in whichever operation they ran.
+  if (phase === "checks") return "Checks";
   if (record.operation === "review") return "Separate PR review";
   if (record.operation === "explore") return "Explore";
   if (record.operation === "update-branch") return "Update branch";
@@ -95,7 +97,6 @@ function stepOf(record: RunRecord, phase: string): StepName {
   if (phase === "implementation" || phase === "correction")
     return "Implementer";
   if (phase === "review") return "Review inside the run";
-  if (phase === "checks") return "Checks";
   return "Other";
 }
 
