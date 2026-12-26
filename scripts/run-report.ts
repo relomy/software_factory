@@ -241,9 +241,12 @@ export function buildReport(
         count: entry.count,
         pullRequests: [...entry.prs].sort(),
       }))
+      // A mistake repeats across pull requests, not within one, so those come first.
       .sort(
         (a, b) =>
-          b.count - a.count || a.mistakeType.localeCompare(b.mistakeType),
+          b.pullRequests.length - a.pullRequests.length ||
+          b.count - a.count ||
+          a.mistakeType.localeCompare(b.mistakeType),
       ),
   };
 }

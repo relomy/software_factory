@@ -238,3 +238,34 @@ test("a review with no fix list and no fix count is shown as not recorded, not a
   assert.equal(inRun.reviewsWithoutFixCount, 1);
   assert.match(renderReport(report), /Reviews with no fix count recorded: 1/u);
 });
+
+test("repeated mistakes rank by distinct pull requests, then by fixes", () => {
+  const fix = (mistakeType: GateFix["mistakeType"]): GateFix => ({
+    severity: "optional",
+    mistakeType,
+  });
+  const one = record({
+    runId: "run-6",
+    pullRequest: 1,
+    review: gate([1, 2, 3, 4, 5].map(() => fix("duplication-readability"))),
+  });
+  const two = record({
+    runId: "run-7",
+    pullRequest: 2,
+    review: gate([fix("wrong-logic-or-performance")]),
+  });
+  const three = record({
+    runId: "run-8",
+    pullRequest: 3,
+    review: gate([fix("wrong-logic-or-performance")]),
+  });
+  const report = build([one, two, three].map((r) => comment(block(r))));
+  assert.deepEqual(
+    report.repeated.map((entry) => [entry.mistakeType, entry.count]),
+    [
+      ["wrong-logic-or-performance", 2],
+      ["duplication-readability", 5],
+    ],
+  );
+  assert.match(renderReport(report), /5 fixes in 1 pull requests/u);
+});
