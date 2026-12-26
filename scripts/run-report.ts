@@ -350,6 +350,9 @@ const runGh: RunGh = (args) =>
   execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 30 });
 
 // The comments of `repository` since `since` that carry a run record marker, read through the given `gh` runner.
+// The response is GitHub's REST "List issue comments for a repository" (`GET /repos/{owner}/{repo}/issues/comments`):
+// `body` and `created_at` are its documented fields, and `since` filters on the comment's update time, so `inRange`
+// filters again on its creation day.
 export function fetchComments(
   repository: string,
   since: string,
