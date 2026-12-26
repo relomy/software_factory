@@ -82,6 +82,7 @@ interface RepeatedMistake {
 
 export interface Report {
   range: ReportRange;
+  weights: Weights;
   records: number;
   /** Comments carrying a record marker whose record could not be read (a schema 1 record, or a damaged one). */
   noRecord: number;
@@ -261,6 +262,7 @@ export function buildReport(
   });
   return {
     range,
+    weights,
     records,
     noRecord,
     byOperation,
@@ -337,7 +339,7 @@ export function renderReport(report: Report): string {
       ),
     implementRateLine(report.byStopCategory.implement),
     "",
-    "Weighted tokens count cache reads at 0.1, cache writes at 2 and output at 5, relative to input (an assumed price ratio).",
+    `Weighted tokens count cache reads at ${report.weights.cacheRead}, cache writes at ${report.weights.cacheWrite} and output at ${report.weights.output}, relative to input (an assumed price ratio).`,
     "",
     "| Step | Seconds | Weighted tokens | Phases missing seconds / tokens |",
     "| --- | --- | --- | --- |",

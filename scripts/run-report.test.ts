@@ -350,3 +350,15 @@ test("parseArguments reads repositories and the range, and names each invalid ar
   );
   assert.throws(() => parseArguments(["--bogus", "x"]), /Unknown argument/u);
 });
+
+test("the weights sentence names the weights the report used", () => {
+  const report = buildReport(
+    [comment(block(implement))],
+    { since: "2026-12-18" },
+    { cacheRead: 0.5, cacheWrite: 3, output: 7 },
+  );
+  assert.match(
+    renderReport(report),
+    /cache reads at 0\.5, cache writes at 3 and output at 7/u,
+  );
+});
