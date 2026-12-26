@@ -9,6 +9,8 @@ import type {
 import {
   DEFAULT_WEIGHTS,
   buildReport,
+  fetchComments,
+  parseArguments,
   renderReport,
   type ReportComment,
 } from "./run-report.ts";
@@ -288,4 +290,63 @@ test("repeated mistakes rank by distinct pull requests, then by fixes", () => {
     ],
   );
   assert.match(renderReport(report), /5 fixes in 1 pull requests/u);
+});
+
+test("fetchComments asks the given gh runner for the repository since the day and reads its lines", () => {
+  const calls: string[][] = [];
+  const lines = [
+    JSON.stringify({ body: "one", createdAt: "2026-12-19T01:00:00Z" }),
+    "",
+    JSON.stringify({ body: "two", createdAt: "2026-12-20T01:00:00Z" }),
+    JSON.stringify({ body: 3 }),
+  ].join("\n");
+  const comments = fetchComments("o/r", "2026-12-18", (args) => {
+    calls.push(args);
+    return lines;
+  });
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0]?.includes("--paginate"));
+  assert.ok(
+    calls[0]?.some((arg) =>
+      arg.startsWith("repos/o/r/issues/comments?since=2026-12-18T00:00:00Z"),
+    ),
+  );
+  assert.deepEqual(comments, [
+    { repository: "o/r", body: "one", createdAt: "2026-12-19T01:00:00Z" },
+    { repository: "o/r", body: "two", createdAt: "2026-12-20T01:00:00Z" },
+  ]);
+});
+
+test("parseArguments reads repositories and the range, and names each invalid argument", () => {
+  assert.deepEqual(
+    parseArguments([
+      "--repo",
+      "o/r",
+      "--repo",
+      "o/s",
+      "--since",
+      "2026-12-18",
+      "--until",
+      "2026-12-25",
+    ]),
+    {
+      repositories: ["o/r", "o/s"],
+      range: { since: "2026-12-18", until: "2026-12-25" },
+    },
+  );
+  const since = ["--since", "2026-12-18"];
+  assert.throws(() => parseArguments(since), /at least one --repo/u);
+  assert.throws(
+    () => parseArguments(["--repo", "nope", ...since]),
+    /owner\/repo/u,
+  );
+  assert.throws(
+    () => parseArguments(["--repo", "o/r", "--since", "yesterday"]),
+    /--since as YYYY-MM-DD/u,
+  );
+  assert.throws(
+    () => parseArguments(["--repo", "o/r", ...since, "--until", "soon"]),
+    /--until as YYYY-MM-DD/u,
+  );
+  assert.throws(() => parseArguments(["--bogus", "x"]), /Unknown argument/u);
 });

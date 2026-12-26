@@ -345,19 +345,25 @@ export function renderReport(report: Report): string {
   return lines.join("\n");
 }
 
-// The comments of `repository` since `since` that carry a run record marker, read through `gh`.
-function fetchComments(repository: string, since: string): ReportComment[] {
-  const out = execFileSync(
-    "gh",
-    [
-      "api",
-      "--paginate",
-      `repos/${repository}/issues/comments?since=${since}T00:00:00Z&per_page=100`,
-      "--jq",
-      `.[] | select(.body | contains("${RUN_RECORD_MARKER_PREFIX}")) | {body, createdAt: .created_at}`,
-    ],
-    { encoding: "utf8", maxBuffer: 1 << 30 },
-  );
+/** Runs `gh` with the arguments and returns its standard output. */
+export type RunGh = (args: string[]) => string;
+
+const runGh: RunGh = (args) =>
+  execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 30 });
+
+// The comments of `repository` since `since` that carry a run record marker, read through the given `gh` runner.
+export function fetchComments(
+  repository: string,
+  since: string,
+  gh: RunGh,
+): ReportComment[] {
+  const out = gh([
+    "api",
+    "--paginate",
+    `repos/${repository}/issues/comments?since=${since}T00:00:00Z&per_page=100`,
+    "--jq",
+    `.[] | select(.body | contains("${RUN_RECORD_MARKER_PREFIX}")) | {body, createdAt: .created_at}`,
+  ]);
   const comments: ReportComment[] = [];
   for (const line of out.split("\n")) {
     if (line.trim() === "") continue;
@@ -411,7 +417,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const { repositories, range } = parseArguments(process.argv.slice(2));
     const comments = repositories.flatMap((repository) =>
-      fetchComments(repository, range.since),
+      fetchComments(repository, range.since, runGh),
     );
     console.log(renderReport(buildReport(comments, range)));
   } catch (error) {
