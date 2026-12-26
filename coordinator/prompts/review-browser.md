@@ -19,7 +19,7 @@
 - Continue with the evidence you can get. If a point that needs the browser is still unverified, report it as a point you could not settle, with what is missing.
 - Your screenshots reach the pull request body through the harness: the coordinator places them there, and the description's screenshots are the coordinator's to update. Judge the evidence by what the screenshots show.
 - Show each changed UI state with the first of these that works:
-  1. On its real route, from the fixture. When ordinary sample data in the fixture would show the changed state and it lacks that data, add it in a fix commit (see Commit or fake) and take the screenshots again; a state you fake is still rung 1 when the page is its real route.
+  1. On its real route, from the fixture. When ordinary sample data in the fixture would show the changed state and it lacks that data, add it in a fix commit (see Commit or fake) and take the screenshots again.
   2. Otherwise, render the changed component in isolation on a dev harness route, and say so.
   3. Otherwise, state the gap and why: the run then ends in human review.
      Set `screenshotEvidence` in the result that lists your findings to `{"rung": "fixture-route", "reason": null}`, `{"rung": "isolated-render", "reason": null}` or `{"rung": "stated-gap", "reason": "<one line>"}` for the rung you reached, chosen by how the page was rendered (a faked state on its real route is `fixture-route`), and to null when you took no screenshots.

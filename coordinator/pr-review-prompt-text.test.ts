@@ -402,6 +402,8 @@ test("review-browser.md has one commit-or-fake rule", async () => {
     text,
     /When the fixture lacks the data for the changed state, add it in a fix commit/u,
   );
+  // Said once, on the screenshotEvidence line; rung 1 does not repeat it.
+  assert.doesNotMatch(text, /still rung 1/u);
 });
 
 test("review-browser.md labels made-up states -synthetic and keeps the three rungs", async () => {
