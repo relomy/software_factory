@@ -25,6 +25,13 @@
       { "max": 200, "skipBlankLines": true, "skipComments": true }
     ],
     "eslint/complexity": ["error", { "max": 40 }],
+    // No new type assertions or non-null assertions, tests included, and no
+    // disable comment (scripts/ratchet-hidden-casts.ts). Both are count rules.
+    "typescript/consistent-type-assertions": [
+      "error",
+      { "assertionStyle": "never" }
+    ],
+    "typescript/no-non-null-assertion": "error",
     // Named here so the ratchet sees it introduced (it reads this raw file, not
     // extends); the shared config also enables it. Existing hits are grandfathered.
     "quality/no-object-parameters": "error",

@@ -1,6 +1,9 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Keep fixture Git commands isolated from the invoking hook.
 import "../coordinator/test-git-env.ts";
-import { ratchetModulePaths } from "../coordinator/hook-fixture-source.ts";
+import {
+  exemptCopiedAssertions,
+  ratchetModulePaths,
+} from "../coordinator/hook-fixture-source.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -84,6 +87,7 @@ function fixture(t: TestContext) {
     copyFileSync(join(root, "scripts", file), join(cwd, "scripts", file));
   }
   writeFileSync(join(cwd, "scripts/ratchet-allowance.json"), "{}\n");
+  exemptCopiedAssertions(cwd, root);
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"));
   const run = (command: string, ...args: string[]) =>
     spawnSync(command, args, {

@@ -39,7 +39,7 @@ Merge the split PR, then label the next ticket. Keep one split open at a time.
 A rule whose violations carry a per-file count (a measure) is a count rule.
 Count rules remain a generic ratchet mechanism for rules whose violations carry a per-file count. The former line-count rule has been removed; ts-standard now enforces a 5,000 estimated LLM-token budget directly. Split along a concept, not by size.
 
-Two count rules are live: `eslint(max-lines-per-function)` (200 lines, blank lines and comments not counted) and `eslint(complexity)` (40), the limits `ts-standard` v0.8.0 sets for production code. Test files are exempt through the same override as in `ts-standard`. The count is the file's total excess: the sum, over its functions, of how far each is past the limit, so a longer listed function raises it and so does a second function that goes over. `measure` receives only the file's text, so it lints that text with oxlint in a scratch directory and sums the excess it reports; it agrees with `npm run lint` at the head and at the merge-base. `.oxlintrc.json` names both rules with the same limits, options and test-file override, because the ratchet does not follow `extends`; `scripts/ratchet-count-rules.test.ts` fails when they differ from `ts-standard`. To fix a listed function, split it by the jobs it does, not by size: a cut that only brings the number under the limit leaves one tangled job in two pieces.
+Four count rules are live: the two [assertion rules](#type-and-non-null-assertions), `eslint(max-lines-per-function)` (200 lines, blank lines and comments not counted) and `eslint(complexity)` (40), the limits `ts-standard` v0.8.0 sets for production code. Test files are exempt through the same override as in `ts-standard`. The count is the file's total excess: the sum, over its functions, of how far each is past the limit, so a longer listed function raises it and so does a second function that goes over. `measure` receives only the file's text, so it lints that text with oxlint in a scratch directory and sums the excess it reports; it agrees with `npm run lint` at the head and at the merge-base. `.oxlintrc.json` names both rules with the same limits, options and test-file override, because the ratchet does not follow `extends`; `scripts/ratchet-count-rules.test.ts` fails when they differ from `ts-standard`. To fix a listed function, split it by the jobs it does, not by size: a cut that only brings the number under the limit leaves one tangled job in two pieces.
 
 The Allowance entry for a count rule stays `1`. It stores no number: it exempts
 the file only while its count does not grow past the count of the same file at
@@ -87,6 +87,19 @@ whole, and its count is a tolerated number of violations.
 
 A new count rule needs a definition in `scripts/ratchet-count-rules.ts`: its
 unit, its limit, and a function from file content to the count.
+
+## Type and non-null assertions
+
+`typescript/consistent-type-assertions` (`assertionStyle: "never"`, so `as const` and `satisfies` pass) and `typescript/no-non-null-assertion` are [count rules](#count-rules) with limit 0, each counted and listed separately, for production and test code. The count is the number of assertions in the file. A file with no entry may hold none; a listed file may not hold more than it did at the merge-base.
+
+There is no escape hatch:
+
+- **Disable comments do not apply.** oxlint obeys them and has no option to ignore them, so the measure misspells each directive before linting, and `scripts/ratchet-hidden-casts.ts` reports the assertions that a directive hides from the main run.
+- No helper module is exempt, and no entry is added or raised.
+- A split must remove the assertions it moves: the new file has no content at the merge-base.
+- A `.mjs` to `.ts` conversion arrives with none: it is compared with a JavaScript file.
+
+Replace an assertion with one of the alternatives in the [coding standards](../CODING_STANDARDS.md#process-tests-and-boundaries). The move proof shows each removal, as an `erased non-null assertion` advisory or a runtime difference for a guard.
 
 ## TypeScript for new paths
 

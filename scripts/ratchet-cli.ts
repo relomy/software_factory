@@ -9,6 +9,7 @@ import {
   writeAllowance as writeAllowanceFile,
 } from "./ratchet-allowance-file.ts";
 import { countRules } from "./ratchet-count-rules.ts";
+import { hiddenCastSource } from "./ratchet-hidden-casts.ts";
 import {
   BaseAllowanceError,
   readComparison,
@@ -296,8 +297,28 @@ function main(argv: string[], git: GitRun): number {
   }
   const { mode, args, comparisonRequest } = invocation;
   const files = mode === "--committed" ? [] : args;
+  const listSources = () =>
+    git(
+      "ls-files",
+      "-z",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "--",
+      "*.ts",
+      "*.tsx",
+      "*.mts",
+      "*.cts",
+    )
+      .split("\0")
+      .filter(Boolean);
   const sources =
-    mode === "--staged" ? [] : [oxlintSource({ run: runOxlint, root })];
+    mode === "--staged"
+      ? []
+      : [
+          oxlintSource({ run: runOxlint, root }),
+          hiddenCastSource({ root, list: listSources }),
+        ];
   const scope =
     files.length > 0
       ? files.map((file) => (isAbsolute(file) ? relative(root, file) : file))

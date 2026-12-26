@@ -1,20 +1,46 @@
 {
   "coordinator/abandon.ts": {
     "eslint(complexity)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-argument)": 4,
     "typescript(no-unsafe-assignment)": 16,
     "typescript(no-unsafe-call)": 1,
     "typescript(no-unsafe-member-access)": 34
   },
+  "coordinator/actions-summary.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/actions-summary.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/activity-admission.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/activity-cli.test.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/activity-entry-processes.test.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-member-access)": 2
   },
+  "coordinator/activity-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/activity-implement-pull-request.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/activity-process-child.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/activity-process-fixture.ts": {
     "typescript(no-unsafe-return)": 1
+  },
+  "coordinator/activity-records.test.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/activity-repair-fixtures.ts": {
     "typescript(no-unsafe-argument)": 3,
@@ -24,11 +50,183 @@
   "coordinator/activity-review-pr.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/activity-target.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/activity-typed-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/activity-unaccepted.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/activity.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/activity/activity-target.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/activity/attention-evidence.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/activity/record-state.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/activity/source-association.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/activity/synchronisation.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/agent-phase-harness.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/agent-phase-harness.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/agent-result-reading-enforced.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/agent-result-reading.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/architecture-review-result.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/automatic-retry.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/before-reasons.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/branch-reservation-access.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/branch-reservation-flow.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/branch-reservation.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-entry-startup.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-inline-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-review-before.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-review-cli.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/browser-review-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/browser-review-grant.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-review-retake.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-review-runner.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-review-runner/browser-base.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-review-runner/browser-startup.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-review-runner/visual-recheck.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-review-screenshots.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-review-seatbelt.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-review-startup.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-run-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-run-sandbox-fakes.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-seatbelt-agent-child.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-seatbelt-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-tools-fakes.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-tools.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-tools.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/browser-unmet-evidence.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/check-attribution-fixture.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/check-attribution.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/check-correction.ts": {
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/check-temp-seatbelt.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/check-timeout-output.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/check-timeout-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/check-timeout.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/checks-failed-kind.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/claude-seatbelt.test.mjs": {
     "typescript-only": 1
@@ -36,7 +234,12 @@
   "coordinator/cli-implement-routing.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/cli-implement-unstarted.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/cli-independent-retry.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-argument)": 7,
     "typescript(no-unsafe-assignment)": 7,
     "typescript(no-unsafe-call)": 2,
@@ -50,12 +253,23 @@
     "typescript(no-unsafe-member-access)": 1
   },
   "coordinator/cli-issue-run-config.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-assignment)": 2,
     "typescript(no-unsafe-member-access)": 4
   },
   "coordinator/cli-model-selection.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
     "typescript(no-unsafe-assignment)": 2,
     "typescript(no-unsafe-member-access)": 2
+  },
+  "coordinator/cli-options.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/cli-output-ended-notes.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/cli-output-process.test.ts": {
     "typescript(no-unsafe-argument)": 1,
@@ -63,20 +277,46 @@
     "typescript(no-unsafe-member-access)": 10,
     "typescript(no-unsafe-return)": 3
   },
+  "coordinator/cli-output-saved-commit.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/cli-output-summary.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/cli-output.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/cli-recovery-isolation.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/cli-request-facts.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/cli-request-model-recovery.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/cli-request-model.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/cli-resume-checks.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 9,
     "typescript(no-unsafe-member-access)": 24
   },
   "coordinator/cli-review-pr-config.test.ts": {
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-assignment)": 6,
     "typescript(no-unsafe-member-access)": 8
   },
   "coordinator/cli-run-id.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/cli-setup-git-failure.test.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/cli-task-head-config.test.ts": {
     "typescript(no-unsafe-argument)": 1,
@@ -86,22 +326,61 @@
   "coordinator/cli-usage.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/cli.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/cli/run-path.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/codex-actions-file.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/codex-actions.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/codex-actions.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/commit-identity.test.ts": {
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/continuation-seatbelt.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/coordinator-identity.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/diff-base-run.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/direct-run.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/drive-run.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/ended-run-text.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/engine-association-recovery.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/engine-failure-evidence.test.ts": {
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-argument)": 4,
     "typescript(no-unsafe-assignment)": 7,
     "typescript(no-unsafe-member-access)": 14
   },
   "coordinator/engine-hook-gate.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/engine-model-commands.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/engine-no-writers.test.mjs": {
     "typescript-only": 1
@@ -127,6 +406,9 @@
   "coordinator/engine-run-records.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/engine-run-repository-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/engine-run-repository-publication.test.mjs": {
     "typescript-only": 1
   },
@@ -146,9 +428,14 @@
     "typescript-only": 1
   },
   "coordinator/engine.ts": {
-    "quality(no-object-parameters)": 2
+    "quality(no-object-parameters)": 2,
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/execution-cleanup.ts": {
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/execution-inputs.ts": {
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
   },
@@ -159,39 +446,397 @@
   "coordinator/explore-abandonment.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/explore-activity-acceptance.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/explore-activity-child.ts": {
+    "typescript(consistent-type-assertions)": 1,
     "typescript(no-unsafe-assignment)": 4,
     "typescript(no-unsafe-call)": 3,
     "typescript(no-unsafe-member-access)": 5,
     "typescript(no-unsafe-return)": 3
   },
+  "coordinator/explore-activity-decision.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-activity-final-end.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-activity-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/explore-activity-readiness.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/explore-activity-tracker.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-activity-typed-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/explore-architecture-review-report.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-architecture-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-candidate-filing.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-candidate-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-candidate-retry.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-cleanup.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-context-github.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-context.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-context.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-deadline-publication.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-deadline-report.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/explore-evidence.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/explore-finalization-prune.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/explore-github.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-outcomes.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-prompt-schema.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-prompt-selection.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-prompt-selection.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/explore-publish-conflicts.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-publish-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-publish-identity.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-publish.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-record-save.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-reference.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-request-model.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-review-close.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-revision.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-setup.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-trusted-text.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-verdict.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore-writer-app.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/explore.ts": {
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/explore/candidate-filing.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore/failure.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/explore/finalization.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/explore/github.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/explore/investigation.ts": {
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore/options.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore/report-publication.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/explore/report.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/explore/setup.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/factory-config.ts": {
+    "typescript(consistent-type-assertions)": 1,
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
   },
+  "coordinator/factory-fault.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/file-barrier.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/final-review-checks.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/final-review-implement-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/gh-command-runner.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/gh-fake.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/gh-labels.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/gh-tracker.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/gh.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/gh.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/gh/command-runner.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/gh/conversation-lock.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/gh/discussion.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/gh/issue-labels.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/gh/pull-requests.ts": {
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/gh/tracker.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/git-auth-rejection.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/github-app-fake.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/handoff-tier-run.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/handoff-tier.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/hook-gate.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/implement-routing.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/implementation-pr-text.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/independent-acceptance.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/independent-acceptance.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/independent-phases-seatbelt.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/inline-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/invalid-result-ending.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/invalid-result-error.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/invalid-result.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/issue-blockers.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/issue-details.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/issue-details.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/issue-fetcher.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/issue-fetcher.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/issue-images-seatbelt.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/issue-images.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/issue-images.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/issue-task.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/json-schema-subset-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/keychain-probe.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/lease.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-assignment)": 2
+  },
+  "coordinator/leftover-processes.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/mentions.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/mentions.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/missing-file.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/model-allowlist.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/model-commands.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/model-commands.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/model-failure-output.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/model-failure-output.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/model-failure-surfaces.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/model-selection.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/model-usage.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/model-usage.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/native-sandbox-options.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/native-worktree-check.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/observation-detail.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/observation-detail.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/observation.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/phase-execution-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/phase-execution-types.ts": {
     "quality(no-object-parameters)": 1
@@ -204,21 +849,165 @@
     "typescript(no-unsafe-call)": 1,
     "typescript(no-unsafe-member-access)": 13
   },
+  "coordinator/phase-execution/fix-checking.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/phase-observations.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/phase-observations.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/phase-outcome.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/phase-outcome.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/phase-result.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/phase-result.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/pr-review-prompt-text.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/pr-review-result.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/pr-text-correction.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/private-git-setup.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/private-git-setup.ts": {
     "eslint(complexity)": 1,
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/process-diagnostics.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/prompts-fixture.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/prompts.ts": {
-    "eslint(complexity)": 1
+    "eslint(complexity)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/provider-credentials.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/prune-explore.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/prune-records.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/prune-removal.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/prune-selection.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/prune.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication-independent-push-failures.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication-independent-push.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication-issue-references-engine.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication-pull-request.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication-recovery.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication-review-comments.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication-review-screenshots-block.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication-screenshots.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication-summary.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/publication-validation.test.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/publication-validation.ts": {
     "eslint(max-lines-per-function)": 1
   },
+  "coordinator/publication-workflow-files.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/publication/git-publisher.ts": {
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/publication/guarded-git.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication/inline-review.ts": {
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/publication/pull-request.ts": {
-    "eslint(complexity)": 1
+    "eslint(complexity)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication/review-comments.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication/review-screenshots-block.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/publication/screenshot-publisher.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/pull-request-text.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/pull-request-text.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/push-diagnostics.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/push-diagnostics.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/push-output.ts": {
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/readiness-retirement.test.mjs": {
     "typescript-only": 1
@@ -226,32 +1015,265 @@
   "coordinator/reason-kind.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/recovery-classification.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/report-check-attempts.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report-human-summary.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report-invalid-result.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report-issue-reporter.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report-marker.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report-pull-request.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report-red-main.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/report-sections.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report-task-workspace.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report-unreadable-review.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report-writer-identity.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report/issue-reporter.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/report/status-explanation.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report/unusable-result.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/report/verified-facts.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/request-model.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/request-refusal.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/resolved-model-observation.ts": {
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
   },
+  "coordinator/result-schema-architecture-review.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/result-schema.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/result-schema.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/result-shape-architecture-review.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/result-shape-blocked.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/result-shape.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/result-shape.ts": {
-    "eslint(complexity)": 1
+    "eslint(complexity)": 1,
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/retry-archive.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/retry-association-recovery.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/retry-guards.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/retry-reason-kinds.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/retry-text.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/retry-text.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/retry.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/retry.ts": {
     "eslint(complexity)": 1
+  },
+  "coordinator/review-actions-run.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-admission.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-assurance.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-audit.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-audit.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-body-correction.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-body-footer.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-command-record.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-comment-body-no-source.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/review-comment-process-flags.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/review-details-report.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-findings.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/review-fix-checks-guard.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-gate-fields.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/review-gate.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-gate.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/review-pr-fix-checks.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-pr-fixes.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-pr-gate.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-publication.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-pull-request.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/review-replay-mode.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-replay-pinned-head.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-request-runs.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/review-request.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/review-sandbox-hold-report.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/reviewer-change.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/run-abort.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/run-admission.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/run-admission.ts": {
     "eslint(complexity)": 1,
     "eslint(max-lines-per-function)": 1,
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 11,
     "typescript(no-unsafe-member-access)": 8
   },
+  "coordinator/run-cleanup-prune.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/run-cleanup.ts": {
     "quality(no-object-parameters)": 1
+  },
+  "coordinator/run-comment.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/run-comment/host-paths.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/run-comment/model-selection.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/run-comment/record-block.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/run-ends.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/run-execution.ts": {
     "eslint(complexity)": 1,
     "eslint(max-lines-per-function)": 1,
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 5,
     "typescript(no-unsafe-call)": 1,
@@ -263,14 +1285,36 @@
   "coordinator/run-flow.ts": {
     "eslint(complexity)": 1,
     "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 3,
     "typescript(no-unsafe-member-access)": 6
   },
+  "coordinator/run-outcome-read.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/run-outcome.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/run-persistence.ts": {
+    "typescript(consistent-type-assertions)": 1,
     "typescript(no-unsafe-argument)": 3,
     "typescript(no-unsafe-assignment)": 4,
     "typescript(no-unsafe-member-access)": 3
+  },
+  "coordinator/run-record-report.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/run-record-request.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/run-record.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/run-record.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/run-repository-reconcile.test.mjs": {
     "typescript-only": 1
@@ -281,17 +1325,67 @@
   "coordinator/run-repository.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/run-summary-explore.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/run-summary-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/run-summary-identity.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/run-summary.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/run-summary.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/run-task-types.ts": {
     "quality(no-object-parameters)": 2
+  },
+  "coordinator/runner-result-validation.test.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/runner-result-validation.ts": {
     "quality(no-object-parameters)": 2
   },
+  "coordinator/sandbox-hooks.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandbox-setup.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-ignore.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/sandcastle-runner-agent-preflight.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/sandcastle-runner-architecture-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/sandcastle-runner-checks-setup.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-checks.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-claude-command.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-claude-effort.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-conflict-phase.test.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/sandcastle-runner-continuation-blocks.test.mjs": {
     "typescript-only": 1
@@ -305,11 +1399,24 @@
   "coordinator/sandcastle-runner-continuation.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/sandcastle-runner-correction-turn.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/sandcastle-runner-evidence.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/sandcastle-runner-extra-correction.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/sandcastle-runner-implement-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/sandcastle-runner-invalid-result.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-model-commands.test.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/sandcastle-runner-native-open.test.mjs": {
     "typescript-only": 1
@@ -320,11 +1427,45 @@
   "coordinator/sandcastle-runner-phase-results.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/sandcastle-runner-pr-review-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-pr-review-harness.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-pr-review-repair.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-pr-review-retake.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-pr-review-settle.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-pr-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-prompt-example-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/sandcastle-runner-prompt-examples.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-provider-auth.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-provider-env.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-result-schema.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/sandcastle-runner-sandbox-mounts.test.mjs": {
     "typescript-only": 1
@@ -332,8 +1473,18 @@
   "coordinator/sandcastle-runner-source-git-guard.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/sandcastle-runner-standards-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner-turn-fixtures.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/sandcastle-runner-turn-logs.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-uv-path.test.ts": {
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/sandcastle-runner-workspace-setup.test.mjs": {
     "typescript-only": 1
@@ -341,20 +1492,114 @@
   "coordinator/sandcastle-runner.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/sandcastle-runner.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner/agent-phase-cleanup.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner/agent-phase-failure.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/sandcastle-runner/agent-phase-preflight.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/sandcastle-runner/agent-turns.ts": {
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner/check-execution.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner/correction-turn.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/sandcastle-runner/phase-agent.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner/phase-execution.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner/pr-review-turns.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner/review-session.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/sandcastle-runner/runner-settings.ts": {
-    "eslint(complexity)": 1
+    "eslint(complexity)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner/standards-review-turn.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/sandcastle-runner/task-workspace.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/sandcastle-runner/turn-evidence.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/sandcastle-runner/workspace-checks.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/saved-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/saved-run-resume.test.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/saved-run-resume.ts": {
     "eslint(complexity)": 1,
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/saved-run-validation.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/seatbelt-mach-fixtures.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/setup-environment-seatbelt.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/setup-failure-fixture.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/setup-seatbelt.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/source-association-request.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/source-git-guard.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/source-git-guard.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/source-git-seatbelt.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/standards-review-record.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/status-abandon-suggestion.test.ts": {
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-argument)": 5,
     "typescript(no-unsafe-assignment)": 8,
     "typescript(no-unsafe-call)": 7,
@@ -364,9 +1609,18 @@
   "coordinator/status-inspection.ts": {
     "eslint(complexity)": 1,
     "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1,
     "typescript(no-unsafe-argument)": 1
   },
+  "coordinator/status-ownership.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/status-ownership.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/status.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
     "typescript(no-unsafe-argument)": 1,
     "typescript(no-unsafe-assignment)": 4,
     "typescript(no-unsafe-call)": 5,
@@ -374,29 +1628,185 @@
   },
   "coordinator/status.ts": {
     "eslint(complexity)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-assignment)": 5,
     "typescript(no-unsafe-member-access)": 1,
     "typescript(no-unsafe-return)": 1
   },
+  "coordinator/stop-code.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/tagged-processes.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/tagged-processes.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/task-file.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "coordinator/task-sandboxes-checks.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/task-sandboxes-review-base.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/task-sandboxes-setup.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/task-sandboxes.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/task-sandboxes.ts": {
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/termination-seatbelt-probe.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/transient-fault.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/unattended-label-cleanup.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-abort.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-activity.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-attention.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-command.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-command.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/update-branch-conflict-prompt.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-conflict.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-conflict.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-diff-base.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-owner-choices.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/update-branch-records.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-runner-request.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-signal-child.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-signal.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch-summary.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/update-branch.test.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/update-branch.ts": {
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/uv-selection-seatbelt.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/uv-tools.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/uv-tools.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/visual-recheck-turns.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/visual-recheck-turns.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/writer-failure.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/writer-identity.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/writer-session-github-app.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/writer-session.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/writer-session.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "coordinator/writer-session/app-session.ts": {
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/writer-session/github-app.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "coordinator/writer-session/github-retry.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "coordinator/writer-session/saved-identity.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/auto-review.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/auto-review.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/ci-mutation-tool-trigger.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/claude-acceptance.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
   },
   "scripts/claude-acceptance.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-member-access)": 9,
     "typescript(no-unsafe-return)": 3
@@ -407,40 +1817,247 @@
   "scripts/claude-task-acceptance.test.mjs": {
     "typescript-only": 1
   },
+  "scripts/combine-spawn-counts.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/combine-spawn-counts.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/coordinator-command.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/coordinator-command.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "scripts/coordinator-supervisor.test.ts": {
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-member-access)": 3,
     "typescript(no-unsafe-return)": 4
+  },
+  "scripts/coordinator-supervisor.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/dependency-cruiser.config.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/docs-paths.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/factory-as-user.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/forwarded-request.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/forwarded-request/source-checkout.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/forwarded-update-branch.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/gh-pr-command.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "scripts/independent-acceptance.ts": {
     "typescript(no-unsafe-assignment)": 2,
     "typescript(no-unsafe-member-access)": 1
   },
   "scripts/langfuse-live-smoke.ts": {
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-argument)": 1,
     "typescript(no-unsafe-assignment)": 4,
     "typescript(no-unsafe-member-access)": 2
   },
+  "scripts/langfuse-smoke-verify.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/langfuse-smoke-verify.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/mutation-node-preload.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/mutation-node-runner.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
   "scripts/mutation-node-runner.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-assignment)": 2,
     "typescript(no-unsafe-return)": 1
   },
   "scripts/mutation-orchestration.test.mjs": {
     "typescript-only": 1
   },
+  "scripts/mutation-report-scoring.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/mutation-run.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/mutation-snapshot-selection.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
   "scripts/mutation.test.mjs": {
     "typescript-only": 1
   },
+  "scripts/mutation.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/mutation/run.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/mutation/snapshot.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/onboard-cli.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard-fixture.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard-forwarder-fixture.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard-forwarder.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard-policy-fixture.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard-policy.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard-refresh.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard/dispatch-token.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard/fix.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard/forwarder.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard/gh-api.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard/installation.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/onboard/policy.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/pnpm-invariant.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/pr-issue-references-body-file.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/pr-issue-references.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/pr-issue-references.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/pr-reference-hook.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/pr-reference-hook.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/project-install.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/ratchet-allowance-file.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/ratchet-base-allowance.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/ratchet-cli.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/ratchet-count-rules.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/ratchet-hints.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "scripts/ratchet-new-entries-cli.test.ts": {
-    "quality(no-object-parameters)": 1
+    "quality(no-object-parameters)": 1,
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/ratchet-new-entries-config.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/ratchet-new-entries.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/ratchet-oxlint-threads.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/ratchet-oxlint.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "scripts/ratchet-transfer.test.ts": {
+    "typescript(no-non-null-assertion)": 1,
     "typescript(no-unsafe-assignment)": 3,
     "typescript(no-unsafe-member-access)": 4,
     "typescript(no-unsafe-return)": 1
   },
   "scripts/ratchet-typescript.test.ts": {
     "typescript(no-unsafe-member-access)": 2
+  },
+  "scripts/ratchet-typescript.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/receiver-interface.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/review-replay-audit.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/review-replay-cli.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/review-replay-head.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/review-replay-keep-state.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/review-replay-manifest-parser.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/review-replay.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/review-replay.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/run-tests.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/run-tests.ts": {
+    "typescript(no-non-null-assertion)": 1
   },
   "scripts/run-unit-tests.mjs": {
     "typescript-only": 1
@@ -449,15 +2066,194 @@
     "typescript-only": 1
   },
   "scripts/shell-words.ts": {
-    "eslint(complexity)": 1
+    "eslint(complexity)": 1,
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/spawn-counter.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/spawn-report.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/standards-rules.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block-align.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block-bodies.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block-call-site.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-block-call-site.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block-extraction.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block-finally.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block-nested.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block-rename.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-block-rename.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block-selection.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-block-source.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block-try.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block-typed.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-block-wrapper.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-block-wrapper.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-block.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-block.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-drop-ledger.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-drop-wrapper.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-edit-script.test.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-edit-script.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-function-gate.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-function-gate.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-head-claims.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-import-syntax.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-imports.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-imports.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-lexer.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-method-assign.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-method-wrapper.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-method.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-method.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-mixed-head.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-move.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-move.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-normalize-groups.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-normalize.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-pairs.test.ts": {
+    "typescript(no-non-null-assertion)": 1
   },
   "scripts/test-inventory-pairs.ts": {
-    "eslint(max-lines-per-function)": 1
+    "eslint(max-lines-per-function)": 1,
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-pairs/into-existing.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-pure-move.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-reexport.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-reexport.ts": {
+    "typescript(consistent-type-assertions)": 1
   },
   "scripts/test-inventory-reporter.test.ts": {
     "typescript(no-unsafe-return)": 2
   },
+  "scripts/test-inventory-run.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-inventory-seam.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-source.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-type-strip-cast.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-type-strip-cast.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-inventory-type-strip.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
   "scripts/test-inventory-unquote.ts": {
+    "typescript(consistent-type-assertions)": 1,
     "typescript(no-unsafe-argument)": 1
+  },
+  "scripts/test-inventory.test.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/test-portability.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/test-portability.ts": {
+    "typescript(consistent-type-assertions)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/unit-test-files.test.ts": {
+    "typescript(consistent-type-assertions)": 1
+  },
+  "scripts/unit-test-files.ts": {
+    "typescript(no-non-null-assertion)": 1
+  },
+  "scripts/workflow-runner.test.ts": {
+    "typescript(no-non-null-assertion)": 1
   }
 }
