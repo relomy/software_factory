@@ -84,6 +84,14 @@ export interface RunRecordCost {
 
 const WORKSPACES = ["fresh", "reused"] as const;
 
+const CORRECTION_TURN_KINDS = [
+  "pr-text",
+  "invalid-result",
+  "uncommitted",
+  "extra",
+] as const;
+export type CorrectionTurnKind = (typeof CORRECTION_TURN_KINDS)[number];
+
 export interface RunRecord {
   schema: typeof RUN_RECORD_SCHEMA;
   operation: RunRecordOperation | null;
@@ -99,7 +107,13 @@ export interface RunRecord {
   stopCategory: StopCategory;
   review: RunRecordReview;
   pullRequest: number | null;
-  phases: { name: string; attempt: number | null; seconds: number | null }[];
+  /** A phase's `correctionTurn` is why it was resumed for one; a phase with none has no such field. */
+  phases: {
+    name: string;
+    attempt: number | null;
+    seconds: number | null;
+    correctionTurn?: CorrectionTurnKind;
+  }[];
   startingRevision: string | null;
   modelRequested: { provider: string; model: string } | null;
   modelResolved: string;
@@ -363,11 +377,18 @@ export function composeRunRecord(
     stopCategory: stopCategoryOf(outcome),
     review: reviewOf(state, Boolean(unreadable)),
     pullRequest,
-    phases: history.map((entry) => ({
-      name: closedOrNull(SLUG, entry.phase) ?? "unknown",
-      attempt: count(entry.attempt),
-      seconds: secondsBetween(entry.at, entry.completedAt),
-    })),
+    phases: history.map((entry) => {
+      const correctionTurn = memberOrNull(
+        CORRECTION_TURN_KINDS,
+        asObject(entry.correctionTurn).kind,
+      );
+      return {
+        name: closedOrNull(SLUG, entry.phase) ?? "unknown",
+        attempt: count(entry.attempt),
+        seconds: secondsBetween(entry.at, entry.completedAt),
+        ...(correctionTurn ? { correctionTurn } : {}),
+      };
+    }),
     ...provenanceOf(state, observations),
     cost: costOf(
       history.map((entry) => ({

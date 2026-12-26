@@ -37,6 +37,21 @@ interface ModelWorkCarrier {
   modelWork?: unknown;
 }
 
+// Whether `output` claims an implementation or correction is done, so the outcome requires a commit and a clean
+// worktree of it.
+export const claimsCompletion = (phase: string, output: unknown) =>
+  (phase === "implementation" || phase === "correction") &&
+  typeof output === "object" &&
+  output !== null &&
+  !humanStopOf(phase, output);
+
+// Whether the head moved off the phase's starting head to a commit the model's turns recorded.
+export const headIsRecordedCommit = (
+  head: string,
+  beforeHead: string,
+  commits: { sha?: string }[],
+) => head !== beforeHead && commits.some((commit) => commit.sha === head);
+
 // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,
 // and the result it reports. A throw here is caught by run(), which attaches the model's work to it.
 export async function finishPhase(
@@ -128,10 +143,7 @@ export async function finishPhase(
       ...(diffSummary ? { diffSummary } : {}),
     };
   }
-  if (
-    afterHead === beforeHead ||
-    !result.commits.some((commit) => commit.sha === afterHead)
-  ) {
+  if (!headIsRecordedCommit(afterHead, beforeHead, result.commits)) {
     throw new Error(
       `${phase} must create and commit its changes before reporting completion`,
     );

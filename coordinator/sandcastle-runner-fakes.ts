@@ -109,6 +109,8 @@ export interface FakeSandbox {
   // What `git rev-parse HEAD` and `git status --porcelain --untracked-files=all` answer, read at each command.
   head: string;
   status: string;
+  // The ref HEAD names; "" is a detached HEAD.
+  headRef: string;
   // The provider keys the sandbox environment probe reports as present.
   providerKeys: string[];
   // Every command, in order, and the ones the fake did not answer as the runner's own reads.
@@ -161,6 +163,7 @@ export function fakeSandbox({
   const sandbox: FakeSandbox = {
     head,
     status: "",
+    headRef: "",
     providerKeys: [],
     received: [],
     commands: [],
@@ -171,6 +174,8 @@ export function fakeSandbox({
       if (command === "git rev-parse HEAD") return ok(`${sandbox.head}\n`);
       if (command === "git status --porcelain --untracked-files=all")
         return ok(sandbox.status);
+      if (command === "git symbolic-ref --quiet HEAD")
+        return ok(`${sandbox.headRef}\n`);
       if (command.startsWith("node -e "))
         return ok(JSON.stringify(sandbox.providerKeys));
       // The check temp root is beneath the runtime mount, so a real sandbox creates it on the host.
