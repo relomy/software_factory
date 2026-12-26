@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import { execFileSync } from "node:child_process";
-import { readdirSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -15,7 +15,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
@@ -343,8 +343,36 @@ const limited = (seconds, command) => {
   return `python3 -c ${shellQuote(script)} ${shellQuote(command)}`;
 };
 
-const msbuildNodes = () =>
-  readdirSync("/tmp").filter((name) => /^MSBuild\d+$/u.test(name));
+// MSBuild hashes MSBUILDNODEHANDSHAKESALT into its socket names and its processes inherit it, so a test with its own
+// salt shares no node or build server with another build and can tell its own processes from theirs.
+const processesWithSalt = (salt) =>
+  execFileSync("ps", ["-axwwE", "-o", "pid=,command="], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  })
+    .split("\n")
+    .map((line) => line.trim().split(" "))
+    .filter((words) => words.includes(`MSBUILDNODEHANDSHAKESALT=${salt}`))
+    .map(([pid]) => Number(pid));
+
+// The MSBuild node (MSBuild<pid>) and build server (MSBuildServer-<hash>, on by default from .NET 11) sockets that
+// these processes hold open.
+const msbuildSockets = (pids) => {
+  if (pids.length === 0) return [];
+  let output;
+  try {
+    output = execFileSync(
+      "/usr/sbin/lsof",
+      ["-a", "-U", "-p", pids.join(","), "-Fn"],
+      { encoding: "utf8" },
+    );
+  } catch (error) {
+    // lsof exits 1 when one of the processes has gone.
+    output = error.stdout;
+  }
+  const names = output.split("\n").map((line) => line.slice(1));
+  return [...new Set(names.filter((name) => name.startsWith("/tmp/MSBuild")))];
+};
 
 test(
   "in the real profile with no /tmp, multi-project restore, build and test hang without the dotnet shim and pass with it",
@@ -414,7 +442,7 @@ test(
 );
 
 test(
-  "in the real profile a sandboxed dotnet build does not connect to an MSBuild node started outside",
+  "in the real profile a sandboxed dotnet build does not connect to an MSBuild node or server started outside",
   {
     skip: skipReason() || (dotnetAvailable() ? false : "dotnet unavailable"),
     timeout: 400_000,
@@ -423,23 +451,38 @@ test(
     const root = await realpath(
       await mkdtemp(join(tmpdir(), "factory-dotnet-outside-test-")),
     );
-    const earlier = new Set(msbuildNodes());
-    const ownNodes = () => msbuildNodes().filter((name) => !earlier.has(name));
+    const salt = `factory-test-${basename(root)}`;
     let runner;
     try {
       const { source, codexHome, head } = await multiProjectFixture(root);
-      // Outside the sandbox, a parallel build with node reuse leaves worker nodes listening under /tmp/MSBuild<pid>.
+      // Outside the sandbox, a parallel build with node reuse leaves worker nodes, and from .NET 11 a build server,
+      // listening under /tmp. No shared compiler server: every build of this user would use it, so it is not ours to stop.
       const outside = join(root, "outside");
       execFileSync("cp", ["-R", source, outside]);
-      execFileSync("dotnet", ["build", "s.slnx", "-m:2", "-nodeReuse:true"], {
-        cwd: outside,
-        stdio: "ignore",
-        env: { ...process.env, MSBUILDDISABLENODEREUSE: "" },
-      });
-      const nodes = ownNodes();
+      execFileSync(
+        "dotnet",
+        [
+          "build",
+          "s.slnx",
+          "-m:2",
+          "-nodeReuse:true",
+          "-p:UseSharedCompilation=false",
+        ],
+        {
+          cwd: outside,
+          stdio: "ignore",
+          env: {
+            ...process.env,
+            MSBUILDDISABLENODEREUSE: "",
+            MSBUILDNODEHANDSHAKESALT: salt,
+          },
+        },
+      );
+      // Taken before any sandboxed build, so none of these is one a sandboxed build started.
+      const sockets = msbuildSockets(processesWithSalt(salt));
       assert.ok(
-        nodes.length > 0,
-        "the outside build must leave a node to find",
+        sockets.length > 0,
+        "the outside build must leave a node or server to find",
       );
       runner = new SandcastlePhaseRunner({
         task: { id: "dotnet-outside", request: "x", input: { head } },
@@ -461,7 +504,7 @@ test(
         const result = await runner.sandbox.exec(
           limited(
             seconds,
-            `mkdir -p '${log}' && MSBUILDDEBUGCOMM=1 MSBUILDDEBUGPATH='${log}' ${command}`,
+            `mkdir -p '${log}' && MSBUILDNODEHANDSHAKESALT='${salt}' MSBUILDDEBUGCOMM=1 MSBUILDDEBUGPATH='${log}' ${command}`,
           ),
         );
         const trace = await runner.sandbox.exec(
@@ -469,33 +512,37 @@ test(
         );
         return { ...result, trace: trace.stdout };
       };
-      // A single-node build talks to no node, so its trace is empty; the build without the shim below proves that the
-      // outside node was there to find and that the trace would have named it.
+      // A single-node build talks to no node or server, so its trace is empty; the build without the shim below proves
+      // that an outside one was there to find and that the trace would have named it.
       const shimmed = await build("shimmed", 120, "dotnet build s.slnx");
       assert.equal(shimmed.exitCode, 0, `${shimmed.stdout}${shimmed.stderr}`);
-      for (const node of nodes)
-        assert.ok(!shimmed.trace.includes(node), `connected to ${node}`);
+      // A shimmed build has no reason to name any MSBuild socket, this test's or another build's.
+      assert.doesNotMatch(shimmed.trace, /\/tmp\/MSBuild(?:Server-|\d)/u);
       const without = await build(
         "without",
         20,
         `MSBUILDDISABLENODEREUSE= '${realDotnet}' build s.slnx --no-incremental -nodeReuse:true`,
       );
       assert.ok(
-        nodes.some((node) =>
-          without.trace.includes(`Successfully connected to pipe /tmp/${node}`),
+        sockets.some((socket) =>
+          without.trace.includes(
+            `Successfully connected to pipe ${socket}...!`,
+          ),
         ),
-        `without the shim the build must reach the outside node: ${without.trace}`,
+        `without the shim the build must reach an outside node or server: ${without.trace}`,
       );
     } finally {
-      // Never another build's nodes: this runs on the operator's Mac.
-      for (const name of ownNodes()) {
+      // Never another build's processes: this runs on the operator's Mac.
+      const pids = processesWithSalt(salt);
+      const leftSockets = msbuildSockets(pids);
+      for (const pid of pids) {
         try {
-          process.kill(Number(name.slice("MSBuild".length)));
+          process.kill(pid);
         } catch {
-          // The node has already exited.
+          // The process has already exited.
         }
-        rmSync(join("/tmp", name), { force: true });
       }
+      for (const socket of leftSockets) rmSync(socket, { force: true });
       if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
     }
