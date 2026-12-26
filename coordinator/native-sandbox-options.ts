@@ -94,7 +94,7 @@ export function dotnetEnvironment(cacheDirectory: string) {
     // watcher spins (a WebApplicationFactory host never boots). Polling avoids FSEvents without widening the profile.
     DOTNET_USE_POLLING_FILE_WATCHER: "true",
     // No MSBuild node outlives its build for another to find. This alone does not cure the /tmp hang: the `dotnet` shim
-    // (`dotnet-shim.ts`) adds the single-node flags, and the variable also reaches setup commands and scripts.
+    // (`dotnet-shim.ts`) adds the single-node flags (not the node flags for a file-based app), and the variable also reaches setup commands and scripts.
     MSBUILDDISABLENODEREUSE: "1",
   };
 }

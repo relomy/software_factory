@@ -29,13 +29,15 @@ function fixture() {
   const realDirectory = join(root, "real");
   mkdirSync(realDirectory);
   const record = join(root, "args.txt");
+  const userHomeRecord = join(root, "user-home.txt");
   writeFileSync(
     join(realDirectory, "dotnet"),
-    `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done > ${JSON.stringify(record)}\nexit "\${FAKE_EXIT:-0}"\n`,
+    `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done > ${JSON.stringify(record)}\nprintf '%s' "\${CFFIXED_USER_HOME-unset}" > ${JSON.stringify(userHomeRecord)}\nexit "\${FAKE_EXIT:-0}"\n`,
   );
   chmodSync(join(realDirectory, "dotnet"), 0o755);
   const run = (args: string[], env: Record<string, string> = {}) => {
     const result = spawnSync("dotnet", args, {
+      cwd: root,
       encoding: "utf8",
       env: {
         PATH: `${shimDirectory}:${realDirectory}:/usr/bin:/bin`,
@@ -49,7 +51,9 @@ function fixture() {
     } catch {
       seen = undefined;
     }
-    return { result, seen };
+    // The CFFIXED_USER_HOME the real dotnet saw, or "unset".
+    const userHome = seen && readFileSync(userHomeRecord, "utf8");
+    return { result, seen, userHome };
   };
   return { root, shimDirectory, realDirectory, run };
 }
@@ -141,6 +145,172 @@ test("a flag the caller passed is neither duplicated nor overridden", () =>
       "--",
       "-m:4",
     ]);
+  }));
+
+// The scripts and look-alikes the file-based app tests name, relative to the fixture's working directory.
+function writeScripts(root: string) {
+  for (const name of ["a.cs", "with space.cs", "B.CS"])
+    writeFileSync(join(root, name), "");
+  mkdirSync(join(root, "directory.cs"));
+}
+
+// `-m:1` or `-nodeReuse:false` makes dotnet hand the script to MSBuild as a project file (MSB4025).
+test("a file-based app is run without -m:1 and -nodeReuse:false", () =>
+  withFixture(({ root, run }) => {
+    writeScripts(root);
+    for (const command of ["restore", "build", "publish", "pack", "clean"]) {
+      assert.deepEqual(run([command, "a.cs"]).seen, [
+        command,
+        "-p:UseSharedCompilation=false",
+        "a.cs",
+      ]);
+    }
+    for (const args of [
+      ["a.cs", "--force"],
+      ["a.cs", "--configuration", "Release"],
+      ["--configuration", "Release", "a.cs"],
+      ["-c:Release", "a.cs"],
+      ["--property:A=1", "a.cs"],
+      ["--no-restore", "a.cs"],
+      ["--nologo", "a.cs"],
+      ["with space.cs"],
+      ["B.CS"],
+      [join(root, "a.cs")],
+      // Flags that take no value, or an optional one.
+      ["--no-logo", "a.cs"],
+      ["/nologo", "a.cs"],
+      ["-bl", "a.cs"],
+      ["--sc", "a.cs"],
+      ["--self-contained", "a.cs"],
+      ["--self-contained", "false", "a.cs"],
+      ["--tl", "off", "a.cs"],
+    ]) {
+      assert.deepEqual(
+        run(["build", ...args]).seen,
+        ["build", "-p:UseSharedCompilation=false", ...args],
+        args.join(" "),
+      );
+    }
+    // `-f` is --force to restore and -s is --serviceable to pack; elsewhere both take a value.
+    for (const [command, flag] of [
+      ["restore", "-f"],
+      ["pack", "-s"],
+    ] as const) {
+      assert.deepEqual(run([command, flag, "a.cs"]).seen, [
+        command,
+        "-p:UseSharedCompilation=false",
+        flag,
+        "a.cs",
+      ]);
+    }
+    assert.deepEqual(
+      run(["build", "-p:UseSharedCompilation=true", "a.cs"]).seen,
+      ["build", "-p:UseSharedCompilation=true", "a.cs"],
+    );
+  }));
+
+test("a .cs string that is not a file-based app keeps every single-node flag", () =>
+  withFixture(({ root, run }) => {
+    writeScripts(root);
+    const cases: [string, ...string[]][] = [
+      // Only restore, build, publish, pack and clean take a file-based app.
+      ["test", "a.cs"],
+      ["msbuild", "a.cs"],
+      // An option's value.
+      ["build", "--configfile", "a.cs"],
+      ["build", "-o", "a.cs", "s.sln"],
+      ["publish", "--output", "a.cs"],
+      ["build", "/p", "a.cs"],
+      // Attached to its option.
+      ["build", "-p:Extra=a.cs"],
+      ["build", "--artifacts-path=a.cs"],
+      // Not an existing file.
+      ["build", "missing.cs"],
+      ["build", "directory.cs"],
+      ["build", "-f", "a.cs"],
+      ["restore", "-s", "a.cs"],
+      // dotnet takes a file-based app only as its one argument.
+      ["build", "s.sln", "a.cs"],
+      ["build", "a.cs", "s.sln"],
+      ["build", "@x.rsp", "a.cs"],
+      ["restore", "s.sln", "--source", "feed", "a.cs"],
+    ];
+    for (const [command, ...rest] of cases) {
+      assert.deepEqual(
+        run([command, ...rest]).seen,
+        [command, ...SINGLE_NODE, ...rest],
+        [command, ...rest].join(" "),
+      );
+    }
+    // After `--` it belongs to the program.
+    assert.deepEqual(run(["build", "s.sln", "--", "a.cs"]).seen, [
+      "build",
+      ...SINGLE_NODE,
+      "s.sln",
+      "--",
+      "a.cs",
+    ]);
+  }));
+
+// Without it .NET has nowhere to put a script's build output: the sandbox denies the real user home, which is where
+// macOS looks whatever HOME says. The sandbox's HOME is its own, so no other sandbox reuses that output.
+test("a file-based app, and nothing else, gets the sandbox HOME as its macOS user home", () =>
+  withFixture(({ root, run }) => {
+    writeScripts(root);
+    const home = join(root, "home");
+    mkdirSync(home);
+    for (const args of [
+      ["build", "s.sln"],
+      ["test", "a.cs"],
+      ["run", "a.cs"],
+      ["build", "-o", "a.cs"],
+      ["--info"],
+    ]) {
+      assert.equal(run(args, { HOME: home }).userHome, "unset", args.join(" "));
+    }
+    assert.ok(!existsSync(join(home, "Library")));
+    for (const command of ["restore", "build", "publish", "pack", "clean"]) {
+      const { result, userHome } = run([command, "a.cs"], { HOME: home });
+      assert.equal(userHome, home, command);
+      assert.equal(result.stderr, "", command);
+    }
+    assert.ok(
+      statSync(join(home, "Library", "Application Support")).isDirectory(),
+    );
+  }));
+
+test("a CFFIXED_USER_HOME the caller set is kept", () =>
+  withFixture(({ root, run }) => {
+    writeScripts(root);
+    const home = join(root, "home");
+    const { userHome } = run(["build", "a.cs"], {
+      HOME: home,
+      CFFIXED_USER_HOME: "/caller/home",
+    });
+    assert.equal(userHome, "/caller/home");
+    assert.ok(!existsSync(home));
+  }));
+
+test("when the user home cannot be created the shim says so and names no other place", () =>
+  withFixture(({ root, run }) => {
+    writeScripts(root);
+    const file = join(root, "not-a-directory");
+    writeFileSync(file, "");
+    const environments: Record<string, string>[] = [{ HOME: file }, {}];
+    for (const env of environments) {
+      const { result, seen, userHome } = run(["build", "a.cs"], env);
+      assert.match(
+        result.stderr,
+        /dotnet shim: cannot create .*file-based app/u,
+      );
+      assert.equal(userHome, "unset");
+      // dotnet still runs, to fail with its own error.
+      assert.deepEqual(seen, [
+        "build",
+        "-p:UseSharedCompilation=false",
+        "a.cs",
+      ]);
+    }
   }));
 
 test("with VERIFY_SINGLE_NODE set, the single-node flags are still added", () =>
