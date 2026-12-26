@@ -366,7 +366,9 @@ export function renderReport(report: Report): string {
   if (report.repeated.length === 0) lines.push("- none recorded");
   for (const entry of report.repeated)
     lines.push(
-      `- ${entry.mistakeType}: ${entry.count} fixes in ${entry.pullRequests.length} pull requests ${entry.pullRequests.map(pullRequestUrl).join(" ")}`.trimEnd(),
+      entry.pullRequests.length === 0
+        ? `- ${entry.mistakeType}: ${entry.count} fixes, no pull request recorded`
+        : `- ${entry.mistakeType}: ${entry.count} fixes in ${entry.pullRequests.length} pull requests ${entry.pullRequests.map(pullRequestUrl).join(" ")}`,
     );
   lines.push(
     "",

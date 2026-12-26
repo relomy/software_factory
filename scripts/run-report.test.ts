@@ -373,3 +373,19 @@ test("a gate saved without any fix count or list is not recorded, not zero fixes
   assert.equal(inRun.total, 0);
   assert.equal(inRun.reviewsWithoutFixCount, 1);
 });
+
+test("a mistake with fixes but no pull request does not read as 'in 0 pull requests'", () => {
+  const none = record({
+    runId: "run-11",
+    pullRequest: null,
+    review: gate([
+      { severity: "optional", mistakeType: "wrong-logic-or-performance" },
+    ]),
+  });
+  const text = renderReport(build([comment(block(none))]));
+  assert.doesNotMatch(text, /in 0 pull requests/u);
+  assert.match(
+    text,
+    /wrong-logic-or-performance: 1 fixes, no pull request recorded/u,
+  );
+});
