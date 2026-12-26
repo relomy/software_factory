@@ -18,6 +18,7 @@ import { tmpdir, userInfo } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
+import { processToolsSkipReason } from "./test-capabilities.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import {
   createScratchRepo,
@@ -343,8 +344,8 @@ const limited = (seconds, command) => {
   return `python3 -c ${shellQuote(script)} ${shellQuote(command)}`;
 };
 
-// MSBuild hashes MSBUILDNODEHANDSHAKESALT into its socket names and its processes inherit it, so a test with its own
-// salt shares no node or build server with another build and can tell its own processes from theirs.
+// MSBUILDNODEHANDSHAKESALT is part of MSBuild's handshake and of its server's socket name, and child processes inherit
+// it, so a test with its own salt shares no node or build server with another build and can tell its processes apart.
 const processesWithSalt = (salt) =>
   execFileSync("ps", ["-axwwE", "-o", "pid=,command="], {
     encoding: "utf8",
@@ -355,8 +356,8 @@ const processesWithSalt = (salt) =>
     .filter((words) => words.includes(`MSBUILDNODEHANDSHAKESALT=${salt}`))
     .map(([pid]) => Number(pid));
 
-// The MSBuild node (MSBuild<pid>) and build server (MSBuildServer-<hash>, on by default from .NET 11) sockets that
-// these processes hold open.
+// The MSBuild node (MSBuild<pid>) and build server (MSBuildServer-<hash>, which `dotnet build` uses by default on
+// 11.0.101 and not on 10.0.405) sockets that these processes hold open: `lsof -Fn` writes each name on an "n" line.
 const msbuildSockets = (pids) => {
   if (pids.length === 0) return [];
   let output;
@@ -367,7 +368,8 @@ const msbuildSockets = (pids) => {
       { encoding: "utf8" },
     );
   } catch (error) {
-    // lsof exits 1 when one of the processes has gone.
+    // lsof exits 1 when one of the processes has gone or has no socket, and still lists the others.
+    if (error.status !== 1) throw error;
     output = error.stdout;
   }
   const names = output.split("\n").map((line) => line.slice(1));
@@ -444,7 +446,11 @@ test(
 test(
   "in the real profile a sandboxed dotnet build does not connect to an MSBuild node or server started outside",
   {
-    skip: skipReason() || (dotnetAvailable() ? false : "dotnet unavailable"),
+    skip:
+      skipReason() ||
+      (dotnetAvailable()
+        ? (processToolsSkipReason() ?? false)
+        : "dotnet unavailable"),
     timeout: 400_000,
   },
   async () => {
@@ -453,6 +459,7 @@ test(
     );
     const salt = `factory-test-${basename(root)}`;
     let runner;
+    let sockets = [];
     try {
       const { source, codexHome, head } = await multiProjectFixture(root);
       // Outside the sandbox, a parallel build with node reuse leaves worker nodes, and from .NET 11 a build server,
@@ -479,7 +486,8 @@ test(
         },
       );
       // Taken before any sandboxed build, so none of these is one a sandboxed build started.
-      const sockets = msbuildSockets(processesWithSalt(salt));
+      const outsidePids = processesWithSalt(salt);
+      sockets = msbuildSockets(outsidePids);
       assert.ok(
         sockets.length > 0,
         "the outside build must leave a node or server to find",
@@ -518,33 +526,45 @@ test(
       assert.equal(shimmed.exitCode, 0, `${shimmed.stdout}${shimmed.stderr}`);
       // A shimmed build has no reason to name any MSBuild socket, this test's or another build's.
       assert.doesNotMatch(shimmed.trace, /\/tmp\/MSBuild(?:Server-|\d)/u);
+      // Held by a process started outside as the control begins, so what answers it is not one a sandboxed build
+      // started. Afterwards is too late to look: a node exits when the control is killed.
+      const listening = msbuildSockets(outsidePids);
       const without = await build(
         "without",
         20,
         `MSBUILDDISABLENODEREUSE= '${realDotnet}' build s.slnx --no-incremental -nodeReuse:true`,
       );
       assert.ok(
-        sockets.some((socket) =>
-          without.trace.includes(
-            `Successfully connected to pipe ${socket}...!`,
-          ),
+        sockets.some(
+          (socket) =>
+            listening.includes(socket) &&
+            without.trace.includes(
+              `Successfully connected to pipe ${socket}...!`,
+            ),
         ),
         `without the shim the build must reach an outside node or server: ${without.trace}`,
       );
     } finally {
-      // Never another build's processes: this runs on the operator's Mac.
-      const pids = processesWithSalt(salt);
-      const leftSockets = msbuildSockets(pids);
-      for (const pid of pids) {
-        try {
-          process.kill(pid);
-        } catch {
-          // The process has already exited.
+      try {
+        // Never another build's processes: this runs on the operator's Mac.
+        const pids = processesWithSalt(salt);
+        // A server that has already exited can leave its socket; its name carries the salt, so no other build's can.
+        const left = new Set([
+          ...sockets.filter((name) => name.startsWith("/tmp/MSBuildServer-")),
+          ...msbuildSockets(pids),
+        ]);
+        for (const pid of pids) {
+          try {
+            process.kill(pid);
+          } catch {
+            // The process has already exited.
+          }
         }
+        for (const socket of left) rmSync(socket, { force: true });
+      } finally {
+        if (runner) await runner.close();
+        await rm(root, { recursive: true, force: true });
       }
-      for (const socket of leftSockets) rmSync(socket, { force: true });
-      if (runner) await runner.close();
-      await rm(root, { recursive: true, force: true });
     }
   },
 );
