@@ -254,14 +254,18 @@ test("a .cs string that is not a file-based app keeps every single-node flag", (
 
 // Without it .NET has nowhere to put a script's build output: the sandbox denies the real user home, which is where
 // macOS looks whatever HOME says. The sandbox's HOME is its own, so no other sandbox reuses that output.
-test("a file-based app, and nothing else, gets the sandbox HOME as its macOS user home", () =>
+test("a file-based app and `dotnet test`, and nothing else, get the sandbox HOME as the macOS user home", () =>
   withFixture(({ root, run }) => {
     writeScripts(root);
     const home = join(root, "home");
     mkdirSync(home);
     for (const args of [
+      ["restore", "s.sln"],
       ["build", "s.sln"],
-      ["test", "a.cs"],
+      ["publish", "s.sln"],
+      ["pack", "s.sln"],
+      ["clean", "s.sln"],
+      ["msbuild", "a.cs"],
       ["run", "a.cs"],
       ["build", "-o", "a.cs"],
       ["--info"],
@@ -279,15 +283,37 @@ test("a file-based app, and nothing else, gets the sandbox HOME as its macOS use
     );
   }));
 
+// A test may start `dotnet build x.cs` itself. .NET finds that nested dotnet beside the running one, before PATH, so
+// the shim never sees it: it has to inherit the variable from `dotnet test`.
+test("`dotnet test` passes the sandbox HOME on to what it starts, with its arguments as before", () =>
+  withFixture(({ root, run }) => {
+    const home = join(root, "home");
+    mkdirSync(home);
+    const { result, seen, userHome } = run(["test", "s.sln", "--no-build"], {
+      HOME: home,
+    });
+    assert.equal(userHome, home);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(seen, ["test", ...SINGLE_NODE, "s.sln", "--no-build"]);
+    assert.ok(
+      statSync(join(home, "Library", "Application Support")).isDirectory(),
+    );
+  }));
+
 test("a CFFIXED_USER_HOME the caller set is kept", () =>
   withFixture(({ root, run }) => {
     writeScripts(root);
     const home = join(root, "home");
-    const { userHome } = run(["build", "a.cs"], {
-      HOME: home,
-      CFFIXED_USER_HOME: "/caller/home",
-    });
-    assert.equal(userHome, "/caller/home");
+    for (const args of [
+      ["build", "a.cs"],
+      ["test", "s.sln"],
+    ]) {
+      const { userHome } = run(args, {
+        HOME: home,
+        CFFIXED_USER_HOME: "/caller/home",
+      });
+      assert.equal(userHome, "/caller/home", args.join(" "));
+    }
     assert.ok(!existsSync(home));
   }));
 
@@ -297,19 +323,27 @@ test("when the user home cannot be created the shim says so and names no other p
     const file = join(root, "not-a-directory");
     writeFileSync(file, "");
     const environments: Record<string, string>[] = [{ HOME: file }, {}];
+    const commands: [args: string[], seen: string[]][] = [
+      [
+        ["build", "a.cs"],
+        ["build", "-p:UseSharedCompilation=false", "a.cs"],
+      ],
+      [
+        ["test", "s.sln"],
+        ["test", ...SINGLE_NODE, "s.sln"],
+      ],
+    ];
     for (const env of environments) {
-      const { result, seen, userHome } = run(["build", "a.cs"], env);
-      assert.match(
-        result.stderr,
-        /dotnet shim: cannot create .*file-based app/u,
-      );
-      assert.equal(userHome, "unset");
-      // dotnet still runs, to fail with its own error.
-      assert.deepEqual(seen, [
-        "build",
-        "-p:UseSharedCompilation=false",
-        "a.cs",
-      ]);
+      for (const [args, expected] of commands) {
+        const { result, seen, userHome } = run(args, env);
+        assert.match(
+          result.stderr,
+          /dotnet shim: cannot create .*file-based app.*dotnet test/u,
+        );
+        assert.equal(userHome, "unset");
+        // dotnet still runs, to fail with its own error.
+        assert.deepEqual(seen, expected);
+      }
     }
   }));
 

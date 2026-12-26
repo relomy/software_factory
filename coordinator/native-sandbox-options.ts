@@ -96,6 +96,9 @@ export function dotnetEnvironment(cacheDirectory: string) {
     // No MSBuild node outlives its build for another to find. This alone does not cure the /tmp hang: the `dotnet` shim
     // (`dotnet-shim.ts`) adds the single-node flags (not the node flags for a file-based app), and the variable also reaches setup commands and scripts.
     MSBUILDDISABLENODEREUSE: "1",
+    // MSBuild reads this as the property: no compile goes to a compiler server started outside. The shim passes it as an
+    // argument too, but a `dotnet` that a test starts bypasses the shim. A project that sets the property itself wins.
+    UseSharedCompilation: "false",
   };
 }
 

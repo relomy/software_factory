@@ -33,6 +33,7 @@ test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets
     "NUGET_PACKAGES",
     "NUGET_PLUGINS_CACHE_PATH",
     "UV_CACHE_DIR",
+    "UseSharedCompilation",
     "XDG_RUNTIME_DIR",
   ]);
   assert.ok(
@@ -91,6 +92,18 @@ test("fixture: every scope turns MSBuild node reuse off, so a sandboxed build ne
       hostTemp,
     });
     assert.equal(env.MSBUILDDISABLENODEREUSE, "1");
+  }
+});
+
+// A nested `dotnet` can bypass the shim and its -p:UseSharedCompilation=false; MSBuild reads the variable as the property.
+test("fixture: every scope turns the shared compiler server off, so a sandboxed build never joins one started outside", () => {
+  for (const hostTemp of [false, true]) {
+    const { env } = nativeSandboxOptions({
+      cacheDirectory: "/task/cache",
+      runtimeDirectory: "/task/runtime",
+      hostTemp,
+    });
+    assert.equal(env.UseSharedCompilation, "false");
   }
 });
 

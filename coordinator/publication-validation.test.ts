@@ -38,7 +38,7 @@ test("publication uses the approved checkout without loading its Sandcastle envi
   });
 });
 
-test("publication validation runs setup with the dotnet shim first on PATH and MSBuild node reuse off", async (t) => {
+test("publication validation runs setup with the dotnet shim first on PATH and MSBuild node reuse and the shared compiler server off", async (t) => {
   const f = await fixture(t);
   await f.publisher.publishBranch({
     branch: "factory/issue-8",
@@ -47,6 +47,7 @@ test("publication validation runs setup with the dotnet shim first on PATH and M
     runRepository: f.runRepository,
     setupCommands: [
       'test "$MSBUILDDISABLENODEREUSE" = 1',
+      'test "$UseSharedCompilation" = false',
       'test -n "$DOTNET_CLI_HOME"',
       'case "$(command -v dotnet)" in */dotnet/bin/dotnet) ;; *) exit 1 ;; esac',
     ],
