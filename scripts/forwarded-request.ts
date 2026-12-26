@@ -282,16 +282,16 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  runForwardedRequestStep(process.env, (args, options) =>
+  const refusal = await runForwardedRequestStep(process.env, (args, options) =>
     openWriterSession(args, {
       ...options,
       gh: createGhRunner(),
       fetch: globalThis.fetch,
       stateDirectory: defaultStateDirectory(),
     }),
-  ).then((refusal) => {
-    if (refusal === undefined) return;
+  );
+  if (refusal !== undefined) {
     console.error(refusal);
     process.exitCode = 1;
-  });
+  }
 }

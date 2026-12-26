@@ -30,7 +30,9 @@ test("the checks phase is guarded: a check that moves a source branch fails the 
     await assert.rejects(
       harness.runner.run("checks", {
         checkAttempt: 1,
-        recordSourceGitNotes: async (lines) => notes.push(...lines),
+        recordSourceGitNotes: (lines) => {
+          notes.push(...lines);
+        },
       }),
       (error) =>
         error.sourceGitChanges.length === 1 &&

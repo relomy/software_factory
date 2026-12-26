@@ -81,7 +81,7 @@ test("native worktree observation forwards actual sandbox run, logging, close an
     }),
     returned,
   );
-  await actual.close?.();
+  actual.close?.();
   assert.equal(closed, true);
   assert.deepEqual(observed, [event]);
   assert.deepEqual(original, [event]);

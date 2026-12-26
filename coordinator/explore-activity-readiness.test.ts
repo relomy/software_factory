@@ -168,7 +168,7 @@ const PRE_WORK_FAILURES: [string, string, RegExp, PreWorkScript][] = [
 for (const [name, termination, message, script] of PRE_WORK_FAILURES) {
   test(`${name} before the first turn adds only agent:needs-attention and still ends failed`, () =>
     withExploreFixture(async (fixture) => {
-      await script.prepare?.(fixture);
+      script.prepare?.(fixture);
       const tracker = fakeTracker({ labels: ["bug"] });
       const { prepare: _prepare, ...seamOptions } = script;
       const seams = fixture.seams({ tracker, ...seamOptions });
