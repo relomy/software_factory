@@ -9,10 +9,10 @@ import {
   invalidReportPrompt,
   invalidResultPrompt,
 } from "../agent-result-reading.ts";
-import { headIsRecordedCommit } from "../phase-outcome.ts";
+import { claimsCompletion, headIsRecordedCommit } from "../phase-outcome.ts";
 import { PR_REVIEW_LIST } from "../pr-review-result.ts";
 import { pullRequestTextProblem } from "../pull-request-text.ts";
-import { humanStopOf } from "../result-shape.ts";
+import type { CorrectionTurnKind } from "../run-record.ts";
 import type { ExtraCorrection } from "../run-task-types.ts";
 import type { Evidence, ResultRead } from "./turn-evidence.ts";
 import { errorMessageText } from "../error-output.ts";
@@ -26,7 +26,7 @@ export const CONTINUATION_PROMPT =
 
 // Set once the phase spent its correction turn.
 export interface Correction {
-  kind: "pr-text" | "invalid-result" | "uncommitted" | "extra";
+  kind: CorrectionTurnKind;
   reason: string;
   priorRead: ResultRead;
   priorEvidence: Evidence | undefined;
@@ -38,7 +38,7 @@ export interface CorrectionProblem {
   kind: Correction["kind"];
   reason: string;
   prompt: string;
-  // Only an `extra` problem has one: its reply may be unusable without costing the phase its result.
+  // Only an `extra` problem has one, told when `earlierResultStands` for its reply.
   onUnusableReply?: () => void;
 }
 
@@ -92,15 +92,6 @@ export function correctionProblem(
     : { kind: "pr-text", reason, prompt: pullRequestTextPrompt(phase, reason) };
 }
 
-// The phases that must end with a commit and a clean worktree (`phase-outcome.ts`).
-const COMMITTING_PHASES = new Set(["implementation", "correction"]);
-// Whether `output` is a result that claims the work is done, so the phase outcome requires a clean worktree of it.
-const claimsCompletion = (phase: string, output: unknown) =>
-  COMMITTING_PHASES.has(phase) &&
-  typeof output === "object" &&
-  output !== null &&
-  !humanStopOf(phase, output);
-
 const LISTED_PATHS = 20;
 const LISTED_PATH_LENGTH = 200;
 
@@ -128,33 +119,44 @@ function uncommittedPrompt(lines: string[]) {
   ].join("\n");
 }
 
+// The runner members read to see what a turn left in the worktree.
+type TurnWorktree = Pick<WorktreeRunner, "readHead" | "readWorkingTreeStatus">;
+// What a turn's worktree is judged against.
+interface TurnState {
+  runner: TurnWorktree & {
+    branch: string;
+    exec: (command: string) => Promise<{ stdout: string }>;
+  };
+  beforeHead: string;
+  commits: { sha?: string }[];
+}
+
 // A phase whose result and commit would complete it, but whose worktree is dirty. Anything else the phase outcome
 // rejects, and a head or status that cannot be read, is left to the phase outcome.
 async function uncommittedProblem(
   phase: string,
   read: ResultRead,
-  {
-    runner,
-    beforeHead,
-    commits,
-  }: {
-    runner: Pick<WorktreeRunner, "readHead" | "readWorkingTreeStatus">;
-    beforeHead: string;
-    commits: { sha?: string }[];
-  },
+  { runner, beforeHead, commits }: TurnState,
 ): Promise<CorrectionProblem | undefined> {
   if (read.kind !== "valid" || !claimsCompletion(phase, read.output))
     return undefined;
   let head: string;
   let status: string;
+  let checkedOut: string;
   try {
     head = await runner.readHead();
     status = await runner.readWorkingTreeStatus();
+    if (!status || !headIsRecordedCommit(head, beforeHead, commits))
+      return undefined;
+    // Fails on a detached HEAD.
+    checkedOut = (
+      await runner.exec("git symbolic-ref --quiet HEAD")
+    ).stdout.trim();
   } catch {
     return undefined;
   }
-  if (!status || !headIsRecordedCommit(head, beforeHead, commits))
-    return undefined;
+  // A commit on another branch is its own failure, which the turn must not give the model the chance to hide.
+  if (checkedOut !== `refs/heads/${runner.branch}`) return undefined;
   const lines = status.split("\n");
   return {
     kind: "uncommitted",
@@ -175,12 +177,9 @@ export async function turnProblem(
     beforeHead,
     commits,
     extraCorrection,
-  }: {
+  }: TurnState & {
     required: boolean;
     enforced: boolean;
-    runner: Pick<WorktreeRunner, "readHead" | "readWorkingTreeStatus">;
-    beforeHead: string;
-    commits: { sha?: string }[];
     extraCorrection: ExtraCorrection | undefined;
   },
 ): Promise<CorrectionProblem | undefined> {
@@ -196,17 +195,24 @@ export async function turnProblem(
 }
 
 // Whether the correction turn's reply leaves the earlier result standing. Only an `extra` or `uncommitted` turn can:
-// neither faulted the result. An `uncommitted` turn's reply replaces it only with another completion.
-export function earlierResultStands(
+// neither faulted the result. An `uncommitted` turn's question or blocker replaces it only once the worktree is clean:
+// a dirty one fails as it would have without the turn.
+export async function earlierResultStands(
   { kind }: CorrectionProblem,
   phase: string,
   read: ResultRead,
-  options: Parameters<typeof correctionProblem>[2],
+  {
+    runner,
+    ...options
+  }: NonNullable<Parameters<typeof correctionProblem>[2]> & {
+    runner: TurnWorktree;
+  },
 ) {
   if (kind !== "extra" && kind !== "uncommitted") return false;
   if (read.kind !== "valid" || correctionProblem(phase, read, options))
     return true;
-  return kind === "uncommitted" && !claimsCompletion(phase, read.output);
+  if (kind === "extra" || claimsCompletion(phase, read.output)) return false;
+  return (await runner.readWorkingTreeStatus().catch(() => "unread")) !== "";
 }
 
 // The caller's claim on the turn, asked only when nothing else wants it. The prompt is opaque here, so the

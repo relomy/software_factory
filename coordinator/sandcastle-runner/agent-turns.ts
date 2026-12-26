@@ -100,6 +100,7 @@ type TurnsRunner = Parameters<typeof cleanupAgentPhase>[0] &
   Parameters<typeof invalidResultError>[0] & {
     sandbox: { run: (options: unknown) => Promise<ModelTurn> } | undefined;
     model: string;
+    branch: string;
     checks: readonly string[];
     codexSessionStorage: unknown;
     nativeExecutionStarted: boolean;
@@ -193,8 +194,8 @@ export async function runAgentTurns(
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
   // rule, a result still invalid after the Continuation, or a dirty worktree), or else when `context.extraCorrection`
   // asks for it, the model's session is resumed once more. Its own budget: a phase that spent the Continuation still gets it. What stays
-  // wrong after it is reported as before, except that an extra correction whose reply is unusable, or whose turn fails
-  // (unless the run was stopped, or the turn left a commit or a working tree change), leaves the earlier result.
+  // wrong after it is reported as before, except that an extra or dirty-worktree reply may be unusable, and an extra turn may fail,
+  // leaving the earlier result (not if the run was stopped, or the failed turn changed the branch or worktree).
   const correctTurn = async (latest: ModelTurn): Promise<ModelTurn> => {
     // Checked first: the hook's caller may record that the turn was spent, so it is only asked when there is one.
     if (typeof latest.resume !== "function") return latest;
@@ -228,9 +229,6 @@ export async function runAgentTurns(
       reason: problem.reason,
       evidence: [priorEvidence?.path],
     });
-    // The correction is the phase's last turn: after the first turn and, when it ran, the Continuation.
-    turnCount += 1;
-    const turnNumber = turnCount;
     // What the branch looks like before the turn, to tell afterwards whether a failed extra turn left anything behind.
     // Unreadable means unchecked, and an unchecked failure is not forgiven.
     const before =
@@ -245,7 +243,8 @@ export async function runAgentTurns(
     try {
       corrected = await (observeCodexTurn as ObserveTurn)(
         context.observation,
-        turnNumber,
+        // The correction is the phase's last turn: after the first turn and, when it ran, the Continuation.
+        (turnCount += 1),
         () =>
           sessions
             .continueSession(
@@ -282,9 +281,9 @@ export async function runAgentTurns(
     read = readAgentResult(corrected.stdout, readPhase, shape) as ResultRead;
     correction.resumed = true;
     const commits = [...latest.commits, ...corrected.commits];
-    // A turn that did not fault the result costs nothing when its reply cannot be used.
     if (
-      earlierResultStands(problem, readPhase, read, {
+      await earlierResultStands(problem, readPhase, read, {
+        runner,
         required,
         committed: commits.length > 0,
         enforced: prReview,

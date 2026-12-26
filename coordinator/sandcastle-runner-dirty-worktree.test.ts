@@ -5,6 +5,8 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PhaseContext } from "./run-task-types.ts";
+import { PROVIDERS, type Provider } from "./sandcastle-runner-fakes.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
 import {
   block,
   continuationHarness,
@@ -32,10 +34,10 @@ type Script = Parameters<typeof continuationHarness>[0];
 type Helpers = Parameters<Script["first"]>[0];
 
 // A harness whose sandbox is reachable from the scripted turns.
-async function dirtyHarness(script: Scripting) {
+async function dirtyHarness(script: Scripting, provider?: Provider) {
   const holder: { harness?: Harness; start?: string } = {};
-  const harness = await continuationHarness(
-    script(
+  const harness = await continuationHarness({
+    ...script(
       (status) => {
         if (holder.harness) holder.harness.sandbox.status = status;
       },
@@ -44,8 +46,10 @@ async function dirtyHarness(script: Scripting) {
         if (holder.harness && to) holder.harness.sandbox.head = to;
       },
     ),
-  );
+    provider,
+  });
   holder.harness = harness;
+  harness.sandbox.headRef = `refs/heads/${harness.runner.branch}`;
   holder.start = harness.sandbox.head;
   return harness;
 }
@@ -74,16 +78,14 @@ const leaving =
     return { stdout };
   };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 // The fake context holds less than the engine's; the runner reads no more of it in these turns.
 const isPhaseContext = (value: unknown): value is PhaseContext =>
-  isObject(value) && "currentHead" in value;
+  isRecord(value) && "currentHead" in value;
 const run = async (harness: Harness, phase = "implementation") => {
   const context: unknown = harness.context;
   assert.ok(isPhaseContext(context));
   const result = await harness.runner.run(phase, context);
-  assert.ok(isObject(result));
+  assert.ok(isRecord(result));
   return result;
 };
 const prompts = (harness: Harness) =>
@@ -92,8 +94,9 @@ const prompts = (harness: Harness) =>
 async function withHarness(
   script: Scripting,
   body: (harness: Harness) => Promise<void>,
+  provider?: Provider,
 ) {
-  const harness = await dirtyHarness(script);
+  const harness = await dirtyHarness(script, provider);
   try {
     await body(harness);
   } finally {
@@ -101,8 +104,10 @@ async function withHarness(
   }
 }
 
-for (const phase of ["implementation", "correction"])
-  test(`${phase}: a turn that left files behind is resumed once, and a clean worktree completes it`, () =>
+for (const [phase, agent] of ["implementation", "correction"].flatMap((name) =>
+  PROVIDERS.map((each) => [name, each] as const),
+))
+  test(`${agent} ${phase}: a turn that left files behind is resumed once, and a clean worktree completes it`, () =>
     withHarness(
       (setStatus) => ({
         first: commitsLeaving(setStatus, STRAY),
@@ -126,6 +131,7 @@ for (const phase of ["implementation", "correction"])
           ],
         });
       },
+      agent,
     ));
 
 test("the result and head are those the turn left", () => {
@@ -166,23 +172,39 @@ test("a worktree still dirty after the turn fails as before, with no second turn
     },
   ));
 
-for (const [name, reply] of [
-  ["no result", "I removed it."],
-  ["a blocker", block('{"result":"blocked","blocker":"Cannot remove it."}')],
-] as const) {
-  test(`a turn that replies with ${name} keeps the earlier result`, () =>
-    withHarness(
-      (setStatus) => ({
-        first: commitsLeaving(setStatus, STRAY),
-        resumed: leaving(setStatus, "", reply),
-      }),
-      async (harness) => {
-        const result = await run(harness);
-        assert.equal(result.result, "implemented");
-        assert.equal(result.summary, "Added the loader.");
-      },
-    ));
+const NO_RESULT = "I removed it.";
+const BLOCKED = block('{"result":"blocked","blocker":"Cannot remove it."}');
 
+test("a turn that replies with no result keeps the earlier result", () =>
+  withHarness(
+    (setStatus) => ({
+      first: commitsLeaving(setStatus, STRAY),
+      resumed: leaving(setStatus, "", NO_RESULT),
+    }),
+    async (harness) => {
+      const result = await run(harness);
+      assert.equal(result.result, "implemented");
+      assert.equal(result.summary, "Added the loader.");
+    },
+  ));
+
+test("a turn that reports a blocker and leaves a clean worktree ends blocked", () =>
+  withHarness(
+    (setStatus) => ({
+      first: commitsLeaving(setStatus, STRAY),
+      resumed: leaving(setStatus, "", BLOCKED),
+    }),
+    async (harness) => {
+      const result = await run(harness);
+      assert.equal(result.result, "blocked");
+      assert.equal(result.blocker, "Cannot remove it.");
+    },
+  ));
+
+for (const [name, reply] of [
+  ["no result", NO_RESULT],
+  ["a blocker", BLOCKED],
+] as const)
   test(`a turn that replies with ${name} and stays dirty fails as before`, () =>
     withHarness(
       (setStatus) => ({
@@ -193,7 +215,23 @@ for (const [name, reply] of [
         await assert.rejects(run(harness), /left uncommitted changes/u);
       },
     ));
-}
+
+for (const [name, ref] of [
+  ["another branch", "refs/heads/feature/loader"],
+  ["a detached HEAD", ""],
+] as const)
+  test(`a commit left on ${name} gets no turn`, () =>
+    withHarness(
+      (setStatus) => ({
+        first: commitsLeaving(setStatus, STRAY),
+        resumed: leaving(setStatus, ""),
+      }),
+      async (harness) => {
+        harness.sandbox.headRef = ref;
+        await assert.rejects(run(harness), /left uncommitted changes/u);
+        assert.deepEqual(prompts(harness), []);
+      },
+    ));
 
 test("the outcome is checked again: a turn that drops the commit fails", () =>
   withHarness(
@@ -239,9 +277,10 @@ test("a clean worktree gets no turn", () =>
     },
   ));
 
-const OTHER_ENDS: [string, Scripting][] = [
+const OTHER_ENDS: [string, RegExp | string, Scripting][] = [
   [
     "no commit",
+    /must create and commit/u,
     (setStatus) => ({
       first: leaving(setStatus, STRAY),
       resumed: leaving(setStatus, ""),
@@ -249,6 +288,7 @@ const OTHER_ENDS: [string, Scripting][] = [
   ],
   [
     "a moved head with no recorded commit",
+    /must create and commit/u,
     (setStatus) => ({
       first: ({ moveHead }) => {
         moveHead();
@@ -260,6 +300,7 @@ const OTHER_ENDS: [string, Scripting][] = [
   ],
   [
     "a blocker",
+    "blocked",
     (setStatus) => ({
       first: commitsLeaving(
         setStatus,
@@ -270,15 +311,17 @@ const OTHER_ENDS: [string, Scripting][] = [
     }),
   ],
 ];
-for (const [name, script] of OTHER_ENDS)
+for (const [name, ending, script] of OTHER_ENDS)
   test(`${name} with a dirty worktree gets no turn`, () =>
     withHarness(script, async (harness) => {
-      await run(harness).catch(() => undefined);
+      if (typeof ending === "string")
+        assert.equal((await run(harness)).result, ending);
+      else await assert.rejects(run(harness), ending);
       assert.deepEqual(prompts(harness), []);
       assert.deepEqual(harness.corrections, []);
     }));
 
-test("a turn with no result spends only the Continuation when the worktree stays clean, and both turns when dirty", () =>
+test("a phase that spent the Continuation still gets the turn for a dirty worktree", () =>
   withHarness(
     (setStatus) => ({
       first: commitsLeaving(setStatus, STRAY, "Done."),

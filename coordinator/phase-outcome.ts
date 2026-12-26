@@ -37,6 +37,14 @@ interface ModelWorkCarrier {
   modelWork?: unknown;
 }
 
+// Whether `output` claims an implementation or correction is done, so the outcome requires a commit and a clean
+// worktree of it.
+export const claimsCompletion = (phase: string, output: unknown) =>
+  (phase === "implementation" || phase === "correction") &&
+  typeof output === "object" &&
+  output !== null &&
+  !humanStopOf(phase, output);
+
 // Whether the head moved off the phase's starting head to a commit the model's turns recorded.
 export const headIsRecordedCommit = (
   head: string,
