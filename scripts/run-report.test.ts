@@ -362,3 +362,14 @@ test("the weights sentence names the weights the report used", () => {
     /cache reads at 0\.5, cache writes at 3 and output at 7/u,
   );
 });
+
+test("a gate saved without any fix count or list is not recorded, not zero fixes", () => {
+  const body = block(record({ runId: "run-10", review: gate(null) }))
+    .replace(/^ *"findings": null,\n/mu, "")
+    .replace(/^ *"fixed": null,\n/mu, "")
+    .replace(/^ *"fixes": null,\n/mu, "");
+  assert.doesNotMatch(body, /"fixed"/u);
+  const inRun = build([comment(body)]).fixes["Review inside the run"];
+  assert.equal(inRun.total, 0);
+  assert.equal(inRun.reviewsWithoutFixCount, 1);
+});

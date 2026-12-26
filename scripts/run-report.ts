@@ -238,7 +238,7 @@ export function buildReport(
     if (gate.fixes)
       for (const fix of gate.fixes)
         addFix(tally, fix.severity, fix.mistakeType, pullRequest);
-    else if (gate.fixed === null) tally.reviewsWithoutFixCount += 1;
+    else if (typeof gate.fixed !== "number") tally.reviewsWithoutFixCount += 1;
     else
       for (let index = 0; index < gate.fixed; index += 1)
         addFix(tally, null, null, pullRequest);
