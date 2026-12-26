@@ -376,3 +376,78 @@ test("review-browser.md's citation example follows the after-screenshot pattern"
   assert.match(text, /for example `after--[a-z-]+--\d+\.png: fixture/u);
   assert.doesNotMatch(text, /nav-after-click\.png/u);
 });
+
+const readPrompt = (name: string) =>
+  readFile(new URL(`./prompts/${name}`, import.meta.url), "utf8");
+
+test("review-browser.md asks for synthetic data only, not only these fixtures", async () => {
+  const text = await readPrompt("review-browser.md");
+  assert.doesNotMatch(text, /Use only these fixtures/u);
+  assert.match(
+    text,
+    /Use synthetic data only: no live data, accounts or credentials\./u,
+  );
+});
+
+test("review-browser.md names the changed states before the first screenshot and tries awkward data", async () => {
+  const text = await readPrompt("review-browser.md");
+  assert.match(
+    text,
+    /Before the first screenshot, name the visible states the change adds or alters/u,
+  );
+  assert.match(text, /long text, a missing value, rows out of order/u);
+});
+
+test("review-browser.md has one commit-or-fake rule", async () => {
+  const text = await readPrompt("review-browser.md");
+  assert.match(text, /Commit or fake/u);
+  assert.match(text, /ordinary sample data[^.]*fix commit/u);
+  assert.match(text, /rows added during a refresh, a repeat run/u);
+  assert.match(text, /page\.route/u);
+  assert.match(text, /Commit none of it/u);
+  assert.match(text, /Only factory_ops has a fixture server module/u);
+  // The ladder's rung 1 must not tell the reviewer to commit a state the rule says to fake.
+  assert.doesNotMatch(
+    text,
+    /When the fixture lacks the data for the changed state, add it in a fix commit/u,
+  );
+});
+
+test("review-browser.md labels made-up states -synthetic and keeps the three rungs", async () => {
+  const text = await readPrompt("review-browser.md");
+  assert.match(text, /`after--<state>-synthetic--390\.png`/u);
+  assert.match(text, /`before--`/u);
+  assert.match(text, /synthetic/u);
+  assert.match(text, /faked state on its real route is `fixture-route`/u);
+  assert.match(text, /states the change adds or alters come before/u);
+});
+
+test("implementation-no-browser.md asks for a state the fixture cannot yet show, with awkward data", async () => {
+  const text = await readPrompt("implementation-no-browser.md");
+  assert.match(text, /a state the fixture server cannot yet show/u);
+  assert.match(
+    text,
+    /plausible but awkward enough to break the layout or the order/u,
+  );
+  assert.match(text, /isolated render/u);
+});
+
+test("a repository off the browser allowlist gets neither prompt's text", async () => {
+  const implementation = await buildPhasePrompt(
+    "implementation",
+    task,
+    context,
+  );
+  const review = await buildPhasePrompt("review", task, {
+    ...context,
+    prReview: true,
+  });
+  for (const built of [implementation, review]) {
+    const rendered = JSON.stringify(built.arguments);
+    assert.doesNotMatch(rendered, /No browser in this phase/u);
+    assert.doesNotMatch(rendered, /awkward/u);
+    assert.doesNotMatch(rendered, /-synthetic/u);
+  }
+  assert.equal(review.arguments.browserValidation, "");
+  assert.equal(implementation.arguments.noBrowserNotice, "");
+});
