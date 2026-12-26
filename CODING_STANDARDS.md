@@ -51,4 +51,5 @@ A failing check blocks the commit or CI, so reviewers skip these.
 - A split folder's modules are private to its parent file, and tests import the parent (#504, #1057); no `coordinator/` import of `scripts/` outside `scripts/test-support/`, and no production import of a test-only file (#625): `npm run boundaries`, `scripts/dependency-cruiser.config.ts`.
 - Import cycles: oxlint `import/no-cycle`, from `ts-standard`, through `npm run lint`.
 - New type assertions and non-null assertions, disabled or not: the ratchet, `scripts/ratchet-cli.ts`.
+- Unhandled or misused promises, and `await` of a non-promise: the three rules in [docs/local-checks.md](docs/local-checks.md#lint-and-typecheck), through `npm run lint`.
 - Every `any` value: the ratchet, `scripts/ratchet-cli.ts`. A move that forces `any` follows [docs/ratchet-rollout.md](docs/ratchet-rollout.md#type-aware-rules).

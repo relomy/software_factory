@@ -38,7 +38,25 @@
     "test-portability/portable-test-commands": "error",
     // Mechanical rules of CODING_STANDARDS.md (scripts/standards-rules.ts).
     "standards/no-grab-bag-filename": "error",
-    "standards/no-untracked-test-input": "error"
+    "standards/no-untracked-test-input": "error",
+    // A `node:test` call returns a promise the runner itself waits for, so it is
+    // safe to leave unhandled, also through the `SeatbeltTest` wrappers
+    // (coordinator/test-capabilities.ts). Any other floating promise fails.
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        "allowForKnownSafeCalls": [
+          {
+            "from": "package",
+            "package": "node:test",
+            "name": ["test", "it", "describe", "suite"]
+          },
+          { "from": "file", "name": "SeatbeltTest" }
+        ]
+      }
+    ],
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error"
   },
   // tsgolint finds its TypeScript project by discovering `tsconfig.json` upward
   // from each file and ignores oxlint's `--tsconfig` flag, so scripts/tsconfig.json

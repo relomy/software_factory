@@ -473,7 +473,7 @@ export async function openTaskSandboxes<
         activeReview = sandbox;
         const opened = sandbox;
         // The outcome is cached, so `closeSandbox` below sees and records a failure of this close.
-        const expire = () => closeExecution(opened).catch(() => {});
+        const expire = () => void closeExecution(opened).catch(() => {});
         reviewSignal?.addEventListener("abort", expire, { once: true });
         try {
           reviewSignal?.throwIfAborted();
