@@ -369,8 +369,12 @@ const msbuildSockets = (pids) => {
     );
   } catch (error) {
     // lsof exits 1 when one of the processes has gone or has no socket, and still lists the others.
-    if (error.status !== 1) throw error;
-    output = error.stdout;
+    if (
+      !(error instanceof Error && "status" in error && "stdout" in error) ||
+      error.status !== 1
+    )
+      throw error;
+    output = String(error.stdout);
   }
   const names = output.split("\n").map((line) => line.slice(1));
   return [...new Set(names.filter((name) => name.startsWith("/tmp/MSBuild")))];
