@@ -1,13 +1,15 @@
 // Count-valued Ratchet rules, when a real lint rule needs a per-file measure.
 // The generic comparison mechanism is exercised with injected rules in ratchet-count.test.ts.
 //
-// Function length and complexity come from oxlint, which `measure` cannot ask
-// for the checked tree: it receives only a file's text. It lints that text
-// alone, in a scratch directory, with the two rules at ts-standard's limits, and
+// Every count here comes from oxlint, which `measure` cannot ask for the checked
+// tree: it receives only a file's text. It lints that text alone, in a scratch
+// directory. For function length and complexity it uses ts-standard's limits and
 // sums how far each reported function is past its limit. The ratchet reads
 // `.oxlintrc.json` without following `extends`, so that file names both rules
 // too; ratchet-count-rules.test.ts fails when any of these limits differ from
-// the ones in ts-standard.
+// the ones in ts-standard. For type assertions and non-null assertions it counts
+// the diagnostics, with disable comments neutralised: neither rule has an escape
+// hatch.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +19,23 @@ import { syntaxErrorRule, type CountRule } from "./ratchet.ts";
 
 export const linesRule = "eslint(max-lines-per-function)";
 export const complexityRule = "eslint(complexity)";
+
+export const castRule = "typescript(consistent-type-assertions)";
+export const nonNullRule = "typescript(no-non-null-assertion)";
+const assertionRules = [castRule, nonNullRule];
+
+export const assertionConfig = {
+  "typescript/consistent-type-assertions": [
+    "error",
+    { assertionStyle: "never" },
+  ],
+  "typescript/no-non-null-assertion": "error",
+};
+
+// oxlint has no option to ignore inline disable comments, so the directive is
+// misspelt before linting. Same length, so every position is unchanged.
+export const neutraliseDisables = (content: string) =>
+  content.replace(/\b(oxlint|eslint)-disable/g, "$1-_isable");
 
 export const functionLimits = {
   [linesRule]: 200,
@@ -34,6 +53,7 @@ export const measuredConfig = {
       },
     ],
     "eslint/complexity": ["error", { max: functionLimits[complexityRule] }],
+    ...assertionConfig,
   },
 };
 
@@ -84,15 +104,16 @@ function lint(dir: string, name: string, content: string) {
   return violations;
 }
 
-// Both rules measure the same text one after the other, and each text is
-// measured at the head and the base, so the last result is kept: one oxlint
-// run serves both rules.
-let last: { content: string; excess: Record<string, number> } | undefined;
+// Each text is measured once per rule, at the head and at the base, so the
+// results are kept: one oxlint run serves every rule.
+const measured = new Map<string, Record<string, number>>();
 
 function excessOver(content: string): Record<string, number> {
-  if (last?.content === content) return last.excess;
-  const excess = measureWithOxlint(content);
-  last = { content, excess };
+  let excess = measured.get(content);
+  if (!excess) {
+    excess = measureWithOxlint(content);
+    measured.set(content, excess);
+  }
   return excess;
 }
 
@@ -118,15 +139,25 @@ function measureWithOxlint(content: string): Record<string, number> {
     }
     const excess: Record<string, number> = {};
     for (const { rule, message } of violations) {
-      const measured = sizeOf[rule];
-      if (!measured) continue;
-      const size = Number(measured.pattern.exec(message)?.[1]);
-      excess[rule] = (excess[rule] ?? 0) + size - measured.limit;
+      if (assertionRules.includes(rule)) excess[rule] = (excess[rule] ?? 0) + 1;
+      const bySize = sizeOf[rule];
+      if (!bySize) continue;
+      const size = Number(bySize.pattern.exec(message)?.[1]);
+      excess[rule] = (excess[rule] ?? 0) + size - bySize.limit;
     }
     return excess;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function assertionRule(rule: string, unit: string) {
+  return {
+    unit,
+    limit: 0,
+    measure: (content: string) =>
+      excessOver(neutraliseDisables(content))[rule] ?? 0,
+  } satisfies CountRule;
 }
 
 function excessRule(rule: keyof typeof functionLimits, unit: string) {
@@ -144,4 +175,6 @@ export const countRules: Record<string, CountRule> = {
     complexityRule,
     "complexity over the function limit",
   ),
+  [castRule]: assertionRule(castRule, "type assertions"),
+  [nonNullRule]: assertionRule(nonNullRule, "non-null assertions"),
 };

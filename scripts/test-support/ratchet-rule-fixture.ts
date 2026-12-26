@@ -12,7 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import { lintFixturePaths } from "../../coordinator/hook-fixture-source.ts";
+import {
+  exemptCopiedAssertions,
+  lintFixturePaths,
+} from "../../coordinator/hook-fixture-source.ts";
 import { createScratchRepo, git as gitIn } from "./scratch-git-repo.ts";
 
 export function ok(result: { status: number | null; stderr: string }) {
@@ -59,6 +62,7 @@ export function fixture(t: TestContext) {
   ]) {
     copyFileSync(join(root, path), join(cwd, path));
   }
+  exemptCopiedAssertions(cwd, root);
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"));
   createScratchRepo(cwd);
   write(allowance, listed);

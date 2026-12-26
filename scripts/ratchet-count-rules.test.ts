@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  assertionConfig,
   complexityRule,
   countRules,
   functionLimits,
@@ -152,6 +153,11 @@ function oxlintExcess(file: string): Record<string, number> {
   const excess: Record<string, number> = {};
   for (const { rule, message } of parseOxlintJson(result.stdout, root)) {
     if (!(rule in countRules)) continue;
+    // An assertion diagnostic counts as one; a function's is its excess.
+    if (!(rule in functionLimits)) {
+      excess[rule] = (excess[rule] ?? 0) + 1;
+      continue;
+    }
     const found = /(?:complexity of|lines \() ?(\d+)/.exec(message);
     const limit = functionLimits[rule as keyof typeof functionLimits];
     excess[rule] = (excess[rule] ?? 0) + Number(found?.[1]) - limit;
@@ -164,6 +170,8 @@ test("the measures agree with what oxlint reports for repository files", () => {
     "scripts/ratchet-cli.ts",
     "scripts/test-inventory-pairs.ts",
     "scripts/shell-words.ts",
+    "scripts/ratchet-typescript.ts",
+    "scripts/standards-rules.ts",
   ]) {
     const content = readFileSync(join(root, file), "utf8");
     const expected = oxlintExcess(file);
@@ -253,6 +261,8 @@ test("the local limits are the ones ts-standard sets", () => {
     "eslint/max-lines-per-function":
       sharedRules["eslint/max-lines-per-function"],
     "eslint/complexity": sharedRules["eslint/complexity"],
+    // Local to this repository, not set by ts-standard.
+    ...assertionConfig,
   });
   const { lines, complexity } = pick(shared) as {
     lines: [string, { max: number }];
