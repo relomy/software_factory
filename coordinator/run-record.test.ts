@@ -625,3 +625,22 @@ test("a record's output line and its output value both give back the JSON", () =
   assert.equal(runRecordOutputJson(runRecordOutputLine(record)), json);
   assert.equal(runRecordOutputJson(`${json}\n`), json);
 });
+
+test("a phase that was resumed for a correction turn records its kind, from a closed set", () => {
+  const phase = (correctionTurn: unknown) =>
+    composeRunRecord(
+      endedRun({
+        history: [{ phase: "implementation", attempt: 1, correctionTurn }],
+      }),
+    ).phases[0];
+  assert.equal(
+    phase({ kind: "uncommitted", reason: "r" })?.correctionTurn,
+    "uncommitted",
+  );
+  assert.equal(phase({ kind: "made up" })?.correctionTurn, undefined);
+  assert.deepEqual(Object.keys(phase(undefined) ?? {}), [
+    "name",
+    "attempt",
+    "seconds",
+  ]);
+});

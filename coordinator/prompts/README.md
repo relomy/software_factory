@@ -60,7 +60,7 @@ The prompt retains static validation feedback and the safe JSON trailing-content
 
 ### The correction turn (#864)
 
-After the Continuation, a phase whose turn still has a failure the coordinator cannot normalize gets one more resumed turn, with its own budget: pull request text that breaks a rule, or a result still invalid after the Continuation. The text lives in `sandcastle-runner/correction-turn.ts`, not in a template file. For PR text it names the failing rule (coordinator-owned wording, never model text) and asks for one corrected result with the same result value and no new work; for an invalid result it is `invalidResultPrompt` again. A missing result is not corrected.
+After the Continuation, a phase whose turn still has a failure the coordinator cannot normalize gets one more resumed turn, with its own budget: pull request text that breaks a rule, a result still invalid after the Continuation, or a dirty worktree under a completed implementation or correction. The text lives in `sandcastle-runner/correction-turn.ts`, not in a template file. For PR text it names the failing rule (coordinator-owned wording, never model text) and asks for one corrected result with the same result value and no new work; for an invalid result it is `invalidResultPrompt` again. For a dirty worktree it lists the `git status` lines, quoted and capped, and asks the model to commit or remove them. A missing result is not corrected.
 
 The turn is recorded in run state (see "Continuation after a missing result" in [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#continuation-after-a-missing-result)). End statuses (`needs-human` and its reason kinds, `human-review`, `failed`) are defined in [GLOSSARY.md](../../GLOSSARY.md).
 
@@ -154,7 +154,7 @@ model's own claims never decide a label.
 ## Prompt trim (#1185)
 
 - `{{prTemplate}}` carries `pr-template.md`'s three headings, the "pick the smallest view" rule and a one-line list of views, not its sketch examples or source comment (`factoryPrTemplate`).
-- `implementation.md` and `correction.md` take their setup and hook rules from `workspace-rules.md` through `{{workspaceRules}}`, so the two cannot differ. It also carries the branch rule (#675): commit only on the current branch, never create, switch or delete branches or tags, ignore branch names in issue text.
+- `implementation.md` and `correction.md` take their setup and hook rules from `workspace-rules.md` through `{{workspaceRules}}`, so the two cannot differ. It also carries the branch rule (#675): commit only on the current branch, never create, switch or delete branches or tags, ignore branch names in issue text. It also warns that a macOS workspace's `sed -i -E` leaves a backup file.
 - `exploration.md` takes its linked-context and draft paragraphs from `exploration-linked-context.md` and `exploration-drafts.md`, only when the run has linked references or a draft directory.
 - Step 3 of `implementation.md` and `correction.md` end on a checkable criterion; Explore stops when every competing explanation has a cited observation or a named reason it could not be tested.
 

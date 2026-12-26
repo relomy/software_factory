@@ -133,7 +133,7 @@ export async function runAgentPhase(
     return await finishPhase(
       phase,
       {
-        result: result as FinishedPhase["result"],
+        result,
         output: output as FinishedPhase["output"],
         beforeHead,
       },

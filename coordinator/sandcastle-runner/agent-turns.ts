@@ -31,9 +31,9 @@ import {
   branchUnchanged,
   CONTINUATION_PROMPT,
   correctionFailure,
-  correctionProblem,
-  extraCorrectionProblem,
+  earlierResultStands,
   modelExited,
+  turnProblem,
   type Correction,
 } from "./correction-turn.ts";
 import type { ExtraCorrection, PhaseContext } from "../run-task-types.ts";
@@ -61,7 +61,7 @@ const RESULT_SCHEMA_FILE = "result-schema.json";
 // What a model turn returned: its output, the commits it made and, for a provider that can, how to resume it.
 interface ModelTurn extends Turn {
   stdout: string;
-  commits: unknown[];
+  commits: { sha?: string }[];
   resume?: (
     prompt: string,
     options: { logging: unknown },
@@ -157,7 +157,7 @@ export async function runAgentTurns(
   let continuation: Continuation | undefined;
   // Set when the phase also spent its correction turn, after the Continuation if there was one (`correction-turn.ts`).
   let correction: Correction | undefined;
-  // Set when an extra correction's reply could not be used: the read of the result it was asked about, which stands.
+  // Set when an extra or dirty-worktree correction's reply could not be used: the read of the result it was asked about, which stands.
   let kept: ResultRead | undefined;
   // The final turn's evidence record (a review's: its list turn's).
   let finalEvidence: Evidence | undefined;
@@ -191,24 +191,22 @@ export async function runAgentTurns(
     logging: (file) => modelLogging(file.replace(/\.log$/, ".raw.log")),
   });
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
-  // rule, or a result still invalid after the Continuation), or else when `context.extraCorrection` asks for it, the
-  // model's session is resumed once more. Its own budget: a phase that spent the Continuation still gets it. What stays
+  // rule, a result still invalid after the Continuation, or a dirty worktree), or else when `context.extraCorrection`
+  // asks for it, the model's session is resumed once more. Its own budget: a phase that spent the Continuation still gets it. What stays
   // wrong after it is reported as before, except that an extra correction whose reply is unusable, or whose turn fails
   // (unless the run was stopped, or the turn left a commit or a working tree change), leaves the earlier result.
   const correctTurn = async (latest: ModelTurn): Promise<ModelTurn> => {
     // Checked first: the hook's caller may record that the turn was spent, so it is only asked when there is one.
     if (typeof latest.resume !== "function") return latest;
     const required = context.requirePullRequestText === true;
-    const problem =
-      correctionProblem(readPhase, read, {
-        required,
-        committed: latest.commits.length > 0,
-        enforced: prReview,
-      }) ??
-      (await extraCorrectionProblem(
-        read,
-        reviewTurns ? undefined : context.extraCorrection,
-      ));
+    const problem = await turnProblem(readPhase, read, {
+      required,
+      enforced: prReview,
+      runner,
+      beforeHead,
+      commits: latest.commits,
+      extraCorrection: reviewTurns ? undefined : context.extraCorrection,
+    });
     if (!problem) return latest;
     const priorRead = read;
     const priorEvidence = await captureTurnEvidence(
@@ -284,15 +282,13 @@ export async function runAgentTurns(
     read = readAgentResult(corrected.stdout, readPhase, shape) as ResultRead;
     correction.resumed = true;
     const commits = [...latest.commits, ...corrected.commits];
-    // The extra correction only asked for more, so an unusable reply costs nothing.
+    // A turn that did not fault the result costs nothing when its reply cannot be used.
     if (
-      problem.kind === "extra" &&
-      (read.kind !== "valid" ||
-        correctionProblem(readPhase, read, {
-          required,
-          committed: commits.length > 0,
-          enforced: prReview,
-        }))
+      earlierResultStands(problem, readPhase, read, {
+        required,
+        committed: commits.length > 0,
+        enforced: prReview,
+      })
     ) {
       kept = priorRead;
       correction.reason = `${problem.reason}; its reply could not be used, so the earlier result stands`;

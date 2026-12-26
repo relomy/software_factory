@@ -207,3 +207,25 @@ test("the report does not call a result unusable when the phase asked for an ext
     /resumed once more to correct its result \(the phase asked for a follow-up\)/u,
   );
 });
+
+test("the report says a phase was resumed for the changes it left uncommitted", () => {
+  const report = buildRunReport({
+    taskId: "t",
+    status: "human-review",
+    events: [],
+    history: [
+      {
+        phase: "implementation",
+        status: "completed",
+        correctionTurn: {
+          kind: "uncommitted",
+          reason: "the worktree had 1 uncommitted path",
+        },
+      },
+    ],
+  });
+  assert.match(
+    report,
+    /resumed once more to correct the changes it left uncommitted \(the worktree had 1 uncommitted path\)/u,
+  );
+});
