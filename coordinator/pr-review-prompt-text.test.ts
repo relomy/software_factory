@@ -408,7 +408,6 @@ test("review-browser.md labels made-up states -synthetic and keeps the three run
   const text = await readPrompt("review-browser.md");
   assert.match(text, /`after--<state>-synthetic--390\.png`/u);
   assert.match(text, /`before--`/u);
-  assert.match(text, /synthetic/u);
   assert.match(text, /faked state on its real route is `fixture-route`/u);
   assert.match(text, /states the change adds or alters come before/u);
 });
