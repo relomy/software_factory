@@ -448,4 +448,8 @@ test("review-browser.md says a synthetic before needs the base faked too, and to
   const text = await readPrompt("review-browser.md");
   assert.match(text, /only when you fake the base's response in the same way/u);
   assert.match(text, /otherwise the synthetic state gets its "after" alone/u);
+  assert.match(
+    text,
+    /do not save more than \{\{maxScreenshots\}\}: delete the awkward-data variants/u,
+  );
 });
