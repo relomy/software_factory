@@ -66,10 +66,18 @@ interface FixTally {
   byType: Record<string, number>;
 }
 
+interface PullRequestRef {
+  repository: string;
+  number: number;
+}
+
+const pullRequestUrl = ({ repository, number }: PullRequestRef) =>
+  `https://github.com/${repository}/pull/${number}`;
+
 interface RepeatedMistake {
   mistakeType: string;
   count: number;
-  pullRequests: string[];
+  pullRequests: PullRequestRef[];
 }
 
 export interface Report {
@@ -117,13 +125,16 @@ const emptyTally = (): FixTally => ({
   byType: {},
 });
 
-const pullRequestOf = (record: RunRecord, repository: string) => {
+const pullRequestOf = (
+  record: RunRecord,
+  repository: string,
+): PullRequestRef | null => {
   const number =
     record.pullRequest ??
     (record.operation === "review" ? record.target.number : null);
   return number === null
     ? null
-    : `${record.target.repository ?? repository}#${number}`;
+    : { repository: record.target.repository ?? repository, number };
 };
 
 const inRange = (createdAt: string, range: ReportRange) => {
@@ -157,7 +168,10 @@ export function buildReport(
     "Review inside the run": emptyTally(),
     "Separate PR review": emptyTally(),
   };
-  const repeated = new Map<string, { count: number; prs: Set<string> }>();
+  const repeated = new Map<
+    string,
+    { count: number; prs: Map<string, PullRequestRef> }
+  >();
   const byOperation: Record<string, number> = {};
   const byStopCategory: Record<string, Record<string, number>> = {};
   let records = 0;
@@ -167,7 +181,7 @@ export function buildReport(
     tally: FixTally,
     severity: string | null,
     mistakeType: string | null,
-    pullRequest: string | null,
+    pullRequest: PullRequestRef | null,
   ) => {
     tally.total += 1;
     if (severity === "required" || severity === "optional")
@@ -176,9 +190,10 @@ export function buildReport(
     const type = mistakeType ?? NOT_RECORDED;
     tally.byType[type] = (tally.byType[type] ?? 0) + 1;
     if (mistakeType === null) return;
-    const entry = repeated.get(mistakeType) ?? { count: 0, prs: new Set() };
+    const entry = repeated.get(mistakeType) ?? { count: 0, prs: new Map() };
     entry.count += 1;
-    if (pullRequest !== null) entry.prs.add(pullRequest);
+    if (pullRequest !== null)
+      entry.prs.set(pullRequestUrl(pullRequest), pullRequest);
     repeated.set(mistakeType, entry);
   };
 
@@ -256,7 +271,9 @@ export function buildReport(
       .map(([mistakeType, entry]) => ({
         mistakeType,
         count: entry.count,
-        pullRequests: [...entry.prs].sort(),
+        pullRequests: [...entry.prs]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([, pullRequest]) => pullRequest),
       }))
       // A mistake repeats across pull requests, not within one, so those come first.
       .sort(
@@ -296,11 +313,6 @@ function implementRateLine(stops: Record<string, number> | undefined) {
   const completed = stops?.completed ?? 0;
   return `Implement: ${completed} of ${total} runs ended completed (${Math.round((completed / total) * 100)}%); ${IMPLEMENT_BASELINE}.`;
 }
-
-const pullRequestUrl = (ref: string) => {
-  const [repository, number] = ref.split("#");
-  return `https://github.com/${repository}/pull/${number}`;
-};
 
 /** The report as text for a terminal or an issue comment. */
 export function renderReport(report: Report): string {

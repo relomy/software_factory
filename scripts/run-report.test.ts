@@ -175,7 +175,7 @@ test("repeated mistakes link the pull requests", () => {
   const top = report.repeated[0];
   assert.equal(top?.mistakeType, "unhandled-input");
   assert.equal(top?.count, 2);
-  assert.deepEqual(top?.pullRequests, ["o/r#7"]);
+  assert.deepEqual(top?.pullRequests, [{ repository: "o/r", number: 7 }]);
   assert.match(renderReport(report), /https:\/\/github\.com\/o\/r\/pull\/7/u);
 });
 
