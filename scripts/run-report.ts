@@ -217,13 +217,11 @@ export function buildReport(
   const steps = STEP_NAMES.filter((name) => seen.has(name)).map(
     (name): StepTotals => ({
       name,
-      seconds: seconds.has(name) ? (seconds.get(name) ?? 0) : "not-recorded",
+      seconds: seconds.get(name) ?? "not-recorded",
       tokens:
         name === "Checks"
           ? "not-applicable"
-          : tokens.has(name)
-            ? (tokens.get(name) ?? 0)
-            : "not-recorded",
+          : (tokens.get(name) ?? "not-recorded"),
       missingSeconds: missingSeconds.get(name) ?? 0,
       missingTokens: missingTokens.get(name) ?? 0,
     }),
