@@ -39,7 +39,7 @@ MSBuild worker nodes bind a socket at `/tmp/MSBuild<pid>`, and on .NET 11 `dotne
 - `exec`s the real `dotnet` (the first one on `PATH` that is not the shim), so exit codes, signals and arguments with spaces survive; with none it exits 127 with a message.
 - sets `MSBUILDDISABLENODEREUSE=1` in every sandbox, so no node outlives its build. The variable alone does not cure the hang; the shim's flags do.
 
-`dotnet run` still hangs without `/tmp` when it has to build several projects. Run `dotnet build`, then `dotnet run --no-build`. A single-node build is slower: a warm full Release build took 4.1 s by default and 6.8 s with the flags. `coordinator/check-temp-seatbelt.test.mjs` (macOS, needs dotnet) runs a package-free multi-project solution in the real profile without `/tmp`, and checks that a sandboxed build does not connect to a node or build server started outside.
+`dotnet run` still hangs without `/tmp` when it has to build several projects. Run `dotnet build`, then `dotnet run --no-build`. A single-node build is slower: a warm full Release build took 4.1 s by default and 6.8 s with the flags. `coordinator/dotnet-seatbelt.test.ts` (macOS, needs dotnet) runs a package-free multi-project solution in the real profile without `/tmp`, and checks that a sandboxed build does not connect to a node or build server started outside.
 
 #### File-based apps
 
@@ -48,7 +48,7 @@ MSBuild worker nodes bind a socket at `/tmp/MSBuild<pid>`, and on .NET 11 `dotne
 - leaves out `-m:1` and `-nodeReuse:false`, either of which makes dotnet read the script as a project file (MSB4025). `-p:UseSharedCompilation=false` and `MSBUILDDISABLENODEREUSE=1` stay. The build contacts no MSBuild node or build server.
 - creates `$HOME/Library/Application Support` and sets `CFFIXED_USER_HOME=$HOME`, unless the caller set one. .NET puts a script's build output under the macOS user home, which it does not take from `HOME` and which the sandbox denies; without this it stops with `Unable to determine a temporary directory path`. If the directory cannot be created the shim says so and sets nothing.
 
-The user home is the sandbox's own `$HOME`, not the task cache: the task cache is writable by the model, checks, baseline and review sandboxes, so output one of them wrote could be reused by another, and a build that finds newer output skips the compiler. A check then passed on a script that no longer compiled. Each sandbox has a private `$HOME`, and each checks attempt opens a new sandbox. `coordinator/check-temp-seatbelt.test.mjs` restores and builds a script in the real profile on each installed SDK major from 10, and checks that a checks sandbox does not reuse the model sandbox's output. `dotnet run x.cs` is not changed.
+The user home is the sandbox's own `$HOME`, not the task cache: the task cache is writable by the model, checks, baseline and review sandboxes, so output one of them wrote could be reused by another, and a build that finds newer output skips the compiler. A check then passed on a script that no longer compiled. Each sandbox has a private `$HOME`, and each checks attempt opens a new sandbox. `coordinator/dotnet-seatbelt.test.ts` restores and builds a script in the real profile on each installed SDK major from 10, and checks that a checks sandbox does not reuse the model sandbox's output. `dotnet run x.cs` is not changed.
 
 Setup commands run in each sandbox when it opens; see [target-repos.md](target-repos.md#setup-semantics).
 
