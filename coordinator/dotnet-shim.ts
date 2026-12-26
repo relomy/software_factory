@@ -2,8 +2,8 @@
 // denies to every sandbox but checks, so a multi-project restore, build or test hangs; and the profile allows network,
 // which includes Unix sockets, so a sandboxed client could join a node started outside. The shim runs the MSBuild
 // subcommands single-node, with no node reuse and no shared compiler server (`dotnet-shim.sh`). A file-based app is run
-// without the two node flags, with the sandbox's HOME as its macOS user home. No /tmp mount and no profile change. See
-// docs/coordinator/sandbox-boundaries.md.
+// without the two node flags. A file-based app and `dotnet test` get the sandbox's HOME as their macOS user home. No
+// /tmp mount and no profile change. See docs/coordinator/sandbox-boundaries.md.
 import { chmodSync, copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 

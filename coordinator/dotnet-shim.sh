@@ -2,7 +2,9 @@
 # The `dotnet` the factory puts first on every sandbox's PATH (see dotnet-shim.ts). Copied into the task cache whenever
 # a sandbox opens. Flags go right after the subcommand, so they are always before the first `--`. A file-based app
 # (`dotnet build x.cs`) is not given `-m:1` or `-nodeReuse:false`: either makes dotnet read the script as a project file.
-# It also gets the sandbox's HOME as its macOS user home, or .NET has nowhere to put the script's build output.
+# It also gets the sandbox's HOME as its macOS user home, or .NET has nowhere to put the script's build output. So does
+# `dotnet test`: a test that starts `dotnet` itself bypasses this shim (.NET looks beside the running dotnet before PATH)
+# and only inherits the environment.
 own=$(cd "$(dirname "$0")" && pwd -P)
 real=
 old_ifs=$IFS
@@ -101,13 +103,13 @@ fi
 [ -n "$has_compilation" ] || set -- "-p:UseSharedCompilation=false" "$@"
 # .NET puts a script's build output under the macOS user home, which it does not take from HOME and which the sandbox
 # denies. CFFIXED_USER_HOME moves it. The sandbox's HOME, not the task cache: each sandbox has its own, so a checks
-# sandbox never reuses output that the model's sandbox wrote.
-if [ -n "$has_script" ] && [ -z "${CFFIXED_USER_HOME:-}" ]; then
+# sandbox never reuses output that the model's sandbox wrote. `test` gets it for the scripts its tests build.
+if { [ -n "$has_script" ] || [ "$command" = test ]; } && [ -z "${CFFIXED_USER_HOME:-}" ]; then
   if [ -n "${HOME:-}" ] && mkdir -p "$HOME/Library/Application Support" 2>/dev/null; then
     CFFIXED_USER_HOME=$HOME
     export CFFIXED_USER_HOME
   else
-    echo "dotnet shim: cannot create 'Library/Application Support' under HOME='${HOME:-}', so dotnet cannot build this file-based app" >&2
+    echo "dotnet shim: cannot create 'Library/Application Support' under HOME='${HOME:-}', so dotnet cannot build a file-based app, including one that dotnet test starts" >&2
   fi
 fi
 

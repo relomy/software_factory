@@ -38,6 +38,7 @@ MSBuild worker nodes bind a socket at `/tmp/MSBuild<pid>`, and on .NET 11 `dotne
 - keeps a flag the caller passed (`-m`, `-maxcpucount`, `-nr`, `-nodeReuse`, `-p:UseSharedCompilation`, in any case, with `-`, `--` or `/`).
 - `exec`s the real `dotnet` (the first one on `PATH` that is not the shim), so exit codes, signals and arguments with spaces survive; with none it exits 127 with a message.
 - sets `MSBUILDDISABLENODEREUSE=1` in every sandbox, so no node outlives its build. The variable alone does not cure the hang; the shim's flags do.
+- sets `UseSharedCompilation=false` in every sandbox, which MSBuild reads as the property, so a build the shim never sees sends no compile to a compiler server started outside ([below](#a-dotnet-that-a-test-starts)).
 
 `dotnet run` still hangs without `/tmp` when it has to build several projects. Run `dotnet build`, then `dotnet run --no-build`. A single-node build is slower: a warm full Release build took 4.1 s by default and 6.8 s with the flags. `coordinator/dotnet-seatbelt.test.ts` (macOS, needs dotnet) runs a package-free multi-project solution in the real profile without `/tmp`, and checks that a sandboxed build does not connect to a node or build server started outside.
 
@@ -46,9 +47,26 @@ MSBuild worker nodes bind a socket at `/tmp/MSBuild<pid>`, and on .NET 11 `dotne
 `dotnet build x.cs` and its kin ([#336](https://github.com/relomy/FantasyFootballTracker/issues/336) ran one from a verify script) need two things from the shim. It detects a file-based app narrowly: the subcommand is `restore`, `build`, `publish`, `pack` or `clean` (the only ones dotnet gives a script to), and the one argument before `--` that is neither an option nor an option's value is an existing `.cs` file. An option the shim does not know as a flag is taken to have a value, so a script right after it keeps the node flags and fails with MSB4025; put the script first. dotnet also takes a file that starts with `#!` and has no `.cs` suffix; the shim does not detect that one. For a file-based app the shim:
 
 - leaves out `-m:1` and `-nodeReuse:false`, either of which makes dotnet read the script as a project file (MSB4025). `-p:UseSharedCompilation=false` and `MSBUILDDISABLENODEREUSE=1` stay. The build contacts no MSBuild node or build server.
-- creates `$HOME/Library/Application Support` and sets `CFFIXED_USER_HOME=$HOME`, unless the caller set one. .NET puts a script's build output under the macOS user home, which it does not take from `HOME` and which the sandbox denies; without this it stops with `Unable to determine a temporary directory path`. If the directory cannot be created the shim says so and sets nothing.
+- creates `$HOME/Library/Application Support` and sets `CFFIXED_USER_HOME=$HOME`, unless the caller set one; `dotnet test` gets the same ([below](#a-dotnet-that-a-test-starts)). .NET puts a script's build output under the macOS user home, which it does not take from `HOME` and which the sandbox denies; without this it stops with `Unable to determine a temporary directory path`. If the directory cannot be created the shim says so and sets nothing.
 
 The user home is the sandbox's own `$HOME`, not the task cache: the task cache is writable by the model, checks, baseline and review sandboxes, so output one of them wrote could be reused by another, and a build that finds newer output skips the compiler. A check then passed on a script that no longer compiled. Each sandbox has a private `$HOME`, and each checks attempt opens a new sandbox. `coordinator/dotnet-seatbelt.test.ts` restores and builds a script in the real profile on .NET 10 and 11 (a major that is not installed is reported as skipped), and checks that a checks sandbox does not reuse the model sandbox's output. The shim does not change `dotnet run x.cs`, so it gets no user home.
+
+#### A `dotnet` that a test starts
+
+A test that starts `dotnet build x.cs` with `Process.Start("dotnet")` does not reach the shim. .NET looks for a program name beside the running executable before it searches `PATH`, and a test host runs as `dotnet tests.dll`, so it finds the real `dotnet` next to itself. The nested build gets no flag from the shim and only inherits the environment:
+
+- `CFFIXED_USER_HOME`: the shim sets it for `dotnet test` as it does for a file-based app, with the same `$HOME` and the same rule for a value the caller set. All of `test`'s flags stay. In the test processes, .NET's `ApplicationData`, `LocalApplicationData`, `Personal` and `Desktop` folders are then inside the sandbox's `HOME`; `UserProfile` does not change (seen on 11.0.101).
+- `MSBUILDDISABLENODEREUSE=1`: keeps a nested build off MSBuild nodes and build servers started outside.
+- `UseSharedCompilation=false`: nor a compiler server. The first variable does not cover that one.
+
+`coordinator/dotnet-nested-seatbelt.test.ts` runs such a script build in the real profile on .NET 10 and 11, with a stand-in test project that needs no package, and checks that it sends no compile outside. A script build asked for no MSBuild node or build server even without the variable.
+
+Limits:
+
+- `dotnet run` is not changed by the shim. Neither `dotnet run x.cs` nor a program it runs gets the user home from it, and the same holds for any `dotnet tests.dll` started without `dotnet test`.
+- A nested build gets no `-m:1`, so a test that builds a multi-project solution can still hang without `/tmp`, as [above](#dotnet-and-msbuild-nodes).
+- A project that sets `UseSharedCompilation` itself overrides the variable in a nested build. The shim's `-p:` argument still wins for a build that goes through it, unless the caller passed their own.
+- Neither variable stops a command that connects to an outside server on purpose: [#30](https://github.com/relomy/software_factory/issues/30).
 
 Setup commands run in each sandbox when it opens; see [target-repos.md](target-repos.md#setup-semantics).
 
