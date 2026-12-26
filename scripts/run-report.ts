@@ -282,8 +282,11 @@ export function buildReport(
         mistakeType,
         count: entry.count,
         pullRequests: [...entry.prs]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([, pullRequest]) => pullRequest),
+          .map(([, pullRequest]) => pullRequest)
+          .sort(
+            (a, b) =>
+              a.repository.localeCompare(b.repository) || a.number - b.number,
+          ),
       }))
       // A mistake repeats across pull requests, not within one, so those come first.
       .sort(
@@ -433,6 +436,16 @@ export function fetchComments(
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 
+// A day in the form `YYYY-MM-DD` that exists on the calendar.
+const isDay = (value: string) => {
+  const date = new Date(`${value}T00:00:00Z`);
+  return (
+    DAY.test(value) &&
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+  );
+};
+
 /** The repositories and range a command line names; throws a message to print when it is not valid. */
 export function parseArguments(argv: string[]) {
   const repositories: string[] = [];
@@ -452,10 +465,12 @@ export function parseArguments(argv: string[]) {
         `The repository must be owner/repo, not "${repository}".`,
       );
   if (repositories.length === 0) throw new Error("Give at least one --repo.");
-  if (since === undefined || !DAY.test(since))
+  if (since === undefined || !isDay(since))
     throw new Error("Give --since as YYYY-MM-DD.");
-  if (until !== undefined && !DAY.test(until))
+  if (until !== undefined && !isDay(until))
     throw new Error("Give --until as YYYY-MM-DD.");
+  if (until !== undefined && until < since)
+    throw new Error("--until must not be before --since.");
   return { repositories, range: { since, until } };
 }
 

@@ -404,3 +404,50 @@ test("the same run record read twice is counted once", () => {
   assert.equal(report.byOperation.implement, 1);
   assert.equal(report.fixes["Review inside the run"].total, 2);
 });
+
+test("parseArguments rejects a day that is not on the calendar and a range that ends before it starts", () => {
+  assert.throws(
+    () => parseArguments(["--repo", "o/r", "--since", "2026-13-45"]),
+    /--since as YYYY-MM-DD/u,
+  );
+  assert.throws(
+    () =>
+      parseArguments([
+        "--repo",
+        "o/r",
+        "--since",
+        "2026-12-18",
+        "--until",
+        "2026-02-30",
+      ]),
+    /--until as YYYY-MM-DD/u,
+  );
+  assert.throws(
+    () =>
+      parseArguments([
+        "--repo",
+        "o/r",
+        "--since",
+        "2026-12-18",
+        "--until",
+        "2026-12-01",
+      ]),
+    /--until must not be before --since/u,
+  );
+});
+
+test("repeated mistakes list their pull requests in number order", () => {
+  const prs = [9, 10].map((number) =>
+    comment(
+      block(
+        record({
+          runId: `run-pr-${number}`,
+          pullRequest: number,
+          review: gate([{ severity: "optional", mistakeType: "other" }]),
+        }),
+      ),
+    ),
+  );
+  const text = renderReport(build(prs));
+  assert.match(text, /pull\/9 https:\/\/github\.com\/o\/r\/pull\/10/u);
+});
