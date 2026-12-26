@@ -51,6 +51,13 @@ interface StepTotals {
   missingTokens: number;
 }
 
+interface StepAccumulator {
+  seconds: number | undefined;
+  tokens: number | undefined;
+  missingSeconds: number;
+  missingTokens: number;
+}
+
 interface FixTally {
   total: number;
   /** Reviews whose record has neither a list of fixes nor a count, so their fixes are unknown, not zero. */
@@ -132,13 +139,20 @@ export function buildReport(
   range: ReportRange,
   weights: Weights = DEFAULT_WEIGHTS,
 ): Report {
-  const seconds = new Map<StepName, number>();
-  const tokens = new Map<StepName, number>();
-  const missingSeconds = new Map<StepName, number>();
-  const missingTokens = new Map<StepName, number>();
-  const seen = new Set<StepName>();
-  const bump = (map: Map<StepName, number>, key: StepName, by: number) =>
-    map.set(key, (map.get(key) ?? 0) + by);
+  // A step is in the map once a phase of it was seen; a total stays undefined until some phase reported it.
+  const totals = new Map<StepName, StepAccumulator>();
+  const totalsOf = (step: StepName) => {
+    const found = totals.get(step);
+    if (found) return found;
+    const created: StepAccumulator = {
+      seconds: undefined,
+      tokens: undefined,
+      missingSeconds: 0,
+      missingTokens: 0,
+    };
+    totals.set(step, created);
+    return created;
+  };
   const fixes = {
     "Review inside the run": emptyTally(),
     "Separate PR review": emptyTally(),
@@ -184,15 +198,15 @@ export function buildReport(
 
     for (const phase of record.phases) {
       const step = stepOf(record, phase.name);
-      seen.add(step);
-      if (phase.seconds === null) bump(missingSeconds, step, 1);
-      else bump(seconds, step, phase.seconds);
+      const total = totalsOf(step);
+      if (phase.seconds === null) total.missingSeconds += 1;
+      else total.seconds = (total.seconds ?? 0) + phase.seconds;
       if (step === "Checks") continue;
       const cost = record.cost.phases.find(
         (entry) => entry.name === phase.name && entry.attempt === phase.attempt,
       );
-      if (!cost || cost.tokens === "not-reported") bump(missingTokens, step, 1);
-      else bump(tokens, step, weighted(cost.tokens, weights));
+      if (!cost || cost.tokens === "not-reported") total.missingTokens += 1;
+      else total.tokens = (total.tokens ?? 0) + weighted(cost.tokens, weights);
     }
 
     const gate = record.review;
@@ -214,18 +228,22 @@ export function buildReport(
         addFix(tally, null, null, pullRequest);
   }
 
-  const steps = STEP_NAMES.filter((name) => seen.has(name)).map(
-    (name): StepTotals => ({
-      name,
-      seconds: seconds.get(name) ?? "not-recorded",
-      tokens:
-        name === "Checks"
-          ? "not-applicable"
-          : (tokens.get(name) ?? "not-recorded"),
-      missingSeconds: missingSeconds.get(name) ?? 0,
-      missingTokens: missingTokens.get(name) ?? 0,
-    }),
-  );
+  const steps = STEP_NAMES.flatMap((name): StepTotals[] => {
+    const total = totals.get(name);
+    if (!total) return [];
+    return [
+      {
+        name,
+        seconds: total.seconds ?? "not-recorded",
+        tokens:
+          name === "Checks"
+            ? "not-applicable"
+            : (total.tokens ?? "not-recorded"),
+        missingSeconds: total.missingSeconds,
+        missingTokens: total.missingTokens,
+      },
+    ];
+  });
   return {
     range,
     records,
