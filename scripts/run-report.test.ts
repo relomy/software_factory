@@ -396,3 +396,11 @@ test("the repeated-mistakes heading says both reviews are pooled", () => {
     /Mistakes repeated most \(fixes of the review inside the run and the separate PR review together\):/u,
   );
 });
+
+test("the same run record read twice is counted once", () => {
+  const same = comment(block(implement));
+  const report = build([same, same]);
+  assert.equal(report.records, 1);
+  assert.equal(report.byOperation.implement, 1);
+  assert.equal(report.fixes["Review inside the run"].total, 2);
+});

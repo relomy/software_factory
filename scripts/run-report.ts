@@ -175,6 +175,7 @@ export function buildReport(
   >();
   const byOperation: Record<string, number> = {};
   const byStopCategory: Record<string, Record<string, number>> = {};
+  const seenRuns = new Set<string>();
   let records = 0;
   let noRecord = 0;
 
@@ -205,6 +206,13 @@ export function buildReport(
     if (!record) {
       noRecord += 1;
       continue;
+    }
+    // The same run read twice (a repository named twice, a re-posted comment) is one run.
+    const runKey = record.runId ?? record.taskId;
+    if (runKey !== null) {
+      const key = `${comment.repository}:${runKey}`;
+      if (seenRuns.has(key)) continue;
+      seenRuns.add(key);
     }
     records += 1;
     const operation = record.operation ?? "unknown";
