@@ -71,7 +71,8 @@ export interface Report {
   /** Comments carrying a record marker whose record could not be read (a schema 1 record, or a damaged one). */
   noRecord: number;
   byOperation: Record<string, number>;
-  byStopCategory: Record<string, number>;
+  /** Per operation, so the Implement rate can be read apart from Explore and review runs. */
+  byStopCategory: Record<string, Record<string, number>>;
   steps: StepTotals[];
   fixes: {
     "Review inside the run": FixTally;
@@ -144,7 +145,7 @@ export function buildReport(
   };
   const repeated = new Map<string, { count: number; prs: Set<string> }>();
   const byOperation: Record<string, number> = {};
-  const byStopCategory: Record<string, number> = {};
+  const byStopCategory: Record<string, Record<string, number>> = {};
   let records = 0;
   let noRecord = 0;
 
@@ -178,8 +179,8 @@ export function buildReport(
     records += 1;
     const operation = record.operation ?? "unknown";
     byOperation[operation] = (byOperation[operation] ?? 0) + 1;
-    byStopCategory[record.stopCategory] =
-      (byStopCategory[record.stopCategory] ?? 0) + 1;
+    const stops = (byStopCategory[operation] ??= {});
+    stops[record.stopCategory] = (stops[record.stopCategory] ?? 0) + 1;
 
     for (const phase of record.phases) {
       const step = stepOf(record, phase.name);
@@ -269,6 +270,17 @@ const countsLine = (counts: Record<string, number>) =>
     .map(([name, value]) => `${name} ${value}`)
     .join(", ") || "none";
 
+/** The assumed baseline: 8 of 20 Implement runs, counted on 2026-12-04 (issue #1284). */
+const IMPLEMENT_BASELINE = "baseline 8 of 20 on 2026-12-04";
+
+/** The Implement success rate, with `completed` (a success handoff, GLOSSARY.md "Stop category") as success. */
+function implementRateLine(stops: Record<string, number> | undefined) {
+  const total = Object.values(stops ?? {}).reduce((sum, n) => sum + n, 0);
+  if (total === 0) return `Implement: no runs; ${IMPLEMENT_BASELINE}.`;
+  const completed = stops?.completed ?? 0;
+  return `Implement: ${completed} of ${total} runs ended completed (${Math.round((completed / total) * 100)}%); ${IMPLEMENT_BASELINE}.`;
+}
+
 const pullRequestUrl = (ref: string) => {
   const [repository, number] = ref.split("#");
   return `https://github.com/${repository}/pull/${number}`;
@@ -289,7 +301,13 @@ export function renderReport(report: Report): string {
     "",
     `Runs with a record: ${report.records}. Runs with no record (unreadable or older schema): ${report.noRecord}.`,
     `By operation: ${countsLine(report.byOperation)}.`,
-    `By stop category: ${countsLine(report.byStopCategory)}.`,
+    ...Object.entries(report.byStopCategory)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(
+        ([operation, stops]) =>
+          `Stop category, ${operation}: ${countsLine(stops)}.`,
+      ),
+    implementRateLine(report.byStopCategory.implement),
     "",
     "Weighted tokens count cache reads at 0.1, cache writes at 2 and output at 5, relative to input (an assumed price ratio).",
     "",

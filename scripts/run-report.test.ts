@@ -200,7 +200,27 @@ test("counts by operation and stop category", () => {
   const report = build([comment(block(implement)), comment(block(explore))]);
   assert.equal(report.byOperation.implement, 1);
   assert.equal(report.byOperation.explore, 1);
-  assert.equal(report.byStopCategory.completed, 2);
+  assert.deepEqual(report.byStopCategory, {
+    implement: { completed: 1 },
+    explore: { completed: 1 },
+  });
+});
+
+test("stop categories are counted per operation and the Implement rate is printed against the baseline", () => {
+  const failed = record({ runId: "run-9", stopCategory: "check-failure" });
+  const report = build([
+    comment(block(implement)),
+    comment(block(failed)),
+    comment(block(explore)),
+  ]);
+  assert.deepEqual(report.byStopCategory.implement, {
+    completed: 1,
+    "check-failure": 1,
+  });
+  assert.match(
+    renderReport(report),
+    /Implement: 1 of 2 runs ended completed \(50%\); baseline 8 of 20 on 2026-12-04/u,
+  );
 });
 
 test("a checks phase of a review run counts as Checks, with tokens not applicable", () => {
