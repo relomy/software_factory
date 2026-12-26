@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { getPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
@@ -180,6 +180,8 @@ export const assertNoTmp = async (sandbox: Sandbox) => {
 // Outside the sandbox, a parallel build with node reuse leaves worker nodes, and from .NET 11 a build server,
 // listening under /tmp. No shared compiler server: every build of this user would use it, so it is not ours to stop.
 // Returns what is listening, taken before any sandboxed build, so none of it is one a sandboxed build started.
+// An MSBuild worker node stays for reuse only at normal priority, and a hosted macOS runner runs its jobs above it,
+// so the build is lowered back to it (lowering needs no privilege).
 export const startOutsideBuild = (
   root: string,
   source: string,
@@ -188,8 +190,11 @@ export const startOutsideBuild = (
   const outside = join(root, "outside");
   execFileSync("cp", ["-R", source, outside]);
   execFileSync(
-    "dotnet",
+    "nice",
     [
+      "-n",
+      String(Math.max(0, -getPriority())),
+      "dotnet",
       "build",
       "s.slnx",
       "-m:2",
