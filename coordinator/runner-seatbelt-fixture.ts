@@ -49,6 +49,13 @@ export function dotnetAvailable() {
   }
 }
 
+// A Codex home the runner accepts, holding no credentials.
+export async function writeCodexHome(codexHome: string) {
+  await mkdir(codexHome, { mode: 0o700 });
+  await chmod(codexHome, 0o700);
+  await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+}
+
 // Three package-free projects, two of which reference the first: a restore or build of them starts MSBuild worker
 // nodes, which a single project never does.
 export async function multiProjectFixture(root: string) {
@@ -83,9 +90,7 @@ export async function multiProjectFixture(root: string) {
   git(source, "add", ".");
   git(source, "commit", "--quiet", "-m", "fixture");
   const head = git(source, "rev-parse", "main");
-  await mkdir(codexHome, { mode: 0o700 });
-  await chmod(codexHome, 0o700);
-  await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+  await writeCodexHome(codexHome);
   return { source, codexHome, head };
 }
 

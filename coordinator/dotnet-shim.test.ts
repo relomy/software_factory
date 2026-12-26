@@ -176,12 +176,32 @@ test("a file-based app is run without -m:1 and -nodeReuse:false", () =>
       ["with space.cs"],
       ["B.CS"],
       [join(root, "a.cs")],
+      // Flags that take no value, or an optional one.
+      ["--no-logo", "a.cs"],
+      ["/nologo", "a.cs"],
+      ["-bl", "a.cs"],
+      ["--sc", "a.cs"],
+      ["--self-contained", "a.cs"],
+      ["--self-contained", "false", "a.cs"],
+      ["--tl", "off", "a.cs"],
     ]) {
       assert.deepEqual(
         run(["build", ...args]).seen,
         ["build", "-p:UseSharedCompilation=false", ...args],
         args.join(" "),
       );
+    }
+    // `-f` is --force to restore and -s is --serviceable to pack; elsewhere both take a value.
+    for (const [command, flag] of [
+      ["restore", "-f"],
+      ["pack", "-s"],
+    ] as const) {
+      assert.deepEqual(run([command, flag, "a.cs"]).seen, [
+        command,
+        "-p:UseSharedCompilation=false",
+        flag,
+        "a.cs",
+      ]);
     }
     assert.deepEqual(
       run(["build", "-p:UseSharedCompilation=true", "a.cs"]).seen,
@@ -192,7 +212,7 @@ test("a file-based app is run without -m:1 and -nodeReuse:false", () =>
 test("a .cs string that is not a file-based app keeps every single-node flag", () =>
   withFixture(({ root, run }) => {
     writeScripts(root);
-    for (const args of [
+    const cases: [string, ...string[]][] = [
       // Only restore, build, publish, pack and clean take a file-based app.
       ["test", "a.cs"],
       ["msbuild", "a.cs"],
@@ -207,12 +227,19 @@ test("a .cs string that is not a file-based app keeps every single-node flag", (
       // Not an existing file.
       ["build", "missing.cs"],
       ["build", "directory.cs"],
-    ]) {
-      const [command = "", ...rest] = args;
+      ["build", "-f", "a.cs"],
+      ["restore", "-s", "a.cs"],
+      // dotnet takes a file-based app only as its one argument.
+      ["build", "s.sln", "a.cs"],
+      ["build", "a.cs", "s.sln"],
+      ["build", "@x.rsp", "a.cs"],
+      ["restore", "s.sln", "--source", "feed", "a.cs"],
+    ];
+    for (const [command, ...rest] of cases) {
       assert.deepEqual(
-        run(args).seen,
+        run([command, ...rest]).seen,
         [command, ...SINGLE_NODE, ...rest],
-        args.join(" "),
+        [command, ...rest].join(" "),
       );
     }
     // After `--` it belongs to the program.

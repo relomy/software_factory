@@ -5,14 +5,7 @@ import assert from "node:assert/strict";
 import "./test-git-env.ts";
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
@@ -26,12 +19,37 @@ import {
   multiProjectFixture,
   processesWithSalt,
   skipReason,
+  writeCodexHome,
 } from "./runner-seatbelt-fixture.ts";
 import { shellQuote } from "./shell-quote.ts";
 import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+
+// A runner on the repository `<root>/app`, with the Codex home, cache and runtime directories beside it.
+const openRunner = (
+  root: string,
+  task: string,
+  head: string,
+  checks = ["true"],
+) =>
+  new SandcastlePhaseRunner({
+    task: { id: task, request: "x", input: { head } },
+    repositoryPath: join(root, "app"),
+    branch: `factory/${task}`,
+    model: "none",
+    codexHome: join(root, "codex-home"),
+    checks,
+    diagnosticsDirectory: join(root, "diagnostics"),
+    cacheDirectory: join(root, "cache"),
+    runtimeDirectory: join(root, "runtime"),
+  });
+
+const assertNoTmp = async (sandbox: Sandbox) => {
+  const listing = await sandbox.exec("ls /tmp");
+  assert.notEqual(listing.exitCode, 0, "the model sandbox must have no /tmp");
+};
 
 test(
   "in the real profile with no /tmp, multi-project restore, build and test hang without the dotnet shim and pass with it",
@@ -45,27 +63,12 @@ test(
     );
     let runner: SandcastlePhaseRunner | undefined;
     try {
-      const { source, codexHome, head } = await multiProjectFixture(root);
-      runner = new SandcastlePhaseRunner({
-        task: { id: "dotnet-nodes", request: "x", input: { head } },
-        repositoryPath: source,
-        branch: "factory/dotnet-nodes",
-        model: "none",
-        codexHome,
-        checks: ["true"],
-        diagnosticsDirectory: join(root, "diagnostics"),
-        cacheDirectory: join(root, "cache"),
-        runtimeDirectory: join(root, "runtime"),
-      });
+      const { head } = await multiProjectFixture(root);
+      runner = openRunner(root, "dotnet-nodes", head);
       await runner.run("checks", phaseContext(head, {}));
       const { sandbox } = runner;
       assert.ok(sandbox);
-      const listing = await sandbox.exec("ls /tmp");
-      assert.notEqual(
-        listing.exitCode,
-        0,
-        "the model sandbox must have no /tmp",
-      );
+      await assertNoTmp(sandbox);
       const realDotnet = execFileSync("sh", ["-c", "command -v dotnet"], {
         encoding: "utf8",
       }).trim();
@@ -149,13 +152,13 @@ const stopSaltedBuilds = (salt: string, sockets: string[]) => {
   for (const socket of left) rmSync(socket, { force: true });
 };
 
-// Runs `command` in the sandbox with the salt and an MSBuild comm trace, and returns the trace beside the result.
 interface TracedRun {
   root: string;
   salt: string;
 }
 type Sandbox = NonNullable<SandcastlePhaseRunner["sandbox"]>;
 
+// Runs `command` in the sandbox with the salt and an MSBuild comm trace, and returns the trace beside the result.
 const tracedBuild = async (
   sandbox: Sandbox,
   { root, salt }: TracedRun,
@@ -217,9 +220,8 @@ test(
   {
     skip:
       skipReason() ||
-      (dotnetAvailable()
-        ? (processToolsSkipReason() ?? false)
-        : "dotnet unavailable"),
+      processToolsSkipReason() ||
+      (!dotnetAvailable() && "dotnet unavailable"),
     timeout: 400_000,
   },
   async () => {
@@ -230,24 +232,14 @@ test(
     let runner: SandcastlePhaseRunner | undefined;
     let sockets: string[] = [];
     try {
-      const { source, codexHome, head } = await multiProjectFixture(root);
+      const { source, head } = await multiProjectFixture(root);
       const outside = startOutsideBuild(root, source, salt);
       sockets = outside.sockets;
       assert.ok(
         sockets.length > 0,
         "the outside build must leave a node or server to find",
       );
-      runner = new SandcastlePhaseRunner({
-        task: { id: "dotnet-outside", request: "x", input: { head } },
-        repositoryPath: source,
-        branch: "factory/dotnet-outside",
-        model: "none",
-        codexHome,
-        checks: ["true"],
-        diagnosticsDirectory: join(root, "diagnostics"),
-        cacheDirectory: join(root, "cache"),
-        runtimeDirectory: join(root, "runtime"),
-      });
+      runner = openRunner(root, "dotnet-outside", head);
       await runner.run("checks", phaseContext(head, {}));
       const { sandbox } = runner;
       assert.ok(sandbox);
@@ -269,26 +261,26 @@ test(
   },
 );
 
-// File-based apps came with .NET 10. The newest installed SDK of each major from there on gets its own run, pinned by
-// a global.json.
-const fileBasedSdks = () => {
-  if (!dotnetAvailable()) return [];
-  const versions = execFileSync("dotnet", ["--list-sdks"], {
-    cwd: tmpdir(),
-    encoding: "utf8",
-  })
-    .split("\n")
-    .map((line) => line.split(" ", 1).join(""))
-    .filter((version) => Number(version.split(".")[0]) >= 10);
-  // The list is in ascending order, so the last entry of a major is its newest.
-  return [
-    ...new Map(
-      versions.map((version) => [version.split(".")[0], version]),
-    ).values(),
-  ];
+// The newest installed SDK of a major, which a global.json then pins.
+const newestSdk = (major: string) => {
+  if (!dotnetAvailable()) return undefined;
+  return (
+    execFileSync("dotnet", ["--list-sdks"], {
+      cwd: tmpdir(),
+      encoding: "utf8",
+    })
+      .split("\n")
+      .map((line) => line.replace(/ .*/u, ""))
+      // The list is in ascending order.
+      .findLast((version) => version.startsWith(`${major}.`))
+  );
 };
 
-const scriptSdks = fileBasedSdks();
+// File-based apps came with .NET 10. Each of these majors gets its own run, and one that is not installed says so.
+const scriptSdks = ["10", "11"].map((major) => ({
+  major,
+  sdk: newestSdk(major),
+}));
 
 // A script that references a project which references another, as a repository's scripts do. PublishAot is on by
 // default for a file-based app and would need a package from the network.
@@ -299,15 +291,14 @@ const script = [
   "",
 ].join("\n");
 
-for (const sdk of scriptSdks.length > 0 ? scriptSdks : ["10+"]) {
+for (const { major, sdk } of scriptSdks) {
   test(
-    `in the real profile a file-based app restores and builds on SDK ${sdk} and reaches no outside node or server`,
+    `in the real profile a file-based app restores and builds on .NET ${major} and reaches no outside node or server`,
     {
       skip:
         skipReason() ||
-        (scriptSdks.length > 0
-          ? (processToolsSkipReason() ?? false)
-          : "no dotnet SDK 10 or later"),
+        processToolsSkipReason() ||
+        (!sdk && `no dotnet ${major} SDK`),
       timeout: 400_000,
     },
     async () => {
@@ -318,7 +309,7 @@ for (const sdk of scriptSdks.length > 0 ? scriptSdks : ["10+"]) {
       let runner: SandcastlePhaseRunner | undefined;
       let sockets: string[] = [];
       try {
-        const { source, codexHome } = await multiProjectFixture(root);
+        const { source } = await multiProjectFixture(root);
         await writeFile(
           join(source, "global.json"),
           `{"sdk":{"version":"${sdk}","rollForward":"disable"}}\n`,
@@ -333,20 +324,11 @@ for (const sdk of scriptSdks.length > 0 ? scriptSdks : ["10+"]) {
           sockets.length > 0,
           "the outside build must leave a node or server to find",
         );
-        runner = new SandcastlePhaseRunner({
-          task: { id: "dotnet-script", request: "x", input: { head } },
-          repositoryPath: source,
-          branch: "factory/dotnet-script",
-          model: "none",
-          codexHome,
-          checks: ["true"],
-          diagnosticsDirectory: join(root, "diagnostics"),
-          cacheDirectory: join(root, "cache"),
-          runtimeDirectory: join(root, "runtime"),
-        });
+        runner = openRunner(root, "dotnet-script", head);
         await runner.run("checks", phaseContext(head, {}));
         const { sandbox } = runner;
         assert.ok(sandbox);
+        await assertNoTmp(sandbox);
         const version = await sandbox.exec("dotnet --version");
         assert.equal(version.stdout.trim(), sdk, version.stderr);
         const run = { root, salt };
@@ -378,7 +360,7 @@ test(
   {
     skip:
       skipReason() ||
-      (scriptSdks.length > 0 ? false : "no dotnet SDK 10 or later"),
+      (!scriptSdks.some(({ sdk }) => sdk) && "no dotnet SDK 10 or later"),
     timeout: 300_000,
   },
   async () => {
@@ -398,21 +380,9 @@ test(
       git(source, "add", ".");
       git(source, "commit", "--quiet", "-m", "script");
       const head = git(source, "rev-parse", "main");
-      await mkdir(codexHome, { mode: 0o700 });
-      await chmod(codexHome, 0o700);
-      await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+      await writeCodexHome(codexHome);
       const build = "dotnet build script.cs --configuration Release";
-      runner = new SandcastlePhaseRunner({
-        task: { id: "dotnet-reuse", request: "x", input: { head } },
-        repositoryPath: source,
-        branch: "factory/dotnet-reuse",
-        model: "none",
-        codexHome,
-        checks: [build],
-        diagnosticsDirectory: join(root, "diagnostics"),
-        cacheDirectory: join(root, "cache"),
-        runtimeDirectory: join(root, "runtime"),
-      });
+      runner = openRunner(root, "dotnet-reuse", head, [build]);
       // Control: the check passes on the unbroken script.
       const good = await runner.run("checks", phaseContext(head, {}));
       assert.match(JSON.stringify(good), /"result":"passed"/u);
@@ -436,6 +406,9 @@ test(
         ].join(" && "),
       );
       assert.equal(tamper.exitCode, 0, tamper.stderr);
+      // Control: where the output is, a build does reuse it and passes on the broken script.
+      const reused = await sandbox.exec(limited(120, build));
+      assert.equal(reused.exitCode, 0, `${reused.stdout}${reused.stderr}`);
       const broken = await runner.run(
         "checks",
         phaseContext(tamper.stdout.trim(), {}),

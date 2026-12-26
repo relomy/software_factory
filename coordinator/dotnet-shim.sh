@@ -33,12 +33,16 @@ shift
 # True when the argument after $1 is $1's value: an option that is neither a flag of these subcommands nor already
 # holds its value. A flag missing here only means a script after it keeps the single-node flags.
 awaits_value() {
+  case "$command:$1" in
+    restore:-f | pack:-s) return 1 ;; # --force and --serviceable
+  esac
   case "$1" in
     /*/*) return 1 ;; # a path
     --force | --nologo | -nologo | --no-restore | --no-incremental | --no-dependencies | --no-build) return 1 ;;
     --no-cache | --no-http-cache | --disable-parallel | --ignore-failed-sources | --force-evaluate) return 1 ;;
     --use-lock-file | --locked-mode | --interactive | --disable-build-servers | --no-self-contained) return 1 ;;
-    --include-source | --include-symbols | --serviceable | --use-current-runtime | --ucr | --tl) return 1 ;;
+    --include-source | --include-symbols | --serviceable | --use-current-runtime | --ucr) return 1 ;;
+    --sc | --self-contained | --no-logo | /nologo | -bl | /bl | --tl | -tl | /tl) return 1 ;;
     *:* | *=*) return 1 ;;
     -* | /*) return 0 ;;
     *) return 1 ;;
@@ -46,8 +50,8 @@ awaits_value() {
 }
 
 # As dotnet decides it (CreateVirtualOrPhysicalCommand, dotnet/sdk 10 and 11): only these subcommands take a
-# file-based app, and it is an existing .cs file passed as an argument of its own. dotnet also takes a file that
-# starts with `#!`; that is not detected here.
+# file-based app, and it is an existing .cs file that is the one argument left after options and their values. dotnet
+# also takes a file that starts with `#!`; that is not detected here.
 takes_script=
 case "$command" in
   restore | build | publish | pack | clean) takes_script=1 ;;
@@ -57,7 +61,8 @@ esac
 has_nodes=
 has_reuse=
 has_compilation=
-has_script=
+arguments=0
+argument=
 previous=
 for arg in "$@"; do
   [ "$arg" = "--" ] && break
@@ -70,15 +75,28 @@ for arg in "$@"; do
     nr | nr:* | nr=* | nodereuse | nodereuse:* | nodereuse=*) has_reuse=1 ;;
     p:usesharedcompilation* | property:usesharedcompilation*) has_compilation=1 ;;
   esac
+  is_argument=1
   case "$arg" in
-    *.[cC][sS])
-      if [ -n "$takes_script" ] && [ -f "$arg" ] && ! awaits_value "$previous"; then
-        has_script=1
-      fi
-      ;;
+    /*/*) ;; # a path
+    -* | /*) is_argument= ;;
   esac
+  # The optional value of a flag such as --self-contained or --tl is not an argument either.
+  case "$previous:$arg" in
+    -*:[Tt]rue | -*:[Ff]alse | *tl:auto | *tl:on | *tl:off) is_argument= ;;
+  esac
+  if [ -n "$is_argument" ] && ! awaits_value "$previous"; then
+    arguments=$((arguments + 1))
+    argument=$arg
+  fi
   previous=$arg
 done
+
+has_script=
+if [ -n "$takes_script" ] && [ "$arguments" -eq 1 ] && [ -f "$argument" ]; then
+  case "$argument" in
+    *.[cC][sS]) has_script=1 ;;
+  esac
+fi
 
 [ -n "$has_compilation" ] || set -- "-p:UseSharedCompilation=false" "$@"
 # .NET puts a script's build output under the macOS user home, which it does not take from HOME and which the sandbox
