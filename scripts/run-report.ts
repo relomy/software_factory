@@ -53,6 +53,8 @@ interface StepTotals {
 
 interface FixTally {
   total: number;
+  /** Reviews whose record has neither a list of fixes nor a count, so their fixes are unknown, not zero. */
+  reviewsWithoutFixCount: number;
   bySeverity: { required: number; optional: number; "not recorded": number };
   byType: Record<string, number>;
 }
@@ -102,6 +104,7 @@ function stepOf(record: RunRecord, phase: string): StepName {
 
 const emptyTally = (): FixTally => ({
   total: 0,
+  reviewsWithoutFixCount: 0,
   bySeverity: { required: 0, optional: 0, [NOT_RECORDED]: 0 },
   byType: {},
 });
@@ -204,8 +207,9 @@ export function buildReport(
     if (gate.fixes)
       for (const fix of gate.fixes)
         addFix(tally, fix.severity, fix.mistakeType, pullRequest);
+    else if (gate.fixed === null) tally.reviewsWithoutFixCount += 1;
     else
-      for (let index = 0; index < (gate.fixed ?? 0); index += 1)
+      for (let index = 0; index < gate.fixed; index += 1)
         addFix(tally, null, null, pullRequest);
   }
 
@@ -299,8 +303,12 @@ export function renderReport(report: Report): string {
     const severity = Object.entries(tally.bySeverity)
       .map(([key, value]) => `${key} ${value}`)
       .join(", ");
+    const unknown =
+      tally.reviewsWithoutFixCount > 0
+        ? ` Reviews with no fix count recorded: ${tally.reviewsWithoutFixCount}.`
+        : "";
     lines.push(
-      `- ${name}: ${tally.total} fixes. Severity: ${severity}. Type: ${countsLine(tally.byType)}.`,
+      `- ${name}: ${tally.total} fixes. Severity: ${severity}. Type: ${countsLine(tally.byType)}.${unknown}`,
     );
   }
   lines.push("", "Mistakes repeated most:");

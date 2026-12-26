@@ -226,3 +226,15 @@ test("a checks phase of a review run counts as Checks, with tokens not applicabl
   assert.equal(byName.get("Checks")?.seconds, 15);
   assert.equal(byName.get("Checks")?.tokens, "not-applicable");
 });
+
+test("a review with no fix list and no fix count is shown as not recorded, not as zero fixes", () => {
+  const unknown = record({
+    runId: "run-5",
+    review: { ...gate(null), fixed: null },
+  });
+  const report = build([comment(block(unknown))]);
+  const inRun = report.fixes["Review inside the run"];
+  assert.equal(inRun.total, 0);
+  assert.equal(inRun.reviewsWithoutFixCount, 1);
+  assert.match(renderReport(report), /Reviews with no fix count recorded: 1/u);
+});
