@@ -142,10 +142,11 @@ request before any GitHub write, as above.
 The DK Results sender is the [forwarder](forwarder.md). DK Results has no
 browser target, so its Review runs without the browser.
 Provision the separate `relomy/factory_ops` Actions write credential in the DK
-Results Actions secret `FACTORY_DISPATCH_TOKEN`. Check the runner has `uv`,
-the [private setup grant](coordinator/private-git-setup.md) for the locked
-`dfs-common` dependency, and the required
+Results Actions secret `FACTORY_DISPATCH_TOKEN`. Check the runner has `uv`
+and the required
 [activity labels](coordinator/issue-activity.md#what-the-label-means) in DK Results.
+The locked `dfs-common` dependency is public and needs no
+[private setup grant](coordinator/private-git-setup.md).
 
 An existing label generates no event when the forwarder goes live. To request
 an operation on an already labeled issue or pull request, the owner can manually
