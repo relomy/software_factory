@@ -389,3 +389,10 @@ test("a mistake with fixes but no pull request does not read as 'in 0 pull reque
     /wrong-logic-or-performance: 1 fixes, no pull request recorded/u,
   );
 });
+
+test("the repeated-mistakes heading says both reviews are pooled", () => {
+  assert.match(
+    renderReport(build([comment(block(implement))])),
+    /Mistakes repeated most \(fixes of the review inside the run and the separate PR review together\):/u,
+  );
+});

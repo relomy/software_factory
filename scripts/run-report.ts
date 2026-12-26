@@ -362,7 +362,10 @@ export function renderReport(report: Report): string {
       `- ${name}: ${tally.total} fixes. Severity: ${severity}. Type: ${countsLine(tally.byType)}.${unknown}`,
     );
   }
-  lines.push("", "Mistakes repeated most:");
+  lines.push(
+    "",
+    "Mistakes repeated most (fixes of the review inside the run and the separate PR review together):",
+  );
   if (report.repeated.length === 0) lines.push("- none recorded");
   for (const entry of report.repeated)
     lines.push(
