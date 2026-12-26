@@ -26,6 +26,9 @@ const context = {
   pullRequest: { title: "feat: x", body: "Body text" },
 };
 
+const readPrompt = (name: string) =>
+  readFile(new URL(`./prompts/${name}`, import.meta.url), "utf8");
+
 test("--review-pr renders pr-review.md and the implement run's review renders implement-review-list.md", async () => {
   const pr = await buildPhasePrompt("review", task, {
     ...context,
@@ -117,10 +120,7 @@ test("both list prompts ask for the evidence rung the browser text names, as nul
 });
 
 test("every screenshotEvidence example in review-browser.md carries the members the schema requires", async () => {
-  const text = await readFile(
-    new URL("./prompts/review-browser.md", import.meta.url),
-    "utf8",
-  );
+  const text = await readPrompt("review-browser.md");
   const examples = [...text.matchAll(/`(\{"rung":[^`]*\})`/gu)].map((match) =>
     match[1]!.replace("<one line>", "why"),
   );
@@ -361,24 +361,15 @@ test("the retake prompt names the findings, the directory and each filename, and
 });
 
 test("review-browser.md names the ordinary after-screenshot pattern", async () => {
-  const text = await readFile(
-    new URL("./prompts/review-browser.md", import.meta.url),
-    "utf8",
-  );
+  const text = await readPrompt("review-browser.md");
   assert.match(text, /`after--<state>--<width>\.png`/u);
 });
 
 test("review-browser.md's citation example follows the after-screenshot pattern", async () => {
-  const text = await readFile(
-    new URL("./prompts/review-browser.md", import.meta.url),
-    "utf8",
-  );
+  const text = await readPrompt("review-browser.md");
   assert.match(text, /for example `after--[a-z-]+--\d+\.png: fixture/u);
   assert.doesNotMatch(text, /nav-after-click\.png/u);
 });
-
-const readPrompt = (name: string) =>
-  readFile(new URL(`./prompts/${name}`, import.meta.url), "utf8");
 
 test("review-browser.md asks for synthetic data only, not only these fixtures", async () => {
   const text = await readPrompt("review-browser.md");
