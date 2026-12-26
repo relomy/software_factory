@@ -1,0 +1,391 @@
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { parseRunComment } from "../coordinator/run-comment.ts";
+import { RUN_RECORD_MARKER_PREFIX } from "../coordinator/run-record.ts";
+import type { RunRecord, RunRecordTokens } from "../coordinator/run-record.ts";
+import { isRepositoryName } from "./repository-name.ts";
+
+// Where factory time and tokens go, and what each step catches (#1284). Run on demand: it reads the run records the
+// ended-run report comments carry (GLOSSARY.md "Run record") from GitHub, keeps nothing, and prints a report.
+//   node scripts/run-report.ts --repo owner/name [--repo ...] --since YYYY-MM-DD [--until YYYY-MM-DD]
+// Missing data is shown as "not recorded", never zero; the checks phase runs no model, so its tokens are "not
+// applicable". Severity is the reviewer's own word (`required` / `optional`), not a must-fix rating.
+
+/** Tokens weighted relative to `input`: an assumed price ratio, not a measured one. */
+export const DEFAULT_WEIGHTS = { cacheRead: 0.1, cacheWrite: 2, output: 5 };
+export type Weights = typeof DEFAULT_WEIGHTS;
+
+export interface ReportComment {
+  repository: string;
+  createdAt: string;
+  body: string;
+}
+
+export interface ReportRange {
+  /** First day, `YYYY-MM-DD`, inclusive. */
+  since: string;
+  /** Last day, `YYYY-MM-DD`, inclusive; absent means no upper bound. */
+  until?: string;
+}
+
+const NOT_RECORDED = "not recorded";
+const STEP_NAMES = [
+  "Implementer",
+  "Review inside the run",
+  "Separate PR review",
+  "Checks",
+  "Explore",
+  "Update branch",
+  "Other",
+] as const;
+type StepName = (typeof STEP_NAMES)[number];
+
+interface StepTotals {
+  name: StepName;
+  /** Summed seconds, or `not-recorded` when no phase of the step had any. */
+  seconds: number | "not-recorded";
+  /** Weighted tokens, `not-recorded` when no phase reported any, `not-applicable` for checks. */
+  tokens: number | "not-recorded" | "not-applicable";
+  /** Phases that reported no seconds or no tokens. */
+  missingSeconds: number;
+  missingTokens: number;
+}
+
+interface FixTally {
+  total: number;
+  bySeverity: { required: number; optional: number; "not recorded": number };
+  byType: Record<string, number>;
+}
+
+interface RepeatedMistake {
+  mistakeType: string;
+  count: number;
+  pullRequests: string[];
+}
+
+export interface Report {
+  range: ReportRange;
+  records: number;
+  /** Comments carrying a record marker whose record could not be read (a schema 1 record, or a damaged one). */
+  noRecord: number;
+  byOperation: Record<string, number>;
+  byStopCategory: Record<string, number>;
+  steps: StepTotals[];
+  fixes: {
+    "Review inside the run": FixTally;
+    "Separate PR review": FixTally;
+  };
+  repeated: RepeatedMistake[];
+}
+
+const weighted = (
+  tokens: Exclude<RunRecordTokens, "not-reported">,
+  w: Weights,
+) =>
+  tokens.input +
+  tokens.cacheRead * w.cacheRead +
+  tokens.cacheWrite * w.cacheWrite +
+  tokens.output * w.output;
+
+function stepOf(record: RunRecord, phase: string): StepName {
+  if (record.operation === "review") return "Separate PR review";
+  if (record.operation === "explore") return "Explore";
+  if (record.operation === "update-branch") return "Update branch";
+  if (record.operation !== "implement") return "Other";
+  if (phase === "implementation" || phase === "correction")
+    return "Implementer";
+  if (phase === "review") return "Review inside the run";
+  if (phase === "checks") return "Checks";
+  return "Other";
+}
+
+const emptyTally = (): FixTally => ({
+  total: 0,
+  bySeverity: { required: 0, optional: 0, [NOT_RECORDED]: 0 },
+  byType: {},
+});
+
+const pullRequestOf = (record: RunRecord, repository: string) => {
+  const number =
+    record.pullRequest ??
+    (record.operation === "review" ? record.target.number : null);
+  return number === null
+    ? null
+    : `${record.target.repository ?? repository}#${number}`;
+};
+
+const inRange = (createdAt: string, range: ReportRange) => {
+  const day = createdAt.slice(0, 10);
+  return (
+    day >= range.since && (range.until === undefined || day <= range.until)
+  );
+};
+
+/** The report over the comments in `range`; pure, so the data source stays at the edge. */
+export function buildReport(
+  comments: ReportComment[],
+  range: ReportRange,
+  weights: Weights = DEFAULT_WEIGHTS,
+): Report {
+  const seconds = new Map<StepName, number>();
+  const tokens = new Map<StepName, number>();
+  const missingSeconds = new Map<StepName, number>();
+  const missingTokens = new Map<StepName, number>();
+  const seen = new Set<StepName>();
+  const bump = (map: Map<StepName, number>, key: StepName, by: number) =>
+    map.set(key, (map.get(key) ?? 0) + by);
+  const fixes = {
+    "Review inside the run": emptyTally(),
+    "Separate PR review": emptyTally(),
+  };
+  const repeated = new Map<string, { count: number; prs: Set<string> }>();
+  const byOperation: Record<string, number> = {};
+  const byStopCategory: Record<string, number> = {};
+  let records = 0;
+  let noRecord = 0;
+
+  const addFix = (
+    tally: FixTally,
+    severity: string | null,
+    mistakeType: string | null,
+    pullRequest: string | null,
+  ) => {
+    tally.total += 1;
+    if (severity === "required" || severity === "optional")
+      tally.bySeverity[severity] += 1;
+    else tally.bySeverity[NOT_RECORDED] += 1;
+    const type = mistakeType ?? NOT_RECORDED;
+    tally.byType[type] = (tally.byType[type] ?? 0) + 1;
+    if (mistakeType === null) return;
+    const entry = repeated.get(mistakeType) ?? { count: 0, prs: new Set() };
+    entry.count += 1;
+    if (pullRequest !== null) entry.prs.add(pullRequest);
+    repeated.set(mistakeType, entry);
+  };
+
+  for (const comment of comments) {
+    if (!inRange(comment.createdAt, range)) continue;
+    if (!comment.body.includes(`<!-- ${RUN_RECORD_MARKER_PREFIX}`)) continue;
+    const { record } = parseRunComment(comment.body);
+    if (!record) {
+      noRecord += 1;
+      continue;
+    }
+    records += 1;
+    const operation = record.operation ?? "unknown";
+    byOperation[operation] = (byOperation[operation] ?? 0) + 1;
+    byStopCategory[record.stopCategory] =
+      (byStopCategory[record.stopCategory] ?? 0) + 1;
+
+    for (const phase of record.phases) {
+      const step = stepOf(record, phase.name);
+      seen.add(step);
+      if (phase.seconds === null) bump(missingSeconds, step, 1);
+      else bump(seconds, step, phase.seconds);
+      if (step === "Checks") continue;
+      const cost = record.cost.phases.find(
+        (entry) => entry.name === phase.name && entry.attempt === phase.attempt,
+      );
+      if (!cost || cost.tokens === "not-reported") bump(missingTokens, step, 1);
+      else bump(tokens, step, weighted(cost.tokens, weights));
+    }
+
+    const gate = record.review;
+    if (typeof gate !== "object") continue;
+    const tally =
+      record.operation === "review"
+        ? fixes["Separate PR review"]
+        : record.operation === "implement"
+          ? fixes["Review inside the run"]
+          : null;
+    if (!tally) continue;
+    const pullRequest = pullRequestOf(record, comment.repository);
+    if (gate.fixes)
+      for (const fix of gate.fixes)
+        addFix(tally, fix.severity, fix.mistakeType, pullRequest);
+    else
+      for (let index = 0; index < (gate.fixed ?? 0); index += 1)
+        addFix(tally, null, null, pullRequest);
+  }
+
+  const steps = STEP_NAMES.filter((name) => seen.has(name)).map(
+    (name): StepTotals => ({
+      name,
+      seconds: seconds.has(name) ? (seconds.get(name) ?? 0) : "not-recorded",
+      tokens:
+        name === "Checks"
+          ? "not-applicable"
+          : tokens.has(name)
+            ? (tokens.get(name) ?? 0)
+            : "not-recorded",
+      missingSeconds: missingSeconds.get(name) ?? 0,
+      missingTokens: missingTokens.get(name) ?? 0,
+    }),
+  );
+  return {
+    range,
+    records,
+    noRecord,
+    byOperation,
+    byStopCategory,
+    steps,
+    fixes,
+    repeated: [...repeated]
+      .map(([mistakeType, entry]) => ({
+        mistakeType,
+        count: entry.count,
+        pullRequests: [...entry.prs].sort(),
+      }))
+      .sort(
+        (a, b) =>
+          b.count - a.count || a.mistakeType.localeCompare(b.mistakeType),
+      ),
+  };
+}
+
+const share = (value: number | string, total: number) =>
+  typeof value === "number" && total > 0
+    ? `${Math.round((value / total) * 100)}%`
+    : "";
+
+const cell = (value: number | string, total: number) => {
+  if (value === "not-recorded") return NOT_RECORDED;
+  if (value === "not-applicable") return "not applicable";
+  const rounded = typeof value === "number" ? Math.round(value) : value;
+  return `${rounded} (${share(value, total)})`;
+};
+
+const countsLine = (counts: Record<string, number>) =>
+  Object.entries(counts)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, value]) => `${name} ${value}`)
+    .join(", ") || "none";
+
+const pullRequestUrl = (ref: string) => {
+  const [repository, number] = ref.split("#");
+  return `https://github.com/${repository}/pull/${number}`;
+};
+
+/** The report as text for a terminal or an issue comment. */
+export function renderReport(report: Report): string {
+  const totalSeconds = report.steps.reduce(
+    (sum, step) => sum + (typeof step.seconds === "number" ? step.seconds : 0),
+    0,
+  );
+  const totalTokens = report.steps.reduce(
+    (sum, step) => sum + (typeof step.tokens === "number" ? step.tokens : 0),
+    0,
+  );
+  const lines = [
+    `Run report ${report.range.since} to ${report.range.until ?? "now"}`,
+    "",
+    `Runs with a record: ${report.records}. Runs with no record (unreadable or older schema): ${report.noRecord}.`,
+    `By operation: ${countsLine(report.byOperation)}.`,
+    `By stop category: ${countsLine(report.byStopCategory)}.`,
+    "",
+    "Weighted tokens count cache reads at 0.1, cache writes at 2 and output at 5, relative to input (an assumed price ratio).",
+    "",
+    "| Step | Seconds | Weighted tokens | Phases missing seconds / tokens |",
+    "| --- | --- | --- | --- |",
+    ...report.steps.map(
+      (step) =>
+        `| ${step.name} | ${cell(step.seconds, totalSeconds)} | ${cell(step.tokens, totalTokens)} | ${step.missingSeconds} / ${step.missingTokens} |`,
+    ),
+    "",
+    "Fixes per review (severity is the reviewer's own word):",
+  ];
+  for (const [name, tally] of Object.entries(report.fixes)) {
+    const severity = Object.entries(tally.bySeverity)
+      .map(([key, value]) => `${key} ${value}`)
+      .join(", ");
+    lines.push(
+      `- ${name}: ${tally.total} fixes. Severity: ${severity}. Type: ${countsLine(tally.byType)}.`,
+    );
+  }
+  lines.push("", "Mistakes repeated most:");
+  if (report.repeated.length === 0) lines.push("- none recorded");
+  for (const entry of report.repeated)
+    lines.push(
+      `- ${entry.mistakeType}: ${entry.count} fixes in ${entry.pullRequests.length} pull requests ${entry.pullRequests.map(pullRequestUrl).join(" ")}`.trimEnd(),
+    );
+  lines.push(
+    "",
+    "The records do not say who caused a problem: a second review may be fixing the first review's commit.",
+  );
+  return lines.join("\n");
+}
+
+// The comments of `repository` since `since` that carry a run record marker, read through `gh`.
+function fetchComments(repository: string, since: string): ReportComment[] {
+  const out = execFileSync(
+    "gh",
+    [
+      "api",
+      "--paginate",
+      `repos/${repository}/issues/comments?since=${since}T00:00:00Z&per_page=100`,
+      "--jq",
+      `.[] | select(.body | contains("${RUN_RECORD_MARKER_PREFIX}")) | {body, createdAt: .created_at}`,
+    ],
+    { encoding: "utf8", maxBuffer: 1 << 30 },
+  );
+  const comments: ReportComment[] = [];
+  for (const line of out.split("\n")) {
+    if (line.trim() === "") continue;
+    const parsed: unknown = JSON.parse(line);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "body" in parsed &&
+      "createdAt" in parsed &&
+      typeof parsed.body === "string" &&
+      typeof parsed.createdAt === "string"
+    )
+      comments.push({
+        repository,
+        body: parsed.body,
+        createdAt: parsed.createdAt,
+      });
+  }
+  return comments;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/u;
+
+/** The repositories and range a command line names; throws a message to print when it is not valid. */
+export function parseArguments(argv: string[]) {
+  const repositories: string[] = [];
+  let since: string | undefined;
+  let until: string | undefined;
+  for (let index = 0; index < argv.length; index += 2) {
+    const flag = argv[index];
+    const value = argv[index + 1] ?? "";
+    if (flag === "--repo") repositories.push(value);
+    else if (flag === "--since") since = value;
+    else if (flag === "--until") until = value;
+    else throw new Error(`Unknown argument ${String(flag)}.`);
+  }
+  for (const repository of repositories)
+    if (!isRepositoryName(repository))
+      throw new Error(
+        `The repository must be owner/repo, not "${repository}".`,
+      );
+  if (repositories.length === 0) throw new Error("Give at least one --repo.");
+  if (since === undefined || !DAY.test(since))
+    throw new Error("Give --since as YYYY-MM-DD.");
+  if (until !== undefined && !DAY.test(until))
+    throw new Error("Give --until as YYYY-MM-DD.");
+  return { repositories, range: { since, until } };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  try {
+    const { repositories, range } = parseArguments(process.argv.slice(2));
+    const comments = repositories.flatMap((repository) =>
+      fetchComments(repository, range.since),
+    );
+    console.log(renderReport(buildReport(comments, range)));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
+}

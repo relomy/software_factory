@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { renderRunComment } from "../coordinator/run-comment.ts";
+import type { RunRecord } from "../coordinator/run-record.ts";
+import type {
+  GateFix,
+  NormalisedReviewGate,
+} from "../coordinator/review-gate.ts";
+import {
+  DEFAULT_WEIGHTS,
+  buildReport,
+  renderReport,
+  type ReportComment,
+} from "./run-report.ts";
+
+const block = (record: RunRecord) =>
+  renderRunComment({
+    marker: "<!-- m -->",
+    lead: "Lead",
+    sections: [],
+    record,
+  });
+
+const tokens = (input: number, output = 0) => ({
+  input,
+  output,
+  cacheRead: 100,
+  cacheWrite: 10,
+  peakContext: 0,
+});
+
+const record = (over: Partial<RunRecord>): RunRecord => ({
+  schema: 2,
+  operation: "implement",
+  target: { repository: "o/r", number: 1 },
+  runId: "run-1",
+  taskId: "run-1",
+  runNumber: 1,
+  status: "ended",
+  explore: null,
+  stopCategory: "completed",
+  review: "not-reviewed",
+  pullRequest: 7,
+  phases: [],
+  startingRevision: null,
+  modelRequested: null,
+  modelResolved: "m",
+  cost: { run: "not-reported", phases: [] },
+  automaticRetries: [],
+  workspace: null,
+  ...over,
+});
+
+const comment = (
+  body: string,
+  createdAt = "2026-12-20T00:00:00Z",
+): ReportComment => ({
+  repository: "o/r",
+  createdAt,
+  body: `Report\n\n${body}`,
+});
+
+const gate = (fixes: GateFix[] | null): NormalisedReviewGate => ({
+  findings: fixes ? fixes.length : null,
+  fixed: fixes ? fixes.length : null,
+  fixes,
+  requiredUnresolved: 0,
+  optionalDeclined: 0,
+  inferredDeferred: 0,
+  downgradedTested: 0,
+  unnamedBarriers: 0,
+  allInferred: false,
+  testFileCheck: "read",
+  auditMissing: 0,
+  auditUnrecordedCommands: 0,
+  auditUnchecked: 0,
+  auditEmptyTables: 0,
+  auditRefutedClaims: 0,
+  auditUnresolvedDefects: 0,
+  auditCouldNotRun: 0,
+  auditRowsWithoutEvidence: 0,
+  auditNoRedEvidence: 0,
+  repairs: 0,
+  held: false,
+});
+
+const implement = record({
+  phases: [
+    { name: "implementation", attempt: 1, seconds: 60 },
+    { name: "review", attempt: 1, seconds: 30 },
+    { name: "checks", attempt: 1, seconds: 10 },
+  ],
+  cost: {
+    run: tokens(0),
+    phases: [
+      { name: "implementation", attempt: 1, tokens: tokens(1000, 100) },
+      { name: "review", attempt: 1, tokens: tokens(500) },
+      { name: "checks", attempt: 1, tokens: "not-reported" },
+    ],
+  },
+  review: gate([
+    { severity: "required", mistakeType: "unhandled-input" },
+    { severity: null, mistakeType: null },
+  ]),
+});
+
+const separate = record({
+  operation: "review",
+  runId: "run-2",
+  phases: [{ name: "review", attempt: 1, seconds: 20 }],
+  cost: {
+    run: tokens(0),
+    phases: [{ name: "review", attempt: 1, tokens: tokens(200) }],
+  },
+  review: gate([{ severity: "optional", mistakeType: "unhandled-input" }]),
+});
+
+const explore = record({
+  operation: "explore",
+  runId: "run-3",
+  pullRequest: null,
+  phases: [{ name: "exploration", attempt: 1, seconds: null }],
+  cost: { run: "not-reported", phases: [] },
+});
+
+const build = (comments: ReportComment[]) =>
+  buildReport(comments, { since: "2026-12-18", until: "2026-12-25" });
+
+test("time and weighted tokens are summed per step, checks tokens are not applicable", () => {
+  const report = build([comment(block(implement)), comment(block(separate))]);
+  const byName = new Map(report.steps.map((step) => [step.name, step]));
+  assert.equal(byName.get("Implementer")?.seconds, 60);
+  assert.equal(byName.get("Review inside the run")?.seconds, 30);
+  assert.equal(byName.get("Separate PR review")?.seconds, 20);
+  assert.equal(byName.get("Checks")?.seconds, 10);
+  const w = DEFAULT_WEIGHTS;
+  assert.equal(
+    byName.get("Implementer")?.tokens,
+    1000 + 100 * w.output + 100 * w.cacheRead + 10 * w.cacheWrite,
+  );
+  assert.equal(byName.get("Checks")?.tokens, "not-applicable");
+});
+
+test("missing seconds and tokens are not recorded, never zero", () => {
+  const report = build([comment(block(explore))]);
+  const step = report.steps.find((entry) => entry.name === "Explore");
+  assert.equal(step?.seconds, "not-recorded");
+  assert.equal(step?.tokens, "not-recorded");
+  assert.match(
+    renderReport(report),
+    /Explore +\| not recorded \| not recorded/u,
+  );
+});
+
+test("fixes split by severity and mistake type, not-recorded kept apart", () => {
+  const report = build([comment(block(implement)), comment(block(separate))]);
+  const inRun = report.fixes["Review inside the run"];
+  assert.equal(inRun.total, 2);
+  assert.deepEqual(inRun.bySeverity, {
+    required: 1,
+    optional: 0,
+    "not recorded": 1,
+  });
+  assert.equal(inRun.byType["unhandled-input"], 1);
+  assert.equal(inRun.byType["not recorded"], 1);
+  const text = renderReport(report);
+  assert.match(text, /required/u);
+  assert.doesNotMatch(text, /must-fix/u);
+});
+
+test("repeated mistakes link the pull requests", () => {
+  const report = build([comment(block(implement)), comment(block(separate))]);
+  const top = report.repeated[0];
+  assert.equal(top?.mistakeType, "unhandled-input");
+  assert.equal(top?.count, 2);
+  assert.deepEqual(top?.pullRequests, ["o/r#7"]);
+  assert.match(renderReport(report), /https:\/\/github\.com\/o\/r\/pull\/7/u);
+});
+
+test("comments with a record marker that does not parse count as no record", () => {
+  const old = `<!-- software-factory-run-record:old -->\n### Run record\n\n\`\`\`json\n{"schema":1}\n\`\`\``;
+  const report = build([
+    comment(old),
+    comment("just a comment"),
+    comment(block(implement)),
+  ]);
+  assert.equal(report.noRecord, 1);
+  assert.equal(report.records, 1);
+});
+
+test("comments outside the date range are left out", () => {
+  const report = build([
+    comment(block(implement), "2026-12-01T00:00:00Z"),
+    comment(block(separate), "2026-12-26T00:00:00Z"),
+  ]);
+  assert.equal(report.records, 0);
+});
+
+test("counts by operation and stop category", () => {
+  const report = build([comment(block(implement)), comment(block(explore))]);
+  assert.equal(report.byOperation.implement, 1);
+  assert.equal(report.byOperation.explore, 1);
+  assert.equal(report.byStopCategory.completed, 2);
+});
