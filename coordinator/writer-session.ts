@@ -119,7 +119,7 @@ function openAttendedSession(
 }
 
 // Splits the host authentication flags and their values from a request line. A flag without a usable value is named in
-// `missingValue` and its value position is still consumed. `openWriterSession` refuses such a line; a reader of the
+// `missingValue` and the next argument is left in place. `openWriterSession` refuses such a line; a reader of the
 // line that runs where it has not (the CLI's fallback run record) keeps the rest.
 function splitWriterFlags(args: readonly string[]) {
   let unattended = false;
@@ -130,8 +130,9 @@ function splitWriterFlags(args: readonly string[]) {
     const name = WRITER_FLAGS[args[i] as string];
     if (args[i] === "--unattended") unattended = true;
     else if (name) {
-      const value = args[++i];
-      if (!value || value.startsWith("--")) missingValue ??= args[i - 1];
+      const value = args[i + 1];
+      if (!value || value.startsWith("--")) missingValue ??= args[i];
+      else i++;
       flags[name] = value;
     } else remaining.push(args[i]!);
   }

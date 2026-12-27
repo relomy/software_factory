@@ -90,3 +90,23 @@ test("what the request does not say stays null", async (t) => {
     "owner/project",
   );
 });
+
+test("a writer flag without a value does not swallow the option that follows it", async (t) => {
+  const repo = await checkout(t);
+  assert.deepEqual(
+    requestFactsOf([
+      "review",
+      "--writer-app-key-file",
+      "--pr",
+      "77",
+      "--repo",
+      repo,
+    ]),
+    {
+      operation: "review",
+      repository: "owner/project",
+      number: 77,
+      taskId: null,
+    },
+  );
+});
