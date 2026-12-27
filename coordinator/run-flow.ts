@@ -153,6 +153,7 @@ export async function runFlow(scope: RunFlowScope): Promise<SavedRun> {
 
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const review = await phase("review", { head: state.currentHead });
+      // `normalizeReview` already rejected a `reviewed` result with no reviewed head; only a question or blocked may lack one.
       const stopped = stoppedForHuman(review);
       if (
         (!stopped || review.reviewedHead !== undefined) &&

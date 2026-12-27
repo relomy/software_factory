@@ -142,6 +142,7 @@ export function makeFinalReview({
     publish?: boolean;
   } = {}) => {
     review ??= await phase("review", { head: publishedHead });
+    // `normalizeReview` already rejected a `reviewed` result with no reviewed head; only a question or blocked may lack one.
     if (
       review.reviewedHead !== undefined &&
       review.reviewedHead !== publishedHead
