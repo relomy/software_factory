@@ -21,6 +21,7 @@ import {
   fenced,
   modelSelectionSection,
   renderRunComment,
+  timesLine,
   tokensLine,
 } from "../run-comment.ts";
 import type { RunCommentSection } from "../run-comment.ts";
@@ -265,10 +266,10 @@ export function createExploreReports({
   // The run record, composed from the saved record as it stands when the report is rendered.
   const record = () => composeRunRecord({ ...state, kind: "explore" });
   // The run header, collapsed below the lead. The note is there only when the request footer's prompt could not be used.
-  const runDetails = (end: SummaryEnd, { cost }: RunRecord) =>
+  const runDetails = (end: SummaryEnd, runRecord: RunRecord) =>
     collapsed(
       "Run",
-      `Outcome: ${exploreOutcomeAndAction(end).outcome}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${writerText(state.writerIdentity)}${state.explorePromptNote ? `\n\n> **Note:** ${state.explorePromptNote}\n` : ""}\n${tokensLine(cost)}`,
+      `Outcome: ${exploreOutcomeAndAction(end).outcome}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${writerText(state.writerIdentity)}${state.explorePromptNote ? `\n\n> **Note:** ${state.explorePromptNote}\n` : ""}\n${timesLine(runRecord)}\n${tokensLine(runRecord.cost)}`,
     );
   // The requested model and what each phase observed.
   const modelDetails = () =>

@@ -62,6 +62,22 @@ export function tokensLine({ run, phases }: RunRecordCost) {
   return `Tokens: ${tokenCount(read)} in (${tokenCount(run.cacheRead)} cached) · ${tokenCount(run.output)} out · peak context ${tokenCount(run.peakContext)}${partial}`;
 }
 
+// 45 -> "45s", 754 -> "12m 34s", 3725 -> "1h 2m 5s".
+function duration(seconds: number | null) {
+  if (seconds === null) return "not recorded";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours ? `${hours}h ` : ""}${hours || minutes ? `${minutes}m ` : ""}${seconds % 60}s`;
+}
+
+/** The run section's time line, from the record: `Queue wait: 45m 0s · Run time: 12m 34s`. */
+export function timesLine({
+  queuedSeconds,
+  runSeconds,
+}: Pick<RunRecord, "queuedSeconds" | "runSeconds">) {
+  return `Queue wait: ${duration(queuedSeconds)} · Run time: ${duration(runSeconds)}`;
+}
+
 /** One line of untrusted text for the visible part of a comment, bounded including its Markdown escapes. */
 export function plainCommentLine(text: string, limit: number) {
   const line = textWithoutAnyHostPath(text)

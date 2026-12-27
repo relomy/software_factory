@@ -5,8 +5,9 @@ import { RUN_RECORD_MARKER_PREFIX } from "../coordinator/run-record.ts";
 import type { RunRecord, RunRecordTokens } from "../coordinator/run-record.ts";
 import { isRepositoryName } from "./repository-name.ts";
 
-// Where factory time and tokens go, and what each step catches (#1284). Run on demand: it reads the run records the
-// ended-run report comments carry (GLOSSARY.md "Run record") from GitHub, keeps nothing, and prints a report.
+// Where factory time and tokens go, how long requests waited, and what each step catches (#1284, #1072). Run on demand:
+// it reads the run records the ended-run report comments carry (GLOSSARY.md "Run record") from GitHub, keeps nothing,
+// and prints a report.
 //   node scripts/run-report.ts --repo owner/name [--repo ...] --since YYYY-MM-DD [--until YYYY-MM-DD]
 // Missing data is shown as "not recorded", never zero; the checks phase runs no model, so its tokens are "not
 // applicable". Severity is the reviewer's own word (`required` / `optional`), not a must-fix rating.
@@ -66,6 +67,12 @@ interface FixTally {
   byType: Record<string, number>;
 }
 
+/** The median of the runs that recorded a value, in seconds, and how many recorded none. */
+interface MedianTime {
+  median: number | "not-recorded";
+  missing: number;
+}
+
 interface PullRequestRef {
   repository: string;
   number: number;
@@ -89,6 +96,8 @@ export interface Report {
   byOperation: Record<string, number>;
   /** Per operation, so the Implement rate can be read apart from Explore and review runs. */
   byStopCategory: Record<string, Record<string, number>>;
+  /** Per operation: the wait from the request label to the run's start, and the run's own time. */
+  times: Record<string, { queued: MedianTime; run: MedianTime }>;
   steps: StepTotals[];
   fixes: {
     "Review inside the run": FixTally;
@@ -138,6 +147,24 @@ const pullRequestOf = (
     : { repository: record.target.repository ?? repository, number };
 };
 
+// `values` holds one entry per run. A record written before the times were kept (#1072) has no such field.
+function medianTime(values: (number | null | undefined)[]): MedianTime {
+  const known = values
+    .filter((value) => typeof value === "number")
+    .sort((a, b) => a - b);
+  // The one or two middle values.
+  const middle = known.slice(
+    Math.ceil(known.length / 2) - 1,
+    Math.floor(known.length / 2) + 1,
+  );
+  return {
+    median: known.length
+      ? middle.reduce((sum, value) => sum + value, 0) / middle.length
+      : "not-recorded",
+    missing: values.length - known.length,
+  };
+}
+
 const inRange = (createdAt: string, range: ReportRange) => {
   const day = createdAt.slice(0, 10);
   return (
@@ -175,6 +202,10 @@ export function buildReport(
   >();
   const byOperation: Record<string, number> = {};
   const byStopCategory: Record<string, Record<string, number>> = {};
+  const timesByOperation = new Map<
+    string,
+    Pick<RunRecord, "queuedSeconds" | "runSeconds">[]
+  >();
   const seenRuns = new Set<string>();
   let records = 0;
   let noRecord = 0;
@@ -217,6 +248,10 @@ export function buildReport(
     records += 1;
     const operation = record.operation ?? "unknown";
     byOperation[operation] = (byOperation[operation] ?? 0) + 1;
+    timesByOperation.set(operation, [
+      ...(timesByOperation.get(operation) ?? []),
+      record,
+    ]);
     const stops = (byStopCategory[operation] ??= {});
     stops[record.stopCategory] = (stops[record.stopCategory] ?? 0) + 1;
 
@@ -275,6 +310,15 @@ export function buildReport(
     noRecord,
     byOperation,
     byStopCategory,
+    times: Object.fromEntries(
+      [...timesByOperation].map(([operation, runs]) => [
+        operation,
+        {
+          queued: medianTime(runs.map((run) => run.queuedSeconds)),
+          run: medianTime(runs.map((run) => run.runSeconds)),
+        },
+      ]),
+    ),
     steps,
     fixes,
     repeated: [...repeated]
@@ -309,6 +353,9 @@ const cell = (value: number | string, total: number) => {
   const rounded = typeof value === "number" ? Math.round(value) : value;
   return `${rounded} (${share(value, total)})`;
 };
+
+const medianCells = ({ median, missing }: MedianTime) =>
+  `${median === "not-recorded" ? NOT_RECORDED : Math.round(median)} | ${missing}`;
 
 const countsLine = (counts: Record<string, number>) =>
   Object.entries(counts)
@@ -349,6 +396,15 @@ export function renderReport(report: Report): string {
           `Stop category, ${operation}: ${countsLine(stops)}.`,
       ),
     implementRateLine(report.byStopCategory.implement),
+    "",
+    "| Operation | Median queue wait (s) | Runs with none recorded | Median run time (s) | Runs with none recorded |",
+    "| --- | --- | --- | --- | --- |",
+    ...Object.entries(report.times)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(
+        ([operation, { queued, run }]) =>
+          `| ${operation} | ${medianCells(queued)} | ${medianCells(run)} |`,
+      ),
     "",
     `Weighted tokens count cache reads at ${report.weights.cacheRead}, cache writes at ${report.weights.cacheWrite} and output at ${report.weights.output}, relative to input (an assumed price ratio).`,
     "",

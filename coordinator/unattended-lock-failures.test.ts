@@ -6,6 +6,7 @@ import test from "node:test";
 import "./test-git-env.ts";
 import { createGhTracker } from "./gh.ts";
 import { issueFetcher } from "./issue-fetcher.ts";
+import { REQUEST_EVENT_OPERATION } from "./writer-failure.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
 for (const [status, stops] of [
@@ -173,6 +174,40 @@ for (const status of [404, 410])
         ),
       );
       assert.equal(session.gitAccess.signal.aborted, true);
+    }));
+
+// The label event only times the run's queue wait, so no failure of its read stops the session, a refusal and the read's
+// own time limit included.
+for (const [failure, details] of [
+  ["HTTP 401", { status: 401, exitCode: 1 }],
+  ["HTTP 403", { status: 403, exitCode: 1 }],
+  ["HTTP 404", { status: 404, exitCode: 1 }],
+  ["HTTP 500", { status: 500, exitCode: 1 }],
+  ["the time limit", { code: "ABORT_ERR" }],
+] satisfies [string, object][])
+  test(`a request event read that fails with ${failure} leaves open unattended access`, () =>
+    fixture(async ({ fetch, args, state }) => {
+      const session = await unattendedWriterAccess(args, {
+        stateDirectory: state,
+        fetch,
+        wait: async () => {},
+        gh: async (call: string[]) => {
+          if (call.includes("repos/o/r/issues/events/41"))
+            throw Object.assign(new Error(failure), details);
+          return "{}";
+        },
+      });
+      const signal =
+        failure === "the time limit" ? AbortSignal.abort() : undefined;
+      await assert.rejects(
+        session.gh(["api", "repos/o/r/issues/events/41"], {
+          operation: REQUEST_EVENT_OPERATION,
+          ...(signal ? { signal } : {}),
+        }),
+        /GitHub request event read failed, access stays active \(/u,
+      );
+      assert.equal(session.gitAccess.signal.aborted, false);
+      assert.equal(await session.gh(["api", "repos/o/r/issues/7"]), "{}");
     }));
 
 // The rendered issue text only finds images, so a failed read of it costs the images, not the run. A refused credential

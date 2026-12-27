@@ -4,6 +4,7 @@ import { fakeGh } from "./gh-fake.ts";
 import {
   CONVERSATION_LOCK_OPERATIONS,
   INLINE_REVIEW_OPERATIONS,
+  REQUEST_EVENT_OPERATION,
 } from "./writer-failure.ts";
 
 const failure = (status?: number) =>
@@ -30,6 +31,7 @@ const tolerated: [string, string, number | undefined, string?][] = [
     INLINE_REVIEW_OPERATIONS.files,
     undefined,
   ],
+  ["a refused request event read", REQUEST_EVENT_OPERATION, 401],
   ["a missing activity label", "activity label read", 404, "agent:in-progress"],
 ];
 for (const [name, operation, status, activityLabel] of tolerated) {

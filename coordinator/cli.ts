@@ -55,6 +55,7 @@ import { requestFactsOf } from "./cli-request-facts.ts";
 import { UPDATE_BRANCH_USAGE } from "./update-branch.ts";
 import { runUpdateBranchCommand } from "./update-branch-command.ts";
 import { fallbackRunRecord } from "./run-record.ts";
+import { readRequestedAt, startRunTiming } from "./run-timing.ts";
 
 // The checkout refresh's session (`scripts/factory-checkout-refresh.ts`), the only caller: the App token's permissions
 // are Contents read only. It is not a coordinator command, so `main` and the forwarded receiver can never select it.
@@ -133,6 +134,7 @@ export async function main(
     fetch = globalThis.fetch,
     env = process.env,
     writeRunRecord = writeRunRecordOutput,
+    timing = startRunTiming(),
   }: MainDependencies = {},
 ) {
   let routedOptions: CliOptions | undefined;
@@ -149,6 +151,13 @@ export async function main(
   });
   args = session.args;
   const hostAccess = session.gitAccess;
+  // Parsed only for a run a label event may have requested: the facts read the checkout's origin.
+  if (env.LABEL_EVENT_ID)
+    timing.requestedAt = await readRequestedAt(
+      env.LABEL_EVENT_ID,
+      requestFactsOf(args),
+      session.gh,
+    );
   const createPhaseRunner: NonNullable<MainDependencies["createPhaseRunner"]> =
     injectedPhaseRunner ??
     ((options, task, directory, checks, setup, correlation) =>
@@ -238,6 +247,7 @@ export async function main(
       createExploreGithub: bound.createExploreGithub,
       hostAccess,
       writeRunRecord,
+      timing,
     });
   if (args[0] === "review") {
     let prepared;
@@ -267,6 +277,7 @@ export async function main(
       reportProcessLifecycle,
       hostAccess,
       writeRunRecord,
+      timing,
     });
   }
   if (args[0] === "update-branch")
@@ -295,6 +306,7 @@ export async function main(
       reportProcessLifecycle,
       hostAccess,
       writeRunRecord,
+      timing,
     },
   );
 }
@@ -349,29 +361,34 @@ if (
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   const args = process.argv.slice(2);
+  const timing = startRunTiming();
+  const fallback = (exitCode: number, error?: unknown) =>
+    fallbackRunRecord(requestFactsOf(args), exitCode, error, {
+      ...timing,
+      endedAt: new Date().toISOString(),
+    });
   // Whether the engine wrote the run's record: when it did not, the run ended before it saved one.
   let recordWritten = false;
   main(args, {
     reportProcessLifecycle: true,
     gh: createGhRunner(),
+    timing,
     writeRunRecord: async (record) => {
       recordWritten = (await writeRunRecordOutput(record)) || recordWritten;
     },
   }).then(
     async (exitCode) => {
       if (exitCode !== undefined) process.exitCode = exitCode;
-      await writeFallbackRunRecordOutput(
-        () => fallbackRunRecord(requestFactsOf(args), exitCode ?? 0),
-        { recordWritten },
-      );
+      await writeFallbackRunRecordOutput(() => fallback(exitCode ?? 0), {
+        recordWritten,
+      });
     },
     async (error) => {
       console.error(errorMessageText(error));
       process.exitCode = 1;
-      await writeFallbackRunRecordOutput(
-        () => fallbackRunRecord(requestFactsOf(args), 1, error),
-        { recordWritten },
-      );
+      await writeFallbackRunRecordOutput(() => fallback(1, error), {
+        recordWritten,
+      });
     },
   );
 }

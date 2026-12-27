@@ -108,6 +108,23 @@ async function readKeyFile(
   }
 }
 
+const TOLERATED_CALLS = {
+  inline: "GitHub inline review call failed",
+  "request-event": "GitHub request event read failed, access stays active",
+} as const;
+
+// A cancelled call is no answer from GitHub, so it is tolerated only where every failure is: the request event read,
+// which has its own time limit.
+function toleratedCall(
+  error: WriterFailureInput,
+  operation: string,
+  activityLabel: string | undefined,
+  signal: AbortSignal | undefined,
+) {
+  const kind = toleratedFailure(error, operation, activityLabel);
+  return signal?.aborted && kind !== "request-event" ? undefined : kind;
+}
+
 export interface AppSessionInput {
   /** The command line as given, with the writer flags. */
   args: string[];
@@ -293,13 +310,12 @@ export async function openAppSession({
         // header, credential or path is retained, even as a cause. A 403 alone
         // also keeps its request line and GitHub's own reason, scrubbed and
         // capped (`forbiddenDetail`).
-        const tolerated = options.signal?.aborted
-          ? undefined
-          : toleratedFailure(
-              error as WriterFailureInput,
-              operation,
-              activityLabel,
-            );
+        const tolerated = toleratedCall(
+          error as WriterFailureInput,
+          operation,
+          activityLabel,
+          options.signal,
+        );
         if (tolerated === "missing-label") throw missingActivityLabelError();
         if (tolerated === "refused")
           throw refusedConversationLockError(error as WriterFailureInput);
@@ -313,9 +329,9 @@ export async function openAppSession({
           secretsOf(token),
         );
         const detail = forbidden ? `${reason}; ${forbidden}` : reason;
-        if (tolerated === "inline")
+        if (tolerated)
           // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.
-          throw new Error(`GitHub inline review call failed (${detail})`);
+          throw new Error(`${TOLERATED_CALLS[tolerated]} (${detail})`);
         // Report this cleanup failure without replacing the reason the session first stopped.
         if (cleanup)
           // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe reason crosses, never the raw error.

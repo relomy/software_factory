@@ -9,6 +9,7 @@ import type {
   CreatePullRequestReader,
   CreateWriters,
 } from "./review-admission.ts";
+import type { RunTiming } from "./run-timing.ts";
 import type { observeStatusProcess } from "./status-process.ts";
 import type { ActiveWriterSession } from "./writer-session.ts";
 
@@ -49,10 +50,14 @@ export interface MainDependencies {
   coordinatorIdentity?: unknown;
   /** The GitHub App API transport. The host entry defaults to global `fetch`. */
   fetch?: typeof fetch;
-  /** The environment `review --replay` reads `FACTORY_APP_SLUG` from; defaults to the process environment. */
+  /** The environment `main` reads `LABEL_EVENT_ID` (the label event the forwarder named) from, and `review --replay`
+   * reads `FACTORY_APP_SLUG` from; defaults to the process environment. */
   env?: Record<string, string | undefined>;
   /** Where an ended run's record goes as the job output; the host entry wraps the default to learn whether it wrote. */
   writeRunRecord?: WriteRunRecord;
+  /** The run's start, from the process entry point; defaults to now. `main` sets `requestedAt` on it, so the entry's
+   * fallback record has the time too. */
+  timing?: RunTiming;
 }
 
 // What `executeRun` takes; `main` hands it everything but the run's summary callbacks.

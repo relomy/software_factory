@@ -9,6 +9,7 @@
 <summary>Run</summary>
 
 ## Factory run task-1: human-review
+Queue wait: not recorded · Run time: not recorded
 Tokens: not reported
 
 </details>
@@ -81,6 +82,8 @@ Resolved model observations: claude-opus (claude-native-assistant, session s1)
   "stopCategory": "completed",
   "review": "not-reviewed",
   "pullRequest": 7,
+  "queuedSeconds": null,
+  "runSeconds": null,
   "phases": [
     {
       "name": "implementation",

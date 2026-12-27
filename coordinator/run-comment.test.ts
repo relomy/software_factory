@@ -19,6 +19,7 @@ import {
   modelSelectionSection,
   parseRunComment,
   renderRunComment,
+  timesLine,
   tokensLine,
 } from "./run-comment.ts";
 import {
@@ -582,5 +583,16 @@ test("a token line says how many phases reported when some did not", () => {
   assert.doesNotMatch(
     tokensLine({ ...cost, phases: [cost.phases[0]!] }),
     /phases reported/u,
+  );
+});
+
+test("the Run section's time line says a missing time is not recorded, never zero", () => {
+  const line = (queuedSeconds: number | null, runSeconds: number | null) =>
+    timesLine({ queuedSeconds, runSeconds });
+  assert.equal(line(2700, 754), "Queue wait: 45m 0s · Run time: 12m 34s");
+  assert.equal(line(0, 3725), "Queue wait: 0s · Run time: 1h 2m 5s");
+  assert.equal(
+    line(null, null),
+    "Queue wait: not recorded · Run time: not recorded",
   );
 });
