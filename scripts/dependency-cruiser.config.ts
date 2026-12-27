@@ -31,6 +31,7 @@ export const splitFolders = [
   "scripts/forwarded-request",
   "coordinator/run-repository",
   "scripts/claude-task-acceptance",
+  "scripts/command-report",
   "scripts/claude-failure-acceptance",
   "scripts/onboard",
   "scripts/test-inventory-pairs",

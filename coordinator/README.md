@@ -373,6 +373,7 @@ Refusals (an interruption before the implementation result, a model-sandbox setu
 | Issue images: the inputs folder, limits, refusals | [docs/coordinator/issue-images.md](../docs/coordinator/issue-images.md)             |
 | Explore                                           | [docs/coordinator/explore.md](../docs/coordinator/explore.md)                       |
 | Prompt text and deviations                        | [coordinator/prompts/README.md](prompts/README.md)                                  |
+| Slow, costly and failing commands in past runs    | [docs/command-report.md](../docs/command-report.md)                                 |
 
 ## Claude subscription
 

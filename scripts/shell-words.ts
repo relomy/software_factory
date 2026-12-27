@@ -1,7 +1,8 @@
 // Splits a shell command line into simple commands and their words, for
-// `gh-pr-command.ts`. It is a reader for the commands an agent writes, not a
+// `gh-pr-command.ts` and `command-report/command-names.ts`. It is a reader for the commands an agent writes, not a
 // shell: it follows quotes, `&&`, `||`, `;`, `|`, `&`, `(`, `)`, newlines,
-// comments and here-documents (including the `"$(cat <<'EOF' ... EOF)"` form).
+// comments and here-documents, noting the operator that ends each command
+// (including the `"$(cat <<'EOF' ... EOF)"` form).
 // It does not expand variables or run command substitutions; a word that
 // contains one is marked `dynamic`.
 
@@ -13,9 +14,36 @@ export interface Word {
 export interface Segment {
   words: Word[];
   stdin?: string;
+  /** The operator that ended the command: `|`, `&&`, `||`, `;`, `&`, `(`, `)`, a newline, or empty at the end. */
+  after: string;
 }
 
-const HEREDOC_SUBSTITUTION = /^\$\(\s*cat\s+<<(-?)\s*(['"]?)(\w+)\2[ \t]*\n/;
+export interface TokenizeOptions {
+  /** Treat an unquoted `$(...)` as one dynamic word instead of giving its commands as segments. One that is the value
+   * of an assignment still gives them: it is how an agent captures a command's output. */
+  opaqueSubstitutions?: boolean;
+}
+
+// Where to go on from the `$` of an unquoted `$(`.
+function afterDollar(
+  source: string,
+  index: number,
+  wordSoFar: string,
+  options: TokenizeOptions | undefined,
+): number {
+  return options?.opaqueSubstitutions && !/^\w+\+?=$/.test(wordSoFar)
+    ? skipSubstitution(source, index)
+    : index + 1;
+}
+
+// `||`, `&&` and `|&` reach `endSegment` one character at a time, with no words between.
+function joinedSeparator(previous: string, next: string): string {
+  if (previous === ")") return next;
+  return previous === next && /[|&]/.test(next) ? previous + next : previous;
+}
+
+const HEREDOC_SUBSTITUTION =
+  /^\$\(\s*cat\s+<<(-?)\s*(['"]?)([\w.-]+)\2[ \t]*\n/;
 
 // A here-document body starting at `start`, up to the line `delimiter`.
 function readHeredoc(
@@ -67,10 +95,10 @@ function skipVariable(source: string, start: number): number {
 const startsExpansion = (character: string | undefined): boolean =>
   character !== undefined && /[A-Za-z_{]/.test(character);
 
-export function tokenize(source: string): Segment[] {
+export function tokenize(source: string, options?: TokenizeOptions): Segment[] {
   const segments: Segment[] = [];
   let words: Word[] = [];
-  let segment: Segment = { words };
+  let segment: Segment = { words, after: "" };
   let text = "";
   let dynamic = false;
   let started = false;
@@ -86,18 +114,24 @@ export function tokenize(source: string): Segment[] {
     dynamic = false;
     started = false;
   };
-  const endSegment = (): void => {
+  const endSegment = (separator: string): void => {
     endWord();
-    if (words.length) segments.push(segment);
+    const previous = segments.at(-1);
+    if (words.length) {
+      // The same object: a here-document body is added to it after this.
+      segment.after = separator;
+      segments.push(segment);
+    } else if (previous)
+      previous.after = joinedSeparator(previous.after, separator);
     words = [];
-    segment = { words };
+    segment = { words, after: "" };
   };
 
   let index = 0;
   while (index < source.length) {
     const character = source[index] as string;
     if (character === "\n") {
-      endSegment();
+      endSegment(character);
       index += 1;
       for (const heredoc of pending.splice(0)) {
         const read = readHeredoc(
@@ -122,7 +156,7 @@ export function tokenize(source: string): Segment[] {
       character === ")" ||
       (character === "&" && !/[<>]/.test(source[index - 1] ?? ""))
     ) {
-      endSegment();
+      endSegment(character);
       index += 1;
     } else if (character === "<" && source.startsWith("<<", index)) {
       if (source[index + 2] === "<") {
@@ -131,7 +165,9 @@ export function tokenize(source: string): Segment[] {
         continue;
       }
       endWord();
-      const match = /^<<(-?)[ \t]*(['"]?)(\w+)\2/.exec(source.slice(index));
+      const match = /^<<(-?)[ \t]*\\?(['"]?)([\w.-]+)\2/.exec(
+        source.slice(index),
+      );
       if (!match) {
         index += 2;
         continue;
@@ -177,7 +213,7 @@ export function tokenize(source: string): Segment[] {
             }
           }
           dynamic = true;
-          index = skipSubstitution(source, index + 1);
+          index = skipSubstitution(source, index);
         } else if (inner === "`") {
           dynamic = true;
           const close = source.indexOf("`", index + 1);
@@ -202,7 +238,7 @@ export function tokenize(source: string): Segment[] {
       // The substitution's own commands become segments after the `(`.
       dynamic = true;
       started = true;
-      index += 1;
+      index = afterDollar(source, index, text, options);
     } else if (character === "$" && source[index + 1] === "'") {
       dynamic = true;
       started = true;
@@ -225,6 +261,6 @@ export function tokenize(source: string): Segment[] {
       index += 1;
     }
   }
-  endSegment();
+  endSegment("");
   return segments;
 }

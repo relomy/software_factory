@@ -159,3 +159,9 @@ test("ignores commands that are not gh pr create, edit or merge", () => {
     assert.deepEqual(parseGhPrCommands(command, cwd), [], command);
   }
 });
+
+test("finds the command after a quoted command substitution", () => {
+  assert.deepEqual(bodiesOf('echo "$(date)"; gh pr create --body "Fixes #1"'), [
+    text("Fixes #1"),
+  ]);
+});
