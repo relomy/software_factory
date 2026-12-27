@@ -18,6 +18,7 @@ import { sumUsage, type TokenUsage } from "./model-usage.ts";
 import type { SavedStatus, StopCategory } from "./run-outcome-read.ts";
 import { replayFacts } from "./replay-facts.ts";
 import type { NormalisedReviewGate } from "./review-gate.ts";
+import type { RunTiming } from "./run-timing.ts";
 import { readReview } from "./saved-review.ts";
 
 /** The schema of the record; it changes only when a field is removed or its meaning changes. 2: `cost` is the token
@@ -107,6 +108,12 @@ export interface RunRecord {
   stopCategory: StopCategory;
   review: RunRecordReview;
   pullRequest: number | null;
+  /** Whole seconds from the request label to the coordinator's start; null when no label event applies, as in an
+   * automatic Review, or it could not be read (#1072). */
+  queuedSeconds: number | null;
+  /** Whole seconds from the coordinator's start to the run's recorded end, before its report is posted and its workspace
+   * cleaned up; null in an `update-branch` run. */
+  runSeconds: number | null;
   /** A phase's `correctionTurn` is why it was resumed for one; a phase with none has no such field. */
   phases: {
     name: string;
@@ -196,6 +203,17 @@ function secondsBetween(from: unknown, to: unknown) {
   return Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds) : null;
 }
 
+const NO_TIMES = { queuedSeconds: null, runSeconds: null };
+
+// The run's wait and duration, from the times it saved (`run-timing.ts`) and its end.
+function timesOf(saved: unknown, endedAt: unknown) {
+  const { requestedAt, startedAt } = asObject(saved);
+  return {
+    queuedSeconds: secondsBetween(requestedAt, startedAt),
+    runSeconds: secondsBetween(startedAt, endedAt),
+  };
+}
+
 function reviewOf(state: SavedObject, unreadable: boolean): RunRecordReview {
   if (unreadable) return "unknown";
   return readReview(state).gate ?? "not-reviewed";
@@ -271,6 +289,7 @@ function exploreRecord(state: SavedObject): RunRecord {
     stopCategory: category,
     review: "not-reviewed",
     pullRequest: null,
+    ...timesOf(state.timing, asObject(state.timing).endedAt),
     phases: [
       {
         ...phase,
@@ -319,6 +338,7 @@ function updateBranchRecord(state: SavedObject): RunRecord {
     stopCategory: end?.category ?? "factory-fault",
     review: "not-reviewed",
     pullRequest: number,
+    ...NO_TIMES,
     phases: phases.map((name) => ({
       name: closedOrNull(SLUG, name) ?? "unknown",
       attempt: 1,
@@ -383,6 +403,7 @@ export function composeRunRecord(
     stopCategory: stopCategoryOf(outcome),
     review: reviewOf(state, Boolean(unreadable)),
     pullRequest,
+    ...timesOf(state.timing, state.finishedAt),
     phases: history.map((entry) => {
       const correctionTurn = memberOrNull(
         CORRECTION_TURN_KINDS,
@@ -422,11 +443,13 @@ export interface RunRequest {
 }
 
 /** The record of a run that ended before the engine saved anything to read: a refusal, a 403, a crash. It names what
- * the parsed request, the exit code and the closed stop code of the error that ended it say, and nothing more. */
+ * the parsed request, the exit code, the closed stop code of the error that ended it and the run's times say, and nothing
+ * more. */
 export function fallbackRunRecord(
   request: RunRequest,
   exitCode: number,
   error?: unknown,
+  timing?: RunTiming & { endedAt: string },
 ): RunRecord {
   return {
     schema: RUN_RECORD_SCHEMA,
@@ -446,6 +469,9 @@ export function fallbackRunRecord(
         : STOP_CODE_CATEGORY[stopCodeOf(error)],
     review: "not-reviewed",
     pullRequest: null,
+    ...(request.operation === "update-branch"
+      ? NO_TIMES
+      : timesOf(timing, timing?.endedAt)),
     phases: [],
     startingRevision: null,
     modelRequested: null,

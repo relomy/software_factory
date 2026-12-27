@@ -1,6 +1,6 @@
-// The facts of this invocation that a run records once its saved run is loaded or created: the diagnostics link, the report
-// target, the writer identity, and the starting commit or the reviewed pull request. `runTask` calls it where this code was
-// written, under its lease and cleanup.
+// The facts of this invocation that a run records once its saved run is loaded or created: when it was requested and
+// started, the diagnostics link, the report target, the writer identity, and the starting commit or the reviewed pull
+// request. `runTask` calls it where this code was written, under its lease and cleanup.
 import { persist } from "./run-persistence.ts";
 import type { ReportTarget } from "./report.ts";
 import type { WriterIdentity } from "./writer-session.ts";
@@ -9,6 +9,7 @@ import {
   reportRecoveries,
   reportTargets,
 } from "./run-outcome.ts";
+import type { RunTiming } from "./run-timing.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 
 export interface ReviewedPullRequest {
@@ -28,6 +29,7 @@ export interface SeedOptions {
   retryEnded?: boolean;
   resumePublication?: boolean;
   diagnosticsRunId?: string;
+  timing?: RunTiming;
   writerIdentity?: WriterIdentity;
   reviewPullRequest?: ReviewedPullRequest;
   replay?: boolean;
@@ -54,6 +56,10 @@ export async function seedRun(
     diagnosticsRunId,
     reviewPullRequest,
   } = options;
+  // A resumed run holds an earlier invocation's times, which are not this one's.
+  if (options.timing) state.timing = options.timing;
+  else delete state.timing;
+  await persist(statePath, state);
   if (
     !retryEnded &&
     typeof diagnosticsRunId === "string" &&

@@ -7,6 +7,7 @@ import { dropReviewFields } from "../architecture-review-result.ts";
 import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
 import { dropLeadFields, resultShapeError } from "../result-shape.ts";
 import { validateExploreTarget } from "./github.ts";
+import { endTiming } from "./progress.ts";
 import type { ExploreOutput, ExploreRun } from "./progress.ts";
 import { errorMessageText } from "../error-output.ts";
 import { stopCodeOf } from "../stop-code.ts";
@@ -47,6 +48,7 @@ export async function handleExploreFailure(
     renderReport,
     renderDeadlineReport,
   } = run;
+  endTiming(state);
   state.error = errorMessageText(error);
   state.stopCode = stopCodeOf(error);
   if (state.stopCode === "refusal" && progress.stage === "context-loading")

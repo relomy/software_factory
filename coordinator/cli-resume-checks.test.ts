@@ -15,6 +15,7 @@ import {
 } from "./cli-config-fixtures.ts";
 import type { RunnerArguments } from "./cli-config-fixtures.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
+import type { RunRecord } from "./run-record.ts";
 
 async function checksFailedRun(
   {
@@ -369,4 +370,29 @@ test("--resume-checks refuses a saved state that records no check commands", () 
       /records no check commands/,
     );
     assert.deepEqual(resumed.created, []);
+  }));
+
+test("a resumed run records its own times, not the ones its saved run holds", () =>
+  withRoot(async (environment) => {
+    const { args, statePath } = await checksFailedRun(environment);
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    saved.timing = {
+      requestedAt: "2020-01-01T00:00:00.000Z",
+      startedAt: "2020-01-01T01:00:00.000Z",
+    };
+    await writeFile(statePath, JSON.stringify(saved));
+    const written: RunRecord[] = [];
+    await runCli([...args, "--resume-checks"], {
+      env: {},
+      createPhaseRunner: async () => ({
+        run: async () => ({ result: "failed", findings: ["red"] }),
+      }),
+      writeRunRecord: async (record) => {
+        written.push(record);
+      },
+    });
+    const [record] = written;
+    assert.ok(record);
+    assert.equal(record.queuedSeconds, null);
+    assert.ok(record.runSeconds !== null && record.runSeconds < 600);
   }));

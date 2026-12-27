@@ -43,6 +43,8 @@ const record = (over: Partial<RunRecord>): RunRecord => ({
   stopCategory: "completed",
   review: "not-reviewed",
   pullRequest: 7,
+  queuedSeconds: null,
+  runSeconds: null,
   phases: [],
   startingRevision: null,
   modelRequested: null,
@@ -202,6 +204,44 @@ test("repeated mistakes link the pull requests", () => {
   assert.equal(top?.count, 2);
   assert.deepEqual(top?.pullRequests, [{ repository: "o/r", number: 7 }]);
   assert.match(renderReport(report), /https:\/\/github\.com\/o\/r\/pull\/7/u);
+});
+
+test("queue wait and run time are medians per operation, with the runs that had no value counted", () => {
+  const timed = (
+    runId: string,
+    queuedSeconds: number | null,
+    runSeconds: number | null,
+  ) => comment(block(record({ runId, queuedSeconds, runSeconds })));
+  // A record written before the fields existed has neither key.
+  const older = block(record({ runId: "older" })).replace(
+    /^ *"(?:queuedSeconds|runSeconds)": null,\n/gmu,
+    "",
+  );
+  assert.doesNotMatch(older, /queuedSeconds|runSeconds/u);
+  const report = build([
+    timed("a", 0, 100),
+    timed("b", 600, 300),
+    timed("c", 61, 200),
+    timed("d", null, 1000),
+    comment(older),
+    comment(block(explore)),
+  ]);
+  assert.deepEqual(report.times, {
+    implement: {
+      queued: { median: 61, missing: 2 },
+      run: { median: 250, missing: 1 },
+    },
+    explore: {
+      queued: { median: "not-recorded", missing: 1 },
+      run: { median: "not-recorded", missing: 1 },
+    },
+  });
+  const text = renderReport(report);
+  assert.match(text, /^\| implement \| 61 \| 2 \| 250 \| 1 \|$/mu);
+  assert.match(
+    text,
+    /^\| explore \| not recorded \| 1 \| not recorded \| 1 \|$/mu,
+  );
 });
 
 test("comments with a record marker that does not parse count as no record", () => {

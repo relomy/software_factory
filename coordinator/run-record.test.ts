@@ -59,6 +59,11 @@ function endedRun(extra: Record<string, unknown> = {}) {
     automaticRetries: [
       { phase: "implementation", attempt: 1, cause: "network", at: "x" },
     ],
+    timing: {
+      startedAt: "2026-12-15T10:00:00.400Z",
+      requestedAt: "2026-12-15T09:15:00Z",
+    },
+    finishedAt: "2026-12-15T10:12:34.000Z",
     ...extra,
   };
 }
@@ -99,6 +104,8 @@ test("a run that publishes a pull request records every field", () => {
       held: true,
     },
     pullRequest: 1060,
+    queuedSeconds: 2700,
+    runSeconds: 754,
     phases: [{ name: "implementation", attempt: 1, seconds: 150 }],
     startingRevision: COMMIT,
     modelRequested: { provider: "claude", model: "claude-sonnet-5-5" },
@@ -138,6 +145,28 @@ test("the report body, the CLI summary and the job output carry the same record"
   });
   assert.deepEqual(lines, [`${runRecordOutputLine(record)}\n`]);
   assert.deepEqual(JSON.parse(lines[0]!.slice("run-record=".length)), record);
+});
+
+test("a run with no label event has no queue wait, and one saved before its times were kept has neither", () => {
+  const times = (extra: Record<string, unknown>) => {
+    const { queuedSeconds, runSeconds } = composeRunRecord(endedRun(extra));
+    return { queuedSeconds, runSeconds };
+  };
+  const startedAt = "2026-12-15T10:00:00.000Z";
+  assert.deepEqual(times({ timing: { startedAt, requestedAt: null } }), {
+    queuedSeconds: null,
+    runSeconds: 754,
+  });
+  assert.deepEqual(times({ timing: undefined }), {
+    queuedSeconds: null,
+    runSeconds: null,
+  });
+  // A label stamped after the start (two clocks) is not a wait.
+  assert.equal(
+    times({ timing: { startedAt, requestedAt: "2026-12-15T10:00:09Z" } })
+      .queuedSeconds,
+    null,
+  );
 });
 
 test("a record saved before the counts existed reads them as unknown, not zero", () => {
@@ -302,6 +331,14 @@ test("an Explore run that ended inconclusive is completed, and a deadline is a t
       terminationReason: "normal",
       ...extra,
     });
+  const timed = explore({
+    timing: {
+      startedAt: "2026-12-15T10:00:00.000Z",
+      requestedAt: "2026-12-15T09:58:00Z",
+      endedAt: "2026-12-15T10:01:00.000Z",
+    },
+  });
+  assert.deepEqual([timed.queuedSeconds, timed.runSeconds], [120, 60]);
   const inconclusive = explore({});
   // A record saved before the exploration's facts were kept, or by a run that never started it.
   assert.deepEqual(inconclusive.phases, [
@@ -429,6 +466,34 @@ test("a refusal or a crash still yields a record from the parsed request and the
   assert.equal(
     fallbackRunRecord({ ...request, operation: null }, 0).operation,
     null,
+  );
+});
+
+test("the fallback record carries the wait and the run's time so far, or null", () => {
+  const timing = {
+    startedAt: "2026-12-15T10:00:00.000Z",
+    requestedAt: "2026-12-15T09:59:00Z",
+  };
+  const times = (record: ReturnType<typeof fallbackRunRecord>) => [
+    record.queuedSeconds,
+    record.runSeconds,
+  ];
+  const endedAt = "2026-12-15T10:00:05.000Z";
+  assert.deepEqual(
+    times(fallbackRunRecord(request, 1, undefined, { ...timing, endedAt })),
+    [60, 5],
+  );
+  assert.deepEqual(times(fallbackRunRecord(request, 1)), [null, null]);
+  assert.deepEqual(
+    times(
+      fallbackRunRecord(
+        { ...request, operation: "update-branch" },
+        1,
+        undefined,
+        { ...timing, endedAt },
+      ),
+    ),
+    [null, null],
   );
 });
 

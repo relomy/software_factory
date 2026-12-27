@@ -13,6 +13,7 @@ import type { ConversationLocker } from "./request-lock.ts";
 import type { RunRepositoryMetadata } from "./run-repository.ts";
 import type { ActivityTarget } from "./activity.ts";
 import type { SeedOptions } from "./run-start.ts";
+import type { RunTiming } from "./run-timing.ts";
 import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
 import { parseExecutionConfig } from "./execution-config-validation.ts";
 import { gitChildEnv } from "./git-env.ts";
@@ -125,6 +126,7 @@ export interface ExecutionDeps {
   summarizeInActions: boolean;
   setRequestSummary: (facts: unknown) => void;
   writeRunRecord: WriteRunRecord;
+  timing: RunTiming;
 }
 
 export async function readSavedState(stateDirectory: string, taskId: string) {

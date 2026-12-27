@@ -37,6 +37,7 @@ import { withStopCode } from "./stop-code.ts";
 import { writeRunRecordOutput } from "./actions-summary.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import { composeRunRecord } from "./run-record.ts";
+import { startRunTiming, type RunTiming } from "./run-timing.ts";
 import { buildRunSummary } from "./run-summary.ts";
 
 type ModelSelection = ParsedExploreOptions["modelSelection"];
@@ -50,6 +51,7 @@ interface ExploreDependencies {
   saveRecord?: ExploreRun["saveRecord"];
   canonicalDirectory?: string;
   writeRunRecord?: WriteRunRecord;
+  timing?: RunTiming;
 }
 
 // An operator's model flags, settled before the run starts: one that is refused is a usage error and leaves no label,
@@ -119,6 +121,26 @@ async function startOrReport(
   }
 }
 
+// Runs an operation until it settles or the signal aborts, whichever is first.
+function boundedBy(signal: AbortSignal): ExploreRun["bounded"] {
+  return async <T>(operation: () => T | Promise<T>): Promise<T> => {
+    signal.throwIfAborted();
+    let abort!: () => void;
+    const interrupted = new Promise<never>((_, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+    });
+    try {
+      return await Promise.race([
+        Promise.resolve().then(operation),
+        interrupted,
+      ]);
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+  };
+}
+
 export async function runExploreCommand(
   args: string[],
   {
@@ -129,6 +151,7 @@ export async function runExploreCommand(
     saveRecord = saveRecordAtomically,
     canonicalDirectory = defaultStateDirectory(),
     writeRunRecord = writeRunRecordOutput,
+    timing = startRunTiming(),
   }: ExploreDependencies,
 ) {
   const { publishing, options, repo } = parseExploreOptions(args);
@@ -195,6 +218,7 @@ export async function runExploreCommand(
       repo,
       issue: options.issue,
       startingCommit: head,
+      timing: { ...timing },
       executionConfig: { ...options, claudeTokenFile: undefined },
       investigationOutcome: null,
       terminationReason: null,
@@ -233,22 +257,7 @@ export async function runExploreCommand(
       controller.abort(new Error("Explore interrupted"));
     process.once("SIGINT", onInterrupt);
     process.once("SIGTERM", onInterrupt);
-    const bounded = async <T>(operation: () => T | Promise<T>): Promise<T> => {
-      signal.throwIfAborted();
-      let abort!: () => void;
-      const interrupted = new Promise<never>((_, reject) => {
-        abort = () => reject(signal.reason);
-        signal.addEventListener("abort", abort, { once: true });
-      });
-      try {
-        return await Promise.race([
-          Promise.resolve().then(operation),
-          interrupted,
-        ]);
-      } finally {
-        signal.removeEventListener("abort", abort);
-      }
-    };
+    const bounded = boundedBy(signal);
     // From here the run's own lifecycle ends its label (`finalizeExplore`).
     settingUp = false;
     try {

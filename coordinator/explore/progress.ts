@@ -1,6 +1,6 @@
 // The shared context of an Explore run's lifecycle: the locals that the investigation, the failure handler and the
 // finalization read, and the progress holder that the investigation writes and the other two read afterwards, with the
-// exploration phase's facts: its start, end and sessions. Private to `coordinator/explore.ts`.
+// exploration phase's facts: its start, end and sessions, and the run's own end. Private to `coordinator/explore.ts`.
 import { upsertSession } from "../model-commands.ts";
 import type {
   ActiveWriterIdentity,
@@ -9,6 +9,7 @@ import type {
 import type { ExecutionDeps } from "../execution-inputs.ts";
 import type { ModelCommandsRecord } from "../model-commands.ts";
 import type { TokenUsage } from "../model-usage.ts";
+import type { RunTiming } from "../run-timing.ts";
 import type { PhaseFacts } from "../run-summary.ts";
 import type { RestEntry } from "../trusted-text.ts";
 import type { createExplorePersistence } from "./persistence.ts";
@@ -67,6 +68,8 @@ export interface ExploreRunState {
   repo: string;
   issue: number;
   startingCommit: string;
+  /** `endedAt` is absent until the investigation ends (`endTiming`). */
+  timing: RunTiming & { endedAt?: string };
   runRepository?: ExploreRunRepository;
   executionConfig: {
     repositoryPath?: string;
@@ -199,6 +202,12 @@ export interface ExploreRun extends ExplorePersistence {
   };
   deadline: ReturnType<typeof setTimeout>;
   onInterrupt: () => void;
+}
+
+/** Saves the run's end once, before its first report is rendered, so every report of the run and its job output give the
+ * same run time. */
+export function endTiming({ timing }: Pick<ExploreRunState, "timing">) {
+  timing.endedAt ??= new Date().toISOString();
 }
 
 type ExplorationRun = Pick<ExploreRun, "state" | "progress">;

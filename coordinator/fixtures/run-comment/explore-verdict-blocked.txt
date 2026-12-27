@@ -16,6 +16,7 @@ Outcome: ⚠️ Needs you: the issue is blocked
 Run: <RUN-ID>
 Starting revision: <STARTING-REVISION>
 Writer: operator (gh-fallback)
+Queue wait: not recorded · Run time: 1m 30s
 Tokens: not reported
 
 </details>
@@ -98,6 +99,8 @@ No linked references were found in the originating discussion.
   "stopCategory": "completed",
   "review": "not-reviewed",
   "pullRequest": null,
+  "queuedSeconds": null,
+  "runSeconds": 90,
   "phases": [
     {
       "name": "exploration",

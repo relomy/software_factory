@@ -49,12 +49,12 @@ coordinator step.
 The sender calls `workflow_dispatch` with `ref: main` and these string inputs,
 and no others:
 
-| Input            | Required | Value                                                                                                       |
-| ---------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
-| `target_repo`    | yes      | The served repository, `<owner>/<repo>`                                                                     |
-| `operation`      | yes      | `implement`, `explore` or `review`                                                                          |
-| `number`         | yes      | The issue number, or for `review` the pull request number, in `target_repo`                                 |
-| `label_event_id` | no       | The ID of the `labeled` [issue event](https://docs.github.com/en/rest/issues/events) for exactly that label |
+| Input            | Required | Value                                                                                                                                                                            |
+| ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `target_repo`    | yes      | The served repository, `<owner>/<repo>`                                                                                                                                          |
+| `operation`      | yes      | `implement`, `explore` or `review`                                                                                                                                               |
+| `number`         | yes      | The issue number, or for `review` the pull request number, in `target_repo`                                                                                                      |
+| `label_event_id` | no       | The ID of the `labeled` [issue event](https://docs.github.com/en/rest/issues/events) for exactly that label; the coordinator also reads its time for the run record's queue wait |
 
 The receiver's job runs only on `refs/heads/main`, and only when `github.actor`
 equals `github.repository_owner`, the owner of `relomy/factory_ops`

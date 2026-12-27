@@ -39,6 +39,7 @@ import {
 } from "./setup.ts";
 import {
   addExplorationSession,
+  endTiming,
   endExploration,
   startExploration,
 } from "./progress.ts";
@@ -47,6 +48,7 @@ import type {
   ExploreEvidence,
   ExploreGithub,
   ExploreIssue,
+  ExploreOutput,
   ExploreRun,
   ExploreRunRepository,
 } from "./progress.ts";
@@ -102,6 +104,26 @@ const modelRefusalFacts = (
   runId: null,
   issue,
 });
+
+// The submitted result as the report uses it: its shape checked, the other kind's fields dropped, the setup notes added.
+function checkedOutput(
+  explored: ExploreOutput & { result: string },
+  setupNotes: (SetupNote | undefined)[],
+  architectureReview: boolean | undefined,
+) {
+  const invalid = resultShapeError("exploration", explored, {
+    architectureReview,
+  });
+  if (invalid) throw new Error(invalid);
+  if (architectureReview) dropLeadFields(explored);
+  else dropReviewFields(explored);
+  // Said after the lead fields are dropped, so an architecture review keeps it, and checked again as saved.
+  const notes = setupNotes.filter((note) => note !== undefined);
+  const output = notes.reduce(withSetupNote, explored);
+  const unfit = resultShapeError("exploration", output, { architectureReview });
+  if (unfit) throw new Error(unfit);
+  return output;
+}
 
 export async function runExploreInvestigation(run: InvestigationRun) {
   const {
@@ -331,25 +353,17 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   };
   const { output: explored, note: setupNote } =
     await exploreWithSetupFallback().finally(() => endExploration(run));
-  const { architectureReview } = state;
-  const invalid = resultShapeError("exploration", explored, {
-    architectureReview,
-  });
-  if (invalid) throw new Error(invalid);
-  if (architectureReview) dropLeadFields(explored);
-  else dropReviewFields(explored);
-  // Said after the lead fields are dropped, so an architecture review keeps it, and checked again as saved.
-  const notes = [configNote, setupNote].filter(
-    (note): note is SetupNote => note !== undefined,
+  const output = checkedOutput(
+    explored,
+    [configNote, setupNote],
+    state.architectureReview,
   );
-  const output = notes.reduce(withSetupNote, explored);
-  const unfit = resultShapeError("exploration", output, { architectureReview });
-  if (unfit) throw new Error(unfit);
   retainExperiments(output);
   state.investigationOutcome = output.result;
   if (output.verdict) state.verdict = output.verdict;
   state.terminationReason = "normal";
   state.history.push({ phase: "exploration", result: output });
+  endTiming(state);
   state.report = renderReport(output);
   save();
   await closeExecution(progress.runner, { discard: !state.runRepository });

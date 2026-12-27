@@ -12,6 +12,8 @@ export const INLINE_REVIEW_OPERATIONS = {
   reviews: "pull request review list",
   post: "pull request review post",
 } as const;
+/** The operation label of the read of the event that requested a run, as `run-timing.ts` attaches it. */
+export const REQUEST_EVENT_OPERATION = "read request event";
 const ACTIVITY_LABEL_OPERATIONS = [
   "activity label read",
   "activity label existence read",
@@ -37,6 +39,8 @@ const API_OPERATION_LABELS = [
   "read issue",
   // The same issue's rendered HTML, whose signed image addresses the run's inputs folder is downloaded from (`issue-images.ts`).
   "read issue images",
+  // The label event that requested the run, read for its time (`run-timing.ts`).
+  REQUEST_EVENT_OPERATION,
   // Review admission's read of the issue its pull request closes (`issue-fetcher.ts`).
   "read source issue",
   "read pull request",
@@ -164,14 +168,15 @@ export function isFailedInlineReview(
 }
 /**
  * Whether a failed call leaves the App session open, and how: `missing-label` (an absent activity label, thrown as a
- * 404), `refused` (a refused lock, reference read or missing source issue, thrown with the status only) or `inline`
- * (a failed inline review call). Undefined stops the session. `guardedGh` and the shared `fakeGh` both decide here.
+ * 404), `refused` (a refused lock, reference read or missing source issue, thrown with the status only), `inline`
+ * (a failed inline review call) or `request-event` (any failure of the read that only times the queue wait: a bad
+ * credential stops the session at the next call). Undefined stops the session. `guardedGh` and the shared `fakeGh` both decide here.
  */
 export function toleratedFailure(
   error: WriterFailureInput,
   operation: string,
   activityLabel: string | undefined,
-): "missing-label" | "refused" | "inline" | undefined {
+): "missing-label" | "refused" | "inline" | "request-event" | undefined {
   if (isMissingActivityLabel(error, operation, activityLabel))
     return "missing-label";
   if (
@@ -181,6 +186,7 @@ export function toleratedFailure(
   )
     return "refused";
   if (isFailedInlineReview(error, operation)) return "inline";
+  if (operation === REQUEST_EVENT_OPERATION) return "request-event";
   return undefined;
 }
 export function refusedConversationLockError(error: WriterFailureInput) {

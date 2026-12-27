@@ -29,6 +29,7 @@ import {
   modelCommandsSection,
   modelSelectionSection,
   renderRunComment,
+  timesLine,
   tokensLine,
 } from "./run-comment.ts";
 import type { ModelCommandsRecord } from "./model-commands.ts";
@@ -308,6 +309,7 @@ function composeReport(
       [
         ...retryReportLines(state),
         `## Factory run ${state.taskId}: ${state.status}`,
+        timesLine(record),
         tokensLine(record.cost),
       ].join("\n"),
     ),

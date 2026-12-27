@@ -54,6 +54,23 @@ function retryRefusalFacts(
 ) {
   return { code, taskId, runId, ...source };
 }
+// What a failed phase left in the run repository's task workspace, read from git: the head of the task ref and
+// whether the worktree is dirty. The in-run retry of a transient fault repeats only a phase that left nothing.
+function inspectTaskWorkspace(repository: unknown) {
+  const { repositoryPath, taskRef, taskWorkspace } =
+    parseRecordedRunRepository(repository);
+  return {
+    head: hostGit(repositoryPath, "rev-parse", taskRef),
+    dirty:
+      taskWorkspace !== undefined &&
+      hostGit(
+        taskWorkspace,
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+      ) !== "",
+  };
+}
 // Three non-null assertions, links the types cannot express (a guard would be new behaviour):
 // `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`), and
 // `options.issue!` and `sourceIssue!` in a retry refusal (a retry is routed from `--issue`, which names the source issue).
@@ -77,6 +94,7 @@ export async function executeAdmittedRun(
     summarizeInActions,
     setRequestSummary,
     writeRunRecord,
+    timing,
   }: ExecutionDeps,
 ): Promise<number> {
   const diagnosticsDirectory = resolve(stateDirectory, "diagnostics", task.id);
@@ -214,23 +232,7 @@ export async function executeAdmittedRun(
               restoreTaskRef: true,
             })
           : reconcileRunRepository(metadata, { git: hostGit }),
-      // What a failed phase left in the run repository's task workspace, read from git: the head of the task ref and
-      // whether the worktree is dirty. The in-run retry of a transient fault repeats only a phase that left nothing.
-      inspectTaskWorkspace: (repository: unknown) => {
-        const { repositoryPath, taskRef, taskWorkspace } =
-          parseRecordedRunRepository(repository);
-        return {
-          head: hostGit(repositoryPath, "rev-parse", taskRef),
-          dirty:
-            taskWorkspace !== undefined &&
-            hostGit(
-              taskWorkspace,
-              "status",
-              "--porcelain",
-              "--untracked-files=all",
-            ) !== "",
-        };
-      },
+      inspectTaskWorkspace,
       intervention: options.intervention,
       ...(writers
         ? {
@@ -281,6 +283,7 @@ export async function executeAdmittedRun(
             deadlineMinutes: options.deadlineMinutes,
           },
       diagnosticsRunId: lifecycle.runId,
+      timing,
       observer: createLangfuseObserver({
         diagnostic: (message) => console.error(message),
       }),
