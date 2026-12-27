@@ -10,7 +10,6 @@ import {
 } from "../explore-context.ts";
 import { selectExplorePrompt } from "../explore-prompt-selection.ts";
 import { hostGit } from "../host-git.ts";
-import { upsertSession } from "../model-commands.ts";
 import { writePrivate } from "../private-files.ts";
 import { selectedModelOptions } from "../model-selection.ts";
 import { lockRequestConversation } from "../request-lock.ts";
@@ -38,6 +37,11 @@ import {
   withSetupNote,
   type SetupNote,
 } from "./setup.ts";
+import {
+  addExplorationSession,
+  endExploration,
+  startExploration,
+} from "./progress.ts";
 import type {
   ExploreComment,
   ExploreEvidence,
@@ -233,7 +237,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     JSON.stringify(task, null, 2),
   );
   progress.stage = "execution";
-  progress.exploration.startedAt = new Date().toISOString();
+  startExploration(run);
   // Acceptance (lifecycle, association, attempt, policy) then label addition happen once the agent can start real
   // work: from the runner's readiness signal, or just before a runner that has no pre-work of its own.
   let acceptance: Promise<unknown> | undefined;
@@ -250,14 +254,10 @@ export async function runExploreInvestigation(run: InvestigationRun) {
       }),
     );
   const explore = async (setupRan: boolean) => {
-    try {
-      const submitted = await runExploration(setupRan);
-      // Kept as submitted: the checks below drop fields from it and add notes to it.
-      progress.exploration.submittedResult = structuredClone(submitted);
-      return submitted;
-    } finally {
-      progress.exploration.endedAt = new Date().toISOString();
-    }
+    const submitted = await runExploration(setupRan);
+    // Kept as submitted: the checks below drop fields from it and add notes to it.
+    progress.exploration.submittedResult = structuredClone(submitted);
+    return submitted;
   };
   const runExploration = (setupRan: boolean) =>
     bounded(() =>
@@ -275,10 +275,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
           if (evidence.resolvedModel)
             (state.modelObservations ??= []).push(evidence.resolvedModel);
           if (evidence.modelCommands)
-            progress.exploration.sessions = upsertSession(
-              progress.exploration.sessions,
-              evidence.modelCommands,
-            );
+            addExplorationSession(run, evidence.modelCommands);
           const path = join(
             "evidence",
             id,
@@ -333,7 +330,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     }
   };
   const { output: explored, note: setupNote } =
-    await exploreWithSetupFallback();
+    await exploreWithSetupFallback().finally(() => endExploration(run));
   const { architectureReview } = state;
   const invalid = resultShapeError("exploration", explored, {
     architectureReview,

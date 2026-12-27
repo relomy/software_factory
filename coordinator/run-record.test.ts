@@ -303,7 +303,14 @@ test("an Explore run that ended inconclusive is completed, and a deadline is a t
       ...extra,
     });
   const inconclusive = explore({});
-  assert.deepEqual(inconclusive.cost, { run: "not-reported", phases: [] });
+  // A record saved before the exploration's facts were kept, or by a run that never started it.
+  assert.deepEqual(inconclusive.phases, [
+    { name: "exploration", attempt: 1, seconds: null },
+  ]);
+  assert.deepEqual(inconclusive.cost, {
+    run: "not-reported",
+    phases: [{ name: "exploration", attempt: 1, tokens: "not-reported" }],
+  });
   assert.equal(inconclusive.stopCategory, "completed");
   assert.deepEqual(inconclusive.explore, {
     outcome: "inconclusive",
@@ -612,7 +619,7 @@ test("a saved usage that is not a set of counts is not reported", () => {
   assert.equal(record.cost.run, "not-reported");
 });
 
-test("a fallback record and an Explore record have no phases and report no cost", () => {
+test("a fallback record has no phases and reports no cost", () => {
   assert.deepEqual(fallbackRunRecord(request, 1).cost, {
     run: "not-reported",
     phases: [],

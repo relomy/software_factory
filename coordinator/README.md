@@ -209,7 +209,7 @@ Mentions in model-written prose (#1402, `mentions.ts`): `neutralizeMentions` put
 
 `Model commands` (#70, `model-commands.ts`, laid out by `run-comment.ts`) counts every shell command the model ran, Claude `Bash` calls and Codex command executions, and lists the first five failing commands with their exit code or error flag. Each turn's native session file is read line by line, with no size limit and no allow-list; the commands and the session path are saved in the phase's history entry, and the path is never published. A session that cannot be found or read is recorded as unavailable and the section says so. A Claude session's subagent commands are included only when their transcripts sit in the `<session>/subagents/` directory beside the session file; a subagent transcript elsewhere is not read. Command text is cut at 1000 characters, shown on one line in a fenced block, with host paths, markers, `<details>` tags and mentions made inert.
 
-An Explore report leads with its verdict, one-line reason and key points (an architecture review, which has none, leads with its heading). The run header, the model selection, the full write-up and the run record follow, each collapsed.
+An Explore report leads with its verdict, one-line reason and key points (an architecture review, which has none, leads with its heading). The run header, the model selection, the full write-up and the run record follow, each collapsed. The run header has the same `Tokens:` line as the other reports.
 
 ## Run record
 

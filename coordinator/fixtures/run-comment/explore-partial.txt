@@ -15,6 +15,7 @@ Outcome: ⏱ Timed out
 Run: <RUN-ID>
 Starting revision: <STARTING-REVISION>
 Writer: operator (gh-fallback)
+Tokens: not reported
 
 </details>
 
@@ -100,7 +101,7 @@ No linked references were found in the originating discussion.
     {
       "name": "exploration",
       "attempt": 1,
-      "seconds": null
+      "seconds": 1800
     }
   ],
   "startingRevision": "<STARTING-REVISION>",
@@ -108,7 +109,13 @@ No linked references were found in the originating discussion.
   "modelResolved": "unknown",
   "cost": {
     "run": "not-reported",
-    "phases": []
+    "phases": [
+      {
+        "name": "exploration",
+        "attempt": 1,
+        "tokens": "not-reported"
+      }
+    ]
   },
   "automaticRetries": [],
   "workspace": null

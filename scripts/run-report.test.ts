@@ -154,6 +154,31 @@ test("missing seconds and tokens are not recorded, never zero", () => {
   );
 });
 
+test("an Explore record with seconds and tokens fills the Explore row, beside one that has neither", () => {
+  const exploration = { name: "exploration", attempt: 1 };
+  const measured = {
+    ...explore,
+    runId: "run-4",
+    phases: [{ ...exploration, seconds: 90 }],
+    cost: {
+      run: tokens(1000, 100),
+      phases: [{ ...exploration, tokens: tokens(1000, 100) }],
+    },
+  };
+  const step = build([
+    comment(block(measured)),
+    comment(block(explore)),
+  ]).steps.find((entry) => entry.name === "Explore");
+  assert.deepEqual(step, {
+    name: "Explore",
+    seconds: 90,
+    // 1000 input, 100 output at 5, 100 cache reads at 0.1 and 10 cache writes at 2.
+    tokens: 1530,
+    missingSeconds: 1,
+    missingTokens: 1,
+  });
+});
+
 test("fixes split by severity and mistake type, not-recorded kept apart", () => {
   const report = build([comment(block(implement)), comment(block(separate))]);
   const inRun = report.fixes["Review inside the run"];

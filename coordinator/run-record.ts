@@ -170,15 +170,13 @@ function savedUsage(saved: SavedObject): TokenUsage | null {
     : { input, output, cacheRead, cacheWrite, peakContext };
 }
 
-// The usage a phase's sessions saved, summed; not reported when it saved none or any of its sessions gave none.
-function phaseTokens(entry: SavedObject): RunRecordTokens {
-  const sessions = Array.isArray(entry.modelCommands)
-    ? entry.modelCommands.map(asObject)
-    : [];
+// The usage a phase's saved sessions gave, summed; not reported when it saved none or any of its sessions gave none.
+function phaseTokens(saved: unknown): RunRecordTokens {
+  const sessions = Array.isArray(saved) ? saved.map(asObject) : [];
   const usages = sessions.map((session) => savedUsage(asObject(session.usage)));
   if (!usages.length || usages.includes(null)) return "not-reported";
-  // Summing is safe: a resumed turn reuses its session file, which `phase-execution.ts` replaces by path, and a phase's
-  // other sessions are fresh ones with no message in common.
+  // Summing is safe: a resumed turn reuses its session file, which `upsertSession` replaces by path before the phase is
+  // saved, and a phase's other sessions are fresh ones with no message in common.
   return sumUsage(usages.flatMap((usage) => (usage ? [usage] : [])));
 }
 
@@ -252,6 +250,9 @@ function exploreRecord(state: SavedObject): RunRecord {
   const observations = Array.isArray(state.modelObservations)
     ? state.modelObservations
     : [];
+  // Absent from a run whose exploration never started and from a record saved before it was kept (#1446).
+  const exploration = asObject(state.exploration);
+  const phase = { name: "exploration", attempt: 1 };
   return {
     schema: RUN_RECORD_SCHEMA,
     operation: "explore",
@@ -270,9 +271,14 @@ function exploreRecord(state: SavedObject): RunRecord {
     stopCategory: category,
     review: "not-reviewed",
     pullRequest: null,
-    phases: [{ name: "exploration", attempt: 1, seconds: null }],
+    phases: [
+      {
+        ...phase,
+        seconds: secondsBetween(exploration.startedAt, exploration.endedAt),
+      },
+    ],
     ...provenanceOf(state, observations),
-    cost: { run: "not-reported", phases: [] },
+    cost: costOf([{ ...phase, tokens: phaseTokens(exploration.sessions) }]),
     automaticRetries: [],
     workspace: null,
   };
@@ -394,7 +400,7 @@ export function composeRunRecord(
       history.map((entry) => ({
         name: closedOrNull(SLUG, entry.phase) ?? "unknown",
         attempt: count(entry.attempt),
-        tokens: phaseTokens(entry),
+        tokens: phaseTokens(entry.modelCommands),
       })),
     ),
     automaticRetries: retries.map((retry) => ({
