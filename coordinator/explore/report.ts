@@ -268,7 +268,7 @@ export function createExploreReports({
   const runDetails = (end: SummaryEnd, { cost }: RunRecord) =>
     collapsed(
       "Run",
-      `Outcome: ${exploreOutcomeAndAction(end).outcome}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${writerText(state.writerIdentity)}\n${tokensLine(cost)}${state.explorePromptNote ? `\n\n> **Note:** ${state.explorePromptNote}` : ""}`,
+      `Outcome: ${exploreOutcomeAndAction(end).outcome}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${writerText(state.writerIdentity)}${state.explorePromptNote ? `\n\n> **Note:** ${state.explorePromptNote}\n` : ""}\n${tokensLine(cost)}`,
     );
   // The requested model and what each phase observed.
   const modelDetails = () =>

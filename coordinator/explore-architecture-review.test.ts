@@ -109,7 +109,7 @@ for (const [name, entry, note] of [
     // The note is the only difference from an ordinary report.
     assert.ok(fallback.comment.includes(`\n\n> **Note:** ${note}\n\n`));
     assert.equal(
-      fallback.comment.replace(`> **Note:** ${note}\n\n`, ""),
+      fallback.comment.replace(`\n> **Note:** ${note}\n\n`, ""),
       ordinary.comment,
     );
   });

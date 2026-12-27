@@ -213,6 +213,7 @@ test("a session read after the deadline ended the exploration changes neither re
     await late;
     return new Promise(() => {});
   });
+  assert.ok(late, "the turn reached its late session read");
   await late;
   assert.deepEqual(run.record.cost, cost("not-reported"));
   assert.deepEqual(run.summary.runRecord, run.record);
