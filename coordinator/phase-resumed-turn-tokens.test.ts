@@ -19,11 +19,22 @@ const COMMIT = "a".repeat(40);
 const PUBLISHED = "b".repeat(40);
 
 // How the resumed turn ends: it throws, or the run's deadline passes during it.
+// The error the phase fails with is the run's own: a throw is reported as a failed resume, a deadline stays as it was.
 const ENDS = {
-  throws: (): never => {
-    throw Object.assign(new Error("claude exited with code 1"), {
-      name: "AgentError",
-    });
+  throws: {
+    end: (): never => {
+      throw Object.assign(new Error("claude exited with code 1"), {
+        name: "AgentError",
+      });
+    },
+    failure: /Resuming the model after a turn with no valid result failed/u,
+  },
+  "is cut off by the deadline": {
+    end: (deadline: AbortController): never => {
+      deadline.abort(new Error("deadline"));
+      throw new Error("aborted");
+    },
+    failure: /^Error: (aborted|deadline)$/u,
   },
 };
 
@@ -112,26 +123,20 @@ async function failedPhase(
   }
 }
 
-for (const [how, end] of Object.entries(ENDS)) {
+for (const [how, { end, failure }] of Object.entries(ENDS)) {
   test(`an Implement phase whose resumed turn ${how} reports its tokens as not reported`, async () => {
     const { error, tokens } = await failedPhase(
       "implementation",
       "I will move on to the fixes next.",
       end,
     );
-    assert.match(
-      String(error),
-      /Resuming the model after a turn with no valid result failed/u,
-    );
+    assert.match(String(error), failure);
     assert.equal(tokens, "not-reported");
   });
 
   test(`a Review phase whose check turn ${how} reports its tokens as not reported`, async () => {
     const { error, tokens } = await failedPhase("review", "Reviewed.", end);
-    assert.match(
-      String(error),
-      /Resuming the model after a turn with no valid result failed/u,
-    );
+    assert.match(String(error), failure);
     assert.equal(tokens, "not-reported");
   });
 }
