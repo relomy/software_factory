@@ -63,8 +63,8 @@ interface ReviewerHead {
 }
 
 /** A normalized review result, one variant per branch of `normalizeReview`. The reviewed head is required for
- * `reviewed` and for a `question` that carries one; `blocked` and a `question` without one may omit it. A variant that cannot carry `head` or `findings` declares it `undefined`, so a reader needs no
- * probe for it. */
+ * `reviewed` and for a `question` that carries one; `blocked` and a `question` without one may omit it. A variant that
+ * cannot carry `head` or `findings` declares it `undefined`, so a reader needs no probe for it. */
 export type ReviewResult = ReviewNarrative &
   (
     | (ReviewerHead & {
