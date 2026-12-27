@@ -142,9 +142,6 @@ export function makeFinalReview({
     publish?: boolean;
   } = {}) => {
     review ??= await phase("review", { head: publishedHead });
-    // A missing reviewed head passes here, for every result, though the review phase's type requires one for all but
-    // `reviewed`, `blocked` and a question without one. The run flow's review switch throws on a missing reviewed head
-    // for those results; whether the two should agree is decided in #789 (③). Until then this stays as it is.
     if (
       review.reviewedHead !== undefined &&
       review.reviewedHead !== publishedHead

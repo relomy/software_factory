@@ -62,15 +62,14 @@ interface ReviewerHead {
   head?: string;
 }
 
-/** A normalized review result, one variant per branch of `normalizeReview`. The reviewed head is optional for
- * `reviewed`, `blocked` and a `question` without one; it is required for every other result, including a `question`
- * that carries one. A variant that cannot carry `head` or `findings` declares it `undefined`, so a reader needs no
+/** A normalized review result, one variant per branch of `normalizeReview`. The reviewed head is required for
+ * `reviewed` and for a `question` that carries one; `blocked` and a `question` without one may omit it. A variant that cannot carry `head` or `findings` declares it `undefined`, so a reader needs no
  * probe for it. */
 export type ReviewResult = ReviewNarrative &
   (
     | (ReviewerHead & {
         result: "reviewed";
-        reviewedHead?: string;
+        reviewedHead: string;
         /** The pull request body the reviewer rewrote, rendered by the coordinator, or why it is invalid. */
         prBody?: string;
         prTextError?: string;
@@ -289,8 +288,8 @@ function normalizeReview(value: RawResult): ReviewResult {
   if (value.result === "reviewed")
     return {
       result: "reviewed",
+      reviewedHead: requireHead(value.reviewedHead, "reviewed head"),
       ...optionalHead(value),
-      ...optionalReviewedHead(value),
       ...narrative,
       ...readReviewFindings(value),
       ...(value.prReview === true ? { prReview: true as const } : {}),

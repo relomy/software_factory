@@ -168,7 +168,11 @@ test("a reviewer commit with an unusable pull request body ends failed", async (
       if (phase === "implementation")
         return { result: "implemented", head: implemented, ...prText };
       if (phase === "checks") return { result: "passed" };
-      return { result: "reviewed", head: await commit(work, "three\n") };
+      return {
+        result: "reviewed",
+        reviewedHead: implemented,
+        head: await commit(work, "three\n"),
+      };
     },
     async (work) => {
       implemented = await commit(work, "two\n");

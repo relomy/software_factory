@@ -85,6 +85,26 @@ for (const reviewedHead of [undefined, start]) {
   });
 }
 
+for (const mode of ["review", "local"] as const) {
+  test(`${mode}: a reviewed result without a reviewed head fails and publishes nothing`, async () => {
+    await assert.rejects(
+      runReview(
+        { result: "reviewed", reviewedHead: undefined, summary },
+        { mode },
+      ),
+      /reviewed head must be a full 40- or 64-character lowercase Git object id/u,
+    );
+  });
+
+  test(`${mode}: a blocked result without a reviewed head still stops for a human`, async () => {
+    const { status } = await runReview(
+      { result: "blocked", blocker: "Could not verify.", summary },
+      { mode },
+    );
+    assert.equal(status, "needs-human");
+  });
+}
+
 test("details without a summary appear in the linked comment with factory markers neutralized", async () => {
   const reviewTag = reviewMarker("stopped-review");
   const reportTag = reportMarker("stopped-review");

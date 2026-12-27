@@ -45,6 +45,7 @@ for (const provider of ["codex", "claude"])
             reviewed = git(work, "rev-parse", "HEAD");
             return {
               result: "reviewed",
+              reviewedHead: context.currentHead,
               head: reviewed,
               summary: "Tightened",
               ...prText,

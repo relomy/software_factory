@@ -321,7 +321,11 @@ test("a read-only phase after the first GitHub write is retried: only a phase th
         return { result: "implemented", head: implemented, ...prText };
       if (phase === "checks") return { result: "passed" };
       if (++reviews === 1) throw reset();
-      return { result: "reviewed", head: implemented };
+      return {
+        result: "reviewed",
+        reviewedHead: implemented,
+        head: implemented,
+      };
     },
     {
       publish: true,

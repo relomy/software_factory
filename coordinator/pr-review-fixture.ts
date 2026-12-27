@@ -247,7 +247,11 @@ export async function reviewThroughPrompt(
       seen.context = context;
       seen.built = await buildPhasePrompt("review", task, context, []);
       Object.assign(seen, runPromptCommands(seen.built, work));
-      return { result: "reviewed", summary: "Looked at it" };
+      return {
+        result: "reviewed",
+        reviewedHead: context.currentHead,
+        summary: "Looked at it",
+      };
     },
   };
   const state = await runTask(task, runner, stateDirectory, {

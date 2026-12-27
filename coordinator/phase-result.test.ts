@@ -343,11 +343,6 @@ tables(
   "review",
   [
     {
-      name: "reviewed without a reviewed head",
-      value: { result: "reviewed" },
-      expected: { result: "reviewed" },
-    },
-    {
       name: "reviewed with a reviewed head, the head it left and its review text",
       value: {
         result: "reviewed",
@@ -395,22 +390,29 @@ tables(
     },
     {
       name: "reviewed with a valid PR body",
-      value: { result: "reviewed", ...prText },
-      expected: { result: "reviewed", prBody },
+      value: { result: "reviewed", reviewedHead: reviewed, ...prText },
+      expected: { result: "reviewed", reviewedHead: reviewed, prBody },
     },
     {
       name: "reviewed with a stray prTitle by ignoring it",
-      value: { result: "reviewed", prTitle: "ignored", ...prText },
-      expected: { result: "reviewed", prBody },
+      value: {
+        result: "reviewed",
+        reviewedHead: reviewed,
+        prTitle: "ignored",
+        ...prText,
+      },
+      expected: { result: "reviewed", reviewedHead: reviewed, prBody },
     },
     {
       name: "reviewed with only some of the PR text fields as a PR text error",
       value: {
         result: "reviewed",
+        reviewedHead: reviewed,
         prSummary: "Does a thing.\n\n```text\nsave\n```",
       },
       expected: {
         result: "reviewed",
+        reviewedHead: reviewed,
         prTextError: "Result requires a non-empty prEvidence",
       },
     },
@@ -418,11 +420,13 @@ tables(
       name: "reviewed with a closing directive by stripping it, and records it",
       value: {
         result: "reviewed",
+        reviewedHead: reviewed,
         ...prText,
         prMergeDanger: "None.\nresolves #9",
       },
       expected: {
         result: "reviewed",
+        reviewedHead: reviewed,
         prBody,
         prTextNormalizations: [
           'prMergeDanger: stripped the issue-closing directive "resolves #9"',
@@ -431,8 +435,12 @@ tables(
     },
     {
       name: "reviewed with the old prBody field alone, which is not PR text",
-      value: { result: "reviewed", prBody: "## Summary\nx" },
-      expected: { result: "reviewed" },
+      value: {
+        result: "reviewed",
+        reviewedHead: reviewed,
+        prBody: "## Summary\nx",
+      },
+      expected: { result: "reviewed", reviewedHead: reviewed },
     },
     {
       name: "blocked without a reviewed head",
@@ -526,6 +534,12 @@ tables(
     {
       name: "a question with a malformed reviewed head",
       value: { result: "question", questions: ["Which?"], reviewedHead: "x" },
+      message:
+        "reviewed head must be a full 40- or 64-character lowercase Git object id",
+    },
+    {
+      name: "reviewed without a reviewed head",
+      value: { result: "reviewed" },
       message:
         "reviewed head must be a full 40- or 64-character lowercase Git object id",
     },
@@ -649,7 +663,7 @@ tables(
     },
     {
       name: "a malformed head on a reviewed result",
-      value: { result: "reviewed", head: "x" },
+      value: { result: "reviewed", reviewedHead: reviewed, head: "x" },
       message:
         "review head must be a full 40- or 64-character lowercase Git object id",
     },
@@ -738,6 +752,7 @@ test("a reviewed result keeps a valid screenshot evidence rung, and anything els
   const review = (screenshotEvidence: unknown) =>
     normalizeResult("review", {
       result: "reviewed",
+      reviewedHead: "1".repeat(40),
       findings: [],
       criteria: [],
       screenshotEvidence,

@@ -34,7 +34,11 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
           return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
         reviewed = await commit(work, "three\n");
-        return { result: "reviewed", head: reviewed };
+        return {
+          result: "reviewed",
+          reviewedHead: implemented,
+          head: reviewed,
+        };
       },
     };
     const state = await runTask(
@@ -76,6 +80,7 @@ test("a reviewer commit with partial PR text ends failed without publishing", ()
         reviewed = await commit(work, "three\n");
         return {
           result: "reviewed",
+          reviewedHead: implemented,
           head: reviewed,
           prSummary: "Updated\n\n```text\nsave\n```",
           prEvidence: "Evidence only",
@@ -117,7 +122,13 @@ for (const [name, prTitle] of [
             return { result: "implemented", head: implemented, ...prText };
           if (phase === "checks") return { result: "passed" };
           const head = await commit(work, "three\n");
-          return { result: "reviewed", head, ...reviewPrText, prTitle };
+          return {
+            result: "reviewed",
+            reviewedHead: implemented,
+            head,
+            ...reviewPrText,
+            prTitle,
+          };
         },
       };
       const state = await runTask(
@@ -175,7 +186,12 @@ test("missing PR edit capability is detected before pushing a reviewer commit", 
           return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
         reviewed = await commit(work, "three\n");
-        return { result: "reviewed", head: reviewed, ...reviewPrText };
+        return {
+          result: "reviewed",
+          reviewedHead: implemented,
+          head: reviewed,
+          ...reviewPrText,
+        };
       },
     };
     await assert.rejects(
@@ -205,7 +221,12 @@ test("a failed PR edit records the pushed commit and never marks ready", () =>
           return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
         reviewed = await commit(work, "three\n");
-        return { result: "reviewed", head: reviewed, ...reviewPrText };
+        return {
+          result: "reviewed",
+          reviewedHead: implemented,
+          head: reviewed,
+          ...reviewPrText,
+        };
       },
     };
     await assert.rejects(

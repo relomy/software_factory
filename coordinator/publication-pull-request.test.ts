@@ -120,7 +120,7 @@ test("invalid implementation PR text blocks before creating a draft", () =>
             if (phase === "implementation")
               return { result: "implemented", head, ...goodText, ...invalid };
             if (phase === "checks") return { result: "passed" };
-            return { result: "reviewed", head };
+            return { result: "reviewed", reviewedHead: head, head };
           },
         },
         stateDirectory,
@@ -164,7 +164,7 @@ test("a multi-line title and a leftover closing directive are normalized and the
               prSummary: "Change\nCloses #123\n\n```text\nsave\n```",
             };
           if (phase === "checks") return { result: "passed" };
-          return { result: "reviewed", head };
+          return { result: "reviewed", reviewedHead: head, head };
         },
       },
       stateDirectory,
