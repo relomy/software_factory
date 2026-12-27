@@ -1,5 +1,5 @@
 // What one run's time was spent on, from records the coordinator saves in the run folder. Nothing is read from
-// prompt wording. Three more writers' formats, besides evidence.ts's:
+// prompt wording. Three more writers' formats, besides evidence.ts's, as their sources were at commit 58153715:
 //   - `<task>-<turn>.stream.jsonl`: one model turn, named by the coordinator
 //     (coordinator/sandcastle-runner/agent-stream-log.ts, agent-turns.ts `extraLogPath`), holding Claude's
 //     stream-json lines: `assistant` and `user` lines with a `timestamp`, then a `result` with `duration_ms`;
@@ -36,7 +36,7 @@ export interface Timeline {
   incomplete: boolean;
 }
 
-interface Window {
+interface TimedRun {
   folder: string;
   runId: string;
   at: number;
@@ -47,7 +47,7 @@ interface Window {
 // Records are stamped by other processes than the lifecycle file's.
 const SLACK = 2000;
 
-const within = (run: Window, time: number) =>
+const within = (run: TimedRun, time: number) =>
   run.end !== undefined && time >= run.at - SLACK && time <= run.end + SLACK;
 
 interface Segment {
@@ -128,7 +128,7 @@ function spanOf({ first, last, duration, uses }: Segment) {
 }
 
 function addTurns(
-  runs: (Window & { timeline: Timeline })[],
+  runs: (TimedRun & { timeline: Timeline })[],
   name: string,
   text: string,
   covered: Set<string>,
@@ -155,6 +155,17 @@ function addTurns(
     }
   }
   for (const [timeline, turn] of turns) timeline.turns.push(turn);
+  return read.segments.length > 0;
+}
+
+/** A stream file with nothing that can be timed, as an unreadable one: its run's record is missing. */
+async function markUnread(
+  runs: (TimedRun & { timeline: Timeline })[],
+  path: string,
+) {
+  const { mtimeMs } = await lstat(path);
+  const run = runs.find((one) => within(one, mtimeMs));
+  if (run) run.timeline.incomplete = true;
 }
 
 interface Setup extends Span {
@@ -174,7 +185,7 @@ async function readSetup(path: string, scope: string, runId: string) {
 
 /** Each checks attempt runs from the end of the setup before it to the last file it wrote. */
 function addChecks(
-  run: Window & { timeline: Timeline },
+  run: TimedRun & { timeline: Timeline },
   attempts: number[],
   setups: Setup[],
 ) {
@@ -196,6 +207,17 @@ function addChecks(
     else run.timeline.incomplete = true;
     previous = to;
   }
+  // A checks setup that no check file follows: the check's records are gone.
+  if (
+    setups.some(
+      (setup) =>
+        setup.runId === run.runId &&
+        /check|baseline/u.test(setup.scope) &&
+        within(run, setup.to) &&
+        setup.to > previous + SLACK,
+    )
+  )
+    run.timeline.incomplete = true;
 }
 
 const SETUP = /-setup-(.+?)-run-(.+)-pid-\d+-attempt-\d+-command-\d+\.json$/u;
@@ -211,9 +233,9 @@ export async function readTimelines(
     runs: all,
     since,
     requests,
-  }: { runs: Window[]; since: number; requests: Map<string, number> },
+  }: { runs: TimedRun[]; since: number; requests: Map<string, number> },
 ) {
-  const runs: (Window & { timeline: Timeline })[] = [];
+  const runs: (TimedRun & { timeline: Timeline })[] = [];
   for (const run of all) {
     if (run.end === undefined) continue;
     const timeline: Timeline = {
@@ -234,7 +256,8 @@ export async function readTimelines(
     const setup = SETUP.exec(entry.name);
     const check = CHECK.exec(entry.name)?.[1];
     if (setup) {
-      const [, scope = "", runId = ""] = setup;
+      const [, scope, runId] = setup;
+      if (scope === undefined || runId === undefined) continue;
       // oxlint-disable-next-line eslint/no-await-in-loop -- One file at a time.
       const found = await readSetup(path, scope, runId);
       if (found) setups.push(found);
@@ -245,7 +268,8 @@ export async function readTimelines(
     } else if (entry.name.endsWith(STREAM)) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- One file at a time: a week of streams is hundreds of megabytes.
       const read = await readText(path, since);
-      if (read)
+      const timed =
+        read &&
         addTurns(
           runs,
           entry.name
@@ -254,6 +278,8 @@ export async function readTimelines(
           read.text,
           covered,
         );
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One file at a time.
+      if (!timed) await markUnread(runs, path);
     }
   }
   for (const run of runs) {

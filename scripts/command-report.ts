@@ -1,11 +1,12 @@
-// Which shell commands of factory runs are slow, which tool calls are costly and which errors repeat
-// (docs/command-report.md). Run by hand on the factory's Mac; it only reads the run folders, prints a summary
+// Which shell commands of factory runs are slow, which tool calls are costly, which errors repeat and where run
+// time goes by phase (docs/command-report.md). Run by hand on the factory's Mac; it only reads the run folders, prints a summary
 // and, with `--html`, writes the time-by-phase page.
 //   node scripts/command-report.ts --since YYYY-MM-DD [--until YYYY-MM-DD] [--repo owner/name] [--top N]
 //     [--diagnostics <directory>] [--html <file>]
 // Both days are included, in UTC. The same number of days before `--since` is printed beside them.
 import { writeFile } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { writesInside } from "./command-report/output-path.ts";
+
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { DEFAULT_WEIGHTS } from "./run-report.ts";
@@ -414,10 +415,7 @@ export function parseArguments(argv: string[], today: string): Options {
   if (top !== undefined && !/^[1-9]\d*$/u.test(top))
     throw new Error("--top is a positive number");
   // The run folders are only read.
-  if (
-    html !== undefined &&
-    !relative(resolve(diagnostics), resolve(html)).startsWith("..")
-  )
+  if (html !== undefined && writesInside(diagnostics, html))
     throw new Error("--html is a file outside the diagnostics folder");
   return {
     diagnostics,

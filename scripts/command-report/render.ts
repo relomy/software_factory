@@ -2,6 +2,8 @@
 import type { CommandRow, Report, Totals } from "../command-report.ts";
 import { duration, share } from "./format.ts";
 import {
+  hasEarlier,
+  OPERATION_TITLES,
   PART_LABELS,
   PARTS,
   PHASE_LABELS,
@@ -41,11 +43,9 @@ function coverage(
   return `${label}: ${count(c.runs)} runs, ${count(toolCalls)} tool calls (${count(shellCalls)} shell). Not read: ${count(c.unreadableFiles)} files. Runs with no summary (repository not recorded): ${count(c.runsWithoutSummary)}.`;
 }
 
-function phaseTable(
-  { operation, current, before }: OperationPhases,
-  recorded: boolean,
-) {
-  const earlier = recorded && before.runs > 0;
+function phaseTable(one: OperationPhases, recorded: boolean) {
+  const { operation, current, before } = one;
+  const earlier = hasEarlier(one, recorded);
   const inside = (part: Part, seconds: (period: PhasePeriod) => number) =>
     `${share(seconds(current), current.seconds)} (${earlier ? share(seconds(before), before.seconds) : "not recorded"})`;
   const line = (
@@ -108,7 +108,7 @@ function phaseSections({ phases, previous }: Report): string {
     "Run time from each run's start to its end. The last three columns are shares of all run time, the previous period's in brackets; they and unknown add up to it. Where a period has unknown time, its named phases may be too low by up to that much.",
     ...phases.flatMap((one) => {
       const { current, before } = one;
-      const title = one.operation === "review" ? "### Review" : "### Implement";
+      const title = `### ${OPERATION_TITLES[one.operation]}`;
       const left = `Left out, no recorded end: ${count(current.unended)} (previous ${recorded ? count(before.unended) : "not recorded"}).`;
       if (!current.runs)
         return [title, `not recorded${current.unended ? `. ${left}` : ""}`];

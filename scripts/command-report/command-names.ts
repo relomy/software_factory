@@ -304,7 +304,7 @@ const CHECK_WORD =
 /** Whether a slow command is one of the repository's tests or checks. */
 const isCheck = (program: string, named: string[]) =>
   CHECK_PROGRAMS.has(program) ||
-  CHECK_WORD.test(program.endsWith(".sh") ? program : "") ||
+  (program.endsWith(".sh") && CHECK_WORD.test(program)) ||
   named.some((word) => CHECK_WORD.test(word) || CHECK_PROGRAMS.has(word));
 
 function stepOf(found: string[]): Step {

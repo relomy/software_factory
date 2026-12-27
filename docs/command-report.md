@@ -25,8 +25,8 @@ A model turn is placed by the name the coordinator gave its `<task>-<turn>.strea
 
 The name patterns are at the top of `scripts/command-report/phases.ts`. A renamed or new turn shows as unknown until it is added there.
 
-- **Inside a phase:** _tests and checks_ is time a test, lint, type or format command was running (the coordinator's checks are all of this); _other_ is other tool calls and waiting for a background task; the _model's own time_ is the rest of the turn. A call sent to the background returns at once, so waiting for it is other.
-- **A record is missing** when a turn has no result, a request in a transcript is in no turn, a run has no turn, or a check file has no setup before it. Such runs are counted. Runs with no `run-ended` are counted and left out. A period with unknown time prints _not recorded_, not zero, for a phase with no time.
+- **Inside a phase:** _tests and checks_ is time a test, lint, type or format command was running (the coordinator's checks are all of this); _other_ is other tool calls and waiting for a background task; the _model's own time_ is the rest of the turn. A call sent to the background returns at once, so waiting for it is other. A command line that chains a check with another command counts wholly as tests and checks.
+- **A record is missing** when a turn has no result, a request in a transcript is in no turn, a run has no turn, a stream file has no timed line or cannot be read, a check file has no setup before it, or a checks setup has no check file after it. Checks in a repository with no setup commands have no setup record to start from, so their time is unknown. Such runs are counted. Runs with no `run-ended` are counted and left out. A period with unknown time prints _not recorded_, not zero, for a phase with no time.
 - Stream files are kept from about 2026-12-17, so earlier periods are mostly unknown.
 
 ## Reading it

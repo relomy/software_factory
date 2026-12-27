@@ -5,6 +5,7 @@ import {
   mkdir,
   readFile,
   readdir,
+  symlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -19,7 +20,8 @@ import {
   runCommandReport,
 } from "./command-report.ts";
 
-// Every record here is made up; none is copied from a run.
+// Every record here is made up; none is copied from a run. The shapes are those of the writers that
+// ./command-report/run-timeline.ts cites, which are private to the runner and so cannot be imported here.
 const DAY = "2026-12-22";
 const SECRET_TEXT = "made-up-private-wording";
 
@@ -405,4 +407,73 @@ test("does not print zero for a phase when some of a period's time is unknown", 
     /\| Fixing what the review found \| not recorded \| not recorded \|/u,
   );
   assert.match(renderHtml(built), /Fixing what[\s\S]*?not recorded/u);
+});
+
+test("marks a run incomplete for a stream file with no timed line", async () => {
+  const root = await diagnostics({
+    seconds: 100,
+    turns: [{ name: "implementation-1", from: 0, to: 40 }],
+  });
+  // As a provider whose lines carry no timestamp would write.
+  const stream = join(root, TASK, `${TASK}-review-1.stream.jsonl`);
+  await writeFile(stream, lines([{ type: "item.completed" }]));
+  const written = new Date(at(70));
+  await utimes(stream, written, written);
+  const built = await buildReport({ diagnostics: root, ...range });
+  assert.equal(built.phases[0]?.current.incomplete, 1);
+  assert.equal(built.phases[0]?.current.phases.unknown.seconds, 60);
+});
+
+test("marks a run incomplete for a checks setup that no check file follows", async () => {
+  const root = await diagnostics({
+    seconds: 100,
+    turns: [{ name: "implementation-1", from: 0, to: 40 }],
+  });
+  await writeFile(
+    join(
+      root,
+      TASK,
+      `${TASK}-setup-checks-run-run-0-pid-1-attempt-001-command-01.json`,
+    ),
+    JSON.stringify({ scope: "checks", startedAt: at(45), finishedAt: at(50) }),
+  );
+  const built = await buildReport({ diagnostics: root, ...range });
+  assert.equal(built.phases[0]?.current.incomplete, 1);
+  assert.equal(built.phases[0]?.current.phases.unknown.seconds, 55);
+});
+
+test("refuses --html anywhere that would write in the diagnostics folder", async () => {
+  const root = await diagnostics({});
+  const out = await mkdtemp(join(tmpdir(), "command-report-page-"));
+  await symlink(root, join(out, "folder"));
+  await symlink(
+    join(root, TASK, "coordinator-lifecycle.jsonl"),
+    join(out, "file.html"),
+  );
+  for (const page of [
+    join(root, "..page.html"),
+    join(out, "folder", "page.html"),
+    join(out, "file.html"),
+  ])
+    assert.throws(
+      () =>
+        parseArguments(
+          ["--since", range.since, "--diagnostics", root, "--html", page],
+          range.until,
+        ),
+      /--html is a file outside the diagnostics folder/u,
+      page,
+    );
+});
+
+test("gives the previous period's split in the page too", async () => {
+  const built = await report(
+    { seconds: 100, turns: [{ name: "implementation-1", from: 0, to: 40 }] },
+    {
+      day: "2026-12-14",
+      seconds: 100,
+      turns: [{ name: "implementation-1", from: 0, to: 70 }],
+    },
+  );
+  assert.match(renderHtml(built), /previous: model 70\.0%/u);
 });

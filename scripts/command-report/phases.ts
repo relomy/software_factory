@@ -1,5 +1,6 @@
 // Where run time goes: each run's time, from its start to its end, divided into phases, and each phase into the
 // model's own time, tests and checks, and other. Every moment counts once, so the parts add up to the run time.
+import type { Run } from "./evidence.ts";
 import type { Span, Timeline, TurnSpan } from "./run-timeline.ts";
 
 export const PHASES = [
@@ -64,11 +65,22 @@ export function phaseSeconds(
   return seconds || !period.phases.unknown.seconds ? seconds : "not recorded";
 }
 
+export const OPERATION_TITLES: Record<Operation, string> = {
+  implement: "Implement",
+  review: "Review",
+};
+
 export interface OperationPhases {
   operation: Operation;
   current: PhasePeriod;
   before: PhasePeriod;
 }
+
+/** Whether there is a previous period to print beside an operation's figures. */
+export const hasEarlier = (
+  { before }: OperationPhases,
+  recorded: boolean,
+): boolean => recorded && before.runs > 0;
 
 // The turn names, by the phase the model is in. A turn whose name is not here is unknown.
 const TURNS: [RegExp, Phase][] = [
@@ -163,12 +175,7 @@ function addRun(
   }
 }
 
-export interface PhaseRun {
-  operation: string;
-  at: number;
-  end?: number;
-  timeline?: Timeline;
-}
+export type PhaseRun = Pick<Run, "operation" | "at" | "end" | "timeline">;
 
 function periodOf(runs: PhaseRun[], operation: Operation) {
   const period = emptyPeriod();

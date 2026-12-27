@@ -3,6 +3,8 @@
 import type { Report } from "../command-report.ts";
 import { duration, share } from "./format.ts";
 import {
+  hasEarlier,
+  OPERATION_TITLES,
   PART_LABELS,
   PARTS,
   PHASE_LABELS,
@@ -47,11 +49,14 @@ function bar(period: PhasePeriod, phase: Phase, name: string) {
     .join("")}</div>`;
 }
 
-function row(
-  { operation, current, before }: OperationPhases,
-  phase: Phase,
-  recorded: boolean,
-) {
+/** A phase's parts, as shares of all the period's run time. */
+function split(period: PhasePeriod, phase: Phase) {
+  const time = period.phases[phase];
+  return `model ${share(time.own, period.seconds)}, tests and checks ${share(time.checks, period.seconds)}, other ${share(time.other, period.seconds)}`;
+}
+
+function row(one: OperationPhases, phase: Phase, recorded: boolean) {
+  const { operation, current, before } = one;
   const time = current.phases[phase];
   const figure = (period: PhasePeriod) => {
     const seconds = phaseSeconds(operation, period, phase);
@@ -59,23 +64,22 @@ function row(
       ? `${share(seconds, period.seconds)} · ${duration(seconds)}`
       : seconds;
   };
-  const earlier = recorded && before.runs > 0;
+  const earlier = hasEarlier(one, recorded);
   const inside =
     phase === "unknown" || !time.seconds
       ? ""
-      : `<div class="note">model ${share(time.own, current.seconds)}, tests and checks ${share(time.checks, current.seconds)}, other ${share(time.other, current.seconds)}</div>`;
+      : `<div class="note">${split(current, phase)}${earlier && before.phases[phase].seconds ? `; previous: ${split(before, phase)}` : ""}</div>`;
   return `<div class="row"><span>${PHASE_LABELS[phase]}</span><div>${bar(current, phase, "bar")}${earlier ? bar(before, phase, "bar previous") : ""}${inside}</div><span class="n">${figure(current)}<small>previous ${earlier ? figure(before) : "not recorded"}</small></span></div>`;
 }
 
 function section(operation: OperationPhases, recorded: boolean) {
   const { current, before } = operation;
-  const title = operation.operation === "review" ? "Review" : "Implement";
+  const title = OPERATION_TITLES[operation.operation];
   if (!current.runs)
     return `<h2>${title}</h2><p>not recorded${current.unended ? ` (${current.unended} runs with no recorded end)` : ""}</p>`;
-  const earlier =
-    recorded && before.runs
-      ? `${before.runs} runs, ${duration(before.seconds)}`
-      : "not recorded";
+  const earlier = hasEarlier(operation, recorded)
+    ? `${before.runs} runs, ${duration(before.seconds)}`
+    : "not recorded";
   return `<h2>${title}: ${current.runs} runs, ${duration(current.seconds)}</h2>
 <p>Previous: ${earlier}. Left out, no recorded end: ${current.unended}. Runs with a record missing: ${current.incomplete}.</p>
 ${PHASES.map((phase) => row(operation, phase, recorded)).join("\n")}`;

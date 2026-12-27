@@ -2,8 +2,7 @@
 
 export function duration(seconds: number | null): string {
   if (seconds === null) return "not recorded";
-  if (seconds < 60)
-    return `${seconds.toFixed(seconds < 10 && seconds > 0 ? 1 : 0)} s`;
+  if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
   return seconds < 3600
     ? `${(seconds / 60).toFixed(1)} min`
     : `${(seconds / 3600).toFixed(2)} h`;

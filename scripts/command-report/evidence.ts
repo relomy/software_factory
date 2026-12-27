@@ -1,7 +1,8 @@
 // Reads the coordinator's run folders under `diagnostics/`, and nothing else: no symbolic link is followed, and every
 // file is opened read-only. Three writers' formats are read:
-//   - `coordinator-lifecycle.jsonl`: `run-started` events with `runId` and `at` (coordinator/process-diagnostics.ts);
-//   - `run-summary-<runId>.json`: `target.repo` and each phase's `modelCommands[].provider` (coordinator/run-summary.ts);
+//   - `coordinator-lifecycle.jsonl`: `run-started` and `run-ended` events with `runId` and `at`
+//     (coordinator/process-diagnostics.ts);
+//   - `run-summary-<runId>.json`: `operation`, `target.repo` and each phase's `modelCommands[].provider` (coordinator/run-summary.ts);
 //   - `claude-sessions/**/*.jsonl`: Claude's native transcript, read for the fields coordinator/model-commands.ts reads
 //     (`tool_use`, `tool_result`, `message.usage`). Run summaries are not enough: they cut a command at 1,000
 //     characters and keep no output or size, so chains, errors and token estimates need the transcripts.
@@ -187,7 +188,8 @@ function sessionReader(folder: string, seen: Set<string>) {
   };
 }
 
-const OPERATIONS: Record<string, string> = {
+// A run folder's name starts with its operation's prefix, for a run that left no summary.
+const FOLDER_PREFIXES: Record<string, string> = {
   github: "implement",
   review: "review",
   explore: "explore",
@@ -216,7 +218,10 @@ function starts(folder: string, text: string): (Run & { runId: string })[] {
       at: Date.parse(string(event.at)),
       hasSummary: false,
       codexSessions: 0,
-      operation: OPERATIONS[folder.split("-")[0] ?? ""] ?? "other",
+      operation:
+        Object.entries(FOLDER_PREFIXES).find(([prefix]) =>
+          folder.startsWith(`${prefix}-`),
+        )?.[1] ?? "other",
     };
     const end = ends.get(runId);
     if (end !== undefined && Number.isFinite(end)) run.end = end;
