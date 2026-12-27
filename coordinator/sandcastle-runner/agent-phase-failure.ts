@@ -1,5 +1,6 @@
 // What an agent phase keeps when it fails inside the guarded region: the source git changes the guard saw, the model's
 // work so far and the evidence for the turn the phase ended in. Private to `coordinator/sandcastle-runner.ts`.
+import { unavailableModelCommands } from "../model-commands.ts";
 import { attachModelWork } from "../phase-outcome.ts";
 import { unavailablePromptEvidence } from "../prompts.ts";
 import type { Correction } from "./correction-turn.ts";
@@ -126,6 +127,9 @@ export async function recordAgentTurnFailure(
         promptEvidence: unavailablePromptEvidence(
           "the attempt ended abruptly before native prompt evidence could be retained",
         ),
+        // A turn that returned had its session read, so a later turn that did not return (a review's check turn,
+        // which no Continuation or correction covers) put tokens into that file the saved record lacks.
+        ...(turn ? { modelCommands: unavailableModelCommands() } : {}),
       });
     }
   }
