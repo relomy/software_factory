@@ -4,6 +4,10 @@ import { parseRunComment } from "../coordinator/run-comment.ts";
 import { RUN_RECORD_MARKER_PREFIX } from "../coordinator/run-record.ts";
 import type { RunRecord, RunRecordTokens } from "../coordinator/run-record.ts";
 import { isRepositoryName } from "./repository-name.ts";
+import { NOT_RECORDED, medianTime } from "./run-report/measures.ts";
+import type { MedianTime } from "./run-report/measures.ts";
+import { pullRequestUrl } from "./run-report/pull-request-sizes.ts";
+import type { PullRequestRef, RunGh } from "./run-report/pull-request-sizes.ts";
 
 // Where factory time and tokens go, how long requests waited, and what each step catches (#1284, #1072). Run on demand:
 // it reads the run records the ended-run report comments carry (GLOSSARY.md "Run record") from GitHub, keeps nothing,
@@ -11,6 +15,8 @@ import { isRepositoryName } from "./repository-name.ts";
 //   node scripts/run-report.ts --repo owner/name [--repo ...] --since YYYY-MM-DD [--until YYYY-MM-DD]
 // Missing data is shown as "not recorded", never zero; the checks phase runs no model, so its tokens are "not
 // applicable". Severity is the reviewer's own word (`required` / `optional`), not a must-fix rating.
+
+export type { RunGh };
 
 /** Tokens weighted relative to `input`: an assumed price ratio, not a measured one. */
 export const DEFAULT_WEIGHTS = { cacheRead: 0.1, cacheWrite: 2, output: 5 };
@@ -29,7 +35,6 @@ export interface ReportRange {
   until?: string;
 }
 
-const NOT_RECORDED = "not recorded";
 const STEP_NAMES = [
   "Implementer",
   "Review inside the run",
@@ -66,20 +71,6 @@ interface FixTally {
   bySeverity: { required: number; optional: number; "not recorded": number };
   byType: Record<string, number>;
 }
-
-/** The median of the runs that recorded a value, in seconds, and how many recorded none. */
-interface MedianTime {
-  median: number | "not-recorded";
-  missing: number;
-}
-
-interface PullRequestRef {
-  repository: string;
-  number: number;
-}
-
-const pullRequestUrl = ({ repository, number }: PullRequestRef) =>
-  `https://github.com/${repository}/pull/${number}`;
 
 interface RepeatedMistake {
   mistakeType: string;
@@ -146,24 +137,6 @@ const pullRequestOf = (
     ? null
     : { repository: record.target.repository ?? repository, number };
 };
-
-// `values` holds one entry per run. A record written before the times were kept (#1072) has no such field.
-function medianTime(values: (number | null | undefined)[]): MedianTime {
-  const known = values
-    .filter((value) => typeof value === "number")
-    .sort((a, b) => a - b);
-  // The one or two middle values.
-  const middle = known.slice(
-    Math.ceil(known.length / 2) - 1,
-    Math.floor(known.length / 2) + 1,
-  );
-  return {
-    median: known.length
-      ? middle.reduce((sum, value) => sum + value, 0) / middle.length
-      : "not-recorded",
-    missing: values.length - known.length,
-  };
-}
 
 const inRange = (createdAt: string, range: ReportRange) => {
   const day = createdAt.slice(0, 10);
@@ -446,9 +419,6 @@ export function renderReport(report: Report): string {
   );
   return lines.join("\n");
 }
-
-/** Runs `gh` with the arguments and returns its standard output. */
-export type RunGh = (args: string[]) => string;
 
 const runGh: RunGh = (args) =>
   execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 30 });
