@@ -15,7 +15,7 @@ const USAGE = {
 const FIRST_TURN = { sessionPath: "/s/a.jsonl", commands: [], usage: USAGE };
 const RESUMED_TURN_LOST = unavailableModelCommands();
 
-const implementation = (modelCommands: unknown[]) =>
+const implementationTokens = (modelCommands: unknown[]) =>
   composeRunRecord({
     taskId: "github-relomy-software-factory-issue-1449",
     status: "failed",
@@ -27,7 +27,7 @@ const implementation = (modelCommands: unknown[]) =>
     history: [{ phase: "implementation", attempt: 1, modelCommands }],
   }).cost.phases[0]?.tokens;
 
-const explore = (sessions: unknown[], terminationReason: string) =>
+const exploreTokens = (sessions: unknown[], terminationReason: string) =>
   composeRunRecord({
     kind: "explore",
     taskId: "explore-1",
@@ -42,20 +42,23 @@ const explore = (sessions: unknown[], terminationReason: string) =>
   }).cost.phases[0]?.tokens;
 
 test("a resumed turn that threw leaves the phase's tokens not reported", () => {
-  assert.equal(implementation([FIRST_TURN, RESUMED_TURN_LOST]), "not-reported");
   assert.equal(
-    explore([FIRST_TURN, RESUMED_TURN_LOST], "normal"),
+    implementationTokens([FIRST_TURN, RESUMED_TURN_LOST]),
+    "not-reported",
+  );
+  assert.equal(
+    exploreTokens([FIRST_TURN, RESUMED_TURN_LOST], "normal"),
     "not-reported",
   );
 });
 
 test("a resumed turn cut off by the deadline leaves the phase's tokens not reported", () => {
   assert.equal(
-    explore([FIRST_TURN, RESUMED_TURN_LOST], "deadline"),
+    exploreTokens([FIRST_TURN, RESUMED_TURN_LOST], "deadline"),
     "not-reported",
   );
 });
 
 test("a resumed turn that returned is counted once", () => {
-  assert.deepEqual(implementation([FIRST_TURN]), USAGE);
+  assert.deepEqual(implementationTokens([FIRST_TURN]), USAGE);
 });
