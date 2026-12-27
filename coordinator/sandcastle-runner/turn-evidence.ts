@@ -1,9 +1,10 @@
 // How a model turn ends up as retained evidence, and how an unreadable result is reported: the failure errors for a
-// turn whose result could not be read, the evidence for each turn, and the invalid-result outcome. Private to
-// `coordinator/sandcastle-runner.ts`.
+// turn whose result could not be read, the evidence for each turn, and the invalid-result outcome. It also runs each
+// resumed turn, to mark the evidence of one that ends without returning. Private to `coordinator/sandcastle-runner.ts`.
 import { findClaudeSessionOnHost } from "@ai-hero/sandcastle";
 import {
   readModelCommands,
+  unavailableModelCommands,
   type ModelCommandsRecord,
 } from "../model-commands.ts";
 import { resultReadEvidence } from "../agent-result-reading.ts";
@@ -44,6 +45,8 @@ export interface Evidence {
 export interface EvidenceContext {
   captureEvidence?: (evidence: unknown) => Promise<Evidence | undefined>;
 }
+
+const LOST_TURN = "the resumed turn ended before it returned a result";
 
 interface TurnEvidenceRunner {
   modelSelection: { provider: string };
@@ -101,6 +104,14 @@ export async function invalidResultError(
   });
 }
 
+// Saves the marker for a turn with no returned run. It carries an unavailable session record too: the host's record of the
+// session is short of that turn's tokens, so the phase must report its tokens as not reported.
+const saveUnavailableTurn = (context: EvidenceContext) =>
+  context.captureEvidence?.({
+    promptEvidence: unavailablePromptEvidence(LOST_TURN),
+    modelCommands: unavailableModelCommands(),
+  });
+
 // The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.
 export function captureLastTurnEvidence(
   runner: TurnEvidenceRunner,
@@ -110,11 +121,40 @@ export function captureLastTurnEvidence(
   read: ResultRead | undefined,
 ) {
   if (turn) return captureTurnEvidence(runner, turn, built, context, read);
-  return context.captureEvidence?.({
-    promptEvidence: unavailablePromptEvidence(
-      "the resumed turn ended before it returned a result",
-    ),
-  });
+  return saveUnavailableTurn(context);
+}
+
+/** Runs one resumed turn: `resume` with `turn`, its prompt and options. When it ends without returning, its session's
+ * record is marked unavailable, so the phase's tokens are not reported even if the phase goes on without the turn. The
+ * session file is not read again instead: Sandcastle updates the host's copy of a Claude session only when a turn
+ * returns, so that copy still holds the earlier turns' usage alone, and the next resume starts from it. The mark is made
+ * while the run's signal aborts, not after: an Explore run fixes its record right then. A mark that cannot be saved
+ * never changes how the turn ends. */
+export async function markLostTurn<T, Args extends unknown[]>(
+  context: EvidenceContext & { signal?: AbortSignal },
+  resume: (...turn: Args) => Promise<T>,
+  ...turn: Args
+): Promise<T> {
+  let marked: Promise<void> | undefined;
+  const save = async () => {
+    try {
+      await saveUnavailableTurn(context);
+    } catch {
+      // The turn's own error is the one to report.
+    }
+  };
+  const mark = () => (marked ??= save());
+  const onAbort = () => void mark();
+  context.signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await resume(...turn);
+  } catch (error) {
+    await mark();
+    throw error;
+  } finally {
+    context.signal?.removeEventListener("abort", onAbort);
+    await marked;
+  }
 }
 
 // One model turn's returned run, retained as evidence together with the prompt evidence for its session and
@@ -182,7 +222,7 @@ async function readSessionCommands(
   } catch {
     // Not found: the record below says so.
   }
-  return { commands: [], unavailable: true };
+  return unavailableModelCommands();
 }
 
 // The error for an unreadable result. `evidencePath` is where the raw output was retained; the message names it so

@@ -108,7 +108,8 @@ export async function discardLeftBehind(
  * `report` envelope or a `<factory-result>` block (`source`, ADR 0019). */
 export type CaptureRead = (
   turn: FixSession,
-  read: ReturnType<typeof readAgentResult>,
+  // Absent for a turn whose reply is ignored: the repair.
+  read?: ReturnType<typeof readAgentResult>,
 ) => Promise<unknown>;
 
 /** The settle turn must not start with less than this long before the run's deadline. */
@@ -195,10 +196,12 @@ async function describedBy(
     send,
     signal,
     shape,
+    capture,
   }: {
     send: (prompt: string, name: "description") => Promise<FixSession>;
     signal: AbortSignal | undefined;
     shape: { architectureReview?: boolean };
+    capture?: CaptureRead;
   },
 ): Promise<{
   description?: DescriptionFields;
@@ -220,6 +223,7 @@ async function describedBy(
       "description",
     );
     const read = readAgentResult(again.stdout, PR_REVIEW_FIX, shape);
+    await capture?.(again, read);
     const next =
       read.kind === "valid"
         ? descriptionFieldsOf(read.output as Record<string, unknown>)
@@ -306,7 +310,12 @@ export async function runFixTurn(
         const output = read.output as Record<string, unknown>;
         outcomes = fixOutcomes(output, confirmed.length);
         if (implement)
-          described = await describedBy(output, { send, signal, shape });
+          described = await describedBy(output, {
+            send,
+            signal,
+            shape,
+            capture,
+          });
       } else failure = "The fix turn's reply could not be used.";
     } catch (error) {
       if (signal?.aborted) throw error;
@@ -358,6 +367,7 @@ export async function runFixTurn(
       send,
       signal,
       beforeHead,
+      capture,
     });
     if (!checked.kept) {
       const discarded = await discardLeftBehind(runner, beforeHead);
@@ -413,12 +423,14 @@ async function checkFixCommits(
     send,
     signal,
     beforeHead,
+    capture,
   }: {
     beforeHead: string;
     checking: FixChecking;
     checkFixes: FixChecker;
-    send: (prompt: string, name: "repair") => Promise<unknown>;
+    send: (prompt: string, name: "repair") => Promise<FixSession>;
     signal: AbortSignal | undefined;
+    capture?: CaptureRead;
   },
 ): Promise<{
   kept: boolean;
@@ -450,10 +462,11 @@ async function checkFixCommits(
   }
   let sent = true;
   try {
-    await send(
+    const repaired = await send(
       await prReviewFollowUp("pr-review-repair", { findings: verdict.output }),
       "repair",
     );
+    await capture?.(repaired);
   } catch (error) {
     if (signal?.aborted) throw error;
     sent = false;

@@ -220,3 +220,27 @@ for (const provider of PROVIDERS) {
     }
   });
 }
+
+for (const provider of PROVIDERS) {
+  test(`${provider}: a resumed turn that throws leaves evidence saying its session's commands and usage are unavailable`, async () => {
+    const harness = await continuationHarness({
+      provider,
+      first: () => ({ stdout: "I will move on to the fixes next." }),
+      resumed: () => {
+        throw new Error(`${provider} exited with code 1`);
+      },
+    });
+    try {
+      await assert.rejects(
+        harness.runner.run("implementation", harness.context),
+        /Resuming the model after a turn with no valid result failed/,
+      );
+      assert.deepEqual(harness.evidence.at(-1).modelCommands, {
+        commands: [],
+        unavailable: true,
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+}

@@ -29,6 +29,12 @@ export interface ModelCommandsRecord {
   standardsReview?: true;
 }
 
+/** A session record whose commands and usage are unknown: the session could not be read, or a turn ended without
+ * returning, which leaves the host's record of the session short. */
+export function unavailableModelCommands(): ModelCommandsRecord {
+  return { commands: [], unavailable: true };
+}
+
 /** `list` with `record` added. A resumed turn reads the same session file again, with the earlier turns' commands in
  * it: it replaces the record already kept for that file. */
 export function upsertSession(
