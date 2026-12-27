@@ -104,9 +104,10 @@ instructions, and with `--disallowedTools` naming `CLAUDE_DENIED_TOOLS`
 with the tools it loads on demand. No phase (Implement, Review, Explore, architecture review, correction, browser
 review) is asked to use any of them, and
 `coordinator/sandcastle-runner-claude-denied-tools.test.ts` fails if a prompt under `coordinator/prompts/` names one.
-On a trivial run with a result schema (CLI 2.1.358), denying the last group of tools and auto-memory cut the request's
-input from 10,238 to 5,770 tokens. Every phase keeps `Bash`, `Read`, `Edit`, `Write` and `StructuredOutput`. A newer
-CLI can add tools the list does not name; `McpTaskCheck` was listed once `ToolSearch` was denied and is not denied.
+On a trivial run with a result schema (CLI 2.1.358), denying `Agent`, `ToolSearch` and its tools and turning
+auto-memory off cut the request's input from 10,238 to 5,770 tokens, measured before `McpTaskCheck` (which is listed
+only once `ToolSearch` is denied) was denied too. The CLI then listed only `Bash`, `Read`, `Edit`, `Write` and
+`StructuredOutput`, which every phase keeps. A newer CLI can add tools the list does not name.
 The runner passes `CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB=0`; its effect is
 not established. The documented `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` can force
 default permissions and break unattended tools. Do not rely on subprocess

@@ -24,7 +24,7 @@ const MODEL = allowedModelSelection(DEFAULT_MODELS.review).model;
 const COMMITTED = "9".repeat(40);
 const PREFIX = `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model '${MODEL}'`;
 const SETTINGS = ` '--settings' '{"attribution":{"commit":"","pr":""},"showThinkingSummaries":true}'`;
-const TRIMMING = ` '--disable-slash-commands' '--disallowedTools' 'Skill,Workflow,ScheduleWakeup,ListAgents,ReportFindings,Agent,ToolSearch,CronCreate,CronDelete,CronList,EnterWorktree,ExitWorktree,Monitor,NotebookEdit,PushNotification,RemoteTrigger,SavePlugin,SendMessage,TaskStop,WebFetch,WebSearch'`;
+const TRIMMING = ` '--disable-slash-commands' '--disallowedTools' 'Skill,Workflow,ScheduleWakeup,ListAgents,ReportFindings,Agent,ToolSearch,CronCreate,CronDelete,CronList,EnterWorktree,ExitWorktree,Monitor,NotebookEdit,PushNotification,RemoteTrigger,SavePlugin,SendMessage,TaskStop,WebFetch,WebSearch,McpTaskCheck'`;
 // The implementation phase hands Claude its result schema inline, after the settings, on every turn.
 const SCHEMA = ` '--json-schema' '${JSON.stringify(phaseResultSchema("implementation"))}'`;
 

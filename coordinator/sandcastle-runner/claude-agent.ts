@@ -6,7 +6,8 @@ import { agentTempEnvironment } from "./agent-phase-preflight.ts";
 // Tools no phase is asked to use. Implement, Review, Explore, architecture review, correction and browser review work
 // with `Bash`, `Read`, `Edit`, `Write` and `StructuredOutput`; none names these, and a prompt that did would be
 // failed by coordinator/sandcastle-runner-claude-denied-tools.test.ts. `ToolSearch` is denied with the tools it loads
-// on demand, listed after it: denying it alone would not remove them. A new CLI version can add tools this list misses.
+// on demand, listed after it: denying it alone would not remove them. `McpTaskCheck` appears only once `ToolSearch` is
+// denied. A new CLI version can add tools this list misses.
 // Denying them, the built-in skills and auto-memory trims each request's fixed context.
 export const CLAUDE_DENIED_TOOLS = [
   "Skill",
@@ -30,6 +31,7 @@ export const CLAUDE_DENIED_TOOLS = [
   "TaskStop",
   "WebFetch",
   "WebSearch",
+  "McpTaskCheck",
 ] as const;
 const CLAUDE_TRIMMING_ARGS = [
   "--disable-slash-commands",
