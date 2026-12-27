@@ -52,8 +52,8 @@ export const cutOff: ScriptedTurn = ({ deadline }) => {
 };
 
 /** Runs `phase` with `turns` as its session's turns, in order. `commits` are the heads the turns may commit, oldest
- * first; `checkFixes` judges a pull request review's fix commits. Gives what the phase returned or threw, and the
- * tokens the run record reports for it. */
+ * first; `checkFixes` judges a pull request review's fix commits; `context` is what a browser review adds to the phase's
+ * context. Gives what the phase returned or threw, and the tokens the run record reports for it. */
 export async function phaseTokens(
   phase: "implementation" | "review",
   turns: ScriptedTurn[],
@@ -61,10 +61,12 @@ export async function phaseTokens(
     prReview = false,
     commits = [],
     checkFixes,
+    context: added = {},
   }: {
     prReview?: boolean;
     commits?: string[];
     checkFixes?: FixChecker;
+    context?: Pick<PhaseContext, "extraCorrection" | "visualRecheck">;
   } = {},
 ) {
   const deadline = new AbortController();
@@ -140,6 +142,7 @@ export async function phaseTokens(
         run: (name: string, context: PhaseContext) =>
           harness.runner.run(name, {
             ...context,
+            ...added,
             head: harness.head,
             currentHead: harness.head,
             signal: deadline.signal,

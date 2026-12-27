@@ -29,8 +29,8 @@ export interface ModelCommandsRecord {
   standardsReview?: true;
 }
 
-/** A session record whose commands and usage are unknown: the session could not be read, or a turn's tokens went into
- * it after it was read. */
+/** A session record whose commands and usage are unknown: the session could not be read, or a turn ended without
+ * returning, which leaves the host's record of the session short. */
 export function unavailableModelCommands(): ModelCommandsRecord {
   return { commands: [], unavailable: true };
 }

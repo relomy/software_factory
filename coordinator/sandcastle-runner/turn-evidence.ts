@@ -1,6 +1,6 @@
 // How a model turn ends up as retained evidence, and how an unreadable result is reported: the failure errors for a
-// turn whose result could not be read, the evidence for each turn, and the invalid-result outcome. Private to
-// `coordinator/sandcastle-runner.ts`.
+// turn whose result could not be read, the evidence for each turn, and the invalid-result outcome. It also runs each
+// resumed turn, to mark the evidence of one that ends without returning. Private to `coordinator/sandcastle-runner.ts`.
 import { findClaudeSessionOnHost } from "@ai-hero/sandcastle";
 import {
   readModelCommands,
@@ -104,9 +104,15 @@ export async function invalidResultError(
   });
 }
 
-// The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none. The
-// marker carries an unavailable session record too: the resumed turn's tokens went into the session file the first
-// turn's record already read, so that record's usage is short and the phase must report its tokens as not reported.
+// Saves the marker for a turn with no returned run. It carries an unavailable session record too: the host's record of the
+// session is short of that turn's tokens, so the phase must report its tokens as not reported.
+const saveUnavailableTurn = (context: EvidenceContext) =>
+  context.captureEvidence?.({
+    promptEvidence: unavailablePromptEvidence(LOST_TURN),
+    modelCommands: unavailableModelCommands(),
+  });
+
+// The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.
 export function captureLastTurnEvidence(
   runner: TurnEvidenceRunner,
   turn: Turn | undefined,
@@ -115,10 +121,7 @@ export function captureLastTurnEvidence(
   read: ResultRead | undefined,
 ) {
   if (turn) return captureTurnEvidence(runner, turn, built, context, read);
-  return context.captureEvidence?.({
-    promptEvidence: unavailablePromptEvidence(LOST_TURN),
-    modelCommands: unavailableModelCommands(),
-  });
+  return saveUnavailableTurn(context);
 }
 
 /** Runs one resumed turn: `resume` with `turn`, its prompt and options. When it ends without returning, its session's
@@ -135,10 +138,7 @@ export async function markLostTurn<T, Args extends unknown[]>(
   let marked: Promise<void> | undefined;
   const save = async () => {
     try {
-      await context.captureEvidence?.({
-        promptEvidence: unavailablePromptEvidence(LOST_TURN),
-        modelCommands: unavailableModelCommands(),
-      });
+      await saveUnavailableTurn(context);
     } catch {
       // The turn's own error is the one to report.
     }

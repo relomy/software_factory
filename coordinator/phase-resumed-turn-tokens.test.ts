@@ -29,7 +29,7 @@ for (const [how, turn, failure] of [
     new RegExp(`^Error: ${DEADLINE}$`, "u"),
   ],
 ] as const) {
-  test(`an Implement phase whose resumed turn ${how} reports its tokens as not reported`, async () => {
+  test(`a Claude Implement phase whose resumed turn ${how} reports its tokens as not reported`, async () => {
     const { error, tokens } = await phaseTokens("implementation", [
       UNFINISHED,
       turn,
@@ -38,14 +38,14 @@ for (const [how, turn, failure] of [
     assert.equal(tokens, "not-reported");
   });
 
-  test(`a Review phase whose check turn ${how} reports its tokens as not reported`, async () => {
+  test(`a Claude Review phase whose check turn ${how} reports its tokens as not reported`, async () => {
     const { error, tokens } = await phaseTokens("review", [REVIEWED, turn]);
     assert.match(String(error), failure);
     assert.equal(tokens, "not-reported");
   });
 }
 
-test("an Implement phase whose resumed turn returned counts its session once, both turns in it", async () => {
+test("a Claude Implement phase whose resumed turn returned counts its session once, both turns in it", async () => {
   const { result, error, tokens } = await phaseTokens("implementation", [
     UNFINISHED,
     () =>

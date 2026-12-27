@@ -1,6 +1,6 @@
-// The turns of a review after its list (ADR 0019, 0021) and the tokens the run record gives the phase (#1449). A settle,
-// fix, repair or description turn that ends without returning leaves the tokens not reported, whether the review goes
-// on without it or the deadline ends the phase; one that returns is counted, once.
+// The turns a review can go on without (ADR 0019, 0021) and the tokens the run record gives the phase (#1449). A
+// screenshots, settle, fix, repair, description or retake turn that ends without returning leaves the tokens not reported,
+// whether the review goes on or the deadline ends the phase; one that returns is counted, once.
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FixChecksVerdict } from "./review-fix-checks.ts";
@@ -51,7 +51,10 @@ const described = (prSummary: string) =>
   );
 const BAD_DESCRIPTION = commits(FIXED, described("No sketch here."));
 
-const pullRequest = (turns: ScriptedTurn[]) => {
+const pullRequest = (
+  turns: ScriptedTurn[],
+  context?: NonNullable<Parameters<typeof phaseTokens>[2]>["context"],
+) => {
   // The checks fail on the fix commit, which asks for the repair, and pass on the repair's.
   const failed: FixChecksVerdict = {
     passed: false,
@@ -63,31 +66,83 @@ const pullRequest = (turns: ScriptedTurn[]) => {
     prReview: true,
     commits: [FIXED, REPAIRED],
     checkFixes: async (head) => (head === FIXED ? failed : { passed: true }),
+    context,
   });
 };
+// A browser review asks for its screenshots before the list, and again after a fix that changed the page.
+const screenshots = (turns: ScriptedTurn[]) =>
+  pullRequest(turns, {
+    extraCorrection: () => ({ prompt: "Take the screenshots." }),
+  });
+const retake = (turns: ScriptedTurn[]) =>
+  pullRequest(turns, {
+    visualRecheck: {
+      beforeFix: async () => {},
+      owed: async () => true,
+      open: async () => ({
+        directory: "/shots/retake",
+        names: ["after--a.png"],
+      }),
+      close: async () => true,
+      unchecked: () => {},
+    },
+  });
 const implement = (turns: ScriptedTurn[]) =>
   phaseTokens("review", turns, { commits: [FIXED] });
 
-// Each later turn of each review, with the turns that lead to it.
+// Each of these turns, with the turns that lead to it and those the review still takes once it threw.
 const LATER = [
   [
-    "a pull request review's settle turn",
+    "a Claude browser review's screenshots turn",
+    screenshots,
+    [PROSE],
+    [says(list())],
+  ],
+  [
+    "a Claude pull request review's settle turn",
     pullRequest,
     [PROSE, says(list(suspicion()))],
+    [],
   ],
-  ["a pull request review's fix turn", pullRequest, [PROSE, CONFIRMED]],
-  ["a pull request review's repair turn", pullRequest, [PROSE, CONFIRMED, FIX]],
-  ["an implement review's fix turn", implement, [PROSE, CHECK, CONFIRMED]],
   [
-    "an implement review's description turn",
+    "a Claude pull request review's fix turn",
+    pullRequest,
+    [PROSE, CONFIRMED],
+    [],
+  ],
+  [
+    "a Claude pull request review's repair turn",
+    pullRequest,
+    [PROSE, CONFIRMED, FIX],
+    [],
+  ],
+  [
+    "a Claude browser review's retake turn",
+    retake,
+    [PROSE, CONFIRMED, FIX, commits(REPAIRED, "done")],
+    [],
+  ],
+  [
+    "a Claude implement review's fix turn",
+    implement,
+    [PROSE, CHECK, CONFIRMED],
+    [],
+  ],
+  [
+    "a Claude implement review's description turn",
     implement,
     [PROSE, CHECK, CONFIRMED, BAD_DESCRIPTION],
+    [],
   ],
 ] as const;
 
-for (const [name, review, before] of LATER) {
+for (const [name, review, before, after] of LATER) {
   test(`${name} that throws leaves the review standing and its tokens not reported`, async () => {
-    const { result, error, tokens, unspent } = await review([...before, crash]);
+    const { result, error, tokens, unspent } = await review([
+      ...before,
+      crash,
+      ...after,
+    ]);
     assert.equal(error, undefined);
     assert.equal(result?.result, "reviewed");
     assert.equal(unspent, 0);
@@ -101,7 +156,7 @@ for (const [name, review, before] of LATER) {
   });
 }
 
-test("a later turn that returns after one that threw does not make the short session count as complete", async () => {
+test("a later Claude turn that returns after one that threw does not make the short session count as complete", async () => {
   const { result, tokens, unspent } = await pullRequest([
     PROSE,
     says(list(finding(), suspicion())),
@@ -114,7 +169,7 @@ test("a later turn that returns after one that threw does not make the short ses
   assert.equal(tokens, "not-reported");
 });
 
-test("a pull request review counts its settle, fix and repair turns, once each", async () => {
+test("a Claude pull request review counts its settle, fix and repair turns, once each", async () => {
   const { result, tokens, unspent } = await pullRequest([
     PROSE,
     says(list(suspicion())),
@@ -134,7 +189,7 @@ test("a pull request review counts its settle, fix and repair turns, once each",
   assert.deepEqual(tokens, sessionTokens(5));
 });
 
-test("an implement review counts its fix turn and the correction of its description, once each", async () => {
+test("a Claude implement review counts its fix turn and the correction of its description, once each", async () => {
   const { result, tokens, unspent } = await implement([
     PROSE,
     CHECK,

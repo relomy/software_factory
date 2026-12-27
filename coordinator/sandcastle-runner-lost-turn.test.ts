@@ -11,7 +11,7 @@ import {
 } from "./sandcastle-runner-pr-review-harness.ts";
 import { fields } from "./shape-parsers.ts";
 
-test("a review whose settle turn crashed still ends when the mark for it cannot be saved", () =>
+test("a Claude review whose settle turn crashed still ends when the mark for it cannot be saved", () =>
   withHarness(
     { replies: [list(suspicion()), () => new Error("model crashed")] },
     async (harness) => {
@@ -30,7 +30,7 @@ test("a review whose settle turn crashed still ends when the mark for it cannot 
     },
   ));
 
-test("an abort after a review's turns returned adds no mark", () =>
+test("an abort after a Claude review's turns returned adds no mark", () =>
   withHarness(
     {
       replies: [

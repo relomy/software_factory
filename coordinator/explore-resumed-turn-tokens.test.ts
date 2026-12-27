@@ -71,7 +71,7 @@ const NOT_REPORTED = {
   phases: [{ name: "exploration", attempt: 1, tokens: "not-reported" }],
 };
 
-test("an Explore run whose resumed turn throws reports its tokens as not reported", async (t) => {
+test("a Claude Explore run whose resumed turn throws reports its tokens as not reported", async (t) => {
   const run = await explore(t, async () =>
     crash({ deadline: new AbortController(), commit: () => {} }),
   );
@@ -83,7 +83,7 @@ test("an Explore run whose resumed turn throws reports its tokens as not reporte
   assert.deepEqual(run.record.cost, NOT_REPORTED);
 });
 
-test("an Explore run whose deadline passes during its resumed turn reports its tokens as not reported", async (t) => {
+test("a Claude Explore run whose deadline passes during its resumed turn reports its tokens as not reported", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const run = await explore(t, async () => {
     t.mock.timers.tick(DEADLINE_MS);
