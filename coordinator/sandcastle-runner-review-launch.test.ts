@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PROVIDERS } from "./agent-phase-harness.ts";
+import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import {
   finding,
   FIXED,
@@ -26,12 +27,24 @@ const fixing = (moveHead: (to?: string) => void) => {
   moveHead();
   return fixed({ number: 1, status: "fixed", commit: FIXED });
 };
+// A fix reply whose pull request text breaks the text rules gets one correction, the Implement review's last turn.
+const describedFix = (prSummary: string) =>
+  block(
+    JSON.stringify({
+      result: "fixed",
+      outcomes: [{ number: 1, status: "fixed", commit: FIXED }],
+      prSummary,
+      prEvidence: "x",
+      prMergeDanger: "y",
+    }),
+  );
 const sessions = [
   {
     review: "a pull request review",
     implement: false,
-    // An unusable list, its correction, the settle turn and the fix turn.
+    // The screenshot turn, an unusable list, its correction, the settle turn and the fix turn.
     replies: [
+      "Screenshots taken.",
       list("not a finding"),
       list(finding(), suspicion()),
       settled({ number: 1, status: "ruled-out", reason: "Guarded." }),
@@ -41,8 +54,18 @@ const sessions = [
   {
     review: "an Implement review",
     implement: true,
-    // The check, an unusable list, its correction and the fix turn.
-    replies: ["Checked.", list("not a finding"), list(finding()), fixing],
+    // The check, the screenshot turn, an unusable list, its correction, the fix turn and its description's correction.
+    replies: [
+      "Checked.",
+      "Screenshots taken.",
+      list("not a finding"),
+      list(finding()),
+      (moveHead: (to?: string) => void) => {
+        moveHead();
+        return describedFix("no sketch");
+      },
+      describedFix("Fixes it.\n\n```text\nretry -> stop\n```"),
+    ],
   },
 ];
 
@@ -50,7 +73,9 @@ for (const provider of PROVIDERS)
   for (const { review, implement, replies } of sessions)
     test(`${provider}: every turn of ${review} keeps the first turn's launch, with no result schema`, () =>
       withHarness({ provider, implement, replies }, async (harness) => {
-        await harness.run();
+        await harness.run(undefined, {
+          extraCorrection: async () => ({ prompt: "Take the screenshots." }),
+        });
         assert.equal(harness.prompts.length, replies.length);
         // A launch of its own, with another schema or tool list, would differ here.
         assert.equal(new Set(harness.launches.map(withoutResume)).size, 1);
@@ -75,5 +100,14 @@ test("the first turn of a pull request review is launched with this prompt and t
     assert.equal(
       createHash("sha256").update(template).digest("hex"),
       "7f382e4ca05ff3a58d9ae90d3e20555dc4db0c1cfd8a92fe3173ec4c77254e3b",
+    );
+  }));
+
+test("codex: the first turn of a pull request review is launched with these flags", () =>
+  withHarness({ provider: "codex", replies: [list()] }, async (harness) => {
+    await harness.run();
+    assert.equal(
+      harness.agents[0],
+      "codex exec --json --dangerously-bypass-approvals-and-sandbox -m 'gpt-6-luna'",
     );
   }));

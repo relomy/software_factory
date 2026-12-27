@@ -452,19 +452,11 @@ for (const provider of PROVIDERS)
           harness.prompts[1]!,
           /exactly one <factory-result> block/u,
         );
-        assert.deepEqual(
-          harness.evidence
-            .map(
-              (item) =>
-                (item as { resultRead?: { kind: string; source?: string } })
-                  .resultRead,
-            )
-            .map((read) => [read?.kind, read?.source]),
-          [
-            ["prose", undefined],
-            ["invalid", "block"],
-            ["valid", "block"],
-          ],
-        );
+        assert.equal(harness.evidence.length, 3);
+        assert.partialDeepStrictEqual(harness.evidence, [
+          { resultRead: { kind: "prose" } },
+          { resultRead: { kind: "invalid", source: "block" } },
+          { resultRead: { kind: "valid", source: "block" } },
+        ]);
       },
     ));

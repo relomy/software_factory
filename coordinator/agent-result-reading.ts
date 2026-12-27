@@ -9,11 +9,14 @@ import { isPrReviewTurn, prReviewShapeError } from "./pr-review-result.ts";
 
 const RESULT_OPEN = "<factory-result>";
 const RESULT_CLOSE = "</factory-result>";
+// How a broken result begins: a JSON object or array, or a fenced one. Prose after a named tag begins otherwise.
+const ATTEMPT = /^\s*(?:\{\s*["}]|\[\s*[{"\]]|```json)/u;
 
 // The raw text of every block. A block ends at the first closing tag after which its content parses as JSON, so a
 // closing tag quoted inside a JSON string does not cut it off; with no such tag it ends at the first one, and the parse
-// error is reported from that text. An opening tag with no such tag and no `{` after it is one the prose only names
-// (#1308): it is passed over, and is the block only when the output holds no other, so that its error is still reported.
+// error is reported from that text. An opening tag with no such tag that does not begin an attempt at a result is one
+// the prose only names (#1308): it is passed over, and is the block only when the output holds no other, so that its
+// error is still reported.
 function findResultBlocks(stdout: string) {
   const blocks: string[] = [];
   let named: string | undefined;
@@ -33,7 +36,7 @@ function findResultBlocks(stdout: string) {
       }
     }
     const block = stdout.slice(contentStart, end);
-    if (!parsesAsJson(block) && !block.trimStart().startsWith("{")) {
+    if (!parsesAsJson(block) && !ATTEMPT.test(block)) {
       named = block;
       from = contentStart;
       continue;

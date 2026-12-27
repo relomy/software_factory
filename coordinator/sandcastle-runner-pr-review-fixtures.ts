@@ -105,9 +105,13 @@ export async function reviewWith(
     iterations: [{ sessionId: "sess-1" }],
     resume: (prompt: string) => answer(prompt, depth),
   });
-  const harness = await agentPhaseHarness(async () => turn("Reviewed.", 0), {
-    provider: "claude",
-  });
+  // How many turns went through `sandbox.run`, which takes its own agent and so its own flags.
+  let launches = 0;
+  const run = async () => {
+    launches += 1;
+    return turn("Reviewed.", 0);
+  };
+  const harness = await agentPhaseHarness(run, { provider: "claude" });
   const move: Move = (head, status = "") => {
     harness.sandbox.head = head;
     harness.sandbox.status = status;
@@ -155,6 +159,7 @@ export async function reviewWith(
       result,
       prompts,
       resumedFrom,
+      launches,
       asked,
       records,
       commands,

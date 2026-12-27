@@ -188,7 +188,7 @@ export async function runAgentTurns(
   // Codex reads its schema from a file; Claude takes it inline.
   let codexSchemaPath: string | undefined;
   // Every later turn goes through Sandcastle's `resume`, which keeps the first turn's launch flags and tool list.
-  const resumeSession = (from: ModelTurn, prompt: string, logFile: string) =>
+  const resumeTurn = (from: ModelTurn, prompt: string, logFile: string) =>
     from.resume!(prompt, {
       logging: modelLogging(logFile.replace(/\.log$/, ".raw.log")),
     });
@@ -246,7 +246,7 @@ export async function runAgentTurns(
         // The correction is the phase's last turn: after the first turn and, when it ran, the Continuation.
         (turnCount += 1),
         () =>
-          resumeSession(latest, problem.prompt, correctionLogPath).catch(
+          resumeTurn(latest, problem.prompt, correctionLogPath).catch(
             (error: unknown) => {
               // Read before `invocationFailure` replaces the error.
               exited = modelExited(error);
@@ -300,7 +300,7 @@ export async function runAgentTurns(
       (observeCodexTurn as ObserveTurn)(
         context.observation,
         (turnCount += 1),
-        () => resumeSession(from, prompt, file).catch(invocationFailure),
+        () => resumeTurn(from, prompt, file).catch(invocationFailure),
         runner.findCodexSession,
       );
     if (typeof first.resume !== "function")
@@ -539,7 +539,7 @@ export async function runAgentTurns(
             context.observation,
             (turnCount += 1),
             () =>
-              resumeSession(
+              resumeTurn(
                 first,
                 firstRead.kind === "invalid"
                   ? invalidResultPrompt(firstRead)

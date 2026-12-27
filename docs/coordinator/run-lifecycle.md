@@ -219,7 +219,7 @@ The runner reads each turn's output into exactly one outcome:
 - **invalid**: a result is present but its `report` is not an object, its content is the wrong shape for the phase, or (a turn without a schema) a block holds invalid JSON or the turn holds several blocks. "Invalid" describes the model's report, not its code.
 - **valid**: exactly one result that passes the shape check.
 
-The `<factory-result>` block reader reads a turn whose output has no schema-enforced object. Every turn of both reviews is one: neither passes a result schema, because a schema changes the tool list and with it what the prompt cache holds ([ADR 0019](../adr/0019-a-pull-request-review-is-prose-then-a-list-then-a-fix.md)), so removing the reader (#882) is on hold. An opening tag that the prose only names, one with no JSON object after it, is passed over for the block after it (#1308). The evidence of each read records its `source`: `envelope` (the enforced `report` object), `block` (a `<factory-result>` block) or `none`.
+The `<factory-result>` block reader reads a turn whose output has no schema-enforced object. Every turn of both reviews is one: neither passes a result schema, because a schema changes the tool list and with it what the prompt cache holds ([ADR 0019](../adr/0019-a-pull-request-review-is-prose-then-a-list-then-a-fix.md)), so removing the reader (#882) is on hold. An opening tag that the prose only names, one with no attempt at a JSON result after it, is passed over for the block after it (#1308). The evidence of each read records its `source`: `envelope` (the enforced `report` object), `block` (a `<factory-result>` block) or `none`.
 
 Missing and invalid turns are continued; a valid turn is not.
 

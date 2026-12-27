@@ -39,7 +39,8 @@ test("a failure the fix commits introduced is sent once to the fix turn's own se
   assert.deepEqual(run.asked, [FIXED, REPAIRED]);
   assert.equal(run.prompts.length, 3);
   assert.deepEqual(run.resumedFrom, [0, 1, 2]);
-  // The list and the fix turn have a result schema; the repair's reply is not read, so it has none.
+  // The repair, like the turns before it, resumes the session: the first turn is the only launch.
+  assert.equal(run.launches, 1);
   assert.match(
     run.prompts[2]!,
     /The coordinator ran the configured checks on your commits, and they failed:/u,

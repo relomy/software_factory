@@ -120,7 +120,8 @@ test("every screenshotEvidence example in review-browser.md is accepted in a lis
   );
   assert.equal(examples.length, 3);
   for (const example of examples) {
-    const evidence = JSON.parse(example) as Record<string, unknown>;
+    const evidence: unknown = JSON.parse(example);
+    assert.ok(evidence && typeof evidence === "object");
     assert.deepEqual(Object.keys(evidence), ["rung", "reason"]);
     const read = readAgentResult(
       `<factory-result>${JSON.stringify({ result: "reviewed", findings: [], screenshotEvidence: evidence })}</factory-result>`,

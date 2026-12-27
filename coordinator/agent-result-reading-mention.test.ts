@@ -54,6 +54,11 @@ for (const { turn, phase, result } of replies)
   for (const [mention, prose] of [
     ["the opening tag", OPEN_ONLY],
     ["both tags", OPEN_AND_CLOSE],
+    ["the tag and a brace", "Put `<factory-result>{` before the object.\n"],
+    [
+      "both tags round braces",
+      "End with `<factory-result>{...}</factory-result>`.\n",
+    ],
   ] as const)
     test(`${turn} whose prose names ${mention} is read from its block`, () => {
       const read = readAgentResult(`${prose}${block(result)}`, phase);
@@ -79,3 +84,18 @@ test("a lone unparsable block keeps its text and its JSON error after a mention"
   assert.deepEqual(read.blocks, ['{"result":']);
   assert.match(read.error ?? "", /JSON/u);
 });
+
+// A broken attempt beside a valid block is two blocks, as before: which one the model meant is not known.
+for (const attempt of [
+  '{"result":"reviewed"',
+  '\n```json\n{"result":"reviewed"}\n```\n',
+  '[{"result":"reviewed"}',
+])
+  test(`an unparsable attempt ${JSON.stringify(attempt)} before a valid block is still refused`, () => {
+    const read = readAgentResult(
+      `<factory-result>${attempt}</factory-result>${block({ result: "reviewed", findings: [] })}`,
+      PR_REVIEW_LIST,
+    );
+    assert.equal(read.kind, "invalid");
+    assert.equal(read.blocks.length, 2);
+  });

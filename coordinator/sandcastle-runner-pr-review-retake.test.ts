@@ -65,6 +65,8 @@ test("a pull request review retakes after the fix, and the second fix goes throu
   assert.deepEqual(log, ["before-fix"]);
   assert.match(run.prompts[2]!, /Take the screenshots again/u);
   assert.match(run.prompts[4]!, /Take the screenshots again/u);
+  // The retakes and the second fix resume the session: the first turn is the only launch.
+  assert.equal(run.launches, 1);
   assert.deepEqual(run.asked, [FIXED, FIXED_AGAIN]);
   assert.equal(run.result.head, FIXED_AGAIN);
   assert.deepEqual(run.dispositions, ["fixed"]);
