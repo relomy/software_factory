@@ -1442,9 +1442,6 @@
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/sandcastle-runner-prompt-examples.test.ts": {
-    "typescript(no-unsafe-member-access)": 1
-  },
   "coordinator/sandcastle-runner-provider-auth.test.mjs": {
     "typescript-only": 1
   },

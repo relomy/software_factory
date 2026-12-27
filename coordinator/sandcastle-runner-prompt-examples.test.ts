@@ -78,7 +78,8 @@ test("every phase prompt's result example is accepted through the real runner an
     );
     const rendered = built.template.replace(
       /\{\{\s*(\w+)\s*\}\}/gu,
-      (_, candidateName) => built.arguments[candidateName] ?? "",
+      (_: string, candidateName: string) =>
+        built.arguments[candidateName] ?? "",
     );
     const examples = resultExamples(rendered).map(asRecord);
     assert.ok(examples.length > 0, `${name} prompt gives a result example`);
