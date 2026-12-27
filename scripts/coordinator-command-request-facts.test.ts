@@ -20,7 +20,8 @@ for (const [operation, expected] of [
   ["update-branch", { operation: "update-branch", taskId: null }],
 ] as const) {
   test(`an unattended ${operation} request line still names its repository and number`, async (t) => {
-    const [, , repo = ""] = (await exploreFixture(t)).args;
+    const repo = (await exploreFixture(t)).args[2];
+    assert.ok(repo !== undefined, "the fixture names its checkout");
     const line = coordinatorArgs({
       OPERATION: operation,
       NUMBER: "9",
