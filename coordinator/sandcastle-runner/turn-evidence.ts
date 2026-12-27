@@ -101,7 +101,9 @@ export async function invalidResultError(
   });
 }
 
-// The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.
+// The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none. The
+// marker carries an unavailable session record too: the resumed turn's tokens went into the session file the first
+// turn's record already read, so that record's usage is short and the phase must report its tokens as not reported.
 export function captureLastTurnEvidence(
   runner: TurnEvidenceRunner,
   turn: Turn | undefined,
@@ -114,6 +116,7 @@ export function captureLastTurnEvidence(
     promptEvidence: unavailablePromptEvidence(
       "the resumed turn ended before it returned a result",
     ),
+    modelCommands: { commands: [], unavailable: true },
   });
 }
 
