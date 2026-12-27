@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import {
   agentPhaseHarness,
@@ -5,6 +6,7 @@ import {
 } from "./agent-phase-harness.ts";
 import type { Provider } from "./agent-phase-harness.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
 
 type Harness = Awaited<ReturnType<typeof agentPhaseHarness>>;
 type RunOptions = Parameters<ModelTurn>[0];
@@ -131,11 +133,13 @@ export async function continuationHarness({
     };
   };
   const continuations: unknown[] = [];
-  harness.context.recordContinuation = async (continuation) =>
+  harness.context.recordContinuation = async (continuation) => {
     continuations.push(structuredClone(continuation));
+  };
   const corrections: unknown[] = [];
-  harness.context.recordCorrectionTurn = async (correction) =>
+  harness.context.recordCorrectionTurn = async (correction) => {
     corrections.push(structuredClone(correction));
+  };
   return Object.assign(harness, {
     committed,
     calls,
@@ -176,3 +180,17 @@ export const RESUMED_FOR = {
   correction: committingTurn(IMPLEMENTED),
   review: () => ({ stdout: block('{"result":"reviewed","summary":"Spec"}') }),
 };
+
+// Narrowers for what the harness records as `unknown`: each fails the test, with a clear message, on another shape.
+export function asRecord(value: unknown): Record<string, unknown> {
+  assert.ok(isRecord(value), "expected a record");
+  return value;
+}
+export function asString(value: unknown): string {
+  assert.equal(typeof value, "string");
+  return String(value);
+}
+// The prompt of the resume call at `index`.
+export function resumePrompt(harness: { calls: Call[] }, index: number) {
+  return asString(resumePrompts(harness)[index]?.prompt);
+}

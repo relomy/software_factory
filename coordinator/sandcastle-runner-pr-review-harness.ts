@@ -209,7 +209,7 @@ export async function reviewHarness({
       ...context,
       ...extra,
       ...(signal ? { signal } : {}),
-    } as never)) as Record<string, unknown>;
+    })) as Record<string, unknown>;
   return Object.assign(harness, {
     prompts,
     agents,

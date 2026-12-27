@@ -25,10 +25,10 @@ const PROMPT = "One more thing before you finish.";
 type Harness = Awaited<ReturnType<typeof continuationHarness>>;
 
 const run = async (harness: Harness) =>
-  (await harness.runner.run(
-    "implementation",
-    harness.context as never,
-  )) as Record<string, unknown>;
+  (await harness.runner.run("implementation", harness.context)) as Record<
+    string,
+    unknown
+  >;
 
 const prompts = (harness: Harness) =>
   resumePrompts(harness).map((call) => call.prompt);

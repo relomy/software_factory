@@ -151,7 +151,7 @@ export async function reviewWith(
       },
       ...context,
       ...(signal ? { signal } : {}),
-    } as never)) as {
+    })) as {
       head: string;
       findings: Array<{ disposition: string; reason?: string }>;
     };

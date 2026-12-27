@@ -156,7 +156,7 @@ async function review({ failing, passedAtStart = true }: Scenario) {
   };
   const phaseRunner = {
     run: (name: "checks" | "review", context: PhaseContext) =>
-      harness.runner.run(name, { ...harness.context, ...context } as never),
+      harness.runner.run(name, { ...harness.context, ...context }),
   };
   let fixChecks: (head: string) => Promise<never>;
   const { phase, recordSourceGitNotes } = makePhaseExecution({

@@ -46,7 +46,7 @@ async function run(
   requirePullRequestText = true,
 ) {
   harness.context.requirePullRequestText = requirePullRequestText;
-  return (await harness.runner.run(phase, harness.context as never)) as Record<
+  return (await harness.runner.run(phase, harness.context)) as Record<
     string,
     unknown
   >;

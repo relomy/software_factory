@@ -83,7 +83,7 @@ async function runWithModel(
           harness.runner.run(phase, {
             ...harness.context,
             ...runContext,
-          } as never),
+          }),
         sandbox: { worktreePath: dir },
         close: async () => {
           git(context.checkout, "worktree", "remove", "--force", dir);

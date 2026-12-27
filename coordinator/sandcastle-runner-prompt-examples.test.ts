@@ -14,6 +14,7 @@ import {
   resultExamples,
   runWithRealRunner,
 } from "./sandcastle-runner-prompt-example-fixtures.ts";
+import { asRecord } from "./sandcastle-runner-turn-fixtures.ts";
 import { phaseContext } from "./sandcastle-runner-fakes.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
 
@@ -40,14 +41,23 @@ test("every phase prompt's result example is accepted through the real runner an
       phases.push(file.slice(0, -".md".length));
   }
   assert.ok(phases.length >= 4, `found phase prompts: ${phases}`);
-  const stops = { question: "needs-human", blocked: "needs-human" };
+  const stops: Record<string, string> = {
+    question: "needs-human",
+    blocked: "needs-human",
+  };
 
   const context = { currentHead: "1".repeat(40), findings: ["f"] };
   // An Explore variant prompt is reached through the exploration phase, from the request issue's footer.
   const issue = {
     body: "Filed by factory_ops job `review` · Explore prompt: `architecture-review`",
   };
-  const variants = phases.flatMap((file) => {
+  interface Variant {
+    phase: string;
+    name: string;
+    context: typeof context;
+    issue?: typeof issue;
+  }
+  const variants = phases.flatMap((file): Variant[] => {
     if (file === "architecture-review")
       return [{ phase: "exploration", name: file, context, issue }];
     return [{ phase: file, name: file, context }];
@@ -70,10 +80,10 @@ test("every phase prompt's result example is accepted through the real runner an
       /\{\{\s*(\w+)\s*\}\}/gu,
       (_, candidateName) => built.arguments[candidateName] ?? "",
     );
-    const examples = resultExamples(rendered);
+    const examples = resultExamples(rendered).map(asRecord);
     assert.ok(examples.length > 0, `${name} prompt gives a result example`);
     for (const example of examples) {
-      const filled = fillPlaceholders(example);
+      const filled = asRecord(fillPlaceholders(example));
       const label = `${name} ${JSON.stringify(example)}`;
       // The engine reads PR text only from an implementation and a review commit, so correction's example has none.
       if (phase === "correction")
@@ -95,7 +105,7 @@ test("every phase prompt's result example is accepted through the real runner an
             "conflict",
             phaseContext(harness.head, harness.context),
           );
-          assert.equal(ran.result, filled.result, label);
+          assert.equal(asRecord(ran).result, filled.result, label);
         } finally {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           await harness.cleanup();
@@ -115,11 +125,11 @@ test("every phase prompt's result example is accepted through the real runner an
       if (phase === "exploration") {
         assert.equal(state.investigationOutcome, filled.result, label);
         assert.equal(state.terminationReason, "normal", label);
-        assert.equal(state.publication.status, "published", label);
+        assert.equal(asRecord(state.publication).status, "published", label);
       } else {
         assert.equal(
           state.status,
-          stops[filled.result] ?? "human-review",
+          stops[String(filled.result)] ?? "human-review",
           `${label} ended ${state.status}: ${JSON.stringify(state.questions ?? state.blocker ?? "")}`,
         );
       }
@@ -194,7 +204,7 @@ test("a review's corrected description passes through the real runner into the r
   assert.equal(state.status, "human-review");
   assert.equal(state.prTitle, "fixture: implementation title");
   assert.equal(state.reviewDetails, "1. The points.\n\nEvery point is met.");
-  const edit = calls.find(([kind]) => kind === "edit");
-  assert.equal("title" in edit[1], false);
-  assert.match(edit[1].body, /## Summary\n\nr\n/u);
+  const edit = asRecord(calls.find(([kind]) => kind === "edit")?.[1]);
+  assert.equal("title" in edit, false);
+  assert.match(String(edit.body), /## Summary\n\nr\n/u);
 });

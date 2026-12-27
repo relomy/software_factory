@@ -28,7 +28,7 @@ for (const [name, stdout, accepted] of [
       warning +
       "model quoted the warning above\nother warning\nReached max iterations (1).\n" +
       warning;
-    let rawPath;
+    let rawPath!: string;
     const h = await agentPhaseHarness(async (options) => {
       rawPath = options.logging.path;
       assert.equal(options.completionSignal, undefined);
@@ -56,7 +56,7 @@ for (const resumed of [false, true]) {
   test(`guard failure retains native warning (resumed: ${resumed})`, async () => {
     const raw =
       "Run complete: reached 1 iteration(s) without completion signal.\n";
-    const paths = [];
+    const paths: string[] = [];
     const h = await agentPhaseHarness(
       async (options) => {
         paths.push(options.logging.path);
@@ -65,7 +65,10 @@ for (const resumed of [false, true]) {
           stdout: resumed ? "no block" : IMPLEMENTED,
           commits: [],
           iterations: [],
-          resume: async (_prompt, callOptions) => {
+          resume: async (
+            _prompt: string,
+            callOptions: { logging: { path: string } },
+          ) => {
             paths.push(callOptions.logging.path);
             await writeFile(callOptions.logging.path, raw);
             return { stdout: IMPLEMENTED, commits: [], iterations: [] };

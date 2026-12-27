@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import type { ExtraCorrection } from "./run-task-types.ts";
+import type { PhaseContext } from "./run-task-types.ts";
 import {
   enterClaudeHarness,
   fakeProvider,
@@ -28,14 +28,10 @@ import type {
 } from "./sandcastle-runner-fakes.ts";
 
 // The part of the phase context the harness builds; runner tests replace its recorders.
-export interface HarnessContext {
+export interface HarnessContext extends PhaseContext {
   currentHead: string;
   phaseAttempt: number;
-  captureEvidence: (item: unknown) => Promise<unknown>;
-  recordContinuation?: (record: unknown) => Promise<unknown>;
-  recordCorrectionTurn?: (record: unknown) => Promise<unknown>;
-  requirePullRequestText?: boolean;
-  extraCorrection?: ExtraCorrection;
+  captureEvidence: NonNullable<PhaseContext["captureEvidence"]>;
 }
 
 export const isStandardsEvidence = (item: unknown) =>
@@ -130,9 +126,13 @@ export async function agentPhaseHarness(
   const context: HarnessContext = {
     currentHead: head,
     phaseAttempt: 1,
+    observation: undefined,
+    recordSourceGitNotes: () => {},
     // The standards review's evidence (ADR 0020) is kept apart, so `evidence` lists the review session's own turns.
-    captureEvidence: async (item: unknown) =>
-      (isStandardsEvidence(item) ? standardsEvidence : evidence).push(item),
+    captureEvidence: async (item: unknown) => {
+      (isStandardsEvidence(item) ? standardsEvidence : evidence).push(item);
+      return {};
+    },
   };
   return {
     runner,
