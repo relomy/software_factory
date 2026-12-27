@@ -109,7 +109,7 @@ export async function runWithRealRunner(
     real.sandbox.head = head;
   };
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-real-runner-"));
-  const calls: unknown[] = [];
+  const calls: [string, unknown][] = [];
   const published = new Map<string, string>();
   const publication = {
     git: {

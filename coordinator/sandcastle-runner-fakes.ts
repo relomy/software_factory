@@ -93,6 +93,8 @@ export type Answer = (
 ) => CommandResult | Promise<CommandResult> | undefined;
 // The model turn: what `sandbox.run` returns for Sandcastle's run options.
 export type ModelTurn = (options: {
+  // Sandcastle's completion signal; the runner passes none.
+  completionSignal?: unknown;
   // `factory-<phase>`.
   name: string;
   agent: { name: string; env?: Record<string, string> };

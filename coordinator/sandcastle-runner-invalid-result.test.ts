@@ -11,6 +11,7 @@ import {
   fixture,
   resumePrompts,
 } from "./sandcastle-runner-turn-fixtures.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 
 test("a result still invalid after the resume rejects with the typed error carrying git's head, the raw blocks, both errors and both evidence paths", async () => {
   const [turn1, resumed] = await Promise.all([
@@ -41,11 +42,13 @@ test("a result still invalid after the resume rejects with the typed error carry
           ].map((match) => match[1]),
         );
         assert.equal(error.turns.length, 2);
-        assert.match(error.turns[0].error, /position 3308/);
-        assert.match(error.turns[1].error, /position 3015/);
-        assert.equal(error.turns[0].blocks[0].includes("</summary>"), true);
+        const [first, second] = error.turns;
+        assert.ok(first && second);
+        assert.match(first.error, /position 3308/);
+        assert.match(second.error, /position 3015/);
+        assert.equal(first.blocks[0]?.includes("</summary>"), true);
         assert.deepEqual(
-          error.turns.map((turn) => turn.evidence.absolutePath),
+          error.turns.map((turn) => turn.evidence?.absolutePath),
           [
             "/state/evidence/check-retention-test/implementation-attempt-001-1.json",
             "/state/evidence/check-retention-test/implementation-attempt-001-2.json",
@@ -54,7 +57,9 @@ test("a result still invalid after the resume rejects with the typed error carry
         // Head and commits come from git and the recorded commits, never from the damaged text.
         assert.equal(error.head, harness.committed);
         assert.deepEqual(error.commits, [{ sha: harness.committed }]);
-        assert.deepEqual(error.modelWork, { head: harness.committed });
+        assert.deepEqual(asRecord(error).modelWork, {
+          head: harness.committed,
+        });
         // The message still names both evidence files, so a phase the engine does not map reads as before.
         assert.match(error.message, /did not contain valid JSON/);
         assert.match(error.message, /implementation-attempt-001-1\.json/);
@@ -84,7 +89,7 @@ test("a result still invalid after the resume with no commit carries no head, an
         assert.ok(error instanceof InvalidResultError);
         assert.equal(error.head, undefined);
         assert.deepEqual(error.commits, []);
-        assert.equal(error.modelWork, undefined);
+        assert.equal(asRecord(error).modelWork, undefined);
         assert.deepEqual(error.blocks, [
           '{"result":"question","questions":["Which behavior?"]}}',
         ]);
@@ -106,6 +111,7 @@ test("a missing block after the resume still rejects as a plain failure, even wh
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
       (error) => {
+        assert.ok(error instanceof Error);
         assert.equal(error instanceof InvalidResultError, false);
         assert.match(error.message, /contained no <factory-result> block/);
         return true;
@@ -126,9 +132,13 @@ test("a result block that is absent names the raw-output evidence too, and keeps
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
       (error) => {
+        assert.ok(error instanceof Error);
         assert.match(error.message, /contained no <factory-result> block/);
         assert.ok(error.message.includes(harness.evidencePath));
-        assert.equal(error.modelWork.head, harness.committed);
+        assert.equal(
+          asRecord(asRecord(error).modelWork).head,
+          harness.committed,
+        );
         return true;
       },
     );
@@ -145,9 +155,10 @@ test("an invalid result from a turn with no resume function is not resumed and r
     commits: [],
     iterations: [{}],
   }));
-  const continuations = [];
-  harness.context.recordContinuation = async (continuation) =>
+  const continuations: unknown[] = [];
+  harness.context.recordContinuation = async (continuation) => {
     continuations.push(continuation);
+  };
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),

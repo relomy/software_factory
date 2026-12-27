@@ -1387,13 +1387,7 @@
   "coordinator/sandcastle-runner-conflict-phase.test.ts": {
     "typescript(consistent-type-assertions)": 1
   },
-  "coordinator/sandcastle-runner-continuation-blocks.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-continuation-evidence.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/sandcastle-runner-continuation-prompts.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-continuation.test.mjs": {
@@ -1412,9 +1406,6 @@
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/sandcastle-runner-invalid-result.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-model-commands.test.ts": {
     "typescript(consistent-type-assertions)": 1
   },
@@ -1422,9 +1413,6 @@
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-observation.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/sandcastle-runner-phase-results.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-pr-review-fixtures.ts": {
@@ -1454,9 +1442,6 @@
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/sandcastle-runner-prompt-examples.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-provider-auth.test.mjs": {
     "typescript-only": 1
   },
@@ -1479,9 +1464,6 @@
   },
   "coordinator/sandcastle-runner-turn-fixtures.ts": {
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/sandcastle-runner-turn-logs.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/sandcastle-runner-uv-path.test.ts": {
     "typescript(no-non-null-assertion)": 1

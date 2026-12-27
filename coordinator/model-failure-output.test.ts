@@ -14,7 +14,6 @@ import {
   codexStreamError,
 } from "./provider-stream-fixtures.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
-import type { PhaseContext } from "./run-task-types.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
@@ -37,7 +36,7 @@ async function failure(
   phase = "implementation",
 ): Promise<Error> {
   try {
-    await harness.runner.run(phase, harness.context as PhaseContext);
+    await harness.runner.run(phase, harness.context);
   } catch (error) {
     return error as Error;
   }

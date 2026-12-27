@@ -2,14 +2,18 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readJson } from "../scripts/test-support/json-reader.ts";
 import {
   BLOCK_PRESENT_PROMPT,
   block,
   CONTINUATION_PROMPT,
   continuationHarness,
   RESUMED_FOR,
+  asString,
+  resumePrompt,
   resumePrompts,
 } from "./sandcastle-runner-turn-fixtures.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 
 test("synthetic: a question block without questions, with an empty array and with an empty string is each invalid, resumed once with its own message", async () => {
   const prompts = [CONTINUATION_PROMPT];
@@ -29,10 +33,13 @@ test("synthetic: a question block without questions, with an empty array and wit
       await harness.runner.run("implementation", harness.context);
       const resumes = resumePrompts(harness);
       assert.equal(resumes.length, 1);
-      assert.match(resumes[0].prompt, BLOCK_PRESENT_PROMPT);
-      assert.ok(resumes[0].prompt.includes(harness.continuations[0].reason));
-      assert.equal(harness.continuations[0].kind, "invalid");
-      prompts.push(resumes[0].prompt);
+      const continuation = asRecord(harness.continuations[0]);
+      assert.match(resumePrompt(harness, 0), BLOCK_PRESENT_PROMPT);
+      assert.ok(
+        resumePrompt(harness, 0).includes(asString(continuation.reason)),
+      );
+      assert.equal(continuation.kind, "invalid");
+      prompts.push(resumePrompt(harness, 0));
     } finally {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await harness.cleanup();
@@ -42,7 +49,11 @@ test("synthetic: a question block without questions, with an empty array and wit
   assert.equal(new Set(prompts).size, 5);
 });
 
-for (const phase of ["implementation", "correction"]) {
+const phases: ("implementation" | "correction")[] = [
+  "implementation",
+  "correction",
+];
+for (const phase of phases) {
   test(`synthetic: non-object JSON ([], "x", null) is invalid for the ${phase} phase and resumed once each`, async () => {
     for (const json of ["[]", '"x"', "null"]) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -54,9 +65,10 @@ for (const phase of ["implementation", "correction"]) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await harness.runner.run(phase, harness.context);
         assert.equal(resumePrompts(harness).length, 1, json);
-        assert.equal(harness.continuations[0].kind, "invalid", json);
+        const continuation = asRecord(harness.continuations[0]);
+        assert.equal(continuation.kind, "invalid", json);
         assert.equal(
-          harness.continuations[0].reason,
+          continuation.reason,
           `${phase} phase must return a structured object`,
           json,
         );
@@ -114,23 +126,26 @@ for (const malformed of [
           "implementation",
           harness.context,
         );
-        assert.equal(result.summary, corrected.summary);
-        assert.equal(result.prTitle, corrected.prTitle);
-        assert.equal(result.prSummary, corrected.prSummary);
-        const [resume] = resumePrompts(harness);
+        const read = asRecord(result);
+        assert.equal(read.summary, corrected.summary);
+        assert.equal(read.prTitle, corrected.prTitle);
+        assert.equal(read.prSummary, corrected.prSummary);
+        const prompt = resumePrompt(harness, 0);
         assert.equal(resumePrompts(harness).length, 1);
-        assert.ok(resume.prompt.length < 2400);
-        assert.doesNotMatch(resume.prompt, /private-marker/);
-        assert.match(resume.prompt, /"report" member/u);
-        assert.match(resume.prompt, /Do not repeat/);
-        assert.match(resume.prompt, /pr\* fields/);
-        const example = resume.prompt.slice(
-          resume.prompt.lastIndexOf('{"report":'),
+        assert.ok(prompt.length < 2400);
+        assert.doesNotMatch(prompt, /private-marker/);
+        assert.match(prompt, /"report" member/u);
+        assert.match(prompt, /Do not repeat/);
+        assert.match(prompt, /pr\* fields/);
+        const example = prompt.slice(prompt.lastIndexOf('{"report":'));
+        assert.equal(
+          asRecord(asRecord(readJson(example)).report).result,
+          "reviewed",
         );
-        assert.equal(JSON.parse(example).report.result, "reviewed");
-        assert.equal(harness.evidence[0].returned.stdout, malformed);
-        assert.equal(harness.evidence[1].returned.stdout, stdout);
-        assert.equal(harness.evidence[0].resultRead.kind, "invalid");
+        const [first, second] = harness.evidence.map(asRecord);
+        assert.equal(asRecord(first?.returned).stdout, malformed);
+        assert.equal(asRecord(second?.returned).stdout, stdout);
+        assert.equal(asRecord(first?.resultRead).kind, "invalid");
       } finally {
         await harness.cleanup();
       }

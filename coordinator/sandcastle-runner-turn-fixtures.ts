@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import {
   agentPhaseHarness,
@@ -131,11 +132,13 @@ export async function continuationHarness({
     };
   };
   const continuations: unknown[] = [];
-  harness.context.recordContinuation = async (continuation) =>
+  harness.context.recordContinuation = async (continuation) => {
     continuations.push(structuredClone(continuation));
+  };
   const corrections: unknown[] = [];
-  harness.context.recordCorrectionTurn = async (correction) =>
+  harness.context.recordCorrectionTurn = async (correction) => {
     corrections.push(structuredClone(correction));
+  };
   return Object.assign(harness, {
     committed,
     calls,
@@ -176,3 +179,13 @@ export const RESUMED_FOR = {
   correction: committingTurn(IMPLEMENTED),
   review: () => ({ stdout: block('{"result":"reviewed","summary":"Spec"}') }),
 };
+
+// Narrowers for what the harness records as `unknown` (`asRecord` is in `sandcastle-runner-fakes.ts`): each fails the test on another shape.
+export function asString(value: unknown): string {
+  assert.ok(typeof value === "string", `not a string: ${typeof value}`);
+  return value;
+}
+// The prompt of the resume call at `index`.
+export function resumePrompt(harness: { calls: Call[] }, index: number) {
+  return asString(resumePrompts(harness)[index]?.prompt);
+}

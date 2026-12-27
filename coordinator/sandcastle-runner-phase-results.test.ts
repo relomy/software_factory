@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { agentPhaseHarness, PROVIDERS } from "./agent-phase-harness.ts";
-import { committedModelHarness } from "./sandcastle-runner-turn-fixtures.ts";
+import {
+  asString,
+  committedModelHarness,
+} from "./sandcastle-runner-turn-fixtures.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 
 test("implementation passes summary, choices and blocker through, and a question may follow edits", async () => {
   const edited = "9".repeat(40);
@@ -14,7 +18,7 @@ test("implementation passes summary, choices and blocker through, and a question
     blocker: "needs B",
   };
   // The model commits `edited`, so the task branch head reads as moved once it has run.
-  const reply = (result) => async () => {
+  const reply = (result: Record<string, unknown>) => async () => {
     harness.sandbox.head = edited;
     return {
       stdout: `<factory-result>${JSON.stringify(result)}</factory-result>`,
@@ -76,11 +80,12 @@ test("a question after uncommitted edits is a blocked result carrying a diff sum
       : baseProbe(command);
   try {
     const result = await harness.runner.run("implementation", harness.context);
-    assert.equal(result.result, "question");
-    assert.deepEqual(result.questions, ["Which tree?"]);
-    assert.equal(result.blocker, "Unsure");
-    assert.match(result.diffSummary, /lib\/a\.py \| 4/);
-    assert.match(result.diffSummary, /\?\? lib\/new\.py/);
+    const read = asRecord(result);
+    assert.equal(read.result, "question");
+    assert.deepEqual(read.questions, ["Which tree?"]);
+    assert.equal(read.blocker, "Unsure");
+    assert.match(asString(read.diffSummary), /lib\/a\.py \| 4/);
+    assert.match(asString(read.diffSummary), /\?\? lib\/new\.py/);
   } finally {
     await harness.cleanup();
   }
@@ -101,10 +106,13 @@ test("a failure after the model committed, other than the source git guard, keep
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
       (error) => {
+        assert.ok(error instanceof Error);
+        const failure = asRecord(error);
+        const modelWork = asRecord(failure.modelWork);
         assert.match(error.message, /left uncommitted changes/);
-        assert.equal(error.sourceGitChanges, undefined);
-        assert.equal(error.modelWork.head, harness.committed);
-        assert.equal(error.modelWork.summary, "Added the loader.");
+        assert.equal(failure.sourceGitChanges, undefined);
+        assert.equal(modelWork.head, harness.committed);
+        assert.equal(modelWork.summary, "Added the loader.");
         return true;
       },
     );
@@ -126,13 +134,17 @@ for (const provider of PROVIDERS) {
       await assert.rejects(
         harness.runner.run("implementation", harness.context),
         (error) => {
+          assert.ok(error instanceof Error);
           assert.match(
             error.message,
             provider === "codex"
               ? /^idle timeout$/
               : /^Claude invocation failed/,
           );
-          assert.equal(error.modelWork.head, harness.committed);
+          assert.equal(
+            asRecord(asRecord(error).modelWork).head,
+            harness.committed,
+          );
           return true;
         },
       );
@@ -154,7 +166,7 @@ test("a parse failure with an unmoved head records no model work but keeps the r
       (error) =>
         error instanceof InvalidResultError &&
         /did not contain valid JSON/.test(error.message) &&
-        error.modelWork === undefined &&
+        asRecord(error).modelWork === undefined &&
         error.head === undefined &&
         error.blocks.length === 1 &&
         error.blocks[0] === '{"result":"question"}</summary>',
