@@ -225,7 +225,7 @@ test("a resumed turn that throws leaves evidence saying its session's commands a
   const harness = await continuationHarness({
     first: () => ({ stdout: "I will move on to the fixes next." }),
     resumed: () => {
-      throw new Error("codex exited with code 1");
+      throw new Error("claude exited with code 1");
     },
   });
   try {

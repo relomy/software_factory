@@ -177,7 +177,8 @@ function savedUsage(saved: SavedObject): TokenUsage | null {
     : { input, output, cacheRead, cacheWrite, peakContext };
 }
 
-// The usage a phase's saved sessions gave, summed; not reported when it saved none or any of its sessions gave none.
+// The usage a phase's saved sessions gave, summed; not reported when it saved none or any of its
+// sessions gave none, which a later turn that ended without returning also leaves (`markLostTurn`).
 function phaseTokens(saved: unknown): RunRecordTokens {
   const sessions = Array.isArray(saved) ? saved.map(asObject) : [];
   const usages = sessions.map((session) => savedUsage(asObject(session.usage)));

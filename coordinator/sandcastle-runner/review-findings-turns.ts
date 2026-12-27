@@ -55,7 +55,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
       | "visualRecheck"
     >;
     resume: (from: Turn, prompt: string, name: ReviewTurnName) => Promise<Turn>;
-    // Saves the evidence of the settle, fix and retake turns' reads.
+    // Saves the evidence of each of these turns once it returned.
     capture?: CaptureRead;
   },
 ) {

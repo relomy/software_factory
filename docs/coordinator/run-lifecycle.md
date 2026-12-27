@@ -322,6 +322,7 @@ When the run has a pull request, it posts one comment through `postUnparsedRevie
 - The history entry gets `continuation: { kind, reason, evidence: [first, resumed] }`. `kind` is `missing` or `invalid`; `reason` is the first turn's error text.
 - The entry is written before the resume starts and completed after it, so a resume that throws still shows it was attempted.
 - When the phase ends after the resumed turn, that turn's returned run is still retained as evidence (or an `unavailable` marker).
+- Any later turn that ends without returning, a review's included, also leaves an `unavailable` marker, so the phase's tokens are `not-reported` even when the phase goes on without it.
 - The CLI summary lists `continuations` (phase, attempt, kind, reason, absolute evidence paths).
 - The report adds a line under the phase in "Phases recorded", followed by the error text.
 - Report evidence paths are relative to the state directory; CLI summary paths are absolute.

@@ -261,7 +261,8 @@ test("a follow-up turn that rejects leaves the earlier result, flags the gaps an
       reason: FAILED_REASON,
       evidence: [
         "evidence/check-retention-test/implementation-attempt-001-1.json",
-        "evidence/check-retention-test/implementation-attempt-001-2.json",
+        // The second file is the marker the lost turn left.
+        "evidence/check-retention-test/implementation-attempt-001-3.json",
       ],
     });
     assert.doesNotMatch(JSON.stringify(recorded), /SECRET123/u);

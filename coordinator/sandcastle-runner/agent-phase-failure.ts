@@ -127,8 +127,7 @@ export async function recordAgentTurnFailure(
         promptEvidence: unavailablePromptEvidence(
           "the attempt ended abruptly before native prompt evidence could be retained",
         ),
-        // A turn that returned had its session read, so a later turn that did not return (a review's check turn,
-        // which no Continuation or correction covers) put tokens into that file the saved record lacks.
+        // A turn returned, but the phase ended without a result: the record of its session may be missing or short.
         ...(turn ? { modelCommands: unavailableModelCommands() } : {}),
       });
     }

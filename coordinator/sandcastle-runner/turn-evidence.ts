@@ -46,6 +46,8 @@ export interface EvidenceContext {
   captureEvidence?: (evidence: unknown) => Promise<Evidence | undefined>;
 }
 
+const LOST_TURN = "the resumed turn ended before it returned a result";
+
 interface TurnEvidenceRunner {
   modelSelection: { provider: string };
   claudeSessionStorage: { hostProjectsDir: string };
@@ -114,11 +116,45 @@ export function captureLastTurnEvidence(
 ) {
   if (turn) return captureTurnEvidence(runner, turn, built, context, read);
   return context.captureEvidence?.({
-    promptEvidence: unavailablePromptEvidence(
-      "the resumed turn ended before it returned a result",
-    ),
+    promptEvidence: unavailablePromptEvidence(LOST_TURN),
     modelCommands: unavailableModelCommands(),
   });
+}
+
+/** Runs one resumed turn: `resume` with `turn`, its prompt and options. When it ends without returning, its session's
+ * record is marked unavailable, so the phase's tokens are not reported even if the phase goes on without the turn. The
+ * session file is not read again instead: Sandcastle updates the host's copy of a Claude session only when a turn
+ * returns, so that copy still holds the earlier turns' usage alone, and the next resume starts from it. The mark is made
+ * while the run's signal aborts, not after: an Explore run fixes its record right then. A mark that cannot be saved
+ * never changes how the turn ends. */
+export async function markLostTurn<T, Args extends unknown[]>(
+  context: EvidenceContext & { signal?: AbortSignal },
+  resume: (...turn: Args) => Promise<T>,
+  ...turn: Args
+): Promise<T> {
+  let marked: Promise<void> | undefined;
+  const save = async () => {
+    try {
+      await context.captureEvidence?.({
+        promptEvidence: unavailablePromptEvidence(LOST_TURN),
+        modelCommands: unavailableModelCommands(),
+      });
+    } catch {
+      // The turn's own error is the one to report.
+    }
+  };
+  const mark = () => (marked ??= save());
+  const onAbort = () => void mark();
+  context.signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await resume(...turn);
+  } catch (error) {
+    await mark();
+    throw error;
+  } finally {
+    context.signal?.removeEventListener("abort", onAbort);
+    await marked;
+  }
 }
 
 // One model turn's returned run, retained as evidence together with the prompt evidence for its session and

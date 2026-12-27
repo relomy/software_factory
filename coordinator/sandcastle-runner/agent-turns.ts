@@ -41,6 +41,7 @@ import { type prepareAgentPhase } from "./agent-phase-preflight.ts";
 import {
   captureTurnEvidence,
   invalidResultError,
+  markLostTurn,
   rawOutputEvidence,
   readFailure,
   resumeFailure,
@@ -187,9 +188,10 @@ export async function runAgentTurns(
   let turnCount = implementReview ? 2 : 1;
   // Codex reads its schema from a file; Claude takes it inline.
   let codexSchemaPath: string | undefined;
-  // Every later turn goes through Sandcastle's `resume`, which keeps the first turn's launch flags and tool list.
+  // Every later turn goes through Sandcastle's `resume`, which keeps the first turn's launch flags and tool list, and
+  // through `markLostTurn`, so none that ends without returning leaves the phase a short token count.
   const resumeTurn = (from: ModelTurn, prompt: string, logFile: string) =>
-    from.resume!(prompt, {
+    markLostTurn(context, from.resume!, prompt, {
       logging: modelLogging(logFile.replace(/\.log$/, ".raw.log")),
     });
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
