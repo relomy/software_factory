@@ -27,7 +27,7 @@ import type {
   RunnerOptions,
 } from "./sandcastle-runner-fakes.ts";
 
-// The part of the phase context the harness builds; runner tests replace its recorders.
+// A full phase context, with `currentHead`, `phaseAttempt` and `captureEvidence` required; runner tests replace its recorders.
 export interface HarnessContext extends PhaseContext {
   currentHead: string;
   phaseAttempt: number;
