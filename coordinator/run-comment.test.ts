@@ -108,6 +108,8 @@ async function exploreComment(
   }: { body?: string; result?: object; draft?: object | null },
 ) {
   const f = await exploreFixture(t);
+  // The clock moves only when the test moves it, so the record's seconds are the same each time.
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   if (body !== undefined) {
     const getIssue = f.github.getIssue;
     f.github.getIssue = async () => ({
@@ -118,13 +120,13 @@ async function exploreComment(
   if (result) {
     f.dependencies.createPhaseRunner = async () => ({
       async run() {
+        t.mock.timers.tick(90_000);
         return structuredClone(result);
       },
     });
     assert.equal(await main(f.args, f.dependencies), 0);
     return f.published.at(-1)!;
   }
-  t.mock.timers.enable({ apis: ["setTimeout"] });
   let entered: () => void;
   const started = new Promise<void>((resolve) => {
     entered = resolve;

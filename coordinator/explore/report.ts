@@ -15,12 +15,13 @@ import { neutralizeMarkers } from "../markers.ts";
 import { neutralizeMentions } from "../mentions.ts";
 import type { CheckKind, Verdict } from "../result-shape.ts";
 import { exploreOutcomeAndAction, exploreSummaryLines } from "../report.ts";
-import { composeRunRecord } from "../run-record.ts";
+import { composeRunRecord, type RunRecord } from "../run-record.ts";
 import {
   collapsed,
   fenced,
   modelSelectionSection,
   renderRunComment,
+  tokensLine,
 } from "../run-comment.ts";
 import type { RunCommentSection } from "../run-comment.ts";
 
@@ -261,14 +262,13 @@ export function createExploreReports({
     );
     return output;
   };
-  // Present only when the request footer's prompt could not be used.
   // The run record, composed from the saved record as it stands when the report is rendered.
   const record = () => composeRunRecord({ ...state, kind: "explore" });
-  // The run header, collapsed below the lead.
-  const runDetails = (end: SummaryEnd) =>
+  // The run header, collapsed below the lead. The note is there only when the request footer's prompt could not be used.
+  const runDetails = (end: SummaryEnd, { cost }: RunRecord) =>
     collapsed(
       "Run",
-      `Outcome: ${exploreOutcomeAndAction(end).outcome}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${writerText(state.writerIdentity)}${state.explorePromptNote ? `\n\n> **Note:** ${state.explorePromptNote}` : ""}`,
+      `Outcome: ${exploreOutcomeAndAction(end).outcome}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${writerText(state.writerIdentity)}${state.explorePromptNote ? `\n\n> **Note:** ${state.explorePromptNote}\n` : ""}\n${tokensLine(cost)}`,
     );
   // The requested model and what each phase observed.
   const modelDetails = () =>
@@ -279,6 +279,7 @@ export function createExploreReports({
     });
   const renderReport = (output: ExploreOutput, partial = false) => {
     const end = summaryEnd(output, partial);
+    const runRecord = record();
     const answer = lead(output, partial);
     // The host's own record of the verdict, on a normal end only; model text cannot forge it (`neutralizeMarkers`).
     const marker =
@@ -309,21 +310,22 @@ export function createExploreReports({
         ...answer,
       ].join("\n\n"),
       sections: [
-        runDetails(end),
+        runDetails(end, runRecord),
         ...modelDetails(),
         collapsed(answer.length ? "Full write-up" : "Report", body),
         ...checksSection(output.checksNotRun),
       ],
-      record: record(),
+      record: runRecord,
     });
   };
   const renderDeadlineReport = (draft: ExploreOutput | undefined) => {
     if (draft) return renderReport(draft, true);
+    const runRecord = record();
     return renderRunComment({
       marker: `<!-- software-factory-explore:${id} -->`,
       lead: exploreSummaryLines("deadline", env).join("\n"),
       sections: [
-        runDetails("deadline"),
+        runDetails("deadline", runRecord),
         ...modelDetails(),
         {
           text: "No usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.",
@@ -333,7 +335,7 @@ export function createExploreReports({
           exploreContextReport(state.linkedContext as ExploreContext),
         ),
       ],
-      record: record(),
+      record: runRecord,
     });
   };
   return { retainExperiments, renderReport, renderDeadlineReport };

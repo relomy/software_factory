@@ -1,12 +1,14 @@
 // The shared context of an Explore run's lifecycle: the locals that the investigation, the failure handler and the
-// finalization read, and the progress holder that the investigation writes and the other two read afterwards. Types
-// only, apart from `createProgress`. Private to `coordinator/explore.ts`.
+// finalization read, and the progress holder that the investigation writes and the other two read afterwards, with the
+// exploration phase's facts: its start, end and sessions. Private to `coordinator/explore.ts`.
+import { upsertSession } from "../model-commands.ts";
 import type {
   ActiveWriterIdentity,
   WriterIdentity,
 } from "../writer-session.ts";
 import type { ExecutionDeps } from "../execution-inputs.ts";
 import type { ModelCommandsRecord } from "../model-commands.ts";
+import type { TokenUsage } from "../model-usage.ts";
 import type { PhaseFacts } from "../run-summary.ts";
 import type { RestEntry } from "../trusted-text.ts";
 import type { createExplorePersistence } from "./persistence.ts";
@@ -49,6 +51,15 @@ export interface ExploreEvidence {
   modelCommands?: ModelCommandsRecord;
 }
 
+/** The exploration phase as the saved record keeps it, for the run record's seconds and tokens. The run prints its
+ * saved record, so a session is its usage only: no command and no path. */
+export interface SavedExploration {
+  startedAt?: string;
+  endedAt?: string;
+  /** One entry for each session read; `usage` is null for one that gave none. */
+  sessions: { usage: TokenUsage | null }[];
+}
+
 export interface ExploreRunState {
   taskId: string;
   runId: string;
@@ -84,6 +95,8 @@ export interface ExploreRunState {
   verdict?: string;
   terminationReason: string | null;
   history: unknown[];
+  /** Absent until the exploration starts. */
+  exploration?: SavedExploration;
   report?: string;
   publication: ExplorePublication;
   error?: string;
@@ -186,6 +199,39 @@ export interface ExploreRun extends ExplorePersistence {
   };
   deadline: ReturnType<typeof setTimeout>;
   onInterrupt: () => void;
+}
+
+type ExplorationRun = Pick<ExploreRun, "state" | "progress">;
+
+function keepExploration({ state, progress }: ExplorationRun) {
+  const { startedAt, endedAt, sessions } = progress.exploration;
+  state.exploration = {
+    startedAt,
+    endedAt,
+    sessions: sessions.map(({ usage }) => ({ usage: usage ?? null })),
+  };
+}
+
+export function startExploration(run: ExplorationRun) {
+  run.progress.exploration.startedAt = new Date().toISOString();
+  keepExploration(run);
+}
+
+/** Keeps a session a turn left. An aborted turn may hand one over after the phase ended and its report was posted: only
+ * the run summary takes it then, so the comment and the CLI summary carry the same record. */
+export function addExplorationSession(
+  run: ExplorationRun,
+  session: ModelCommandsRecord,
+) {
+  const { exploration } = run.progress;
+  exploration.sessions = upsertSession(exploration.sessions, session);
+  if (!exploration.endedAt) keepExploration(run);
+}
+
+/** Ends the phase, however it ended: a deadline during setup included, and before any report is rendered. */
+export function endExploration(run: ExplorationRun) {
+  run.progress.exploration.endedAt = new Date().toISOString();
+  keepExploration(run);
 }
 
 /** The exploration phase as the run summary records it: one attempt from the start of execution, none before it. It is
