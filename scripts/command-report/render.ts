@@ -1,6 +1,5 @@
 // The command report as Markdown. Every figure has its count beside it; token figures are estimates.
 import type { CommandRow, Report, Totals } from "../command-report.ts";
-import { duration, share } from "./format.ts";
 import {
   hasEarlier,
   OPERATION_TITLES,
@@ -13,6 +12,18 @@ import {
   type Part,
   type PhasePeriod,
 } from "./phases.ts";
+
+export function duration(seconds: number | null): string {
+  if (seconds === null) return "not recorded";
+  if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
+  return seconds < 3600
+    ? `${(seconds / 60).toFixed(1)} min`
+    : `${(seconds / 3600).toFixed(2)} h`;
+}
+
+/** A share of run time, to a tenth of a percent. */
+export const share = (part: number, whole: number) =>
+  whole ? `${((100 * part) / whole).toFixed(1)}%` : "not recorded";
 
 const count = (value: number) => value.toLocaleString("en-US");
 

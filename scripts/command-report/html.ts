@@ -1,7 +1,7 @@
 // The time-by-phase breakdown as one page with no script and no remote file. It holds only this file's own words,
 // the labels in phases.ts, the report's dates and repository name, and numbers.
 import type { Report } from "../command-report.ts";
-import { duration, share } from "./format.ts";
+import { duration, share } from "./render.ts";
 import {
   hasEarlier,
   OPERATION_TITLES,
