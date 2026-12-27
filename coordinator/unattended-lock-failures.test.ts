@@ -204,7 +204,7 @@ for (const [failure, details] of [
           operation: REQUEST_EVENT_OPERATION,
           ...(signal ? { signal } : {}),
         }),
-        /GitHub request event read failed .*access stays active/u,
+        /GitHub request event read failed, access stays active \(/u,
       );
       assert.equal(session.gitAccess.signal.aborted, false);
       assert.equal(await session.gh(["api", "repos/o/r/issues/7"]), "{}");

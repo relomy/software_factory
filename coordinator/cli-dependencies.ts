@@ -50,8 +50,8 @@ export interface MainDependencies {
   coordinatorIdentity?: unknown;
   /** The GitHub App API transport. The host entry defaults to global `fetch`. */
   fetch?: typeof fetch;
-  /** The environment `review --replay` reads `FACTORY_APP_SLUG` from, and any requested run `LABEL_EVENT_ID` (the label
-   * event the forwarder named); defaults to the process environment. */
+  /** The environment `main` reads `LABEL_EVENT_ID` (the label event the forwarder named) from, and `review --replay`
+   * reads `FACTORY_APP_SLUG` from; defaults to the process environment. */
   env?: Record<string, string | undefined>;
   /** Where an ended run's record goes as the job output; the host entry wraps the default to learn whether it wrote. */
   writeRunRecord?: WriteRunRecord;

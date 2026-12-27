@@ -5,8 +5,9 @@ import { RUN_RECORD_MARKER_PREFIX } from "../coordinator/run-record.ts";
 import type { RunRecord, RunRecordTokens } from "../coordinator/run-record.ts";
 import { isRepositoryName } from "./repository-name.ts";
 
-// Where factory time and tokens go, how long requests waited, and what each step catches (#1284, #1072). Run on demand: it reads the run records the
-// ended-run report comments carry (GLOSSARY.md "Run record") from GitHub, keeps nothing, and prints a report.
+// Where factory time and tokens go, how long requests waited, and what each step catches (#1284, #1072). Run on demand:
+// it reads the run records the ended-run report comments carry (GLOSSARY.md "Run record") from GitHub, keeps nothing,
+// and prints a report.
 //   node scripts/run-report.ts --repo owner/name [--repo ...] --since YYYY-MM-DD [--until YYYY-MM-DD]
 // Missing data is shown as "not recorded", never zero; the checks phase runs no model, so its tokens are "not
 // applicable". Severity is the reviewer's own word (`required` / `optional`), not a must-fix rating.

@@ -8,6 +8,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { childEnv } from "../scripts/test-support/child-env.ts";
 import { readJson } from "../scripts/test-support/json-reader.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { quiet, runners, withSource } from "./cli-independent-task-fixtures.ts";
@@ -159,6 +160,37 @@ test("an Explore run ended by a failure has its time to that failure", async (t)
   ]);
 });
 
+test("an Explore run whose posting fails keeps the end its report was rendered with", async (t) => {
+  const f = await exploreFixture(t);
+  const pass = clock(t);
+  const written: RunRecord[] = [];
+  const posted: string[] = [];
+  f.dependencies.createPhaseRunner = async () => ({
+    async run() {
+      pass(90);
+      return structuredClone(exploreReport);
+    },
+  });
+  f.github.createComment = async (_issue, body) => {
+    posted.push(body);
+    pass(60);
+    throw new Error("posting failed");
+  };
+  await quiet(f.args, {
+    ...f.dependencies,
+    env: {},
+    writeRunRecord: async (record: RunRecord) => {
+      written.push(record);
+    },
+  });
+  const [body] = posted;
+  assert.ok(body);
+  assert.equal(parseRunComment(body).record?.runSeconds, 90);
+  assert.deepEqual(written.map(times), [
+    { queuedSeconds: null, runSeconds: 90 },
+  ]);
+});
+
 test("an Implement record carries both, the same in its report and its job output", async (t) => {
   const pass = clock(t);
   await withSource(async ({ source, stateDir }) => {
@@ -293,14 +325,14 @@ test("the CLI's fallback record carries the wait and the run time", async (t) =>
     ],
     {
       encoding: "utf8",
-      env: {
+      env: childEnv({
         ...process.env,
         ...env,
         PATH: `${bin}:${process.env.PATH}`,
         GITHUB_ACTIONS: "true",
         FACTORY_ACTIONS_SUMMARY: "1",
         GITHUB_OUTPUT: output,
-      },
+      }),
     },
   );
   assert.equal(result.status, 1, result.stderr);
