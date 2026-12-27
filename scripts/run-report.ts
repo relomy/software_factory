@@ -4,10 +4,32 @@ import { parseRunComment } from "../coordinator/run-comment.ts";
 import { RUN_RECORD_MARKER_PREFIX } from "../coordinator/run-record.ts";
 import type { RunRecord, RunRecordTokens } from "../coordinator/run-record.ts";
 import { isRepositoryName } from "./repository-name.ts";
+import {
+  NOT_RECORDED,
+  cacheByDay,
+  measureLines,
+  medianOf,
+  sizeRows,
+  type CacheDay,
+  type DatedRun,
+  type Median,
+  type ReadSizes,
+  type SizeRow,
+} from "./run-report/measures.ts";
+import {
+  fetchPullRequestSizes,
+  pullRequestUrl,
+  type PullRequestRef,
+  type RunGh,
+} from "./run-report/pull-request-sizes.ts";
 
-// Where factory time and tokens go, how long requests waited, and what each step catches (#1284, #1072). Run on demand:
-// it reads the run records the ended-run report comments carry (GLOSSARY.md "Run record") from GitHub, keeps nothing,
-// and prints a report.
+export { fetchPullRequestSizes };
+export type { ReadSizes, RunGh };
+
+// Where factory time and tokens go, how long requests waited, and what each step catches (#1284, #1072), whether runs
+// lost the prompt cache and what a change of a given size costs (#1454). Run on demand: it reads the run records the
+// ended-run report comments carry (GLOSSARY.md "Run record") and the pull requests' changed files from GitHub, keeps
+// nothing, and prints a report.
 //   node scripts/run-report.ts --repo owner/name [--repo ...] --since YYYY-MM-DD [--until YYYY-MM-DD]
 // Missing data is shown as "not recorded", never zero; the checks phase runs no model, so its tokens are "not
 // applicable". Severity is the reviewer's own word (`required` / `optional`), not a must-fix rating.
@@ -29,7 +51,6 @@ export interface ReportRange {
   until?: string;
 }
 
-const NOT_RECORDED = "not recorded";
 const STEP_NAMES = [
   "Implementer",
   "Review inside the run",
@@ -67,20 +88,6 @@ interface FixTally {
   byType: Record<string, number>;
 }
 
-/** The median of the runs that recorded a value, in seconds, and how many recorded none. */
-interface MedianTime {
-  median: number | "not-recorded";
-  missing: number;
-}
-
-interface PullRequestRef {
-  repository: string;
-  number: number;
-}
-
-const pullRequestUrl = ({ repository, number }: PullRequestRef) =>
-  `https://github.com/${repository}/pull/${number}`;
-
 interface RepeatedMistake {
   mistakeType: string;
   count: number;
@@ -97,7 +104,10 @@ export interface Report {
   /** Per operation, so the Implement rate can be read apart from Explore and review runs. */
   byStopCategory: Record<string, Record<string, number>>;
   /** Per operation: the wait from the request label to the run's start, and the run's own time. */
-  times: Record<string, { queued: MedianTime; run: MedianTime }>;
+  times: Record<string, { queued: Median; run: Median }>;
+  /** By day, then operation. */
+  cache: CacheDay[];
+  sizes: SizeRow[];
   steps: StepTotals[];
   fixes: {
     "Review inside the run": FixTally;
@@ -106,7 +116,7 @@ export interface Report {
   repeated: RepeatedMistake[];
 }
 
-const weighted = (
+export const weighted = (
   tokens: Exclude<RunRecordTokens, "not-reported">,
   w: Weights,
 ) =>
@@ -147,26 +157,10 @@ const pullRequestOf = (
     : { repository: record.target.repository ?? repository, number };
 };
 
-// `values` holds one entry per run. A record written before the times were kept (#1072) has no such field.
-function medianTime(values: (number | null | undefined)[]): MedianTime {
-  const known = values
-    .filter((value) => typeof value === "number")
-    .sort((a, b) => a - b);
-  // The one or two middle values.
-  const middle = known.slice(
-    Math.ceil(known.length / 2) - 1,
-    Math.floor(known.length / 2) + 1,
-  );
-  return {
-    median: known.length
-      ? middle.reduce((sum, value) => sum + value, 0) / middle.length
-      : "not-recorded",
-    missing: values.length - known.length,
-  };
-}
+const dayOf = (createdAt: string) => createdAt.slice(0, 10);
 
 const inRange = (createdAt: string, range: ReportRange) => {
-  const day = createdAt.slice(0, 10);
+  const day = dayOf(createdAt);
   return (
     day >= range.since && (range.until === undefined || day <= range.until)
   );
@@ -177,6 +171,7 @@ export function buildReport(
   comments: ReportComment[],
   range: ReportRange,
   weights: Weights = DEFAULT_WEIGHTS,
+  readSizes: ReadSizes = () => new Map(),
 ): Report {
   // A step is in the map once a phase of it was seen; a total stays undefined until some phase reported it.
   const totals = new Map<StepName, StepAccumulator>();
@@ -207,6 +202,7 @@ export function buildReport(
     Pick<RunRecord, "queuedSeconds" | "runSeconds">[]
   >();
   const seenRuns = new Set<string>();
+  const runs: DatedRun[] = [];
   let records = 0;
   let noRecord = 0;
 
@@ -246,6 +242,11 @@ export function buildReport(
       seenRuns.add(key);
     }
     records += 1;
+    runs.push({
+      day: dayOf(comment.createdAt),
+      record,
+      pullRequest: pullRequestOf(record, comment.repository),
+    });
     const operation = record.operation ?? "unknown";
     byOperation[operation] = (byOperation[operation] ?? 0) + 1;
     timesByOperation.set(operation, [
@@ -311,14 +312,16 @@ export function buildReport(
     byOperation,
     byStopCategory,
     times: Object.fromEntries(
-      [...timesByOperation].map(([operation, runs]) => [
+      [...timesByOperation].map(([operation, ofOperation]) => [
         operation,
         {
-          queued: medianTime(runs.map((run) => run.queuedSeconds)),
-          run: medianTime(runs.map((run) => run.runSeconds)),
+          queued: medianOf(ofOperation.map((run) => run.queuedSeconds)),
+          run: medianOf(ofOperation.map((run) => run.runSeconds)),
         },
       ]),
     ),
+    cache: cacheByDay(runs),
+    sizes: sizeRows(runs, (usage) => weighted(usage, weights), readSizes),
     steps,
     fixes,
     repeated: [...repeated]
@@ -354,7 +357,7 @@ const cell = (value: number | string, total: number) => {
   return `${rounded} (${share(value, total)})`;
 };
 
-const medianCells = ({ median, missing }: MedianTime) =>
+const medianCells = ({ median, missing }: Median) =>
   `${median === "not-recorded" ? NOT_RECORDED : Math.round(median)} | ${missing}`;
 
 const countsLine = (counts: Record<string, number>) =>
@@ -414,6 +417,7 @@ export function renderReport(report: Report): string {
       (step) =>
         `| ${step.name} | ${cell(step.seconds, totalSeconds)} | ${cell(step.tokens, totalTokens)} | ${step.missingSeconds} / ${step.missingTokens} |`,
     ),
+    ...measureLines(report.cache, report.sizes),
     "",
     "Fixes per review (severity is the reviewer's own word):",
   ];
@@ -447,11 +451,13 @@ export function renderReport(report: Report): string {
   return lines.join("\n");
 }
 
-/** Runs `gh` with the arguments and returns its standard output. */
-export type RunGh = (args: string[]) => string;
-
 const runGh: RunGh = (args) =>
-  execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 30 });
+  execFileSync("gh", args, {
+    encoding: "utf8",
+    maxBuffer: 1 << 30,
+    // A failed call's standard error is in the thrown error, so it is not also written through.
+    stdio: "pipe",
+  });
 
 // The comments of `repository` since `since` that carry a run record marker, read through the given `gh` runner.
 // The response is GitHub's REST "List issue comments for a repository" (`GET /repos/{owner}/{repo}/issues/comments`):
@@ -536,7 +542,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const comments = repositories.flatMap((repository) =>
       fetchComments(repository, range.since, runGh),
     );
-    console.log(renderReport(buildReport(comments, range)));
+    const report = buildReport(comments, range, DEFAULT_WEIGHTS, (refs) =>
+      fetchPullRequestSizes(refs, runGh, (message) => console.error(message)),
+    );
+    console.log(renderReport(report));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
