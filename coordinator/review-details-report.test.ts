@@ -86,7 +86,7 @@ for (const reviewedHead of [undefined, start]) {
 }
 
 for (const mode of ["review", "local"] as const) {
-  test(`${mode}: a reviewed result without a reviewed head fails and publishes nothing`, async () => {
+  test(`${mode}: a reviewed result without a reviewed head fails`, async () => {
     await assert.rejects(
       runReview(
         { result: "reviewed", reviewedHead: undefined, summary },
