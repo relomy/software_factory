@@ -118,17 +118,30 @@ function openAttendedSession(
   };
 }
 
+// Splits the host authentication flags and their values from a request line. A flag without a usable value is named in
+// `missingValue` and its value position is still consumed. `openWriterSession` refuses such a line; a reader of the
+// line that runs where it has not (the CLI's fallback run record) keeps the rest.
+function splitWriterFlags(args: readonly string[]) {
+  let unattended = false;
+  let missingValue: string | undefined;
+  const flags: GithubAppFlags = {};
+  const remaining: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const name = WRITER_FLAGS[args[i] as string];
+    if (args[i] === "--unattended") unattended = true;
+    else if (name) {
+      const value = args[++i];
+      if (!value || value.startsWith("--")) missingValue ??= args[i - 1];
+      flags[name] = value;
+    } else remaining.push(args[i]!);
+  }
+  return { unattended, flags, remaining, missingValue };
+}
+
 // The arguments without the host authentication flags and their values, for a reader of the request line that runs
 // where `openWriterSession` has not (the CLI's fallback run record).
 export function withoutWriterFlags(args: readonly string[]) {
-  const remaining: string[] = [];
-  let skipValue = false;
-  for (const arg of args) {
-    if (skipValue) skipValue = false;
-    else if (WRITER_FLAGS[arg]) skipValue = true;
-    else if (arg !== "--unattended") remaining.push(arg);
-  }
-  return remaining;
+  return splitWriterFlags(args).remaining;
 }
 
 // Consume host authentication flags before command parsing. Neither the key path nor the token belongs in
@@ -148,18 +161,8 @@ export async function openWriterSession(
     wait,
   }: WriterSessionOptions,
 ): Promise<WriterSession> {
-  let unattended = false;
-  const flags: GithubAppFlags = {};
-  const remaining: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const name = WRITER_FLAGS[args[i] as string];
-    if (args[i] === "--unattended") unattended = true;
-    else if (name) {
-      flags[name] = args[++i];
-      if (!flags[name] || flags[name].startsWith("--"))
-        throw new Error(`${args[i - 1]} requires a value`);
-    } else remaining.push(args[i]!);
-  }
+  const { unattended, flags, remaining, missingValue } = splitWriterFlags(args);
+  if (missingValue) throw new Error(`${missingValue} requires a value`);
   preflight?.(remaining);
   if (unattended && remaining.includes("--no-writers"))
     throw new Error(
