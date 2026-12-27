@@ -1,15 +1,31 @@
 // The command report as Markdown. Every figure has its count beside it; token figures are estimates.
 import type { CommandRow, Report, Totals } from "../command-report.ts";
+import {
+  hasEarlier,
+  OPERATION_TITLES,
+  PART_LABELS,
+  PARTS,
+  PHASE_LABELS,
+  PHASES,
+  type OperationPhases,
+  phaseSeconds,
+  type Part,
+  type PhasePeriod,
+} from "./phases.ts";
 
-const count = (value: number) => value.toLocaleString("en-US");
-
-function duration(seconds: number | null): string {
+export function duration(seconds: number | null): string {
   if (seconds === null) return "not recorded";
   if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
   return seconds < 3600
     ? `${(seconds / 60).toFixed(1)} min`
     : `${(seconds / 3600).toFixed(2)} h`;
 }
+
+/** A share of run time, to a tenth of a percent. */
+export const share = (part: number, whole: number) =>
+  whole ? `${((100 * part) / whole).toFixed(1)}%` : "not recorded";
+
+const count = (value: number) => value.toLocaleString("en-US");
 
 const tokens = (value: number) =>
   value < 1e6 ? `${(value / 1e3).toFixed(0)}k` : `${(value / 1e6).toFixed(1)}M`;
@@ -36,6 +52,84 @@ function coverage(
   { coverage: c, toolCalls, shellCalls }: Totals,
 ) {
   return `${label}: ${count(c.runs)} runs, ${count(toolCalls)} tool calls (${count(shellCalls)} shell). Not read: ${count(c.unreadableFiles)} files. Runs with no summary (repository not recorded): ${count(c.runsWithoutSummary)}.`;
+}
+
+function phaseTable(one: OperationPhases, recorded: boolean) {
+  const { operation, current, before } = one;
+  const earlier = hasEarlier(one, recorded);
+  const inside = (part: Part, seconds: (period: PhasePeriod) => number) =>
+    `${share(seconds(current), current.seconds)} (${earlier ? share(seconds(before), before.seconds) : "not recorded"})`;
+  const line = (
+    label: string,
+    total: (period: PhasePeriod) => number | "none" | "not recorded",
+    part: ((period: PhasePeriod, part: Part) => number) | undefined,
+  ) => {
+    const figures = (period: PhasePeriod) => {
+      const seconds = total(period);
+      return typeof seconds === "number"
+        ? [duration(seconds), share(seconds, period.seconds)]
+        : [seconds, seconds];
+    };
+    const split = typeof total(current) === "number";
+    return [
+      label,
+      ...figures(current),
+      ...(earlier ? figures(before) : ["not recorded", "not recorded"]),
+      ...PARTS.map((name) => {
+        if (!part) return "not split";
+        return split
+          ? inside(name, (period) => part(period, name))
+          : String(total(current));
+      }),
+    ];
+  };
+  return table(
+    [
+      "phase",
+      "time",
+      "share",
+      "previous time",
+      "previous share",
+      ...PARTS.map((part) => PART_LABELS[part].toLowerCase()),
+    ],
+    [
+      ...PHASES.map((phase) =>
+        line(
+          PHASE_LABELS[phase],
+          (period) => phaseSeconds(operation, period, phase),
+          phase === "unknown"
+            ? undefined
+            : (period, part) => period.phases[phase][part],
+        ),
+      ),
+      line(
+        "All run time",
+        (period) => period.seconds,
+        (period, part) =>
+          PHASES.reduce((sum, phase) => sum + period.phases[phase][part], 0),
+      ),
+    ],
+  );
+}
+
+function phaseSections({ phases, previous }: Report): string {
+  const recorded = previous.evidence !== "none";
+  return [
+    "## Time by phase",
+    "Run time from each run's start to its end. The last three columns are shares of all run time, the previous period's in brackets; they and unknown add up to it. Where a period has unknown time, its named phases may be too low by up to that much.",
+    ...phases.flatMap((one) => {
+      const { current, before } = one;
+      const title = `### ${OPERATION_TITLES[one.operation]}`;
+      const left = `Left out, no recorded end: ${count(current.unended)} (previous ${recorded ? count(before.unended) : "not recorded"}).`;
+      if (!current.runs)
+        return [title, `not recorded${current.unended ? `. ${left}` : ""}`];
+      return [
+        title,
+        `${count(current.runs)} runs (previous ${recorded ? count(before.runs) : "not recorded"}). ${left} Runs with a record missing, whose unplaced time is unknown: ${count(current.incomplete)} (previous ${recorded ? count(before.incomplete) : "not recorded"}).`,
+        phaseTable(one, recorded),
+      ];
+    }),
+  ].join("\n\n");
 }
 
 function summary({ current, before, previous: period }: Report): string {
@@ -169,6 +263,7 @@ export function renderReport(report: Report): string {
         : []),
       `Codex sessions are not covered (${count(codex)} in this period). Unreadable transcript lines, all periods read: ${count(current.coverage.unreadableLines)}.`,
     ].join("\n"),
+    phaseSections(report),
     summary(report),
     repositories(report),
     costliest(report),
@@ -178,7 +273,7 @@ export function renderReport(report: Report): string {
       "- Token figures are estimates: characters / 2.45, plus re-reading by later requests in the same session. Compaction and unattributed usage are not modelled.",
       "- A time is from the model's request to the result, one for a whole command line; time inside a chain or a script is not split.",
       "- Result unknown means the exit status was piped away or replaced by a later command, the command ran in the background, or no result was saved. It is neither a pass nor a failure.",
-      "- Coordinator checks, setup commands and time the model spent thinking are not shell calls and are not here.",
+      "- Coordinator checks, setup commands and time the model spent thinking are not shell calls and are not in the shell tables; time by phase counts them.",
       "- Command names are built from known words, so two commands that differ only in their arguments share a row.",
     ].join("\n"),
   ].join("\n\n")}\n`;

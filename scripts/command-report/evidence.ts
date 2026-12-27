@@ -1,15 +1,17 @@
 // Reads the coordinator's run folders under `diagnostics/`, and nothing else: no symbolic link is followed, and every
 // file is opened read-only. Three writers' formats are read:
-//   - `coordinator-lifecycle.jsonl`: `run-started` events with `runId` and `at` (coordinator/process-diagnostics.ts);
-//   - `run-summary-<runId>.json`: `target.repo` and each phase's `modelCommands[].provider` (coordinator/run-summary.ts);
+//   - `coordinator-lifecycle.jsonl`: `run-started` and `run-ended` events with `runId` and `at`
+//     (coordinator/process-diagnostics.ts);
+//   - `run-summary-<runId>.json`: `operation`, `target.repo` and each phase's `modelCommands[].provider` (coordinator/run-summary.ts);
 //   - `claude-sessions/**/*.jsonl`: Claude's native transcript, read for the fields coordinator/model-commands.ts reads
 //     (`tool_use`, `tool_result`, `message.usage`). Run summaries are not enough: they cut a command at 1,000
 //     characters and keep no output or size, so chains, errors and token estimates need the transcripts.
-import { constants, type Dirent } from "node:fs";
-import { open, readdir } from "node:fs/promises";
+// Run time by phase also reads what ./run-timeline.ts lists.
 import { join } from "node:path";
 import { commandShape, type CommandShape } from "./command-names.ts";
 import { knownErrors } from "./errors.ts";
+import { readText, entries, parsed, record, list, string } from "./files.ts";
+import { readTimelines, type Timeline } from "./run-timeline.ts";
 import type { Weights } from "../run-report.ts";
 
 /** Characters per token: the median measured from context growth over the 2026-12-20 week's requests. */
@@ -39,6 +41,11 @@ export interface Run {
   at: number;
   hasSummary: boolean;
   codexSessions: number;
+  operation: string;
+  /** Absent when the lifecycle file has no `run-ended` for it. */
+  end?: number;
+  /** What the run's time was spent on, for a run that ended in the days read. */
+  timeline?: Timeline;
 }
 
 export interface Evidence {
@@ -48,47 +55,6 @@ export interface Evidence {
   /** Files that could not be read, and transcript lines that were not JSON. */
   unreadableFiles: { at: number; folder: string }[];
   badLines: number;
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const record = (value: unknown) => (isRecord(value) ? value : {});
-const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-const string = (value: unknown) => (typeof value === "string" ? value : "");
-
-/** A regular file's text and modification time, or undefined when it cannot be read as one. */
-async function readText(path: string, since: number) {
-  let file;
-  try {
-    file = await open(
-      path,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
-    const stat = await file.stat();
-    if (!stat.isFile()) return undefined;
-    // A file last written before the first day asked for has nothing from it.
-    if (stat.mtimeMs < since) return { text: "", modified: stat.mtimeMs };
-    return { text: await file.readFile("utf8"), modified: stat.mtimeMs };
-  } catch {
-    return undefined;
-  } finally {
-    await file?.close();
-  }
-}
-
-function parsed(text: string): Record<string, unknown> | undefined {
-  try {
-    const value: unknown = JSON.parse(text);
-    return isRecord(value) ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function entries(path: string): Promise<Dirent[]> {
-  return (await readdir(path, { withFileTypes: true })).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
 }
 
 async function transcripts(directory: string): Promise<string[]> {
@@ -139,6 +105,8 @@ interface Pending {
 function sessionReader(folder: string, seen: Set<string>) {
   const calls = new Map<string, Pending>();
   const requests = new Set<string>();
+  /** When each request was first made, by its message ID. */
+  const requestedAt = new Map<string, number>();
   const toolUse = (block: Record<string, unknown>, at: number) => {
     const id = string(block.id);
     // A resumed session repeats earlier records: a call counts once, by its ID.
@@ -191,11 +159,16 @@ function sessionReader(folder: string, seen: Set<string>) {
       const used = Object.values(usage).some(
         (value) => typeof value === "number" && value > 0,
       );
-      if (line.type === "assistant" && used) requests.add(string(message.id));
+      if (line.type === "assistant" && used) {
+        const id = string(message.id);
+        requests.add(id);
+        if (!requestedAt.has(id)) requestedAt.set(id, at);
+      }
       for (const block of list(message.content).map(record))
         if (block.type === "tool_use") toolUse(block, at);
         else if (block.type === "tool_result") toolResult(block, at);
     },
+    requestedAt,
     /** The calls with their estimated weighted tokens: written once as output, then, when any later request read
      * them, once to the cache and read from it by each request after that. */
     finish(weights: Weights): Call[] {
@@ -215,24 +188,46 @@ function sessionReader(folder: string, seen: Set<string>) {
   };
 }
 
-/** The run's start events. */
+// A run folder's name starts with its operation's prefix, for a run that left no summary.
+const FOLDER_PREFIXES: Record<string, string> = {
+  github: "implement",
+  review: "review",
+  explore: "explore",
+};
+
+/** The run's start events, each with its end event's time. */
 function starts(folder: string, text: string): (Run & { runId: string })[] {
-  return text
+  const events = text
     .split("\n")
-    .map((line) => (line.includes('"run-started"') ? parsed(line) : undefined))
-    .flatMap((event) =>
-      event?.event === "run-started"
-        ? [
-            {
-              folder,
-              runId: string(event.runId),
-              at: Date.parse(string(event.at)),
-              hasSummary: false,
-              codexSessions: 0,
-            },
-          ]
-        : [],
-    );
+    .map((line) =>
+      /"run-(?:started|ended)"/u.test(line) ? parsed(line) : undefined,
+    )
+    .flatMap((event) => (event ? [event] : []));
+  const ends = new Map(
+    events
+      .filter((event) => event.event === "run-ended")
+      .map((event) => [string(event.runId), Date.parse(string(event.at))]),
+  );
+  const runs: (Run & { runId: string })[] = [];
+  for (const event of events) {
+    if (event.event !== "run-started") continue;
+    const runId = string(event.runId);
+    const run: Run & { runId: string } = {
+      folder,
+      runId,
+      at: Date.parse(string(event.at)),
+      hasSummary: false,
+      codexSessions: 0,
+      operation:
+        Object.entries(FOLDER_PREFIXES).find(([prefix]) =>
+          folder.startsWith(`${prefix}-`),
+        )?.[1] ?? "other",
+    };
+    const end = ends.get(runId);
+    if (end !== undefined && Number.isFinite(end)) run.end = end;
+    runs.push(run);
+  }
+  return runs;
 }
 
 async function readFolder(
@@ -271,20 +266,39 @@ async function readFolder(
       .filter((session) => record(session).provider === "codex").length;
     for (const run of runs.values())
       if (run.runId === runId)
-        Object.assign(run, { hasSummary: true, codexSessions: codex });
+        Object.assign(run, {
+          hasSummary: true,
+          codexSessions: codex,
+          operation: string(summary.operation) || run.operation,
+        });
   }
   into.runs.push(...runs.values());
-  if (
-    !names.some(
-      (entry) => entry.name === "claude-sessions" && entry.isDirectory(),
-    )
+  const requests = names.some(
+    (entry) => entry.name === "claude-sessions" && entry.isDirectory(),
   )
-    return;
+    ? await readTranscripts(directory, folder, { since, weights }, seen, into)
+    : new Map<string, number>();
+  await readTimelines(directory, names, {
+    runs: [...runs.values()].filter(({ at }) => at >= since),
+    since,
+    requests,
+  });
+}
+
+/** The folder's calls, and when each model request of its own sessions (not a subagent's) was made. */
+async function readTranscripts(
+  directory: string,
+  folder: string,
+  { since, weights }: { since: number; weights: Weights },
+  seen: Set<string>,
+  into: Evidence,
+) {
+  const requests = new Map<string, number>();
   for (const path of await transcripts(join(directory, "claude-sessions"))) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- One file at a time: a week of transcripts is hundreds of megabytes.
     const read = await readText(path, since);
     if (!read) {
-      unreadable(Number.NaN);
+      into.unreadableFiles.push({ at: Number.NaN, folder });
       continue;
     }
     const reader = sessionReader(folder, seen);
@@ -295,7 +309,10 @@ async function readFolder(
       else into.badLines += 1;
     }
     into.calls.push(...reader.finish(weights));
+    if (!path.includes("/subagents/"))
+      for (const [id, at] of reader.requestedAt) requests.set(id, at);
   }
+  return requests;
 }
 
 /** Every run folder directly under `diagnostics`, one file at a time. */
