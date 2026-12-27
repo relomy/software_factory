@@ -4,6 +4,7 @@
 import { findClaudeSessionOnHost } from "@ai-hero/sandcastle";
 import {
   readModelCommands,
+  unavailableModelCommands,
   type ModelCommandsRecord,
 } from "../model-commands.ts";
 import { resultReadEvidence } from "../agent-result-reading.ts";
@@ -116,7 +117,7 @@ export function captureLastTurnEvidence(
     promptEvidence: unavailablePromptEvidence(
       "the resumed turn ended before it returned a result",
     ),
-    modelCommands: { commands: [], unavailable: true },
+    modelCommands: unavailableModelCommands(),
   });
 }
 
@@ -185,7 +186,7 @@ async function readSessionCommands(
   } catch {
     // Not found: the record below says so.
   }
-  return { commands: [], unavailable: true };
+  return unavailableModelCommands();
 }
 
 // The error for an unreadable result. `evidencePath` is where the raw output was retained; the message names it so
