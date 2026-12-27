@@ -1,6 +1,7 @@
 // A phase whose resumed turn ended without returning never reports a partial token count as complete (#1449).
 import assert from "node:assert/strict";
 import test from "node:test";
+import { unavailableModelCommands } from "./model-commands.ts";
 import { composeRunRecord } from "./run-record.ts";
 
 const COMMIT = "a".repeat(40);
@@ -12,7 +13,7 @@ const USAGE = {
   peakContext: 5,
 };
 const FIRST_TURN = { sessionPath: "/s/a.jsonl", commands: [], usage: USAGE };
-const RESUMED_TURN_LOST = { commands: [], unavailable: true };
+const RESUMED_TURN_LOST = unavailableModelCommands();
 
 const implementation = (modelCommands: unknown[]) =>
   composeRunRecord({
