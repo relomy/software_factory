@@ -184,7 +184,8 @@ test("hooks that are configured but absent from the source are recorded as unava
     const [hooks] = outcomes;
     assert.ok(isHooksResult(hooks));
     assert.equal(hooks.outcome, "unavailable");
-    assert.match(hooks.reason ?? "", /does not exist in the source checkout/);
+    assert.ok(hooks.reason);
+    assert.match(hooks.reason, /does not exist in the source checkout/);
     const warnings = warn.mock.calls
       .map((call) => call.arguments.join(" "))
       .filter((line) => line.includes("UNAVAILABLE"));
