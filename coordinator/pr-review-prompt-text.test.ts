@@ -3,8 +3,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { schemaAccepts } from "./json-schema-subset-fixtures.ts";
-import { prReviewTurnSchema } from "./result-schema.ts";
 import { readAgentResult } from "./agent-result-reading.ts";
 import {
   PR_REVIEW_FIX,
@@ -99,13 +97,9 @@ test("the result example in each follow-up prompt is accepted by the reader", as
   ]);
   const turns = [PR_REVIEW_LIST, PR_REVIEW_FIX, PR_REVIEW_SETTLE];
   for (const [index, text] of examples.entries()) {
-    // The example is the enforced object a schema-bound reply ends in, not a block.
-    assert.doesNotMatch(text, /factory-result/u);
-    const example = /^\{"report":.*\}$/mu.exec(text)?.[0];
+    const example = /<factory-result>.*<\/factory-result>/u.exec(text)?.[0];
     assert.ok(example, `follow-up ${index} carries an example`);
-    const read = readAgentResult(example, turns[index]!);
-    assert.equal(read.kind, "valid");
-    assert.equal(read.source, "envelope");
+    assert.equal(readAgentResult(example, turns[index]!).kind, "valid");
   }
 });
 
@@ -119,24 +113,22 @@ test("both list prompts ask for the evidence rung the browser text names, as nul
   }
 });
 
-test("every screenshotEvidence example in review-browser.md carries the members the schema requires", async () => {
+test("every screenshotEvidence example in review-browser.md is accepted in a list block, with its rung and reason", async () => {
   const text = await readPrompt("review-browser.md");
   const examples = [...text.matchAll(/`(\{"rung":[^`]*\})`/gu)].map((match) =>
     match[1]!.replace("<one line>", "why"),
   );
   assert.equal(examples.length, 3);
-  const schema = prReviewTurnSchema(PR_REVIEW_LIST);
-  for (const example of examples)
-    assert.ok(
-      schemaAccepts(schema, {
-        report: {
-          result: "reviewed",
-          findings: [],
-          screenshotEvidence: JSON.parse(example) as unknown,
-        },
-      }),
-      example,
+  for (const example of examples) {
+    const evidence: unknown = JSON.parse(example);
+    assert.ok(evidence && typeof evidence === "object");
+    assert.deepEqual(Object.keys(evidence), ["rung", "reason"]);
+    const read = readAgentResult(
+      `<factory-result>${JSON.stringify({ result: "reviewed", findings: [], screenshotEvidence: evidence })}</factory-result>`,
+      PR_REVIEW_LIST,
     );
+    assert.equal(read.kind, "valid", example);
+  }
 });
 
 test("the list turn lists only what asks for a change or for a check by the owner", async () => {
@@ -355,7 +347,7 @@ test("the retake prompt names the findings, the directory and each filename, and
     text,
     /A problem that screenshots cannot show is `fixed`: this turn judges only what can be seen\./u,
   );
-  const example = /\{"report":\{.*\}\}/u.exec(text)?.[0];
+  const example = /<factory-result>.*<\/factory-result>/u.exec(text)?.[0];
   assert.ok(example);
   assert.equal(readAgentResult(example, PR_REVIEW_FIX).kind, "valid");
 });

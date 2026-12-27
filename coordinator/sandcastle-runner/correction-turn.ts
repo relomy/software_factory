@@ -6,7 +6,6 @@
 // one turn, so a phase has at most two in-session correction turns. Private to `agent-turns.ts`.
 import {
   invalidBlockPrompt,
-  invalidReportPrompt,
   invalidResultPrompt,
 } from "../agent-result-reading.ts";
 import { claimsCompletion, headIsRecordedCommit } from "../phase-outcome.ts";
@@ -58,22 +57,14 @@ function pullRequestTextPrompt(phase: string, reason: string) {
 export function correctionProblem(
   phase: string,
   read: ResultRead,
-  {
-    required,
-    committed,
-    enforced = false,
-  }: { required: boolean; committed: boolean; enforced?: boolean },
+  { required, committed }: { required: boolean; committed: boolean },
 ): CorrectionProblem | undefined {
-  // A pull request review's list is asked for after the prose, so a reply without its result is corrected as well. With
-  // `enforced` the list was launched with its result schema (ADR 0019); the implement run's list is still a block.
+  // A review's list is asked for after the prose, so a reply without its result is corrected as well.
   if (phase === PR_REVIEW_LIST && read.kind !== "valid")
     return {
       kind: "invalid-result",
       reason: read.error,
-      prompt: (enforced ? invalidReportPrompt : invalidBlockPrompt)(
-        read,
-        "list of findings",
-      ),
+      prompt: invalidBlockPrompt(read, "list of findings"),
     };
   if (read.kind === "invalid")
     return {
@@ -172,14 +163,12 @@ export async function turnProblem(
   read: ResultRead,
   {
     required,
-    enforced,
     runner,
     beforeHead,
     commits,
     extraCorrection,
   }: TurnState & {
     required: boolean;
-    enforced: boolean;
     extraCorrection: ExtraCorrection | undefined;
   },
 ): Promise<CorrectionProblem | undefined> {
@@ -187,7 +176,6 @@ export async function turnProblem(
     correctionProblem(phase, read, {
       required,
       committed: commits.length > 0,
-      enforced,
     }) ??
     (await uncommittedProblem(phase, read, { runner, beforeHead, commits })) ??
     (await extraCorrectionProblem(read, extraCorrection))

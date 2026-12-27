@@ -435,58 +435,8 @@ test("codex: an error line after the final message does not replace the review",
     },
   ));
 
-// The `result` values the schema's `report` member allows.
-const resultsOf = (schema: unknown) =>
-  (
-    schema as {
-      properties: {
-        report: {
-          anyOf: Array<{ properties: { result: { enum: string[] } } }>;
-        };
-      };
-    }
-  ).properties.report.anyOf.flatMap((branch) => branch.properties.result.enum);
-
 for (const provider of PROVIDERS)
-  test(`${provider}: the list, settle and fix turns resume the first turn's session with their own result schema`, () =>
-    withHarness(
-      {
-        provider,
-        replies: [
-          list(finding(), finding({ title: "A hunch", confirmed: false })),
-          settled({ number: 1, status: "blocked", reason: "Stuck." }),
-          (moveHead) => {
-            moveHead();
-            return fixed({ number: 1, status: "fixed", commit: FIXED });
-          },
-        ],
-      },
-      async (harness) => {
-        await harness.run();
-        assert.deepEqual(
-          harness.resumed.map(({ sessionId }) => sessionId),
-          ["sess-1", "sess-1", "sess-1"],
-        );
-        const flag = provider === "claude" ? "--resume" : "exec resume";
-        for (const { command } of harness.resumed)
-          assert.ok(
-            command.includes(`${flag} 'sess-1'`) ||
-              command.includes(`${flag}='sess-1'`),
-            command,
-          );
-        assert.deepEqual(
-          harness.resumed.map(({ schema }) => resultsOf(schema)),
-          [["reviewed", "blocked"], ["settled"], ["fixed"]],
-        );
-        assert.deepEqual(harness.viaResume, []);
-        // No prompt of these turns asks for a block.
-        for (const prompt of harness.prompts)
-          assert.doesNotMatch(prompt, /factory-result/u);
-      },
-    ));
-
-for (const provider of PROVIDERS)
-  test(`${provider}: an unusable list gets one correction turn that resumes the session with the list's schema and asks for no block`, () =>
+  test(`${provider}: an unusable list gets one correction turn that asks for the block again, and both reads are saved`, () =>
     withHarness(
       {
         provider,
@@ -496,18 +446,17 @@ for (const provider of PROVIDERS)
         ],
       },
       async (harness) => {
-        await harness.run();
-        assert.equal(harness.resumed.length, 2);
-        assert.deepEqual(
-          harness.resumed.map(({ command }) =>
-            (provider === "claude"
-              ? /--json-schema/u
-              : /--output-schema/u
-            ).test(command),
-          ),
-          [true, true],
+        assert.equal((await harness.run()).result, "reviewed");
+        assert.equal(harness.prompts.length, 2);
+        assert.match(
+          harness.prompts[1]!,
+          /exactly one <factory-result> block/u,
         );
-        assert.match(harness.prompts[1]!, /in its `report` member/u);
-        assert.doesNotMatch(harness.prompts[1]!, /factory-result/u);
+        assert.equal(harness.evidence.length, 3);
+        assert.partialDeepStrictEqual(harness.evidence, [
+          { resultRead: { kind: "prose" } },
+          { resultRead: { kind: "invalid", source: "block" } },
+          { resultRead: { kind: "valid", source: "block" } },
+        ]);
       },
     ));

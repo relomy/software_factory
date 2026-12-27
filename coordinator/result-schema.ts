@@ -30,13 +30,6 @@ import {
 } from "./review-audit.ts";
 import { PULL_REQUEST_SECTION_FIELDS } from "./pull-request-text.ts";
 import {
-  FIX_STATUSES,
-  PR_REVIEW_FIX,
-  PR_REVIEW_LIST,
-  PR_REVIEW_SETTLE,
-  SETTLE_STATUSES,
-} from "./pr-review-result.ts";
-import {
   CHECK_KINDS,
   CHECK_TEXT_FIELDS,
   EXPERIMENT_FIELDS,
@@ -307,65 +300,6 @@ const envelope = (branches: ResultSchema[]): ResultSchema => ({
   required: [RESULT_ENVELOPE_KEY],
   additionalProperties: false,
 });
-
-// The turns of a pull request review after its prose (ADR 0019), each held to its own schema while the session resumes
-// (`sandbox.run` with `resumeSession`). The shape checks in `pr-review-result.ts` stay: they also read a `<factory-result>`
-// block, and own the rules a schema cannot state (a confirmed outcome's severity, an unresolved one's reason).
-const REVIEW_TURN_BRANCHES: Record<string, ResultSchema[]> = {
-  [PR_REVIEW_LIST]: [
-    branch(["reviewed"], {
-      findings: {
-        type: "array",
-        items: closed({
-          axis: enumOf(FINDING_AXES),
-          title: nonBlank,
-          path: nonBlank,
-          line: nullable({ type: "integer" }),
-          body: nonBlank,
-          severity: enumOf(FINDING_SEVERITIES),
-          confirmed: { type: "boolean" },
-          mistakeType: nullable(enumOf(MISTAKE_TYPES)),
-        }),
-      },
-      screenshotEvidence,
-    }),
-    branch(["blocked"], { blocker: nonBlank }),
-  ],
-  [PR_REVIEW_SETTLE]: [
-    branch(["settled"], {
-      outcomes: {
-        type: "array",
-        items: closed({
-          number: { type: "integer" },
-          status: enumOf(SETTLE_STATUSES),
-          severity: nullable(enumOf(FINDING_SEVERITIES)),
-          reason: nonBlank,
-        }),
-      },
-    }),
-  ],
-  [PR_REVIEW_FIX]: [
-    branch(["fixed"], {
-      outcomes: {
-        type: "array",
-        items: closed({
-          number: { type: "integer" },
-          status: enumOf(FIX_STATUSES),
-          reason: nullable(text),
-          commit: nullable(text),
-        }),
-      },
-    }),
-  ],
-};
-
-/** The schema of a pull request review's list, settle or fix reply (`PR_REVIEW_LIST`, `PR_REVIEW_SETTLE`,
- * `PR_REVIEW_FIX`), in the same `report` envelope as a phase's. */
-export function prReviewTurnSchema(turn: string): ResultSchema {
-  const branches = REVIEW_TURN_BRANCHES[turn];
-  if (!branches) throw new Error(`No result schema for the turn ${turn}`);
-  return envelope(branches);
-}
 
 /** The members each exploration variant sends as null: an ordinary Explore sends the review's, an architecture review
  * the lead's. Read from the schema's own member tables, so a prompt cannot drift from them. */
