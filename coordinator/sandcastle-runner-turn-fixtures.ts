@@ -182,8 +182,8 @@ export const RESUMED_FOR = {
 
 // Narrowers for what the harness records as `unknown` (`asRecord` is in `sandcastle-runner-fakes.ts`): each fails the test on another shape.
 export function asString(value: unknown): string {
-  assert.equal(typeof value, "string");
-  return String(value);
+  assert.ok(typeof value === "string", `not a string: ${typeof value}`);
+  return value;
 }
 // The prompt of the resume call at `index`.
 export function resumePrompt(harness: { calls: Call[] }, index: number) {

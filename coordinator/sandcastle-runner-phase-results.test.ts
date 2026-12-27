@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { agentPhaseHarness, PROVIDERS } from "./agent-phase-harness.ts";
-import { committedModelHarness } from "./sandcastle-runner-turn-fixtures.ts";
+import {
+  asString,
+  committedModelHarness,
+} from "./sandcastle-runner-turn-fixtures.ts";
 import { asRecord } from "./sandcastle-runner-fakes.ts";
 
 test("implementation passes summary, choices and blocker through, and a question may follow edits", async () => {
@@ -81,8 +84,8 @@ test("a question after uncommitted edits is a blocked result carrying a diff sum
     assert.equal(read.result, "question");
     assert.deepEqual(read.questions, ["Which tree?"]);
     assert.equal(read.blocker, "Unsure");
-    assert.match(String(read.diffSummary), /lib\/a\.py \| 4/);
-    assert.match(String(read.diffSummary), /\?\? lib\/new\.py/);
+    assert.match(asString(read.diffSummary), /lib\/a\.py \| 4/);
+    assert.match(asString(read.diffSummary), /\?\? lib\/new\.py/);
   } finally {
     await harness.cleanup();
   }

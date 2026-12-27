@@ -16,6 +16,7 @@ import {
 } from "./sandcastle-runner-prompt-example-fixtures.ts";
 import { asRecord, phaseContext } from "./sandcastle-runner-fakes.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
+import { asString } from "./sandcastle-runner-turn-fixtures.ts";
 
 test("every phase prompt's result example is accepted through the real runner and coordinator, and its PR text reaches the run state", async () => {
   const phases = [];
@@ -129,7 +130,7 @@ test("every phase prompt's result example is accepted through the real runner an
       } else {
         assert.equal(
           state.status,
-          stops[String(filled.result)] ?? "human-review",
+          stops[asString(filled.result)] ?? "human-review",
           `${label} ended ${state.status}: ${JSON.stringify(state.questions ?? state.blocker ?? "")}`,
         );
       }
@@ -206,5 +207,5 @@ test("a review's corrected description passes through the real runner into the r
   assert.equal(state.reviewDetails, "1. The points.\n\nEvery point is met.");
   const edit = asRecord(calls.find(([kind]) => kind === "edit")?.[1]);
   assert.equal("title" in edit, false);
-  assert.match(String(edit.body), /## Summary\n\nr\n/u);
+  assert.match(asString(edit.body), /## Summary\n\nr\n/u);
 });
