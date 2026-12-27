@@ -10,17 +10,12 @@ import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { commandShape, type CommandShape } from "./command-names.ts";
 import { knownErrors } from "./errors.ts";
+import type { Weights } from "../run-report.ts";
 
 /** Characters per token: the median measured from context growth over the 2026-12-20 week's requests. */
 const CHARS_PER_TOKEN = 2.45;
 /** Weighted tokens of an image whose size cannot be read. */
 const IMAGE_TOKENS = 1500;
-
-export interface Weights {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
 
 export interface Call {
   at: number;
@@ -221,7 +216,7 @@ function sessionReader(folder: string, seen: Set<string>) {
 }
 
 /** The run's start events. */
-function starts(folder: string, text: string): Run[] {
+function starts(folder: string, text: string): (Run & { runId: string })[] {
   return text
     .split("\n")
     .map((line) => (line.includes('"run-started"') ? parsed(line) : undefined))
@@ -249,15 +244,14 @@ async function readFolder(
 ) {
   const names = await entries(directory);
   const unreadable = (at: number) => into.unreadableFiles.push({ at, folder });
-  const runs = new Map<string, Run & { runId?: string }>();
+  const runs = new Map<string, Run & { runId: string }>();
   if (names.some((entry) => entry.name === "coordinator-lifecycle.jsonl")) {
     const read = await readText(
       join(directory, "coordinator-lifecycle.jsonl"),
       0,
     );
     if (read)
-      for (const run of starts(folder, read.text))
-        runs.set(String(run.at), run);
+      for (const run of starts(folder, read.text)) runs.set(run.runId, run);
     else unreadable(Number.NaN);
   }
   for (const entry of names) {

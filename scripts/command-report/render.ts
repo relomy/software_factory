@@ -38,23 +38,29 @@ function coverage(
   return `${label}: ${count(c.runs)} runs, ${count(toolCalls)} tool calls (${count(shellCalls)} shell). Not read: ${count(c.unreadableFiles)} files. Runs with no summary (repository not recorded): ${count(c.runsWithoutSummary)}.`;
 }
 
-function summary({ current, before }: Report): string {
+function summary({ current, before, previous: period }: Report): string {
+  const recorded = period.evidence !== "none";
+  const earlier = (text: string) => (recorded ? text : "not recorded");
   const chains = current.chains.map(({ kind, calls, seconds }, index) => {
     const previous = before.chains[index];
     return [
       kind,
       `${count(calls)} (${percent(calls, current.shellCalls)})`,
       `${duration(seconds)} (${percent(seconds, current.shellSeconds)})`,
-      `${count(previous?.calls ?? 0)} (${percent(previous?.calls ?? 0, before.shellCalls)})`,
-      `${duration(previous?.seconds ?? 0)} (${percent(previous?.seconds ?? 0, before.shellSeconds)})`,
+      earlier(
+        `${count(previous?.calls ?? 0)} (${percent(previous?.calls ?? 0, before.shellCalls)})`,
+      ),
+      earlier(
+        `${duration(previous?.seconds ?? 0)} (${percent(previous?.seconds ?? 0, before.shellSeconds)})`,
+      ),
     ];
   });
   const combination = current.chains.at(-1);
   return [
     "## Shell time",
-    `${duration(current.shellSeconds)} in ${count(current.shellCalls)} calls (previous: ${duration(before.shellSeconds)} in ${count(before.shellCalls)}). No time recorded for ${count(current.untimed)} calls (previous ${count(before.untimed)}).`,
+    `${duration(current.shellSeconds)} in ${count(current.shellCalls)} calls (previous: ${earlier(`${duration(before.shellSeconds)} in ${count(before.shellCalls)}`)}). No time recorded for ${count(current.untimed)} calls (previous ${earlier(count(before.untimed))}).`,
     `Combinations (two or more slow commands, whose time is not split): ${percent(combination?.seconds ?? 0, current.shellSeconds)} of shell time, ${count(combination?.calls ?? 0)} calls.`,
-    `Known failures: ${count(current.failed)} calls (previous ${count(before.failed)}). Result unknown: ${count(current.unknown)} calls (previous ${count(before.unknown)}).`,
+    `Known failures: ${count(current.failed)} calls (previous ${earlier(count(before.failed))}). Result unknown: ${count(current.unknown)} calls (previous ${earlier(count(before.unknown))}).`,
     table(
       ["command line", "calls", "time", "previous calls", "previous time"],
       chains,
@@ -62,17 +68,22 @@ function summary({ current, before }: Report): string {
   ].join("\n\n");
 }
 
-const commandRow = (row: CommandRow) => [
+// A command the previous period did not run is not one whose time is missing.
+const previousTime = (row: CommandRow) =>
+  row.previousTimes ? duration(row.previousTotalSeconds) : "not run";
+
+const commandRow = (recorded: boolean) => (row: CommandRow) => [
   `\`${row.name}\``,
-  `${count(row.times)} (${count(row.previousTimes)})`,
+  `${count(row.times)} (${recorded ? count(row.previousTimes) : "not recorded"})`,
   duration(row.medianSeconds),
   duration(row.slowestSeconds),
-  `${duration(row.totalSeconds)} (${duration(row.previousTotalSeconds)})`,
+  `${duration(row.totalSeconds)} (${recorded ? previousTime(row) : "not recorded"})`,
   tokens(row.tokens),
   `${count(row.failed)} / ${count(row.unknown)}`,
 ];
 
-function repositories({ repositories: all, top }: Report): string {
+function repositories({ repositories: all, top, previous }: Report): string {
+  const row = commandRow(previous.evidence !== "none");
   return [
     "## Slowest shell commands",
     "Ordered by total time. Figures in brackets are the previous period's. A chain with one slow command counts for that command; chains of quick commands are only in the table above.",
@@ -88,7 +99,7 @@ function repositories({ repositories: all, top }: Report): string {
           "tokens (estimate)",
           "failed / result unknown",
         ],
-        commands.slice(0, top).map(commandRow),
+        commands.slice(0, top).map(row),
       ),
       ...(omitted
         ? [`${count(omitted)} more commands not shown (--top).`]

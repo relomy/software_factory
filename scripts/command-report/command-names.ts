@@ -3,10 +3,12 @@
 // A command line is split with the tokenizer (quotes and here-documents are followed, so script text in a
 // here-document is not a command). Commands joined by `|` are one pipeline, named by its first slow command, or else
 // its first command: the rest only filter output. From each command, leading keywords, variable assignments,
-// wrappers (`timeout`, `env`, `nohup`, ...) and redirections are removed. The name is then built only from known
-// words, so that an argument's text is never printed:
-//   - the program, when it is a known one or a script inside the repository, else `<other command>`;
-//   - its subcommand or script (`npm run check`, `git diff`, `node scripts/run-unit-tests.mjs`);
+// wrappers (`timeout`, `env`, `xargs`, `rtk`, ...) and redirections are removed, and the text given to `bash -c` is
+// read as commands. The name is then built only from the lists in this file, so that an argument's text is never
+// printed; a word that is not listed shows as `<name>`:
+//   - the program, when it is a listed one or a script inside the repository, else `<other command>`;
+//   - its subcommand, npm script, tool or script path (`npm run check`, `git diff`,
+//     `node scripts/run-unit-tests.mjs`); a script outside the repository is `<script>`;
 //   - `<test>` for any number of test files, `<inline>` for code given on the command line or on standard input,
 //     `<file>` for the other arguments of a quick command; a slow command's other arguments are dropped, except that
 //     `<computed>` marks one the shell works out (`$(...)` or a variable);
@@ -61,6 +63,44 @@ const SLOW_SUBCOMMANDS: Record<string, string[]> = {
   uv: ["run", "sync"],
   go: ["test", "build"],
 };
+const words = (list: string) => new Set(list.split(" "));
+const PACKAGE_COMMANDS = words(
+  "run test ci install i exec publish ls view outdated why start add remove",
+);
+const SUBCOMMANDS: Record<string, Set<string>> = {
+  npm: PACKAGE_COMMANDS,
+  pnpm: PACKAGE_COMMANDS,
+  yarn: PACKAGE_COMMANDS,
+  git: words(
+    "add am apply bisect blame branch checkout cherry-pick clean clone commit config describe diff fetch grep init " +
+      "log ls-files ls-remote ls-tree merge merge-base mv pull push rebase reflog remote reset restore rev-list " +
+      "rev-parse revert rm shortlog show stash status switch symbolic-ref tag worktree cat-file check-ignore " +
+      "for-each-ref hash-object update-index write-tree",
+  ),
+  gh: words("api auth issue label pr release repo run search workflow"),
+  dotnet: words("add build format list publish restore run test tool"),
+  cargo: words("build check clippy fmt run test"),
+  go: words("build fmt run test vet"),
+  uv: words("add lock pip run sync tool venv"),
+};
+const GH_VERBS = words(
+  "checkout checks close comment create diff download edit list merge ready rerun review status view watch",
+);
+// What `npx`, `pnpm exec` and `uv run` may name.
+const TOOLS = words(
+  "depcruise dev eslint mypy oxfmt oxlint playwright prettier pytest python python3 quality ruff stryker tsc tsx " +
+    "vite vitest",
+);
+// An npm script or make target: a usual verb, with up to three short lower-case parts (`check:functions`).
+const SCRIPT_NAME = /^([a-z]+)(?:[:.-][a-z]{1,12}){0,3}$/u;
+const SCRIPT_VERBS = words(
+  "acceptance all boundaries build bundle check ci clean compile coverage dashboard deploy dev docs e2e format " +
+    "generate install lint migrate mutation onboard preview ratchet seed serve setup smoke start test typecheck " +
+    "verify watch",
+);
+const MODULES = words(
+  "http.server json.tool mypy pip pytest ruff unittest venv",
+);
 const SHELLS = new Set(["sh", "bash", "zsh"]);
 const INTERPRETERS = new Set(["node", "python", "python3", ...SHELLS]);
 const KEPT_FLAGS = new Set([
@@ -71,51 +111,78 @@ const KEPT_FLAGS = new Set([
   "-i",
   "-n",
 ]);
-// Flags whose value is the next word, so the value is not read as a subcommand.
-const VALUE_FLAGS = new Set(["-C", "-c", "--dir", "--prefix", "--repo", "-R"]);
+// Flags whose value is the next word, so the value is not read as a subcommand or a script.
+const PACKAGE_VALUES = words(
+  "--prefix --dir -C --filter -w --workspace --otp --token --registry",
+);
+const VALUE_FLAGS: Record<string, Set<string>> = {
+  npm: PACKAGE_VALUES,
+  pnpm: PACKAGE_VALUES,
+  yarn: PACKAGE_VALUES,
+  git: words("-C -c --git-dir --work-tree"),
+  gh: words("-R --repo -H --header --hostname"),
+  node: words("--import --require -r --loader"),
+  uv: words("--directory --project --with -p --python"),
+  dotnet: words("-c -v -f --configuration --framework --verbosity"),
+  make: words("-C -f -j"),
+};
+// A wrapper's own flags that take the next word.
+const WRAPPER_VALUES = words("-s -k -n -I -P -L -u");
 
 const LEADING_KEYWORDS = new Set(
   "do then else elif ! { } time if while until".split(" "),
 );
 const WHOLE_KEYWORDS = new Set("for case done fi esac function".split(" "));
 const WRAPPERS = new Set(
-  "timeout gtimeout env nohup nice command exec stdbuf".split(" "),
+  "timeout gtimeout env nohup nice command exec stdbuf xargs rtk".split(" "),
 );
 const ASSIGNMENT = /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/u;
 const TEST_FILE =
   /\.(?:test|spec)\.[cm]?[jt]sx?$|Tests?\.cs$|(?:^|\/)test_[\w-]+\.py$|_test\.(?:py|go)$/u;
 const SCRIPT_PATH =
   /^(?:\.\/)?(?:[\w.-]+\/)*[\w.-]+\.(?:sh|ts|mjs|cjs|js|py)$/u;
-const WORD = /^[A-Za-z][\w:.-]{0,39}$/u;
 
 /** A path inside the checkout the command ran in, or unchanged. */
-const relative = (path: string) =>
+const checkoutPath = (path: string) =>
   path
     .replace(/^.*\/(?:repository|worktrees\/[^/]+(?:\/[^/]+)?)\//u, "")
     .replace(/^\.\//u, "");
 
+const isRepositoryScript = (path: string) =>
+  !path.startsWith("/") && !path.includes("..") && SCRIPT_PATH.test(path);
+
 /** The command without keywords, assignments, wrappers and redirections; empty when nothing runs. */
 function commandWords(segment: Segment): string[] {
-  const words: string[] = [];
+  const found: string[] = [];
   let skip = false;
   for (const { text } of segment.words) {
     if (skip) skip = false;
     else if (/^(?:\d*|&)[<>]/u.test(text))
       skip = /^(?:\d*|&)(?:>>?|<)$/u.test(text);
-    else words.push(text);
+    else found.push(text);
   }
-  if (WHOLE_KEYWORDS.has(words[0] ?? "")) return [];
+  if (WHOLE_KEYWORDS.has(found[0] ?? "")) return [];
+  return found.slice(commandStart(found));
+}
+
+/** Where the command itself starts, past what only sets it up. */
+function commandStart(found: string[]): number {
   let start = 0;
-  let wrapped = false;
-  for (const word of words) {
-    if (LEADING_KEYWORDS.has(word) || ASSIGNMENT.test(word)) start += 1;
-    else if (WRAPPERS.has(word)) {
-      start += 1;
-      wrapped = true;
-    } else if (wrapped && /^-|^\d+(?:\.\d+)?[smh]?$/u.test(word)) start += 1;
-    else break;
+  let wrapper = "";
+  let skip = false;
+  for (const word of found) {
+    if (skip) skip = false;
+    else if (WRAPPERS.has(word)) wrapper = word;
+    else if (wrapper && word.startsWith("-")) skip = WRAPPER_VALUES.has(word);
+    else if (
+      !(LEADING_KEYWORDS.has(word) || ASSIGNMENT.test(word)) &&
+      !(wrapper && /^\d+(?:\.\d+)?[smh]?$/u.test(word)) &&
+      !(wrapper === "rtk" && (word === "bypass" || word === "proxy"))
+    )
+      break;
+    start += 1;
   }
-  return words.slice(start);
+  return start;
 }
 
 interface Step {
@@ -127,58 +194,57 @@ interface Step {
 }
 
 function programOf(word: string): string {
-  const path = relative(word);
+  const path = checkoutPath(word);
   const base = path.slice(path.lastIndexOf("/") + 1);
   if (KNOWN.has(base)) return base;
-  return !path.startsWith("/") && !path.includes("..") && SCRIPT_PATH.test(path)
-    ? path
-    : "<other command>";
+  return isRepositoryScript(path) ? path : "<other command>";
 }
 
 /** The arguments that are not flags or a flag's value. */
-function operands(args: string[]): string[] {
+function operands(program: string, args: string[]): string[] {
   const found: string[] = [];
   let skip = false;
   for (const arg of args) {
     if (skip) skip = false;
-    else if (VALUE_FLAGS.has(arg)) skip = true;
+    else if (VALUE_FLAGS[program]?.has(arg)) skip = true;
     // An empty word is a variable or a substitution: it stands for something.
     else if (!arg.startsWith("-")) found.push(arg);
   }
   return found;
 }
 
-const safeWord = (word: string | undefined) =>
-  word !== undefined && WORD.test(word) ? word : undefined;
+const isScriptName = (word: string) =>
+  SCRIPT_VERBS.has(SCRIPT_NAME.exec(word)?.[1] ?? "");
+
+const listed = (word: string, allowed: (word: string) => boolean) =>
+  allowed(word) ? word : "<name>";
 
 /** The words that name what `program` was asked to do, and the operands left over. */
 function subject(program: string, args: string[]): [string[], string[]] {
-  const rest = operands(args);
+  const rest = operands(program, args);
   if (INTERPRETERS.has(program)) return interpreted(program, args, rest);
-  const depth =
-    program === "gh" ||
-    (program === "npm" && rest[0] === "run") ||
-    (program === "pnpm" && rest[0] === "run") ||
-    (program === "uv" && rest[0] === "run")
-      ? 2
-      : [
-            "npm",
-            "pnpm",
-            "yarn",
-            "git",
-            "dotnet",
-            "go",
-            "cargo",
-            "make",
-            "npx",
-            "uv",
-            "rtk",
-            "xcrun",
-          ].includes(program)
-        ? 1
-        : 0;
-  const named = rest.slice(0, depth).map((word) => safeWord(word) ?? "<name>");
-  return [named, rest.slice(depth)];
+  const named: string[] = [];
+  const name = (allowed: (word: string) => boolean) => {
+    const word = rest[named.length];
+    if (word !== undefined) named.push(listed(word, allowed));
+  };
+  const tool = (word: string) => TOOLS.has(word);
+  if (program === "npx") name(tool);
+  else if (program === "make") name(isScriptName);
+  else {
+    const known = SUBCOMMANDS[program];
+    // `pnpm lint` runs a script without `run`.
+    const script = program === "pnpm" || program === "yarn";
+    if (known)
+      name((word) => known.has(word) || (script && isScriptName(word)));
+    const [first] = named;
+    if (program === "gh") name((word) => GH_VERBS.has(word));
+    else if (first === "exec" || (program === "uv" && first === "run"))
+      name(tool);
+    else if (first === "run" && ["npm", "pnpm", "yarn"].includes(program))
+      name(isScriptName);
+  }
+  return [named, rest.slice(named.length)];
 }
 
 function interpreted(
@@ -186,21 +252,27 @@ function interpreted(
   args: string[],
   rest: string[],
 ): [string[], string[]] {
-  if (args.includes("--test")) return [["--test"], rest];
+  if (program === "node" && args.includes("--test")) return [["--test"], rest];
   const module = args.indexOf("-m");
   if (program.startsWith("python") && module >= 0)
-    return [["-m", safeWord(args[module + 1]) ?? "<name>"], rest.slice(1)];
-  const inline = args.some((arg) =>
-    /^-(?:[a-z]*c|e|p|-eval|-print)$/u.test(arg),
-  );
+    return [
+      ["-m", listed(args[module + 1] ?? "", (word) => MODULES.has(word))],
+      rest.slice(1),
+    ];
+  const inline = SHELLS.has(program)
+    ? /^-[a-z]*c$/u
+    : program === "node"
+      ? /^(?:-e|-p|--eval|--print)$/u
+      : /^-c$/u;
   const [script, ...others] = rest;
-  if (inline || script === undefined || script === "-")
+  if (
+    args.some((arg) => inline.test(arg)) ||
+    script === undefined ||
+    script === "-"
+  )
     return [["<inline>"], []];
-  const path = relative(script);
-  return [
-    [!path.startsWith("/") && SCRIPT_PATH.test(path) ? path : "<script>"],
-    others,
-  ];
+  const path = checkoutPath(script);
+  return [[isRepositoryScript(path) ? path : "<script>"], others];
 }
 
 function isSlow(program: string, named: string[]): boolean {
@@ -217,8 +289,8 @@ function isSlow(program: string, named: string[]): boolean {
   return SLOW_SUBCOMMANDS[program]?.includes(named[0] ?? "") === true;
 }
 
-function stepOf(words: string[]): Step {
-  const [first = "", ...args] = words;
+function stepOf(found: string[]): Step {
+  const [first = "", ...args] = found;
   const program = programOf(first);
   const [named, rest] = subject(program, args);
   const slow = isSlow(program, named);
@@ -250,18 +322,39 @@ interface Pipeline {
   after: string;
 }
 
+/** The segments, with the text a shell is given by `-c` in place of the shell. */
+function unwrapped(segments: Segment[], depth = 0): Segment[] {
+  return segments.flatMap((segment) => {
+    const [first = "", flag = "", script] = commandWords(segment);
+    if (
+      depth > 1 ||
+      !SHELLS.has(programOf(first)) ||
+      !/^-[a-z]*c$/u.test(flag) ||
+      !script
+    )
+      return [segment];
+    const inner = unwrapped(
+      tokenize(script, { opaqueSubstitutions: true }),
+      depth + 1,
+    );
+    const last = inner.at(-1);
+    if (last) last.after = segment.after;
+    return inner;
+  });
+}
+
 function pipelines(segments: Segment[]) {
   const found: Pipeline[] = [];
   const programs = new Set<string>();
   let stages: Step[] = [];
   let pipefail = false;
   for (const segment of segments) {
-    const words = commandWords(segment);
-    if (words.length) {
-      const step = stepOf(words);
+    const named = commandWords(segment);
+    if (named.length) {
+      const step = stepOf(named);
       stages.push(step);
       programs.add(step.program);
-      pipefail ||= step.program === "set" && words.includes("pipefail");
+      pipefail ||= step.program === "set" && named.includes("pipefail");
     }
     if (segment.after === "|" || segment.after === "|&") continue;
     const step = stages.find(({ slow }) => slow) ?? stages[0];
@@ -293,7 +386,7 @@ function combined(names: string[]): string {
 
 export function commandShape(command: string): CommandShape {
   const { found, programs, pipefail } = pipelines(
-    tokenize(command, { opaqueSubstitutions: true }),
+    unwrapped(tokenize(command, { opaqueSubstitutions: true })),
   );
   const real = found.filter(({ step }) => !step.quiet);
   const slow = real.filter(({ step }) => step.slow);
@@ -302,7 +395,9 @@ export function commandShape(command: string): CommandShape {
       (pipeline.piped && !pipefail) ||
       found
         .slice(found.indexOf(pipeline), -1)
-        .some(({ after }) => after !== "&&"),
+        .some(({ after }) => after !== "&&") ||
+      // Sent to the background: the call ends before the command does.
+      found.slice(found.indexOf(pipeline)).some(({ after }) => after === "&"),
   );
   const shape = (kind: ChainKind, name: string, tokenName = name) => ({
     kind,

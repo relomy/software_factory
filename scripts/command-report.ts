@@ -38,8 +38,8 @@ export interface CommandRow {
   /** `null` when no call of the command has a recorded time. */
   medianSeconds: number | null;
   slowestSeconds: number | null;
-  totalSeconds: number;
-  previousTotalSeconds: number;
+  totalSeconds: number | null;
+  previousTotalSeconds: number | null;
   /** Estimated weighted tokens. */
   tokens: number;
   failed: number;
@@ -110,6 +110,8 @@ const CHAIN_KINDS: ChainKind[] = [
   "chain with two or more slow commands",
 ];
 
+const sum = (values: number[]) =>
+  values.reduce((total, value) => total + value, 0);
 const dayNumber = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
 const dayText = (time: number) => new Date(time).toISOString().slice(0, 10);
 
@@ -148,8 +150,6 @@ function select(
     (call) => inRange(call.at) && wanted(call.folder),
   );
   const shell = calls.filter((call) => call.shape);
-  const sum = (values: number[]) =>
-    values.reduce((total, value) => total + value, 0);
   const seconds = (of: Call[]) => sum(of.map((call) => call.seconds ?? 0));
   return {
     calls,
@@ -206,9 +206,7 @@ function median(values: number[]): number | null {
     Math.floor((sorted.length - 1) / 2),
     Math.floor(sorted.length / 2) + 1,
   );
-  return middle.length
-    ? middle.reduce((a, b) => a + b, 0) / middle.length
-    : null;
+  return middle.length ? sum(middle) / middle.length : null;
 }
 
 // A background call returns as soon as it starts, so its time says nothing about the command.
@@ -231,15 +229,16 @@ function commandRows(current: Call[], before: Call[]): CommandRow[] {
     .map(([name, calls]) => {
       const times = timesOf(calls);
       const previous = earlier.get(name) ?? [];
+      const previousTimes = timesOf(previous);
       return {
         name,
         times: calls.length,
         previousTimes: previous.length,
         medianSeconds: median(times),
         slowestSeconds: times.length ? Math.max(...times) : null,
-        totalSeconds: times.reduce((a, b) => a + b, 0),
-        previousTotalSeconds: timesOf(previous).reduce((a, b) => a + b, 0),
-        tokens: calls.reduce((total, call) => total + call.tokens, 0),
+        totalSeconds: times.length ? sum(times) : null,
+        previousTotalSeconds: previousTimes.length ? sum(previousTimes) : null,
+        tokens: sum(calls.map((call) => call.tokens)),
         failed: calls.filter(isFailed).length,
         unknown: calls.filter(isUnknown).length,
         untimed: calls.length - times.length,
@@ -247,7 +246,7 @@ function commandRows(current: Call[], before: Call[]): CommandRow[] {
     })
     .sort(
       (a, b) =>
-        b.totalSeconds - a.totalSeconds ||
+        (b.totalSeconds ?? 0) - (a.totalSeconds ?? 0) ||
         b.times - a.times ||
         a.name.localeCompare(b.name),
     );
@@ -264,8 +263,7 @@ function tokenRows(
       callName(call),
     ]);
   const earlier = grouped(before, key);
-  const tokens = (calls: Call[]) =>
-    calls.reduce((total, call) => total + call.tokens, 0);
+  const tokens = (calls: Call[]) => sum(calls.map((call) => call.tokens));
   return [...grouped(current, key)]
     .map(([group, calls]) => {
       const [first] = calls;
@@ -299,7 +297,7 @@ function errorRows(
   return [...new Set([...now.keys(), ...earlier.keys()])]
     .map((name) => {
       const found = now.get(name) ?? [];
-      const [most] = [
+      const [topRepository] = [
         ...grouped(
           found,
           ({ call }) =>
@@ -310,8 +308,8 @@ function errorRows(
         name,
         count: found.length,
         previousCount: earlier.get(name)?.length ?? 0,
-        repo: mask(most?.[0] ?? "not in this period"),
-        repoCount: most?.[1].length ?? 0,
+        repo: mask(topRepository?.[0] ?? "not in this period"),
+        repoCount: topRepository?.[1].length ?? 0,
       };
     })
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
@@ -332,9 +330,8 @@ export async function buildReport(options: Options): Promise<Report> {
     (first, run) => Math.min(first, run.at),
     Infinity,
   );
-  const anyBefore = evidence.runs.some(
-    (run) => run.at >= previousFrom && run.at < from,
-  );
+  // Of the repository asked for, when one is.
+  const anyBefore = before.totals.coverage.runs > 0;
   const repository = (call: Call) =>
     evidence.repositories.get(call.folder) ?? UNKNOWN_REPOSITORY;
   const earlier = grouped(before.calls, repository);
@@ -392,7 +389,12 @@ export function parseArguments(argv: string[], today: string): Options {
   } = values;
   if (since === undefined) throw new Error("--since YYYY-MM-DD is required");
   for (const day of [since, until])
-    if (!DATE.test(day) || Number.isNaN(dayNumber(day)))
+    // `2026-02-30` parses as a day in March.
+    if (
+      !DATE.test(day) ||
+      Number.isNaN(dayNumber(day)) ||
+      dayText(dayNumber(day)) !== day
+    )
       throw new Error("Days are given as YYYY-MM-DD");
   if (dayNumber(until) < dayNumber(since))
     throw new Error("--until is before --since");

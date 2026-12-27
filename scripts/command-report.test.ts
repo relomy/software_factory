@@ -3,6 +3,8 @@ import { mkdtemp, mkdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import type { ModelCommandsRecord } from "../coordinator/model-commands.ts";
+import type { RunSummary } from "../coordinator/run-summary.ts";
 import { buildReport, parseArguments, renderReport } from "./command-report.ts";
 
 // Every transcript here is made up; none is copied from a run.
@@ -95,12 +97,16 @@ async function diagnostics(...runs: Run[]) {
           target: { repo: run.repo ?? "acme/app", number: index },
           phases: [
             {
-              modelCommands: run.codex ? [{ provider: "codex" }] : [],
+              modelCommands: run.codex
+                ? [{ provider: "codex", commands: [] }]
+                : [],
             },
           ],
+        } satisfies Pick<RunSummary, "runId" | "target"> & {
+          phases: { modelCommands: ModelCommandsRecord[] }[];
         }),
       );
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Fixture files are written in order.
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Fixtures are written one run at a time.
     await writeFile(
       join(session, `session-${index}.jsonl`),
       lines(transcript(day, run.calls)),
@@ -381,5 +387,93 @@ test("names a wait as a wait, and a loop variable as a name", async () => {
   assert.equal(
     commandNamed(built, "node scripts/run-unit-tests.mjs <computed>")?.times,
     1,
+  );
+});
+
+test("prints no argument as a subcommand, script or module name", async () => {
+  const root = await diagnostics({
+    calls: [
+      { command: "npm --otp Secretpw publish" },
+      { command: "npm --token hunterTwo publish" },
+      { command: "gh -H hunterTwo api x" },
+      { command: "gh --hostname git.acme.internal pr list" },
+      { command: "pnpm --filter acme-web test" },
+      { command: "git --work-tree clientX log" },
+      { command: "git glpat-AbCdEfGh1234" },
+      { command: "git a1b2c3d4-e5f6-7890-abcd-ef1234567890" },
+      { command: "python3 -m AcmeSecret" },
+      { command: "node ../../AcmeClient/run.js" },
+      { command: "KEYS=(git hunterTwo)" },
+      { command: "cat <<'END-OF'\nnpm run AcmePrivate\nEND-OF\nnpm run lint" },
+      { command: "npm run AcmePrivate && make AcmeTarget" },
+    ],
+  });
+  const { built, text } = await report(root);
+  assert.doesNotMatch(
+    text + JSON.stringify(built),
+    /Secretpw|hunterTwo|acme(?!\/app)|clientX|glpat|a1b2c3d4/iu,
+  );
+});
+
+test("sees the slow command behind a wrapper, a shell string or a flag's value", async () => {
+  const names: Record<string, string> = {
+    "rtk bypass npm test": "npm test",
+    "bash -lc 'npm test | tail'": "npm test",
+    "echo a | xargs -n 1 npm test": "npm test",
+    "timeout -s KILL 5 npm test": "npm test",
+    "pnpm --filter x test": "pnpm test --filter",
+    "node --import tsx scripts/a.ts": "node scripts/a.ts",
+    "pnpm exec vitest run": "pnpm exec vitest",
+    "bash -e scripts/check.sh": "bash scripts/check.sh",
+    "cat <<\\EOF\nnpm run build\nEOF\nnpm run lint": "npm run lint",
+  };
+  for (const [command, name] of Object.entries(names)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One report per command, so each name is its own.
+    const { built } = await report(await diagnostics({ calls: [{ command }] }));
+    assert.equal(built.repositories[0]?.commands[0]?.name, name, command);
+  }
+});
+
+test("counts a command sent to the background with & as unknown", async () => {
+  const root = await diagnostics({ calls: [{ command: "npm test &" }] });
+  const { built } = await report(root);
+  assert.equal(commandNamed(built, "npm test")?.unknown, 1);
+});
+
+test("shows what is not recorded as not recorded, never zero", async () => {
+  const root = await diagnostics({
+    calls: [{ command: "npm test" }],
+    repo: "acme/app",
+  });
+  await writeFile(
+    join(root, "github-acme-app-issue-0", "claude-sessions", "open.jsonl"),
+    lines([
+      {
+        type: "assistant",
+        timestamp: "2026-12-22T11:00:00.000Z",
+        message: {
+          id: "msg_open",
+          usage: { input_tokens: 1 },
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_open",
+              name: "Bash",
+              input: { command: "npm run build" },
+            },
+          ],
+        },
+      },
+    ]),
+  );
+  const { built, text } = await report(root);
+  assert.equal(commandNamed(built, "npm run build")?.totalSeconds, null);
+  assert.match(text, /npm run build.*not recorded \(not recorded\)/u);
+});
+
+test("rejects a day that does not exist", () => {
+  assert.throws(
+    () => parseArguments(["--since", "2026-02-30"], "2026-12-27"),
+    /YYYY-MM-DD/u,
   );
 });

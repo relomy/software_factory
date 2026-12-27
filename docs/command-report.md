@@ -11,7 +11,7 @@ Both days are included, in UTC; `--until` defaults to today. `--repo owner/name`
 ## Reading it
 
 - **Command names** are built from known words, so that no argument's text is printed. The rule is at the top of `scripts/command-report/command-names.ts`.
-- **Chains.** A transcript has one time for a whole command line. With one slow command in it, the time goes to that command. With two or more, the line is its own row, such as `npm run lint + npm test`, and its time is never split. Chains of only quick commands appear only in the shell-time table. A pipeline counts as the command that feeds it.
+- **Chains.** A transcript has one time for a whole command line. With one slow command in it, the time goes to that command. With two or more, the line is its own row, such as `npm run lint + npm test`, and its time is never split. Chains of only quick commands appear only in the shell-time table. A pipeline counts as its first slow command, or else the command that feeds it.
 - **Result unknown.** A check piped into `tail`, or followed by `;` and another command, reports the other command's exit status. Such a call is neither a pass nor a failure. A wrapper that logs each slow command's own time and result is planned separately.
 - **Tokens are estimates.** Usage is recorded per model request, not per call: characters / 2.45, plus the cost of later requests re-reading the call, weighted as in the run report.
 - **Errors** come from a fixed list of known messages, each counted once per call.

@@ -1,7 +1,8 @@
 // Splits a shell command line into simple commands and their words, for
-// `gh-pr-command.ts`. It is a reader for the commands an agent writes, not a
+// `gh-pr-command.ts` and `command-report/command-names.ts`. It is a reader for the commands an agent writes, not a
 // shell: it follows quotes, `&&`, `||`, `;`, `|`, `&`, `(`, `)`, newlines,
-// comments and here-documents (including the `"$(cat <<'EOF' ... EOF)"` form).
+// comments and here-documents, noting the operator that ends each command
+// (including the `"$(cat <<'EOF' ... EOF)"` form).
 // It does not expand variables or run command substitutions; a word that
 // contains one is marked `dynamic`.
 
@@ -41,7 +42,8 @@ function joinedSeparator(previous: string, next: string): string {
   return previous === next && /[|&]/.test(next) ? previous + next : previous;
 }
 
-const HEREDOC_SUBSTITUTION = /^\$\(\s*cat\s+<<(-?)\s*(['"]?)(\w+)\2[ \t]*\n/;
+const HEREDOC_SUBSTITUTION =
+  /^\$\(\s*cat\s+<<(-?)\s*(['"]?)([\w.-]+)\2[ \t]*\n/;
 
 // A here-document body starting at `start`, up to the line `delimiter`.
 function readHeredoc(
@@ -163,7 +165,9 @@ export function tokenize(source: string, options?: TokenizeOptions): Segment[] {
         continue;
       }
       endWord();
-      const match = /^<<(-?)[ \t]*\\?(['"]?)(\w+)\2/.exec(source.slice(index));
+      const match = /^<<(-?)[ \t]*\\?(['"]?)([\w.-]+)\2/.exec(
+        source.slice(index),
+      );
       if (!match) {
         index += 2;
         continue;
