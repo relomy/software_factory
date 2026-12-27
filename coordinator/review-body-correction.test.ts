@@ -34,7 +34,12 @@ async function unchangedHead(body: Record<string, unknown>) {
         if (phase === "implementation")
           return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
-        return { result: "reviewed", head: implemented, ...body };
+        return {
+          result: "reviewed",
+          reviewedHead: implemented,
+          head: implemented,
+          ...body,
+        };
       },
     };
     state = await runTask(
@@ -86,6 +91,7 @@ test("a corrected body on a PR the factory does not own edits nothing and the co
           if (phase === "checks") return { result: "passed" };
           return {
             result: "reviewed",
+            reviewedHead: context.currentHead,
             head: context.currentHead,
             ...reviewPrText,
           };

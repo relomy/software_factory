@@ -32,7 +32,12 @@ test("the hook gate runs before the draft push and again before the post-review 
           return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
         reviewed = await commit(work, "three\n");
-        return { result: "reviewed", head: reviewed, ...reviewPrText };
+        return {
+          result: "reviewed",
+          reviewedHead: implemented,
+          head: reviewed,
+          ...reviewPrText,
+        };
       },
     };
     const state = await runTask(task, runner, stateDirectory, {
@@ -113,6 +118,7 @@ for (const provider of ["codex", "claude"])
             };
           return {
             result: "reviewed",
+            reviewedHead: implemented,
             head: await commit(work, "three\n"),
             ...reviewPrText,
           };

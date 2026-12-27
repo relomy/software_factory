@@ -49,6 +49,7 @@ async function review(record: ModelCommandsRecord) {
           await context.captureEvidence!({ modelCommands: record });
           return {
             result: "reviewed",
+            reviewedHead: context.currentHead,
             head: context.currentHead,
             findings: [],
             criteria: [covered],

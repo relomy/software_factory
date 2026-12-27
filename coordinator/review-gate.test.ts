@@ -75,7 +75,12 @@ async function run(review: Record<string, unknown>): Promise<{
           return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
         await context.captureEvidence!({ modelCommands: sessionCommands });
-        return { result: "reviewed", head: context.currentHead, ...review };
+        return {
+          result: "reviewed",
+          reviewedHead: context.currentHead,
+          head: context.currentHead,
+          ...review,
+        };
       },
     };
     result = await runTask(

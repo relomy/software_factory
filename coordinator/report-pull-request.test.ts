@@ -79,7 +79,11 @@ const publishingRunner = (overrides: Record<string, PhaseFake> = {}) => ({
     if (phase === "implementation")
       return { result: "implemented", head: NEXT, ...prText };
     if (phase === "checks") return { result: "passed" };
-    return { result: "reviewed", head: context.currentHead };
+    return {
+      result: "reviewed",
+      reviewedHead: context.currentHead,
+      head: context.currentHead,
+    };
   },
 });
 
@@ -107,7 +111,12 @@ test("after a reviewer commit the report names the re-checked commit", () =>
     await runTask(
       task,
       publishingRunner({
-        review: () => ({ result: "reviewed", head: FIXED, ...prText }),
+        review: () => ({
+          result: "reviewed",
+          reviewedHead: NEXT,
+          head: FIXED,
+          ...prText,
+        }),
       }),
       dir,
       { ...reportOptions(client), publication: publicationFor() },
@@ -124,7 +133,12 @@ test("final checks that keep failing say so and that the pull request stayed dra
     const state: ReportRun = await runTask(
       task,
       publishingRunner({
-        review: () => ({ result: "reviewed", head: FIXED, ...prText }),
+        review: () => ({
+          result: "reviewed",
+          reviewedHead: NEXT,
+          head: FIXED,
+          ...prText,
+        }),
         checks: (c) =>
           c.baseline || ++checks === 1
             ? { result: "passed" }

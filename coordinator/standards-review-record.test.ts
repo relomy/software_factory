@@ -68,6 +68,7 @@ async function review(standards: StandardsReviewRecord | undefined) {
           });
           return {
             result: "reviewed",
+            reviewedHead: context.currentHead,
             head: context.currentHead,
             findings: [],
             criteria: [covered],

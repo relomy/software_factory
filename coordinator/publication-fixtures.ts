@@ -135,7 +135,11 @@ export function runner(order: string[], head: string) {
           prTitle: "feat: do it",
         };
       if (phase === "checks") return { result: "passed" };
-      return { result: "reviewed", head: context.currentHead };
+      return {
+        result: "reviewed",
+        reviewedHead: context.currentHead,
+        head: context.currentHead,
+      };
     },
   };
 }

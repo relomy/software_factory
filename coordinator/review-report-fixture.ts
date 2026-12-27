@@ -60,6 +60,13 @@ interface ReviewFixtureOptions {
   executionConfig?: RunTaskOptions["executionConfig"];
 }
 
+// A `reviewed` result names the head it reviewed, the one the review phase was given; the other results never do.
+function namingReviewedHead(reply: ReviewReply, head?: string) {
+  return reply.result === "reviewed" && !("reviewedHead" in reply)
+    ? { ...reply, reviewedHead: head }
+    : reply;
+}
+
 export async function runReview(
   review: ReviewReply,
   {
@@ -175,9 +182,15 @@ export async function runReview(
             }
             if (phase === "review") {
               if (resuming && resume instanceof Error) throw resume;
-              if (resuming && resume && resume !== "push-error") return resume;
+              if (
+                resuming &&
+                resume &&
+                resume !== "push-error" &&
+                !(resume instanceof Error)
+              )
+                return namingReviewedHead(resume, head);
               if (failure) throw failure;
-              return review;
+              return namingReviewedHead(review, head);
             }
             assert.equal(phase, "checks");
             const failing = head === edited || baseline;

@@ -46,6 +46,7 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
         reviewed = await commit(work, "three\n");
         return {
           result: "reviewed",
+          reviewedHead: context.currentHead,
           head: reviewed,
           ...reviewPrText,
           summary: "Added a missing case",
@@ -104,7 +105,11 @@ test("a review that changes nothing skips redundant checks and still marks ready
           checked.push(context.head);
           return { result: "passed" };
         }
-        return { result: "reviewed", head: context.currentHead };
+        return {
+          result: "reviewed",
+          reviewedHead: context.currentHead,
+          head: context.currentHead,
+        };
       },
     };
     const state = await runTask(
@@ -138,7 +143,12 @@ for (const provider of ["codex", "claude"])
             return { result: "implemented", head: implemented, ...prText };
           if (phase === "review") {
             reviewed = await commit(work, "three\n");
-            return { result: "reviewed", head: reviewed, ...reviewPrText };
+            return {
+              result: "reviewed",
+              reviewedHead: context.currentHead,
+              head: reviewed,
+              ...reviewPrText,
+            };
           }
           if (phase === "correction") {
             assert.deepEqual(context.findings, ["[introduced] lint broke"]);
@@ -199,7 +209,12 @@ test("a remote head that moved since publication is not overwritten and the PR s
           `${foreign}:refs/heads/factory/issue-9`,
         );
         git(work, "checkout", "-q", "impl");
-        return { result: "reviewed", head: reviewed, ...reviewPrText };
+        return {
+          result: "reviewed",
+          reviewedHead: implemented,
+          head: reviewed,
+          ...reviewPrText,
+        };
       },
     };
     await assert.rejects(

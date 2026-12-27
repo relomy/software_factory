@@ -49,7 +49,12 @@ async function review(
             ],
           },
         });
-        return { result: "reviewed", head: context.currentHead, ...reviewed };
+        return {
+          result: "reviewed",
+          reviewedHead: context.currentHead,
+          head: context.currentHead,
+          ...reviewed,
+        };
       },
     };
     ended = await runTask(task, runner, stateDirectory, {
