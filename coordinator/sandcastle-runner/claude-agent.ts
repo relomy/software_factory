@@ -4,14 +4,32 @@ import type { ResultSchema } from "../result-schema.ts";
 import { agentTempEnvironment } from "./agent-phase-preflight.ts";
 
 // Tools no phase is asked to use. Implement, Review, Explore, architecture review, correction and browser review work
-// with `Agent`, `Bash`, `Read`, `Edit`, `Write` and `StructuredOutput`; none names these, and a prompt that did would be
-// failed by coordinator/sandcastle-runner-claude-denied-tools.test.ts. Denying them, and the built-in skills, trims each request's fixed context.
+// with `Bash`, `Read`, `Edit`, `Write` and `StructuredOutput`; none names these, and a prompt that did would be
+// failed by coordinator/sandcastle-runner-claude-denied-tools.test.ts. `ToolSearch` is denied with the tools it loads
+// on demand, listed after it: denying it alone would not remove them. A new CLI version can add tools this list misses.
+// Denying them, the built-in skills and auto-memory trims each request's fixed context.
 export const CLAUDE_DENIED_TOOLS = [
   "Skill",
   "Workflow",
   "ScheduleWakeup",
   "ListAgents",
   "ReportFindings",
+  "Agent",
+  "ToolSearch",
+  "CronCreate",
+  "CronDelete",
+  "CronList",
+  "EnterWorktree",
+  "ExitWorktree",
+  "Monitor",
+  "NotebookEdit",
+  "PushNotification",
+  "RemoteTrigger",
+  "SavePlugin",
+  "SendMessage",
+  "TaskStop",
+  "WebFetch",
+  "WebSearch",
 ] as const;
 const CLAUDE_TRIMMING_ARGS = [
   "--disable-slash-commands",
@@ -61,6 +79,7 @@ export function factoryClaudeAgent(
       ...agentTempEnvironment(agentTempDirectory),
       CLAUDE_CODE_TMPDIR: agentTempDirectory,
       CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       CLAUDE_CODE_OAUTH_TOKEN: token,
     },
   });

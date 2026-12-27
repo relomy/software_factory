@@ -22,3 +22,11 @@ test("no phase prompt names a tool the Claude agent denies", () => {
     }
   }
 });
+
+test("the Claude agent denies subagents and tool search, and keeps the tools phases work with", () => {
+  const denied = new Set<string>(CLAUDE_DENIED_TOOLS);
+  for (const tool of ["Agent", "ToolSearch"])
+    assert.equal(denied.has(tool), true, `${tool} is not denied`);
+  for (const tool of ["Bash", "Read", "Edit", "Write", "StructuredOutput"])
+    assert.equal(denied.has(tool), false, `${tool} is denied`);
+});
