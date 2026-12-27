@@ -51,7 +51,7 @@ export async function nativeFixture() {
 // adds options, and may replace the fixture worktree with its own `createWorktreeImpl`.
 export function nativeRunner(
   fixture: NativeFixture,
-  createSandbox: () => Promise<WorktreeSandbox>,
+  createSandbox: (request: { sandbox: unknown }) => Promise<WorktreeSandbox>,
   worktreeOptions: unknown[] = [],
   {
     provider = "claude",
