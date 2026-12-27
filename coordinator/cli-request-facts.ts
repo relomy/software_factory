@@ -7,6 +7,7 @@ import { repositorySlug } from "./host-git.ts";
 import { issueTaskId } from "./issue-task.ts";
 import { parseReviewArguments } from "./review-request.ts";
 import { parseUpdateBranchArguments } from "./update-branch.ts";
+import { withoutWriterFlags } from "./writer-session.ts";
 import type { RunRequest } from "./run-record.ts";
 
 const OPERATIONS = {
@@ -88,7 +89,8 @@ const FACTS: Partial<
   explore: exploreFacts,
 };
 
-export function requestFactsOf(args: readonly string[]): RunRequest {
+export function requestFactsOf(line: readonly string[]): RunRequest {
+  const args = withoutWriterFlags(line);
   const command = args[0];
   const operation =
     command !== undefined && Object.hasOwn(OPERATIONS, command)

@@ -118,6 +118,19 @@ function openAttendedSession(
   };
 }
 
+// The arguments without the host authentication flags and their values, for a reader of the request line that runs
+// where `openWriterSession` has not (the CLI's fallback run record).
+export function withoutWriterFlags(args: readonly string[]) {
+  const remaining: string[] = [];
+  let skipValue = false;
+  for (const arg of args) {
+    if (skipValue) skipValue = false;
+    else if (WRITER_FLAGS[arg]) skipValue = true;
+    else if (arg !== "--unattended") remaining.push(arg);
+  }
+  return remaining;
+}
+
 // Consume host authentication flags before command parsing. Neither the key path nor the token belongs in
 // runner options, saved execution configuration, or workflow environment variables. Unattended execution writes as
 // the GitHub App (whose API requires an injected `fetch`); attended execution takes no writer flags and keeps
