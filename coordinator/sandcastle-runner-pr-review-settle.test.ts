@@ -395,30 +395,21 @@ const sourcesOf = (evidence: unknown[]) =>
   evidence.map(
     (item) => (item as { resultRead?: { source?: string } }).resultRead?.source,
   );
-const envelope = (report: unknown) => JSON.stringify({ report });
 
 test("a pull request review saves one record per turn, each with its own read's source", () =>
   withHarness(
     {
       replies: [
         list(suspicion()),
-        envelope({
-          result: "settled",
-          outcomes: [
-            {
-              number: 1,
-              status: "confirmed",
-              severity: "required",
-              reason: "Proven.",
-            },
-          ],
+        settled({
+          number: 1,
+          status: "confirmed",
+          severity: "required",
+          reason: "Proven.",
         }),
         (moveHead) => {
           moveHead();
-          return envelope({
-            result: "fixed",
-            outcomes: [{ number: 1, status: "fixed", commit: FIXED }],
-          });
+          return fixed({ number: 1, status: "fixed", commit: FIXED });
         },
       ],
     },
@@ -428,8 +419,8 @@ test("a pull request review saves one record per turn, each with its own read's 
       assert.deepEqual(sourcesOf(current.evidence), [
         undefined,
         "block",
-        "envelope",
-        "envelope",
+        "block",
+        "block",
       ]);
     },
   ));

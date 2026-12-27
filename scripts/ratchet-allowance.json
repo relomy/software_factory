@@ -1530,10 +1530,6 @@
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/sandcastle-runner/review-session.ts": {
-    "typescript(consistent-type-assertions)": 1,
-    "typescript(no-non-null-assertion)": 1
-  },
   "coordinator/sandcastle-runner/runner-settings.ts": {
     "eslint(complexity)": 1,
     "typescript(consistent-type-assertions)": 1,

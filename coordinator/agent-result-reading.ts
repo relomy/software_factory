@@ -11,17 +11,19 @@ const RESULT_OPEN = "<factory-result>";
 const RESULT_CLOSE = "</factory-result>";
 
 // The raw text of every block. A block ends at the first closing tag after which its content parses as JSON, so a
-// closing tag quoted inside a JSON string does not cut it off; with no such tag it ends at the first one, and the
-// parse error is reported from that text.
+// closing tag quoted inside a JSON string does not cut it off; with no such tag it ends at the first one, and the parse
+// error is reported from that text. An opening tag with no such tag and no `{` after it is one the prose only names
+// (#1308): it is passed over, and is the block only when the output holds no other, so that its error is still reported.
 function findResultBlocks(stdout: string) {
   const blocks: string[] = [];
+  let named: string | undefined;
   let from = 0;
   for (;;) {
     const start = stdout.indexOf(RESULT_OPEN, from);
-    if (start === -1) return blocks;
+    if (start === -1) break;
     const contentStart = start + RESULT_OPEN.length;
     let end = stdout.indexOf(RESULT_CLOSE, contentStart);
-    if (end === -1) return blocks;
+    if (end === -1) break;
     const first = end;
     while (!parsesAsJson(stdout.slice(contentStart, end))) {
       end = stdout.indexOf(RESULT_CLOSE, end + RESULT_CLOSE.length);
@@ -30,9 +32,17 @@ function findResultBlocks(stdout: string) {
         break;
       }
     }
-    blocks.push(stdout.slice(contentStart, end));
+    const block = stdout.slice(contentStart, end);
+    if (!parsesAsJson(block) && !block.trimStart().startsWith("{")) {
+      named = block;
+      from = contentStart;
+      continue;
+    }
+    blocks.push(block);
     from = end + RESULT_CLOSE.length;
   }
+  if (blocks.length === 0 && named !== undefined) blocks.push(named);
+  return blocks;
 }
 
 function parsesAsJson(text: string) {
@@ -179,16 +189,7 @@ Complete valid review output (illustrative content only):
 {"report":{"result":"reviewed","summary":"**Code changed:** 1 fix\n- The warning now clears when polling stops.","details":"Spec\n- The warning clears when polling stops: tested by “stopping polling clears the warning”, which failed without the fix. Fixed at src/polling.ts:57 by resetting the warning.\n\nCorrectness\n- None. Checked repeated stops and timer cleanup.\n\nStandards\n- None. Checked naming and the repository’s test rules.\n\nSimplification\n- None. Checked whether warning resets could share a single path.\n\nChecks: npm test passed.","prSummary":"Clear the warning on stop.\n\n${"```"}text\non(stop)\n  clear warning\n${"```"}","prEvidence":"The regression test failed before the fix and passed afterward.","prMergeDanger":"The change is limited to polling shutdown."}}`;
 }
 
-// The same feedback for a turn that is held to a result schema and has no review example to copy: the pull request
-// review's list reply.
-export function invalidReportPrompt(
-  read: { error: string; cause?: unknown },
-  what: string,
-) {
-  return `Your ${what} could not be used: ${boundedFeedback(read)}. Give it again as your final output, in its \`report\` member, in the form you were asked for. Do not run commands, change anything, or add to what you already reported.`;
-}
-
-// The same feedback for the implement run's review list, a `<factory-result>` block (ADR 0021).
+// The same feedback for a review's list of findings, a `<factory-result>` block (ADR 0019, 0021).
 export function invalidBlockPrompt(
   read: { error: string; cause?: unknown },
   what: string,

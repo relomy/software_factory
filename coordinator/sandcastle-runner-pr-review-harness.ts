@@ -14,17 +14,6 @@ import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 
-// The result schema a launch command names, read while its file still exists: Claude takes it inline, Codex by a file in
-// the agent's temporary directory. Undefined when the command names none.
-async function schemaOf(command: string): Promise<unknown> {
-  const inline = command.match(/ '--json-schema' '(.*)'$/u)?.[1];
-  if (inline !== undefined) return JSON.parse(inline) as unknown;
-  const file = command.match(/ '--output-schema' '([^']*)'(?: -)?$/u)?.[1];
-  return file
-    ? (JSON.parse(await readFile(file, "utf8")) as unknown)
-    : undefined;
-}
-
 export const FIXED = "9".repeat(40);
 export const REWRITTEN = "8".repeat(40);
 export const OLDER = "7".repeat(40);
@@ -120,13 +109,10 @@ export async function reviewHarness({
   const order: string[] = [];
   // One queue for the whole session: a reply is spent when its turn runs, even a turn that crashes.
   const queue = [...replies];
-  // The launch command of each turn that resumed the session through `sandbox.run`, with its `resumeSession`.
+  // The launch command of each `sandbox.run` of the review's session, and the prompt of each turn that used
+  // Sandcastle's `resume`, which keeps the first turn's flags.
+  const launches: string[] = [];
   const viaResume: string[] = [];
-  const resumed: Array<{
-    command: string;
-    sessionId: string;
-    schema: unknown;
-  }> = [];
   const answer = async (prompt: string) => {
     prompts.push(prompt);
     order.push(prompts.length === 1 ? "list" : `resume-${prompts.length}`);
@@ -146,8 +132,6 @@ export async function reviewHarness({
     stdout,
     commits: [],
     iterations: [{ sessionId: "sess-1" }],
-    // Sandcastle's own `resume` keeps the first turn's launch flags: only the screenshot turn, and the implement run's
-    // review, still use it.
     resume: async (prompt: string) => {
       viaResume.push(prompt);
       return answer(prompt);
@@ -160,25 +144,16 @@ export async function reviewHarness({
         resumeSession?: string;
       },
     ) => {
-      if (options.resumeSession !== undefined) {
-        const command = (options.agent as PrintingAgent).buildPrintCommand({
-          prompt: "P",
-          dangerouslySkipPermissions: true,
-          resumeSession: options.resumeSession,
-        }).command;
-        resumed.push({
-          command,
-          sessionId: options.resumeSession,
-          schema: await schemaOf(command),
-        });
-        return answer(options.prompt!);
-      }
-      agents.push(
-        (options.agent as PrintingAgent).buildPrintCommand({
-          prompt: "P",
-          dangerouslySkipPermissions: true,
-        }).command,
-      );
+      const launch = (options.agent as PrintingAgent).buildPrintCommand({
+        prompt: "P",
+        dangerouslySkipPermissions: true,
+        ...(options.resumeSession === undefined
+          ? {}
+          : { resumeSession: options.resumeSession }),
+      }).command;
+      launches.push(launch);
+      if (options.resumeSession !== undefined) return answer(options.prompt!);
+      agents.push(launch);
       agents.push(await readFile(options.promptFile, "utf8"));
       if (!messages) return turn(prose);
       const agent = options.agent as PrintingAgent;
@@ -238,7 +213,7 @@ export async function reviewHarness({
   return Object.assign(harness, {
     prompts,
     agents,
-    resumed,
+    launches,
     viaResume,
     order,
     commands,

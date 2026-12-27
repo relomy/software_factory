@@ -79,8 +79,6 @@ export async function reviewWith(
   const prompts: string[] = [];
   // The depth of each session a turn was resumed from: 0 is the review's own, 1 the list turn's, 2 the fix turn's.
   const resumedFrom: number[] = [];
-  // Whether each resumed turn launched with a result schema.
-  const schemaFlags: boolean[] = [];
   const asked: string[] = [];
   const records: FixChecksRecord[] = [];
   const commands: string[] = [];
@@ -92,8 +90,6 @@ export async function reviewWith(
     },
     repair,
   ];
-  // Each later turn is a `sandbox.run` that resumes the review's session by its id; the session id is the one id of the
-  // first turn, so the depth only counts the turns before it.
   const answer = async (prompt: string, depth: number) => {
     resumedFrom.push(depth);
     prompts.push(prompt);
@@ -101,41 +97,17 @@ export async function reviewWith(
     if (reply === undefined) throw new Error("no turn scripted");
     if (reply instanceof Error)
       throw Object.assign(reply, { name: "AgentError" });
-    return turn(reply);
+    return turn(reply, depth + 1);
   };
-  const turn = (stdout: string): object => ({
+  const turn = (stdout: string, depth: number): object => ({
     stdout,
     commits: [],
     iterations: [{ sessionId: "sess-1" }],
-    // Present because the session can be resumed; a turn that used it would keep the first turn's launch flags.
-    resume: async () => {
-      throw new Error("a later turn must resume through sandbox.run");
-    },
+    resume: (prompt: string) => answer(prompt, depth),
   });
-  const harness = await agentPhaseHarness(
-    (async (options: {
-      agent: {
-        buildPrintCommand: (input: {
-          prompt: string;
-          dangerouslySkipPermissions: boolean;
-        }) => { command: string };
-      };
-      prompt?: string;
-      resumeSession?: string;
-    }) => {
-      if (options.resumeSession === undefined) return turn("Reviewed.");
-      schemaFlags.push(
-        /--json-schema/u.test(
-          options.agent.buildPrintCommand({
-            prompt: "P",
-            dangerouslySkipPermissions: true,
-          }).command,
-        ),
-      );
-      return answer(options.prompt!, resumedFrom.length);
-    }) as never,
-    { provider: "claude" },
-  );
+  const harness = await agentPhaseHarness(async () => turn("Reviewed.", 0), {
+    provider: "claude",
+  });
   const move: Move = (head, status = "") => {
     harness.sandbox.head = head;
     harness.sandbox.status = status;
@@ -183,7 +155,6 @@ export async function reviewWith(
       result,
       prompts,
       resumedFrom,
-      schemaFlags,
       asked,
       records,
       commands,
