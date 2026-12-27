@@ -3,20 +3,15 @@ import { claudeCode } from "@ai-hero/sandcastle";
 import type { ResultSchema } from "../result-schema.ts";
 import { agentTempEnvironment } from "./agent-phase-preflight.ts";
 
-// Tools no phase is asked to use. Implement, Review, Explore, architecture review, correction and browser review work
-// with `Agent`, `Bash`, `Read`, `Edit`, `Write` and `StructuredOutput`; none names these, and a prompt that did would be
-// failed by coordinator/sandcastle-runner-claude-denied-tools.test.ts. Denying them, and the built-in skills, trims each request's fixed context.
-export const CLAUDE_DENIED_TOOLS = [
-  "Skill",
-  "Workflow",
-  "ScheduleWakeup",
-  "ListAgents",
-  "ReportFindings",
-] as const;
+// The built-in tools a Claude phase starts with, `--tools`; a result schema adds `StructuredOutput`. An allowlist, so a
+// tool a newer CLI adds does not reach a phase. A phase prompt must not ask for any other
+// (coordinator/sandcastle-runner-claude-tools.test.ts). This, dropping the built-in skills and turning auto-memory off
+// trim each request's fixed context.
+export const CLAUDE_TOOLS = ["Bash", "Read", "Edit", "Write"] as const;
 const CLAUDE_TRIMMING_ARGS = [
   "--disable-slash-commands",
-  "--disallowedTools",
-  CLAUDE_DENIED_TOOLS.join(","),
+  "--tools",
+  CLAUDE_TOOLS.join(","),
 ];
 
 // The effort each phase pins, `--effort`. Review pins `high`: on one Review prompt the service's drifting default
@@ -61,6 +56,7 @@ export function factoryClaudeAgent(
       ...agentTempEnvironment(agentTempDirectory),
       CLAUDE_CODE_TMPDIR: agentTempDirectory,
       CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       CLAUDE_CODE_OAUTH_TOKEN: token,
     },
   });

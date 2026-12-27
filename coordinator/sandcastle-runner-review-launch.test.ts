@@ -95,7 +95,7 @@ test("the first turn of a pull request review is launched with this prompt and t
     );
     assert.equal(
       harness.agents[0],
-      `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'claude-sonnet-5-5' --effort high '--settings' '{"attribution":{"commit":"","pr":""},"showThinkingSummaries":true}' '--disable-slash-commands' '--disallowedTools' 'Skill,Workflow,ScheduleWakeup,ListAgents,ReportFindings'`,
+      `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'claude-sonnet-5-5' --effort high '--settings' '{"attribution":{"commit":"","pr":""},"showThinkingSummaries":true}' '--disable-slash-commands' '--tools' 'Bash,Read,Edit,Write'`,
     );
     assert.equal(
       createHash("sha256").update(template).digest("hex"),
