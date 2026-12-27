@@ -1,8 +1,11 @@
 // Which shell commands of factory runs are slow, which tool calls are costly and which errors repeat
-// (docs/command-report.md). Run by hand on the factory's Mac; it only reads the run folders and prints a summary.
+// (docs/command-report.md). Run by hand on the factory's Mac; it only reads the run folders, prints a summary
+// and, with `--html`, writes the time-by-phase page.
 //   node scripts/command-report.ts --since YYYY-MM-DD [--until YYYY-MM-DD] [--repo owner/name] [--top N]
-//     [--diagnostics <directory>]
+//     [--diagnostics <directory>] [--html <file>]
 // Both days are included, in UTC. The same number of days before `--since` is printed beside them.
+import { writeFile } from "node:fs/promises";
+import { relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { DEFAULT_WEIGHTS } from "./run-report.ts";
@@ -14,8 +17,10 @@ import {
 import type { ChainKind } from "./command-report/command-names.ts";
 import { mask } from "./command-report/mask.ts";
 import { renderReport } from "./command-report/render.ts";
+import { renderHtml } from "./command-report/html.ts";
+import { phaseTimes, type OperationPhases } from "./command-report/phases.ts";
 
-export { renderReport };
+export { renderHtml, renderReport };
 
 export const DEFAULT_DIAGNOSTICS =
   "/Users/factory/.local/share/software-factory/coordinator/diagnostics";
@@ -29,6 +34,8 @@ export interface Options {
   until: string;
   repo?: string;
   top?: number;
+  /** Where to write the time-by-phase page. */
+  html?: string;
 }
 
 export interface CommandRow {
@@ -95,6 +102,7 @@ export interface Report {
     evidence: "full" | "partial" | "none";
   };
   repo?: string;
+  phases: OperationPhases[];
   current: Totals;
   before: Totals;
   repositories: { name: string; commands: CommandRow[]; omitted: number }[];
@@ -127,6 +135,7 @@ function callName(call: Call): string {
 }
 
 interface Selected {
+  runs: Evidence["runs"];
   calls: Call[];
   totals: Totals;
 }
@@ -152,6 +161,7 @@ function select(
   const shell = calls.filter((call) => call.shape);
   const seconds = (of: Call[]) => sum(of.map((call) => call.seconds ?? 0));
   return {
+    runs,
     calls,
     totals: {
       coverage: {
@@ -348,6 +358,7 @@ export async function buildReport(options: Options): Promise<Report> {
           : "full",
     },
     ...(options.repo ? { repo: mask(options.repo) } : {}),
+    phases: phaseTimes(current.runs, before.runs),
     current: current.totals,
     before: before.totals,
     repositories: [...grouped(current.calls, repository)]
@@ -378,6 +389,7 @@ export function parseArguments(argv: string[], today: string): Options {
       repo: { type: "string" },
       top: { type: "string" },
       diagnostics: { type: "string" },
+      html: { type: "string" },
     },
   });
   const {
@@ -386,6 +398,7 @@ export function parseArguments(argv: string[], today: string): Options {
     repo,
     top,
     diagnostics = DEFAULT_DIAGNOSTICS,
+    html,
   } = values;
   if (since === undefined) throw new Error("--since YYYY-MM-DD is required");
   for (const day of [since, until])
@@ -400,13 +413,28 @@ export function parseArguments(argv: string[], today: string): Options {
     throw new Error("--until is before --since");
   if (top !== undefined && !/^[1-9]\d*$/u.test(top))
     throw new Error("--top is a positive number");
+  // The run folders are only read.
+  if (
+    html !== undefined &&
+    !relative(resolve(diagnostics), resolve(html)).startsWith("..")
+  )
+    throw new Error("--html is a file outside the diagnostics folder");
   return {
     diagnostics,
     since,
     until,
     ...(repo === undefined ? {} : { repo }),
     ...(top === undefined ? {} : { top: Number(top) }),
+    ...(html === undefined ? {} : { html }),
   };
+}
+
+/** Writes the page when one is asked for, and returns the printed summary. */
+export async function runCommandReport(options: Options): Promise<string> {
+  const report = await buildReport(options);
+  if (options.html !== undefined)
+    await writeFile(options.html, renderHtml(report));
+  return renderReport(report);
 }
 
 if (
@@ -414,5 +442,5 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const options = parseArguments(process.argv.slice(2), dayText(Date.now()));
-  process.stdout.write(renderReport(await buildReport(options)));
+  process.stdout.write(await runCommandReport(options));
 }

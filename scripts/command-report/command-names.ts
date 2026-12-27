@@ -28,6 +28,8 @@ export interface CommandShape {
   name: string;
   /** `name`, or for a quick chain the programs in it: what the token ranking calls the call. */
   tokenName: string;
+  /** A test, lint, type or format check is among the commands. */
+  checks: boolean;
   /** Every program run, for reading errors. */
   programs: Set<string>;
   /** A slow command's exit status does not reach the call's: it is piped, or something runs after it. */
@@ -189,6 +191,7 @@ interface Step {
   name: string;
   program: string;
   slow: boolean;
+  check: boolean;
   quiet: boolean;
   wait: boolean;
 }
@@ -289,6 +292,21 @@ function isSlow(program: string, named: string[]): boolean {
   return SLOW_SUBCOMMANDS[program]?.includes(named[0] ?? "") === true;
 }
 
+const CHECK_PROGRAMS = new Set(
+  "vitest pytest tsc oxlint oxfmt eslint ruff prettier mypy pyright basedpyright".split(
+    " ",
+  ),
+);
+// An npm script, make target, subcommand or repository script whose name says it tests or checks.
+const CHECK_WORD =
+  /(?:^|[/_.:-])(?:test|tests|check|checks|lint|typecheck|verify|smoke|e2e|acceptance|ratchet|mutation|boundaries)(?=$|[/_.:-])|^--test$|unit-tests/u;
+
+/** Whether a slow command is one of the repository's tests or checks. */
+const isCheck = (program: string, named: string[]) =>
+  CHECK_PROGRAMS.has(program) ||
+  CHECK_WORD.test(program.endsWith(".sh") ? program : "") ||
+  named.some((word) => CHECK_WORD.test(word) || CHECK_PROGRAMS.has(word));
+
 function stepOf(found: string[]): Step {
   const [first = "", ...args] = found;
   const program = programOf(first);
@@ -310,6 +328,7 @@ function stepOf(found: string[]): Step {
     name: [program, ...named, ...flags, ...tail].join(" "),
     program,
     slow,
+    check: slow && isCheck(program, named),
     quiet: QUIET.has(program),
     wait: program === "sleep" && Number.parseInt(args[0] ?? "", 10) >= 10,
   };
@@ -403,6 +422,7 @@ export function commandShape(command: string): CommandShape {
     kind,
     name,
     tokenName,
+    checks: slow.some(({ step }) => step.check),
     programs,
     statusHidden,
   });
