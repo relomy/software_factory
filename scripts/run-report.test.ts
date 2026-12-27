@@ -516,3 +516,173 @@ test("repeated mistakes list their pull requests in number order", () => {
   const text = renderReport(build(prs));
   assert.match(text, /pull\/9 https:\/\/github\.com\/o\/r\/pull\/10/u);
 });
+
+const cached = (
+  runId: string,
+  cacheWrite: number,
+  peakContext: number,
+  over: Partial<RunRecord> = {},
+) =>
+  record({
+    operation: "review",
+    runId,
+    cost: {
+      run: { ...tokens(1000), cacheWrite, peakContext },
+      phases: [],
+    },
+    ...over,
+  });
+
+test("cache writes per peak context are a median per operation and day, with the runs beside it", () => {
+  const on = (day: string, run: RunRecord) =>
+    comment(block(run), `${day}T10:00:00Z`);
+  const report = build([
+    on("2026-12-20", cached("a", 80, 100)),
+    on("2026-12-20", cached("b", 90, 100)),
+    on("2026-12-20", cached("c", 300, 100)),
+    on("2026-12-21", cached("d", 200, 100)),
+    on("2026-12-21", cached("e", 300, 100)),
+    // No peak context, no cache writes (Codex keeps no figure) and no usage.
+    on("2026-12-21", cached("f", 300, 0)),
+    on("2026-12-21", cached("g", 0, 100)),
+    on("2026-12-21", explore),
+    // One of its model phases reported no tokens, so its sum is too low.
+    on(
+      "2026-12-21",
+      cached("i", 100, 100, {
+        phases: [{ name: "review", attempt: 1, seconds: 1 }],
+      }),
+    ),
+    on("2026-12-20", cached("h", 150, 100, { operation: "implement" })),
+  ]);
+  assert.deepEqual(report.cache, [
+    {
+      day: "2026-12-20",
+      operation: "implement",
+      ratio: { median: 1.5, missing: 0 },
+      runs: 1,
+    },
+    {
+      day: "2026-12-20",
+      operation: "review",
+      ratio: { median: 0.9, missing: 0 },
+      runs: 3,
+    },
+    {
+      day: "2026-12-21",
+      operation: "explore",
+      ratio: { median: "not-recorded", missing: 1 },
+      runs: 1,
+    },
+    {
+      day: "2026-12-21",
+      operation: "review",
+      ratio: { median: 2.5, missing: 3 },
+      runs: 5,
+    },
+  ]);
+  const text = renderReport(report);
+  assert.match(text, /^\| Day \| explore \| implement \| review \|$/mu);
+  assert.match(
+    text,
+    /^\| 2026-12-20 \| no runs \| 1\.50 \(1\) \| 0\.90 \(3\) \|$/mu,
+  );
+  assert.match(
+    text,
+    /^\| 2026-12-21 \| not recorded \(0 of 1\) \| no runs \| 2\.50 \(2\), 3 not recorded \|$/mu,
+  );
+});
+
+const sized = (
+  runId: string,
+  pullRequest: number | null,
+  input: number,
+  seconds: number,
+  over: Partial<RunRecord> = {},
+) =>
+  record({
+    runId,
+    pullRequest,
+    runSeconds: seconds * 2,
+    phases: [{ name: "implementation", attempt: 1, seconds }],
+    cost: {
+      run: { ...tokens(input), cacheRead: 0, cacheWrite: 0 },
+      phases: [{ name: "implementation", attempt: 1, tokens: tokens(input) }],
+    },
+    ...over,
+  });
+
+test("completed runs are medians of weighted tokens and time per operation and size band", () => {
+  const sizes = new Map(
+    [149, 150, 499, 500].map((lines) => [
+      `https://github.com/o/r/pull/${lines}`,
+      lines,
+    ]),
+  );
+  const asked: number[][] = [];
+  const runs = [
+    sized("a", 149, 1000, 10),
+    sized("b", 150, 2000, 20),
+    sized("c", 499, 4000, 40),
+    sized("d", 500, 8000, 80),
+    // Its size cannot be read, and one has no pull request.
+    sized("e", 7, 100, 1),
+    sized("f", null, 300, 3),
+    // Not completed, and an operation that opens no pull request.
+    sized("g", 149, 1, 1, { stopCategory: "check-failure" }),
+    explore,
+  ];
+  const report = buildReport(
+    runs.map((run) => comment(block(run))),
+    { since: "2026-12-18" },
+    DEFAULT_WEIGHTS,
+    (pullRequests) => {
+      asked.push(
+        pullRequests.map(({ number }) => number).sort((a, b) => a - b),
+      );
+      return sizes;
+    },
+  );
+  assert.deepEqual(asked, [[7, 149, 150, 499, 500]]);
+  assert.deepEqual(
+    report.sizes.map(({ operation, band, runs: count, tokens: cost }) => [
+      operation,
+      band,
+      count,
+      cost.median,
+    ]),
+    [
+      ["implement", "under 150", 1, 1000],
+      ["implement", "150 to 499", 2, 3000],
+      ["implement", "500 or more", 1, 8000],
+      ["implement", "not recorded", 2, 200],
+    ],
+  );
+  const text = renderReport(report);
+  assert.match(
+    text,
+    /^\| implement \| 150 to 499 \| 2 \| 3000 \(2\) \| 60 \(2\) \| 30 \(2\) \|$/mu,
+  );
+  assert.match(text, /^\| implement \| not recorded \| 2 \|/mu);
+  assert.match(text, /lockfiles/u);
+});
+
+test("a run with a phase missing tokens or seconds has no cost or time, and an empty band is not zero", () => {
+  const partial = sized("a", 1, 1000, 10, {
+    runSeconds: null,
+    phases: [
+      { name: "implementation", attempt: 1, seconds: 10 },
+      { name: "review", attempt: 1, seconds: null },
+      { name: "checks", attempt: 1, seconds: 5 },
+    ],
+  });
+  const text = renderReport(build([comment(block(partial))]));
+  assert.match(
+    text,
+    /^\| implement \| not recorded \| 1 \| not recorded \(0\) \| not recorded \(0\) \| not recorded \(0\) \|$/mu,
+  );
+  assert.match(
+    text,
+    /^\| implement \| under 150 \| 0 \| not recorded \(0\) \|/mu,
+  );
+});
