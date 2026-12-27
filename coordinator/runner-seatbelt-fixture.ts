@@ -180,8 +180,9 @@ export const assertNoTmp = async (sandbox: Sandbox) => {
 // Outside the sandbox, a parallel build with node reuse leaves worker nodes, and from .NET 11 a build server,
 // listening under /tmp. No shared compiler server: every build of this user would use it, so it is not ours to stop.
 // Returns what is listening, taken before any sandboxed build, so none of it is one a sandboxed build started.
-// An MSBuild worker node stays for reuse only at normal priority, and a hosted macOS runner runs its jobs above it,
-// so the build is lowered back to it (lowering needs no privilege).
+// An MSBuild worker node stays for this build's reuse only at normal priority (OutOfProcNode.HandleNodeBuildComplete),
+// and a hosted macOS runner runs its jobs above it, so the build is lowered back to it (lowering needs no privilege).
+// A run already at or below normal is left as it is.
 export const startOutsideBuild = (
   root: string,
   source: string,
