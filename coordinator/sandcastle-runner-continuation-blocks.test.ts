@@ -8,11 +8,11 @@ import {
   continuationHarness,
   fixture,
   IMPLEMENTED,
-  asRecord,
   asString,
   resumePrompt,
   resumePrompts,
 } from "./sandcastle-runner-turn-fixtures.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 
 for (const [label, stdout, error] of [
   [

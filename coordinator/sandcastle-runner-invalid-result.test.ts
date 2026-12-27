@@ -6,12 +6,12 @@ import { InvalidResultError } from "./invalid-result-error.ts";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import {
   committedModelHarness,
-  asRecord,
   committingTurn,
   continuationHarness,
   fixture,
   resumePrompts,
 } from "./sandcastle-runner-turn-fixtures.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 
 test("a result still invalid after the resume rejects with the typed error carrying git's head, the raw blocks, both errors and both evidence paths", async () => {
   const [turn1, resumed] = await Promise.all([

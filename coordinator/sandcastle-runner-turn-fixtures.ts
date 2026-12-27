@@ -6,7 +6,6 @@ import {
 } from "./agent-phase-harness.ts";
 import type { Provider } from "./agent-phase-harness.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
-import { isRecord } from "../scripts/test-support/json-reader.ts";
 
 type Harness = Awaited<ReturnType<typeof agentPhaseHarness>>;
 type RunOptions = Parameters<ModelTurn>[0];
@@ -181,11 +180,7 @@ export const RESUMED_FOR = {
   review: () => ({ stdout: block('{"result":"reviewed","summary":"Spec"}') }),
 };
 
-// Narrowers for what the harness records as `unknown`: each fails the test, with a clear message, on another shape.
-export function asRecord(value: unknown): Record<string, unknown> {
-  assert.ok(isRecord(value), "expected a record");
-  return value;
-}
+// Narrowers for what the harness records as `unknown` (`asRecord` is in `sandcastle-runner-fakes.ts`): each fails the test on another shape.
 export function asString(value: unknown): string {
   assert.equal(typeof value, "string");
   return String(value);

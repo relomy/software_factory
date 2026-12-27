@@ -9,11 +9,11 @@ import {
   CONTINUATION_PROMPT,
   continuationHarness,
   RESUMED_FOR,
-  asRecord,
   asString,
   resumePrompt,
   resumePrompts,
 } from "./sandcastle-runner-turn-fixtures.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 
 test("synthetic: a question block without questions, with an empty array and with an empty string is each invalid, resumed once with its own message", async () => {
   const prompts = [CONTINUATION_PROMPT];

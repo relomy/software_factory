@@ -14,8 +14,7 @@ import {
   resultExamples,
   runWithRealRunner,
 } from "./sandcastle-runner-prompt-example-fixtures.ts";
-import { asRecord } from "./sandcastle-runner-turn-fixtures.ts";
-import { phaseContext } from "./sandcastle-runner-fakes.ts";
+import { asRecord, phaseContext } from "./sandcastle-runner-fakes.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
 
 test("every phase prompt's result example is accepted through the real runner and coordinator, and its PR text reaches the run state", async () => {

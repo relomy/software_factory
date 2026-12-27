@@ -4,10 +4,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { agentPhaseHarness, PROVIDERS } from "./agent-phase-harness.ts";
-import {
-  asRecord,
-  committedModelHarness,
-} from "./sandcastle-runner-turn-fixtures.ts";
+import { committedModelHarness } from "./sandcastle-runner-turn-fixtures.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 
 test("implementation passes summary, choices and blocker through, and a question may follow edits", async () => {
   const edited = "9".repeat(40);
