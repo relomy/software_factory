@@ -1,6 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { GNU_SED_DIRECTORY } from "./gnu-sed.ts";
 import { mkdir, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -318,8 +319,14 @@ test("the sandbox opens with the dotnet shim, then the Git tool, first on PATH, 
       `${shim}:${dirname(runner.gitToolPath)}`,
     );
     assert.ok(seen.length > 0);
+    // The model sandbox has GNU sed's directory before them when it is installed.
     for (const path of seen)
-      assert.ok(path?.startsWith(`${runner.sandboxToolPath}:`), path);
+      assert.ok(
+        path
+          ?.replace(`${GNU_SED_DIRECTORY}:`, "")
+          .startsWith(`${runner.sandboxToolPath}:`),
+        path,
+      );
     assert.ok((await stat(join(shim, "dotnet"))).isFile());
     assert.equal(process.env.PATH, hostPath);
   } finally {

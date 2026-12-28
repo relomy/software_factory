@@ -8,6 +8,7 @@ import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { closeExecution } from "../execution-cleanup.ts";
 import { sweepLeftovers } from "../leftover-processes.ts";
 import { installDotnetShim } from "../dotnet-shim.ts";
+import { gnuSedDirectory } from "../gnu-sed.ts";
 import { gitChildEnv } from "../git-env.ts";
 import { createHostGitExecutor, ensureLocalBranch } from "../host-git-tool.ts";
 import {
@@ -77,6 +78,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
   // Set as `open` starts, and read only after it.
   #gitToolPath!: string;
   #dotnetShimDirectory!: string;
+  #gnuSedDirectory: string | undefined;
   #nativeExecutionStarted!: boolean;
   #guard: Guard | undefined;
   #sandbox: Sandbox | undefined;
@@ -111,14 +113,20 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     return this.#gitToolPath;
   }
   // What goes first on the host PATH while a sandbox opens, since Seatbelt takes a sandbox's PATH from the host's:
-  // the run's selected uv, then the `dotnet` shim, then the Git tool's directory. Every sandbox opens under it, the
-  // model's in `open` and each checks, baseline and review sandbox as it opens; host-side commands never see it,
-  // because each swap is undone.
+  // the run's selected uv, then the `dotnet` shim, then the Git tool's directory. The checks and baseline sandboxes
+  // open under it as each opens; the model's (in `open`) and the review sandbox open under `agentToolPath`, which is
+  // this path with GNU `sed` first. Host-side commands never see either, because each swap is undone.
   get sandboxToolPath() {
     return pathWithUv(
       this.#uv,
       `${this.#dotnetShimDirectory}:${dirname(this.#gitToolPath)}`,
     );
+  }
+  // `sandboxToolPath` with GNU `sed` first, when installed: the model and review sandboxes, where an agent runs commands.
+  get agentToolPath() {
+    return this.#gnuSedDirectory
+      ? `${this.#gnuSedDirectory}:${this.sandboxToolPath}`
+      : this.sandboxToolPath;
   }
   get nativeExecutionStarted() {
     return this.#nativeExecutionStarted;
@@ -217,6 +225,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
       : undefined;
     this.#uv = uv;
     this.#dotnetShimDirectory = installDotnetShim(settings.cacheDirectory);
+    this.#gnuSedDirectory = gnuSedDirectory();
     process.env.PATH = `${this.sandboxToolPath}:${originalPath}`;
     try {
       const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
@@ -263,7 +272,10 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         sandboxProvider: sandboxProvider as (
           options: SandboxOptions,
         ) => unknown,
-        sandboxToolPath: () => this.sandboxToolPath,
+        sandboxToolPath: (scope: string) =>
+          scope === "model" || scope === "review"
+            ? this.agentToolPath
+            : this.sandboxToolPath,
         setupCommands: settings.setup,
         prepareSetup: settings.createSetupPreparer({
           sourcePath: this.#runRepository?.sourcePath ?? this.#sourcePath,

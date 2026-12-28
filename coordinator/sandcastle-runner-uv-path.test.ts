@@ -3,8 +3,10 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import test from "node:test";
+import { GNU_SED_DIRECTORY } from "./gnu-sed.ts";
 import {
   nativeFixture,
   nativeRunner,
@@ -22,7 +24,9 @@ test("the model, checks, baseline checks and review sandboxes are each created w
     fixture,
     async () => {
       created.push(
-        (process.env.PATH ?? "").startsWith(`${runner.sandboxToolPath}:`),
+        (process.env.PATH ?? "")
+          .replace(`${GNU_SED_DIRECTORY}:`, "")
+          .startsWith(`${runner.sandboxToolPath}:`),
       );
       return sandbox;
     },
@@ -74,6 +78,52 @@ test("a pin that cannot be met stops the run before any sandbox opens", async (t
     await assert.rejects(runner.open(), /uv environment error: pin <0\.1/u);
     assert.equal(created, 0);
   } finally {
+    await runner.close();
+  }
+});
+
+test("GNU sed is first on PATH for the model and review sandboxes only, and its absence is logged once", async (t) => {
+  const fixture = await nativeFixture();
+  t.after(() => rm(fixture.root, { recursive: true, force: true }));
+  const installed = existsSync(GNU_SED_DIRECTORY);
+  const paths: Record<string, string> = {};
+  let scope = "model";
+  const sandbox = setupSandbox(fixture);
+  const runner = nativeRunner(fixture, async () => {
+    paths[scope] = process.env.PATH ?? "";
+    return sandbox;
+  });
+  const lines: string[] = [];
+  const error = console.error;
+  console.error = (line: string) => lines.push(line);
+  try {
+    await runner.open();
+    console.error = error;
+    const sandboxes = runner.taskSandboxes;
+    assert.ok(sandboxes);
+    scope = "checks";
+    await sandboxes.withChecks(async () => {});
+    scope = "baseline";
+    await sandboxes.withBaselineChecks(fixture.head, async () => {});
+    scope = "review";
+    await sandboxes.withReviewSandbox(
+      (options) => options,
+      async () => {},
+    );
+    const has = (name: string) =>
+      (paths[name] ?? "").includes(GNU_SED_DIRECTORY);
+    assert.deepEqual(["model", "review", "checks", "baseline"].map(has), [
+      installed,
+      installed,
+      false,
+      false,
+    ]);
+    assert.equal(
+      lines.filter((line) => line.includes("GNU sed is not installed")).length,
+      installed ? 0 : 1,
+    );
+  } finally {
+    console.error = error;
     await runner.close();
   }
 });

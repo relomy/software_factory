@@ -49,7 +49,9 @@ async function requestFixture(t: TestContext, body: string) {
 const stable = (comment: string) =>
   comment
     .replaceAll(/explore-[a-f0-9-]{36}/gu, "RUN")
-    .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD");
+    .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD")
+    .replaceAll(/Run time: \d+s/gu, "Run time: N")
+    .replaceAll(/"(runSeconds|seconds)": \d+/gu, '"$1": N');
 
 // An ordinary report as a review's layout has it: a heading, not a lead, above a collapse named Report.
 const unled = (comment: string) =>

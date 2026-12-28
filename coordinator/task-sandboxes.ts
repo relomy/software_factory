@@ -103,8 +103,8 @@ export async function openTaskSandboxes<
   }) => Promise<TaskWorktree<S>>;
   worktree: { cwd: string; branch: string; baseBranch?: string };
   sandboxProvider: (options: O) => unknown;
-  // Goes first on the host PATH while each sandbox opens, whenever it opens (see `sandbox-tool-path.ts`).
-  sandboxToolPath?: () => string;
+  // Goes first on the host PATH while each sandbox of `scope` opens, whenever it opens (see `sandbox-tool-path.ts`).
+  sandboxToolPath?: (scope: string) => string;
   optionsFor: (scope: string) => O;
   // Removes the worktree and branch; with no `worktreePath`, every worktree that has the branch checked out.
   discardWorktree?: (target: {
@@ -176,7 +176,6 @@ export async function openTaskSandboxes<
     }
   };
   // A sandbox on `on` with the setup already run in it; a setup failure closes it before rethrowing.
-  const withToolPath = sandboxToolPathSwap(sandboxToolPath);
   const open = async (
     scope: string,
     on: TaskWorktree<S>,
@@ -209,9 +208,10 @@ export async function openTaskSandboxes<
       ];
     let sandbox: S;
     try {
-      sandbox = await withToolPath(() =>
-        on.createSandbox({ sandbox: sandboxProvider(options) }),
-      );
+      sandbox = await sandboxToolPathSwap(
+        sandboxToolPath,
+        scope,
+      )(() => on.createSandbox({ sandbox: sandboxProvider(options) }));
     } catch (error) {
       await input?.cleanup();
       if (typeof error === "object" && error !== null) openFailures.add(error);
