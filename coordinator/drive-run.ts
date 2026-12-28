@@ -154,6 +154,7 @@ export async function driveRun({
     resumePublication,
     reviewPullRequest,
     publication,
+    signal,
     initializeRunRepository,
     recordRunRepository,
     phase,

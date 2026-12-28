@@ -20,6 +20,8 @@ interface ObservedPushOptions {
   env: NodeJS.ProcessEnv;
   diagnosticsDirectory?: string;
   secrets?: readonly string[];
+  /** Kills the push when it has run this long; it then fails like any push that ended by a signal. */
+  timeoutMs?: number;
 }
 
 // What the push child's `error` and `close` events resolve to.
@@ -41,6 +43,7 @@ export async function runObservedPush({
   env,
   diagnosticsDirectory,
   secrets = [],
+  timeoutMs,
 }: ObservedPushOptions) {
   try {
     await removeOutputTails(diagnosticsDirectory);
@@ -56,6 +59,7 @@ export async function runObservedPush({
         cwd,
         env: gitChildEnv(env),
         stdio: ["ignore", "pipe", "pipe"],
+        ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
       });
       child.stdout.on("data", (chunk: Buffer) => {
         outputTail.retain(chunk);

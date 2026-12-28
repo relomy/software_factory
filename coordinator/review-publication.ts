@@ -16,6 +16,7 @@ import {
 import type { TitleCheck } from "./invalid-pr-title.ts";
 import { readKeptScreenshots } from "./saved-review.ts";
 import { reviewOutcome } from "./review-gate.ts";
+import type { RescueGit } from "./unpushed-commits.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 
 // The end of a review the gate held: the findings and counts are already in the run record.
@@ -41,7 +42,7 @@ interface PublicationWriters {
   base?: string;
   tracker?: unknown;
   checkTitle?: TitleCheck;
-  git: {
+  git: RescueGit & {
     retainCommit?: (request: {
       runRepository: unknown;
       commit: string;

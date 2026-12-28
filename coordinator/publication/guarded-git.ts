@@ -60,10 +60,13 @@ export function createGuardedGit({
     cwd = repositoryPath,
     {
       transport = "ordinary",
+      timeoutMs,
     }: {
       // A "reservation" push or `ls-remote` fails with its closed message and leaves GitHub access open: the run
       // still has to label the issue and post its report (`branch-reservation.ts`).
       transport?: "ordinary" | "validated-push" | "reservation";
+      // A limit on this one command; the child is killed when it passes and the command fails.
+      timeoutMs?: number;
     } = {},
   ): Promise<GitResult> => {
     const network = ["push", "ls-remote", "fetch"].includes(args[0]);
@@ -116,9 +119,14 @@ export function createGuardedGit({
             env: childEnv,
             diagnosticsDirectory,
             secrets: secrets(),
+            timeoutMs,
           });
         // oxlint-disable-next-line eslint/no-await-in-loop -- Each retry waits for the attempt before it.
-        return await execFileAsync("git", args, { cwd, env: childEnv });
+        return await execFileAsync("git", args, {
+          cwd,
+          env: childEnv,
+          ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
+        });
       } catch (error) {
         if (network && access) {
           // Retain only fixed reasons and process metadata from command errors.

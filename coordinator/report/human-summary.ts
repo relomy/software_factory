@@ -18,6 +18,7 @@ import {
   reviewHadNoSource,
 } from "../review-no-source.ts";
 import { WORKFLOW_FILES_NEED_HUMAN } from "../workflow-files-need-human.ts";
+import type { UnpushedCommits } from "../unpushed-commits.ts";
 
 /** The fields of the ended run the summary reads. */
 export interface HumanSummaryState extends SavedReviewState {
@@ -41,6 +42,8 @@ export interface HumanSummaryState extends SavedReviewState {
   unreadableReview?: unknown;
   /** The receiver's automatic review follows this end: implementation is done, the review is still to come. */
   automaticReviewFollows?: boolean;
+  /** Commits the run left on its task branch when its deadline passed; written by `rescueUnpushedCommits`. */
+  unpushedCommits?: UnpushedCommits;
 }
 
 /** The run's Actions URL, when the coordinator ran inside one. */
@@ -110,10 +113,12 @@ function outcomeAndAction(state: HumanSummaryState): Ending {
       // A check timeout that ended the run is `timeout` too; it keeps its own text. A run's own deadline reads "Timed out"
       // even when a check timed out earlier in the run.
       if (outcome.stopCode === "timeout" && !describeCheckTimeout(state))
-        return {
-          outcome: "⏱ Timed out",
-          action: "Re-run the task, or narrow it if it keeps running long.",
-        };
+        return state.unpushedCommits
+          ? timedOutWithCommits(state.unpushedCommits)
+          : {
+              outcome: "⏱ Timed out",
+              action: "Re-run the task, or narrow it if it keeps running long.",
+            };
       if (outcome.faultKind)
         return failed(
           "the factory could not use what the model returned",
@@ -140,6 +145,25 @@ function outcomeAndAction(state: HumanSummaryState): Ending {
         "Open the details below.",
       );
   }
+}
+
+// A run that reached its deadline with commits on its task branch: they are not counted as fixes, and a re-run would
+// do their work again.
+function timedOutWithCommits({
+  commits,
+  push,
+}: UnpushedCommits): Required<Pick<Ending, "items">> & Ending {
+  const count = `${commits.length} commit${commits.length === 1 ? "" : "s"}`;
+  const pushed = push.status === "pushed";
+  return {
+    outcome: pushed
+      ? `⏱ Timed out; ${count} not yet checked pushed to the draft pull request`
+      : `⏱ Timed out; ${count} not pushed`,
+    action: pushed
+      ? "Read the commits below on the draft pull request, and let CI test them, before re-running the task."
+      : "Read the commits below in the workspace named in the details, and push them yourself, before re-running the task.",
+    items: commits.map(({ sha, subject }) => `${sha.slice(0, 7)} ${subject}`),
+  };
 }
 
 // A review-gate line without its list marker.

@@ -1,0 +1,67 @@
+// The two git operations of a run that ended at its deadline: the commits on the task ref after the published commit,
+// and their push with no validation, no hook and a lease on the commit the pull request is at, killed after a time limit.
+// Private to `git-publisher.ts`, which exposes them as `unpushedCommits` and `pushUnchecked`.
+
+import { hostGit } from "../host-git.ts";
+import type { createGuardedGit } from "./guarded-git.ts";
+
+/** The commits on the run repository's task ref after `ancestor`, oldest first, each with its subject. */
+export async function commitsAfter({
+  ancestor,
+  runRepository,
+}: {
+  ancestor: string;
+  runRepository: { repositoryPath: string; taskRef: string };
+}) {
+  return hostGit(
+    runRepository.repositoryPath,
+    "log",
+    "--reverse",
+    "--format=%H%x00%s",
+    `${ancestor}..${runRepository.taskRef}`,
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [sha = "", subject = ""] = line.split("\0");
+      return { sha, subject };
+    });
+}
+
+/** What an unchecked push is asked to do. */
+export interface UncheckedPush {
+  run: ReturnType<typeof createGuardedGit>;
+  destination: () => Promise<string>;
+  branch: string;
+  commit: string;
+  /** The commit the remote branch must be at; a branch that moved is not overwritten. */
+  expectedRemoteSha: string;
+  runRepository: { repositoryPath: string };
+  timeoutMs: number;
+}
+
+export async function uncheckedPush({
+  run,
+  destination,
+  branch,
+  commit,
+  expectedRemoteSha,
+  runRepository,
+  timeoutMs,
+}: UncheckedPush) {
+  const ref = `refs/heads/${branch}`;
+  await run(
+    [
+      "push",
+      "--no-verify",
+      "--recurse-submodules=no",
+      "--porcelain",
+      `--force-with-lease=${ref}:${expectedRemoteSha}`,
+      await destination(),
+      `${commit}:${ref}`,
+    ],
+    runRepository.repositoryPath,
+    { transport: "validated-push", timeoutMs },
+  );
+  return { branch, commit };
+}
