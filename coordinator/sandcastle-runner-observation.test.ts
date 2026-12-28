@@ -10,7 +10,9 @@ import {
   nativeRunner,
   setupSandbox,
 } from "./sandcastle-runner-native-fixtures.ts";
-import { block } from "./sandcastle-runner-turn-fixtures.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
+import type { RunnerOptions } from "./sandcastle-runner-fakes.ts";
+import { asString, block } from "./sandcastle-runner-turn-fixtures.ts";
 import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
 const IMPLEMENTED = block('{"result":"implemented","summary":"Spec"}');
@@ -53,7 +55,9 @@ const rolloutRecords = () => [
   },
 ];
 
-const summarize = (facts) =>
+type Fact = Record<string, unknown>;
+
+const summarize = (facts: Fact[]) =>
   facts.map(({ kind, scope, sequence, turn, outcome, coverage, action }) => ({
     kind,
     ...(scope ? { scope } : {}),
@@ -64,9 +68,11 @@ const summarize = (facts) =>
     ...(action ? { action } : {}),
   }));
 
-async function checksRun(extra) {
+async function checksRun(
+  extra?: Partial<RunnerOptions> & { provider?: "codex" },
+) {
   const fixture = await nativeFixture();
-  const facts = [];
+  const facts: Fact[] = [];
   try {
     const runner = nativeRunner(
       fixture,
@@ -77,7 +83,8 @@ async function checksRun(extra) {
     const result = await runner.run("checks", {
       currentHead: fixture.head,
       checkAttempt: 1,
-      observation: (fact) => facts.push(fact),
+      recordSourceGitNotes: () => {},
+      observation: (fact: Fact) => facts.push(fact),
     });
     await runner.close();
     return { result, facts };
@@ -88,26 +95,31 @@ async function checksRun(extra) {
 
 test("a Codex checks run observes model setup, head setup and the check", async () => {
   const { result, facts } = await checksRun({ provider: "codex" });
-  assert.equal(result.result, "passed");
+  assert.equal(asRecord(result).result, "passed");
   assert.deepEqual(summarize(facts), [
     { kind: "setup", scope: "model", sequence: 1, outcome: "completed" },
     { kind: "setup", scope: "head", sequence: 1, outcome: "completed" },
     { kind: "check", scope: "head", sequence: 1, outcome: "completed" },
   ]);
   for (const fact of facts)
-    assert.ok(Date.parse(fact.start) <= Date.parse(fact.end));
+    assert.ok(
+      Date.parse(asString(fact.start)) <= Date.parse(asString(fact.end)),
+    );
 });
 
 test("a Claude checks run observes no detail spans", async (t) => {
   withoutClaudeCodeTmpdir(t);
   const { result, facts } = await checksRun();
-  assert.equal(result.result, "passed");
+  assert.equal(asRecord(result).result, "passed");
   assert.deepEqual(facts, []);
 });
 
-async function implementationRun(extra, { rollout }) {
-  const facts = [];
-  let rolloutPath;
+async function implementationRun(
+  extra: Partial<RunnerOptions> & { provider?: "codex" },
+  { rollout }: { rollout: boolean },
+) {
+  const facts: Fact[] = [];
+  let rolloutPath = "";
   const harness = await agentPhaseHarness(async () => {
     if (rollout)
       await writeFile(
@@ -128,7 +140,7 @@ async function implementationRun(extra, { rollout }) {
   const sessions = harness.runner.codexSessionStorage.hostSessionsDir;
   await mkdir(sessions, { recursive: true, mode: 0o700 });
   rolloutPath = join(sessions, "rollout-1-sess-1.jsonl");
-  harness.context.observation = (fact) => facts.push(fact);
+  harness.context.observation = (fact: Fact) => facts.push(fact);
   try {
     await harness.runner.run("implementation", harness.context);
     return facts;

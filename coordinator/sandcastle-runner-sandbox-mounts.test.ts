@@ -6,12 +6,29 @@ import { mkdir, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { nativeSandboxOptions } from "./native-sandbox-options.ts";
-import { PROVIDERS } from "./sandcastle-runner-fakes.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
+import { noModelTurnScripted, PROVIDERS } from "./sandcastle-runner-fakes.ts";
+import type { WorktreeSandbox } from "./sandcastle-runner-fakes.ts";
 import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 import {
   nativeFixture,
   nativeRunner,
 } from "./sandcastle-runner-native-fixtures.ts";
+
+type SandboxOptions = ReturnType<typeof nativeSandboxOptions>;
+const isSandboxOptions = (value: unknown): value is SandboxOptions =>
+  isRecord(value) && isRecord(value.env) && Array.isArray(value.mounts);
+
+// The options the runner handed the sandbox provider for a sandbox it opens.
+function openedOptions(request: { sandbox: unknown }) {
+  const { sandbox } = request;
+  assert.ok(isRecord(sandbox));
+  assert.ok(isSandboxOptions(sandbox.options));
+  return sandbox.options;
+}
+
+// The two fields of a worktree sandbox that these tests never use.
+const unused = { worktreePath: "", run: noModelTurnScripted };
 
 // The exact keys below also show that a runner with no diff base leaves FACTORY_DIFF_BASE unset.
 test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets no Python project environment", () => {
@@ -116,19 +133,22 @@ test("fixture: every scope gets the same XDG_RUNTIME_DIR inside the task runtime
       hostTemp,
     }),
   );
-  assert.equal(scopes[0].env.XDG_RUNTIME_DIR, "/task/runtime/xdg-runtime");
-  assert.equal(scopes[1].env.XDG_RUNTIME_DIR, scopes[0].env.XDG_RUNTIME_DIR);
-  assert.deepEqual(scopes[1].env, scopes[0].env);
+  const [first, second] = scopes;
+  assert.ok(first && second);
+  assert.equal(first.env.XDG_RUNTIME_DIR, "/task/runtime/xdg-runtime");
+  assert.equal(second.env.XDG_RUNTIME_DIR, first.env.XDG_RUNTIME_DIR);
+  assert.deepEqual(second.env, first.env);
 });
 
 test("fixture: commands in the model, checks, baseline and review sandboxes see the runner's diff base, a full SHA, as FACTORY_DIFF_BASE", async () => {
   const fixture = await nativeFixture();
   try {
-    const opened = [];
+    const opened: WorktreeSandbox[] = [];
     // Answers the runner's own probes and runs the commands under test with the env its sandbox was opened with, as
     // the native provider does.
-    const sandboxFor = (options) => ({
-      async exec(command) {
+    const sandboxFor = (options: SandboxOptions): WorktreeSandbox => ({
+      ...unused,
+      async exec(command: string) {
         if (command === "git rev-parse HEAD")
           return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
         if (!command.includes("FACTORY_DIFF_BASE"))
@@ -142,7 +162,7 @@ test("fixture: commands in the model, checks, baseline and review sandboxes see 
           env: { PATH: process.env.PATH, ...options.env },
         });
         return {
-          exitCode: result.status,
+          exitCode: result.status ?? 1,
           stdout: result.stdout,
           stderr: result.stderr,
         };
@@ -151,8 +171,8 @@ test("fixture: commands in the model, checks, baseline and review sandboxes see 
     });
     const runner = nativeRunner(
       fixture,
-      async (options) => {
-        const sandbox = sandboxFor(options.sandbox.options);
+      async (request) => {
+        const sandbox = sandboxFor(openedOptions(request));
         opened.push(sandbox);
         return sandbox;
       },
@@ -160,15 +180,16 @@ test("fixture: commands in the model, checks, baseline and review sandboxes see 
       { diffBase: fixture.head },
     );
     await runner.open();
-    const seen = async (sandbox) =>
+    const { taskSandboxes } = runner;
+    assert.ok(taskSandboxes);
+    const seen = async (sandbox: WorktreeSandbox) =>
       (await sandbox.exec('printf %s "$FACTORY_DIFF_BASE"')).stdout;
-    const model = await seen(opened[0]);
-    const checks = await runner.taskSandboxes.withChecks(seen);
-    const baseline = await runner.taskSandboxes.withBaselineChecks(
-      fixture.head,
-      seen,
-    );
-    const review = await runner.taskSandboxes.withReviewSandbox(
+    const [first] = opened;
+    assert.ok(first);
+    const model = await seen(first);
+    const checks = await taskSandboxes.withChecks(seen);
+    const baseline = await taskSandboxes.withBaselineChecks(fixture.head, seen);
+    const review = await taskSandboxes.withReviewSandbox(
       (options) => options,
       seen,
     );
@@ -192,18 +213,20 @@ test("fixture: commands in the model, checks, baseline and review sandboxes see 
 test("fixture: preparing the check environment on a Node-only worktree runs no python and returns the private temp root", async () => {
   const fixture = await nativeFixture();
   try {
-    const runner = nativeRunner(fixture, async () => ({}));
+    const runner = nativeRunner(fixture, () =>
+      assert.fail("the check environment opens no sandbox"),
+    );
     await mkdir(join(fixture.root, "runtime"));
-    const commands = [];
+    const commands: string[] = [];
     const sandbox = {
-      async exec(command) {
+      async exec(command: string) {
         commands.push(command);
         const result = spawnSync("sh", ["-c", command], {
           cwd: fixture.source,
           encoding: "utf8",
         });
         return {
-          exitCode: result.status,
+          exitCode: result.status ?? 1,
           stdout: result.stdout,
           stderr: result.stderr,
         };
@@ -227,9 +250,10 @@ for (const provider of PROVIDERS)
     withoutClaudeCodeTmpdir(t);
     const fixture = await nativeFixture();
     try {
-      const created = [];
-      const sandbox = {
-        async exec(command) {
+      const created: SandboxOptions[] = [];
+      const sandbox: WorktreeSandbox = {
+        ...unused,
+        async exec(command: string) {
           if (command === "git rev-parse HEAD")
             return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
           if (command.startsWith("touch "))
@@ -248,21 +272,24 @@ for (const provider of PROVIDERS)
       };
       const runner = nativeRunner(
         fixture,
-        async (options) => {
-          created.push(options.sandbox.options);
+        async (request) => {
+          created.push(openedOptions(request));
           return sandbox;
         },
         [],
         { provider },
       );
       await runner.open();
+      assert.ok(runner.taskSandboxes);
       const [modelOptions] = created;
-      const tmpMounts = (options) =>
+      assert.ok(modelOptions);
+      const tmpMounts = (options: SandboxOptions) =>
         options.mounts.filter((mount) => mount.hostPath === "/tmp");
       assert.deepEqual(tmpMounts(modelOptions), []);
 
       await runner.taskSandboxes.withChecks(async () => {});
       const checksOptions = created[1];
+      assert.ok(checksOptions);
       assert.deepEqual(tmpMounts(checksOptions), [
         { hostPath: "/tmp", sandboxPath: "/tmp" },
       ]);
@@ -338,9 +365,10 @@ test("fixture: both sandboxes mount the source HEAD, packed-refs and description
   const fixture = await nativeFixture();
   try {
     execFileSync("git", ["-C", fixture.source, "pack-refs", "--all"]);
-    const created = [];
-    const sandbox = {
-      async exec(command) {
+    const created: SandboxOptions[] = [];
+    const sandbox: WorktreeSandbox = {
+      ...unused,
+      async exec(command: string) {
         if (command === "git rev-parse HEAD")
           return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
         return {
@@ -351,11 +379,12 @@ test("fixture: both sandboxes mount the source HEAD, packed-refs and description
       },
       async close() {},
     };
-    const runner = nativeRunner(fixture, async (options) => {
-      created.push(options.sandbox.options);
+    const runner = nativeRunner(fixture, async (request) => {
+      created.push(openedOptions(request));
       return sandbox;
     });
     await runner.open();
+    assert.ok(runner.taskSandboxes);
     await runner.taskSandboxes.withChecks(async () => {});
     const gitDir = join(await realpath(fixture.source), ".git");
     assert.equal(created.length, 2);
@@ -402,9 +431,10 @@ for (const provider of PROVIDERS)
     withoutClaudeCodeTmpdir(t);
     const fixture = await nativeFixture();
     try {
-      const created = [];
-      const sandbox = {
-        async exec(command) {
+      const created: SandboxOptions[] = [];
+      const sandbox: WorktreeSandbox = {
+        ...unused,
+        async exec(command: string) {
           if (command === "git rev-parse HEAD")
             return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
           return {
@@ -418,8 +448,8 @@ for (const provider of PROVIDERS)
       const inputs = join(fixture.root, "inputs", "task");
       const runner = nativeRunner(
         fixture,
-        async (options) => {
-          created.push(options.sandbox.options);
+        async (request) => {
+          created.push(openedOptions(request));
           return sandbox;
         },
         [],
@@ -431,13 +461,16 @@ for (const provider of PROVIDERS)
         failures: [],
       };
       await runner.open();
+      assert.ok(runner.taskSandboxes);
       await runner.taskSandboxes.withChecks(async () => {});
-      const mounted = (options) =>
+      const [model, checks] = created;
+      assert.ok(model && checks);
+      const mounted = (options: SandboxOptions) =>
         options.mounts.filter((mount) => mount.hostPath === inputs);
-      assert.deepEqual(mounted(created[0]), [
+      assert.deepEqual(mounted(model), [
         { hostPath: inputs, sandboxPath: inputs, readonly: true },
       ]);
-      assert.deepEqual(mounted(created[1]), []);
+      assert.deepEqual(mounted(checks), []);
       await runner.close();
     } finally {
       await rm(fixture.root, { recursive: true, force: true });

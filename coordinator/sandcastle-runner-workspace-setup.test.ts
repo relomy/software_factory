@@ -5,12 +5,19 @@ import { execFileSync } from "node:child_process";
 import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
+import type { WorkspaceRecord } from "./run-task-types.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.ts";
+import type { HooksResult } from "./sandbox-hooks.ts";
+import { asString } from "./sandcastle-runner-turn-fixtures.ts";
 import {
   realGitRunner,
   sourceWithGeneratedHooks,
 } from "./sandcastle-runner-native-fixtures.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
+
+const isHooksResult = (value: unknown): value is HooksResult =>
+  isRecord(value) && typeof value.outcome === "string";
 
 test("a setup that leaves unignored changes is refused as a non-retryable failure and its worktree and branch are discarded", async () => {
   const {
@@ -22,10 +29,16 @@ test("a setup that leaves unignored changes is refused as a non-retryable failur
     setup: ["touch setup.marker"],
   });
   try {
-    await assert.rejects(runner.run("implementation", {}), (error) => {
-      assert.match(error.message, /Setup left uncommitted changes/);
-      return true;
-    });
+    await assert.rejects(
+      runner.run("implementation", {
+        observation: () => {},
+        recordSourceGitNotes: () => {},
+      }),
+      (error: Error) => {
+        assert.match(error.message, /Setup left uncommitted changes/);
+        return true;
+      },
+    );
     assert.equal(runner.taskSandboxes, undefined);
     await assert.rejects(stat(worktreePath), { code: "ENOENT" });
     assert.equal(sourceGit("branch", "--list", "factory/native-test"), "");
@@ -78,7 +91,7 @@ test("the generated hooks reach the task worktree before setup runs, and the out
   });
   try {
     await sourceWithGeneratedHooks(testFixture);
-    const outcomes = [];
+    const outcomes: unknown[] = [];
     await runner.open(undefined, testFixture.head, {
       recordSandboxHooks: async (outcome) => outcomes.push(outcome),
     });
@@ -99,9 +112,9 @@ test("the generated hooks reach the task worktree before setup runs, and the out
       await readdir(join(testFixture.root, "diagnostics"))
     ).filter((name) => name.includes("sandbox-hooks"));
     assert.deepEqual(
-      JSON.parse(
+      readJson(
         await readFile(
-          join(testFixture.root, "diagnostics", diagnostic),
+          join(testFixture.root, "diagnostics", asString(diagnostic)),
           "utf8",
         ),
       ),
@@ -114,7 +127,7 @@ test("the generated hooks reach the task worktree before setup runs, and the out
 });
 
 test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the first worktree, and the outcome is recorded and diagnosed", async () => {
-  let ignoreFile;
+  let ignoreFile = "";
   let existedAtWorktree;
   const { fixture: testFixture, runner } = await realGitRunner({
     setup: [],
@@ -127,7 +140,7 @@ test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the
   });
   try {
     ignoreFile = join(testFixture.source, ".sandcastle", ".gitignore");
-    const outcomes = [];
+    const outcomes: unknown[] = [];
     await runner.open(undefined, testFixture.head, {
       recordSandcastleIgnore: async (outcome) => outcomes.push(outcome),
     });
@@ -141,9 +154,9 @@ test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the
       await readdir(join(testFixture.root, "diagnostics"))
     ).filter((name) => name.includes("sandcastle-ignore"));
     assert.deepEqual(
-      JSON.parse(
+      readJson(
         await readFile(
-          join(testFixture.root, "diagnostics", diagnostic),
+          join(testFixture.root, "diagnostics", asString(diagnostic)),
           "utf8",
         ),
       ),
@@ -164,16 +177,19 @@ test("hooks that are configured but absent from the source are recorded as unava
       ["-C", testFixture.source, "config", "core.hooksPath", ".husky/_"],
       { stdio: "ignore" },
     );
-    const outcomes = [];
+    const outcomes: unknown[] = [];
     await runner.open(undefined, testFixture.head, {
       recordSandboxHooks: async (outcome) => outcomes.push(outcome),
     });
-    assert.equal(outcomes[0].outcome, "unavailable");
-    assert.match(outcomes[0].reason, /does not exist in the source checkout/);
+    const [hooks] = outcomes;
+    assert.ok(isHooksResult(hooks));
+    assert.equal(hooks.outcome, "unavailable");
+    assert.ok(hooks.reason);
+    assert.match(hooks.reason, /does not exist in the source checkout/);
     const warnings = warn.mock.calls
       .map((call) => call.arguments.join(" "))
       .filter((line) => line.includes("UNAVAILABLE"));
-    assert.deepEqual(warnings, [describeSandboxHooks(outcomes[0])]);
+    assert.deepEqual(warnings, [describeSandboxHooks(hooks)]);
     await runner.close();
   } finally {
     await rm(testFixture.root, { recursive: true, force: true });
@@ -238,7 +254,7 @@ for (const { name, reuse, logs, fetchWarning } of reuseCases)
           worktreePath,
           testFixture.head,
         );
-      const recorded = [];
+      const recorded: WorkspaceRecord[] = [];
       await runner.open(undefined, testFixture.head, {
         recordWorkspace: async (workspace) => recorded.push(workspace),
       });
@@ -285,12 +301,12 @@ test("a worktree request that throws still records what was known, and the error
       worktreePath,
       testFixture.head,
     );
-    const recorded = [];
+    const recorded: WorkspaceRecord[] = [];
     await assert.rejects(
       runner.open(undefined, testFixture.head, {
         recordWorkspace: async (workspace) => recorded.push(workspace),
       }),
-      (error) => error === failure,
+      (error: Error) => error === failure,
     );
     assert.deepEqual(recorded, [
       {
@@ -323,13 +339,15 @@ test("only a worktree on exactly the task branch counts as reused, not one on a 
       join(testFixture.root, "other-worktree"),
       testFixture.head,
     );
-    const recorded = [];
+    const recorded: WorkspaceRecord[] = [];
     await runner.open(undefined, testFixture.head, {
       recordWorkspace: async (workspace) => recorded.push(workspace),
     });
     assert.equal(recorded.length, 1);
-    assert.equal(recorded[0].kind, "fresh");
-    assert.equal(recorded[0].foundHead, null);
+    const [workspace] = recorded;
+    assert.ok(workspace);
+    assert.equal(workspace.kind, "fresh");
+    assert.equal(workspace.foundHead, null);
     await runner.close();
   } finally {
     await rm(testFixture.root, { recursive: true, force: true });

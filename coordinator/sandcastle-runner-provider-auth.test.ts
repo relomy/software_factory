@@ -5,6 +5,7 @@ import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 import { nativeSandboxOptions } from "./native-sandbox-options.ts";
 import {
   nativeFixture,
@@ -16,18 +17,11 @@ import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 test("Claude Explore uses invocation-local subscription auth without Codex mounts", async () => {
   const harness = await agentPhaseHarness(
     async (options) => {
-      assert.equal(
-        options.agent.env.CLAUDE_CODE_OAUTH_TOKEN,
-        harness.claudeToken,
-      );
-      assert.equal(
-        options.agent.env.CLAUDE_CODE_TMPDIR,
-        options.agent.env.TMPDIR,
-      );
-      assert.equal(
-        options.agent.env.CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB,
-        "0",
-      );
+      const { env } = options.agent;
+      assert.ok(env);
+      assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, harness.claudeToken);
+      assert.equal(env.CLAUDE_CODE_TMPDIR, env.TMPDIR);
+      assert.equal(env.CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB, "0");
       assert.equal(options.agent.name, "claude-code");
       return {
         stdout: `<factory-result>${JSON.stringify({ result: "complete", summary: "done", ...Object.fromEntries(["question", "reproduction", "findings", "competingExplanations", "solutions", "nextAction", "limitations", "conclusion", "baseline", "missingEvidence", "verdictReason"].map((key) => [key, "fixture"])), verdict: "easy-call", keyPoints: ["fixture"], experiments: [] })}</factory-result>`,
@@ -38,7 +32,7 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
   );
   try {
     const result = await harness.runner.run("exploration", harness.context);
-    assert.equal(result.summary, "done");
+    assert.equal(asRecord(result).summary, "done");
     const options = nativeSandboxOptions({
       cacheDirectory: "/cache",
       runtimeDirectory: "/runtime",
@@ -65,7 +59,7 @@ for (const phase of ["implementation", "review", "correction"])
     try {
       await assert.rejects(
         harness.runner.run(phase, harness.context),
-        (error) => {
+        (error: Error) => {
           assert.doesNotMatch(error.message, /not-a-real-token|reset at/);
           assert.match(error.message, /Claude invocation failed/);
           return true;
@@ -126,13 +120,17 @@ test("Claude refuses missing, shared, symlinked and repository token input befor
   const f = await nativeFixture();
   try {
     const file = join(f.root, "token");
-    const run = (claudeTokenFile) =>
+    const run = (claudeTokenFile: string | undefined) =>
       nativeRunner(
         f,
         () => assert.fail("private auth input must be validated before setup"),
         [],
         { claudeTokenFile },
-      ).run("implementation", { currentHead: f.head });
+      ).run("implementation", {
+        currentHead: f.head,
+        observation: () => {},
+        recordSourceGitNotes: () => {},
+      });
     await assert.rejects(run(undefined), /--claude-token-file/);
     await assert.rejects(run(f.root), /owner-only/);
     await writeFile(file, "fake-canary", { mode: 0o644 });
