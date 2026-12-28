@@ -31,14 +31,14 @@ async function signalled(signal: "SIGINT" | "SIGTERM", hold: boolean) {
   try {
     await waitForFile(`${marker}.ready`);
     proc.kill(signal);
-    // Held: wait for the teardown's marker, which shows the handler ran, then the process must still be alive. Not
-    // held: the process ends, and a loaded host may take long to show it, so the wait ends when the process does.
+    // Held: the handler ran its teardown and the process went on to a later turn of its event loop (`.survived`), which
+    // an exit in the handler cannot do, however slowly this process learns of it. Not held: the process ends, and a
+    // loaded host may take long to show it, so the wait ends when the process does.
     if (hold) {
-      await waitForFile(marker);
-      const early =
-        proc.exitCode === null && proc.signalCode === null
-          ? ("alive" as const)
-          : await closed;
+      const early = await Promise.race([
+        waitForFile(`${marker}.survived`).then(() => "alive" as const),
+        closed,
+      ]);
       return { early, teardown: existsSync(marker) };
     }
     const early = await closed;
