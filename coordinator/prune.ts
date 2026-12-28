@@ -1,4 +1,4 @@
-import { lstat, statfs } from "node:fs/promises";
+import { statfs } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { defaultStateDirectory } from "./state-directory.ts";
 import { errorMessageText, oneLine } from "./error-output.ts";
@@ -35,6 +35,7 @@ import {
   pruneCheckouts,
 } from "./prune/checkout-removal.ts";
 import type { CheckoutPlan } from "./prune/checkout-removal.ts";
+import { present } from "./prune/checkout.ts";
 import { pruneInputs, tasksToPrune } from "./prune/inputs.ts";
 import {
   DEPENDENCY_NAMES,
@@ -112,17 +113,6 @@ interface RunPlan {
 // Every path of a plan that is removed: dependency directories and the cache, then temp folders.
 const removable = (plan: RunPlan) => [...plan.paths, ...plan.temporary];
 
-// Whether `lstat` finds the path itself, a symlink included and never followed. Only a missing path is false; any other
-// failure (EACCES, ELOOP) is a real error, so a path git or the filesystem hides is never taken for absent.
-const exists = (path: string) =>
-  lstat(path).then(
-    () => true,
-    (error: unknown) => {
-      if (isMissing(error, { notADirectory: true })) return false;
-      throw error;
-    },
-  );
-
 const bytesText = (bytes: number) => `${bytes} bytes`;
 const freeBytes = (space: FreeSpace) =>
   Number(space.bavail) * Number(space.bsize);
@@ -196,7 +186,7 @@ async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
   for (const task of owners.keys()) {
     const cache = join(cacheRoot, task);
     // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one cache directory at a time.
-    if (await exists(cache)) caches.set(task, cache);
+    if (await present(cache)) caches.set(task, cache);
   }
   for (let changed = true; changed;) {
     changed = false;
