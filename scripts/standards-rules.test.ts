@@ -25,6 +25,7 @@ const config = {
   rules: {
     "standards/no-grab-bag-filename": "error",
     "standards/no-untracked-test-input": "error",
+    "standards/no-file-url-pathname": "error",
   },
 };
 
@@ -91,8 +92,34 @@ test("a path that is only named or written, and tracked paths, pass in a test fi
   assert.equal(result.status, 0, result.output);
 });
 
-test("the repository configuration enables both rules", () => {
+test("the pathname of a URL built from import.meta.url fails, however it is wrapped", (t) => {
+  for (const source of [
+    'export const a = new URL("./x.ts", import.meta.url).pathname;\n',
+    'export const a = new URL("./x.ts", import.meta.url)\n  .pathname;\n',
+    'export const a = new URL(import.meta.url)["pathname"];\n',
+  ]) {
+    const result = lint(t, { "case.ts": source });
+    assert.equal(result.status, 1, `${source}: ${result.output}`);
+    assert.match(result.output, /fileURLToPath/);
+  }
+});
+
+test("fileURLToPath and the pathname of an HTTP URL pass", (t) => {
+  const result = lint(t, {
+    "case.ts": [
+      'import { fileURLToPath } from "node:url";',
+      'export const a = fileURLToPath(new URL("./x.ts", import.meta.url));',
+      "export const b = new URL(request.url).pathname;",
+      'export const c = new URL("./x", base).pathname;',
+      "",
+    ].join("\n"),
+  });
+  assert.equal(result.status, 0, result.output);
+});
+
+test("the repository configuration enables each rule", () => {
   const source = readFileSync(join(root, ".oxlintrc.json"), "utf8");
   assert.match(source, /"standards\/no-grab-bag-filename": "error"/);
   assert.match(source, /"standards\/no-untracked-test-input": "error"/);
+  assert.match(source, /"standards\/no-file-url-pathname": "error"/);
 });

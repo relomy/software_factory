@@ -5,6 +5,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { createGhTracker } from "./gh.ts";
 import { resolveFactoryPullRequest, runMarker } from "./publication.ts";
 
@@ -126,7 +127,7 @@ test("a pull request is reviewed only when its author is an owner, a collaborato
 });
 
 test("--review-pr requires a repo and a report target or --no-writers", () => {
-  const cli = new URL("./cli.ts", import.meta.url).pathname;
+  const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
   const run = (...args: string[]) =>
     spawnSync(
       process.execPath,

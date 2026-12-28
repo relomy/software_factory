@@ -47,7 +47,7 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
     const result = spawnSync(
       process.execPath,
       [
-        new URL("./cli.ts", import.meta.url).pathname,
+        fileURLToPath(new URL("./cli.ts", import.meta.url)),
         "run",
         "--task",
         taskPath,
@@ -151,7 +151,7 @@ test("the CLI exits 3 when a run ends needs-human", async () => {
     const result = spawnSync(
       process.execPath,
       [
-        new URL("./cli.ts", import.meta.url).pathname,
+        fileURLToPath(new URL("./cli.ts", import.meta.url)),
         "run",
         "--task",
         taskPath,

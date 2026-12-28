@@ -12,7 +12,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
@@ -37,7 +37,7 @@ for (const isolated of [true, false])
         filter: (path) => !path.split("/").includes("node_modules"),
       });
       await symlink(
-        new URL("./node_modules", import.meta.url).pathname,
+        fileURLToPath(new URL("./node_modules", import.meta.url)),
         join(coordinator, "node_modules"),
       );
       await writeFile(join(host, ".gitignore"), "node_modules/\n");

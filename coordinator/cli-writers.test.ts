@@ -3,8 +3,9 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
-const cli = new URL("./cli.ts", import.meta.url).pathname;
+const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const run = (...args: string[]) =>
   spawnSync(
     process.execPath,

@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { mock } from "node:test";
+import { fileURLToPath } from "node:url";
 import { childEnv } from "../scripts/test-support/child-env.ts";
 import { listLeases } from "./lease.ts";
 import { assertCanonicalAdmission } from "./activity.ts";
@@ -24,8 +25,9 @@ import { waitForFile } from "./file-barrier.ts";
 import { PR_BRANCH, scenario, seedWith } from "./update-branch-fixture.ts";
 import { runUpdateBranchCommand } from "./update-branch-command.ts";
 
-const child = new URL("./update-branch-signal-child.ts", import.meta.url)
-  .pathname;
+const child = fileURLToPath(
+  new URL("./update-branch-signal-child.ts", import.meta.url),
+);
 
 const alive = (pid: number) => {
   try {

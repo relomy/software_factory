@@ -1,5 +1,5 @@
-// Oxlint JS plugin: the mechanical rules of CODING_STANDARDS.md that a filename or a
-// string literal can decide. Registered in .oxlintrc.json as `standards`.
+// Oxlint JS plugin: the mechanical rules of CODING_STANDARDS.md that a filename or one
+// expression can decide. Registered in .oxlintrc.json as `standards`.
 import { basename } from "node:path";
 
 const GRAB_BAG_STEMS = new Set(["utils", "helpers"]);
@@ -75,8 +75,55 @@ function namesUntrackedPath(node: Node): boolean {
   return false;
 }
 
+const isNode = (value: unknown): value is Node =>
+  typeof value === "object" && value !== null && "type" in value;
+
+/** `x.name` or `x["name"]`. */
+function propertyName(node: Node): unknown {
+  const property = node["property"];
+  if (!isNode(property)) return undefined;
+  return node["computed"] ? stringValue(property) : property["name"];
+}
+
+const isImportMetaUrl = (node: unknown) =>
+  isNode(node) &&
+  node.type === "MemberExpression" &&
+  isNode(node["object"]) &&
+  node["object"].type === "MetaProperty" &&
+  propertyName(node) === "url";
+
+/** `new URL(..., import.meta.url)`. */
+function isModuleUrl(node: unknown): boolean {
+  if (!isNode(node) || node.type !== "NewExpression") return false;
+  const { callee, arguments: args } = node;
+  return (
+    isNode(callee) &&
+    calleeName(callee) === "URL" &&
+    Array.isArray(args) &&
+    args.some(isImportMetaUrl)
+  );
+}
+
 export default {
   rules: {
+    "no-file-url-pathname": {
+      create(context: Context) {
+        return {
+          MemberExpression(node: Node) {
+            if (
+              propertyName(node) === "pathname" &&
+              isModuleUrl(node["object"])
+            ) {
+              context.report({
+                node,
+                message:
+                  "`.pathname` stays percent-encoded, so a checkout path with a space, ~ or % breaks it; use fileURLToPath from node:url.",
+              });
+            }
+          },
+        };
+      },
+    },
     "no-grab-bag-filename": {
       create(context: Context) {
         const stem = basename(context.filename).split(".")[0] ?? "";
