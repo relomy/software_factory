@@ -59,7 +59,8 @@ interface TurnEvidence {
   nativeReturned?: NativeReturn;
   returned?: NativeReturn;
   resultRead?: { kind?: string };
-  promptEvidence: { form?: string; sessionId?: string; sessionPath?: string };
+  // Absent from a record that is not a model turn, such as the browser review's.
+  promptEvidence?: { form?: string; sessionId?: string; sessionPath?: string };
   modelSelection?: unknown;
   resolvedModel?: unknown;
   [field: string]: unknown;
@@ -100,8 +101,8 @@ export function verifyExploreSmoke({
   assert.ok(id, "native session required");
   for (const item of evidence) {
     assert.deepEqual(item.modelSelection, selection);
-    assert.equal(item.promptEvidence.form, "native-session");
-    assert.equal(item.promptEvidence.sessionId, id);
+    assert.equal(item.promptEvidence?.form, "native-session");
+    assert.equal(item.promptEvidence?.sessionId, id);
   }
   const tools = contentParts(session, "assistant").filter(
     (part) => part.type === "tool_use" && part.name === "Bash" && part.id,
@@ -264,9 +265,9 @@ async function main() {
       throw new Error(
         "Invalid auth unexpectedly returned a result; inspect private evidence before any further scenario",
       );
-    const session = parseSessionEntries(
-      await readFile(evidence[1]!.promptEvidence.sessionPath!, "utf8"),
-    );
+    const sessionPath = evidence[1]!.promptEvidence?.sessionPath;
+    assert.ok(sessionPath, "native session path required");
+    const session = parseSessionEntries(await readFile(sessionPath, "utf8"));
     verifyExploreSmoke({ result, selection, evidence, session });
     const witness = await runner.sandbox!.exec("cat shell-witness.txt");
     assert.equal(witness.exitCode, 0);

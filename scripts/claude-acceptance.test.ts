@@ -176,3 +176,25 @@ test("content that is not a part object is no witness and does not crash the che
     { name: "AssertionError", message: /Bash witness result required/ },
   );
 });
+
+test("a later turn without prompt evidence fails the check as an assertion", () => {
+  const selection = { provider: "claude", model: "sonnet" };
+  const turn = {
+    inducedMissingResult: true,
+    nativeReturned: { stdout: "native" },
+    returned: { stdout: "" },
+    resultRead: { kind: "missing" },
+    modelSelection: selection,
+    promptEvidence: { form: "native-session", sessionId: "one" },
+  };
+  assert.throws(
+    () =>
+      verifyExploreSmoke({
+        result: { result: "complete" },
+        selection,
+        evidence: [turn, { modelSelection: selection }],
+        session: [],
+      }),
+    { name: "AssertionError" },
+  );
+});
