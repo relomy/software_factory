@@ -70,6 +70,8 @@ interface IssueEvent {
   label?: { name: string };
 }
 
+// Consumes the current request label and returns the ID of the label event it consumed, or undefined when the
+// request is not current (or the forwarder's `eventId` names another event).
 export async function consumeForwardedRequest({
   repository,
   operation,
@@ -84,7 +86,7 @@ export async function consumeForwardedRequest({
   eventId: string;
   gh: RunGh;
   prepare: () => Promise<void>;
-}) {
+}): Promise<string | undefined> {
   const label = requestLabel(repository, operation);
   if (
     !/^[1-9]\d{0,8}$/u.test(number) ||
@@ -152,13 +154,13 @@ export async function consumeForwardedRequest({
   }
 
   const currentId = await currentRequestId();
-  if (!currentId || (eventId && currentId !== eventId)) return false;
+  if (!currentId || (eventId && currentId !== eventId)) return undefined;
   await prepare();
-  if ((await currentRequestId()) !== currentId) return false;
+  if ((await currentRequestId()) !== currentId) return undefined;
   await gh(["api", `${issueEndpoint}/labels/${label}`, "--method", "DELETE"], {
     operation: "delete label",
   });
-  return true;
+  return currentId;
 }
 
 export async function prepareForwardedRequest(
@@ -227,7 +229,7 @@ export async function prepareForwardedRequest(
     throw new Error(
       `The forwarded token was not minted for exactly ${repository}`,
     );
-  const consumed = await consumeForwardedRequest({
+  const labelEventId = await consumeForwardedRequest({
     repository,
     operation,
     number: number ?? "",
@@ -235,11 +237,12 @@ export async function prepareForwardedRequest(
     gh,
     prepare: () => prepare(repository, checkout, access),
   });
-  return { consumed, checkout };
+  return { consumed: labelEventId !== undefined, labelEventId, checkout };
 }
 
 // The workflow's "Prepare the forwarded request" step. It writes `consumed` and the standard `checkout` to the step
-// outputs for the coordinator step. A request that is not current is noted in the step summary; a refused one puts
+// outputs for the coordinator step, and `label_event_id` when it consumed a label event. A request that is not current
+// is noted in the step summary; a refused one puts
 // its reason there on one line and is returned, so the step and the run fail. Returns undefined otherwise.
 export async function runForwardedRequestStep(
   env: NodeJS.ProcessEnv,
@@ -254,12 +257,15 @@ export async function runForwardedRequestStep(
     // Without outputs the coordinator would not run after the label is consumed.
     if (!output)
       throw new Error("Run the receiver as a workflow step: set GITHUB_OUTPUT");
-    const { consumed, checkout } = await prepareForwardedRequest(
+    const { consumed, labelEventId, checkout } = await prepareForwardedRequest(
       env,
       openSession,
       prepare,
     );
-    appendFileSync(output, `consumed=${consumed}\ncheckout=${checkout}\n`);
+    appendFileSync(
+      output,
+      `consumed=${consumed}\ncheckout=${checkout}\n${labelEventId === undefined ? "" : `label_event_id=${labelEventId}\n`}`,
+    );
     if (!consumed)
       note(
         "The forwarded label request is not current or not eligible. No run started.",

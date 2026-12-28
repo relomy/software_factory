@@ -155,14 +155,36 @@ test("the workflow step puts a refusal whose message spans several lines on one 
   );
 });
 
-test("the workflow step outputs the consumed request and the standard checkout for the coordinator", async (t) => {
+test("the workflow step outputs the consumed request, its label event ID and the standard checkout for the coordinator", async (t) => {
   const { step, outputFile, summaryFile, checkout } = await request(t);
   assert.equal(await step(), undefined);
   assert.equal(
     readFileSync(outputFile, "utf8"),
-    `consumed=true\ncheckout=${checkout}\n`,
+    `consumed=true\ncheckout=${checkout}\nlabel_event_id=41\n`,
   );
   assert.ok(!existsSync(summaryFile));
+});
+
+test("the workflow step outputs the ID of the label event it consumed when the forwarder omits it", async (t) => {
+  const { step, outputFile, checkout } = await request(t);
+  assert.equal(await step({ LABEL_EVENT_ID: "" }), undefined);
+  assert.equal(
+    readFileSync(outputFile, "utf8"),
+    `consumed=true\ncheckout=${checkout}\nlabel_event_id=41\n`,
+  );
+});
+
+test("the workflow step writes no label event ID for a request that is not consumed", async (t) => {
+  const { step, outputFile } = await request(t, { actor: "another-actor" });
+  assert.equal(await step({ LABEL_EVENT_ID: "" }), undefined);
+  assert.doesNotMatch(readFileSync(outputFile, "utf8"), /label_event_id/u);
+});
+
+test("the workflow step refuses a forwarded event ID that is not the current request's, and writes no label event ID", async (t) => {
+  const { step, outputFile } = await request(t);
+  assert.equal(await step({ LABEL_EVENT_ID: "42" }), undefined);
+  assert.match(readFileSync(outputFile, "utf8"), /^consumed=false\n/u);
+  assert.doesNotMatch(readFileSync(outputFile, "utf8"), /label_event_id/u);
 });
 
 test("the workflow step reports a request that is not current, and starts nothing", async (t) => {

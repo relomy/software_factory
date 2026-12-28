@@ -44,7 +44,8 @@ whose origin fetch or push URL is anything but the canonical one. Runs still cop
 from this checkout into their own run repository. Checkouts made by hand before
 the standard path existed are no longer read; they and the repository variables
 that named them can be deleted. The step outputs the checkout's path to the
-coordinator step.
+coordinator step, and, when it consumes a label request, the ID of the label
+event it consumed as `label_event_id`.
 
 The sender calls `workflow_dispatch` with `ref: main` and these string inputs,
 and no others:

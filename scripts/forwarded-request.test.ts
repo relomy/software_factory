@@ -67,7 +67,7 @@ function request({
 
 test("consumes the owner label only after preparing the Dashboard repository", async () => {
   const { calls, run } = request();
-  assert.equal(await run(), true);
+  assert.equal(await run(), "41");
   assert.deepEqual(calls, [
     "repos/relomy/dk_dashboard/issues/5",
     "repos/relomy/dk_dashboard/issues/5/events",
@@ -92,7 +92,7 @@ test("consumes the existing owner Explore label on DK Results without an event I
       ],
     ],
   });
-  assert.equal(await run(), true);
+  assert.equal(await run(), "41");
   assert.deepEqual(calls, [
     "repos/relomy/dk_results/issues/5",
     "repos/relomy/dk_results/issues/5/events",
@@ -106,7 +106,7 @@ test("consumes the existing owner Explore label on DK Results without an event I
 // Any well-formed repository may ask: whether it is served is the App mint's and `.factory.json`'s decision.
 test("consumes a request from a repository no list names", async () => {
   const { calls, run } = request({ repository: "elsewhere/project" });
-  assert.equal(await run(), true);
+  assert.equal(await run(), "41");
   assert.equal(
     calls.at(-1),
     "repos/elsewhere/project/issues/5/labels/agent:implement",
@@ -134,13 +134,30 @@ test("rejects unknown operations and malformed repositories before GitHub access
 });
 
 test("resolves the current owner label when the forwarder omits the event ID", async () => {
-  assert.equal(await request({ eventId: "" }).run(), true);
+  assert.equal(await request({ eventId: "" }).run(), "41");
   assert.equal(
     await request({
       eventId: "",
       events: [[{ ...labeled, actor: { login: "someone-else" } }]],
     }).run(),
-    false,
+    undefined,
+  );
+});
+
+test("returns the ID of the label event it consumed, matching the forwarder's ID", async () => {
+  const { calls, run } = request({ eventId: "41" });
+  assert.equal(await run(), "41");
+  assert.equal(
+    calls.at(-1),
+    "repos/relomy/dk_dashboard/issues/5/labels/agent:implement",
+  );
+});
+
+test("refuses a forwarded event ID that is not the current request's, and consumes nothing", async () => {
+  const { calls, run } = request({ eventId: "42" });
+  assert.equal(await run(), undefined);
+  assert.ok(
+    calls.every((call) => call !== "prepare" && !call.includes("/labels/")),
   );
 });
 
@@ -154,7 +171,7 @@ test("ignores removed, stale, non-owner, and duplicate label requests", async ()
   await Promise.all(
     inputs.map(async (input) => {
       const { calls, run } = request(input);
-      assert.equal(await run(), false);
+      assert.equal(await run(), undefined);
       assert.ok(
         calls.every((call) => call !== "prepare" && !call.includes("/labels/")),
       );
@@ -177,7 +194,7 @@ test("refuses pull requests and closed issues", async () => {
   await Promise.all(
     tickets.map(async (ticket) => {
       const { calls, run } = request({ ticket });
-      assert.equal(await run(), false);
+      assert.equal(await run(), undefined);
       assert.deepEqual(calls, ["repos/relomy/dk_dashboard/issues/5"]);
     }),
   );
@@ -187,7 +204,7 @@ test("leaves a replacement label applied during preparation untouched", async ()
   const { calls, run } = request({
     afterPreparation: [[labeled, { ...labeled, id: 42 }]],
   });
-  assert.equal(await run(), false);
+  assert.equal(await run(), undefined);
   assert.ok(calls.includes("prepare"));
   assert.ok(calls.every((call) => !call.includes("/labels/")));
 });
@@ -210,7 +227,7 @@ function labeledRequest(
 
 async function assertUnconsumed(input: Parameters<typeof request>[0]) {
   const { calls, run } = request(input);
-  assert.equal(await run(), false);
+  assert.equal(await run(), undefined);
   assert.ok(
     calls.every((call) => call !== "prepare" && !call.includes("/labels/")),
   );
@@ -218,7 +235,7 @@ async function assertUnconsumed(input: Parameters<typeof request>[0]) {
 
 test("consumes the owner Review label on a same-repository Dashboard pull request", async () => {
   const { calls, run } = request(labeledRequest("review", true));
-  assert.equal(await run(), true);
+  assert.equal(await run(), "41");
   const checks = [
     "repos/relomy/dk_dashboard/issues/5",
     "repos/relomy/dk_dashboard/pulls/5",
@@ -234,7 +251,7 @@ test("consumes the owner Review label on a same-repository Dashboard pull reques
 
 test("consumes the owner update-branch label on a same-repository Dashboard pull request", async () => {
   const { calls, run } = request(labeledRequest("update-branch", true));
-  assert.equal(await run(), true);
+  assert.equal(await run(), "41");
   assert.equal(
     calls.at(-1),
     "repos/relomy/dk_dashboard/issues/5/labels/agent:update-branch",
@@ -262,7 +279,7 @@ test("refuses update-branch on an issue, on a closed pull request, on a fork hea
 
 test("consumes the owner Explore label on a Dashboard issue", async () => {
   const { calls, run } = request(labeledRequest("explore", false));
-  assert.equal(await run(), true);
+  assert.equal(await run(), "41");
   assert.equal(
     calls.at(-1),
     "repos/relomy/dk_dashboard/issues/5/labels/agent:explore",
@@ -301,7 +318,7 @@ test("leaves the Review label when the head repository changes during preparatio
     ...labeledRequest("review", true),
     pullAfterPreparation: { ...pull, head: { repo: null } },
   });
-  assert.equal(await run(), false);
+  assert.equal(await run(), undefined);
   assert.ok(calls.includes("prepare"));
   assert.ok(calls.every((call) => !call.includes("/labels/")));
 });
