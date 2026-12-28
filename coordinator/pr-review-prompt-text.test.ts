@@ -445,3 +445,37 @@ test("review-browser.md says a synthetic before needs the base faked too, and to
     /do not save more than \{\{maxScreenshots\}\}: delete the awkward-data variants/u,
   );
 });
+
+const FIX_TEST_PROCEDURE_AND_RERUN_TEXT =
+  "For each fix, add a test that fails without it where a test is practical, and see it fail. If the repository documents a procedure for this kind of change, follow that procedure instead. After your last fix, run again any proof command whose result the pull request description quotes.";
+
+test("the implement review fix prompt defers to a documented procedure and re-runs quoted proofs", async () => {
+  const text = await prReviewFollowUp("implement-review-fix", {
+    confirmedFindings: "1. x",
+  });
+  assert.ok(text.includes(FIX_TEST_PROCEDURE_AND_RERUN_TEXT));
+  assert.match(
+    text,
+    /correct the quoted result with `prSummary`, `prEvidence` and `prMergeDanger`\. If the proof now fails, undo the fix that broke it with a commit that reverts it, and leave that finding unresolved, with the reason/u,
+  );
+});
+
+test("the pr review fix prompt defers to a documented procedure and re-runs quoted proofs", async () => {
+  const text = await prReviewFollowUp("pr-review-fix", {
+    confirmedFindings: "1. x",
+  });
+  assert.ok(text.includes(FIX_TEST_PROCEDURE_AND_RERUN_TEXT));
+  assert.match(
+    text,
+    /cannot edit the description\. If the proof now fails, undo the fix that broke it with a commit that reverts it, and leave that finding unresolved, with the reason/u,
+  );
+});
+
+const PROOF_FAILED_BEFORE_SENTENCE =
+  "A proof that already failed before your first fix was broken by none of them: undo nothing.";
+
+for (const name of ["implement-review-fix", "pr-review-fix"] as const)
+  test(`the ${name} prompt undoes nothing when the proof already failed before the first fix`, async () => {
+    const text = await prReviewFollowUp(name, { confirmedFindings: "1. x" });
+    assert.ok(text.includes(PROOF_FAILED_BEFORE_SENTENCE));
+  });
