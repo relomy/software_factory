@@ -161,3 +161,19 @@ test("a directory whose emptying fails is put back to the mode it had", async ()
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a dry run still estimates a tree holding a directory with no permissions", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "done" });
+    const locked = join(run.repository, "node_modules", "locked");
+    await mkdir(locked, { recursive: true });
+    await writeFile(join(locked, "f"), "x");
+    await chmod(locked, 0);
+    try {
+      const result = await prune(state, ["--dry-run"], clock);
+      assert.equal(result.exitCode, 0, result.text + result.errorText);
+      assert.equal(await mode(locked), 0);
+    } finally {
+      await restore([locked]);
+    }
+  }));
