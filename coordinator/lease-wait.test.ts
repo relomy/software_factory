@@ -1,31 +1,38 @@
 /* oxlint-disable eslint/no-await-in-loop -- The refusals run one at a time, in order. */
-// Waiting for a lease, with a bound: a run waits for the lease `prune` holds, and `prune --wait` waits for any live
-// lease. A lease retained with a cleanup error is never waited for. Fixture state directories only.
+// Waiting for a lease, with a bound: a run, `abandon` and `explore publish` wait for the lease `prune` holds, and
+// `prune --wait` waits for any live lease. A caller that asks for no wait is refused at once. A lease retained with a
+// cleanup error is never waited for. Fixture state directories only.
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { rmSync } from "node:fs";
 import { rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { abandonExecution } from "./abandon.ts";
+import { main } from "./cli.ts";
+import { exploreFixture } from "./explore-fixtures.ts";
 import {
   acquireLease,
   PRUNE_LEASE_OWNER,
   releaseLease,
   WAIT_FOR_PRUNE,
 } from "./lease.ts";
+import type { LeaseWait } from "./lease.ts";
 import { exists, prune, withPruneState } from "./prune-fixture.ts";
 
-const SHORT = { limitMs: 2000, pollMs: 10, holder: PRUNE_LEASE_OWNER };
+const SHORT = {
+  limitMs: 2000,
+  pollMs: 10,
+  holder: PRUNE_LEASE_OWNER,
+  signal: undefined,
+};
 // A poll long enough that one sleep cannot be taken for load: ending well inside it shows nothing was waited for.
 const LONG_POLL_MS = 60_000;
 const NOT_WAITED_MS = 30_000;
 
 test("a run that starts while prune holds the lease proceeds after prune releases it", () =>
   withPruneState(async ({ stateDirectory }) => {
-    const pruneLease = await acquireLease(stateDirectory, "prune", undefined, {
-      limitMs: 0,
-      pollMs: 10,
-    });
+    const pruneLease = await acquireLease(stateDirectory, "prune");
     const starting = acquireLease(stateDirectory, "task", "o/n", SHORT);
     await delay(60);
     await releaseLease(pruneLease, "prune");
@@ -35,10 +42,7 @@ test("a run that starts while prune holds the lease proceeds after prune release
 
 test("a run is refused as before once the bound passes, and at once for a lease another run holds", () =>
   withPruneState(async ({ stateDirectory }) => {
-    const pruneLease = await acquireLease(stateDirectory, "prune", undefined, {
-      limitMs: 0,
-      pollMs: 10,
-    });
+    const pruneLease = await acquireLease(stateDirectory, "prune");
     await assert.rejects(
       acquireLease(stateDirectory, "task", "o/n", { ...SHORT, limitMs: 50 }),
       /task prune, pid/u,
@@ -57,12 +61,83 @@ test("a run is refused as before once the bound passes, and at once for a lease 
     assert.equal(WAIT_FOR_PRUNE.holder, PRUNE_LEASE_OWNER);
   }));
 
+// Holds `prune`'s lease while `operation` starts, and releases it `after` milliseconds later, or when it ends first.
+async function whilePruneHolds<T>(
+  stateDirectory: string,
+  after: number,
+  operation: () => Promise<T>,
+) {
+  const pruneLease = await acquireLease(stateDirectory, "prune");
+  const ended = new AbortController();
+  const released = delay(after, undefined, { signal: ended.signal })
+    .catch(() => {})
+    .then(() => releaseLease(pruneLease, "prune"));
+  try {
+    return await operation();
+  } finally {
+    ended.abort();
+    await released;
+  }
+}
+
+test("a call that asks for no wait is refused at once while prune holds the lease", () =>
+  withPruneState(({ stateDirectory }) =>
+    // A call that waited would take the lease once prune's is released, and so not be refused.
+    whilePruneHolds(stateDirectory, 3000, () =>
+      assert.rejects(
+        acquireLease(stateDirectory, "task", "o/n"),
+        /task prune, pid/u,
+      ),
+    ),
+  ));
+
+test("a caller that waits has to name what ends the wait on a cancel", () => {
+  // Never called: `npm run typecheck` fails if either line below starts to compile.
+  const unnamed = () => {
+    // @ts-expect-error -- a wait without `signal`
+    const wait: LeaseWait = { limitMs: 0, pollMs: 10 };
+    // @ts-expect-error -- `WAIT_FOR_PRUNE` carries no `signal`
+    return [wait, acquireLease("", "task", undefined, WAIT_FOR_PRUNE)];
+  };
+  assert.equal(typeof unnamed, "function");
+});
+
+test("abandon waits for the lease prune holds", () =>
+  withPruneState(({ stateDirectory }) =>
+    whilePruneHolds(stateDirectory, 100, () =>
+      assert.rejects(
+        abandonExecution({
+          stateDirectory,
+          taskId: "absent",
+          reason: "stranded",
+          attestStopped: true,
+          expectedDigest: "0".repeat(64),
+        }),
+        // Read under abandon's own lease: a call that did not wait would be refused for prune's.
+        /No saved state record exists/u,
+      ),
+    ),
+  ));
+
+test("explore publish waits for the lease prune holds", async (t) => {
+  const f = await exploreFixture(t);
+  assert.equal(await main(f.args, f.dependencies), 0);
+  const { runId } = await f.saved();
+  const stateDirectory = String(f.args.at(-1));
+  assert.equal(
+    await whilePruneHolds(stateDirectory, 100, () =>
+      main(
+        ["explore", "publish", ...f.args.slice(1), "--run-id", runId],
+        f.dependencies,
+      ),
+    ),
+    0,
+  );
+});
+
 test("prune --wait starts once a live lease is released", () =>
   withPruneState(async (state) => {
-    const live = await acquireLease(state.stateDirectory, "task", undefined, {
-      limitMs: 0,
-      pollMs: 10,
-    });
+    const live = await acquireLease(state.stateDirectory, "task");
     const pruning = prune(state, ["--wait", "5"], { waitPollMs: 10 });
     await delay(60);
     await releaseLease(live, "task");
@@ -73,10 +148,7 @@ test("prune --wait starts once a live lease is released", () =>
 
 test("prune --wait exits non-zero naming the holder when the bound passes, and without --wait does not wait", () =>
   withPruneState(async (state) => {
-    const live = await acquireLease(state.stateDirectory, "busy-task", "o/n", {
-      limitMs: 0,
-      pollMs: 10,
-    });
+    const live = await acquireLease(state.stateDirectory, "busy-task", "o/n");
     const started = Date.now();
     const none = await prune(state, [], { waitPollMs: LONG_POLL_MS });
     assert.notEqual(none.exitCode, 0);
@@ -151,10 +223,7 @@ test("a lease file that is still being written is waited for, and one that stays
 
 test("a wait for prune's lease ends at once when the run is stopped, with the stop's reason", () =>
   withPruneState(async ({ stateDirectory }) => {
-    const pruneLease = await acquireLease(stateDirectory, "prune", undefined, {
-      limitMs: 0,
-      pollMs: 10,
-    });
+    const pruneLease = await acquireLease(stateDirectory, "prune");
     const stop = new AbortController();
     const started = Date.now();
     const waiting = acquireLease(stateDirectory, "task", "o/n", {
@@ -182,10 +251,7 @@ test("a lease file that is gone when it is read is taken again, with no wait all
     await symlink(join(stateDirectory, "missing"), path);
     // Removed inside the timer callback: it runs before any later-expiring retry, however loaded the host is.
     const gone = delay(30).then(() => rmSync(path));
-    const lease = await acquireLease(stateDirectory, "task", undefined, {
-      limitMs: 0,
-      pollMs: 1000,
-    });
+    const lease = await acquireLease(stateDirectory, "task");
     await gone;
     await releaseLease(lease, "task");
   }));

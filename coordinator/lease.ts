@@ -145,13 +145,14 @@ export class LeaseHeldError extends Error {
  * How long to wait for a lease that is held, and how often to look. `holder` limits the wait to a lease held by that
  * task id; without it any holder is waited for. A lease retained with a `cleanupError` is never waited for. `signal`
  * ends the wait when it aborts (a run stopped by SIGINT, SIGTERM or its deadline), with its reason; the wait counts
- * against the caller's overall deadline.
+ * against the caller's overall deadline. Every wait names it: a caller with no signal handlers installed while it
+ * waits writes `undefined`, and a signal then ends the process as usual.
  */
 export interface LeaseWait {
   limitMs: number;
   pollMs: number;
   holder?: string;
-  signal?: AbortSignal | undefined;
+  signal: AbortSignal | undefined;
 }
 
 /** How often, and how many times, a lease file that was gone when it was read is looked for again at once. */
@@ -176,25 +177,34 @@ export const PRUNE_LEASE_OWNER = "prune";
 /** How often a wait looks again for a lease that is held. */
 export const LEASE_POLL_MS = 1000;
 
-/** What a run waits for `prune`'s lease: it ends within minutes, and a run that starts meanwhile proceeds after it. */
-export const WAIT_FOR_PRUNE: LeaseWait = {
+/**
+ * What a run waits for `prune`'s lease: it ends within minutes, and a run that starts meanwhile proceeds after it. The
+ * caller adds its `signal`.
+ */
+export const WAIT_FOR_PRUNE: Omit<LeaseWait, "signal"> = {
   limitMs: 10 * 60 * 1000,
   pollMs: LEASE_POLL_MS,
   holder: PRUNE_LEASE_OWNER,
+};
+
+const NO_WAIT: LeaseWait = {
+  limitMs: 0,
+  pollMs: LEASE_POLL_MS,
+  signal: undefined,
 };
 
 /**
  * Takes the lease for `repository` (`owner/name`, compared in lower case), or the whole-directory lease when there is
  * none. A run takes its own file first, then looks for the other kind and gives its own up if it finds one, so the
  * two kinds are never both held. When both race, the whole-directory run wins: it waits out the repository run, which
- * gives its file up at once. A lease that is held is waited for as `wait` says (by default, only a lease `prune` holds,
- * for a bounded time); past the bound the refusal is a `LeaseHeldError`.
+ * gives its file up at once. A lease that is held is refused at once with a `LeaseHeldError`, unless `wait` asks for a
+ * wait; past its bound the refusal is the same.
  */
 export async function acquireLease(
   stateDirectory: string,
   taskId: string,
   repository?: string | null,
-  wait: LeaseWait = WAIT_FOR_PRUNE,
+  wait: LeaseWait = NO_WAIT,
 ): Promise<Lease> {
   let waited = 0;
   let releasedRetries = 0;
