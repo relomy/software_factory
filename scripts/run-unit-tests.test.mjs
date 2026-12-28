@@ -381,11 +381,12 @@ test("the suite deadline kills the primary process group when ps fails", (t) => 
   try {
     process.kill(pid, 0);
   } catch (error) {
-    if (error.code === "EPERM") {
+    if (error instanceof Error && "code" in error && error.code === "EPERM") {
       t.skip("permission denied when checking fixture process liveness");
       return;
     }
-    if (error.code !== "ESRCH") throw error;
+    if (!(error instanceof Error && "code" in error && error.code === "ESRCH"))
+      throw error;
     alive = false;
   }
   if (alive) {
@@ -521,7 +522,9 @@ test("on darwin the runner puts the real git first on PATH with its exec and tem
     path: "/usr/bin:/bin",
     resolveGit: () => join(usr, "bin", "git"),
   });
+  assert.ok(env.PATH);
   const [shimDir, ...rest] = env.PATH.split(delimiter);
+  assert.ok(shimDir);
   assert.equal(rest.join(delimiter), "/usr/bin:/bin");
   assert.equal(realpathSync(join(shimDir, "git")), join(usr, "bin", "git"));
   assert.equal(env.GIT_EXEC_PATH, join(usr, "libexec", "git-core"));
@@ -568,6 +571,7 @@ test(
       encoding: "utf8",
     });
     assert.equal(result.status, 0, result.stderr);
+    assert.ok(env.GIT_EXEC_PATH);
     assert.equal(
       realpathSync(result.stdout.trim()),
       realpathSync(env.GIT_EXEC_PATH),
