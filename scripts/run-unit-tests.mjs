@@ -1,26 +1,29 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
-import {
-  cpSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { availableParallelism, tmpdir, userInfo } from "node:os";
-import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { join, relative, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { errorMessageText } from "../coordinator/error-output.ts";
-import { resolveCommandLineToolsGit } from "../coordinator/host-git-tool.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
+import { directGitEnv, resolveTestGit } from "./run-unit-tests/direct-git.ts";
+import {
+  isolatedRootParent,
+  removeDeadRoots,
+  ROOT_PREFIX,
+} from "./run-unit-tests/isolated-root.ts";
 import { owningTestFileName } from "./run-unit-tests/owning-test-file.ts";
+import {
+  killTestTree,
+  listProcessTable,
+  listProcessTableWithEnvironment,
+  parseProcessLine,
+  RUN_MARKER_ENV,
+  sweepMarked,
+} from "./run-unit-tests/process-cleanup.ts";
 import { reportSpawns } from "./spawn-report.ts";
+
+export { directGitEnv, parseProcessLine };
 
 const reporter = fileURLToPath(
   new URL("./test-summary-reporter.ts", import.meta.url),
@@ -80,67 +83,6 @@ export function spawnPartFromEnv(env = process.env) {
     );
   }
   return value;
-}
-
-// On macOS /usr/bin/git is an xcode-select shim that costs about 3.4 ms of CPU
-// per spawn against 1.7 ms for the real binary, and git is 92% of the suite's
-// spawns. Run the real one directly: a symlink first on PATH. Git finds its
-// helpers, templates and system config relative to the path it was started by,
-// not the link's target, so the link sits in bin/ beside links to the tree's
-// libexec/ and share/. Without them Apple git falls back to
-// /Applications/Xcode.app, which the Seatbelt sandbox cannot read on a host
-// with Xcode (the sandbox takes PATH from here but not the two variables below).
-// Production's sandboxed paths resolve the same binary through
-// resolveCommandLineToolsGit. Off darwin this changes nothing. On darwin a git
-// that cannot be resolved or lacks either directory throws before any test
-// starts, so a run never has a half-set environment or silently keeps the shim.
-export function directGitEnv(
-  root,
-  {
-    platform = process.platform,
-    path = process.env.PATH,
-    resolveGit = resolveCommandLineToolsGit,
-  } = {},
-) {
-  if (platform !== "darwin") return {};
-  const gitPath = resolveGit();
-  const usr = dirname(dirname(realpathSync(gitPath)));
-  const gitExecPath = join(usr, "libexec", "git-core");
-  const gitTemplateDir = join(usr, "share", "git-core", "templates");
-  for (const [name, dir] of [
-    ["GIT_EXEC_PATH", gitExecPath],
-    ["GIT_TEMPLATE_DIR", gitTemplateDir],
-  ]) {
-    if (!existsSync(dir)) {
-      throw new Error(
-        `Cannot run unit tests with git ${gitPath} directly: ${name} ${dir} does not exist`,
-      );
-    }
-  }
-  const linkedUsr = join(root, "git-usr");
-  const binDir = join(linkedUsr, "bin");
-  mkdirSync(binDir, { recursive: true });
-  symlinkSync(gitPath, join(binDir, "git"));
-  for (const name of ["libexec", "share"]) {
-    symlinkSync(join(usr, name), join(linkedUsr, name));
-  }
-  return {
-    PATH: [binDir, path].filter(Boolean).join(delimiter),
-    GIT_EXEC_PATH: gitExecPath,
-    GIT_TEMPLATE_DIR: gitTemplateDir,
-  };
-}
-
-// The git the tests run, resolved once per run: the Command Line Tools git on
-// darwin (see directGitEnv), plain `git` elsewhere. A failure is kept, not
-// thrown: directGitEnv throws it when a test needs the git.
-function resolveTestGit() {
-  if (process.platform !== "darwin") return { git: "git" };
-  try {
-    return { git: resolveCommandLineToolsGit() };
-  } catch (error) {
-    return { error };
-  }
 }
 
 export async function runUnitTests(
@@ -371,208 +313,6 @@ function seconds(ms) {
 
 function displayPath(file) {
   return relative(process.cwd(), file);
-}
-
-// Fixtures put their repositories under TMPDIR and their writer App keys under HOME.
-// The writer key guard rejects /tmp and /var/tmp (coordinator/writer-session.ts),
-// and the checks sandbox mounts /tmp writable, which it refuses to overlap with a
-// source repository. macOS tmpdir() is a per-user /var/folders path, so the root can
-// live there. Linux tmpdir() is /tmp, so the root has to live in the account's real
-// home directory instead.
-// The parent is always a real path, so every run names its root, and the
-// FACTORY_UNIT_RUN_ROOT marker the startup sweep looks for, the same way
-// whatever spelling of TMPDIR (a symlink, /var against /private/var) it started with.
-function isolatedRootParent() {
-  const temporaryRoot = realpathSync(tmpdir());
-  const rejected = ["/tmp", "/var/tmp"].map((path) => {
-    try {
-      return realpathSync(path);
-    } catch {
-      return path;
-    }
-  });
-  return rejected.some(
-    (path) => temporaryRoot === path || temporaryRoot.startsWith(path + sep),
-  )
-    ? realpathSync(userInfo().homedir)
-    : temporaryRoot;
-}
-
-const ROOT_PREFIX = "factory-unit-tests-";
-const MIN_DEAD_ROOT_AGE_MS = 3_600_000;
-
-// A directory (not a symlink) owned by this user whose last change is older
-// than minAge. A path that cannot be read is not old.
-function isOldOwnedRoot(path, uid, now, minAge) {
-  try {
-    const stat = lstatSync(path);
-    return (
-      stat.isDirectory() &&
-      (uid === undefined || stat.uid === uid) &&
-      now - stat.mtimeMs > minAge
-    );
-  } catch {
-    return false;
-  }
-}
-
-// Removes the roots an earlier run left behind (SIGKILL, a crash, a reboot).
-// Concurrent runs are normal, so a root is dead only when it is ours, older
-// than an hour and than the suite timeout, and no live process names it.
-// Nothing here changes the suite's result.
-function removeDeadRoots(parent, { suiteTimeoutMs, listEnvironmentTable }) {
-  try {
-    const now = Date.now();
-    const names = readdirSync(parent).filter((name) =>
-      name.startsWith(ROOT_PREFIX),
-    );
-    if (names.length === 0) return;
-    const minAge = Math.max(MIN_DEAD_ROOT_AGE_MS, suiteTimeoutMs);
-    const uid = process.getuid?.();
-    const old = names
-      .map((name) => join(parent, name))
-      .filter((path) => isOldOwnedRoot(path, uid, now, minAge));
-    if (old.length === 0) return;
-    let table;
-    try {
-      table = listEnvironmentTable();
-    } catch (error) {
-      console.error(
-        `Unit suite stale root cleanup skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
-      );
-      return;
-    }
-    for (const path of old) {
-      if (table.includes(`${RUN_MARKER_ENV}=${path}`)) continue;
-      try {
-        rmSync(path, { recursive: true, force: true });
-      } catch (error) {
-        console.error(
-          `Unit suite stale root ${path} not removed: ${errorMessageText(error)}`,
-        );
-      }
-    }
-  } catch (error) {
-    console.error(
-      `Unit suite stale root cleanup failed: ${errorMessageText(error)}`,
-    );
-  }
-}
-
-function listProcessTable() {
-  return execFileSync("/bin/ps", ["-axo", "pid=,ppid=,pgid="], {
-    encoding: "utf8",
-    timeout: 1000,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-}
-
-// Every process the runner starts inherits this variable, whatever group it
-// is in, so a leftover is found by it after its parent has gone.
-const RUN_MARKER_ENV = "FACTORY_UNIT_RUN_ROOT";
-
-function listProcessTableWithEnvironment() {
-  const args =
-    process.platform === "darwin"
-      ? ["-axwwEo", "pid=,pgid=,command="]
-      : ["axewwo", "pid=,pgid=,args="];
-  return execFileSync("/bin/ps", args, {
-    encoding: "utf8",
-    timeout: 5000,
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-}
-
-// One ps line of the whole table: pid, process group, then the command (and,
-// with the environment listing, its environment).
-export function parseProcessLine(line) {
-  const groups = /^\s*(?<pid>\d+)\s+(?<pgid>\d+)\s+(?<rest>.*)$/u.exec(
-    line,
-  )?.groups;
-  if (groups === undefined) return null;
-  const { pid, pgid, rest } = groups;
-  if (rest === undefined) return null;
-  return { pid: Number(pid), pgid: Number(pgid), rest };
-}
-
-function sweepMarked(root, listEnvironmentTable) {
-  let output;
-  try {
-    output = listEnvironmentTable();
-  } catch (error) {
-    console.error(
-      `Unit suite leftover sweep skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
-    );
-    return;
-  }
-  const marker = `${RUN_MARKER_ENV}=${root}`;
-  for (const line of output.split("\n")) {
-    const parsed = parseProcessLine(line);
-    if (parsed === null || !parsed.rest.includes(marker)) continue;
-    const { pid, pgid } = parsed;
-    if (pid === process.pid) continue;
-    try {
-      // A group leader takes its group with it; any other process only itself.
-      if (pgid === pid) killGroup(pid);
-      else process.kill(pid, "SIGKILL");
-    } catch (error) {
-      if (!(
-        error instanceof Error &&
-        "code" in error &&
-        error.code === "ESRCH"
-      )) {
-        console.error(
-          `Unit suite leftover ${pid} not killed: ${errorMessageText(error)}`,
-        );
-      }
-    }
-  }
-}
-
-function killTestTree(pid, listProcesses) {
-  if (pid === undefined) return;
-  try {
-    // Include fixture subprocesses that created their own process group.
-    let output;
-    try {
-      output = listProcesses();
-    } catch (error) {
-      console.error(
-        `Unit suite process tree walk skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
-      );
-      return;
-    }
-    const children = new Map();
-    for (const line of output.trim().split("\n")) {
-      const [child, parent, group] = line.trim().split(/\s+/).map(Number);
-      if (child === undefined || parent === undefined || group === undefined)
-        continue;
-      const siblings = children.get(parent) ?? [];
-      siblings.push({ child, group });
-      children.set(parent, siblings);
-    }
-    const groups = new Set();
-    const descendants = [pid];
-    for (const parent of descendants) {
-      for (const { child, group } of children.get(parent) ?? []) {
-        descendants.push(child);
-        if (group !== pid) groups.add(group);
-      }
-    }
-    for (const group of groups) killGroup(group);
-  } finally {
-    killGroup(pid);
-  }
-}
-
-function killGroup(group) {
-  try {
-    process.kill(-group, "SIGKILL");
-  } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ESRCH"))
-      throw error;
-  }
 }
 
 const KNOWN_FLAGS = new Set(["--no-spawn-count"]);
