@@ -1,4 +1,4 @@
-// oxlint-disable-next-line import/no-unassigned-import import -- Initialize the shared Git test environment before loading fixtures.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { GNU_SED_DIRECTORY } from "./gnu-sed.ts";
