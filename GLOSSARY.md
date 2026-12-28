@@ -14,6 +14,9 @@ _Avoid_: user, admin
 The dedicated macOS account that every factory run executes as. It holds the factory's credentials and none of the operator's.
 _Avoid_: account, factory account, operator account
 
+**Runner**:
+Three things here, so say which. The **model runner** executes a phase (Sandcastle, or the fixture runner). The **CI runner** is a self-hosted Actions runner under the credential-free `cirunner` account. The **product runner** is a self-hosted Actions runner that runs factory requests as the **Factory user**. The `software-factory` design skill's "runner" is only the machine a run executes on.
+
 ### Repositories and work
 
 **Source repository**:
@@ -44,6 +47,13 @@ _Avoid_: base commit (the starting commit's code identifier), target tip
 
 **Task branch**:
 The branch the run commits its work on. Implementation runs derive it from the task ID as `factory/<task id>`; other runs take it from `--branch`.
+
+**Task**:
+One logical unit of coordinator work and its saved state, identified by its **Task ID**. It can have several runs. The `software-factory` design skill's "task" is a kind of work, which here is an **Operation**; its "run" is a run here, not a task.
+
+**Operation**:
+A kind of work the factory performs on request: Implement, Explore, Review or Update branch. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
+_Avoid_: task
 
 **Task ID**:
 Identifies a logical unit of coordinator work and its saved state. A task can have multiple runs.
