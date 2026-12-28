@@ -14,6 +14,9 @@ _Avoid_: user, admin
 The dedicated macOS account that every factory run executes as. It holds the factory's credentials and none of the operator's.
 _Avoid_: account, factory account, operator account
 
+**Runner**:
+Three things here, so say which. The **phase runner** executes a phase (Sandcastle, or the fixture runner). The **CI runner** runs a pull request's checks: GitHub-hosted in this repository, while some private repositories use a self-hosted one under the credential-free `cirunner` account ([ADR 0018](docs/adr/0018-a-repository-variable-chooses-the-forwarders-runner.md)). The **product runner** is a self-hosted Actions runner that runs factory requests as the **Factory user**. The `software-factory` design skill's "runner" is only the machine a run executes on.
+
 ### Repositories and work
 
 **Source repository**:
@@ -45,8 +48,15 @@ _Avoid_: base commit (the starting commit's code identifier), target tip
 **Task branch**:
 The branch the run commits its work on. Implementation runs derive it from the task ID as `factory/<task id>`; other runs take it from `--branch`.
 
+**Task**:
+One logical unit of coordinator work and its saved state, identified by its **Task ID**. It can have several runs. The `software-factory` design skill's "task" is a kind of work, which here is an **Operation**; its "run" matches a run here.
+
 **Task ID**:
-Identifies a logical unit of coordinator work and its saved state. A task can have multiple runs.
+The identifier of a **Task**.
+
+**Operation**:
+A kind of work the factory performs on request: Implement, Explore, Review or Update branch. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
+_Avoid_: task (a **Task** is one unit of work)
 
 **Retry**:
 A new run of the same task, started by reapplying `agent:implement` (or a manual dispatch of `implement`) after a run that ended before publication with a retryable status: `needs-human` (`question`, `blocked` or `invalid-pr-text` from the implementation), `failed` (a fault of the factory included), or `checks-failed` (`pre-existing`, `setup-on-starting-commit`, `correction-budget-spent` or `unknown-failures`), including an abandoned record judged by its saved outcome. A question, blocked, `correction-budget-spent` or `unknown-failures` end needs a new issue comment first (`pre-existing` needs a comment or a moved `main` tip); the others need no new input. It starts from the current `main` tip, archives the ended record and never reopens the ended run; reopening is recovery. It may later be seeded from the archived run's commits. A task has at most 3 runs, and a retried run that ends `failed` is itself retryable below that cap. An **Automatic retry** inside a run is not a Retry: it starts no new run and does not count against the cap.
@@ -103,7 +113,7 @@ The section of an architecture review's report that lists the areas the agent sa
 _Avoid_: coverage, audit trail
 
 **Receiver**:
-The factory workflow that takes forwarded requests and has the coordinator run them on the factory's runner. The repository that holds it need not be the one a request is about.
+The factory workflow that takes forwarded requests and has the coordinator run them on the product runner. The repository that holds it need not be the one a request is about.
 _Avoid_: Factory dispatch (a workflow name the forwarder shares), central workflow
 
 **Forwarder**:
