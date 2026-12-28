@@ -210,9 +210,6 @@
     "eslint(max-lines-per-function)": 1,
     "typescript(consistent-type-assertions)": 1
   },
-  "coordinator/check-temp-seatbelt.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/check-timeout-output.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
@@ -227,9 +224,6 @@
   "coordinator/checks-failed-kind.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/claude-seatbelt.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/cli-implement-routing.test.mjs": {
     "typescript-only": 1
@@ -346,9 +340,6 @@
   },
   "coordinator/commit-identity.test.ts": {
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/continuation-seatbelt.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/coordinator-identity.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -716,9 +707,6 @@
   },
   "coordinator/independent-acceptance.ts": {
     "typescript(consistent-type-assertions)": 1
-  },
-  "coordinator/independent-phases-seatbelt.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/inline-review.test.ts": {
     "typescript(consistent-type-assertions)": 1,
@@ -1556,9 +1544,6 @@
   "coordinator/source-git-guard.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/source-git-seatbelt.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/standards-review-record.test.ts": {
     "typescript(consistent-type-assertions)": 1,

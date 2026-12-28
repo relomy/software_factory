@@ -22,7 +22,10 @@ import test, { after } from "node:test";
 import { copyHookFixtureFiles } from "./hook-fixture-source.ts";
 import { initializeRunRepository } from "./run-repository.ts";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
+import { phaseContext } from "./sandcastle-runner-fakes.ts";
+import type { RunRepositoryMetadata } from "./run-repository.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
 import {
   createScratchRepo,
   git,
@@ -47,7 +50,7 @@ function skipReason() {
 }
 
 // A source holding this repository's hook files, with husky run on the host as the operator does.
-async function sourceWithHuskyOnHost(root) {
+async function sourceWithHuskyOnHost(root: string) {
   const source = join(root, "app");
   createScratchRepo(source);
   await copyHookFixtureFiles(repositoryRoot, source);
@@ -67,7 +70,7 @@ async function sourceWithHuskyOnHost(root) {
 // HOME is private to each sandbox, so without this every install starts from an empty store. The store lives in the
 // cache directory, the one writable mount the sandbox gets; `pnpm install --frozen-lockfile` still resolves and
 // verifies against the lockfile and the network is not bypassed, only the downloads are reused.
-let sharedCache;
+let sharedCache: string | undefined;
 async function sharedCacheDirectory() {
   sharedCache ??= await realpath(
     await mkdtemp(join(tmpdir(), "factory-independent-phases-cache-")),
@@ -78,11 +81,27 @@ after(async () => {
   if (sharedCache) await rm(sharedCache, { recursive: true, force: true });
 });
 
-async function withNativeRun(body) {
+type Sandbox = NonNullable<SandcastlePhaseRunner["sandbox"]>;
+
+interface NativeRun {
+  root: string;
+  source: string;
+  head: string;
+  runRepository: RunRepositoryMetadata;
+  makeRunner: (checks: string[], setup?: string[]) => SandcastlePhaseRunner;
+  sourceConfigBefore: string;
+}
+
+function sandboxOf({ sandbox }: SandcastlePhaseRunner) {
+  assert.ok(sandbox);
+  return sandbox;
+}
+
+async function withNativeRun(body: (run: NativeRun) => Promise<void>) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "factory-independent-phases-")),
   );
-  let runner;
+  let runner: SandcastlePhaseRunner | undefined;
   try {
     const source = await sourceWithHuskyOnHost(root);
     // Before the run repository and the sandbox hook copy exist: neither may write the source's local config.
@@ -92,7 +111,7 @@ async function withNativeRun(body) {
     await mkdir(codexHome, { mode: 0o700 });
     await chmod(codexHome, 0o700);
     await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
-    let runRepository;
+    const recordedRepositories: RunRepositoryMetadata[] = [];
     await initializeRunRepository({
       sourcePath: source,
       startingCommit: head,
@@ -102,13 +121,16 @@ async function withNativeRun(body) {
       directory: join(root, "state", "runtime", "independent-phases"),
       git,
       record: (metadata) => {
-        runRepository = { ...metadata };
+        recordedRepositories.push({ ...metadata });
       },
     });
+    // The first record precedes initialization; the last one is the usable repository.
+    const runRepository = recordedRepositories.at(-1);
+    assert.ok(runRepository);
     const cacheDirectory = await sharedCacheDirectory();
     const makeRunner = (
-      checks,
-      setup = [
+      checks: string[],
+      setup: string[] = [
         `pnpm install --frozen-lockfile --store-dir ${cacheDirectory}/pnpm-store`,
       ],
     ) =>
@@ -139,12 +161,12 @@ async function withNativeRun(body) {
   }
 }
 
-const commit = (subject) =>
+const commit = (subject: string) =>
   `git -c user.name=T -c user.email=t@example.com commit -m '${subject}'`;
 
 // The model sandbox has no host /tmp (ADR 0004), so the hooks here run without it: a staged `debugger;` is
 // rejected by lint-staged's oxlint, a bad subject by commit-msg, and a valid commit is formatted by oxfmt.
-async function assertModelSandboxHooks(sandbox) {
+async function assertModelSandboxHooks(sandbox: Sandbox) {
   await sandbox.exec(`printf 'debugger;\\n' > hooks-probe.ts`);
   await sandbox.exec("git add hooks-probe.ts");
   const lintRejected = await sandbox.exec(commit("feat: add probe file"));
@@ -190,17 +212,21 @@ test(
           commit("feat: add probe file"),
           'test -z "$(git status --porcelain)"',
         ]);
-        const recorded = [];
-        const result = await runner.run("checks", {
-          runRepository,
-          recordTaskWorkspace: (path) => recorded.push(path),
-          currentHead: head,
-          checkAttempt: 1,
-        });
+        const recorded: string[] = [];
+        const result = await runner.run(
+          "checks",
+          phaseContext(head, {
+            runRepository,
+            recordTaskWorkspace: (path: string) => recorded.push(path),
+            checkAttempt: 1,
+          }),
+        );
+        assert.ok(isRecord(result));
         assert.equal(result.result, "passed", JSON.stringify(result));
 
         // The valid task commit exists in the run repository only, formatted by lint-staged.
         const workspace = recorded[0];
+        assert.ok(workspace);
         assert.ok(workspace.startsWith(`${runRepository.repositoryPath}/`));
         const taskHead = git(
           runRepository.repositoryPath,
@@ -241,31 +267,29 @@ test(
         sourceConfigBefore,
       }) => {
         const runner = makeRunner(["true"]);
-        const workspaces = [];
-        const recordedHooks = [];
+        const workspaces: string[] = [];
+        const recordedHooks: unknown[] = [];
         runner.adoptRunRepository({
           runRepository,
-          recordTaskWorkspace: (path) => workspaces.push(path),
+          recordTaskWorkspace: (path: string) => workspaces.push(path),
         });
         await runner.open(undefined, head, {
           recordSandboxHooks: async (outcome) => recordedHooks.push(outcome),
         });
         // The coordinator copied husky's generated hooks into the model sandbox's worktree.
-        assert.equal(
-          recordedHooks[0]?.outcome,
-          "copied",
-          JSON.stringify(recordedHooks),
-        );
-        assert.equal(recordedHooks[0].directory, ".husky/_");
+        const [hooks] = recordedHooks;
+        assert.ok(isRecord(hooks), JSON.stringify(recordedHooks));
+        assert.equal(hooks.outcome, "copied", JSON.stringify(recordedHooks));
+        assert.equal(hooks.directory, ".husky/_");
         const guard = await runner.sourceGitGuard();
         await guard.around(async () => {
           git(source, "update-ref", "refs/checkpoints/host", head);
-          const result = await runner.sandbox.exec(
+          const result = await sandboxOf(runner).exec(
             "git commit --allow-empty -q -m 'feat: native work'",
           );
           assert.equal(result.exitCode, 0, result.stdout + result.stderr);
         });
-        await assertModelSandboxHooks(runner.sandbox);
+        await assertModelSandboxHooks(sandboxOf(runner));
         for (const ref of [
           "refs/checkpoints/forged",
           "refs/tags/forged",
@@ -275,19 +299,20 @@ test(
           // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           await assert.rejects(
             guard.around(async () => {
-              const result = await runner.sandbox.exec(
+              const result = await sandboxOf(runner).exec(
                 `git update-ref ${ref} HEAD`,
               );
               assert.equal(result.exitCode, 0, result.stderr);
             }),
             /git data/u,
           );
-        await runner.sandbox.exec(
+        await sandboxOf(runner).exec(
           "echo retained > untracked.txt && echo dirty > package.json",
         );
         // Closing after a failure keeps committed, dirty and untracked work in the run repository.
         await runner.close({ discard: true });
         const [workspace] = workspaces;
+        assert.ok(workspace);
         assert.ok(workspace.startsWith(`${runRepository.repositoryPath}/`));
         assert.equal(
           await readFile(join(workspace, "untracked.txt"), "utf8"),
@@ -322,22 +347,21 @@ test(
   { skip: skipReason() },
   async () => {
     await withNativeRun(async ({ head, runRepository, makeRunner }) => {
-      const workspaces = [];
+      const workspaces: string[] = [];
       const first = makeRunner([
         "echo recovered > work.txt && git add work.txt",
         commit("feat: recovered work"),
       ]);
-      assert.equal(
-        (
-          await first.run("checks", {
-            runRepository,
-            recordTaskWorkspace: (path) => workspaces.push(path),
-            currentHead: head,
-            checkAttempt: 1,
-          })
-        ).result,
-        "passed",
+      const firstResult = await first.run(
+        "checks",
+        phaseContext(head, {
+          runRepository,
+          recordTaskWorkspace: (path: string) => workspaces.push(path),
+          checkAttempt: 1,
+        }),
       );
+      assert.ok(isRecord(firstResult));
+      assert.equal(firstResult.result, "passed");
       await first.close();
       // What the engine persists after the phase: the saved run's head and workspace.
       const taskHead = git(
@@ -346,10 +370,12 @@ test(
         runRepository.taskRef,
       );
       assert.notEqual(taskHead, head);
+      const [firstWorkspace] = workspaces;
+      assert.ok(firstWorkspace);
       const saved = {
         ...runRepository,
         currentHead: taskHead,
-        taskWorkspace: workspaces[0],
+        taskWorkspace: firstWorkspace,
       };
 
       // A fresh runner (a new process) reopens exactly that repository, never the source, at the saved head.
@@ -357,12 +383,12 @@ test(
       const second = makeRunner(["true"], []);
       second.adoptRunRepository({
         runRepository: saved,
-        recordTaskWorkspace: (path) => workspaces.push(path),
+        recordTaskWorkspace: (path: string) => workspaces.push(path),
       });
       await second.open(undefined, taskHead);
       assert.equal(await second.readHead(), taskHead);
-      assert.equal(workspaces.at(-1), workspaces[0]);
-      await second.sandbox.exec("echo kept > untracked.txt");
+      assert.equal(workspaces.at(-1), firstWorkspace);
+      await sandboxOf(second).exec("echo kept > untracked.txt");
       await second.close();
 
       // Dirty and untracked work stops a later open without being cleaned or discarded.
@@ -376,7 +402,7 @@ test(
         /retained untouched/u,
       );
       assert.equal(
-        await readFile(join(workspaces[0], "untracked.txt"), "utf8"),
+        await readFile(join(firstWorkspace, "untracked.txt"), "utf8"),
         "kept\n",
       );
       assert.equal(
