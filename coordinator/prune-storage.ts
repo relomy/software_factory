@@ -32,14 +32,12 @@ export async function allocatedBytes(path: string, seen: Set<string>) {
 
 const OWNER_ACCESS = 0o700;
 
-// Removes a tree without following links, opening up a read-only directory it is about to empty (and putting it back if
-// it stays), and without leaving the filesystem it started on.
+// Removes a tree without following links or leaving its filesystem. A read-only directory is opened up to be emptied.
 async function removeTree(path: string, device: number): Promise<void> {
   const stats = await lstat(path);
   if (stats.dev !== device)
     throw new Error("crosses a filesystem boundary; left in place");
   if (!stats.isDirectory()) return unlink(path);
-  // Emptying a directory needs its owner's read, write and search bits; a directory of another user fails here.
   const opened = (stats.mode & OWNER_ACCESS) !== OWNER_ACCESS;
   if (opened) await chmod(path, stats.mode | OWNER_ACCESS);
   try {

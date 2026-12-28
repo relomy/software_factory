@@ -140,9 +140,9 @@ async function removableByGit(root: string, subpath: string) {
   return tracked.stdout === "";
 }
 
-// The entries of a directory, or none of one that cannot be listed: the removal lists a directory before it deletes
-// anything beneath it, so nothing under an unreadable one goes.
-async function listable(directory: string): Promise<Dirent[]> {
+// The entries of a directory, or undefined for one that cannot be listed. The removal can open such a directory and
+// delete what is in it, so what it holds is unknown, not nothing.
+async function listable(directory: string): Promise<Dirent[] | undefined> {
   try {
     return await readdir(directory, { withFileTypes: true });
   } catch (error) {
@@ -151,7 +151,7 @@ async function listable(directory: string): Promise<Dirent[]> {
       "code" in error &&
       (error.code === "EACCES" || error.code === "EPERM")
     )
-      return [];
+      return undefined;
     throw error;
   }
 }
@@ -159,24 +159,27 @@ async function listable(directory: string): Promise<Dirent[]> {
 // A case-insensitive disk opens `.GIT` as `.git`; on any disk the name is taken for a repository.
 const isGitEntry = (name: string) => name.toLowerCase() === ".git";
 
-// Whether a `.git` entry lies anywhere in the tree, links not followed.
-async function holdsRepository(directory: string): Promise<boolean> {
-  for (const entry of await listable(directory)) {
-    if (isGitEntry(entry.name)) return true;
-    if (
-      entry.isDirectory() &&
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one directory at a time.
-      (await holdsRepository(join(directory, entry.name)))
-    )
-      return true;
+// Why the tree may hold a repository: a `.git` entry anywhere in it, links not followed, or a directory in it that
+// cannot be listed, returned as `unlisted`. Undefined when it holds none.
+async function repositoryHold(
+  directory: string,
+): Promise<{ unlisted?: string } | undefined> {
+  const entries = await listable(directory);
+  if (entries === undefined) return { unlisted: directory };
+  for (const entry of entries) {
+    if (isGitEntry(entry.name)) return {};
+    if (!entry.isDirectory()) continue;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one directory at a time.
+    const hold = await repositoryHold(join(directory, entry.name));
+    if (hold !== undefined) return hold;
   }
-  return false;
+  return undefined;
 }
 
 /**
  * The dependency directories of one checkout that can go (`found`). Another worktree or a nested repository (a `.git`
- * entry) is not walked, as this checkout's git says nothing of its files. A directory that holds one is not removed or
- * walked; it is returned in `held`, and its run is then skipped.
+ * entry) is not walked, as this checkout's git says nothing of its files. A directory that may hold one is not removed
+ * or walked; why is returned in `held`, and its run is then skipped.
  */
 export async function findDependencyDirectories(root: string) {
   const found: string[] = [];
@@ -193,8 +196,11 @@ export async function findDependencyDirectories(root: string) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
         if (await removableByGit(root, relative(root, path))) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one directory at a time.
-          if (!isLink && (await holdsRepository(path))) held.push(path);
-          else found.push(path);
+          const hold = isLink ? undefined : await repositoryHold(path);
+          if (hold === undefined) found.push(path);
+          else if (hold.unlisted === undefined)
+            held.push(`${path} holds a git repository`);
+          else held.push(`${hold.unlisted} cannot be listed`);
           continue;
         }
       }
