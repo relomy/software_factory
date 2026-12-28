@@ -299,8 +299,8 @@ export async function runFixTurn(
     checking?: FixChecking;
     checks?: readonly string[];
     // The implement run's review: its own fix prompt, filled with these arguments.
-    implement?: Record<string, string | null | undefined>;
-    describable?: Record<string, string | null | undefined>;
+    implement?: PromptValues;
+    describable?: PromptValues;
     capture?: CaptureRead;
   },
 ): Promise<FixReport> {
