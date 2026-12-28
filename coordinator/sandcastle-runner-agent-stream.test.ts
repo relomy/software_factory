@@ -120,16 +120,14 @@ test("a stream cut at the size cap is byte-identical to its fixture", async (t) 
 
 test("a failing stream write is recorded once and the phase still completes", async (t) => {
   const errors: string[] = [];
+  // A host without GNU sed logs its own line, so only the stream's lines count.
   t.mock.method(console, "error", (message: string) => {
-    errors.push(message);
+    if (message.startsWith("Could not write the agent stream diagnostics"))
+      errors.push(message);
   });
   const { result } = await phaseStreaming(t, ['{"a":1}', '{"b":2}'], (path) =>
     mkdir(path),
   );
   assert.partialDeepStrictEqual(result, { result: "question" });
   assert.equal(errors.length, 1);
-  assert.match(
-    errors[0] ?? "",
-    /Could not write the agent stream diagnostics/u,
-  );
 });
