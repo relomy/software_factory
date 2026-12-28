@@ -1,39 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, relative, sep } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
-import { psAvailable } from "../coordinator/test-capabilities.ts";
 import { childEnv } from "./test-support/child-env.ts";
 
 import {
-  directGitEnv,
-  hostLimits,
-  suiteTimeoutFromEnv,
-} from "./run-unit-tests.mjs";
-
-const runner = new URL("./run-unit-tests.mjs", import.meta.url);
-const hang = fixture("unit-test-hang.ts");
-const failure = fixture("unit-test-failure.ts");
-const skipWithoutPs = psAvailable() ? false : "sandbox denies /bin/ps";
-
-function fixture(name) {
-  return relative(
-    process.cwd(),
-    fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)),
-  );
-}
+  failure,
+  hang,
+  runner,
+  skipWithoutPs,
+} from "./run-unit-tests-fixture.ts";
+import { hostLimits, suiteTimeoutFromEnv } from "./run-unit-tests.mjs";
 
 const totals = "tests 1 · pass 1 · fail 0 · skipped 0 · todo 0\n";
 
@@ -47,10 +28,6 @@ function writePassingFiles(root, count, { slowFirst = false } = {}) {
     );
     return file;
   });
-}
-
-function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
@@ -70,69 +47,6 @@ function assertTotalsThenSlowest(stdout, expectedTotals = totals) {
     stdout,
   );
 }
-
-function runFixture(
-  testTimeoutMs,
-  env = process.env,
-  denyPs = false,
-  files = [hang, failure],
-) {
-  return spawnSync(
-    process.execPath,
-    [
-      "--input-type=module",
-      "--eval",
-      `import { runUnitTests } from ${JSON.stringify(runner.href)};
-       process.exitCode = await runUnitTests(process.argv.slice(1), {
-         testTimeoutMs: ${testTimeoutMs},
-         suiteTimeoutMs: 2500,
-         ${denyPs ? 'listProcesses: () => { throw new Error("spawnSync /bin/ps EPERM"); }' : ""}
-       });`,
-      ...files,
-    ],
-    { env: childEnv(env), encoding: "utf8", timeout: 15000 },
-  );
-}
-
-test(
-  "reports the assertion and the named test timeout before killing a stalled file",
-  { skip: skipWithoutPs },
-  (t) => {
-    const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
-    // Top-level await is not subject to --test-timeout, so this file takes about
-    // a second on its own, clearly longer than the immediately failing file.
-    const slowFile = join(root, "slow.test.mjs");
-    writeFileSync(
-      slowFile,
-      `import { setTimeout } from "node:timers/promises";\nawait setTimeout(1000);\n`,
-    );
-    const slow = relative(process.cwd(), slowFile);
-    const result = runFixture(1000, process.env, false, [slow, failure, hang]);
-    assert.ifError(result.error);
-    assert.equal(result.status, 1);
-    assert.ok(
-      result.stderr.includes(
-        `${failure} — fixture fails immediately\n  fixture assertion\n`,
-      ),
-      result.stderr,
-    );
-    assert.ok(
-      result.stderr.includes(
-        `${hang} — fixture never resolves\n  test timed out after 1000ms\n`,
-      ),
-      result.stderr,
-    );
-    assert.match(
-      result.stderr,
-      new RegExp(
-        `\\nFinished files, slowest first:\\n  \\d+\\.\\ds  ${escapeRegExp(slow)}\\n  \\d+\\.\\ds  ${escapeRegExp(failure)}\\nUnit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`,
-      ),
-      result.stderr,
-    );
-    assert.ok(!result.stdout.includes("slowest files"), result.stdout);
-  },
-);
 
 test("a passing run names the five slowest files, slowest first", (t) => {
   const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
@@ -367,90 +281,6 @@ test("commits with the supplied identity and keeps fixtures out of /tmp", () => 
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("the suite deadline kills the primary process group when ps fails", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pidFile = join(root, "pid");
-  const result = runFixture(
-    30000,
-    { ...process.env, UNIT_TEST_FIXTURE_PRIMARY_PID_FILE: pidFile },
-    true,
-  );
-  const pid = Number(readFileSync(pidFile, "utf8"));
-  let alive = true;
-  try {
-    process.kill(pid, 0);
-  } catch (error) {
-    if (error.code === "EPERM") {
-      t.skip("permission denied when checking fixture process liveness");
-      return;
-    }
-    if (error.code !== "ESRCH") throw error;
-    alive = false;
-  }
-  if (alive) {
-    t.after(() => process.kill(pid, "SIGKILL"));
-    assert.fail(`hung fixture process ${pid} survived the suite deadline`);
-  }
-  assert.ifError(result.error);
-  assert.equal(result.status, 1);
-  // The tree-walk notice follows this line on stderr, so the match ends at the newline.
-  assert.match(
-    result.stderr,
-    new RegExp(
-      `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n`,
-    ),
-    result.stderr,
-  );
-  assert.deepEqual(
-    result.stderr
-      .split("\n")
-      .filter((line) => line.includes("tree walk skipped")),
-    ["Unit suite process tree walk skipped: spawnSync /bin/ps EPERM"],
-  );
-});
-
-test(
-  "the suite deadline kills descendants in detached process groups",
-  { skip: skipWithoutPs },
-  async (t) => {
-    const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
-    const pidFile = join(root, "pid");
-    const result = runFixture(10000, {
-      ...process.env,
-      UNIT_TEST_FIXTURE_PID_FILE: pidFile,
-    });
-    const pid = Number(readFileSync(pidFile, "utf8"));
-    t.after(() => {
-      if (isRunning(pid)) process.kill(pid, "SIGKILL");
-    });
-    assert.ifError(result.error);
-    assert.equal(result.status, 1);
-    assert.ok(
-      new RegExp(
-        `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`,
-      ).test(result.stderr),
-      result.stderr,
-    );
-    if (isRunning(pid)) await setTimeout(250);
-    assert.equal(
-      isRunning(pid),
-      false,
-      "detached fixture child survived the deadline",
-    );
-  },
-);
-
-function isRunning(pid) {
-  const result = spawnSync("/bin/ps", ["-p", String(pid), "-o", "stat="], {
-    encoding: "utf8",
-  });
-  assert.ifError(result.error);
-  const state = result.stdout.trim();
-  return state.length > 0 && !state.startsWith("Z");
-}
-
 test("the test child gets no provider credentials or overrides from the parent", (t) => {
   const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -499,118 +329,4 @@ test("compile cache lives in the isolated root and reaches child nodes", () => {
   const result = runRunner([probe], { env });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr + result.stdout);
-});
-
-// A stand-in for the Command Line Tools tree: usr/bin/git plus the two
-// directories git locates relative to its own real binary.
-function fakeGitTree(t) {
-  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const usr = join(realpathSync(root), "tools", "usr");
-  mkdirSync(join(usr, "bin"), { recursive: true });
-  mkdirSync(join(usr, "libexec", "git-core"), { recursive: true });
-  mkdirSync(join(usr, "share", "git-core", "templates"), { recursive: true });
-  writeFileSync(join(usr, "bin", "git"), "#!/bin/sh\n", { mode: 0o755 });
-  return { root, usr };
-}
-
-test("on darwin the runner puts the real git first on PATH with its exec and template dirs", (t) => {
-  const { root, usr } = fakeGitTree(t);
-  const env = directGitEnv(root, {
-    platform: "darwin",
-    path: "/usr/bin:/bin",
-    resolveGit: () => join(usr, "bin", "git"),
-  });
-  const [shimDir, ...rest] = env.PATH.split(delimiter);
-  assert.equal(rest.join(delimiter), "/usr/bin:/bin");
-  assert.equal(realpathSync(join(shimDir, "git")), join(usr, "bin", "git"));
-  assert.equal(env.GIT_EXEC_PATH, join(usr, "libexec", "git-core"));
-  assert.equal(
-    env.GIT_TEMPLATE_DIR,
-    join(usr, "share", "git-core", "templates"),
-  );
-  // Git finds these two beside the directory it is started from.
-  for (const dir of ["libexec", "share"]) {
-    assert.equal(
-      realpathSync(join(dirname(shimDir), dir, "git-core")),
-      join(usr, dir, "git-core"),
-    );
-  }
-});
-
-// A Seatbelt sandbox takes PATH from the runner but not GIT_EXEC_PATH, so a git
-// started there finds its own files from where it was started. Apple git that
-// cannot falls back to /Applications/Xcode.app, which the sandbox cannot read.
-test(
-  "the git the runner puts on PATH finds its own files without the runner's variables",
-  { skip: process.platform !== "darwin" && "needs the Command Line Tools git" },
-  (t) => {
-    const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
-    const env = directGitEnv(root, { path: "/usr/bin:/bin" });
-    // The system gitconfig is found the same way, from the prefix git derives
-    // from where it was started. `--html-path` reports a path from that prefix
-    // without needing any file to exist, so it holds on a host with no Xcode
-    // too. Under /Applications is the failure this guards against.
-    const html = spawnSync("git", ["--html-path"], {
-      env: { PATH: env.PATH },
-      encoding: "utf8",
-    });
-    assert.equal(html.status, 0, html.stderr);
-    const prefix = join(root, "git-usr") + sep;
-    assert.ok(
-      html.stdout.trim().startsWith(prefix),
-      `git derived its prefix as ${html.stdout.trim()}, not inside ${prefix}`,
-    );
-    assert.ok(!html.stdout.includes("/Applications/"), html.stdout);
-    const result = spawnSync("git", ["--exec-path"], {
-      env: { PATH: env.PATH },
-      encoding: "utf8",
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(
-      realpathSync(result.stdout.trim()),
-      realpathSync(env.GIT_EXEC_PATH),
-    );
-  },
-);
-
-test("off darwin the runner leaves the environment alone and does not resolve git", () => {
-  const env = directGitEnv("/unused", {
-    platform: "linux",
-    path: "/usr/bin",
-    resolveGit: () => assert.fail("resolved git off darwin"),
-  });
-  assert.deepEqual(env, {});
-});
-
-test("on darwin a git whose exec or template dir is missing fails the run, with nothing half-set", (t) => {
-  const { root, usr } = fakeGitTree(t);
-  rmSync(join(usr, "libexec"), { recursive: true });
-  assert.throws(
-    () =>
-      directGitEnv(root, {
-        platform: "darwin",
-        path: "/usr/bin",
-        resolveGit: () => join(usr, "bin", "git"),
-      }),
-    /GIT_EXEC_PATH.*does not exist/,
-  );
-});
-
-test("on darwin a git that cannot be resolved fails the run", (t) => {
-  const { root } = fakeGitTree(t);
-  assert.throws(
-    () =>
-      directGitEnv(root, {
-        platform: "darwin",
-        path: "/usr/bin",
-        resolveGit: () => {
-          throw new Error(
-            "xcrun did not resolve Git inside Command Line Tools",
-          );
-        },
-      }),
-    /xcrun did not resolve/,
-  );
 });
