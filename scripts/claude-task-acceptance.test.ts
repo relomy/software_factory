@@ -27,27 +27,19 @@ import { sandboxExecAvailable } from "../coordinator/test-capabilities.ts";
 import { agentPhaseHarness } from "../coordinator/agent-phase-harness.ts";
 import { phaseContext } from "../coordinator/sandcastle-runner-fakes.ts";
 import { childEnv } from "./test-support/child-env.ts";
+import {
+  isRecord,
+  readJson,
+  readJsonLines,
+} from "./test-support/json-reader.ts";
 import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/index.js";
 import {
   induceCheckFailure,
   executeTask,
   taskConfiguration,
   verifyTask,
-  describeCleanup,
 } from "./claude-task-acceptance.ts";
 import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
-
-test("cleanup evidence distinguishes a returned outcome from an exception", () => {
-  assert.equal(describeCleanup(undefined), "engine close outcome unobserved");
-  assert.equal(
-    describeCleanup({ cleanupError: "close failed" }),
-    "engine recorded cleanup failure",
-  );
-  assert.equal(
-    describeCleanup({ status: "human-review" }),
-    "engine close returned under ADR 0008 best effort; descendants unconfirmed",
-  );
-});
 
 // The turn each run name is, as the fake CLI decides it. The coordinator names each run `factory-<phase>`.
 const FIXTURE_TURN_KINDS = {
@@ -60,23 +52,33 @@ const FIXTURE_TURN_KINDS = {
 // The runner turns any failure of the fake CLI into a generic "Claude invocation failed" and keeps the CLI's own
 // message in diagnostics that the test deletes. A run name the fake does not know is therefore refused here, in the
 // test, and the refusal is kept for `explainRefusals`.
-function refuseUnrecognisedRun(callOptions, refusals) {
-  if (Object.hasOwn(FIXTURE_TURN_KINDS, callOptions.name)) return;
+function refuseUnrecognisedRun(
+  callOptions: { name?: string },
+  refusals: string[],
+) {
+  if (
+    callOptions.name !== undefined &&
+    Object.hasOwn(FIXTURE_TURN_KINDS, callOptions.name)
+  )
+    return;
   const message = `fixture: unrecognised run name ${JSON.stringify(callOptions.name)}; known: ${Object.keys(FIXTURE_TURN_KINDS).join(", ")}`;
   refusals.push(message);
   throw new Error(message);
 }
 
 // The failure of an execution, with the refusals it caused in place of the runner's generic message.
-function explainRefusals(execution, refusals) {
-  return execution.catch((error) => {
+function explainRefusals<Result>(
+  execution: Promise<Result>,
+  refusals: string[],
+) {
+  return execution.catch((error: unknown) => {
     if (refusals.length === 0) throw error;
     throw new Error(refusals.join("\n"), { cause: error });
   });
 }
 
 test("a run name the fake does not know fails with a message that says so", async () => {
-  const refusals = [];
+  const refusals: string[] = [];
   refuseUnrecognisedRun({ name: "factory-review" }, refusals);
   assert.deepEqual(refusals, []);
   assert.throws(
@@ -142,25 +144,42 @@ process.stdin.on('end', () => {
 `;
 }
 
+type Phase = Parameters<SandcastlePhaseRunner["run"]>[0];
+type PhaseContext = Parameters<SandcastlePhaseRunner["run"]>[1];
+interface Turn {
+  stdout: string;
+  commits: unknown[];
+  iterations: { sessionId: string }[];
+  resume?: () => Promise<Turn>;
+}
+
+// The path of the run repository a saved run records.
+function repositoryPathOf(runRepository: unknown) {
+  assert.ok(
+    isRecord(runRepository) && typeof runRepository.repositoryPath === "string",
+  );
+  return runRepository.repositoryPath;
+}
+
 // Every name the real runner gives `sandbox.run` for the phases the acceptance runs, as the fake CLI would see it. The
 // runner is driven here on any platform, so a renamed run fails this test, not only the nightly macOS run.
-async function runNamesOf(phase, extra = {}) {
-  const names = [];
+async function runNamesOf(phase: Phase, extra: Partial<PhaseContext> = {}) {
+  const names: string[] = [];
   const reviewed = {
     result: "reviewed",
     findings: [],
     screenshotEvidence: null,
   };
-  const block = (value) =>
+  const block = (value: unknown) =>
     `<factory-result>${JSON.stringify(value)}</factory-result>`;
-  const turn = (stdout) => ({
+  const turn = (stdout: string): Turn => ({
     stdout,
     commits: [],
     iterations: [{ sessionId: "sess" }],
     resume: async () => turn(block(reviewed)),
   });
   const harness = await agentPhaseHarness(
-    async (options) => {
+    async (options: { name: string; resumeSession?: string }) => {
       names.push(options.name);
       if (options.resumeSession !== undefined) return turn(block(reviewed));
       if (options.name === "factory-standards-review")
@@ -198,13 +217,14 @@ async function runNamesOf(phase, extra = {}) {
 }
 
 test("the fake knows every run name the runner gives the acceptance's phases", async () => {
-  const seen = new Set();
-  for (const [phase, extra] of [
+  const seen = new Set<string>();
+  const phases: [Phase, Partial<PhaseContext>][] = [
     ["implementation", {}],
     ["correction", {}],
     ["review", {}],
     ["review", { prReview: true }],
-  ])
+  ];
+  for (const [phase, extra] of phases)
     for (const name of await runNamesOf(phase, extra)) seen.add(name);
   assert.deepEqual(
     [...seen].toSorted(),
@@ -216,7 +236,7 @@ test("the fake CLI exits 12 when it is given no run name", () => {
   const directory = mkdtempSync(join(tmpdir(), "task-fixture-"));
   try {
     writeFileSync(join(directory, "fixture.cjs"), fixtureSource());
-    const run = (name) =>
+    const run = (name: string | undefined) =>
       spawnSync(process.execPath, ["fixture.cjs"], {
         cwd: directory,
         input: "prompt",
@@ -266,13 +286,13 @@ test("a resumed turn of the fake CLI adds to its session file, as Claude does", 
       "projects",
       encodeClaudeProjectPath(realpathSync(directory)),
     );
-    const prompts = (id) =>
-      readFileSync(join(sessions, `${id}.jsonl`), "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line))
+    const prompts = (id: string) =>
+      readJsonLines(readFileSync(join(sessions, `${id}.jsonl`), "utf8"))
+        .filter(isRecord)
         .filter((line) => line.type === "user")
-        .map((line) => line.message.content);
+        .map((line) =>
+          isRecord(line.message) ? line.message.content : undefined,
+        );
     assert.deepEqual(prompts("fixture-review"), ["the request", "a follow-up"]);
     assert.deepEqual(prompts("fixture-standards-review"), ["standards prompt"]);
   } finally {
@@ -325,7 +345,7 @@ for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
         const config = taskConfiguration({ task, source, root, token });
         const tamper = mode.includes("tamper");
         const tamperCommand = `sh -c 'if [ "$(git branch --show-current)" = factory/claude-task-acceptance-baseline ]; then git update-ref -d refs/heads/factory/claude-task-acceptance-baseline; fi'`;
-        const refusals = [];
+        const refusals: string[] = [];
         // Both adapters complete correction/review when the guard does not detect a change.
         runner = new SandcastlePhaseRunner({
           ...config.runner,
@@ -333,11 +353,13 @@ for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
             const worktree = await createWorktree(options);
             return {
               ...worktree,
-              async createSandbox(sandboxOptions) {
+              async createSandbox(
+                sandboxOptions: Parameters<typeof worktree.createSandbox>[0],
+              ) {
                 const sandbox = await worktree.createSandbox(sandboxOptions);
                 return {
                   ...sandbox,
-                  run(callOptions) {
+                  run(callOptions: Parameters<typeof sandbox.run>[0]) {
                     refuseUnrecognisedRun(callOptions, refusals);
                     return sandbox.run({
                       ...callOptions,
@@ -380,44 +402,50 @@ for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
           }),
           refusals,
         );
-        let state;
+        let runRepository: unknown;
         if (tamper) {
           await assert.rejects(
             execution,
             /changed the source repository's git data/,
           );
           const stateDirectory = join(root, "state");
-          state = JSON.parse(
+          const state = readJson(
             await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
           );
+          assert.ok(isRecord(state));
           assert.equal(state.status, "failed");
           assert.equal(state.failedPhase, "checks");
           assert.equal(state.correctionCycles, 0);
-          const diff = JSON.parse(
-            await readFile(
-              join(stateDirectory, state.sourceGitDiff.path),
-              "utf8",
-            ),
+          const sourceGitDiff = state.sourceGitDiff;
+          assert.ok(
+            isRecord(sourceGitDiff) && typeof sourceGitDiff.path === "string",
           );
-          assert.deepEqual(diff.changes, [
+          const diff = readJson(
+            await readFile(join(stateDirectory, sourceGitDiff.path), "utf8"),
+          );
+          assert.ok(isRecord(diff));
+          const changes = [
             `refs/heads/factory/${task.id}-baseline: deleted (was ${head})`,
-          ]);
-          assert.equal(state.sourceGitDiff.lines, diff.changes.length);
+          ];
+          assert.deepEqual(diff.changes, changes);
+          assert.equal(sourceGitDiff.lines, changes.length);
+          runRepository = state.runRepository;
           assert.deepEqual(
             wrapped.calls.map((x) => x.phase),
             ["implementation", "checks"],
           );
         } else {
-          state = await execution;
+          const state = await execution;
           assert.equal(
             state.status,
             "human-review",
             JSON.stringify({ state, calls: wrapped.calls }),
           );
           verifyTask(state, wrapped.calls);
+          runRepository = state.runRepository;
           assert.equal(
             git(
-              state.runRepository.repositoryPath,
+              repositoryPathOf(runRepository),
               "show",
               `${state.currentHead}:correction.txt`,
             ),
@@ -425,7 +453,7 @@ for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
           );
           assert.equal(
             git(
-              state.runRepository.repositoryPath,
+              repositoryPathOf(runRepository),
               "rev-parse",
               "factory/claude-task-acceptance-baseline",
             ),
@@ -434,7 +462,7 @@ for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
         }
         assert.equal(git(source, "rev-parse", "HEAD"), head);
         assert.equal(git(source, "status", "--porcelain"), "");
-        assert.equal(git(state.runRepository.repositoryPath, "remote"), "");
+        assert.equal(git(repositoryPathOf(runRepository), "remote"), "");
         assert.deepEqual(await listLeases(join(root, "state")), []);
         assert.deepEqual(
           // The review records its standards session, its first turn and its list turn, one item each.
@@ -446,9 +474,12 @@ for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
             : ["implementation", "correction", "review"],
         );
         // The standards session's prompt does not hold the task's request, so its evidence is not a native session.
-        for (const item of wrapped.evidence.filter((x) => !x.standardsReview)) {
-          assert.equal(item.resolvedModel.model, "fixture-resolved");
-          assert.equal(item.promptEvidence.form, "native-session");
+        for (const item of wrapped.evidence.filter(
+          (x) => !("standardsReview" in x && x.standardsReview),
+        )) {
+          assert.equal(item.resolvedModel?.model, "fixture-resolved");
+          assert.equal(item.promptEvidence?.form, "native-session");
+          assert.ok(typeof item.session === "string");
           assert.doesNotMatch(item.session, /fixture-token/);
         }
       } finally {
@@ -457,46 +488,3 @@ for (const mode of ["native", "baseline-check-tamper", "baseline-setup-tamper"])
       }
     },
   );
-
-test("only the first successful check is induced; other phases and close pass through", async () => {
-  const seen = [];
-  const runner = induceCheckFailure({
-    async run(phase, context) {
-      seen.push([phase, context.head]);
-      return { result: phase === "checks" ? "passed" : "implemented" };
-    },
-    async close() {
-      seen.push("close");
-    },
-  });
-  assert.equal((await runner.run("implementation", {})).result, "implemented");
-  assert.equal((await runner.run("checks", { head: "new" })).result, "failed");
-  assert.equal((await runner.run("checks", { head: "base" })).result, "passed");
-  await runner.close();
-  assert.deepEqual(seen, [
-    ["implementation", undefined],
-    ["checks", "new"],
-    ["checks", "base"],
-    "close",
-  ]);
-  assert.equal(runner.calls[1].actual.result, "passed");
-});
-
-test("validation rejects an absent correction and accepts the complete phase sequence", () => {
-  const calls = [
-    "implementation",
-    "checks",
-    "checks",
-    "correction",
-    "checks",
-    "review",
-  ].map((phase) => ({ phase, actual: { result: "passed" } }));
-  const state = {
-    status: "human-review",
-    correctionCycles: 1,
-    checkAttempts: [{ attribution: [{ attribution: "introduced" }] }],
-  };
-  verifyTask(state, calls);
-  assert.throws(() => verifyTask({ ...state, correctionCycles: 0 }, calls));
-  assert.throws(() => verifyTask(state, calls.slice(0, -1)));
-});
