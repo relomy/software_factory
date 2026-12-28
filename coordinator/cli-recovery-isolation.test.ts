@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 import {
   createScratchRepo,
   git,
@@ -43,7 +44,9 @@ for (const isolated of [true, false])
       createScratchRepo(host);
       git(host, "add", ".");
       git(host, "commit", "-q", "-m", "seed");
-      const { main } = await import(pathToFileURL(join(coordinator, "cli.ts")));
+      const { main } = await import(
+        pathToFileURL(join(coordinator, "cli.ts")).href
+      ).then((cli: typeof import("./cli.ts")) => cli);
       const output = join(host, "acceptance.log");
       await writeFile(output, "acceptance started\n");
       const stateDir = join(root, "state");
@@ -55,8 +58,8 @@ for (const isolated of [true, false])
       const args = ["run", "--task", taskPath, "--state-dir", stateDir];
       const deps = {
         ...(isolated ? { coordinatorIdentity } : {}),
-        createPhaseRunner: () => ({
-          async run(phase, context) {
+        createPhaseRunner: async () => ({
+          async run(phase: string, context: { currentHead: string }) {
             // Model/check output grows after identity capture, just as redirected suite output does.
             await appendFile(output, `${phase}\n`);
             return phase === "implementation"
@@ -78,10 +81,9 @@ for (const isolated of [true, false])
       assert.match(await readFile(output, "utf8"), /checks/);
       if (isolated) {
         assert.equal(await main([...args, "--resume-checks"], deps), 2);
-        assert.deepEqual(
-          JSON.parse(await readFile(statePath, "utf8")).coordinatorIdentity,
-          coordinatorIdentity,
-        );
+        const record = readJson(await readFile(statePath, "utf8"));
+        assert.ok(isRecord(record));
+        assert.deepEqual(record.coordinatorIdentity, coordinatorIdentity);
         const saved = await readFile(statePath, "utf8");
         await assert.rejects(
           main([...args, "--resume-checks"], {

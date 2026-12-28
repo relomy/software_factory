@@ -219,9 +219,6 @@
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/cli-implement-routing.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/cli-implement-unstarted.test.ts": {
     "typescript(consistent-type-assertions)": 1
   },
@@ -276,9 +273,6 @@
   "coordinator/cli-output.ts": {
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/cli-recovery-isolation.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/cli-request-facts.ts": {
     "typescript(consistent-type-assertions)": 1
   },
@@ -300,9 +294,6 @@
     "typescript(no-unsafe-assignment)": 6,
     "typescript(no-unsafe-member-access)": 8
   },
-  "coordinator/cli-run-id.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/cli-setup-git-failure.test.ts": {
     "typescript(consistent-type-assertions)": 1
   },
@@ -310,9 +301,6 @@
     "typescript(no-unsafe-argument)": 1,
     "typescript(no-unsafe-assignment)": 4,
     "typescript(no-unsafe-member-access)": 10
-  },
-  "coordinator/cli-usage.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/cli.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -978,9 +966,6 @@
   },
   "coordinator/push-output.ts": {
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/readiness-retirement.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/recovery-classification.ts": {
     "typescript(consistent-type-assertions)": 1
