@@ -15,7 +15,12 @@ import {
   taskNamed,
 } from "./activity-fixtures.ts";
 
-async function withState(body) {
+interface StateDirs {
+  root: string;
+  state: string;
+}
+
+async function withState(body: (dirs: StateDirs) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "factory-admission-"));
   const state = join(root, "state");
   await mkdir(state);
@@ -26,13 +31,17 @@ async function withState(body) {
   }
 }
 
-const seed = (state, name, record) =>
+const seed = (state: string, name: string, record: unknown) =>
   writeFile(
     join(state, `${name}.json`),
     typeof record === "string" ? record : JSON.stringify(record),
   );
 
-const engineRecord = (taskId, status, extra = {}) => ({
+const engineRecord = (
+  taskId: string,
+  status: string,
+  extra: Record<string, unknown> = {},
+) => ({
   taskId,
   status,
   history: [],
@@ -40,10 +49,21 @@ const engineRecord = (taskId, status, extra = {}) => ({
   ...extra,
 });
 
-async function attempt(state, { canonical = state, id = "new-task" } = {}) {
+interface Outcome {
+  status?: unknown;
+  error?: unknown;
+}
+
+async function attempt(
+  state: string,
+  {
+    canonical = state,
+    id = "new-task",
+  }: { canonical?: string; id?: string } = {},
+) {
   const tracker = fakeTracker();
-  const phases = [];
-  const result = await runTask(
+  const phases: string[] = [];
+  const result: Outcome = await runTask(
     taskNamed(id),
     {
       run: (phase, context) => {
@@ -61,11 +81,11 @@ async function attempt(state, { canonical = state, id = "new-task" } = {}) {
         warn: () => {},
       },
     },
-  ).catch((error) => ({ error }));
+  ).catch((error: unknown) => ({ error }));
   return { result, tracker, phases };
 }
 
-const refusals = {
+const refusals: Record<string, [string, unknown, RegExp]> = {
   "an unresolved running engine record": [
     "older",
     engineRecord("older", "running", { sourceAssociation: SOURCE }),
@@ -180,6 +200,7 @@ test("unmanaged skips (no association, no-writers) are not subject to admission"
         coordinatorIdentity,
         activity: {
           skipReason: "missing-association",
+          createTracker: () => fakeTracker(),
           canonicalDirectory: state,
           warn: () => {},
         },
@@ -204,7 +225,7 @@ test("the selected task's own record is left to its existing recovery guards, ot
     assert.match(String(blocked.result.error), /Managed activity refused/);
   }));
 
-const readinessSideFiles = (task) => ({
+const readinessSideFiles = (task: string) => ({
   [`publication-${task}-readiness-1.json`]: {
     taskId: task,
     identity: `${task}/readiness-1`,
@@ -251,7 +272,7 @@ test("a readiness answer child's own record is an execution record and still blo
     assert.match(String(result.error), /unresolved running execution/);
   }));
 
-const executionShapedForeign = {
+const executionShapedForeign: Record<string, [string, unknown]> = {
   "an engine record that borrows a side-file name": [
     "answer-parent-comment-9",
     engineRecord("parent", "running"),

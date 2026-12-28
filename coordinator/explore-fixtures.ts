@@ -57,6 +57,8 @@ export interface SavedExploreRun {
   terminationReason: string;
   investigationOutcome: string | null;
   latestDraft: string;
+  experimentalEvidence: string;
+  evidenceDirectory: string;
   evidence: unknown[];
   publication: { status: string; error: string };
   linkedContext: unknown;
@@ -77,6 +79,7 @@ interface FixtureTask {
 export interface PhaseContext {
   signal: AbortSignal;
   draftDirectory: string;
+  evidenceDirectory: string;
   captureEvidence: (evidence: {
     returned: { stdout: string };
   }) => Promise<{ absolutePath: string }>;

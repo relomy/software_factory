@@ -8,11 +8,20 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { exploreResolved } from "./activity.ts";
-import { fakeTracker, operations } from "./activity-fixtures.ts";
 import { abandonSaved } from "./activity-repair-fixtures.ts";
-import { LABEL, withExploreFixture } from "./explore-activity-fixtures.ts";
+import { LABEL } from "./explore-activity-fixtures.ts";
+import {
+  fakeTracker,
+  operations,
+  withExploreFixture,
+  type ExploreActivityFixture,
+  type FakeTracker,
+} from "./explore-activity-typed-fixtures.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 
-const stuck = (labels = ["bug"]) =>
+type State = Record<string, unknown>;
+
+const stuck = (labels = ["bug"]): FakeTracker =>
   fakeTracker({
     labels,
     hooks: {
@@ -24,31 +33,49 @@ const stuck = (labels = ["bug"]) =>
 
 // An Explore record exactly as a crash strands it: the file saved when the investigation phase started, with the
 // activity accepted and the label added, and no end saved.
-async function crashedExplore(fixture, tracker = stuck()) {
-  let snapshot;
+async function crashedExplore(
+  fixture: ExploreActivityFixture,
+  tracker = stuck(),
+) {
+  let snapshot: { name: string; text: Buffer } | undefined;
   const seams = fixture.seams({
     tracker,
     run: async () => {
       const name = (await readdir(fixture.canonical)).find((item) =>
         /^explore-.*\.json$/u.test(item),
       );
+      assert.ok(name);
       snapshot = { name, text: await readFile(join(fixture.canonical, name)) };
       throw new Error("simulated crash");
     },
   });
   await fixture.run(fixture.args(), seams.dependencies);
+  assert.ok(snapshot);
   const taskId = snapshot.name.slice(0, -5);
   await writeFile(join(fixture.canonical, snapshot.name), snapshot.text);
-  const saved = JSON.parse(snapshot.text);
+  const saved = readJson(snapshot.text.toString());
+  assert.ok(isRecord(saved));
   assert.equal(saved.terminationReason, null);
   assert.equal(saved.finalEndedAt, undefined);
   return { taskId, tracker, saved };
 }
 
-const read = async (fixture, taskId) =>
-  JSON.parse(await readFile(join(fixture.canonical, `${taskId}.json`), "utf8"));
+const read = async (
+  fixture: ExploreActivityFixture,
+  taskId: string,
+): Promise<State> => {
+  const state = readJson(
+    await readFile(join(fixture.canonical, `${taskId}.json`), "utf8"),
+  );
+  assert.ok(isRecord(state));
+  return state;
+};
 
-const mutate = async (fixture, taskId, change) => {
+const mutate = async (
+  fixture: ExploreActivityFixture,
+  taskId: string,
+  change: (state: State) => unknown,
+) => {
   const state = await read(fixture, taskId);
   const replaced = change(state);
   await writeFile(
@@ -57,8 +84,22 @@ const mutate = async (fixture, taskId, change) => {
   );
 };
 
-const abandonEvent = (state) =>
-  state.events.find((event) => event.type === "operator-abandoned");
+const recordOf = (value: unknown): State => {
+  assert.ok(isRecord(value));
+  return value;
+};
+
+const eventsOf = (state: State): unknown[] => {
+  const { events } = state;
+  assert.ok(Array.isArray(events));
+  return events;
+};
+
+const isAbandonment = (event: unknown) =>
+  isRecord(event) && event.type === "operator-abandoned";
+
+const abandonEvent = (state: State) =>
+  recordOf(eventsOf(state).find(isAbandonment));
 
 test("a crashed Explore is abandoned locally with no label change and no rewrite of its end facts", () =>
   withExploreFixture(async (fixture) => {
@@ -76,7 +117,7 @@ test("a crashed Explore is abandoned locally with no label change and no rewrite
     assert.equal(after.terminationReason, "interrupted");
     // The abandonment is never rewritten into cleanup evidence.
     assert.equal(after.finalEndedAt, undefined);
-    assert.equal(abandonEvent(after).execution.kind, "explore");
+    assert.equal(recordOf(abandonEvent(after).execution).kind, "explore");
   }));
 
 test("an abandoned Explore record no longer blocks managed admission, and the one-time legacy cleanup unblocks it", () =>
@@ -126,29 +167,30 @@ test("an abandoned Explore record no longer blocks managed admission, and the on
     assert.equal(operations(tracker).includes("add"), true);
     // The abandoned legacy record is preserved.
     assert.equal(
-      abandonEvent(await read(fixture, "explore-legacy")).execution.kind,
+      recordOf(abandonEvent(await read(fixture, "explore-legacy")).execution)
+        .kind,
       "explore",
     );
   }));
 
-const evidenceRefusals = {
+const evidenceRefusals: Record<string, (state: State) => void> = {
   "an abandonment of another task": (state) => {
-    abandonEvent(state).execution.taskId = "explore-other";
+    recordOf(abandonEvent(state).execution).taskId = "explore-other";
   },
   "an abandonment of an engine execution": (state) => {
-    abandonEvent(state).execution.kind = "engine";
+    recordOf(abandonEvent(state).execution).kind = "engine";
   },
   "an abandonment of another run": (state) => {
-    abandonEvent(state).execution.runId = "explore-other";
+    recordOf(abandonEvent(state).execution).runId = "explore-other";
   },
   "an abandonment without the stopped-work attestation": (state) => {
-    abandonEvent(state).attestation.stoppedWorkAttested = false;
+    recordOf(abandonEvent(state).attestation).stoppedWorkAttested = false;
   },
   "an abandonment with an unreadable time": (state) => {
     abandonEvent(state).at = "yesterday";
   },
   "two abandonments": (state) => {
-    state.events.push({ ...abandonEvent(state) });
+    eventsOf(state).push({ ...abandonEvent(state) });
   },
   "an abandonment of a record with no recorded end": (state) => {
     delete state.endedAt;
@@ -157,11 +199,10 @@ const evidenceRefusals = {
     state.terminationReason = null;
   },
   "an abandonment that predates the current attempt": (state) => {
-    const index = state.events.findIndex(
-      (event) => event.type === "operator-abandoned",
-    );
-    const [event] = state.events.splice(index, 1);
-    state.events.unshift(event);
+    const events = eventsOf(state);
+    const index = events.findIndex(isAbandonment);
+    const [event] = events.splice(index, 1);
+    events.unshift(event);
   },
 };
 

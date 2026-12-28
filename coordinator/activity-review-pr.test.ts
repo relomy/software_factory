@@ -18,20 +18,42 @@ import { delimiter, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { main } from "./cli.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 import { fakeTracker } from "./activity-fixtures.ts";
 import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
-async function commitFile(repository, name, contents, message) {
+async function commitFile(
+  repository: string,
+  name: string,
+  contents: string,
+  message: string,
+) {
   await writeFile(join(repository, name), contents);
   git(repository, "add", ".");
   git(repository, "commit", "-q", "-m", message);
   return git(repository, "rev-parse", "HEAD");
 }
 
-async function withReview(body) {
+type Deps = NonNullable<Parameters<typeof main>[1]>;
+
+interface ReviewFixture {
+  root: string;
+  tracker: ReturnType<typeof fakeTracker>;
+  created: unknown[];
+  locked: number[];
+  pullRequest: { author: { login: string; association: string } } & Record<
+    string,
+    unknown
+  >;
+  deps: Deps;
+  canonical: string;
+  args: (...extra: string[]) => string[];
+}
+
+async function withReview(body: (fixture: ReviewFixture) => Promise<void>) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "factory-act-review-")),
   );
@@ -81,17 +103,21 @@ async function withReview(body) {
       author: { login: "operator", association: "OWNER" },
       body: "Human authored PR description with Closes #999\n",
     };
-    const locked = [];
+    const locked: number[] = [];
     const writeTracker = {
       ...tracker,
       getPullRequest: async () => pullRequest,
-      lockConversation: async ({ number }) => {
+      lockConversation: async ({
+        number,
+      }: {
+        number: number;
+      }): Promise<"locked"> => {
         locked.push(number);
         return "locked";
       },
     };
-    const created = [];
-    const deps = {
+    const created: unknown[] = [];
+    const deps: Deps = {
       createWriters: async () => ({
         identity: { mode: "gh-fallback", login: "operator" },
         tracker: writeTracker,
@@ -99,12 +125,12 @@ async function withReview(body) {
         discussionReader: async () => [],
         report: { local: true },
       }),
-      createActivityTracker: async (request) => {
+      createActivityTracker: async (request: unknown) => {
         created.push(request);
         return { tracker, identity: { mode: "gh-fallback", login: "op" } };
       },
-      createPhaseRunner: () => ({
-        async run(phase) {
+      createPhaseRunner: async () => ({
+        async run(phase: string) {
           if (phase === "checks")
             return { result: "failed", findings: ["red"] };
           throw new Error(`unexpected phase ${phase}`);
@@ -127,7 +153,7 @@ async function withReview(body) {
       pullRequest,
       deps,
       canonical,
-      args: (...extra) => [
+      args: (...extra: string[]) => [
         "run",
         "--task",
         taskPath,
@@ -150,8 +176,15 @@ async function withReview(body) {
   }
 }
 
-async function runCli(args, deps) {
-  const lines = { out: [], err: [] };
+interface CliLines {
+  out: string[];
+  err: string[];
+  code?: number;
+  thrown?: unknown;
+}
+
+async function runCli(args: string[], deps: Deps) {
+  const lines: CliLines = { out: [], err: [] };
   const { log, error } = console;
   console.log = (...parts) => lines.out.push(parts.join(" "));
   console.error = (...parts) => lines.err.push(parts.join(" "));
@@ -166,8 +199,16 @@ async function runCli(args, deps) {
   return lines;
 }
 
-const savedReview = async (canonical) =>
-  JSON.parse(await readFile(join(canonical, "review-7.json"), "utf8"));
+const savedReview = async (
+  canonical: string,
+): Promise<Record<string, unknown> & { activity: Record<string, unknown> }> => {
+  const saved = readJson(
+    await readFile(join(canonical, "review-7.json"), "utf8"),
+  );
+  assert.ok(isRecord(saved));
+  assert.ok(isRecord(saved.activity));
+  return { ...saved, activity: saved.activity };
+};
 
 test("a PR review with an explicit --source-issue labels the pull request and keeps the issue as its association", () =>
   withReview(async ({ tracker, created, deps, canonical, args }) => {
@@ -177,6 +218,7 @@ test("a PR review with an explicit --source-issue labels the pull request and ke
     const saved = await savedReview(canonical);
     assert.deepEqual(saved.sourceAssociation, { repo: "o/r", issue: 12 });
     assert.equal(saved.activity.policy, "enabled");
+    assert.ok(isRecord(saved.activity.sync));
     assert.equal(saved.activity.sync.status, "confirmed");
     assert.deepEqual(created, []);
     assert.deepEqual(saved.activityTarget, {
@@ -210,7 +252,9 @@ test("a PR review without a source issue labels the pull request: it is not skip
       [...new Set(tracker.calls.map((call) => call.issue))],
       [7],
     );
-    const summary = JSON.parse(out.out[0]);
+    const summary = readJson(String(out.out[0]));
+    assert.ok(isRecord(summary));
+    assert.ok(isRecord(summary.activity));
     assert.deepEqual(summary.activity.target, {
       repo: "o/r",
       number: 7,
@@ -280,7 +324,7 @@ esac
 `,
       { mode: 0o700 },
     );
-    const env = {
+    const env: Record<string, string | undefined> = {
       ...process.env,
       PATH: `${root}${delimiter}${process.env.PATH}`,
     };

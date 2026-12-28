@@ -14,9 +14,6 @@
   "coordinator/actions-summary.ts": {
     "typescript(consistent-type-assertions)": 1
   },
-  "coordinator/activity-admission.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/activity-cli.test.ts": {
     "typescript(consistent-type-assertions)": 1
   },
@@ -46,9 +43,6 @@
     "typescript(no-unsafe-argument)": 3,
     "typescript(no-unsafe-assignment)": 2,
     "typescript(no-unsafe-member-access)": 1
-  },
-  "coordinator/activity-review-pr.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/activity-target.test.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -434,9 +428,6 @@
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-member-access)": 1
   },
-  "coordinator/explore-abandonment.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/explore-activity-acceptance.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
@@ -506,9 +497,6 @@
   },
   "coordinator/explore-deadline-report.test.ts": {
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/explore-evidence.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/explore-finalization-prune.test.ts": {
     "typescript(consistent-type-assertions)": 1,
