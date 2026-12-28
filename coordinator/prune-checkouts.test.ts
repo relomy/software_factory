@@ -365,19 +365,14 @@ test("a lock file keeps the checkout, in the repository and in a worktree", asyn
 test("an extra worktree with work in it keeps the checkout; a clean one at a published commit does not", async () => {
   await withPruneState(async (state) => {
     const run = await oldRun(state, "t", { worktree: true });
-    await writeFile(join(run.worktree ?? "", "wip.txt"), "x");
+    assert.ok(run.worktree);
+    await writeFile(join(run.worktree, "wip.txt"), "x");
     await assertKept(state, run, /is not clean/u);
   });
   await withPruneState(async (state) => {
     const run = await oldRun(state, "t", { worktree: true });
-    git(
-      run.worktree ?? "",
-      "commit",
-      "-q",
-      "--allow-empty",
-      "-m",
-      "worktree work",
-    );
+    assert.ok(run.worktree);
+    git(run.worktree, "commit", "-q", "--allow-empty", "-m", "worktree work");
     await assertKept(state, run, /is not published/u);
   });
   await withPruneState(async (state) => {
