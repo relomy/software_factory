@@ -11,7 +11,7 @@ The coordinator already ran the repository's setup in this workspace, so skip se
 
 ## Pull request description
 
-When a finding is about the pull request's description, or a fix made a claim in it out of date, correct it: give `prSummary`, `prEvidence` and `prMergeDanger`, one for each section of the template below. Give all three or none: otherwise they are `null`. They replace the whole body: change only what is wrong or out of date, and copy every correct part over unchanged, pasted test output included. `prSummary` must contain at least one fenced sketch (a ``` block). Each field is non-empty and holds only its section's content, with no template heading, factory marker or issue-closing directive: the coordinator adds the headings, the footer, its marker and the directive. The title is not yours to change.
+When a finding is about the pull request's description, or a fix made a claim in it out of date, correct it: give `prSummary`, `prEvidence` and `prMergeDanger`, one for each section of the template below. Give all three or none: otherwise they are `null`. They replace the whole body: change only what is wrong or out of date, and copy every correct part over unchanged, pasted test output included. If you already corrected it earlier in this session, start from that corrected text. `prSummary` must contain at least one fenced sketch (a ``` block). Each field is non-empty and holds only its section's content, with no template heading, factory marker or issue-closing directive: the coordinator adds the headings, the footer, its marker and the directive. The title is not yours to change.
 
 {{prTemplate}}
 

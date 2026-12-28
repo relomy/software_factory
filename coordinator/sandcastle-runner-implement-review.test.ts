@@ -435,7 +435,10 @@ test("a required finding reported fixed with no commit stands unresolved, though
         Record<string, unknown>
       >;
       assert.equal(code!.disposition, "unresolved");
-      assert.match(String(code!.reason), /made no commit/u);
+      assert.match(
+        String(code!.reason),
+        /made no commit.*only the pull request description/u,
+      );
       assert.equal(description!.disposition, "fixed");
       assert.equal(result.prSummary, DESCRIPTION.prSummary);
     },
