@@ -8,6 +8,7 @@ import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { closeExecution } from "../execution-cleanup.ts";
 import { sweepLeftovers } from "../leftover-processes.ts";
 import { installDotnetShim } from "../dotnet-shim.ts";
+import { gnuSedDirectory } from "../gnu-sed.ts";
 import { gitChildEnv } from "../git-env.ts";
 import { createHostGitExecutor, ensureLocalBranch } from "../host-git-tool.ts";
 import {
@@ -77,6 +78,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
   // Set as `open` starts, and read only after it.
   #gitToolPath!: string;
   #dotnetShimDirectory!: string;
+  #gnuSedDirectory: string | undefined;
   #nativeExecutionStarted!: boolean;
   #guard: Guard | undefined;
   #sandbox: Sandbox | undefined;
@@ -119,6 +121,12 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
       this.#uv,
       `${this.#dotnetShimDirectory}:${dirname(this.#gitToolPath)}`,
     );
+  }
+  // `sandboxToolPath` with GNU `sed` first, when installed: the model and review sandboxes, where an agent runs commands.
+  get agentToolPath() {
+    return this.#gnuSedDirectory
+      ? `${this.#gnuSedDirectory}:${this.sandboxToolPath}`
+      : this.sandboxToolPath;
   }
   get nativeExecutionStarted() {
     return this.#nativeExecutionStarted;
@@ -217,6 +225,7 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
       : undefined;
     this.#uv = uv;
     this.#dotnetShimDirectory = installDotnetShim(settings.cacheDirectory);
+    this.#gnuSedDirectory = gnuSedDirectory();
     process.env.PATH = `${this.sandboxToolPath}:${originalPath}`;
     try {
       const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
@@ -263,7 +272,10 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
         sandboxProvider: sandboxProvider as (
           options: SandboxOptions,
         ) => unknown,
-        sandboxToolPath: () => this.sandboxToolPath,
+        sandboxToolPath: (scope: string) =>
+          scope === "model" || scope === "review"
+            ? this.agentToolPath
+            : this.sandboxToolPath,
         setupCommands: settings.setup,
         prepareSetup: settings.createSetupPreparer({
           sourcePath: this.#runRepository?.sourcePath ?? this.#sourcePath,

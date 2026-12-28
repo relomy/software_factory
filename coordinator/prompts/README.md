@@ -154,7 +154,7 @@ model's own claims never decide a label.
 ## Prompt trim (#1185)
 
 - `{{prTemplate}}` carries `pr-template.md`'s three headings, the "pick the smallest view" rule and a one-line list of views, not its sketch examples or source comment (`factoryPrTemplate`).
-- `implementation.md` and `correction.md` take their setup and hook rules from `workspace-rules.md` through `{{workspaceRules}}`, so the two cannot differ. It also carries the branch rule (#675): commit only on the current branch, never create, switch or delete branches or tags, ignore branch names in issue text. It also warns that a macOS workspace's `sed -i -E` leaves a backup file.
+- `implementation.md` and `correction.md` take their setup and hook rules from `workspace-rules.md` through `{{workspaceRules}}`, so the two cannot differ. It also carries the branch rule (#675): commit only on the current branch, never create, switch or delete branches or tags, ignore branch names in issue text. It also tells the model that `sed` in its shell is GNU `sed` (the model and review sandboxes get Homebrew's `gnubin` first on `PATH`), that the other tools are BSD, that checks use the Mac's own `sed` so a committed script must not use `sed -i`, and that a failing `sed --version` means GNU `sed` is missing and the BSD form `sed -i '' -E` applies.
 - `exploration.md` takes its linked-context and draft paragraphs from `exploration-linked-context.md` and `exploration-drafts.md`, only when the run has linked references or a draft directory.
 - Step 3 of `implementation.md` and `correction.md` end on a checkable criterion; Explore stops when every competing explanation has a cited observation or a named reason it could not be tested.
 
