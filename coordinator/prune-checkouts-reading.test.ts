@@ -5,7 +5,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import test from "node:test";
 import { addRun, exists, prune, withPruneState } from "./prune-fixture.ts";
 import type { PruneState } from "./prune-fixture.ts";
@@ -50,4 +50,42 @@ test("a large ignored dependency folder does not keep the checkout, in a dry run
         ),
       );
     });
+});
+
+// Writes `entry` into the alternates file of `borrower`, a checkout of its own.
+async function borrowFrom(borrower: string, entry: string) {
+  const info = join(borrower, ".git", "objects", "info");
+  await mkdir(info, { recursive: true });
+  await writeFile(join(info, "alternates"), `${entry}\n`);
+}
+
+test("an alternates entry naming other objects does not keep a checkout", async () => {
+  await withPruneState(async (state) => {
+    const other = await oldRun(state, "other", {
+      record: { finishedAt: new Date(NOW.getTime() - 60_000).toISOString() },
+    });
+    const elsewhere = join(state.stateDirectory, "elsewhere", "objects");
+    await mkdir(elsewhere, { recursive: true });
+    await borrowFrom(other.repository, elsewhere);
+    const lender = await oldRun(state, "lender");
+    const result = await withFlag(state);
+    assert.equal(await exists(lender.repository), false, result.text);
+  });
+});
+
+test("a relative alternates entry naming this checkout's objects keeps it", async () => {
+  await withPruneState(async (state) => {
+    const borrower = await oldRun(state, "borrower", {
+      record: { finishedAt: new Date(NOW.getTime() - 60_000).toISOString() },
+    });
+    const lender = await oldRun(state, "lender");
+    const objects = (repository: string) => join(repository, ".git", "objects");
+    await borrowFrom(
+      borrower.repository,
+      relative(objects(borrower.repository), objects(lender.repository)),
+    );
+    const result = await withFlag(state);
+    assert.equal(await exists(lender.repository), true, result.text);
+    assert.match(result.text, /borrows the objects of this checkout/u);
+  });
 });

@@ -429,7 +429,7 @@ test("a checkout whose objects another checkout borrows stays", async () => {
   });
 });
 
-test("an alternates file pointing elsewhere does not keep a checkout", async () => {
+test("an alternates entry that cannot be resolved keeps the checkout", async () => {
   await withPruneState(async (state) => {
     const other = await oldRun(state, "other", {
       record: { finishedAt: YOUNG },

@@ -9,7 +9,7 @@
 // of the history the run started from (`runRepository.startingCommit`). A commit is covered when it is that commit or
 // an ancestor of it. A squash-merged branch is therefore published, whether or not it was deleted afterwards.
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { errorMessageText } from "../error-output.ts";
 import { isMissing } from "../missing-file.ts";
 import {
@@ -202,7 +202,7 @@ async function borrowedBy(runtime: string, repository: string) {
       if (line.trim() !== "") {
         // oxlint-disable-next-line eslint/no-await-in-loop -- One path at a time.
         const lent = await realpathIfPresent(
-          join(dirname(alternates), "..", line.trim()),
+          resolve(dirname(alternates), "..", line.trim()),
         );
         if (lent === undefined || lent === objects)
           return `${alternates} borrows the objects of this checkout`;
