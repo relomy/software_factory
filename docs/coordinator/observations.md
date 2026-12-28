@@ -32,7 +32,7 @@ Actions are read from the native rollout within the measured turn. The reader ke
 
 ## Read a trace by Run ID
 
-Use the opted-in run's **Run ID** from its summary or saved status. For a recovered run, use the original Run ID in the saved diagnostics IDs. The exporter and the following command use the same trace ID derivation. Run it from a checkout that includes this change: the `traceIdForRun` export in `coordinator/observation.ts` exists only once this change is merged, so an older checkout fails to import it.
+Use the opted-in run's **Run ID** from its summary or saved status. For a recovered run, use the original Run ID in the saved diagnostics IDs. The exporter and the following command use the same trace ID derivation.
 
 ```sh
 node --input-type=module -e 'import { traceIdForRun } from "./coordinator/observation.ts"; console.log(traceIdForRun(process.argv[1]))' "$RUN_ID"

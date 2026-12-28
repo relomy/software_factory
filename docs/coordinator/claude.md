@@ -6,7 +6,7 @@ and native Sandcastle `claudeCode()` helper. One task keeps the selected pair
 through implementation, every correction and review. Fixture success does not
 validate account/model availability or real model-issued tools.
 See [provider acceptance](provider-acceptance.md) for the opt-in bounded runner
-probe and the remaining real acceptance gates.
+probe.
 
 ## Factory requests
 
@@ -113,6 +113,9 @@ The runner passes `CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB=0`; its effect is
 not established. The documented `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` can force
 default permissions and break unattended tools. Do not rely on subprocess
 scrubbing to protect the token.
+In a direct Claude CLI 2.1.322 test, `=1` with `--allowedTools Bash` hid a
+canary credential and still allowed a file repair; `=0` left the canary visible.
+Neither used a real token or Sandcastle.
 
 Sandcastle 0.18.0, as 0.14.0 did, serializes provider env into launcher shell
 text (`export KEY='value'; ...` ahead of the agent command): the token is still
