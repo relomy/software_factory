@@ -60,6 +60,10 @@ interface ReviewFixtureOptions {
   executionConfig?: RunTaskOptions["executionConfig"];
   // Run once publication validation would be done, just before the push: a stop that arrives during it.
   duringValidation?: () => void;
+  // Run when publication reads the remote branch: a stop that arrives after the review, with or without a push to come.
+  duringRemoteRead?: () => void;
+  // Collects the pushed commits, for a test that also reads them when the run rejects.
+  pushes?: string[];
   signal?: AbortSignal;
 }
 
@@ -88,13 +92,14 @@ export async function runReview(
     reviewerMergesIn = false,
     executionConfig,
     duringValidation,
+    duringRemoteRead,
+    pushes = [],
     signal,
   }: ReviewFixtureOptions = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "factory-stopped-review-"));
   const reports: string[] = [];
   const comments: string[] = [];
-  const pushes: string[] = [];
   let readied = 0;
   let resuming = false;
   const pullRequest = {
@@ -124,6 +129,7 @@ export async function runReview(
         return reviewerMergesIn;
       },
       async remoteBranchSha() {
+        duringRemoteRead?.();
         if (failPreflight) throw preflightError;
         return remote;
       },

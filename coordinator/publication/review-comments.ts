@@ -273,6 +273,7 @@ export async function completeReview({
   state,
   onPost,
   onPush = undefined as (() => Promise<void>) | undefined,
+  beforePush,
   screenshots = [],
   screenshotsCommit,
   unmetNote,
@@ -284,6 +285,7 @@ export async function completeReview({
   state: ReviewState;
   onPost?: (commentId: number | string | null) => Promise<void> | void;
   onPush?: () => Promise<void>;
+  beforePush?: (() => void) | undefined;
   // The review's retained screenshots, published to the pull request when the publication can.
   screenshots?: { name: string; path: string }[];
   // The commit the screenshots were taken at, not the head pushed for review: the reviewer may commit fixes after.
@@ -320,6 +322,7 @@ export async function completeReview({
     state,
     update: true,
     onPush,
+    beforePush,
   })) as ReviewedPublication;
   // Record a successful branch push before the subsequent metadata edit can fail.
   state.publication = published;
