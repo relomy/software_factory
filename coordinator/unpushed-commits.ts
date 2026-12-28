@@ -103,6 +103,8 @@ interface RescueState {
     pullRequest?: PullRequest | null;
   } | null;
   unpushedCommits?: UnpushedCommits;
+  /** The reviewer's commit the review left unpushed; the deadline push pushes it too. */
+  unpushedReviewCommit?: unknown;
 }
 
 /** "1 commit" or "N commits": how the note and both reports count the commits. */
@@ -195,6 +197,8 @@ export async function rescueUnpushedCommits({
     record.push = { status: "failed", error: errorMessageText(error) };
     return;
   }
+  // The report would otherwise also say the reviewer's commit was not pushed.
+  state.unpushedReviewCommit = undefined;
   const tracker = publication?.tracker;
   if (!canComment(tracker)) return;
   const marker = unpushedCommitsMarker(task.id);

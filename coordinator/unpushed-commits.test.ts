@@ -202,3 +202,43 @@ test("a pull request review run that reaches its deadline pushes nothing to the 
   assert.deepEqual(comments, []);
   assert.equal(state.unpushedCommits, undefined);
 });
+
+// The rescue state of a deadline run whose review left a commit that was not pushed.
+async function rescueWithReviewerCommit(
+  push: () => Promise<unknown>,
+): Promise<{ unpushedReviewCommit?: unknown }> {
+  const controller = new AbortController();
+  controller.abort(
+    withStopCode(new Error("Run exceeded its deadline"), "timeout"),
+  );
+  const state: Parameters<typeof rescueUnpushedCommits>[0]["state"] = {
+    runRepository: { repositoryPath: "/run", taskRef: "refs/heads/task" },
+    unpushedReviewCommit: SECOND,
+    publication: {
+      branch: "factory/task",
+      commit: PUBLISHED,
+      pullRequest: { number: 7, url: "https://example.invalid/pull/7" },
+    },
+  };
+  await rescueUnpushedCommits({
+    publication: {
+      git: { unpushedCommits: async () => COMMITS, pushUnchecked: push },
+    },
+    task,
+    state,
+    signal: controller.signal,
+  });
+  return state;
+}
+
+test("the reviewer commit is no longer unpushed once the deadline push has pushed it", async () => {
+  const state = await rescueWithReviewerCommit(async () => ({}));
+  assert.equal(state.unpushedReviewCommit, undefined);
+});
+
+test("the reviewer commit stays unpushed when the deadline push fails", async () => {
+  const state = await rescueWithReviewerCommit(async () => {
+    throw new Error("git push; category=timeout; exit=unknown");
+  });
+  assert.equal(state.unpushedReviewCommit, SECOND);
+});
