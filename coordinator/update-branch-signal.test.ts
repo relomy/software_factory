@@ -19,6 +19,7 @@ import { join } from "node:path";
 import test, { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { childEnv } from "../scripts/test-support/child-env.ts";
+import { CLEANUP_TIMEOUT_MS } from "./execution-cleanup.ts";
 import { listLeases } from "./lease.ts";
 import { assertCanonicalAdmission } from "./activity.ts";
 import { waitForFile } from "./file-barrier.ts";
@@ -365,7 +366,8 @@ test("a run that ends on its own leaves no signal handlers or deadline timer beh
     assert.deepEqual(handlers(), baseline);
   }));
 
-// A signal that stops the run while the checks' sandbox closes: the run's end is saved before the close. In-process through the command, with the real signal handlers.
+// A signal that stops the run while the checks' sandbox closes: the run's end is saved before the close, and a close
+// that is not confirmed keeps the lease (ADR 0008). In-process through the command, with the real signal handlers.
 function canonicalOf() {
   const home = process.env.HOME;
   assert.ok(home);
@@ -375,6 +377,7 @@ function canonicalOf() {
 interface SavedRecord {
   kind?: string;
   status?: string;
+  cleanupError?: string;
   updateBranch?: { outcome: string };
 }
 
@@ -439,4 +442,47 @@ test("a signal saves the run's end before the sandbox close begins", () =>
     );
     assert.equal(atClose?.updateBranch?.outcome, "needs-human");
     assert.deepEqual(await listLeases(canonicalOf()), []);
+  }));
+
+test("a close that fails after a signal keeps the lease with cleanupError", () =>
+  withCommandScenario(async (context, args) => {
+    const code = await stoppedDuringChecks(context, args, () =>
+      Promise.reject(new Error("sandbox termination unconfirmed")),
+    );
+    assert.equal(code, 3);
+    const leases = await listLeases(canonicalOf());
+    assert.equal(leases.length, 1);
+    assert.match(
+      leases[0]?.record?.cleanupError ?? "",
+      /sandbox termination unconfirmed/u,
+    );
+    const saved = savedUpdateBranch();
+    assert.equal(saved.updateBranch?.outcome, "needs-human");
+    assert.match(saved.cleanupError ?? "", /sandbox termination unconfirmed/u);
+  }));
+
+test("a close that times out after a signal keeps the lease with cleanupError", () =>
+  withCommandScenario(async (context, args) => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const code = await stoppedDuringChecks(
+        context,
+        args,
+        () => new Promise(() => {}),
+        () => mock.timers.tick(CLEANUP_TIMEOUT_MS),
+      );
+      assert.equal(code, 3);
+    } finally {
+      mock.timers.reset();
+    }
+    const leases = await listLeases(canonicalOf());
+    assert.equal(leases.length, 1);
+    assert.match(
+      leases[0]?.record?.cleanupError ?? "",
+      /termination is unconfirmed/u,
+    );
+    assert.match(
+      savedUpdateBranch().cleanupError ?? "",
+      /termination is unconfirmed/u,
+    );
   }));

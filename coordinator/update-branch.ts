@@ -9,8 +9,17 @@ import { admitActivity, type ActivityRequest } from "./activity.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import type { Writers } from "./execution-inputs.ts";
 import { hostGit } from "./host-git.ts";
-import { closeExecution, type ClosableExecution } from "./execution-cleanup.ts";
-import { acquireLease, releaseLease, WAIT_FOR_PRUNE } from "./lease.ts";
+import {
+  closeExecution,
+  retainExecutionLease,
+  type ClosableExecution,
+} from "./execution-cleanup.ts";
+import {
+  acquireLease,
+  releaseLease,
+  WAIT_FOR_PRUNE,
+  type Lease,
+} from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
 import { codeSpan } from "./markers.ts";
 import { composeRunRecord, type UpdateBranchOutcome } from "./run-record.ts";
@@ -105,7 +114,7 @@ export interface UpdateBranchDependencies {
       runId: string;
       signal?: AbortSignal;
       /** Closes the checks' execution, which the checks always do. A stopped run saves its end first, as a close can
-       * outlast a CI runner's grace period. */
+       * outlast a CI runner's grace period, and a close that is not confirmed keeps the lease (ADR 0008). */
       close(execution: ClosableExecution & object): Promise<void>;
     },
   ): Promise<{ passed: boolean; detail?: string }>;
@@ -238,6 +247,7 @@ async function admitAndUpdate(
       dependencies,
       saved,
       summary,
+      lease,
     });
   } finally {
     try {
@@ -265,6 +275,27 @@ interface SavedUpdateBranch extends Record<string, unknown> {
   runId: string;
   /** `running` from admission until the end, which saves the outcome in its place. */
   status?: string;
+  /** Set when the checks' close was not confirmed: the lease is kept with the same text. */
+  cleanupError?: string;
+}
+
+/**
+ * Closes an execution; a close that fails or times out keeps the lease with its error, in the lease and the record (ADR 0008).
+ * `closeChecks` in `update` saves a stopped run's end first: the close and the sweep after it can outlast the seconds a
+ * CI runner gives after a signal, and the record must not say `running` then.
+ */
+async function closeKeepingLease(
+  execution: ClosableExecution & object,
+  lease: Lease,
+  saved: SavedUpdateBranch,
+) {
+  try {
+    await closeExecution(execution);
+  } catch (error) {
+    retainExecutionLease(lease, error);
+    saved.cleanupError = lease.cleanupError;
+    throw error;
+  }
 }
 
 /** The run's record with its end in place of `running`; changed in place, never copied. */
@@ -273,8 +304,11 @@ function endedRecord(
   end: UpdateBranchEnd,
   dependencies: UpdateBranchDependencies,
   pullRequest: number,
-  facts: { head?: string; baseTip?: string },
-  phases: string[],
+  {
+    head,
+    baseTip,
+    phases,
+  }: { head?: string; baseTip?: string; phases: string[] },
 ) {
   const conflictResolved =
     end.outcome === "updated" && end.conflicted.length > 0;
@@ -283,8 +317,8 @@ function endedRecord(
   return Object.assign(saved, {
     repo: dependencies.repo,
     pullRequest,
-    startingCommit: facts.head,
-    baseTip: facts.baseTip,
+    startingCommit: head,
+    baseTip,
     phases,
     ...(dependencies.modelSelection && {
       executionConfig: {
@@ -318,6 +352,7 @@ async function update({
   dependencies,
   saved,
   summary,
+  lease,
 }: {
   runId: string;
   pullRequest: UpdateBranchPullRequest;
@@ -326,6 +361,7 @@ async function update({
   dependencies: UpdateBranchDependencies;
   saved: SavedUpdateBranch;
   summary: UpdateBranchSummary;
+  lease: Lease;
 }) {
   const git: Git = hostGit;
   const network =
@@ -555,23 +591,17 @@ async function update({
     }
   }
 
-  // The close of the checks' execution. A stopped run saves its end first: the close and the sweep after it can outlast
-  // the seconds a CI runner gives after a signal, and the record must not say `running` then.
   async function closeChecks(execution: ClosableExecution & object) {
     if (signal?.aborted) await saveEnd(stoppedEnd());
-    await closeExecution(execution);
+    await closeKeepingLease(execution, lease, saved);
   }
 
   // Replaces `running` with the end in the run's record, and saves it.
   async function saveEnd({ end }: Ended) {
-    const state = endedRecord(
-      saved,
-      end,
-      dependencies,
-      pullRequest.number,
-      facts,
+    const state = endedRecord(saved, end, dependencies, pullRequest.number, {
+      ...facts,
       phases,
-    );
+    });
     await persist(join(stateDirectory, `${runId}.json`), state);
     return state;
   }
