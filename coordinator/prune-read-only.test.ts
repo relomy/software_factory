@@ -463,6 +463,35 @@ test(
 );
 
 test(
+  "a read-only parent does not hide a repository inside the dependency directory",
+  NOT_ROOT,
+  () =>
+    withPruneState(async (state) => {
+      const run = await addRun(state, { task: "done" });
+      const modules = join(run.repository, "node_modules");
+      createScratchRepo(join(modules, "clone"));
+      await chmod(run.repository, 0o500);
+      try {
+        const dry = await prune(state, ["--dry-run"]);
+        assert.equal(dry.exitCode, 0, dry.text + dry.errorText);
+        assert.ok(
+          dry.text.includes(`${modules} holds a git repository`),
+          dry.text,
+        );
+        assert.ok(
+          dry.text.includes(`${run.repository} is read-only, so ${modules}`),
+          dry.text,
+        );
+        const lines = await finishRunLines(state, run);
+        assert.ok(lines[0]?.includes("move or remove it"), lines[0]);
+        assert.ok(lines[0]?.includes("restore write permission"), lines[0]);
+      } finally {
+        await restore([run.repository]);
+      }
+    }),
+);
+
+test(
   "an unreadable dependency directory skips its run and the other runs still prune",
   NOT_ROOT,
   () =>

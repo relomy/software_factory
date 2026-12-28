@@ -219,22 +219,23 @@ export async function findDependencyDirectories(root: string) {
           // Removing the directory changes its parent, which prune does not own and does not open up.
           // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one directory at a time.
           const parentOpen = await changeable(directory);
+          // Both reasons are reported: one does not hide the other until the first is cleared.
+          if (hold?.unlisted !== undefined)
+            held.push({
+              reason: `${hold.unlisted} cannot be listed`,
+              remedy: `check ${hold.unlisted} for work worth keeping, then \`chmod u+rwx\` it`,
+            });
+          else if (hold !== undefined)
+            held.push({
+              reason: `${path} holds a git repository`,
+              remedy: `check the repository in ${path} for work worth keeping, then move or remove it`,
+            });
           if (!parentOpen)
             held.push({
               reason: `${directory} is read-only, so ${path} cannot be removed`,
               remedy: `restore write permission to ${directory}`,
             });
-          else if (hold === undefined) found.push(path);
-          else if (hold.unlisted === undefined)
-            held.push({
-              reason: `${path} holds a git repository`,
-              remedy: `check the repository in ${path} for work worth keeping, then move or remove it`,
-            });
-          else
-            held.push({
-              reason: `${hold.unlisted} cannot be listed`,
-              remedy: `check ${hold.unlisted} for work worth keeping, then \`chmod u+rwx\` it`,
-            });
+          if (hold === undefined && parentOpen) found.push(path);
           continue;
         }
       }
