@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   fixture,
   lastLine,
@@ -81,7 +82,7 @@ test("a declared --rename is an advisory, so --no-advisory fails it", (t) => {
 test("the command line takes --no-advisory and documents it in the usage", (t) => {
   const f = fixture(t, { "a.mjs": "const run = (value) => f(value);\n" });
   f.write({ "a.mjs": "", "a.ts": ADVISORY });
-  const cli = new URL("./test-inventory.ts", import.meta.url).pathname;
+  const cli = fileURLToPath(new URL("./test-inventory.ts", import.meta.url));
   const run = (...flags: string[]) =>
     spawnSync(
       process.execPath,

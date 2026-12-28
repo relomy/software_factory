@@ -8,10 +8,12 @@ import {
   readFileSync,
   rmSync,
   existsSync,
+  readdirSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { spawn } from "node:child_process";
+import { dirname, join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { isRecord, readJson } from "./test-support/json-reader.ts";
 
 test("native runner stops a mutant at the first failing covering test file", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "mutation-runner-"));
@@ -137,3 +139,95 @@ test(
     );
   },
 );
+
+// The writer-key guard rejects /tmp, so the tests must not inherit a HOME or
+// TMPDIR from there: each run gets its own, as the unit runner does (#732).
+test("native runner gives each run its own HOME, TMPDIR and git identity, and removes them", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "mutation-runner-env-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  const seen = join(root, "seen.json");
+  writeFileSync(
+    join(root, "scripts/env.test.mjs"),
+    [
+      'import { test } from "node:test";',
+      'import { execFileSync } from "node:child_process";',
+      'import { existsSync, writeFileSync } from "node:fs";',
+      'import { tmpdir } from "node:os";',
+      'test("env", () => {',
+      '  const email = execFileSync("git", ["config", "--global", "user.email"], { encoding: "utf8" }).trim();',
+      "  const { HOME: home, GIT_CONFIG_GLOBAL: gitConfig } = process.env;",
+      "  const exist = existsSync(home) && existsSync(tmpdir());",
+      `  writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ home, temporary: tmpdir(), gitConfig, email, exist }));`,
+      "});",
+    ].join("\n"),
+  );
+  const { NativeNodeRunner } = await import("./mutation-node-runner.ts");
+  const runner = new NativeNodeRunner({ root, spawnProcess: spawn });
+  await runner.init();
+  const dry = await runner.dryRun();
+  assert.equal(dry.status, "complete", JSON.stringify(dry));
+  const record = readJson(readFileSync(seen, "utf8"));
+  assert.ok(isRecord(record));
+  const { home, temporary, gitConfig, email, exist } = record;
+  assert.ok(typeof home === "string" && typeof temporary === "string");
+  assert.ok(typeof gitConfig === "string");
+  assert.equal(exist, true);
+  assert.notEqual(home, process.env.HOME);
+  assert.notEqual(temporary, tmpdir());
+  assert.equal(dirname(home), dirname(temporary));
+  assert.equal(dirname(gitConfig), dirname(home));
+  assert.equal(email, "unit-tests@example.invalid");
+  assert.equal(existsSync(dirname(home)), false);
+});
+
+test("native runner names the test files that left no coverage record", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "mutation-runner-coverage-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  writeFileSync(
+    join(root, "scripts/silent.test.mjs"),
+    'import { test } from "node:test";\ntest("t", () => { process.removeAllListeners("exit"); });\n',
+  );
+  const { NativeNodeRunner } = await import("./mutation-node-runner.ts");
+  const runner = new NativeNodeRunner({ root, spawnProcess: spawn });
+  await runner.init();
+  const dry = await runner.dryRun();
+  assert.ok(dry.status === "error", JSON.stringify(dry));
+  assert.match(dry.errorMessage, /coverage records.*silent\.test\.mjs/);
+});
+
+// A full run starts enough processes for a process ID to come round again, so a
+// record named for the ID alone replaced an earlier worker's (#732).
+test("a coverage record never replaces one left under the same process ID", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "mutation-preload-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const storage = join(root, "coverage");
+  mkdirSync(storage);
+  const script = join(root, "reused.mjs");
+  writeFileSync(
+    script,
+    'import { writeFileSync } from "node:fs";\nwriteFileSync(`${process.env.MUTATION_COVERAGE_DIRECTORY}/${process.pid}.json`, "earlier");\n',
+  );
+  const run = spawnSync(
+    process.execPath,
+    [
+      `--import=${new URL("./mutation-node-preload.ts", import.meta.url).href}`,
+      script,
+    ],
+    {
+      env: {
+        ...process.env,
+        MUTATION_COVERAGE_DIRECTORY: storage,
+        NODE_TEST_CONTEXT: "child",
+      },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  const records = readdirSync(storage).map((name) =>
+    readFileSync(join(storage, name), "utf8"),
+  );
+  assert.equal(records.length, 2, records.join("\n"));
+  assert.ok(records.includes("earlier"));
+});

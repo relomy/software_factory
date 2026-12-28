@@ -3,15 +3,11 @@
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { provisionSandboxHooks } from "./sandbox-hooks.ts";
+import { provisionSandboxHooks, type HooksResult } from "./sandbox-hooks.ts";
 import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
-
-// `provisionSandboxHooks` outcomes do not share their fields; the tests read each
-// field as `unknown`.
-export type HooksOutcome = Record<string, unknown>;
 
 interface FixtureOptions {
   ignore?: string;
@@ -45,7 +41,7 @@ export async function fixture({
     root,
     source,
     worktree,
-    provision: (): Promise<HooksOutcome> =>
+    provision: (): Promise<HooksResult> =>
       provisionSandboxHooks({
         sourcePath: source,
         worktreePath: worktree,

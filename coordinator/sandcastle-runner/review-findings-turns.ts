@@ -9,15 +9,31 @@ import {
   suspicionsOf,
 } from "../pr-review-result.ts";
 import type { PhaseContext } from "../run-task-types.ts";
+import { fixArguments } from "./implement-review-turns.ts";
 import {
   discardLeftBehind,
   runFixTurn,
   runSettleTurn,
   type CaptureRead,
+  type FixPrompt,
   type ReviewTurnName,
   type WorktreeRunner,
 } from "./pr-review-turns.ts";
 import { recheckFix } from "../visual-recheck-turns.ts";
+
+function fixPromptOf(
+  context: Pick<PhaseContext, "prReview" | "descriptionCorrectable">,
+  followUp: Parameters<typeof fixArguments>[0],
+): FixPrompt {
+  if (context.prReview && !context.descriptionCorrectable)
+    return { name: "pr-review-fix" };
+  return {
+    name: context.prReview
+      ? "pr-review-fix-description"
+      : "implement-review-fix",
+    values: fixArguments(followUp),
+  };
+}
 
 type ResumedTurn = { stdout: string; resume?: unknown };
 
@@ -27,7 +43,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
     list,
     prose,
     latest,
-    implement,
+    followUp,
     beforeHead,
     signal,
     shape,
@@ -39,9 +55,11 @@ export async function settleAndFix<Turn extends ResumedTurn>(
     prose: string;
     // The session the list turn ended in; each later turn resumes the one before it.
     latest: Turn;
-    // Set for the implement run's review: its fix prompt's arguments. It has no settle turn, because its check already
-    // tried to settle each point, and its fix commits go through the coordinator's final checks.
-    implement?: Record<string, string | null | undefined>;
+    // The prompt arguments the runner has. The implement run's review (not a pull request review) fixes with its own
+    // prompt, and has no settle turn, because its check already tried to settle each point and its fix commits go
+    // through the coordinator's final checks. A pull request review whose description is still the factory's own (ADR
+    // 0019) fixes with the prompt that offers it.
+    followUp: Parameters<typeof fixArguments>[0];
     beforeHead: string;
     signal: AbortSignal | undefined;
     shape: { architectureReview?: boolean };
@@ -53,6 +71,8 @@ export async function settleAndFix<Turn extends ResumedTurn>(
       | "recordReviewDiscard"
       | "recordReviewList"
       | "visualRecheck"
+      | "prReview"
+      | "descriptionCorrectable"
     >;
     resume: (from: Turn, prompt: string, name: ReviewTurnName) => Promise<Turn>;
     // Saves the evidence of each of these turns once it returned.
@@ -60,6 +80,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
   },
 ) {
   let session = latest;
+  const fixPrompt = fixPromptOf(context, followUp);
   const common = {
     beforeHead,
     signal,
@@ -76,14 +97,14 @@ export async function settleAndFix<Turn extends ResumedTurn>(
       prReviewResult({ prose, findings: found, screenshotEvidence }),
     );
   if (suspicionsOf(asked).length) await save(asked);
-  const { findings } = implement
-    ? { findings: asked }
-    : await runSettleTurn(runner, {
+  const { findings } = context.prReview
+    ? await runSettleTurn(runner, {
         ...common,
         from: latest,
         findings: asked,
         deadlineAt: context.deadlineAt,
-      });
+      })
+    : { findings: asked };
   const confirmed = confirmedOf(findings);
   if (confirmed.length === 0)
     return prReviewResult({ prose, findings, screenshotEvidence });
@@ -91,7 +112,9 @@ export async function settleAndFix<Turn extends ResumedTurn>(
   const fixing = {
     ...common,
     checks: runner.checks,
-    ...(implement ? { implement } : { checking: context }),
+    prompt: fixPrompt,
+    // The implement run's fix commits go through the coordinator's final checks instead.
+    ...(context.prReview ? { checking: context } : {}),
   };
   await context.visualRecheck?.beforeFix();
   let fix = await runFixTurn(runner, {

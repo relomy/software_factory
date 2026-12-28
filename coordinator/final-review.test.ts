@@ -85,7 +85,7 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
     assert.match(
       edit.body,
       new RegExp(
-        `<!-- software-factory-run:issue-9 -->\\nStarting commit: ${state.startingCommit}\\nHead: ${reviewed}\\n$`,
+        `<!-- software-factory-run:issue-9 -->\\n<!-- software-factory-text:sha256:[0-9a-f]{64} -->\\nStarting commit: ${state.startingCommit}\\nHead: ${reviewed}\\n$`,
         "u",
       ),
     );

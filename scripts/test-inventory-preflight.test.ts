@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { fixture, lastLine, pair } from "./test-inventory-move-fixture.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
 import { runPreflight } from "./test-inventory-preflight.ts";
@@ -216,7 +217,7 @@ test("a base file that is not at the base ref is invalid", (t) => {
 
 test("the command line takes --preflight and --drop-method and documents both", (t) => {
   const f = fixture(t, FILES);
-  const cli = new URL("./test-inventory.ts", import.meta.url).pathname;
+  const cli = fileURLToPath(new URL("./test-inventory.ts", import.meta.url));
   const run = (...args: string[]) =>
     spawnSync(process.execPath, [cli, "--base", "HEAD", ...args], {
       cwd: f.root,

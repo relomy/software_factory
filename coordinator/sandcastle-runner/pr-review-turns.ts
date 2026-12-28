@@ -187,9 +187,9 @@ interface FixSession {
   resume?: unknown;
 }
 
-// What the implement run's fix turn may give besides its outcomes (ADR 0021): the pull request text, all three sections or
-// none. A reply that breaks the text rules gets one correction in the same session; when that is no better, the old
-// description stays and the report says so.
+// What a fix turn may give besides its outcomes: the pull request text, all three sections or none (the implement run's,
+// ADR 0021, and a pull request review's of text that is still the factory's own, ADR 0019). A reply that breaks the text
+// rules gets one correction in the same session; when that is no better, the old description stays and the report says so.
 async function describedBy(
   output: Record<string, unknown>,
   {
@@ -239,6 +239,13 @@ async function describedBy(
   };
 }
 
+/** The fix prompt and the arguments the runner does not fill itself: the plain one, which cannot edit the description,
+ * or one that offers its three fields, a pull request review's (ADR 0019) or the implement run's (ADR 0021). */
+export interface FixPrompt {
+  name: "pr-review-fix" | "pr-review-fix-description" | "implement-review-fix";
+  values?: Record<string, string | null | undefined>;
+}
+
 /** The names a resumed turn after the list is logged under: the settle turn, the fix turn, its repair, the correction of
  * the description it gave and the retake of the screenshots after it (#1310). */
 export type ReviewTurnName =
@@ -251,8 +258,8 @@ type FixTurnName = Exclude<ReviewTurnName, "settle" | "retake">;
 
 /** The fix turn (ADR 0019): `send` resumes the review's session with the fix prompt. Its commits are kept only when it
  * ends cleanly, with a usable reply that fixes something, and no uncommitted change; otherwise everything it left is
- * discarded and the report says why. The run's own abort ends the phase. With `implement` (ADR 0021) the prompt is the
- * implement run's, and the reply may correct the pull request description. */
+ * discarded, the description correction with them, and the report says why. The run's own abort ends the phase. The reply
+ * may correct the pull request description when `prompt` is one that offers it. */
 export async function runFixTurn(
   runner: WorktreeRunner,
   {
@@ -266,7 +273,7 @@ export async function runFixTurn(
     recordDiscard,
     checking,
     checks,
-    implement,
+    prompt,
     capture,
   }: {
     from: FixSession;
@@ -281,8 +288,7 @@ export async function runFixTurn(
     // Absent when the run has no checks to run on the fix commits.
     checking?: FixChecking;
     checks?: readonly string[];
-    // The implement run's review: its own fix prompt, filled with these arguments.
-    implement?: Record<string, string | null | undefined>;
+    prompt: FixPrompt;
     capture?: CaptureRead;
   },
 ): Promise<FixReport> {
@@ -294,14 +300,11 @@ export async function runFixTurn(
   else {
     try {
       const fixed = await send(
-        await prReviewFollowUp(
-          implement ? "implement-review-fix" : "pr-review-fix",
-          {
-            confirmedFindings: confirmedFindingsText(findings),
-            checks,
-            values: implement,
-          },
-        ),
+        await prReviewFollowUp(prompt.name, {
+          confirmedFindings: confirmedFindingsText(findings),
+          checks,
+          values: prompt.values,
+        }),
         "fix",
       );
       const read = readAgentResult(fixed.stdout, PR_REVIEW_FIX, shape);
@@ -309,7 +312,7 @@ export async function runFixTurn(
       if (read.kind === "valid") {
         const output = read.output as Record<string, unknown>;
         outcomes = fixOutcomes(output, confirmed.length);
-        if (implement)
+        if (prompt.name !== "pr-review-fix")
           described = await describedBy(output, {
             send,
             signal,

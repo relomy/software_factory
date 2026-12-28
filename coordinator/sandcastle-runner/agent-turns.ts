@@ -9,11 +9,7 @@ import { observeCodexTurn } from "../phase-observations.ts";
 import { PR_REVIEW_LIST } from "../pr-review-result.ts";
 import { prReviewFollowUp } from "../prompts.ts";
 import { runStandardsReview } from "./standards-review-turn.ts";
-import {
-  findingsPrompt,
-  fixArguments,
-  runCheckTurn,
-} from "./implement-review-turns.ts";
+import { findingsPrompt, runCheckTurn } from "./implement-review-turns.ts";
 import { discardLeftBehind } from "./pr-review-turns.ts";
 import { settleAndFix } from "./review-findings-turns.ts";
 import type { StandardsReviewRecord } from "../standards-review-comment.ts";
@@ -85,6 +81,7 @@ interface TurnsContext
       | "deadlineAt"
       | "recordReviewDiscard"
       | "visualRecheck"
+      | "descriptionCorrectable"
     > {
   observation: unknown;
   signal?: AbortSignal;
@@ -417,7 +414,7 @@ export async function runAgentTurns(
       list,
       prose,
       latest,
-      implement: implementReview ? fixArguments(built.followUp) : undefined,
+      followUp: built.followUp,
       beforeHead,
       signal: context.signal,
       shape,

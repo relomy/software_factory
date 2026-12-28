@@ -99,26 +99,144 @@ const UNREADABLE = "an unreadable lease";
 async function describeHolder(path: string) {
   try {
     const current: LeaseRecord = JSON.parse(await readFile(path, "utf8"));
-    return `task ${current.taskId}, pid ${current.pid}${current.cleanupError ? `; ${current.cleanupError}` : ""}`;
-  } catch {
-    return UNREADABLE;
+    return {
+      text: `task ${current.taskId}, pid ${current.pid}${current.cleanupError ? `; ${current.cleanupError}` : ""}`,
+      taskId: current.taskId,
+      retained: Boolean(current.cleanupError),
+      released: false,
+    };
+  } catch (error) {
+    // A file gone since it was found (its holder released it) is not an unreadable one: the lease is free.
+    return {
+      text: UNREADABLE,
+      taskId: undefined,
+      retained: false,
+      released: isMissing(error),
+    };
   }
 }
 
-// The refusal: the holder, and the lease file that holds it.
-const held = (owner: string, foundPath: string, cause?: unknown) =>
-  new Error(
-    `Another task holds the single-active-task lease (${owner}; lease ${basename(foundPath)})${owner === UNREADABLE ? "; it cannot be read, so check that nothing holds it, then remove it by hand" : ""}`,
-    { cause },
-  );
+/** The refusal of a lease another task holds: who holds it, and whether it was retained for an unconfirmed cleanup. */
+export class LeaseHeldError extends Error {
+  readonly holder: string | undefined;
+  /** A lease kept with a `cleanupError` is never released by its holder, so waiting for it is futile. */
+  readonly retained: boolean;
+  /** The lease file could not be read: it may be a moment from its content being written, or may be damaged. */
+  readonly unreadable: boolean;
+  /** The lease file was gone by the time it was read: its holder released it, so the lease can be taken again. */
+  readonly released: boolean;
+  constructor(
+    holder: Awaited<ReturnType<typeof describeHolder>>,
+    foundPath: string,
+    cause?: unknown,
+  ) {
+    super(
+      `Another task holds the single-active-task lease (${holder.text}; lease ${basename(foundPath)})${holder.text === UNREADABLE ? "; it cannot be read, so check that nothing holds it, then remove it by hand" : ""}`,
+      { cause },
+    );
+    this.holder = holder.taskId;
+    this.retained = holder.retained;
+    this.unreadable = holder.text === UNREADABLE;
+    this.released = holder.released;
+  }
+}
+
+/**
+ * How long to wait for a lease that is held, and how often to look. `holder` limits the wait to a lease held by that
+ * task id; without it any holder is waited for. A lease retained with a `cleanupError` is never waited for. `signal`
+ * ends the wait when it aborts (a run stopped by SIGINT, SIGTERM or its deadline), with its reason; the wait counts
+ * against the caller's overall deadline.
+ */
+export interface LeaseWait {
+  limitMs: number;
+  pollMs: number;
+  holder?: string;
+  signal?: AbortSignal | undefined;
+}
+
+/** How often, and how many times, a lease file that was gone when it was read is looked for again at once. */
+const RELEASED_RETRY_MS = 10;
+const RELEASED_RETRIES = 20;
+
+async function sleep(ms: number, signal: AbortSignal | undefined) {
+  try {
+    await delay(ms, undefined, signal ? { signal } : undefined);
+  } catch (error) {
+    if (signal?.aborted) throw signal.reason;
+    throw error;
+  }
+}
+
+/** How long a wait for one holder's lease looks again at a lease file it cannot read, which may be mid-write. */
+const UNREADABLE_GRACE_MS = 1000;
+
+/** The task id `prune` takes the whole-directory lease under. */
+export const PRUNE_LEASE_OWNER = "prune";
+
+/** How often a wait looks again for a lease that is held. */
+export const LEASE_POLL_MS = 1000;
+
+/** What a run waits for `prune`'s lease: it ends within minutes, and a run that starts meanwhile proceeds after it. */
+export const WAIT_FOR_PRUNE: LeaseWait = {
+  limitMs: 10 * 60 * 1000,
+  pollMs: LEASE_POLL_MS,
+  holder: PRUNE_LEASE_OWNER,
+};
 
 /**
  * Takes the lease for `repository` (`owner/name`, compared in lower case), or the whole-directory lease when there is
  * none. A run takes its own file first, then looks for the other kind and gives its own up if it finds one, so the
  * two kinds are never both held. When both race, the whole-directory run wins: it waits out the repository run, which
- * gives its file up at once.
+ * gives its file up at once. A lease that is held is waited for as `wait` says (by default, only a lease `prune` holds,
+ * for a bounded time); past the bound the refusal is a `LeaseHeldError`.
  */
 export async function acquireLease(
+  stateDirectory: string,
+  taskId: string,
+  repository?: string | null,
+  wait: LeaseWait = WAIT_FOR_PRUNE,
+): Promise<Lease> {
+  let waited = 0;
+  let releasedRetries = 0;
+  for (;;) {
+    try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each attempt follows the wait before it.
+      return await acquireOnce(stateDirectory, taskId, repository);
+    } catch (error) {
+      // A holder that released the lease between its file being found and read left nothing to wait for: look again
+      // at once, whatever has been waited so far.
+      if (
+        error instanceof LeaseHeldError &&
+        error.released &&
+        releasedRetries++ < RELEASED_RETRIES
+      ) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Look again only after the pause.
+        await sleep(RELEASED_RETRY_MS, wait.signal);
+        continue;
+      }
+      // A lease file is created empty and written a moment later, so one that cannot be read is looked at again for a
+      // short grace; a lease that stays unreadable is damaged and is refused as before.
+      const mayBeMidWrite =
+        error instanceof LeaseHeldError &&
+        error.unreadable &&
+        waited + wait.pollMs <= UNREADABLE_GRACE_MS;
+      if (
+        !(error instanceof LeaseHeldError) ||
+        error.retained ||
+        (wait.holder !== undefined &&
+          error.holder !== wait.holder &&
+          !mayBeMidWrite) ||
+        waited + wait.pollMs > wait.limitMs
+      )
+        throw error;
+    }
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Look again only after the wait.
+    await sleep(wait.pollMs, wait.signal);
+    waited += wait.pollMs;
+  }
+}
+
+async function acquireOnce(
   stateDirectory: string,
   taskId: string,
   repository?: string | null,
@@ -131,7 +249,7 @@ export async function acquireLease(
     handle = await open(path, "wx", 0o600);
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === "EEXIST")
-      throw held(await describeHolder(path), path, error);
+      throw new LeaseHeldError(await describeHolder(path), path, error);
     throw error;
   }
   try {
@@ -170,7 +288,7 @@ export async function acquireLease(
       }
     if (other) {
       const otherPath = join(stateDirectory, other);
-      throw held(await describeHolder(otherPath), otherPath);
+      throw new LeaseHeldError(await describeHolder(otherPath), otherPath);
     }
   } catch (error) {
     await rm(path, { force: true });

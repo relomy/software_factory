@@ -15,12 +15,7 @@ import {
 import { join } from "node:path";
 import test from "node:test";
 import { provisionSandboxHooks } from "./sandbox-hooks.ts";
-import {
-  fixture,
-  generatedHooks,
-  type HooksOutcome,
-  shims,
-} from "./sandbox-hooks-fixture.ts";
+import { fixture, generatedHooks, shims } from "./sandbox-hooks-fixture.ts";
 import { text } from "./shape-parsers.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -109,7 +104,7 @@ test("unavailable: a hooks directory outside the source checkout is not copied",
 test("unavailable: a failure while preparing the hooks is recorded rather than thrown", async () => {
   const f = await fixture({ ignore: ".husky/_\n", hooksPath: ".husky/_" });
   try {
-    const outcome: HooksOutcome = await provisionSandboxHooks({
+    const outcome = await provisionSandboxHooks({
       sourcePath: f.source,
       worktreePath: f.worktree,
       git: () => {

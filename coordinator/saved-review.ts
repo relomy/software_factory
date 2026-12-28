@@ -31,7 +31,7 @@ export interface SavedReviewState {
   reviewGate?: ReviewGate | null;
   reviewAudit?: ReviewAudit | null;
   reviewAuditFlags?: AuditFlag[] | null;
-  // Set for a pull request review (ADR 0019): findings only, and the fixes it made are listed beside them.
+  // Set for a pull request review (ADR 0019): findings and no criteria or audit; the fixes it made are listed beside them.
   reviewPrReview?: boolean;
   // The evidence rung the reviewer reported for its screenshots; read back unvalidated, as saved state.
   reviewScreenshotEvidence?: ScreenshotEvidence | null;

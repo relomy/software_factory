@@ -1,0 +1,65 @@
+name: PR text
+
+# The checks of the pull request's title and body. They have their own workflow
+# so that `edited` reruns them alone and leaves CI (ci.yml) alone (docs/ci.md).
+on:
+  pull_request:
+    # `edited` reruns the checks when the title or body is fixed. A draft pull
+    # request is skipped (the `if:` on the job), and `ready_for_review` checks
+    # it when it is marked ready.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+# Its own group, so that this and CI never cancel each other. A newer run
+# replaces an older one: it checks newer text.
+concurrency:
+  group: pr-text-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-text:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Read-only. The issue-reference step reads the pull request body
+    # (pull-requests) and looks up each referenced issue (issues).
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies
+        id: install
+        # For the title check only, and the root project only: its bin comes
+        # from ts-standard. Frozen with scripts off.
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check the title against the commit-subject format
+        # The title is untrusted text: pass it through the environment, never
+        # expand it inside `run`.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: npx --no-install ts-standard-commit-subject "$PR_TITLE"
+      - name: Check issue references in the pull request body
+        # Last, and !cancelled(), so that neither a bad title nor a failed
+        # install hides this result: it needs only Node, not dependencies. It
+        # reads the body from the API, so re-running the job sees later edits.
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/pr-issue-references.ts

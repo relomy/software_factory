@@ -9,7 +9,7 @@ import { defaultStateDirectory } from "./state-directory.ts";
 import { driveRun } from "./drive-run.ts";
 import { seedRun } from "./run-start.ts";
 import { automaticReviews } from "./run-outcome.ts";
-import { acquireLease, releaseLease } from "./lease.ts";
+import { acquireLease, releaseLease, WAIT_FOR_PRUNE } from "./lease.ts";
 import { requireHead, validateTask } from "./task-validation.ts";
 import { parseTaskFile } from "./task-file.ts";
 import {
@@ -112,7 +112,10 @@ export async function runTask(
         )?.repo
       : undefined;
   const leaseRepository = suppliedRepository ?? (await savedRepository());
-  const lock = await acquireLease(stateDirectory, task.id, leaseRepository);
+  const lock = await acquireLease(stateDirectory, task.id, leaseRepository, {
+    ...WAIT_FOR_PRUNE,
+    signal,
+  });
   // The lease is for the repository read before it was taken: refuse if the saved run's repository moved since.
   if (
     (await savedRepository()) !==

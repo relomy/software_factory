@@ -17,13 +17,16 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { waitForFile } from "./file-barrier.ts";
 import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
-const child = new URL("./activity-process-child.ts", import.meta.url).pathname;
+const child = fileURLToPath(
+  new URL("./activity-process-child.ts", import.meta.url),
+);
 export const LABEL = "agent:in-progress";
 
 // A coordinator child process, paused at its file barriers until released.

@@ -156,10 +156,7 @@ test("skips unpublished runs: no pull request, another commit, and review-only",
         result.text,
         new RegExp(`runtime/${task} skipped: unpublished`, "u"),
       );
-    assert.match(
-      result.text,
-      /runtime\/explore skipped: Explore run has not finished/u,
-    );
+    assert.match(result.text, /runtime\/explore skipped: no usable end time/u);
   }));
 
 test("skips a dirty run, a moved task ref and an unreadable worktree, but prunes with only ignored files", () =>
@@ -265,7 +262,10 @@ test("pairs the cache with the dependency directories of a task's runs", () =>
       directory: `${free}-r1`,
       archivedAs: "22222222-2222-4222-8222-222222222222",
       status: "needs-human",
-      record: { reasonKind: "question" },
+      record: {
+        reasonKind: "question",
+        finishedAt: "2026-12-01T00:00:00.000Z",
+      },
     });
     await addCache(state, free);
     const result = await prune(state);

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createObserver } from "./observation.ts";
 import { facts, metadata, spansIn } from "./observation-fixture.ts";
-import type { Envelope } from "./observation-fixture.ts";
+import type { Envelope, ForeignFieldsObserver } from "./observation-fixture.ts";
 import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
 
 test("a later invocation supplies the missing root without replaying children", async () => {
@@ -39,7 +39,7 @@ test("a later invocation supplies the missing root without replaying children", 
 
 test("complete envelopes contain only the closed structural and metadata allowlist", async () => {
   const bodies: Envelope[] = [];
-  const observer = createObserver({
+  const observer: ForeignFieldsObserver = createObserver({
     send: async (body: Envelope) => bodies.push(body),
   });
   observer.attempt({
@@ -47,7 +47,6 @@ test("complete envelopes contain only the closed structural and metadata allowli
     phase: "PRIVATE",
     outcome: "PRIVATE",
     repair: "PRIVATE",
-    // @ts-expect-error -- the fixture carries a field the observer must drop
     input: "PRIVATE",
     output: "PRIVATE",
     error: "PRIVATE",
@@ -163,7 +162,7 @@ test("stalled delivery aborts within the overall deadline", async (t) => {
 
 test("child-first observations use the same root identifiers and omit private content", async () => {
   const sent: Envelope[] = [];
-  const observer = createObserver({
+  const observer: ForeignFieldsObserver = createObserver({
     send: async (body: Envelope) => sent.push(body),
   });
   const common = {
@@ -177,7 +176,6 @@ test("child-first observations use the same root identifiers and omit private co
     phase: "checks",
     attempt: 1,
     outcome: "failed",
-    // @ts-expect-error -- the fixture carries a field the observer must drop
     secret: "SENTINEL",
   });
   observer.run({ ...common, outcome: "human-review" });

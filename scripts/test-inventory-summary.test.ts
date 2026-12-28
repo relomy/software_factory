@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   fixture,
   lastLine,
@@ -100,7 +101,7 @@ test("--summary applies to a --pure-move proof", (t) => {
 test("the command line takes --summary and documents it in the usage", (t) => {
   const f = fixture(t, { "a.mjs": BASE });
   f.write({ "b.ts": HEAD });
-  const cli = new URL("./test-inventory.ts", import.meta.url).pathname;
+  const cli = fileURLToPath(new URL("./test-inventory.ts", import.meta.url));
   const run = (...flags: string[]) =>
     spawnSync(
       process.execPath,

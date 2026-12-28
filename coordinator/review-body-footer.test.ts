@@ -40,6 +40,9 @@ async function updatedBody(
   const bodies: string[] = [];
   const tracker = {
     ...fakeTracker([], pullRequest),
+    async getPullRequest() {
+      return pullRequest;
+    },
     async updatePullRequest({ body }: { body: string }) {
       bodies.push(body);
       return pullRequest;
@@ -61,7 +64,11 @@ async function updatedBody(
 
 test("a pull request review's fix changes only the footer's Head, never the person's issue reference", () =>
   environment(async ({ work }) => {
-    const body = await updatedBody(work, { factoryOwned: true });
+    const body = await updatedBody(
+      work,
+      { factoryOwned: true },
+      `${TEXT}\n\n<!-- software-factory-run:issue-8 -->\nHead: old\n`,
+    );
     assert.match(body, /^## Summary\nSame cause as #12\.\n/u);
     assert.doesNotMatch(body, /Refs #12/u);
     assert.match(body, /\nHead: [0-9a-f]{40}\n$/u);

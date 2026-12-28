@@ -8,8 +8,11 @@ import {
   pullRequestBody,
   repairedBody,
   runMarker,
+  splitAtRunMarker,
+  splitSupersededLine,
   type PublishTask,
 } from "./pull-request-body.ts";
+import { withTextHash } from "./text-hash.ts";
 import { InvalidPrTitle, type TitleCheck } from "../invalid-pr-title.ts";
 import {
   workflowPaths,
@@ -148,22 +151,25 @@ export function reviewedPullRequestBody({
   closes: string | undefined;
   startingCommit: string;
   commit: string;
-  // A pull request review never rewrites the text (ADR 0019): the live text before the footer is kept as it is.
+  // The live text before the footer is kept as it is. A pull request review keeps it unless the factory's own text may
+  // be corrected (ADR 0019).
   keepText?: boolean;
 }) {
   const existingBody = pullRequest?.body;
-  const markerIndex =
-    existingBody?.search(/<!--[ \t]*software-factory-run:/iu) ?? -1;
-  if (markerIndex < 0)
+  const existing =
+    existingBody === undefined ? undefined : splitAtRunMarker(existingBody);
+  // A person removed the footer: there is no text of the factory's to update.
+  if (keepText && existingBody !== undefined && !existing) return existingBody;
+  if (!existing)
     return pullRequestBody({ prBody, task, closes, startingCommit, commit });
-  const existingFooter = existingBody!.slice(markerIndex);
   const headLine = /^Head:[ \t]*[^\r\n]*/mu;
-  const footer = headLine.test(existingFooter)
-    ? existingFooter.replace(headLine, `Head: ${commit}`)
-    : `${existingFooter.trimEnd()}\nHead: ${commit}\n`;
-  return keepText
-    ? `${existingBody!.slice(0, markerIndex)}${footer}`
-    : `${prBody.trimEnd()}\n\n${footer.trimStart()}`;
+  const footer = headLine.test(existing.footer)
+    ? existing.footer.replace(headLine, `Head: ${commit}`)
+    : `${existing.footer.trimEnd()}\nHead: ${commit}\n`;
+  if (keepText) return `${existing.text}${footer}`;
+  const { text } = splitSupersededLine(prBody);
+  const { line: superseded } = splitSupersededLine(existing.text);
+  return `${text.trimEnd()}\n\n${superseded ? `${superseded}\n\n` : ""}${footer.trimStart()}`;
 }
 
 // See the publication adapter contract in docs/architecture.md.
@@ -326,16 +332,18 @@ export async function publishDraftPullRequest({
       branch,
       base,
       title: prTitle,
-      body: repairedBody(
-        pullRequestBody({
-          prBody,
-          task,
-          closes,
-          startingCommit: state.startingCommit,
-          commit,
-          supersedes,
-        }),
-        state,
+      body: withTextHash(
+        repairedBody(
+          pullRequestBody({
+            prBody,
+            task,
+            closes,
+            startingCommit: state.startingCommit,
+            commit,
+            supersedes,
+          }),
+          state,
+        ),
       ),
     });
   }

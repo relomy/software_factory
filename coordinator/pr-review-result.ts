@@ -318,7 +318,8 @@ export type FixReport =
       // stands unresolved with `droppedReason`.
       dropped?: readonly string[];
       droppedReason?: string;
-      // The corrected pull request text the fix turn gave (the implement run's review only), kept with the commits.
+      // The corrected pull request text the fix turn gave (the implement run's review, or a pull request review's of
+      // text that is still the factory's own, ADR 0019), kept with the commits.
       description?: DescriptionFields;
       // Why the text it gave could not be used, even after one correction: the old description stays, and a finding
       // the turn fixed with no commit (a description-only fix) stands unresolved with this reason.
@@ -336,6 +337,20 @@ function keptCommit(named: string | undefined, kept: readonly string[]) {
   const matches = kept.filter((commit) => commit.startsWith(lower));
   return matches.length === 1 ? matches[0] : undefined;
 }
+
+/** Whether a finding reported fixed was fixed by the pull request text alone: it names no commit, and only an optional spec
+ * finding can be about the description. A standards finding or a required one is fixed in code. */
+export const isDescriptionFix = (
+  finding: Pick<ListedFinding, "axis" | "severity">,
+  outcome: Pick<FixOutcome, "commit">,
+) =>
+  !outcome.commit && finding.severity === "optional" && finding.axis === "spec";
+
+// Why a finding reported fixed with no commit is not fixed.
+const noCommitReason = (description: DescriptionFields | undefined) =>
+  description
+    ? "The fix turn made no commit for it, and corrected only the pull request description."
+    : "The fix turn made no commit.";
 
 /** The result of a pull request review: the first turn's prose as `details`, and each listed finding with its
  * disposition. A finding the fix turn did not fix is `unresolved` with a reason, whatever the cause. */
@@ -396,7 +411,9 @@ export function prReviewResult({
         disposition: "unresolved",
         reason: fix.descriptionFailure,
       };
-    if (outcome.status === "fixed" && fix.dropped?.length) {
+    const byDescription =
+      fix.description !== undefined && isDescriptionFix(finding, outcome);
+    if (outcome.status === "fixed" && fix.dropped?.length && !byDescription) {
       // Commits were dropped: a finding stays fixed only when its commit names a kept one, in full or by a prefix. One
       // that names no commit, or a commit that is not kept, falls back to the last fix commit, which was dropped.
       const kept = keptCommit(outcome.commit, fix.commits);
@@ -417,15 +434,9 @@ export function prReviewResult({
       return {
         ...base,
         disposition: "unresolved",
-        reason: "The fix turn made no commit.",
+        reason: noCommitReason(fix.description),
       };
     if (outcome.status === "fixed") {
-      // Only a spec finding can be about the description; a standards finding is fixed in code.
-      const byDescription =
-        fix.description &&
-        !outcome.commit &&
-        finding.severity === "optional" &&
-        finding.axis === "spec";
       const commit =
         keptCommit(outcome.commit, fix.commits) ??
         (byDescription ? undefined : fix.commits.at(-1));
@@ -433,7 +444,7 @@ export function prReviewResult({
         return {
           ...base,
           disposition: "unresolved",
-          reason: "The fix turn made no commit.",
+          reason: noCommitReason(fix.description),
         };
       return {
         ...base,

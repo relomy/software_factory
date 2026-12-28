@@ -63,6 +63,7 @@ async function recheckWith({
   heads = [FIRST, FIRST, SECOND, SECOND],
   override = {},
   onRetake,
+  listed = findings,
 }: {
   fix?: FixReport;
   owed?: boolean[];
@@ -75,6 +76,7 @@ async function recheckWith({
   override?: Partial<VisualRecheck>;
   // Runs when a retake turn is sent.
   onRetake?: () => void;
+  listed?: readonly ListedFinding[];
 }) {
   const log: string[] = [];
   const prompts: string[] = [];
@@ -102,8 +104,8 @@ async function recheckWith({
   };
   const report = await recheckFix(runner, {
     fix,
-    findings,
-    confirmed: findings,
+    findings: listed,
+    confirmed: listed,
     recheck,
     deadlineAt,
     signal: undefined,
@@ -477,4 +479,72 @@ test("without dropped commits a finding fixed with no commit gets the first fix'
     retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([2, "fixed"])],
   });
   assert.equal(dispositionsAfter(report)[0]!.commit, FIRST);
+});
+
+const description = (prSummary: string) => ({
+  prSummary,
+  prEvidence: "E",
+  prMergeDanger: "D",
+});
+// Finding 1 is about the description alone; finding 2 is a code problem, still visible after the first fix.
+const withDescriptionFinding = [
+  { ...finding("Wrong claim"), severity: "optional" as const },
+  finding("Overlaps"),
+];
+type FixExtras = Partial<Extract<FixReport, { commits: readonly string[] }>>;
+const descriptionFirst = (extra: FixExtras): FixReport => ({
+  outcomes: new Map([
+    [1, { number: 1, status: "fixed" }],
+    [2, { number: 2, status: "fixed", commit: FIRST }],
+  ]),
+  commits: [FIRST],
+  ...extra,
+});
+const afterSecondFix = async (first: FixExtras, second: FixExtras) => {
+  const { report } = await recheckWith({
+    fix: descriptionFirst(first),
+    listed: withDescriptionFinding,
+    retakes: [reply([1, "fixed"], [2, "unresolved"]), reply([2, "fixed"])],
+    again: async () => ({
+      outcomes: new Map([[1, { number: 1, status: "fixed" as const }]]),
+      commits: [SECOND],
+      ...second,
+    }),
+  });
+  return prReviewResult({
+    prose: "",
+    findings: withDescriptionFinding,
+    fix: report,
+  });
+};
+
+for (const [name, second] of [
+  ["gives no description", {}],
+  [
+    "drops commits",
+    { dropped: [DROPPED], droppedReason: "Its fix commit was dropped." },
+  ],
+  ["gives an unusable description", { descriptionFailure: "Unusable." }],
+] as const)
+  test(`a finding the first fix's description fixed names no commit, and keeps that description, when a second fix ${name}`, async () => {
+    const result = await afterSecondFix(
+      { description: description("First.") },
+      second,
+    );
+    const [described] = result.findings;
+    assert.equal(described?.disposition, "fixed");
+    assert.equal(described?.commit, undefined);
+    assert.ok("prSummary" in result);
+    assert.equal(result.prSummary, "First.");
+  });
+
+test("a finding whose description could not be used stays unresolved after a second fix that gives one", async () => {
+  const result = await afterSecondFix(
+    { descriptionFailure: "Unusable." },
+    { description: description("Second.") },
+  );
+  const [described, code] = result.findings;
+  assert.equal(described?.disposition, "unresolved");
+  assert.equal(described?.reason, "Unusable.");
+  assert.equal(code?.commit, SECOND);
 });

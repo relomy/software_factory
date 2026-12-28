@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   fixture,
   lastLine,
@@ -181,7 +182,7 @@ test("--pure-move with --strip-types compares scoped files after stripping", (t)
 test("the command line takes --strip-types", (t) => {
   const f = fixture(t, { "a.mjs": "const run = (value) => f();\n" });
   f.write({ "a.mjs": "", "a.ts": "const run = (value: string) => f();\n" });
-  const cli = new URL("./test-inventory.ts", import.meta.url).pathname;
+  const cli = fileURLToPath(new URL("./test-inventory.ts", import.meta.url));
   const run = (...flags: string[]) =>
     spawnSync(
       process.execPath,

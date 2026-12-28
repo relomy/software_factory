@@ -1,6 +1,6 @@
 // What the implement run's review (ADR 0021) adds to the turns it shares with a pull request review: the check turn
-// that follows the list of the issue's points, and the arguments its later prompts are filled with. Private to
-// `coordinator/sandcastle-runner/agent-turns.ts`.
+// that follows the list of the issue's points, and its findings prompt. Also the arguments of the fix prompts that offer
+// the description, which both reviews use. Private to `coordinator/sandcastle-runner/`.
 import { prReviewFollowUp } from "../prompts.ts";
 import {
   resumeFailure,
@@ -59,7 +59,7 @@ export const findingsPrompt = (standardsReview: string | null | undefined) =>
     values: { standardsReview },
   });
 
-/** The arguments of the fix prompt that the runner does not fill itself. */
+/** The arguments of a fix prompt that offers the description (either review's) that the runner does not fill itself. */
 export const fixArguments = (followUp: Arguments) => ({
   prTemplate: followUp?.prTemplate,
 });

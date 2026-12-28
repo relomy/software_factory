@@ -24,7 +24,8 @@ import {
 } from "./run-unit-tests/process-cleanup.ts";
 import { reportSpawns } from "./spawn-report.ts";
 
-export { directGitEnv, parseProcessLine };
+// The mutation runner builds its test environment by the same rules.
+export { directGitEnv, isolatedRootParent, parseProcessLine, ROOT_PREFIX };
 
 const reporter = fileURLToPath(
   new URL("./test-summary-reporter.ts", import.meta.url),
@@ -98,6 +99,20 @@ interface RunUnitTestsOptions {
   spawnPart?: string;
 }
 
+// Tests commit with whatever identity git finds. A developer Mac derives one
+// from the account, but a hosted Linux runner has none ("Author identity
+// unknown"). Supply a global one. Several tests point HOME at their own
+// fixture, so the caller names it by GIT_CONFIG_GLOBAL rather than keeping it
+// in HOME. A fixture's own repository config still wins.
+export function writeTestGitConfig(root: string) {
+  const gitConfig = join(root, "gitconfig");
+  writeFileSync(
+    gitConfig,
+    "[user]\n\tname = Factory Unit Tests\n\temail = unit-tests@example.invalid\n",
+  );
+  return gitConfig;
+}
+
 export async function runUnitTests(
   files: string[],
   {
@@ -155,16 +170,7 @@ export async function runUnitTests(
     mkdirSync(temporary);
     mkdirSync(home);
     mkdirSync(spawnCounts);
-    // Tests commit with whatever identity git finds. A developer Mac derives one
-    // from the account, but a hosted Linux runner has none ("Author identity
-    // unknown"). Supply a global one. Several tests point HOME at their own
-    // fixture, so it is named by GIT_CONFIG_GLOBAL rather than kept in HOME. A
-    // fixture's own repository config still wins.
-    const gitConfig = join(root, "gitconfig");
-    writeFileSync(
-      gitConfig,
-      "[user]\n\tname = Factory Unit Tests\n\temail = unit-tests@example.invalid\n",
-    );
+    const gitConfig = writeTestGitConfig(root);
     const childEnv = { ...process.env };
     for (const name of DISALLOWED_PROVIDER_ENV) delete childEnv[name];
     // A runner started by a test file counts on its own, not under that file.

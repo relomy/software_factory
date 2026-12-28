@@ -82,7 +82,8 @@ export type ReviewResult = ReviewNarrative &
         screenshotEvidence?: ScreenshotEvidence;
         /** The structured audit the reviewer returned, checked by `review-audit.ts`. */
         audit?: ReviewAudit;
-        /** A pull request review (ADR 0019): findings only, each with its disposition, and no pull request text. */
+        /** A pull request review (ADR 0019): findings, each with its disposition, and pull request text only when the fix
+         * turn corrected a description that was still the factory's own. */
         prReview?: true;
       })
     | (ReviewerHead & {

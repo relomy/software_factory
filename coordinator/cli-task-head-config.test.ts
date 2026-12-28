@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   commitFile,
   exists,
@@ -14,7 +15,7 @@ import {
 } from "./cli-config-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-const cli = new URL("./cli.ts", import.meta.url).pathname;
+const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 
 test("--no-writers with a reviewer commit re-checks the new head and creates no writers", () =>
   withRoot(async ({ root, repository, stateDir }) => {
