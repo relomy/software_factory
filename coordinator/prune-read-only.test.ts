@@ -88,8 +88,9 @@ async function finishRunLines({ stateDirectory }: PruneState, run: RunFixture) {
   return lines;
 }
 
-async function finishRun(state: PruneState, run: RunFixture) {
-  await finishRunLines(state, run);
+// A run that is cleaned up says nothing.
+async function finishRunSilently(state: PruneState, run: RunFixture) {
+  assert.deepEqual(await finishRunLines(state, run), []);
 }
 
 // Permission bits are not enforced for root, so a test that needs a refusal cannot run as it.
@@ -105,7 +106,7 @@ test("run-end cleanup empties a dependency directory and a task cache holding re
       ...(await readOnlyTree(cache)),
     ];
     try {
-      await finishRun(state, run);
+      await finishRunSilently(state, run);
       assert.equal(await exists(modules), false);
       assert.equal(await exists(cache), false);
     } finally {
@@ -150,7 +151,12 @@ const SCENARIOS = [
     name: "run-end cleanup",
     status: "human-review",
     act: async (state: PruneState, run: RunFixture) => {
-      await finishRun(state, run);
+      const lines = await finishRunLines(state, run);
+      assert.equal(lines.length, 1, lines.join("\n"));
+      assert.ok(
+        lines[0]?.startsWith(`Kept run output of ${run.runDirectory}: `),
+        lines[0],
+      );
       return undefined;
     },
   },
