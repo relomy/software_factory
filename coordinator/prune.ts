@@ -40,7 +40,6 @@ import {
 export const PRUNE_USAGE =
   "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run] [--wait <seconds>]";
 
-const OWNER = PRUNE_LEASE_OWNER;
 /** How often `prune --wait` looks again for a lease that is held. */
 const WAIT_POLL_MS = 1000;
 /** The free space of a filesystem, as `fs.statfs` reports it. */
@@ -119,7 +118,7 @@ async function pruneRuns({
   const directory = resolve(stateDirectory);
   let lock;
   try {
-    lock = await acquireLease(directory, OWNER, undefined, {
+    lock = await acquireLease(directory, PRUNE_LEASE_OWNER, undefined, {
       limitMs: waitSeconds * 1000,
       pollMs: waitPollMs,
     });
@@ -153,7 +152,7 @@ async function pruneRuns({
   } finally {
     process.off("SIGINT", onInterrupt);
     process.off("SIGTERM", onTerminate);
-    await releaseLease(lock, OWNER);
+    await releaseLease(lock, PRUNE_LEASE_OWNER);
   }
 }
 
