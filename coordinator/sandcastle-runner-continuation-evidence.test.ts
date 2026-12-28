@@ -14,6 +14,9 @@ import {
   lastContinuationEvidenceCount,
 } from "./sandcastle-runner-turn-fixtures.ts";
 
+// What a guard failure carries when the source repository changed.
+type SourceGitChangesError = Error & { sourceGitChanges?: unknown[] };
+
 test("a source repository change made during the resumed turn fails the phase like one made in the first", async () => {
   const harness = await continuationHarness({
     first: () => ({ stdout: "no block" }),
@@ -30,8 +33,7 @@ test("a source repository change made during the resumed turn fails the phase li
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error: Error & { sourceGitChanges?: unknown[] }) =>
-        error.sourceGitChanges?.length === 1,
+      (error: SourceGitChangesError) => error.sourceGitChanges?.length === 1,
     );
   } finally {
     await harness.cleanup();
@@ -54,8 +56,7 @@ test("a guard rejection after the resumed turn still retains both turns' evidenc
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error: Error & { sourceGitChanges?: unknown[] }) =>
-        error.sourceGitChanges?.length === 1,
+      (error: SourceGitChangesError) => error.sourceGitChanges?.length === 1,
     );
     assert.deepEqual(
       harness.evidence
@@ -94,8 +95,7 @@ test("a guard rejection when the resumed turn returned nothing writes the unavai
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error: Error & { sourceGitChanges?: unknown[] }) =>
-        error.sourceGitChanges?.length === 1,
+      (error: SourceGitChangesError) => error.sourceGitChanges?.length === 1,
     );
     const marker = asRecord(harness.evidence.at(-1));
     assert.equal(marker.returned, undefined);
