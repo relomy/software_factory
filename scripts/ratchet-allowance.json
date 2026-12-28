@@ -1315,9 +1315,6 @@
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/sandcastle-runner-checks-setup.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-checks.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
@@ -1345,9 +1342,6 @@
   },
   "coordinator/sandcastle-runner-model-commands.test.ts": {
     "typescript(consistent-type-assertions)": 1
-  },
-  "coordinator/sandcastle-runner-native-open.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/sandcastle-runner-pr-review-fixtures.ts": {
     "typescript(consistent-type-assertions)": 1,
@@ -1540,15 +1534,9 @@
   "coordinator/task-file.ts": {
     "typescript(consistent-type-assertions)": 1
   },
-  "coordinator/task-sandboxes-checks.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/task-sandboxes-review-base.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/task-sandboxes-setup.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/task-sandboxes.test.ts": {
     "typescript(consistent-type-assertions)": 1,

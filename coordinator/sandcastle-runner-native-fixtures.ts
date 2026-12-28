@@ -14,6 +14,7 @@ import {
 import type {
   CommandResult,
   FakeSandbox,
+  PhaseContext,
   Provider,
   RunnerOptions,
   WorktreeSandbox,
@@ -92,6 +93,22 @@ export function nativeRunner(
       options,
     }),
   });
+}
+
+// The context these tests give a phase: the engine's `observation` and `recordSourceGitNotes` are left out, as they
+// are in the engine's own unit tests, so the run reads neither.
+type UnobservedContext = Omit<
+  PhaseContext,
+  "observation" | "recordSourceGitNotes"
+>;
+
+// Runs a phase with such a context. `run` is a method, so the real runner, which also takes those two fields, fits.
+export function runPhase(
+  runner: { run(phase: string, context: UnobservedContext): Promise<unknown> },
+  phase: string,
+  context: UnobservedContext,
+) {
+  return runner.run(phase, context);
 }
 
 // A model sandbox whose exec answers the runner's own git/env probes and records everything else, which succeeds with

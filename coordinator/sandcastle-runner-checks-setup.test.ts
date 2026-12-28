@@ -8,9 +8,46 @@ import test from "node:test";
 import {
   nativeFixture,
   checksSetupSandbox,
+  runPhase,
   setupRunner,
 } from "./sandcastle-runner-native-fixtures.ts";
 import { runnerWith, task } from "./sandcastle-runner-fixtures.ts";
+import { noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
+import type { SetupFailure } from "./sandbox-setup.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
+
+// A checks result as `runChecks` (sandcastle-runner/check-execution.ts) returns it: a failed setup adds `findings`
+// (one `setupFinding` text) and `setupFailure` (the `SetupFailure` it was built from).
+interface ChecksResult {
+  result: string;
+  findings?: string[];
+  setupFailure?: SetupFailure;
+}
+
+const isSetupFailure = (value: unknown): value is SetupFailure =>
+  isRecord(value) &&
+  typeof value.command === "string" &&
+  typeof value.output === "string" &&
+  (value.exitCode === null || typeof value.exitCode === "number") &&
+  (value.timedOut === undefined || typeof value.timedOut === "boolean") &&
+  (value.timeoutMs === undefined || typeof value.timeoutMs === "number");
+
+const isChecksResult = (value: unknown): value is ChecksResult =>
+  isRecord(value) &&
+  typeof value.result === "string" &&
+  (value.findings === undefined ||
+    (Array.isArray(value.findings) &&
+      value.findings.every((finding) => typeof finding === "string"))) &&
+  (value.setupFailure === undefined || isSetupFailure(value.setupFailure));
+
+async function runChecks(
+  runner: Parameters<typeof runPhase>[0],
+  context: Parameters<typeof runPhase>[2],
+) {
+  const result = await runPhase(runner, "checks", context);
+  assert.ok(isChecksResult(result));
+  return result;
+}
 
 test("runner cleanup keeps rejecting after a worktree close failure", async () => {
   const testFixture = await nativeFixture();
@@ -27,11 +64,17 @@ test("runner cleanup keeps rejecting after a worktree close failure", async () =
         execFileSync("sh", ["-c", "command -v git"], {
           encoding: "utf8",
         }).trim(),
-      sandboxProvider: (options) => ({ provider: "fixture-seatbelt", options }),
+      sandboxProvider: (options: unknown) => ({
+        provider: "fixture-seatbelt",
+        options,
+      }),
       createWorktreeImpl: async () => ({
+        worktreePath: testFixture.source,
         async createSandbox() {
           return {
-            async exec(command) {
+            worktreePath: testFixture.source,
+            run: noModelTurnScripted,
+            async exec(command: string) {
               const stdout =
                 command === "git rev-parse HEAD"
                   ? testFixture.head
@@ -66,11 +109,11 @@ test("fixture: a checks attempt re-runs setup in its own sandbox first, so a cor
     const runner = await setupRunner(testFixture, sandbox);
     const context = { currentHead: testFixture.head };
     assert.equal(
-      (await runner.run("checks", { ...context, checkAttempt: 1 })).result,
+      (await runChecks(runner, { ...context, checkAttempt: 1 })).result,
       "passed",
     );
     assert.equal(
-      (await runner.run("checks", { ...context, checkAttempt: 2 })).result,
+      (await runChecks(runner, { ...context, checkAttempt: 2 })).result,
       "passed",
     );
     assert.deepEqual(
@@ -90,7 +133,7 @@ test("fixture: a failing setup at head is a failed checks result with a `setup` 
     const runner = await setupRunner(testFixture, sandbox);
     sandbox.setupExit = 5;
     sandbox.setupStdout = "lockfile out of date";
-    const result = await runner.run("checks", {
+    const result = await runChecks(runner, {
       currentHead: testFixture.head,
       checkAttempt: 1,
     });
@@ -101,7 +144,7 @@ test("fixture: a failing setup at head is a failed checks result with a `setup` 
     assert.deepEqual(sandbox.commands, ["npm ci"]);
     // The next attempt (after a correction) sets up again, and passes.
     sandbox.setupExit = 0;
-    const retry = await runner.run("checks", {
+    const retry = await runChecks(runner, {
       currentHead: testFixture.head,
       checkAttempt: 2,
     });
@@ -122,16 +165,19 @@ test("fixture: a setup that times out in the checks sandbox is a `setup` finding
     const exec = sandbox.exec;
     sandbox.exec = (command, options) => {
       if (command !== "npm ci") return exec(command, options);
-      options?.onLine("fetching packages");
+      assert.ok(options?.onLine);
+      options.onLine("fetching packages");
       return new Promise(() => {});
     };
-    const result = await runner.run("checks", {
+    const result = await runChecks(runner, {
       currentHead: testFixture.head,
       checkAttempt: 1,
     });
     assert.equal(result.result, "failed");
+    const [finding] = result.findings ?? [];
+    assert.ok(finding && result.setupFailure);
     assert.match(
-      result.findings[0],
+      finding,
       /^setup timed out after 5ms: npm ci\nfetching packages$/,
     );
     assert.equal(result.setupFailure.timedOut, true);
@@ -152,7 +198,7 @@ test("fixture: a setup that times out before printing anything says no output wa
     const exec = sandbox.exec;
     sandbox.exec = (command, options) =>
       command === "npm ci" ? new Promise(() => {}) : exec(command, options);
-    const result = await runner.run("checks", {
+    const result = await runChecks(runner, {
       currentHead: testFixture.head,
       checkAttempt: 1,
     });
@@ -172,14 +218,16 @@ test("fixture: a failing setup in the baseline sandbox is a `setup` finding too"
     const sandbox = checksSetupSandbox(testFixture);
     const runner = await setupRunner(testFixture, sandbox);
     sandbox.setupExit = 1;
-    const result = await runner.run("checks", {
+    const result = await runChecks(runner, {
       baseline: true,
       head: testFixture.head,
       currentHead: testFixture.head,
       checkAttempt: 1,
     });
     assert.equal(result.result, "failed");
-    assert.match(result.findings[0], /^setup exited with code 1: npm ci/);
+    const [finding] = result.findings ?? [];
+    assert.ok(finding && result.setupFailure);
+    assert.match(finding, /^setup exited with code 1: npm ci/);
     assert.equal(result.setupFailure.command, "npm ci");
     assert.equal(result.setupFailure.exitCode, 1);
     assert.equal(result.setupFailure.timedOut, false);

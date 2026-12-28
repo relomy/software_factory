@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { openTaskSandboxes } from "./task-sandboxes.ts";
-import { recorder } from "./task-sandboxes-fixtures.ts";
+import { recorder, isSetupFailureError } from "./task-sandboxes-fixtures.ts";
 
 test("each checks attempt opens a new checks sandbox and runs the setup in it again, so setup sees the current head", async () => {
   const { events, request } = recorder();
@@ -63,7 +63,8 @@ test("a checks setup failure closes that sandbox, names the command, skips use, 
   events.length = 0;
   await assert.rejects(
     sandboxes.withChecks(async () => events.push("use")),
-    (error) => {
+    (error: unknown) => {
+      assert.ok(isSetupFailureError(error));
       assert.match(error.message, /checks sandbox/);
       assert.deepEqual(error.setupFailure, {
         command: "npm ci",
@@ -108,7 +109,8 @@ test("a baseline setup failure closes the sandbox, worktree and branch, skips us
   events.length = 0;
   await assert.rejects(
     sandboxes.withBaselineChecks("def", async () => events.push("use")),
-    (error) => {
+    (error: unknown) => {
+      assert.ok(isSetupFailureError(error));
       assert.equal(error.setupFailure.command, "npm ci");
       assert.equal(error.setupFailure.exitCode, 4);
       return true;
@@ -124,7 +126,7 @@ test("a baseline setup failure closes the sandbox, worktree and branch, skips us
 
 test("a baseline checks sandbox is a throwaway worktree at the commit, closed and discarded after use, leaving the task worktree alone", async () => {
   const { events, request } = recorder();
-  const discarded = [];
+  const discarded: { worktreePath?: string; branch: string }[] = [];
   const sandboxes = await openTaskSandboxes({
     ...request,
     discardWorktree: async (discard) => {

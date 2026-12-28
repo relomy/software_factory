@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { hostPreparationFailureOf } from "./sandbox-setup.ts";
 import { openTaskSandboxes } from "./task-sandboxes.ts";
-import { recorder } from "./task-sandboxes-fixtures.ts";
+import { recorder, isSetupFailureError } from "./task-sandboxes-fixtures.ts";
+import type { SetupDiagnostic } from "./sandbox-setup.ts";
+
+type OpenRequest = Parameters<
+  typeof openTaskSandboxes<
+    Awaited<
+      ReturnType<ReturnType<typeof recorder>["worktree"]["createSandbox"]>
+    >,
+    { scope: string }
+  >
+>[0];
 
 // Sandcastle 0.14.0's `createSandbox` hooks ignore a non-zero exit and `timeoutMs` and run entries in
 // parallel (probed on Seatbelt), so the setup commands run through `exec` here instead, one at a time.
@@ -22,9 +32,10 @@ test("setup commands run in file order in the model sandbox before it is handed 
 });
 
 test("successful setup records stdout and stderr so non-fatal sandbox errors remain observable", async () => {
-  const records = [];
+  const records: SetupDiagnostic[] = [];
   const { request } = recorder({
     exec: async (_command, options) => {
+      assert.ok(options);
       options.onLine("installed dependencies");
       return {
         exitCode: 0,
@@ -43,17 +54,19 @@ test("successful setup records stdout and stderr so non-fatal sandbox errors rem
     records.map(({ event }) => event),
     ["started", "finished"],
   );
-  assert.equal(records[0].workingDirectory, "/repo");
-  assert.equal(records[0].command, "npm run setup");
-  assert.equal(records[1].exitCode, 0);
-  assert.equal(records[1].timedOut, false);
-  assert.equal(records[1].stdout, "installed dependencies");
+  const [started, finished] = records;
+  assert.ok(started && finished);
+  assert.equal(started.workingDirectory, "/repo");
+  assert.equal(started.command, "npm run setup");
+  assert.equal(finished.exitCode, 0);
+  assert.equal(finished.timedOut, false);
+  assert.equal(finished.stdout, "installed dependencies");
   assert.equal(
-    records[1].stderr,
+    finished.stderr,
     "error: could not write config file: Operation not permitted",
   );
-  assert.equal(records[1].stderrAvailable, true);
-  assert.ok(records[1].durationMs >= 0);
+  assert.equal(finished.stderrAvailable, true);
+  assert.ok(finished.durationMs !== undefined && finished.durationMs >= 0);
 });
 
 test("model, head and baseline setup consume prepared inputs for their own revisions", async () => {
@@ -65,11 +78,16 @@ test("model, head and baseline setup consume prepared inputs for their own revis
     prepareSetup: async ({ revision }) => ({
       directory: `/inputs/${revision}`,
       gitConfig: `/inputs/${revision}/gitconfig`,
-      cleanup: () => events.push(`cleanup ${revision}`),
+      gitOrigins: [],
+      cleanup: async () => {
+        events.push(`cleanup ${revision}`);
+      },
     }),
     sandboxProvider: ({ scope, mounts }) => {
-      assert.equal(mounts[0].readonly, true);
-      return { scope: `${scope}:${mounts[0].hostPath}` };
+      const mount = mounts?.[0];
+      assert.ok(mount);
+      assert.equal(mount.readonly, true);
+      return { scope: `${scope}:${mount.hostPath}` };
     },
   });
   await sandboxes.model.exec("model turn");
@@ -131,9 +149,10 @@ test("large setup output is captured once instead of writing one diagnostic even
     { length: 10_000 },
     (_, index) => `line ${index}`,
   ).join("\n");
-  const records = [];
+  const records: SetupDiagnostic[] = [];
   const { request } = recorder({
     exec: async (_command, options) => {
+      assert.ok(options);
       for (const line of output.split("\n")) options.onLine(line);
       return { exitCode: 0, stdout: output, stderr: "" };
     },
@@ -150,7 +169,7 @@ test("large setup output is captured once instead of writing one diagnostic even
     records.map(({ event }) => event),
     ["started", "finished"],
   );
-  assert.equal(records.at(-1).stdout, output);
+  assert.equal(records.at(-1)?.stdout, output);
 });
 
 test("no setup commands means nothing is executed in the model sandbox", async () => {
@@ -197,7 +216,8 @@ test("a failing setup command stops the rest, closes the sandbox and worktree, a
       setupCommands: ["npm ci", "npm run build", "never runs"],
       setupTimeoutMs: 300_000,
     }),
-    (error) => {
+    (error: unknown) => {
+      assert.ok(isSetupFailureError(error));
       assert.match(error.message, /npm run build/);
       assert.match(error.message, /exit code 7/);
       assert.deepEqual(error.setupFailure, {
@@ -235,7 +255,7 @@ test("a diagnostic write failure does not replace the setup failure", async () =
         if (record.event === "finished") throw new Error("disk full");
       },
     }),
-    (error) => {
+    (error: Error) => {
       assert.match(error.message, /exit code 7/);
       assert.doesNotMatch(error.message, /disk full/);
       return true;
@@ -244,9 +264,10 @@ test("a diagnostic write failure does not replace the setup failure", async () =
 });
 
 test("a setup command over the time limit fails the open with the partial output it printed, closing the sandbox and worktree", async () => {
-  const records = [];
+  const records: SetupDiagnostic[] = [];
   const { events, request } = recorder({
     exec: (_command, options) => {
+      assert.ok(options);
       options.onLine("installing dependencies");
       options.onLine("still installing");
       return new Promise(() => {});
@@ -259,7 +280,8 @@ test("a setup command over the time limit fails the open with the partial output
       setupTimeoutMs: 5,
       recordSetup: (record) => records.push(record),
     }),
-    (error) => {
+    (error: unknown) => {
+      assert.ok(isSetupFailureError(error));
       assert.match(error.message, /npm ci/);
       assert.match(error.message, /5ms/);
       assert.deepEqual(error.setupFailure, {
@@ -278,9 +300,9 @@ test("a setup command over the time limit fails the open with the partial output
     records.map(({ event }) => event),
     ["started", "finished"],
   );
-  assert.equal(records.at(-1).stderrAvailable, false);
-  assert.equal(records.at(-1).exitCode, null);
-  assert.equal(records.at(-1).timedOut, true);
+  assert.equal(records.at(-1)?.stderrAvailable, false);
+  assert.equal(records.at(-1)?.exitCode, null);
+  assert.equal(records.at(-1)?.timedOut, true);
 });
 
 test("an aborted run interrupts a running setup command", async () => {
@@ -301,7 +323,7 @@ test("an aborted run interrupts a running setup command", async () => {
 test("a failure to prepare the setup inputs is tagged as the host's, and a sandbox failure or an abort is not", async () => {
   const hostFailure = new Error("fetch failed");
   const { request } = recorder();
-  const open = (overrides) =>
+  const open = (overrides: Partial<OpenRequest>) =>
     openTaskSandboxes({
       ...request,
       setupCommands: ["npm ci"],
@@ -321,7 +343,9 @@ test("a failure to prepare the setup inputs is tagged as the host's, and a sandb
     open({
       prepareSetup: async () => ({
         directory: "/inputs",
-        cleanup() {},
+        gitConfig: "/inputs/gitconfig",
+        gitOrigins: [],
+        async cleanup() {},
       }),
       sandboxProvider: () => {
         throw sandboxFailure;
@@ -355,7 +379,7 @@ test("a frozen error from the host preparation is wrapped and the wrapper is tag
         throw frozen;
       },
     }),
-    (error) =>
+    (error: Error) =>
       error !== frozen &&
       error.cause === frozen &&
       error.message === "fetch failed" &&
