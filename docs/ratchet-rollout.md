@@ -121,7 +121,9 @@ Allowance admits no JavaScript. Running `--init` preserves those entries.
 Pre-commit checks the index against HEAD even when only the Allowance changed.
 Intent-to-add paths enter the inventory when their contents are staged.
 Default local lint also checks for Allowance growth against the merge-base
-with `origin/main` when that ref is available.
+with the first of `RATCHET_BASE_REF`, `FACTORY_DIFF_BASE` and `origin/main`; a
+base named by either variable must resolve, or lint fails naming the variable.
+With neither set, `origin/main` is used when that ref is available.
 CI checks the committed tree against the pull request base or the pre-push
 default-branch tip. Run the CI lint check locally with
 `npm run lint -- --committed <comparison-revision>`.

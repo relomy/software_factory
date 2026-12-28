@@ -13,7 +13,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { fixture } from "./test-support/ratchet-rule-fixture.ts";
+import {
+  fixture,
+  withoutBaseVariables,
+} from "./test-support/ratchet-rule-fixture.ts";
 
 function oxlintArguments(t: TestContext, threads: string | undefined) {
   const { cwd } = fixture(t);
@@ -27,7 +30,7 @@ function oxlintArguments(t: TestContext, threads: string | undefined) {
     `#!/bin/sh\nnode -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)))' ${JSON.stringify(log)} "$@"\necho '{"diagnostics":[]}'\n`,
   );
   chmodSync(stub, 0o755);
-  const env = { ...process.env };
+  const env = withoutBaseVariables();
   delete env.RATCHET_OXLINT_THREADS;
   if (threads !== undefined) env.RATCHET_OXLINT_THREADS = threads;
   const result = spawnSync(

@@ -16,7 +16,10 @@ import {
   createScratchRepo,
   git as gitIn,
 } from "./test-support/scratch-git-repo.ts";
-import { singleThreadedOxlint } from "./test-support/ratchet-rule-fixture.ts";
+import {
+  singleThreadedOxlint,
+  withoutBaseVariables,
+} from "./test-support/ratchet-rule-fixture.ts";
 
 const root = join(import.meta.dirname, "..");
 const allowance = "scripts/ratchet-allowance.json";
@@ -51,7 +54,7 @@ function fixture(t: TestContext) {
   const command = (
     file: string,
     args: string[],
-    env: NodeJS.ProcessEnv = process.env,
+    env: NodeJS.ProcessEnv = withoutBaseVariables(),
   ) => spawnSync(file, args, { cwd, encoding: "utf8", env });
   // The CLI runs oxlint on one thread; the hook keeps the production command.
   const run = (...args: string[]) =>

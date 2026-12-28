@@ -25,8 +25,20 @@ export function ok(result: { status: number | null; stderr: string }) {
 // The ratchet CLI under test runs oxlint on one thread: the same diagnostics for
 // about half the CPU on these small fixtures (see `oxlintThreadArgs`). Production
 // lint, the hook and CI do not set it.
+//
+// It also drops the variables that name the comparison base: a factory sandbox sets
+// FACTORY_DIFF_BASE to a commit a fixture repository does not have.
+export const withoutBaseVariables = (
+  env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv => {
+  const copy = { ...env };
+  delete copy.RATCHET_BASE_REF;
+  delete copy.FACTORY_DIFF_BASE;
+  return copy;
+};
+
 export const singleThreadedOxlint = {
-  ...process.env,
+  ...withoutBaseVariables(),
   RATCHET_OXLINT_THREADS: "1",
 };
 

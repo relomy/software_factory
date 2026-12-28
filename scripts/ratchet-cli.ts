@@ -13,6 +13,7 @@ import { countRules } from "./ratchet-count-rules.ts";
 import { hiddenCastSource } from "./ratchet-hidden-casts.ts";
 import {
   BaseAllowanceError,
+  namedBase,
   readComparison,
   type GitRun,
 } from "./ratchet-base-allowance.ts";
@@ -172,7 +173,7 @@ function runRewrite(
     const refusal = typeScriptTransferRefusal(from!, to!, {
       root,
       git,
-      baseRef: process.env.RATCHET_BASE_REF,
+      ...namedBase(),
     });
     if (refusal) {
       console.error(refusal);
@@ -249,7 +250,7 @@ function runCheck(
   let comparison;
   try {
     comparison = readComparison(
-      { git, root, baseRef: process.env.RATCHET_BASE_REF },
+      { git, root, ...namedBase() },
       comparisonRequest,
     );
   } catch (error) {
