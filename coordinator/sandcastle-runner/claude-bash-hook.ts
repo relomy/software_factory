@@ -282,7 +282,7 @@ function writesTemporary({ words, targets }: Simple) {
 }
 
 // The reason to block `command`, or `undefined` to allow it.
-export function blockReason(command: string) {
+function blockReason(command: string) {
   try {
     const simples = parse(command);
     return simples?.some(writesTemporary) ? REASON : undefined;
