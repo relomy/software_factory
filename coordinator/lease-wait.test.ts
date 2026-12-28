@@ -1,0 +1,115 @@
+/* oxlint-disable eslint/no-await-in-loop -- The refusals run one at a time, in order. */
+// Waiting for a lease, with a bound: a run waits for the lease `prune` holds, and `prune --wait` waits for any live
+// lease. A lease retained with a cleanup error is never waited for. Fixture state directories only.
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  acquireLease,
+  PRUNE_LEASE_OWNER,
+  releaseLease,
+  WAIT_FOR_PRUNE,
+} from "./lease.ts";
+import { exists, prune, withPruneState } from "./prune-fixture.ts";
+
+const SHORT = { limitMs: 2000, pollMs: 10, holder: PRUNE_LEASE_OWNER };
+
+test("a run that starts while prune holds the lease proceeds after prune releases it", () =>
+  withPruneState(async ({ stateDirectory }) => {
+    const pruneLease = await acquireLease(stateDirectory, "prune", undefined, {
+      limitMs: 0,
+      pollMs: 10,
+    });
+    const starting = acquireLease(stateDirectory, "task", "o/n", SHORT);
+    await delay(60);
+    await releaseLease(pruneLease, "prune");
+    const lease = await starting;
+    await releaseLease(lease, "task");
+  }));
+
+test("a run is refused as before once the bound passes, and at once for a lease another run holds", () =>
+  withPruneState(async ({ stateDirectory }) => {
+    const pruneLease = await acquireLease(stateDirectory, "prune", undefined, {
+      limitMs: 0,
+      pollMs: 10,
+    });
+    await assert.rejects(
+      acquireLease(stateDirectory, "task", "o/n", { ...SHORT, limitMs: 50 }),
+      /task prune, pid/u,
+    );
+    await releaseLease(pruneLease, "prune");
+    const other = await acquireLease(stateDirectory, "other", "o/n");
+    const started = Date.now();
+    await assert.rejects(
+      acquireLease(stateDirectory, "task", "o/n", { ...SHORT, pollMs: 500 }),
+      /task other/u,
+    );
+    assert.ok(Date.now() - started < 400);
+    await releaseLease(other, "other");
+    assert.equal(WAIT_FOR_PRUNE.holder, PRUNE_LEASE_OWNER);
+  }));
+
+test("prune --wait starts once a live lease is released", () =>
+  withPruneState(async (state) => {
+    const live = await acquireLease(state.stateDirectory, "task", undefined, {
+      limitMs: 0,
+      pollMs: 10,
+    });
+    const pruning = prune(state, ["--wait", "5"], { waitPollMs: 10 });
+    await delay(60);
+    await releaseLease(live, "task");
+    const result = await pruning;
+    assert.equal(result.exitCode, 0, result.text + result.errorText);
+    assert.match(result.text, /runs: total 0/u);
+  }));
+
+test("prune --wait exits non-zero naming the holder when the bound passes, and without --wait does not wait", () =>
+  withPruneState(async (state) => {
+    const live = await acquireLease(state.stateDirectory, "busy-task", "o/n", {
+      limitMs: 0,
+      pollMs: 10,
+    });
+    const started = Date.now();
+    const none = await prune(state, [], { waitPollMs: 10 });
+    assert.notEqual(none.exitCode, 0);
+    assert.ok(Date.now() - started < 500);
+    const waited = await prune(state, ["--wait", "1"], { waitPollMs: 100 });
+    assert.notEqual(waited.exitCode, 0);
+    assert.match(waited.errorText, /busy-task/u);
+    assert.ok(Date.now() - started >= 900);
+    await releaseLease(live, "busy-task");
+  }));
+
+test("prune --wait does not wait for a lease retained with a cleanup error", () =>
+  withPruneState(async (state) => {
+    await writeFile(
+      join(state.stateDirectory, "active-task.lock"),
+      JSON.stringify({
+        taskId: "stuck",
+        pid: 1,
+        token: "t",
+        acquiredAt: "x",
+        cleanupError: "children not confirmed stopped",
+      }),
+    );
+    const started = Date.now();
+    const result = await prune(state, ["--wait", "30"], { waitPollMs: 1000 });
+    assert.notEqual(result.exitCode, 0);
+    assert.match(result.errorText, /stuck.*children not confirmed stopped/u);
+    assert.ok(Date.now() - started < 900);
+    assert.equal(
+      await exists(join(state.stateDirectory, "active-task.lock")),
+      true,
+    );
+  }));
+
+test("prune refuses a --wait that is not a positive whole number of seconds", () =>
+  withPruneState(async (state) => {
+    for (const args of [["--wait"], ["--wait", "0"], ["--wait", "x"]]) {
+      const result = await prune(state, args);
+      assert.equal(result.exitCode, 2);
+      assert.match(result.errorText, /--wait <seconds>/u);
+    }
+  }));

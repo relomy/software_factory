@@ -265,7 +265,10 @@ test("pairs the cache with the dependency directories of a task's runs", () =>
       directory: `${free}-r1`,
       archivedAs: "22222222-2222-4222-8222-222222222222",
       status: "needs-human",
-      record: { reasonKind: "question" },
+      record: {
+        reasonKind: "question",
+        finishedAt: "2026-12-01T00:00:00.000Z",
+      },
     });
     await addCache(state, free);
     const result = await prune(state);

@@ -10,6 +10,8 @@ import {
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
 import type { RecoveryState } from "./recovery-classification.ts";
+import { isSourceAssociation } from "./activity.ts";
+import { issueTaskId } from "./issue-task.ts";
 import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
 import type { RecordedRunRepository } from "./saved-run-validation.ts";
 
@@ -22,7 +24,11 @@ import type { RecordedRunRepository } from "./saved-run-validation.ts";
 export interface SavedRecord {
   taskId: string;
   record: RecoveryState &
-    ExecutionRecord & { runRepository?: Partial<RecordedRunRepository> };
+    ExecutionRecord & {
+      runRepository?: Partial<RecordedRunRepository>;
+      finishedAt?: unknown;
+      finalEndedAt?: unknown;
+    };
 }
 
 // What the records say about a state directory: every readable record, and the tasks with a record that is not.
@@ -90,13 +96,39 @@ export async function loadTaskRecords(
   return records;
 }
 
-// A record that may still resume or recover, so its task's cache stays.
-function cacheHoldReason(record: SavedRecord["record"]): string | undefined {
+/** How long after its end an unsuccessful run keeps its dependency output, and a successful run its temp folders. */
+export const CUTOFF_MS = 5 * 24 * 60 * 60 * 1000;
+
+/**
+ * Whether `--resume-checks` can accept this record: only a task-file run (`run --task`). An `--issue` run refuses it
+ * and recovers by Retry in a new run directory, and a review run cannot be resumed. An `--issue` run is one whose task
+ * id is `issueTaskId` of its saved source association (with or without `--no-writers`); a record that cannot be
+ * classified is taken to be resumable.
+ */
+function resumableAtChecks(record: SavedRecord["record"], taskId: string) {
+  if (record.pullRequestReview) return false;
+  const source = record.sourceAssociation;
+  if (!isSourceAssociation(source)) return true;
+  const repo = source.repo.replaceAll("/", "-");
+  return ![false, true].some(
+    (noWriters) => issueTaskId(repo, source.issue, { noWriters }) === taskId,
+  );
+}
+
+// A record that may still resume or recover, so its task's cache stays. `narrowed` (a prune run, as opposed to the end
+// of a run) holds a checks-failed or interrupted record only when `--resume-checks` can accept it.
+function cacheHoldReason(
+  record: SavedRecord["record"],
+  taskId: string,
+  narrowed: boolean,
+): string | undefined {
   if (record.cleanupError) return "a record holds a cleanup error";
   const outcome = readRunOutcome(record);
-  if (outcome.status === "running" || outcome.status === "checks-failed")
-    return `a record is ${outcome.status}`;
-  if (classifyRecovery(record).interrupted)
+  if (outcome.status === "running") return "a record is running";
+  const resumable = !narrowed || resumableAtChecks(record, taskId);
+  if (outcome.status === "checks-failed" && resumable)
+    return "a record is checks-failed";
+  if (classifyRecovery(record).interrupted && resumable)
     return "a record is interrupted and resumable at checks";
   if (publicationRecoveryProblem(record) === undefined)
     return "a record has unfinished publication recovery";
@@ -163,22 +195,125 @@ export function recordSkipReason(
   return undefined;
 }
 
-export function cacheHold(task: string, records: Records) {
+export function cacheHold(task: string, records: Records, narrowed = false) {
   if (records.unreadableTasks.has(task))
     return `a record of ${task} cannot be read`;
   for (const saved of records.saved)
     if (saved.taskId === task) {
-      const reason = cacheHoldReason(saved.record);
+      const reason = cacheHoldReason(saved.record, task, narrowed);
       if (reason) return `${task}: ${reason}`;
     }
   return undefined;
 }
 
 // A retry-eligible end that nothing can resume (`cacheHoldReason`): its cache is regenerable by the retry's new run.
-export function retiredEnd(record: SavedRecord["record"]) {
+export function retiredEnd(record: SavedRecord["record"], taskId: string) {
   return (
     recordKind(record) !== "explore" &&
     retryEligibilityOf(readRunOutcome(record)).retry === "eligible" &&
-    cacheHoldReason(record) === undefined
+    cacheHoldReason(record, taskId, false) === undefined
   );
+}
+
+// The end time of a record in milliseconds: `finishedAt` of an engine or review record, `finalEndedAt` of an Explore
+// record (the writers are `finish`, run-outcome.ts, and the Explore final save); undefined when absent or unparsable.
+function recordEnd(record: SavedRecord["record"]): number | undefined {
+  const { finishedAt, finalEndedAt } = record;
+  const end = recordKind(record) === "explore" ? finalEndedAt : finishedAt;
+  if (typeof end !== "string") return undefined;
+  const time = Date.parse(end);
+  return Number.isFinite(time) ? time : undefined;
+}
+
+// The latest end among the records naming one run directory; undefined when any of them has no usable end time.
+function latestEnd(saved: SavedRecord[]): number | undefined {
+  const ends = saved.map(({ record }) => recordEnd(record));
+  return ends.every((end) => end !== undefined) ? Math.max(...ends) : undefined;
+}
+
+// A run that ended well: a published engine run, a review run that ended `human-review`, or a successfully finished
+// Explore run.
+function endedSuccessfully(record: SavedRecord["record"]) {
+  if (recordKind(record) === "explore")
+    return exploreSkipReason(record) === undefined;
+  if (recordSkipReason(record) === undefined) return true;
+  return (
+    readRunOutcome(record).status === "human-review" &&
+    Boolean(record.pullRequestReview) &&
+    !record.cleanupError
+  );
+}
+
+const UNSUCCESSFUL = new Set(["failed", "checks-failed", "needs-human"]);
+
+// Whether the record is an unsuccessful end (failed, checks-failed or needs-human, or an Explore run that ended without
+// finishing successfully), and the reason it holds its run if it does: a cleanup error, eligible publication recovery,
+// or a checks-failed or interrupted record that `--resume-checks` can accept.
+function unsuccessfulEnd(
+  record: SavedRecord["record"],
+  taskId: string,
+): { hold?: string } | undefined {
+  if (recordKind(record) === "explore") {
+    const { finalEndedAt } = record;
+    if (
+      endedSuccessfully(record) ||
+      typeof finalEndedAt !== "string" ||
+      !Number.isFinite(Date.parse(finalEndedAt))
+    )
+      return undefined;
+    return record.cleanupError ? { hold: exploreSkipReason(record) } : {};
+  }
+  const outcome = readRunOutcome(record);
+  if (!UNSUCCESSFUL.has(outcome.status)) return undefined;
+  if (record.cleanupError) return { hold: "cleanup error" };
+  if (publicationRecoveryProblem(record) === undefined)
+    return { hold: "publication recovery is eligible" };
+  if (resumableAtChecks(record, taskId)) {
+    if (outcome.status === "checks-failed")
+      return { hold: "status checks-failed, which --resume-checks can accept" };
+    if (classifyRecovery(record).interrupted)
+      return { hold: "interrupted, which --resume-checks can accept" };
+  }
+  return {};
+}
+
+/** Whether any record of a run directory is an unsuccessful end, which a prune run selects by age and not by git state. */
+export const endedUnsuccessfully = (saved: SavedRecord[]) =>
+  saved.some(({ record, taskId }) => unsuccessfulEnd(record, taskId));
+
+/**
+ * Why the dependency output of the run directory these records name stays, or undefined when it goes. Without `now` (the
+ * end of a run) that is `recordSkipReason` of each record. With it (a prune run) an unsuccessful end is selected too,
+ * once it is older than the cutoff.
+ */
+export function dependencySkipReason(
+  saved: SavedRecord[],
+  now?: number,
+): string | undefined {
+  let unsuccessful: string | undefined;
+  for (const { record, taskId } of saved) {
+    const end = now === undefined ? undefined : unsuccessfulEnd(record, taskId);
+    if (end?.hold) return end.hold;
+    const reason = recordSkipReason(record);
+    if (reason && !end) return reason;
+    unsuccessful ??= end ? reason : undefined;
+  }
+  if (unsuccessful === undefined || now === undefined) return undefined;
+  const ended = latestEnd(saved);
+  if (ended === undefined) return "no usable end time";
+  return now - ended > CUTOFF_MS
+    ? undefined
+    : `${unsuccessful}; ended less than 5 days ago`;
+}
+
+/** What the temp-folder rule says of the run directory these records name: `due`, or why it is not (`skipped`, when to be told). */
+export function temporaryOutputDue(
+  saved: SavedRecord[],
+  now: number,
+): { due: boolean; skipped?: string } {
+  if (!saved.every(({ record }) => endedSuccessfully(record)))
+    return { due: false };
+  const ended = latestEnd(saved);
+  if (ended === undefined) return { due: false, skipped: "no usable end time" };
+  return { due: now - ended > CUTOFF_MS };
 }
