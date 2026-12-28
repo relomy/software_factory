@@ -117,16 +117,15 @@ test("checks-only resume continues the saved head into independent review", asyn
       saved.history.filter((entry) => entry.phase === "implementation").length,
       1,
     );
-    assert.equal(saved.reviewedHeads[0]?.head, implementedHead);
+    const [firstReviewed] = saved.reviewedHeads;
+    assert.ok(firstReviewed);
+    assert.equal(firstReviewed.head, implementedHead);
     assert.deepEqual(saved.inputIdentity, {
       head: task.input.head,
       title: task.title,
       request: task.request,
     });
-    assert.deepEqual(Object.keys(saved.reviewedHeads[0] ?? {}).sort(), [
-      "head",
-      "resultHead",
-    ]);
+    assert.deepEqual(Object.keys(firstReviewed).sort(), ["head", "resultHead"]);
     assert.deepEqual(
       saved.checkAttempts.map(({ attempt, result }) => ({ attempt, result })),
       [
