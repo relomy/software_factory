@@ -122,6 +122,15 @@ test("a successful run with temp folders still says why its dependency directori
     );
   }));
 
+test("a run with temp folders and no dependency directory left says nothing about them", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "done", directories: [] });
+    await write(join(run.runDirectory, "tmp", "agent-1", "f"), "x");
+    const result = await prune(state, [], clock);
+    assert.equal(await exists(join(run.runDirectory, "tmp", "agent-1")), false);
+    assert.doesNotMatch(result.text, /dependency directories skipped/u);
+  }));
+
 test("a worktree whose .git file points at another repository skips the run", () =>
   withPruneState(async (state) => {
     const run = await addOldFailedRun(state, {

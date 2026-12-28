@@ -42,6 +42,9 @@ import {
 
 export { DEPENDENCY_NAMES };
 
+// Why a run with no dependency directory or cache to remove is skipped.
+const NOTHING_TO_REMOVE = "nothing to remove";
+
 export const PRUNE_USAGE =
   "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run] [--wait <seconds>]";
 
@@ -314,7 +317,7 @@ async function planRuns(directory: string, records: Records, now: number) {
   );
   for (const plan of byRecord)
     if (!plan.skipped && plan.paths.length === 0)
-      plan.skipped = "nothing to remove";
+      plan.skipped = NOTHING_TO_REMOVE;
   return {
     plans: plans.sort((a, b) => (a.directory < b.directory ? -1 : 1)),
     prunedTasks,
@@ -502,7 +505,11 @@ async function pruneLocked(
     if (plan.temporarySkipped)
       stdout(`${plan.directory} tmp skipped: ${plan.temporarySkipped}`);
     // Temp folders can go while the dependency output stays, and why it stays is still to be told.
-    if (plan.temporary.length > 0 && plan.skipped)
+    if (
+      plan.temporary.length > 0 &&
+      plan.skipped &&
+      plan.skipped !== NOTHING_TO_REMOVE
+    )
       stdout(
         `${plan.directory} dependency directories skipped: ${plan.skipped}`,
       );
