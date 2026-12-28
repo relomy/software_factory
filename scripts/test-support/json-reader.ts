@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 // Typed JSON reading for tests: `JSON.parse` returns `any`, so a test that
 // reads JSON through it needs no cast or allowance entry when it reads through
 // these instead. Every result is `unknown`; narrow with `isRecord`, `typeof`
@@ -18,3 +20,11 @@ export const readJsonLines = (text: string): unknown[] =>
 // The common record shape: a non-null, non-array object.
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+// One whole JSON document that must be a record; throws on malformed text or
+// on any other kind of value.
+export const readRecord = (text: string): Record<string, unknown> => {
+  const value = readJson(text);
+  assert.ok(isRecord(value));
+  return value;
+};

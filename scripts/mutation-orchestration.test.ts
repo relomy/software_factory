@@ -16,13 +16,7 @@ import {
   pathsRepository,
   repository,
 } from "./test-support/mutation-repository.ts";
-import { isRecord, readJson } from "./test-support/json-reader.ts";
-
-function readRecord(text: string) {
-  const value = readJson(text);
-  assert.ok(isRecord(value));
-  return value;
-}
+import { readRecord } from "./test-support/json-reader.ts";
 
 // A mutant that hangs the code under test must fail an assertion here; see
 // hang-bounds.ts for the tight mutation-run bounds and the ordinary-run ones.

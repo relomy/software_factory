@@ -14,14 +14,8 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "../coordinator/git-env.ts";
 import { selectSnapshot, exportSnapshot, runMutation } from "./mutation.ts";
-import { isRecord, readJson } from "./test-support/json-reader.ts";
+import { isRecord, readJson, readRecord } from "./test-support/json-reader.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
-
-function readRecord(text: string) {
-  const value = readJson(text);
-  assert.ok(isRecord(value));
-  return value;
-}
 
 function repository(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "mutation-fixture-"));

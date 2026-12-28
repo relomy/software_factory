@@ -4,6 +4,7 @@ import {
   isRecord,
   readJson,
   readJsonLines,
+  readRecord,
 } from "./test-support/json-reader.ts";
 
 test("readJsonLines returns one parsed value per non-empty line", () => {
@@ -51,4 +52,11 @@ test("readJson parses one whole document, multi-line, as unknown", () => {
 
 test("readJson throws on malformed text", () => {
   assert.throws(() => readJson("{"), SyntaxError);
+});
+
+test("readRecord returns a parsed object and throws on a non-object or malformed text", () => {
+  assert.deepEqual(readRecord('{"a":1}'), { a: 1 });
+  assert.throws(() => readRecord("[1]"), assert.AssertionError);
+  assert.throws(() => readRecord("null"), assert.AssertionError);
+  assert.throws(() => readRecord("{"), SyntaxError);
 });
