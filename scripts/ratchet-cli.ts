@@ -1,6 +1,7 @@
 // Ratchet command line: node scripts/ratchet-cli.ts [--init] [files...]
 // Wires the oxlint source and the checked-in allowance to the pure core.
 import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { runRatchet, type Allowance } from "./ratchet.ts";
 import {
@@ -289,6 +290,21 @@ function runCheck(
   return failures.length ? 1 : 0;
 }
 
+// A file argument that is not on disk, checked before oxlint runs: oxlint
+// prints "No files found" rather than JSON for it. A space in the argument
+// usually means several paths were passed as one, which zsh does not split.
+function missingPathMessage(missing: string[]): string {
+  const lines = missing.map(
+    (file) => `ratchet: no such file: ${JSON.stringify(file)}`,
+  );
+  if (missing.some((file) => /\s/.test(file))) {
+    lines.push(
+      "ratchet: several paths may have been passed as one argument; zsh does not split $VAR, so pass each path as its own argument.",
+    );
+  }
+  return lines.join("\n");
+}
+
 function main(argv: string[], git: GitRun): number {
   const invocation = parseArguments(argv);
   if ("usage" in invocation) {
@@ -297,6 +313,15 @@ function main(argv: string[], git: GitRun): number {
   }
   const { mode, args, comparisonRequest } = invocation;
   const files = mode === "--committed" ? [] : args;
+  if (mode === "--check" || mode === "--shrink") {
+    const missing = files.filter(
+      (file) => !existsSync(isAbsolute(file) ? file : join(root, file)),
+    );
+    if (missing.length > 0) {
+      console.error(missingPathMessage(missing));
+      return 2;
+    }
+  }
   const listSources = () =>
     git(
       "ls-files",

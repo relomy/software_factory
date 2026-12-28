@@ -19,8 +19,19 @@ function position(diagnostic: Record<string, unknown>): {
   };
 }
 
+// How much of non-JSON output an error quotes: enough to show what oxlint printed.
+const quotedStartLength = 200;
+
 export function parseOxlintJson(output: string, root?: string): Violation[] {
-  const parsed: unknown = JSON.parse(output);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output);
+  } catch {
+    // Such as "No files found to lint." when a path matched nothing.
+    throw new Error(
+      `oxlint output is not JSON: ${JSON.stringify(output.slice(0, quotedStartLength))}`,
+    );
+  }
   const diagnostics =
     typeof parsed === "object" && parsed !== null && "diagnostics" in parsed
       ? parsed.diagnostics
