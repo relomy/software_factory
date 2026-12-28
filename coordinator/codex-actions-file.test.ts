@@ -3,19 +3,21 @@ import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import type { TestContext } from "node:test";
 import { readCodexActions } from "./codex-actions.ts";
 import { end, exchange, start } from "./codex-actions-fixtures.ts";
 
-async function withRollout(t, lines) {
+async function withRollout(t: TestContext, lines: (string | undefined)[]) {
   const directory = await mkdtemp(join(tmpdir(), "factory-rollout-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "rollout.jsonl");
   await writeFile(path, lines.join("\n") + "\n");
   return { directory, path };
 }
-const lineOf = (records) => records.map((item) => JSON.stringify(item));
+const lineOf = (records: unknown[]) =>
+  records.map((item) => JSON.stringify(item));
 const turn = () => exchange("c1", "npm test", 5);
-const noise = (timestamp, size) =>
+const noise = (timestamp: string, size: number) =>
   JSON.stringify({
     timestamp,
     type: "noise",
@@ -25,8 +27,8 @@ const noise = (timestamp, size) =>
 test("a rollout file yields its actions", async (t) => {
   const { path } = await withRollout(t, lineOf(turn()));
   const result = await readCodexActions(path, { start, end });
-  assert.equal(result.actions[0].action, "npm-test");
-  assert.equal(result.partial, false);
+  assert.equal(result?.actions[0]?.action, "npm-test");
+  assert.equal(result?.partial, false);
 });
 
 test("bad lines are skipped, the rest is read and the turn is partial", async (t) => {
@@ -41,9 +43,9 @@ test("bad lines are skipped, the rest is read and the turn is partial", async (t
     '{"truncated":',
   ]);
   const result = await readCodexActions(path, { start, end });
-  assert.equal(result.actions.length, 1);
-  assert.equal(result.actions[0].outcome, "completed");
-  assert.equal(result.partial, true);
+  assert.equal(result?.actions.length, 1);
+  assert.equal(result?.actions[0]?.outcome, "completed");
+  assert.equal(result?.partial, true);
 });
 
 test("a file over 4 MiB is read from its tail window instead of being discarded", async (t) => {
@@ -54,9 +56,9 @@ test("a file over 4 MiB is read from its tail window instead of being discarded"
     ...lineOf(turn()),
   ]);
   const result = await readCodexActions(path, { start, end });
-  assert.equal(result.actions.length, 1);
-  assert.equal(result.actions[0].action, "npm-test");
-  assert.equal(result.partial, false);
+  assert.equal(result?.actions.length, 1);
+  assert.equal(result?.actions[0]?.action, "npm-test");
+  assert.equal(result?.partial, false);
 });
 
 test("a window that reaches back past the 4 MiB tail is partial", async (t) => {
@@ -67,7 +69,7 @@ test("a window that reaches back past the 4 MiB tail is partial", async (t) => {
     ...lineOf(turn()),
   ]);
   const result = await readCodexActions(path, { start, end });
-  assert.equal(result.partial, true);
+  assert.equal(result?.partial, true);
 });
 
 test("a missing file, a directory and a symbolic link yield no actions", async (t) => {

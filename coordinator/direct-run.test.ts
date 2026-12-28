@@ -5,7 +5,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import type { PhaseContext } from "./run-task-types.ts";
 import { runTask } from "./engine.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 import {
   createScratchRepo,
   git,
@@ -36,9 +38,20 @@ const directTask = {
   },
 };
 
-function directRunner(calls, observed = {}) {
+// The context the engine hands the implementation phase, with the task it runs.
+interface DirectContext extends PhaseContext {
+  task: { input: { head?: string } };
+}
+
+interface Observed {
+  currentHead?: string;
+  baseHead?: string;
+  startingCommit?: string;
+}
+
+function directRunner(calls: string[], observed: Observed = {}) {
   return {
-    async run(phase, context) {
+    async run(phase: string, context: DirectContext) {
       calls.push(phase);
       if (phase === "implementation") {
         observed.currentHead = context.currentHead;
@@ -55,7 +68,12 @@ function directRunner(calls, observed = {}) {
   };
 }
 
-async function withEnvironment(body) {
+async function withEnvironment(
+  body: (environment: {
+    stateDirectory: string;
+    repository: string;
+  }) => Promise<void>,
+) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-direct-state-"));
   const repository = await makeSourceRepository();
   try {
@@ -75,8 +93,8 @@ test("direct implementation run starts at the main tip without uncommitted work"
     await writeFile(join(repository, "file.txt"), "uncommitted edit\n");
     await writeFile(join(repository, "untracked.txt"), "scratch\n");
 
-    const calls = [];
-    const observed = {};
+    const calls: string[] = [];
+    const observed: Observed = {};
     const state = await runTask(
       directTask,
       directRunner(calls, observed),
@@ -99,9 +117,10 @@ test("direct implementation run starts at the main tip without uncommitted work"
       comments: ["Use the existing loader."],
     });
     assert.equal(state.implementationParent, undefined);
-    const saved = JSON.parse(
+    const saved = readJson(
       await readFile(join(stateDirectory, "direct-task.json"), "utf8"),
     );
+    assert.ok(isRecord(saved));
     assert.equal(saved.startingCommit, mainTip);
     assert.equal(saved.currentHead, "4".repeat(40));
     // The source checkout's uncommitted work was neither consumed nor altered.
@@ -144,13 +163,14 @@ test("each new direct run re-resolves the current main tip and preserves earlier
 test("direct run fails before invoking a runner when main cannot be resolved", () =>
   withEnvironment(async ({ stateDirectory, repository }) => {
     git(repository, "branch", "-m", "main", "trunk");
-    const calls = [];
+    const calls: string[] = [];
     await assert.rejects(
       runTask(directTask, directRunner(calls), stateDirectory, {
         coordinatorIdentity,
         startFromMain: { repositoryPath: repository },
       }),
-      (error) => {
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
         assert.match(error.message, /Cannot resolve main/);
         assert.equal(error.cause, undefined);
         return true;
@@ -161,10 +181,11 @@ test("direct run fails before invoking a runner when main cannot be resolved", (
       code: "ENOENT",
     });
     // No arbitrary baseline selector: a ref option does not rescue the run.
+    const withRef = { repositoryPath: repository, ref: "trunk" };
     await assert.rejects(
       runTask(directTask, directRunner([]), stateDirectory, {
         coordinatorIdentity,
-        startFromMain: { repositoryPath: repository, ref: "trunk" },
+        startFromMain: withRef,
       }),
       /Cannot resolve main/,
     );

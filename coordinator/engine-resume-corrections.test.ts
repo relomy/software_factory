@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import type { PhaseContext } from "./run-task-types.ts";
 import { runTask } from "./engine.ts";
 import {
   task,
@@ -20,7 +21,7 @@ test("checks-only resume applies bounded check corrections before review", async
     await runTask(
       task,
       {
-        async run(phase, context) {
+        async run(phase: string, context: PhaseContext) {
           if (phase === "implementation") return implemented(initialHead);
           if (context.baseline) return { result: "passed" };
           return aborted.failingChecks({
@@ -33,11 +34,11 @@ test("checks-only resume applies bounded check corrections before review", async
       { coordinatorIdentity, signal: aborted.signal },
     );
 
-    const resumedCalls = [];
+    const resumedCalls: string[] = [];
     const completed = await runTask(
       task,
       {
-        async run(phase, context) {
+        async run(phase: string, context: PhaseContext) {
           if (context.baseline) return { result: "passed" };
           resumedCalls.push(phase);
           if (phase === "checks") {
@@ -95,7 +96,7 @@ test("checks-only resume stops after two check correction cycles", async () => {
     await runTask(
       task,
       {
-        async run(phase, context) {
+        async run(phase: string, context: PhaseContext) {
           if (phase === "implementation") return implemented("7".repeat(40));
           if (context.baseline) return { result: "passed" };
           return aborted.failingChecks({
@@ -109,11 +110,11 @@ test("checks-only resume stops after two check correction cycles", async () => {
     );
 
     let nextHead = 8;
-    const calls = [];
+    const calls: string[] = [];
     const state = await runTask(
       task,
       {
-        async run(phase, context) {
+        async run(phase: string, context: PhaseContext) {
           if (context.baseline) return { result: "passed" };
           calls.push(phase);
           if (phase === "checks")

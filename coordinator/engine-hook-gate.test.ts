@@ -5,15 +5,25 @@ import { join } from "node:path";
 import test from "node:test";
 import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
+import type { PhaseContext, RunTaskOptions } from "./run-task-types.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
-function hookGateRun({ gate }) {
-  return async (stateDirectory) => {
-    const calls = [];
+type HookGate = NonNullable<RunTaskOptions["hookGate"]>;
+
+// The report body of a finished run, which the state carries as unknown.
+const reportBody = (report: unknown) => {
+  assert.ok(isRecord(report) && typeof report.body === "string");
+  return report.body;
+};
+
+function hookGateRun({ gate }: { gate: HookGate }) {
+  return async (stateDirectory: string) => {
+    const calls: string[] = [];
     const state = await runTask(
       task,
       {
-        async run(phase, context) {
+        async run(phase: string, context: PhaseContext) {
           calls.push(phase);
 
           if (phase === "implementation")
@@ -40,10 +50,10 @@ function hookGateRun({ gate }) {
 
 test("the hook gate runs once over the whole range, before review, and records no bypass when clean", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-hook-ok-"));
-  const gateCalls = [];
+  const gateCalls: unknown[] = [];
   try {
     const { state, calls } = await hookGateRun({
-      async gate(range) {
+      async gate(range: Parameters<HookGate>[0]) {
         gateCalls.push(range);
         return { detected: false, evidence: [] };
       },
@@ -73,9 +83,9 @@ test("a model commit that edits hook files is flagged in run state and the repor
     })(stateDirectory);
 
     assert.equal(state.status, "human-review");
-    assert.deepEqual(state.hookBypass.hookChanges, hookChanges);
-    assert.match(state.report.body, /Hook files changed/);
-    assert.match(state.report.body, /\.githooks\/commit-msg/);
+    assert.deepEqual(state.hookBypass?.hookChanges, hookChanges);
+    assert.match(reportBody(state.report), /Hook files changed/);
+    assert.match(reportBody(state.report), /\.githooks\/commit-msg/);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -102,11 +112,12 @@ test("a hook bypass that correction cannot fix ends the run needs-human and is r
     ]);
     assert.deepEqual(state.hookBypass, { detected: true, evidence });
     assert.equal(state.correctionCycles, 2);
-    assert.match(state.report.body, /hook bypass/i);
-    assert.match(state.report.body, /commit-msg rejects this commit/);
-    const saved = JSON.parse(
+    assert.match(reportBody(state.report), /hook bypass/i);
+    assert.match(reportBody(state.report), /commit-msg rejects this commit/);
+    const saved = readJson(
       await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
+    assert.ok(isRecord(saved));
     assert.deepEqual(saved.hookBypass, { detected: true, evidence });
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -125,14 +136,14 @@ for (const provider of ["codex", "claude"])
         provider,
         task,
         {
-          async run(phase, context) {
+          async run(phase: string, context: PhaseContext) {
             if (phase === "implementation") return implemented("2".repeat(40));
             if (phase === "checks") {
               if (context.baseline) throw new Error("baseline unavailable");
               return { result: "failed", findings: ["unknown check"] };
             }
             assert.equal(phase, "correction");
-            assert.ok(context.findings.includes("[unknown] unknown check"));
+            assert.ok(context.findings?.includes("[unknown] unknown check"));
             corrections++;
             return implemented("3".repeat(40));
           },
@@ -150,7 +161,7 @@ for (const provider of ["codex", "claude"])
       assert.equal(state.status, "checks-failed");
       assert.equal(state.hookBypass, undefined);
       assert.equal(
-        state.checkAttempts.at(-1).attribution[0].attribution,
+        state.checkAttempts?.at(-1)?.attribution?.[0]?.attribution,
         "unknown",
       );
     });

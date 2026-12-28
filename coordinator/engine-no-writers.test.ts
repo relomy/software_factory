@@ -3,9 +3,21 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import type { PhaseContext } from "./run-task-types.ts";
 import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
+
+// A finished run's report, which the state carries as unknown.
+const reportOf = (report: unknown) => {
+  assert.ok(
+    isRecord(report) &&
+      typeof report.status === "string" &&
+      typeof report.body === "string",
+  );
+  return { status: report.status, body: report.body };
+};
 
 test("--no-writers: a reviewer commit leads to final checks on the new head, passing ends human-review with not-published report", async () => {
   const stateDirectory = await mkdtemp(
@@ -13,13 +25,13 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
   );
   const implementedHead = "3".repeat(40);
   const reviewerHead = "4".repeat(40);
-  const checkedHeads = [];
-  const phases = [];
+  const checkedHeads: (string | undefined)[] = [];
+  const phases: string[] = [];
   try {
     const state = await runTask(
       task,
       {
-        async run(phase, context) {
+        async run(phase: string, context: PhaseContext) {
           if (context.baseline) return { result: "passed" };
           phases.push(phase);
 
@@ -51,17 +63,17 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
       head: implementedHead,
       resultHead: reviewerHead,
     });
-    assert.equal(state.report.status, "not-published");
+    assert.equal(reportOf(state.report).status, "not-published");
     assert.match(
-      state.report.body,
+      reportOf(state.report).body,
       new RegExp(`- Implementation commit: ${implementedHead}`),
     );
     assert.match(
-      state.report.body,
+      reportOf(state.report).body,
       new RegExp(`- Reviewer commit: ${reviewerHead}`),
     );
     assert.match(
-      state.report.body,
+      reportOf(state.report).body,
       new RegExp(`- Result commit: ${reviewerHead}`),
     );
   } finally {
@@ -77,13 +89,13 @@ for (const provider of ["codex", "claude"])
     const implementedHead = "3".repeat(40);
     const reviewerHead = "4".repeat(40);
     const correctedHead = "5".repeat(40);
-    const phases = [];
+    const phases: string[] = [];
     try {
       const state = await selectedTask(
         provider,
         task,
         {
-          async run(phase, context) {
+          async run(phase: string, context: PhaseContext) {
             if (context.baseline) return { result: "passed" };
             phases.push(phase);
 
@@ -125,9 +137,9 @@ for (const provider of ["codex", "claude"])
       assert.equal(state.status, "human-review");
       assert.equal(state.currentHead, correctedHead);
       assert.equal(state.correctionCycles, 1);
-      assert.equal(state.report.status, "not-published");
-      const commits = state.report.body
-        .split("\n")
+      assert.equal(reportOf(state.report).status, "not-published");
+      const commits = reportOf(state.report)
+        .body.split("\n")
         .filter((line) => /^- \w+ commit: /.test(line));
       assert.deepEqual(commits.slice(1), [
         `- Implementation commit: ${implementedHead}`,
