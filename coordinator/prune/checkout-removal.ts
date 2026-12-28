@@ -16,8 +16,10 @@ import { realpathIfPresent } from "./run-git.ts";
 
 // Why a run whose checkout is gone, or is being removed, has no dependency directory to remove. Neither holds back the
 // task's cache or the task's other runs: the dependency directories went with the checkout.
-export const CHECKOUT_GONE = "checkout removed";
-export const CHECKOUT_UNFINISHED = "checkout removal unfinished";
+export const CHECKOUT_SKIPPED = {
+  gone: "checkout removed",
+  unfinished: "checkout removal unfinished",
+};
 
 /** `gone`: nothing there; `unfinished`: only the half-removed `repository.removing` is left; `whole`: a checkout. */
 export type CheckoutState = "gone" | "unfinished" | "whole";
@@ -33,8 +35,8 @@ async function checkoutState(repository: string) {
 }
 
 /**
- * Why a run whose records would otherwise be selected has no checkout to look at, or undefined when it has one: asking git
- * about a missing directory would fail with a spawn error that says nothing.
+ * Whether a run whose records would otherwise be selected has no whole checkout to look at (`gone` or `unfinished`), or
+ * undefined when it has one: asking git about a missing directory would fail with a spawn error that says nothing.
  */
 export async function missingCheckout(
   run: string,
@@ -45,8 +47,7 @@ export async function missingCheckout(
   const runReal = await realpathIfPresent(run);
   if (runReal === undefined) return undefined;
   const { state } = await checkoutState(join(runReal, "repository"));
-  if (state === "whole") return undefined;
-  return state === "gone" ? CHECKOUT_GONE : CHECKOUT_UNFINISHED;
+  return state === "whole" ? undefined : state;
 }
 
 /** What `--remove-checkouts` decided for one run: the checkout stays for `hold`, or goes (or its removal is finished). */

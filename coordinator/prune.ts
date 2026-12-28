@@ -27,8 +27,7 @@ import {
 import type { Records, SavedRecord } from "./prune-records.ts";
 import { selectRun } from "./prune/select-run.ts";
 import {
-  CHECKOUT_GONE,
-  CHECKOUT_UNFINISHED,
+  CHECKOUT_SKIPPED,
   checkoutSummary,
   missingCheckout,
   planCheckouts,
@@ -259,8 +258,12 @@ async function planRecordedRuns(
     };
     byRecord.push(plan);
     // Only `--remove-checkouts` treats a missing checkout as removed; without it the run is judged as before.
-    // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
-    if (removeCheckouts) plan.skipped = await missingCheckout(run, saved, now);
+    const missing = removeCheckouts
+      ? // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
+        await missingCheckout(run, saved, now)
+      : undefined;
+    plan.gone = missing !== undefined;
+    if (missing) plan.skipped = CHECKOUT_SKIPPED[missing];
     // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
     plan.skipped ??= await selectRun(runtimeReal, run, saved, plan, now);
     if (now !== undefined) {
@@ -268,8 +271,6 @@ async function planRecordedRuns(
       // oxlint-disable-next-line eslint/no-await-in-loop -- One run at a time.
       await planTemporary(plan, runtimeReal, saved, now);
     }
-    plan.gone =
-      plan.skipped === CHECKOUT_GONE || plan.skipped === CHECKOUT_UNFINISHED;
     plan.saved = saved;
     if (plan.skipped) {
       plan.retired = now === undefined && saved.every(retiredEnd);
