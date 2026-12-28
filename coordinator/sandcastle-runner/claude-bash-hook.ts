@@ -3,7 +3,8 @@
 // `mkdir` or `mktemp` with a destination there) and tells the model to use `$TMPDIR`: the model sandbox denies `/tmp`
 // (ADR 0004), and a failed backup there had let a later edit run with no backup. A command it cannot parse is allowed;
 // the sandbox still denies the write. Standalone on purpose: the runner copies this file into the task's directory,
-// so it imports nothing from the repository. Private to `coordinator/sandcastle-runner/claude-agent.ts`.
+// so it imports nothing from the repository. `agent-phase-preflight.ts` copies it into each Claude task's directory,
+// and the `PreToolUse` hook that `claude-agent.ts` configures runs the copy.
 import { readFileSync } from "node:fs";
 
 const REASON =
