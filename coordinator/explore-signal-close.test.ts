@@ -4,14 +4,19 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import test, { mock } from "node:test";
 import { CLEANUP_TIMEOUT_MS } from "./execution-cleanup.ts";
 import {
   fakeTracker,
+  gitConfig,
   withExploreFixture,
 } from "./explore-activity-typed-fixtures.ts";
 import { runExploreCommand } from "./explore.ts";
-import { listLeases } from "./lease.ts";
+import { report } from "./fixtures/explore.ts";
+import { listLeases, releaseLease } from "./lease.ts";
+import { removeEntry } from "./prune-storage.ts";
 import { saveRecordAtomically } from "./save-record.ts";
 
 const handlers = (): [number, number] => [
@@ -139,6 +144,67 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       assert.deepEqual(await listLeases(fixture.canonical), []);
       assert.deepEqual(handlers(), baseline);
     }));
+
+  // The removal of the run's output and the lease's release, each held by a signal through its injected operation.
+  for (const window of ["run-output removal", "lease release"] as const)
+    test(`a ${signal} during the ${window} leaves the end saved, the label removed and the lease released once`, () =>
+      withExploreFixture(async (fixture) => {
+        const baseline = handlers();
+        let during: [number, number] | undefined;
+        let releases = 0;
+        const raise = () => {
+          if (during) return;
+          during = handlers();
+          process.emit(signal);
+        };
+        // Ignored output is what the end-of-run removal takes.
+        await writeFile(join(fixture.source, ".gitignore"), "node_modules/\n");
+        gitConfig(fixture, "add", ".gitignore");
+        gitConfig(fixture, "commit", "-q", "-m", "ignore");
+        const tracker = fakeTracker({ labels: ["bug"] });
+        const seams = fixture.seams({
+          tracker,
+          run: async () => {
+            // Something for the end-of-run removal to remove.
+            const { runRepository } = await fixture.savedExplore();
+            assert.ok(runRepository?.repositoryPath);
+            const output = join(runRepository.repositoryPath, "node_modules");
+            await mkdir(output, { recursive: true });
+            await writeFile(join(output, "file.txt"), "contents\n");
+            return report;
+          },
+        });
+        const out = await fixture.run(
+          fixture.args().slice(1),
+          {
+            ...seams.dependencies,
+            removeRunOutput: async (path) => {
+              if (window === "run-output removal") raise();
+              await removeEntry(path);
+            },
+            releaseLease: async (lease, id) => {
+              releases += 1;
+              if (window === "lease release") raise();
+              await releaseLease(lease, id);
+            },
+          },
+          { call: runExploreCommand },
+        );
+        assert.ok(during, `the run reached the ${window}`);
+        assert.deepEqual(
+          [during[0] > baseline[0], during[1] > baseline[1]],
+          [true, true],
+          "the run's handlers were still installed",
+        );
+        assert.equal(out.code, 0);
+        const saved = await fixture.savedExplore();
+        assert.equal(saved.terminationReason, "normal");
+        assert.ok(saved.finalEndedAt);
+        assert.deepEqual(tracker.labels, ["bug"], "the label was removed");
+        assert.equal(releases, 1);
+        assert.deepEqual(await listLeases(fixture.canonical), []);
+        assert.deepEqual(handlers(), baseline);
+      }));
 
   // The final save is the last step before the run's output is removed, its label ended and its lease released.
   test(`a ${signal} right after the final save still ends the label, releases the lease and removes the handlers`, () =>

@@ -1,6 +1,7 @@
 // Typed view of the Explore activity fixtures for the `explore-activity-*.test.ts` files. The fixtures themselves are
 // untyped JavaScript whose results are `any`; this gives the tests the shapes they read. Not a test file.
 import type { runExploreCommand } from "./explore.ts";
+import type { releaseLease } from "./lease.ts";
 import {
   fakeTracker as untypedFakeTracker,
   operations as untypedOperations,
@@ -62,6 +63,8 @@ export interface ActivityDependencies {
   createExploreGithub: () => Promise<Github>;
   createPhaseRunner: () => Promise<unknown>;
   saveRecord?: (path: string, contents: string) => Promise<void>;
+  removeRunOutput?: (path: string) => Promise<void>;
+  releaseLease?: typeof releaseLease;
 }
 
 export interface SavedExplore {
@@ -82,7 +85,7 @@ export interface SavedExplore {
     skipReason?: string;
     sync?: { status?: string };
   };
-  runRepository?: { currentHead?: string };
+  runRepository?: { currentHead?: string; repositoryPath?: string };
   publication?: { status?: string };
   [field: string]: unknown;
 }

@@ -20,7 +20,7 @@ type FinalizationRun = Pick<
   | "deadline"
   | "directory"
   | "id"
-> & { removeRunOutput?: (path: string) => Promise<void> };
+> & { removeRunOutput?: ((path: string) => Promise<void>) | undefined };
 
 // The interrupt handlers belong to `runExploreCommand`, which keeps them until after the lease is released.
 export async function finalizeExplore(run: FinalizationRun) {
