@@ -142,13 +142,14 @@ function outcomeAndAction(state: HumanSummaryState): Ending {
   }
 }
 
+// A review-gate line without its list marker.
+const withoutMarker = (line: string) => line.slice(2);
+
 // The items `reviewText` counts as "to check before merging", in its order and without their list markers.
 function checkBeforeMergingItems(state: HumanSummaryState) {
   const review = readReview(state);
   if (!review.saved) return [];
-  return checkBeforeMergingParts(review).needsAction.map((line) =>
-    line.slice(2),
-  );
+  return checkBeforeMergingParts(review).needsAction.map(withoutMarker);
 }
 
 function needsHuman(state: HumanSummaryState): Ending {
@@ -201,7 +202,7 @@ function needsHumanEnding(
     case "unresolved-findings": {
       const { findings, criteria, prReview } = readReview(state);
       const items = unresolvedLines({ findings, criteria, prReview }).map(
-        (line) => line.slice(2),
+        withoutMarker,
       );
       return {
         ...needsYou(

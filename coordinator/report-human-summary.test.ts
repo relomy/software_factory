@@ -536,7 +536,7 @@ test("a ready report with nothing to check, or one that is not yet ready, adds n
     );
 });
 
-test("a ready pull request review names its open findings, each one inert line at most 300 characters", () => {
+test("a ready pull request review's open finding is shown as one inert line of at most 300 characters", () => {
   const open = {
     ...declined("x"),
     disposition: "unresolved" as const,
@@ -562,4 +562,62 @@ test("a ready pull request review names its open findings, each one inert line a
   );
   assert.ok(!body.includes("<!-- software-factory-run-report:other -->"));
   assert.equal(parseRunComment(body).record?.status, "human-review");
+});
+
+const whatHappened = (body: string) =>
+  body.split("<summary>What happened</summary>")[1]?.split("</details>")[0] ??
+  "";
+
+test("a ready report with no review comment link lists every item to check in What happened", () => {
+  const hostile = {
+    ...declined("Fourth"),
+    reason:
+      "Ask @octocat\n```\n</details>\n<!-- software-factory-run-report:other -->",
+  };
+  const body = buildRunReport({
+    ...readyWithItems,
+    reviewFindings: [declined("First"), declined("Second"), hostile],
+  });
+  assert.doesNotMatch(body, /\[Review comment\]/u);
+  assert.ok(lead(body).includes("2 more in the details."));
+  const listed = whatHappened(body)
+    .split("\n")
+    .filter((line) => line.startsWith("- "));
+  assert.deepEqual(listed.slice(0, 3), [
+    "- Could not verify (human-step): Runs under Seatbelt: The test never ran",
+    "- Declined (optional, standards): First (a.ts:1): Kept as is",
+    "- Declined (optional, standards): Second (a.ts:1): Kept as is",
+  ]);
+  assert.equal(listed.length, 5);
+  assert.match(listed[3] ?? "", /Fourth \(a\.ts:1\): Ask @\u200boctocat ```/u);
+  assert.equal(listed[4], "- 1 of 2 criteria have no proven failing test.");
+  assert.doesNotMatch(
+    whatHappened(body),
+    /^\s*```|@octocat|<!-- software-factory-run-report:other/mu,
+  );
+});
+
+test("a recovered publication or an unreadable review lists no items in What happened", () => {
+  for (const change of [
+    { publicationRecovered: true },
+    {
+      unreadableReview: { comment: { status: "skipped" } },
+      history: [
+        {
+          phase: "review",
+          status: "invalid-result",
+          invalidResult: {
+            kind: "invalid" as const,
+            error: "bad JSON",
+            blocks: [],
+            turns: [],
+          },
+        },
+      ],
+    },
+  ])
+    assert.doesNotMatch(
+      whatHappened(buildRunReport({ ...readyWithItems, ...change })),
+      /Declined/u,
+    );
 });
