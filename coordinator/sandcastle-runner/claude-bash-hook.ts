@@ -177,28 +177,64 @@ function closingDouble(command: string, open: number) {
   return -1;
 }
 
+// The option that names the directory a writer puts its files in: `cp -t DIR`, `--target-directory DIR`, `mktemp -p DIR`.
+const DIRECTORY_OPTIONS: Readonly<
+  Record<string, { short: RegExp; long: RegExp }>
+> = {
+  cp: { short: /^-[A-Za-z]*?t(.*)$/u, long: /^--target-directory(?:=(.*))?$/u },
+  mv: { short: /^-[A-Za-z]*?t(.*)$/u, long: /^--target-directory(?:=(.*))?$/u },
+  mktemp: { short: /^-[A-Za-z]*?p(.*)$/u, long: /^--tmpdir(?:=(.*))?$/u },
+};
+// Words that run the command after them: `sudo cp a /tmp/b` writes like `cp a /tmp/b`.
+const WRAPPERS = new Set([
+  "sudo",
+  "command",
+  "env",
+  "time",
+  "exec",
+  "nohup",
+  "nice",
+  "builtin",
+]);
+
+// The index of the command's own name: past `VAR=value` words, and past a wrapper and its options.
+function commandIndex(texts: string[]) {
+  let wrapped = false;
+  return texts.findIndex((text) => {
+    if (/^\w+=/u.test(text) || (wrapped && text.startsWith("-"))) return false;
+    if (WRAPPERS.has(text.slice(text.lastIndexOf("/") + 1))) {
+      wrapped = true;
+      return false;
+    }
+    return true;
+  });
+}
+
+// The directories `-t`, `--target-directory` or `-p` name in `args`; the attached form (`-t/tmp`), the cluster
+// (`-rt /tmp`) and the separate word all count.
+function namedDirectories(name: string, args: string[]) {
+  const options = DIRECTORY_OPTIONS[name];
+  if (options === undefined) return [];
+  return args.flatMap((argument, position) => {
+    const match = options.long.exec(argument) ?? options.short.exec(argument);
+    if (match === null) return [];
+    return match[1] ? [match[1]] : args.slice(position + 1, position + 2);
+  });
+}
+
 // Whether a simple command writes to a temporary path.
 function writesTemporary({ words, targets }: Simple) {
   if (targets.some(isTemporaryPath)) return true;
   const texts = words.map((word) => word.text);
-  const first = texts.findIndex((text) => !/^\w+=/u.test(text));
+  const first = commandIndex(texts);
   const name = texts[first]?.split("/").at(-1);
   if (name === undefined || !WRITERS.has(name)) return false;
   const args = texts.slice(first + 1);
-  const named = args.flatMap((argument, position) => {
-    const long = /^--(?:target-directory|tmpdir)=(.*)$/u.exec(argument);
-    if (long?.[1] !== undefined) return [long[1]];
-    const takesNext =
-      name === "mktemp"
-        ? argument === "-p"
-        : argument === "-t" && DESTINATION_ONLY.has(name);
-    return takesNext && args[position + 1] !== undefined
-      ? [args[position + 1] ?? ""]
-      : [];
-  });
-  if (named.some(isTemporaryPath)) return true;
+  if (namedDirectories(name, args).some(isTemporaryPath)) return true;
   const operands = args.filter((argument) => !argument.startsWith("-"));
-  if (DESTINATION_ONLY.has(name)) return isTemporaryPath(operands.at(-1) ?? "");
+  const last = operands.at(-1);
+  if (DESTINATION_ONLY.has(name))
+    return last !== undefined && isTemporaryPath(last);
   return operands.some(isTemporaryPath);
 }
 
