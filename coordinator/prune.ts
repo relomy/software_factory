@@ -74,7 +74,7 @@ export interface PruneDependencies {
 interface RunPlan {
   directory: string;
   skipped?: string;
-  /** Directories that keep the run's dependency output in place (a repository inside, one that cannot be listed, a read-only parent). */
+  /** Reasons the run's dependency output is kept (a repository inside, a directory that cannot be listed, a read-only parent); a run kept for its task's cache gets those of the run that holds it. */
   held?: string[];
   /** Skipped only because every record is a retry-eligible end: a retry starts a new run directory, so it keeps no cache. Only at the end of a run: `prune` holds the cache of a young unsuccessful run. */
   retired?: boolean;
@@ -434,7 +434,8 @@ async function removePlanPaths(
  * Removes the regenerable dependency output of one run that has just ended, and its task's cache, by `prune`'s rules:
  * the same selection (`planRecordedRuns`, `pairCaches`) and removal (`removePlanPaths`), from the task's own saved state
  * and archive, with no directory scan. A run `prune` would skip, or whose cache it would hold back, removes nothing; only
- * this run's paths go. A failed removal is logged to `stderr` and never thrown.
+ * this run's paths go. A failed removal is logged to `stderr` and never thrown. A run kept for a directory that cannot be
+ * removed or listed (its own, or another run's of the task) is logged there as `Kept run output of ...`, with the way out.
  */
 export async function pruneFinishedRun({
   stateDirectory,
