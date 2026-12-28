@@ -1,12 +1,13 @@
 import { basename } from "node:path";
 import { parse, ParseError, walk, type WordPart } from "sh-syntax/sync";
+import type { RuleContext } from "./standards-rules.ts";
 
-// The ESTree nodes this plugin reads.
+// The ESTree nodes this plugin reads. `value` and `name` are on every node because the rule reads them to find out
+// whether a node has one.
 interface Base {
   type: string;
   value?: unknown;
   name?: string;
-  computed?: boolean;
 }
 interface Literal extends Base {
   type: "Literal";
@@ -22,6 +23,7 @@ interface ObjectExpression extends Base {
 }
 interface Property extends Base {
   type: "Property";
+  computed: boolean;
   key: Node;
   value: Node;
 }
@@ -31,6 +33,7 @@ interface ArrayExpression extends Base {
 }
 interface MemberExpression extends Base {
   type: "MemberExpression";
+  computed: boolean;
   object: Node;
   property: Node;
 }
@@ -60,14 +63,12 @@ type Node =
   | MemberExpression
   | CallExpression
   | ImportDeclaration;
-interface Context {
-  filename: string;
+interface Context extends RuleContext<Node> {
   sourceCode: {
     getDeclaredVariables(specifier: ImportSpecifier | OtherSpecifier): {
       references: { identifier: Node }[];
     }[];
   };
-  report(descriptor: { node: Node; message: string }): void;
 }
 
 const dynamicOperand = "${__operand}";

@@ -1625,10 +1625,7 @@
   },
   "scripts/claude-acceptance.ts": {
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-assignment)": 1,
-    "typescript(no-unsafe-member-access)": 9,
-    "typescript(no-unsafe-return)": 3
+    "typescript(no-non-null-assertion)": 1
   },
   "scripts/claude-failure-acceptance/scenario.ts": {
     "eslint(max-lines-per-function)": 1
@@ -1682,10 +1679,7 @@
     "typescript(no-unsafe-member-access)": 1
   },
   "scripts/langfuse-live-smoke.ts": {
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-argument)": 1,
-    "typescript(no-unsafe-assignment)": 4,
-    "typescript(no-unsafe-member-access)": 2
+    "typescript(no-non-null-assertion)": 1
   },
   "scripts/langfuse-smoke-verify.test.ts": {
     "typescript(no-non-null-assertion)": 1

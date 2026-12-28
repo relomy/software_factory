@@ -3,7 +3,10 @@ import {
   createLangfuseObserver,
   traceIdForRun,
 } from "../coordinator/observation.ts";
-import { verifySmokeTrace } from "./langfuse-smoke-verify.ts";
+import {
+  parseObservationsPage,
+  verifySmokeTrace,
+} from "./langfuse-smoke-verify.ts";
 
 // Live smoke for #348. Not part of `npm test`: it needs the host Langfuse variables and the network.
 // It sends one synthetic Codex-shaped run, then finds it again by Run ID through the Observations v2 API,
@@ -107,8 +110,7 @@ async function read() {
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error(`read status ${response.status}`);
-  const body = await response.json();
-  return { data: body?.data, cursor: body?.meta?.cursor };
+  return parseObservationsPage(await response.json());
 }
 
 // Ingestion is asynchronous, so poll for a bounded time before declaring the trace absent.

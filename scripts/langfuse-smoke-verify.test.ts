@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { verifySmokeTrace } from "./langfuse-smoke-verify.ts";
+import {
+  parseObservationsPage,
+  verifySmokeTrace,
+} from "./langfuse-smoke-verify.ts";
 
 // An observation as the fixtures build it: every field the cases edit is present.
 interface FixtureObservation {
@@ -112,4 +115,60 @@ for (const [name, change] of [
 test("no observations fail the smoke without throwing", () => {
   assert.equal(verifySmokeTrace([]).ok, false);
   assert.equal(verifySmokeTrace(undefined).ok, false);
+});
+
+// The body of `GET /api/public/v2/observations` (`ObservationsV2Response` of the Langfuse API reference,
+// https://api.reference.langfuse.com): `parentObservationId`, `name` and `metadata` are nullable.
+test("a read page keeps the fields the checks use, a null parent included, and the cursor", () => {
+  const page = parseObservationsPage({
+    data: [
+      {
+        id: "run",
+        name: "factory.run",
+        parentObservationId: null,
+        metadata: { outcome: "completed" },
+        traceId: "unread",
+      },
+    ],
+    meta: { cursor: "next" },
+  });
+  assert.deepEqual(page, {
+    data: [
+      {
+        id: "run",
+        name: "factory.run",
+        parentObservationId: null,
+        metadata: { outcome: "completed" },
+      },
+    ],
+    cursor: "next",
+  });
+});
+
+test("a read page that is not the documented shape yields no observations", () => {
+  for (const body of [null, undefined, "text", 7, [], {}, { data: "x" }])
+    assert.deepEqual(parseObservationsPage(body), {
+      data: undefined,
+      cursor: undefined,
+    });
+  // Each element stays counted; one that is not an object, and metadata that is not one, carry nothing.
+  assert.deepEqual(
+    parseObservationsPage({
+      data: [null, "text", { name: "factory.turn", metadata: null }],
+      meta: "x",
+    }),
+    {
+      data: [
+        null,
+        null,
+        {
+          id: undefined,
+          name: "factory.turn",
+          parentObservationId: undefined,
+          metadata: undefined,
+        },
+      ],
+      cursor: undefined,
+    },
+  );
 });

@@ -1,15 +1,40 @@
 // Checks the observations read back from Langfuse for the live smoke's synthetic Codex trace.
 // Only closed values are compared; nothing here sees or prints credentials or raw responses.
 
-// The fields of a Langfuse observation the checks read.
+// The fields of a Langfuse observation the checks read. The API types them as strings and lets some be null; the
+// checks only compare them, so they stay unknown.
 export interface Observation {
-  id?: string;
-  name?: string;
-  parentObservationId?: string;
+  id?: unknown;
+  name?: unknown;
+  parentObservationId?: unknown;
   metadata?: Record<string, unknown>;
 }
 
 type MaybeObservation = Observation | null | undefined;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const readObservation = (item: unknown): Observation | null =>
+  isRecord(item)
+    ? {
+        id: item.id,
+        name: item.name,
+        parentObservationId: item.parentObservationId,
+        metadata: isRecord(item.metadata) ? item.metadata : undefined,
+      }
+    : null;
+
+// One page of `GET /api/public/v2/observations`: `data` and `meta.cursor` of `ObservationsV2Response` in the Langfuse
+// API reference (https://api.reference.langfuse.com). A body that is not that shape yields no observations.
+export function parseObservationsPage(body: unknown) {
+  const page = isRecord(body) ? body : {};
+  const meta = isRecord(page.meta) ? page.meta : {};
+  return {
+    data: Array.isArray(page.data) ? page.data.map(readObservation) : undefined,
+    cursor: meta.cursor,
+  };
+}
 
 const prefix = "langfuse.observation.metadata.";
 const field = (observation: MaybeObservation, key: string) => {
