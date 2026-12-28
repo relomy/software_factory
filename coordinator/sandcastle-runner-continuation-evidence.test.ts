@@ -5,10 +5,13 @@ import { execFileSync } from "node:child_process";
 import { chmod, mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
 import { PROVIDERS } from "./agent-phase-harness.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 import {
   continuationHarness,
   IMPLEMENTED,
+  lastContinuationEvidenceCount,
 } from "./sandcastle-runner-turn-fixtures.ts";
 
 test("a source repository change made during the resumed turn fails the phase like one made in the first", async () => {
@@ -27,7 +30,8 @@ test("a source repository change made during the resumed turn fails the phase li
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) => error.sourceGitChanges?.length === 1,
+      (error: Error & { sourceGitChanges?: unknown[] }) =>
+        error.sourceGitChanges?.length === 1,
     );
   } finally {
     await harness.cleanup();
@@ -50,15 +54,17 @@ test("a guard rejection after the resumed turn still retains both turns' evidenc
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) => error.sourceGitChanges?.length === 1,
+      (error: Error & { sourceGitChanges?: unknown[] }) =>
+        error.sourceGitChanges?.length === 1,
     );
     assert.deepEqual(
       harness.evidence
+        .filter(isRecord)
         .filter((item) => item.returned)
-        .map((item) => item.returned.stdout),
+        .map((item) => asRecord(item.returned).stdout),
       ["no block", IMPLEMENTED],
     );
-    assert.equal(harness.continuations.at(-1).evidence.length, 2);
+    assert.equal(lastContinuationEvidenceCount(harness), 2);
   } finally {
     await harness.cleanup();
   }
@@ -73,7 +79,7 @@ test("a guard rejection when the resumed turn returned nothing writes the unavai
   harness.sandbox.run = async (options) => {
     const first = await run(options);
     return {
-      ...first,
+      ...asRecord(first),
       resume: async () => {
         execFileSync("git", [
           "-C",
@@ -88,12 +94,13 @@ test("a guard rejection when the resumed turn returned nothing writes the unavai
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) => error.sourceGitChanges?.length === 1,
+      (error: Error & { sourceGitChanges?: unknown[] }) =>
+        error.sourceGitChanges?.length === 1,
     );
-    const marker = harness.evidence.at(-1);
+    const marker = asRecord(harness.evidence.at(-1));
     assert.equal(marker.returned, undefined);
-    assert.equal(marker.promptEvidence.form, "unavailable");
-    assert.equal(harness.continuations.at(-1).evidence.length, 2);
+    assert.equal(asRecord(marker.promptEvidence).form, "unavailable");
+    assert.equal(lastContinuationEvidenceCount(harness), 2);
   } finally {
     await harness.cleanup();
   }
@@ -112,7 +119,7 @@ for (const provider of PROVIDERS) {
     try {
       await assert.rejects(
         harness.runner.run("implementation", harness.context),
-        (error) => {
+        (error: Error) => {
           assert.match(error.message, /resum\w* .*failed/i);
           assert.match(
             error.message,
@@ -124,6 +131,7 @@ for (const provider of PROVIDERS) {
             error.message,
             /first turn raw output: .*implementation-attempt-001-1\.json/,
           );
+          assert.ok(error.cause instanceof Error);
           assert.match(
             error.cause.message,
             /^Agent output contained no <factory-result> block/,
@@ -131,10 +139,10 @@ for (const provider of PROVIDERS) {
           return true;
         },
       );
-      const marker = harness.evidence.at(-1);
+      const marker = asRecord(harness.evidence.at(-1));
       assert.equal(marker.returned, undefined);
-      assert.equal(marker.promptEvidence.form, "unavailable");
-      assert.equal(harness.continuations.at(-1).evidence.length, 2);
+      assert.equal(asRecord(marker.promptEvidence).form, "unavailable");
+      assert.equal(lastContinuationEvidenceCount(harness), 2);
     } finally {
       await harness.cleanup();
     }
@@ -155,17 +163,23 @@ test("an abort during the resumed turn ends the phase as an abort does, with evi
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) => error === reason,
+      (error: Error) => error === reason,
     );
     assert.deepEqual(
       harness.evidence
+        .filter(isRecord)
         .filter((item) => item.returned)
-        .map((item) => item.returned.stdout),
+        .map((item) => asRecord(item.returned).stdout),
       ["interim message"],
     );
-    assert.equal(harness.evidence.at(-1).promptEvidence.form, "unavailable");
-    assert.equal(harness.continuations.at(-1).evidence.length, 2);
-    await assert.rejects(stat(harness.calls[0].options.agent.env.TMPDIR), {
+    assert.equal(
+      asRecord(asRecord(harness.evidence.at(-1)).promptEvidence).form,
+      "unavailable",
+    );
+    assert.equal(lastContinuationEvidenceCount(harness), 2);
+    const tmpdir = harness.calls[0]?.options?.agent.env?.TMPDIR;
+    assert.ok(tmpdir);
+    await assert.rejects(stat(tmpdir), {
       code: "ENOENT",
     });
   } finally {

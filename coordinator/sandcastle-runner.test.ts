@@ -17,8 +17,9 @@ test("missing runner arguments describe provider-specific authentication", () =>
     modelSelection: { provider: "claude", model: "sonnet" },
   };
   assert.throws(
+    // @ts-expect-error -- The test omits the required arguments on purpose.
     () => new SandcastlePhaseRunner(options),
-    (error) => {
+    (error: Error) => {
       assert.match(error.message, /--repo/);
       assert.match(error.message, /Codex.*--codex-home/);
       assert.match(error.message, /Claude.*--claude-token-file/);
@@ -41,7 +42,10 @@ test("an Explore runner refuses implementation phases before opening a sandbox",
     runtimeDirectory: "/unused/runtime",
   });
   await assert.rejects(
-    runner.run("implementation", {}),
+    runner.run("implementation", {
+      observation: undefined,
+      recordSourceGitNotes: () => {},
+    }),
     /Explore runner only supports exploration/,
   );
 });
@@ -165,6 +169,7 @@ test("task branch creation starts at the pinned base and rejects a reused branch
 test("setup commands must be non-blank strings", () => {
   for (const setup of [[""], ["npm ci", "   "], [42], "npm ci"])
     assert.throws(
+      // @ts-expect-error -- The runner validates setup commands that JavaScript callers can get wrong.
       runnerWith({ setup }),
       /setup commands must be non-blank strings/,
       JSON.stringify(setup),

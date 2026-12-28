@@ -1350,9 +1350,6 @@
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/sandcastle-runner-agent-preflight.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-architecture-review.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
@@ -1375,17 +1372,8 @@
   "coordinator/sandcastle-runner-conflict-phase.test.ts": {
     "typescript(consistent-type-assertions)": 1
   },
-  "coordinator/sandcastle-runner-continuation-evidence.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/sandcastle-runner-continuation.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-correction-turn.test.ts": {
     "typescript(consistent-type-assertions)": 1
-  },
-  "coordinator/sandcastle-runner-evidence.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/sandcastle-runner-extra-correction.test.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -1434,9 +1422,6 @@
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/sandcastle-runner-source-git-guard.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-standards-review.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
@@ -1446,9 +1431,6 @@
   },
   "coordinator/sandcastle-runner-uv-path.test.ts": {
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/sandcastle-runner.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/sandcastle-runner.ts": {
     "typescript(no-non-null-assertion)": 1

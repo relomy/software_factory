@@ -97,7 +97,16 @@ export type ModelTurn = (options: {
   completionSignal?: unknown;
   // `factory-<phase>`.
   name: string;
-  agent: { name: string; env?: Record<string, string> };
+  agent: {
+    name: string;
+    env?: Record<string, string>;
+    // Whether Sandcastle keeps the turn's session files.
+    captureSessions?: boolean;
+    // The arguments that start the agent's interactive session.
+    buildInteractiveArgs?: (options: Record<string, unknown>) => string[];
+  };
+  // How many iterations Sandcastle runs: the runner asks for one, so a stop is the runner's to handle.
+  maxIterations?: number;
   logging: {
     path: string;
     onAgentStreamEvent?: (event: { type: string; line: string }) => void;

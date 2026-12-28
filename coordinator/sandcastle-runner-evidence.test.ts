@@ -9,6 +9,7 @@ import {
   claudeAssistantText,
   claudeSessionUserText,
 } from "./provider-stream-fixtures.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
 import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
 
@@ -23,10 +24,16 @@ test("a completed attempt retains prompt evidence labeled with the form that exi
   );
   try {
     await runner.run("implementation", context);
-    const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
+    const prompt = evidence
+      .filter(isRecord)
+      .find((item) => item.promptEvidence)?.promptEvidence;
+    assert.ok(isRecord(prompt));
     assert.equal(prompt.form, "template-and-arguments");
+    assert.ok(typeof prompt.template === "string");
     assert.match(prompt.template, /\{\{request\}\}/);
+    assert.ok(isRecord(prompt.arguments));
     assert.equal(prompt.arguments.request, task.request);
+    assert.ok(typeof prompt.nativeUnavailableReason === "string");
     assert.match(prompt.nativeUnavailableReason, /session id/);
   } finally {
     await cleanup();
@@ -37,9 +44,10 @@ test("a completed attempt retains prompt evidence labeled with the form that exi
 // Claude's transcript in a project directory named by the session id.
 for (const provider of PROVIDERS) {
   test(`${provider}: a completed attempt references the native session record when it holds the task request`, async () => {
-    let sessionPath;
+    let sessionPath!: string;
     const { runner, context, evidence, cleanup } = await agentPhaseHarness(
       async ({ promptArgs }) => {
+        assert.ok(promptArgs.request);
         await mkdir(dirname(sessionPath), { recursive: true, mode: 0o700 });
         await writeFile(
           sessionPath,
@@ -70,9 +78,9 @@ for (const provider of PROVIDERS) {
           );
     try {
       await runner.run("implementation", context);
-      const prompt = evidence.find(
-        (item) => item.promptEvidence,
-      )?.promptEvidence;
+      const prompt = evidence
+        .filter(isRecord)
+        .find((item) => item.promptEvidence)?.promptEvidence;
       assert.deepEqual(prompt, {
         form: "native-session",
         sessionId: "sess-9",
@@ -103,7 +111,7 @@ test("Codex: resolved identity is attributable optional metadata and never chang
     ],
     ["malformed", [{ type: "turn_context", payload: { model: 4 } }], null],
     ["extractor failure", null, null],
-  ])
+  ] satisfies [string, object[] | null, string | null][])
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await t.test(name, async () => {
       const { runner, context, evidence, codexHome, cleanup } =
@@ -116,6 +124,7 @@ test("Codex: resolved identity is attributable optional metadata and never chang
           }),
           { provider: "codex" },
         );
+      assert.ok(codexHome);
       await mkdir(join(codexHome, "sessions"), { mode: 0o700 });
       const sessionPath = join(
         codexHome,
@@ -137,25 +146,28 @@ test("Codex: resolved identity is attributable optional metadata and never chang
             },
             ...records,
           ]
-            .map(JSON.stringify)
+            .map((record) => JSON.stringify(record))
             .join("\n"),
         );
       try {
-        assert.equal(
-          (await runner.run("implementation", context)).result,
-          "question",
-        );
-        const item = evidence.find(
-          (candidateItem) => candidateItem.returnedState === "available",
-        );
+        const outcome = await runner.run("implementation", context);
+        assert.ok(isRecord(outcome));
+        assert.equal(outcome.result, "question");
+        const item = evidence
+          .filter(isRecord)
+          .find((candidateItem) => candidateItem.returnedState === "available");
+        assert.ok(item);
         assert.deepEqual(item.modelSelection, {
           provider: "codex",
           model: "gpt-6-luna",
         });
+        assert.ok(isRecord(item.resolvedModel));
         assert.equal(item.resolvedModel.model, expected);
         assert.equal(item.resolvedModel.status, expected ? "known" : "unknown");
-        if (expected)
+        if (expected) {
+          assert.ok(isRecord(item.resolvedModel.provenance));
           assert.equal(item.resolvedModel.provenance.sessionPath, sessionPath);
+        }
       } finally {
         await cleanup();
       }
@@ -176,9 +188,10 @@ for (const provider of PROVIDERS) {
         runner.run("implementation", context),
         provider === "codex" ? /model crashed/ : /Claude invocation failed/,
       );
-      const prompt = evidence.find(
-        (item) => item.promptEvidence,
-      )?.promptEvidence;
+      const prompt = evidence
+        .filter(isRecord)
+        .find((item) => item.promptEvidence)?.promptEvidence;
+      assert.ok(isRecord(prompt));
       assert.equal(prompt.form, "unavailable");
       assert.equal(prompt.template, undefined);
     } finally {
@@ -188,7 +201,10 @@ for (const provider of PROVIDERS) {
 }
 
 test("Claude metadata stays unknown for missing, ambiguous or malformed native identity without repairing valid output", async (t) => {
-  for (const models of [[], ["one", "two"], [7]])
+  for (const models of [[], ["one", "two"], [7]] satisfies (
+    | string
+    | number
+  )[][])
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await t.test(JSON.stringify(models), async () => {
       let calls = 0;
@@ -215,14 +231,19 @@ test("Claude metadata stays unknown for missing, ambiguous or malformed native i
             ...models.map((model) => claudeAssistantText("done", { model })),
           ].join("\n"),
         );
-        assert.equal(
-          (await harness.runner.run("implementation", harness.context)).result,
-          "question",
+        const outcome = await harness.runner.run(
+          "implementation",
+          harness.context,
         );
+        assert.ok(isRecord(outcome));
+        assert.equal(outcome.result, "question");
         assert.equal(calls, 1);
-        assert.equal(harness.evidence[0].resolvedModel.status, "unknown");
+        const [first] = harness.evidence.filter(isRecord);
+        assert.ok(first);
+        assert.ok(isRecord(first.resolvedModel));
+        assert.equal(first.resolvedModel.status, "unknown");
         assert.deepEqual(
-          harness.evidence[0].modelSelection,
+          first.modelSelection,
           allowedModelSelection(DEFAULT_MODELS.review),
         );
       } finally {

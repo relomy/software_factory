@@ -5,6 +5,20 @@ import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+// What a guard failure carries: the ref changes, and the model's work when the phase read any.
+interface SourceGitError extends Error {
+  sourceGitChanges: string[];
+  modelWork?: { head: string; summary: string; choices: string[] };
+}
+
+// A guard failure after the model committed and gave a readable result.
+interface SourceGitModelWorkError extends SourceGitError {
+  modelWork: NonNullable<SourceGitError["modelWork"]>;
+}
+
 test("the checks phase is guarded: a check that moves a source branch fails the run with the diff", async () => {
   const harness = await agentPhaseHarness(async () => ({}));
   try {
@@ -26,17 +40,20 @@ test("the checks phase is guarded: a check that moves a source branch fails the 
       }
       return { exitCode: 0, stdout: "ok", stderr: "" };
     };
-    const notes = [];
+    const notes: string[] = [];
     await assert.rejects(
       harness.runner.run("checks", {
         checkAttempt: 1,
+        observation: undefined,
         recordSourceGitNotes: (lines) => {
-          notes.push(...lines);
+          if (isStrings(lines)) notes.push(...lines);
         },
       }),
-      (error) =>
+      (error: SourceGitError) =>
         error.sourceGitChanges.length === 1 &&
-        /^refs\/tags\/planted: created at /.test(error.sourceGitChanges[0]),
+        /^refs\/tags\/planted: created at /.test(
+          error.sourceGitChanges[0] ?? "",
+        ),
     );
     assert.deepEqual(notes, [`refs/remotes/origin/main: created at ${head}`]);
   } finally {
@@ -71,8 +88,8 @@ test("a model phase cannot delete a retained coordinator baseline ref", async ()
     ]);
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) =>
-        error.sourceGitChanges?.some((line) =>
+      (error: SourceGitError) =>
+        error.sourceGitChanges.some((line) =>
           line.startsWith(`${baselineRef}: deleted`),
         ),
     );
@@ -99,10 +116,10 @@ test("a model phase that changes the source repository's refs fails with the dif
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) =>
+      (error: SourceGitError) =>
         error.sourceGitChanges.length === 1 &&
         /^refs\/tags\/planted: created at [0-9a-f]{40}$/.test(
-          error.sourceGitChanges[0],
+          error.sourceGitChanges[0] ?? "",
         ),
     );
     // Reported, not restored.
@@ -137,7 +154,7 @@ test("a guard failure after the model committed keeps the model's summary and th
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) =>
+      (error: SourceGitModelWorkError) =>
         error.sourceGitChanges.length === 1 &&
         error.modelWork.head === committed &&
         error.modelWork.summary === "Added the loader." &&
@@ -161,7 +178,7 @@ test("a guard failure with an unreadable model result and an unmoved head record
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) =>
+      (error: SourceGitError) =>
         error.sourceGitChanges.length === 1 && error.modelWork === undefined,
     );
   } finally {
