@@ -1,5 +1,6 @@
 // The ended-run report's fixed human summary: four lines, always in this order (Outcome, Your action, Links, Checks and
-// review), followed by bounded excerpts of any items that caused the run to stop for the owner.
+// review), followed by bounded excerpts of any items that caused the run to stop for the owner, or that a ready run left
+// to check.
 // Private to `coordinator/report.ts`.
 import { readReview, type SavedReviewState } from "../saved-review.ts";
 import {
@@ -59,7 +60,8 @@ function failed(reason: string, action: string) {
   return { outcome: `❌ Failed: ${reason}`, action };
 }
 
-// What the run came to, what the owner does next and, where the run stopped for them, the items that action is about.
+// What the run came to, what the owner does next and the items that action is about: what stopped the run for them, or
+// what a ready run left to check before merging.
 interface Ending {
   outcome: string;
   action: string;
@@ -93,6 +95,7 @@ function outcomeAndAction(state: HumanSummaryState): Ending {
         action: hasPullRequest
           ? "Review the pull request. Merge it once any CI is green, or send it back."
           : "Review the result.",
+        items: checkBeforeMergingItems(state),
       };
     case "needs-human":
       return needsHuman(state);
@@ -137,6 +140,15 @@ function outcomeAndAction(state: HumanSummaryState): Ending {
         "Open the details below.",
       );
   }
+}
+
+// The items `reviewText` counts as "to check before merging", in its order and without their list markers.
+function checkBeforeMergingItems(state: HumanSummaryState) {
+  const review = readReview(state);
+  if (!review.saved) return [];
+  return checkBeforeMergingParts(review).needsAction.map((line) =>
+    line.slice(2),
+  );
 }
 
 function needsHuman(state: HumanSummaryState): Ending {
@@ -264,7 +276,7 @@ function reviewText(state: HumanSummaryState) {
   return `Review: ${fixes} fix${fixes === 1 ? "" : "es"}, ${needsAction.length} to check before merging${flags ? `, ${flags} process flag${flags === 1 ? "" : "s"}` : ""}`;
 }
 
-/** The four summary lines and, where applicable, the items that need the owner. */
+/** The four summary lines and, where applicable, the items that need the owner's attention. */
 export function humanSummaryLines(
   state: HumanSummaryState,
   env: Record<string, string | undefined>,
