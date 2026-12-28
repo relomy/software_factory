@@ -1,5 +1,7 @@
 // An unchecked push that fails or is killed at its limit leaves GitHub access open: the run has already ended, and it
 // still has to post its report, which names the commits and says the push failed (docs/coordinator/writer-identity.md).
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, writeFile } from "node:fs/promises";
