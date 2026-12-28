@@ -101,7 +101,7 @@ async function withNativeRun(body: (run: NativeRun) => Promise<void>) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "factory-independent-phases-")),
   );
-  let runner!: SandcastlePhaseRunner | undefined;
+  let runner: SandcastlePhaseRunner | undefined;
   try {
     const source = await sourceWithHuskyOnHost(root);
     // Before the run repository and the sandbox hook copy exist: neither may write the source's local config.
