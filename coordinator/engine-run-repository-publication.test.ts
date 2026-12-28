@@ -177,7 +177,6 @@ test("report recovery verifies the final reviewed commit without writing to the 
       },
       publication: {
         git: publishingGit,
-
         tracker: {
           findPullRequest: async () => ({
             ...pr,
