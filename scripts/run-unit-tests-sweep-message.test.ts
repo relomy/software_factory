@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { childEnv } from "./test-support/child-env.ts";
 
-const runner = new URL("./run-unit-tests.mjs", import.meta.url);
+const runner = new URL("./run-unit-tests.ts", import.meta.url);
 
 // A passing run whose sweep listing throws `message`, with `code` when given.
 // Its TMPDIR is empty, so the startup cleanup never lists.

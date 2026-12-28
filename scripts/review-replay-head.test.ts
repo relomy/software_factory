@@ -163,7 +163,7 @@ test("the checked-in manifest pins the defects fixed before merge to the commit 
 
 const AUDIT_ROW = {
   command:
-    "node scripts/run-unit-tests.mjs scripts/run-unit-tests-cleanup.test.ts",
+    "node scripts/run-unit-tests.ts scripts/run-unit-tests-cleanup.test.ts",
   error:
     "The sandbox denies /bin/ps (`spawnSync /bin/ps EPERM`), so the ps-dependent tests could not run.",
 };

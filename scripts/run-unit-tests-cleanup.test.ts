@@ -20,10 +20,10 @@ import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { psAvailable } from "../coordinator/test-capabilities.ts";
-import { parseProcessLine } from "./run-unit-tests.mjs";
+import { parseProcessLine } from "./run-unit-tests.ts";
 import { childEnv } from "./test-support/child-env.ts";
 
-const runner = new URL("./run-unit-tests.mjs", import.meta.url);
+const runner = new URL("./run-unit-tests.ts", import.meta.url);
 const hang = relative(
   process.cwd(),
   fileURLToPath(new URL("./fixtures/unit-test-hang.ts", import.meta.url)),

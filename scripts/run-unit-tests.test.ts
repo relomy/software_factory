@@ -14,11 +14,15 @@ import {
   runner,
   skipWithoutPs,
 } from "./run-unit-tests-fixture.ts";
-import { hostLimits, suiteTimeoutFromEnv } from "./run-unit-tests.mjs";
+import { hostLimits, suiteTimeoutFromEnv } from "./run-unit-tests.ts";
 
 const totals = "tests 1 · pass 1 · fail 0 · skipped 0 · todo 0\n";
 
-function writePassingFiles(root, count, { slowFirst = false } = {}) {
+function writePassingFiles(
+  root: string,
+  count: number,
+  { slowFirst = false } = {},
+) {
   return Array.from({ length: count }, (_, index) => {
     const file = join(root, `file-${index}.test.mjs`);
     const wait = slowFirst && index === 0 ? "await setTimeout(3000);" : "";
@@ -30,7 +34,10 @@ function writePassingFiles(root, count, { slowFirst = false } = {}) {
   });
 }
 
-function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
+function runRunner(
+  files: string[],
+  { env = process.env, dropNodeOptions = false } = {},
+) {
   return spawnSync(process.execPath, [fileURLToPath(runner), ...files], {
     env: childEnv(env, { dropNodeOptions }),
     encoding: "utf8",
@@ -39,7 +46,7 @@ function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
 }
 
 // A passing run prints the totals line, one slowest-files line, then the spawn total, and nothing else.
-function assertTotalsThenSlowest(stdout, expectedTotals = totals) {
+function assertTotalsThenSlowest(stdout: string, expectedTotals = totals) {
   assert.ok(stdout.startsWith(expectedTotals), stdout);
   assert.match(
     stdout.slice(expectedTotals.length),
@@ -53,11 +60,14 @@ test("a passing run names the five slowest files, slowest first", (t) => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const files = writePassingFiles(root, 7, { slowFirst: true });
   // Put the slow file last so the order comes from duration, not argument order.
-  files.push(files.shift());
+  const first = files.shift();
+  assert.ok(first !== undefined);
+  files.push(first);
   const result = runRunner(files);
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   const [, line, spawns] = result.stdout.split("\n");
+  assert.ok(line !== undefined && spawns !== undefined, result.stdout);
   assert.match(spawns, /^spawns: /, result.stdout);
   const entries = line.replace("slowest files: ", "").split(" · ");
   assert.equal(entries.length, 5, line);
@@ -238,6 +248,7 @@ test("a nested runner ignores an invalid FACTORY_UNIT_SUITE_TIMEOUT_MS in its pa
   const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const [file] = writePassingFiles(root, 1);
+  assert.ok(file !== undefined);
   const result = runRunner([file], {
     env: { ...process.env, FACTORY_UNIT_SUITE_TIMEOUT_MS: "0" },
   });

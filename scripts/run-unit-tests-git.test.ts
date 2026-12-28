@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, sep } from "node:path";
 import { test, type TestContext } from "node:test";
-import { directGitEnv } from "./run-unit-tests.mjs";
+import { directGitEnv } from "./run-unit-tests.ts";
 
 // A stand-in for the Command Line Tools tree: usr/bin/git plus the two
 // directories git locates relative to its own real binary.

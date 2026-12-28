@@ -120,7 +120,7 @@ evidence.
 
 ## Where the tool's tests run
 
-The tool's own tests travel with the tool: the files named in `MUTATION_TOOL_TESTS` (`scripts/unit-test-files.ts`, the nine `scripts/mutation*.test.*` files, 51 tests, about 6 s) are not part of `npm test`, `npm run test:unit` or every CI run. `npm run test:mutation-tool` runs them through `scripts/run-unit-tests.mjs`. The tool is used on demand and changes rarely, and the general suite should not pay for it on every run. This is a named exception, not a slow-test tier: `scripts/hang-bounds.test.ts` and every other test stay in the general suite, and `scripts/unit-test-files.test.ts` fails on a test file that is in neither list or both, or a `scripts/mutation*` test file missing from the tool's list.
+The tool's own tests travel with the tool: the files named in `MUTATION_TOOL_TESTS` (`scripts/unit-test-files.ts`, the nine `scripts/mutation*.test.*` files, 51 tests, about 6 s) are not part of `npm test`, `npm run test:unit` or every CI run. `npm run test:mutation-tool` runs them through `scripts/run-unit-tests.ts`. The tool is used on demand and changes rarely, and the general suite should not pay for it on every run. This is a named exception, not a slow-test tier: `scripts/hang-bounds.test.ts` and every other test stay in the general suite, and `scripts/unit-test-files.test.ts` fails on a test file that is in neither list or both, or a `scripts/mutation*` test file missing from the tool's list.
 
 They run in two places:
 

@@ -16,7 +16,7 @@ import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
 
 // The runner's spawn counting (docs/TESTING.md#unit-runner); the report itself is
 // proved in spawn-report.test.ts and the counter in spawn-counter.test.ts.
-const runner = new URL("./run-unit-tests.mjs", import.meta.url);
+const runner = new URL("./run-unit-tests.ts", import.meta.url);
 
 function runRunner(
   files: string[],

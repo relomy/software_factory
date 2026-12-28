@@ -118,7 +118,7 @@ The unit tests use fake sandboxes and run everywhere, everywhere. `coordinator/b
 
 ```sh
 FACTORY_TEST_DASHBOARD_CHECKOUT=/path/to/dk_dashboard \
-  node scripts/run-unit-tests.mjs coordinator/browser-*.test.ts coordinator/seatbelt-mach-rules.test.ts
+  node scripts/run-unit-tests.ts coordinator/browser-*.test.ts coordinator/seatbelt-mach-rules.test.ts
 ```
 
 The checkout is cloned, never written. `FACTORY_TEST_BROWSER_TOOLS_ROOT` names tooling provisioned elsewhere than the account's default. In the Dashboard test a scripted stand-in for the `codex` CLI does what the review prompt asks; it shows that the factory's side works, not how a model uses it.

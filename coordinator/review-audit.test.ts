@@ -89,7 +89,7 @@ test("a claimed command matches the normalized recorded command, not any claim c
 });
 
 const COMPOUND =
-  "cat x | head -170; node scripts/run-unit-tests.mjs a.test.ts b.test.ts 2>&1 | tail -20";
+  "cat x | head -170; node scripts/run-unit-tests.ts a.test.ts b.test.ts 2>&1 | tail -20";
 
 test("a claimed command equal to a whole segment of a recorded compound line is in the record; part of a segment is not", () => {
   const unrecorded = (command: string, recorded = COMPOUND) =>
@@ -104,13 +104,13 @@ test("a claimed command equal to a whole segment of a recorded compound line is 
       },
     ).filter((f) => f.kind === "unrecordedCommand").length;
   assert.equal(
-    unrecorded("node scripts/run-unit-tests.mjs a.test.ts b.test.ts"),
+    unrecorded("node scripts/run-unit-tests.ts a.test.ts b.test.ts"),
     0,
   );
   assert.equal(unrecorded("cat x"), 0);
   assert.equal(unrecorded("head -170"), 0);
-  assert.equal(unrecorded("node scripts/run-unit-tests.mjs a.test.ts"), 1);
-  assert.equal(unrecorded("run-unit-tests.mjs a.test.ts b.test.ts"), 1);
+  assert.equal(unrecorded("node scripts/run-unit-tests.ts a.test.ts"), 1);
+  assert.equal(unrecorded("run-unit-tests.ts a.test.ts b.test.ts"), 1);
 });
 
 test("only the last segment's own exit code speaks for a red claim: a nonzero exit of `A && true && false` says nothing of A", () => {

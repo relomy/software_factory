@@ -176,7 +176,7 @@ jobs:
           FACTORY_SPAWN_COUNTS_FILE: ${{ github.workspace }}/spawn-counts-part-${{ matrix.part }}.json
         run: |
           files="$(node scripts/unit-test-files.ts general "$UNIT_PART" "$UNIT_PARTS")"
-          node scripts/run-unit-tests.mjs $files
+          node scripts/run-unit-tests.ts $files
       - name: Upload this part's spawn counts
         # Uploaded after a failed test step too. Not the `spawn-counts`
         # artifact: the `spawn-counts` job combines the parts into that one.

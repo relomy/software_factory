@@ -134,11 +134,11 @@ test("package.json runs the general suite and the mutation tool's tests through 
   ) as { scripts: Record<string, string> };
   assert.equal(
     scripts["test:unit:inner"],
-    "node scripts/run-unit-tests.mjs $(node scripts/unit-test-files.ts general)",
+    "node scripts/run-unit-tests.ts $(node scripts/unit-test-files.ts general)",
   );
   assert.equal(
     scripts["test:mutation-tool"],
-    "node scripts/run-unit-tests.mjs $(node scripts/unit-test-files.ts mutation-tool)",
+    "node scripts/run-unit-tests.ts $(node scripts/unit-test-files.ts mutation-tool)",
   );
 });
 
