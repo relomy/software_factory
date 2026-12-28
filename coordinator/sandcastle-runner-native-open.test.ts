@@ -5,20 +5,35 @@ import { mkdir, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
+import { noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
 import {
   nativeFixture,
   nativeRunner,
   setupSandbox,
 } from "./sandcastle-runner-native-fixtures.ts";
 
+interface SetupFailureError extends Error {
+  setupFailure: { command: string; exitCode: number };
+}
+
+function tempOf(command: string | undefined) {
+  const match = command?.match(/^TMPDIR='([^']+)'/);
+  assert.ok(match?.[1]);
+  return match[1];
+}
+
 test("fixture: production git resolution still requires Command Line Tools via xcrun", () => {
-  let call;
-  const stub =
-    (path) =>
-    (...args) => {
+  let call!: unknown[];
+  // `execute` is declared to return `never` so it fits every overload of `execFileSync`; it returns a string.
+  const stub = (path: string) => {
+    function execute(...args: unknown[]): never;
+    function execute(...args: unknown[]): string {
       call = args;
       return `${path}\n`;
-    };
+    }
+    return execute;
+  };
   assert.equal(
     resolveCommandLineToolsGit(
       stub("/Library/Developer/CommandLineTools/usr/bin/git"),
@@ -51,7 +66,7 @@ test("phase runner gives the writer secrets to its host setup preparer", async (
   const fixture = await nativeFixture();
   const sandbox = setupSandbox(fixture);
   const token = "fixture-writer-token";
-  const requests = [];
+  const requests: string[] = [];
   const runner = nativeRunner(fixture, async () => sandbox, [], {
     secrets: () => [token],
     setup: ["npm ci"],
@@ -76,7 +91,7 @@ test("phase runner gives the writer secrets to its host setup preparer", async (
 test("an Explore runner prepares its setup through the same host preparer Implement's runner gets", async () => {
   const fixture = await nativeFixture();
   const sandbox = setupSandbox(fixture);
-  const requests = [];
+  const requests: string[] = [];
   const runner = nativeRunner(fixture, async () => sandbox, [], {
     exploration: true,
     checks: [],
@@ -100,7 +115,7 @@ test("an Explore runner prepares its setup through the same host preparer Implem
 
 test("native execution retains temporary directories and permits repeated successful close", async () => {
   const fixture = await nativeFixture();
-  let agentTemp;
+  let agentTemp!: string;
   const sandbox = setupSandbox(fixture);
   const exec = sandbox.exec;
   sandbox.exec = async (command) =>
@@ -108,7 +123,9 @@ test("native execution retains temporary directories and permits repeated succes
       ? { exitCode: 0, stdout: "factory-heredoc-probe\n", stderr: "" }
       : exec(command);
   sandbox.run = async ({ agent }) => {
-    agentTemp = agent.env.TMPDIR;
+    const temp = agent.env?.TMPDIR;
+    assert.ok(temp);
+    agentTemp = temp;
     return {
       stdout:
         '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
@@ -123,12 +140,18 @@ test("native execution retains temporary directories and permits repeated succes
     await runner.run("implementation", {
       currentHead: fixture.head,
       phaseAttempt: 1,
+      observation: undefined,
+      recordSourceGitNotes: () => {},
     });
-    await runner.run("checks", { currentHead: fixture.head });
+    await runner.run("checks", {
+      currentHead: fixture.head,
+      observation: undefined,
+      recordSourceGitNotes: () => {},
+    });
     const checkCommand = sandbox.commands.find((command) =>
       /TMPDIR=.* true$/.test(command),
     );
-    const checkTemp = checkCommand.match(/^TMPDIR='([^']+)'/)[1];
+    const checkTemp = tempOf(checkCommand);
     await runner.close();
     await runner.close();
     assert.ok((await stat(agentTemp)).isDirectory());
@@ -144,11 +167,15 @@ test("fixture execution removes check temporary directories and closes", async (
   const runner = nativeRunner(fixture, async () => sandbox);
   try {
     await mkdir(join(fixture.root, "runtime", "tmp"), { recursive: true });
-    await runner.run("checks", { currentHead: fixture.head });
+    await runner.run("checks", {
+      currentHead: fixture.head,
+      observation: undefined,
+      recordSourceGitNotes: () => {},
+    });
     const command = sandbox.commands.find((value) =>
       /TMPDIR=.* true$/.test(value),
     );
-    const directory = command.match(/^TMPDIR='([^']+)'/)[1];
+    const directory = tempOf(command);
     await assert.rejects(stat(directory), { code: "ENOENT" });
     await runner.close();
   } finally {
@@ -159,10 +186,12 @@ test("fixture execution removes check temporary directories and closes", async (
 test("fixture: implementation opens Sandcastle's native named-branch worktree in the source checkout without an external clone", async () => {
   const fixture = await nativeFixture();
   try {
-    let received;
-    const worktrees = [];
+    let received!: { sandbox: unknown };
+    const worktrees: unknown[] = [];
     const sandbox = {
-      async exec(command) {
+      worktreePath: fixture.source,
+      run: noModelTurnScripted,
+      async exec(command: string) {
         if (command === "git rev-parse HEAD")
           return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
         if (command.startsWith("git status"))
@@ -190,11 +219,13 @@ test("fixture: implementation opens Sandcastle's native named-branch worktree in
         },
       },
     ]);
-    assert.equal(received.sandbox.provider, "fixture-seatbelt");
-    assert.equal(
-      received.sandbox.options.env.UV_CACHE_DIR,
-      join(fixture.root, "cache"),
-    );
+    const sandboxOption = received.sandbox;
+    assert.ok(isRecord(sandboxOption));
+    assert.equal(sandboxOption.provider, "fixture-seatbelt");
+    const providerOptions = sandboxOption.options;
+    assert.ok(isRecord(providerOptions));
+    assert.ok(isRecord(providerOptions.env));
+    assert.equal(providerOptions.env.UV_CACHE_DIR, join(fixture.root, "cache"));
     await assert.rejects(stat(join(fixture.root, "runtime", "repository")), {
       code: "ENOENT",
     });
@@ -241,11 +272,17 @@ test("fixture: a failing setup command leaves no open sandbox", async () => {
     const runner = nativeRunner(fixture, async () => sandbox, [], {
       setup: ["npm ci"],
     });
-    await assert.rejects(runner.run("implementation", {}), (error) => {
-      assert.equal(error.setupFailure.command, "npm ci");
-      assert.equal(error.setupFailure.exitCode, 9);
-      return true;
-    });
+    await assert.rejects(
+      runner.run("implementation", {
+        observation: undefined,
+        recordSourceGitNotes: () => {},
+      }),
+      (error: SetupFailureError) => {
+        assert.equal(error.setupFailure.command, "npm ci");
+        assert.equal(error.setupFailure.exitCode, 9);
+        return true;
+      },
+    );
     assert.equal(runner.sandbox, undefined);
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
@@ -278,7 +315,7 @@ test("the sandbox opens with the dotnet shim, then the Git tool, first on PATH, 
   const fixture = await nativeFixture();
   const sandbox = setupSandbox(fixture);
   const hostPath = process.env.PATH;
-  const seen = [];
+  const seen: (string | undefined)[] = [];
   const runner = nativeRunner(fixture, async () => {
     seen.push(process.env.PATH);
     return sandbox;
@@ -292,7 +329,7 @@ test("the sandbox opens with the dotnet shim, then the Git tool, first on PATH, 
     );
     assert.ok(seen.length > 0);
     for (const path of seen)
-      assert.ok(path.startsWith(`${runner.sandboxToolPath}:`), path);
+      assert.ok(path?.startsWith(`${runner.sandboxToolPath}:`), path);
     assert.ok((await stat(join(shim, "dotnet"))).isFile());
     assert.equal(process.env.PATH, hostPath);
   } finally {
@@ -305,7 +342,7 @@ test("a checks sandbox, opened after the runner, also opens with the dotnet shim
   const fixture = await nativeFixture();
   const sandbox = setupSandbox(fixture);
   const hostPath = process.env.PATH;
-  const seen = [];
+  const seen: (string | undefined)[] = [];
   const runner = nativeRunner(fixture, async () => {
     seen.push(process.env.PATH);
     return sandbox;
@@ -313,12 +350,13 @@ test("a checks sandbox, opened after the runner, also opens with the dotnet shim
   try {
     await runner.open();
     const opened = seen.length;
+    assert.ok(runner.taskSandboxes);
     await runner.taskSandboxes.withChecks(async () => {
       assert.equal(process.env.PATH, hostPath);
     });
     assert.ok(seen.length > opened);
     for (const path of seen.slice(opened))
-      assert.ok(path.startsWith(`${runner.sandboxToolPath}:`), path);
+      assert.ok(path?.startsWith(`${runner.sandboxToolPath}:`), path);
     assert.equal(process.env.PATH, hostPath);
   } finally {
     await runner.close();
