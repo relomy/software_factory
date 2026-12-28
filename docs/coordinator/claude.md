@@ -104,6 +104,13 @@ also gets `StructuredOutput`. So no phase starts a subagent, searches or fetches
 tools on demand, and a tool a newer CLI adds does not reach a phase.
 `coordinator/sandcastle-runner-claude-tools.test.ts` fails if a prompt under `coordinator/prompts/` names another tool
 it knows; a tool that test does not list goes unnoticed.
+Every Claude phase's shell is still zsh, with two options set through `ZDOTDIR`, and its `Bash` tool has a hook. Codex runs get neither.
+
+- `ZDOTDIR` names `<runtime>/tmp/agent-*/claude-shell`, whose `.zshenv` holds `setopt SH_WORD_SPLIT NO_NOMATCH`: an unquoted `$F` splits as in bash, and an unmatched glob such as `--include=*.ts` is passed through instead of failing. It is in the model's provider `env` only, so the checks, setup commands and the hook gate do not get it. The host's own zsh startup files are no longer read from `ZDOTDIR`; `PATH` and the other variables are unchanged. The preflight runs its zsh probe with the same `ZDOTDIR` and fails the phase when `$F` does not split or the glob fails. The shell is not bash: macOS ships bash 3.2, which fails on `m="$(cat <<'EOF' … EOF)"` when the text holds an apostrophe and garbles an unbalanced `)`, and agents write commit messages that way.
+- A `PreToolUse` hook for `Bash`, in the same inline `--settings`, runs `claude-bash-hook.ts` (a copy beside the `.zshenv`, run with the coordinator's node). It blocks the whole command, so nothing after a failed backup runs, when it has a redirect to `/tmp/…` or `/private/tmp/…`, or `cp`, `mv`, `tee`, `touch`, `mkdir` or `mktemp` with a destination there, also in a `&&`, `;` or `|` chain. The model sees a message telling it to use `$TMPDIR`. A command that only mentions `/tmp` (`rg "/tmp" docs`, a commit message, heredoc text) and the task's own `<runtime>/tmp/agent-*` are allowed, and so is a command the hook cannot parse: the sandbox still denies that write.
+
+Tests: `coordinator/claude-bash-hook.test.ts`, `coordinator/sandcastle-runner-agent-preflight.test.ts`, and the Seatbelt test in `coordinator/setup-seatbelt.test.ts`.
+
 The runner passes `CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB=0`; its effect is
 not established. The documented `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` can force
 default permissions and break unattended tools. Do not rely on subprocess

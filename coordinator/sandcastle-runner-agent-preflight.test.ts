@@ -2,7 +2,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import type { Stats } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
@@ -56,7 +56,10 @@ test("a preflight probe runs git status and a zsh heredoc with task temporary se
     assert.ok(gitStatus);
     assert.ok(heredoc);
     assert.match(gitStatus, /^TMPDIR='[^']+' TMPPREFIX='[^']+' git status/);
-    assert.match(heredoc, /^TMPDIR='[^']+' TMPPREFIX='[^']+' zsh -c /);
+    assert.match(
+      heredoc,
+      /^TMPDIR='[^']+' TMPPREFIX='[^']+' (?:ZDOTDIR='[^']+' )?zsh -c /,
+    );
     assert.match(heredoc, /cat > .*heredoc-probe.* <</);
     assert.match(heredoc, /cat .*heredoc-probe.* && rm /);
     assert.ok(tmpdirAtModel);
@@ -111,7 +114,7 @@ test("a failing probe stops the run before the model with an error naming the pr
           };
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      /preflight probe "zsh heredoc" failed/,
+      /preflight probe "zsh heredoc/,
     );
     assert.equal(modelCalls, 0);
 
@@ -121,7 +124,7 @@ test("a failing probe stops the run before the model with an error naming the pr
         : { exitCode: 0, stdout: "wrong content\n", stderr: "" };
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      /preflight probe "zsh heredoc" failed/,
+      /preflight probe "zsh heredoc/,
     );
     assert.equal(modelCalls, 0);
   } finally {
@@ -203,6 +206,67 @@ test("an API-key preflight rejection never announces readiness", async () => {
       /disallowed provider configuration/,
     );
     assert.equal(announced, 0);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+const QUESTION_TURN = {
+  stdout:
+    '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+  commits: [],
+  iterations: [{}],
+};
+
+test("a Claude phase's ZDOTDIR holds a .zshenv with the two zsh options and the hook, in the task directory", async () => {
+  let seen: { env?: Record<string, string>; zshenv?: string; hook?: string } =
+    {};
+  const harness = await agentPhaseHarness(
+    async ({ agent }) => {
+      const zdotdir = agent.env?.ZDOTDIR;
+      assert.ok(zdotdir);
+      seen = {
+        env: agent.env,
+        zshenv: await readFile(join(zdotdir, ".zshenv"), "utf8"),
+        hook: await readFile(join(zdotdir, "claude-bash-hook.ts"), "utf8"),
+      };
+      return QUESTION_TURN;
+    },
+    { provider: "claude" },
+  );
+  try {
+    await harness.runner.run("implementation", harness.context);
+    assert.equal(seen.zshenv, "setopt SH_WORD_SPLIT NO_NOMATCH\n");
+    assert.match(seen.hook ?? "", /PreToolUse/u);
+    const { TMPDIR: temp, ZDOTDIR: zdotdir } = seen.env ?? {};
+    assert.equal(zdotdir, join(temp ?? "", "claude-shell"));
+    assert.equal(zdotdir?.startsWith(harness.runtimeDirectory), true);
+    // Only the model's shell gets it: no other command the sandbox ran, such as setup or a check, sees `ZDOTDIR`.
+    for (const command of harness.execCommands)
+      if (!command.includes(" zsh -c "))
+        assert.doesNotMatch(command, /ZDOTDIR/u);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a Codex phase gets no ZDOTDIR, no zsh options and no hook", async () => {
+  let env: Record<string, string> | undefined;
+  let temporaryEntries: string[] = [];
+  const harness = await agentPhaseHarness(
+    async ({ agent }) => {
+      env = agent.env;
+      temporaryEntries = await readdir(agent.env?.TMPDIR ?? "");
+      return QUESTION_TURN;
+    },
+    { provider: "codex" },
+  );
+  try {
+    await harness.runner.run("implementation", harness.context);
+    assert.equal(env?.ZDOTDIR, undefined);
+    assert.equal(temporaryEntries.includes("claude-shell"), false);
+    for (const command of harness.execCommands)
+      assert.doesNotMatch(command, /ZDOTDIR/u);
   } finally {
     await harness.cleanup();
   }

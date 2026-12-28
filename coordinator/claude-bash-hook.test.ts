@@ -1,0 +1,70 @@
+// The Claude Bash hook, run as Claude Code runs it: a node process fed the tool call as JSON on stdin.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import test from "node:test";
+
+const HOOK = join(import.meta.dirname, "sandcastle-runner/claude-bash-hook.ts");
+
+function runHook(command: string) {
+  const result = spawnSync(process.execPath, [HOOK], {
+    input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }),
+    encoding: "utf8",
+  });
+  return { blocked: result.status === 2, stderr: result.stderr };
+}
+
+const BLOCKED = [
+  "echo hi > /tmp/x",
+  "echo hi >> /private/tmp/x",
+  "echo hi 2>/tmp/err",
+  "echo hi &>/tmp/x",
+  "cp file.ts /tmp/file.ts.bak",
+  "cp -p file.ts /tmp/file.ts.bak",
+  "cp -t /tmp file.ts",
+  "mv a /private/tmp/b",
+  "echo x | tee /tmp/out",
+  "touch /tmp/marker",
+  "mkdir -p /tmp/work",
+  "mktemp /tmp/f.XXXXXX",
+  "mktemp -p /tmp",
+  "cp a.ts /tmp/a.ts && sed -i s/a/b/ a.ts",
+  "cp a.ts /tmp/a.ts; sed -i s/a/b/ a.ts",
+  "git status\ncp a /tmp/a",
+  "FOO=1 cp a /tmp/a",
+];
+const ALLOWED = [
+  'rg "/tmp" docs',
+  'git commit -m "mention /tmp and cp a /tmp/b > /tmp/c"',
+  "cat > $TMPDIR/x <<'EOF'\nuse /tmp/x > /tmp/y\ncp a /tmp/b\nEOF\ncat $TMPDIR/x",
+  'm="$(cat <<\'EOF\'\nit\'s done)\nEOF\n)"; git commit -m "$m"',
+  "cp /tmp/a ./a",
+  "cp -p /tmp/a ./a",
+  "cp a /Users/x/runtime/tmp/agent-1/a.bak",
+  "echo hi > /Users/x/runtime/tmp/agent-1/out",
+  "echo hi > $TMPDIR/out 2>&1",
+  "ls /tmp",
+  "echo 'unterminated",
+  "echo a > ''",
+  "",
+];
+
+for (const command of BLOCKED)
+  test(`blocks ${JSON.stringify(command)} and says to use $TMPDIR`, () => {
+    const result = runHook(command);
+    assert.equal(result.blocked, true);
+    assert.match(result.stderr, /\$TMPDIR/u);
+  });
+
+for (const command of ALLOWED)
+  test(`allows ${JSON.stringify(command)}`, () => {
+    assert.equal(runHook(command).blocked, false);
+  });
+
+test("allows a call whose input is not the expected JSON", () => {
+  const result = spawnSync(process.execPath, [HOOK], {
+    input: "not json",
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0);
+});
