@@ -7,6 +7,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
+import { stable } from "./explore-architecture-review-fixture.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.ts";
 
@@ -49,12 +50,6 @@ async function requestFixture(
   });
   return f;
 }
-
-// The published report with what differs from run to run removed.
-const stable = (comment: string) =>
-  comment
-    .replaceAll(/explore-[a-f0-9-]{36}/gu, "RUN")
-    .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD");
 
 // An ordinary report as a review's layout has it: a heading, not a lead, above a collapse named Report.
 const unled = (comment: string) =>
