@@ -95,6 +95,8 @@ interface RescueWriters {
 
 interface RescueState {
   runRepository?: unknown;
+  /** Set for a run that reviews an existing pull request; its commits are not the run's to push. */
+  pullRequestReview?: unknown;
   publication?: {
     branch?: string;
     commit?: string;
@@ -120,7 +122,8 @@ function noteBody(marker: string, commits: UnpushedCommit[]) {
 
 /**
  * Records the commits on the task ref after the published commit and pushes them to the draft pull request. Does
- * nothing for a run that has no pull request or no such commits. Never throws.
+ * nothing for a run that has no pull request or no such commits, and for a pull request review run, whose pull request
+ * is not a draft this run opened. Never throws.
  */
 export async function rescueUnpushedCommits({
   publication,
@@ -137,6 +140,7 @@ export async function rescueUnpushedCommits({
   const { branch, commit: published, pullRequest } = state.publication ?? {};
   const git = publication?.git;
   if (
+    state.pullRequestReview ||
     !signal?.aborted ||
     stopCodeOf(signal.reason) !== "timeout" ||
     !git?.unpushedCommits ||

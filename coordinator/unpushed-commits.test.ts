@@ -15,6 +15,7 @@ import {
 import { gitAt, implemented } from "./engine-fixtures.ts";
 import { withStopCode } from "./stop-code.ts";
 import type { CommentArgs } from "./final-review-fixture.ts";
+import { rescueUnpushedCommits } from "./unpushed-commits.ts";
 
 const PUBLISHED = editedHead;
 const FIRST = "5".repeat(40);
@@ -167,4 +168,37 @@ test("a deadline with no unpushed commits reports as before", async () => {
   assert.deepEqual(comments, []);
   assert.match(report, /Re-run the task/u);
   assert.doesNotMatch(report, /unpushed|not pushed/iu);
+});
+
+test("a pull request review run that reaches its deadline pushes nothing to the reviewed pull request", async () => {
+  const pushes: unknown[] = [];
+  const comments: unknown[] = [];
+  const controller = new AbortController();
+  controller.abort(
+    withStopCode(new Error("Run exceeded its deadline"), "timeout"),
+  );
+  const state: Parameters<typeof rescueUnpushedCommits>[0]["state"] = {
+    runRepository: { repositoryPath: "/run", taskRef: "refs/heads/task" },
+    pullRequestReview: { number: 5, factoryOwned: false },
+    publication: {
+      branch: "someone-elses",
+      commit: PUBLISHED,
+      pullRequest: { number: 5, url: "https://example.invalid/pull/5" },
+    },
+  };
+  await rescueUnpushedCommits({
+    publication: {
+      git: {
+        unpushedCommits: async () => COMMITS,
+        pushUnchecked: async (request) => void pushes.push(request),
+      },
+      tracker: { postReviewComment: async (r: unknown) => comments.push(r) },
+    },
+    task,
+    state,
+    signal: controller.signal,
+  });
+  assert.deepEqual(pushes, []);
+  assert.deepEqual(comments, []);
+  assert.equal(state.unpushedCommits, undefined);
 });
