@@ -32,6 +32,8 @@ The fixture runner without `--repo` loads nothing.
 
 The optional `handoff` object tightens or widens which of the repository's implement runs end `fast-lane` ([GLOSSARY.md](../../GLOSSARY.md), "Handoff tier"). `coordinator/handoff-tier.ts` holds the rules.
 
+The built-in sensitive paths are `.github/workflows/**`, `coordinator/prompts/**`, `docs/adr/**`, `GLOSSARY.md`, `**/AGENTS.md`, `**/CLAUDE.md` and `.factory.json`.
+
 ```json
 {
   "checks": ["npm test"],

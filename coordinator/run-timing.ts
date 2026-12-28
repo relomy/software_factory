@@ -1,5 +1,5 @@
 // When a run was requested and when the coordinator started it: the two times its record's `queuedSeconds` and
-// `runSeconds` are measured from (GLOSSARY.md "Run record"). The process entry point starts them and `main` fills in the
+// `runSeconds` are measured from (coordinator/README.md "Run record"). The process entry point starts them and `main` fills in the
 // request's, so a run that ends before the engine saves anything still has them for its fallback record.
 import type { RunRequest } from "./run-record.ts";
 import { fields, text } from "./shape-parsers.ts";

@@ -1,7 +1,7 @@
-// The layout of a factory run comment, in one place (GLOSSARY.md "Run record"): the marker, the lead, the sections the
-// writer supplies, then the run record last, in a collapsed section of its own. A writer supplies content; this module
-// owns the `<details>` markup, the model-selection and model-commands sections, the host-path stripping, where the record goes and how it
-// is read back. Pure: strings in, strings out.
+// The layout of a factory run comment, in one place (coordinator/README.md "Run record"): the marker, the lead, the
+// sections the writer supplies, then the run record last, in a collapsed section of its own. A writer supplies content;
+// this module owns the `<details>` markup, the model-selection and model-commands sections, the host-path stripping,
+// where the record goes and how it is read back. Pure: strings in, strings out.
 import { neutralizeMarkers, fenceFor } from "./markers.ts";
 import { commandFailed, type ModelCommandsRecord } from "./model-commands.ts";
 import type { RunRecord, RunRecordCost } from "./run-record.ts";
