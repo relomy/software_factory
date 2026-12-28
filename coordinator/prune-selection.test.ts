@@ -156,10 +156,7 @@ test("skips unpublished runs: no pull request, another commit, and review-only",
         result.text,
         new RegExp(`runtime/${task} skipped: unpublished`, "u"),
       );
-    assert.match(
-      result.text,
-      /runtime\/explore skipped: Explore run has not finished/u,
-    );
+    assert.match(result.text, /runtime\/explore skipped: no usable end time/u);
   }));
 
 test("skips a dirty run, a moved task ref and an unreadable worktree, but prunes with only ignored files", () =>

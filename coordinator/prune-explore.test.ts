@@ -102,15 +102,11 @@ const keeps: [string, Record<string, unknown>, RegExp][] = [
     /Explore run has a repository error/u,
   ],
   ["error", { error: "x" }, /Explore run has an error/u],
-  [
-    "no finalEndedAt",
-    { finalEndedAt: undefined },
-    /Explore run has not finished/u,
-  ],
+  ["no finalEndedAt", { finalEndedAt: undefined }, /no usable end time/u],
   [
     "an unparsable finalEndedAt",
     { finalEndedAt: "nope" },
-    /Explore run has not finished/u,
+    /no usable end time/u,
   ],
   [
     "unpublished",

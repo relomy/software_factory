@@ -360,6 +360,59 @@ test("a record without a usable end time is skipped with a named reason under bo
     );
   }));
 
+test("an Explore record that ended without a usable end time is skipped with that reason under both rules", () =>
+  withPruneState(async (state) => {
+    await addRun(state, {
+      task: "explore-no-final",
+      record: { kind: "explore", runId: "x", terminationReason: "deadline" },
+    });
+    await addRun(state, {
+      task: "explore-bad-final",
+      record: {
+        kind: "explore",
+        runId: "x",
+        terminationReason: "normal",
+        finalEndedAt: "garbage",
+        publication: { status: "published" },
+      },
+    });
+    await addRun(state, {
+      task: "explore-running",
+      record: { kind: "explore", runId: "x", terminationReason: null },
+    });
+    const bad = await addRun(state, {
+      task: "explore-bad-tmp",
+      record: {
+        kind: "explore",
+        runId: "x",
+        terminationReason: "normal",
+        finalEndedAt: "garbage",
+        publication: { status: "published" },
+      },
+    });
+    await addTmp(bad, TMP_NAMES);
+    const result = await prune(state, ["--dry-run"], clock);
+    assert.match(
+      result.text,
+      /explore-no-final skipped: .*no usable end time/u,
+    );
+    assert.match(
+      result.text,
+      /explore-bad-final skipped: .*no usable end time/u,
+    );
+    assert.match(
+      result.text,
+      /explore-bad-tmp tmp skipped: no usable end time/u,
+    );
+    assert.match(
+      result.text,
+      /explore-running skipped: Explore run has not finished/u,
+    );
+    assert.doesNotMatch(result.text, /explore-running.*no usable end time/u);
+    await prune(state, [], clock);
+    assert.equal(await exists(join(bad.runDirectory, "tmp", "agent-1")), true);
+  }));
+
 test("the latest of several records names the end of a run directory", () =>
   withPruneState(async (state) => {
     const { task, source } = issueRun(6);

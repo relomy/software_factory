@@ -28,6 +28,7 @@ export interface SavedRecord {
       runRepository?: Partial<RecordedRunRepository>;
       finishedAt?: unknown;
       finalEndedAt?: unknown;
+      terminationReason?: unknown;
     };
 }
 
@@ -135,20 +136,28 @@ function cacheHoldReason(
   return undefined;
 }
 
-// Why an Explore run is not successfully finished, the one definition of that: a saved `finalEndedAt` that parses (a
-// legacy record without one is not finished), a normal end, no recorded error of any kind, and a published report. An
-// inconclusive investigation still ends normally.
-function exploreSkipReason(record: SavedRecord["record"]): string | undefined {
-  const { finalEndedAt, terminationReason, publication } = record as {
-    finalEndedAt?: unknown;
+// Whether an Explore run ended (its termination reason is saved) while its `finalEndedAt` does not parse: it is over,
+// but no end time says when.
+function exploreEndedWithoutTime(record: SavedRecord["record"]) {
+  const { finalEndedAt, terminationReason } = record;
+  return (
+    recordKind(record) === "explore" &&
+    terminationReason !== null &&
+    terminationReason !== undefined &&
+    !(
+      typeof finalEndedAt === "string" &&
+      Number.isFinite(Date.parse(finalEndedAt))
+    )
+  );
+}
+
+// Why an Explore run's end is not a success, apart from its end time: a normal end, no recorded error of any kind, and a
+// published report. An inconclusive investigation still ends normally.
+function exploreOutcomeReason(record: SavedRecord["record"]) {
+  const { terminationReason, publication } = record as {
     terminationReason?: unknown;
     publication?: { status?: unknown };
   };
-  if (
-    typeof finalEndedAt !== "string" ||
-    !Number.isFinite(Date.parse(finalEndedAt))
-  )
-    return "Explore run has not finished";
   if (terminationReason !== "normal")
     return `Explore run ended ${String(terminationReason)}`;
   const { cleanupError, repositoryError, error } = record as Record<
@@ -161,6 +170,18 @@ function exploreSkipReason(record: SavedRecord["record"]): string | undefined {
   if (publication?.status !== "published")
     return "Explore report is not published";
   return undefined;
+}
+
+// Why an Explore run is not successfully finished, the one definition of that: a saved `finalEndedAt` that parses (a
+// legacy record without one is not finished), then `exploreOutcomeReason`.
+function exploreSkipReason(record: SavedRecord["record"]): string | undefined {
+  const { finalEndedAt } = record;
+  if (
+    typeof finalEndedAt !== "string" ||
+    !Number.isFinite(Date.parse(finalEndedAt))
+  )
+    return "Explore run has not finished";
+  return exploreOutcomeReason(record);
 }
 
 // The first reason a record's run is not settled, published and eligible; its git state is judged separately.
@@ -255,10 +276,13 @@ function unsuccessfulEnd(
 ): { hold?: string } | undefined {
   if (recordKind(record) === "explore") {
     const { finalEndedAt } = record;
+    const timed =
+      typeof finalEndedAt === "string" &&
+      Number.isFinite(Date.parse(finalEndedAt));
+    // An Explore run with no end time that is not over (no termination reason yet) is still running: nothing is judged.
     if (
       endedSuccessfully(record) ||
-      typeof finalEndedAt !== "string" ||
-      !Number.isFinite(Date.parse(finalEndedAt))
+      !(timed || exploreEndedWithoutTime(record))
     )
       return undefined;
     return record.cleanupError ? { hold: exploreSkipReason(record) } : {};
@@ -311,7 +335,15 @@ export function temporaryOutputDue(
   saved: SavedRecord[],
   now: number,
 ): { due: boolean; skipped?: string } {
-  if (!saved.every(({ record }) => endedSuccessfully(record)))
+  // An Explore run that ended well but has no usable end time is named below, not taken for a run still going.
+  if (
+    !saved.every(
+      ({ record }) =>
+        endedSuccessfully(record) ||
+        (exploreEndedWithoutTime(record) &&
+          exploreOutcomeReason(record) === undefined),
+    )
+  )
     return { due: false };
   const ended = latestEnd(saved);
   if (ended === undefined) return { due: false, skipped: "no usable end time" };
