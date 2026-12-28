@@ -61,7 +61,7 @@ export async function uncheckedPush({
       `${commit}:${ref}`,
     ],
     runRepository.repositoryPath,
-    { transport: "validated-push", timeoutMs },
+    { transport: "unchecked-push", timeoutMs },
   );
   return { branch, commit };
 }
