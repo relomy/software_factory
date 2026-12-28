@@ -369,7 +369,7 @@ export function temporaryOutputDue(
  * is a successful end (a published engine run, a review run that ended `human-review`, a finished Explore run, so nothing
  * can resume, recover or publish it) and the latest end is older than the cutoff, the temp-folder rule's own test.
  */
-export function checkoutNotDue(
+export function checkoutNotDueReason(
   saved: SavedRecord[],
   now: number,
 ): string | undefined {

@@ -45,7 +45,7 @@ const IN_PROGRESS = [
   "sequencer",
 ];
 
-export const present = (path: string) =>
+export const pathExists = (path: string) =>
   lstat(path).then(
     () => true,
     (error: unknown) => {
@@ -144,7 +144,7 @@ async function workInTree(root: string, roots: Set<string>) {
 async function gitDirectoryState(common: string) {
   const directories = [common];
   const worktrees = join(common, "worktrees");
-  if (await present(worktrees))
+  if (await pathExists(worktrees))
     for (const name of await readdir(worktrees))
       directories.push(join(worktrees, name));
   const lockOrOperation = async (
@@ -166,7 +166,7 @@ async function gitDirectoryState(common: string) {
   for (const directory of directories) {
     for (const name of IN_PROGRESS)
       // oxlint-disable-next-line eslint/no-await-in-loop -- One path at a time.
-      if (await present(join(directory, name)))
+      if (await pathExists(join(directory, name)))
         return `${join(directory, name)} shows an operation in progress`;
     // oxlint-disable-next-line eslint/no-await-in-loop -- One directory at a time.
     const found = await lockOrOperation(directory);

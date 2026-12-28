@@ -4,13 +4,13 @@ import { rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { errorMessageText } from "../error-output.ts";
 import {
-  checkoutNotDue,
+  checkoutNotDueReason,
   dependencySkipReason,
   recordedCommits,
 } from "../prune-records.ts";
 import type { SavedRecord } from "../prune-records.ts";
 import { allocatedBytes, assertContained } from "../prune-storage.ts";
-import { checkoutHold, present, REMOVING_SUFFIX } from "./checkout.ts";
+import { checkoutHold, pathExists, REMOVING_SUFFIX } from "./checkout.ts";
 import type { CheckoutFacts } from "./checkout.ts";
 import { realpathIfPresent } from "./run-git.ts";
 
@@ -26,8 +26,8 @@ export type CheckoutState = "gone" | "unfinished" | "whole";
 
 /** What is on disk at `repository`; `both` when a half-removed `repository.removing` stands beside a whole checkout. */
 async function checkoutState(repository: string) {
-  const whole = await present(repository);
-  const unfinished = await present(repository + REMOVING_SUFFIX);
+  const whole = await pathExists(repository);
+  const unfinished = await pathExists(repository + REMOVING_SUFFIX);
   let state: CheckoutState = "gone";
   if (whole) state = "whole";
   else if (unfinished) state = "unfinished";
@@ -107,7 +107,7 @@ async function planCheckout(
     state,
   };
   if (state === "gone") return plan;
-  const notDue = checkoutNotDue(saved, now);
+  const notDue = checkoutNotDueReason(saved, now);
   if (notDue) plan.hold = notDue;
   else if (runtimeReal === undefined || dirname(runReal) !== runtimeReal)
     plan.hold = "the run directory is outside runtime";

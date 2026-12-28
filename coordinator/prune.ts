@@ -34,7 +34,7 @@ import {
   pruneCheckouts,
 } from "./prune/checkout-removal.ts";
 import type { CheckoutPlan } from "./prune/checkout-removal.ts";
-import { present } from "./prune/checkout.ts";
+import { pathExists } from "./prune/checkout.ts";
 import { pruneInputs, tasksToPrune } from "./prune/inputs.ts";
 import {
   DEPENDENCY_NAMES,
@@ -185,7 +185,7 @@ async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
   for (const task of owners.keys()) {
     const cache = join(cacheRoot, task);
     // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one cache directory at a time.
-    if (await present(cache)) caches.set(task, cache);
+    if (await pathExists(cache)) caches.set(task, cache);
   }
   for (let changed = true; changed;) {
     changed = false;
