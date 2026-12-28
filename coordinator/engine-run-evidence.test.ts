@@ -4,18 +4,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
+
+interface HeadContext {
+  currentHead: string;
+}
+interface EvidenceContext extends HeadContext {
+  captureEvidence(evidence: unknown): Promise<unknown>;
+}
 
 test("normal task completion records pinned identities and a passing check attempt", async () => {
   const stateDirectory = await mkdtemp(
     join(tmpdir(), "factory-complete-test-"),
   );
-  const calls = [];
+  const calls: string[] = [];
   try {
     const state = await runTask(
       task,
       {
-        async run(phase, context) {
+        async run(phase: string, context: HeadContext) {
           calls.push(phase);
 
           if (phase === "implementation") return implemented("3".repeat(40));
@@ -38,6 +46,7 @@ test("normal task completion records pinned identities and a passing check attem
     assert.deepEqual(calls, ["implementation", "checks", "review"]);
     assert.deepEqual(state.coordinatorIdentity, coordinatorIdentity);
     assert.equal(state.checkAttempts.length, 1);
+    assert.ok(state.checkAttempts[0]);
     assert.deepEqual(state.checkAttempts[0].diagnostics, [
       "check-attempt-001-check-01.stdout",
     ]);
@@ -76,7 +85,7 @@ test("phase evidence keeps the full returned object apart from normalized policy
     const state = await runTask(
       task,
       {
-        async run(phase, context) {
+        async run(phase: string, context: EvidenceContext) {
           if (phase === "implementation") {
             await context.captureEvidence({
               returnedState: "available",
@@ -98,28 +107,37 @@ test("phase evidence keeps the full returned object apart from normalized policy
       stateDirectory,
       { coordinatorIdentity },
     );
-    const reference = state.history[0].evidence[0];
+    const entry = state.history[0];
+    assert.ok(entry);
+    const reference = entry.evidence?.[0];
+    assert.ok(isRecord(reference));
+    assert.ok(typeof reference.path === "string");
     assert.equal(
       reference.path.startsWith(
         "evidence/pilot-task/implementation-attempt-001-",
       ),
       true,
     );
-    const artifact = JSON.parse(
+    const artifact = readJson(
       await readFile(join(stateDirectory, reference.path), "utf8"),
     );
-    assert.deepEqual(
-      artifact.returned.iterations[0].usage,
-      raw.iterations[0].usage,
-    );
-    assert.equal(artifact.returned.sessionId, undefined);
-    assert.equal(artifact.returned.futureField.retained, true);
-    assert.deepEqual(artifact.returned.absentField, { $type: "undefined" });
-    assert.deepEqual(artifact.returned.resume, {
+    assert.ok(isRecord(artifact));
+    const returned = artifact.returned;
+    assert.ok(isRecord(returned));
+    assert.ok(Array.isArray(returned.iterations));
+    assert.ok(isRecord(returned.iterations[0]));
+    assert.deepEqual(returned.iterations[0].usage, raw.iterations[0]?.usage);
+    assert.equal(returned.sessionId, undefined);
+    assert.ok(isRecord(returned.futureField));
+    assert.equal(returned.futureField.retained, true);
+    assert.deepEqual(returned.absentField, { $type: "undefined" });
+    assert.deepEqual(returned.resume, {
       $type: "function",
       name: "resume",
     });
-    assert.equal(state.history[0].result.ignoredByPolicy, undefined);
+    const result: Record<string, unknown> | undefined = entry.result;
+    assert.ok(result);
+    assert.equal(result.ignoredByPolicy, undefined);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }

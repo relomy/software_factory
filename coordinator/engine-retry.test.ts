@@ -18,6 +18,8 @@ import { acquireLease, listLeases } from "./lease.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize Git env scrubbing for this test's temporary repositories.
 import "./test-git-env.ts";
 import { runTask } from "./engine.ts";
+import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 import {
   createScratchRepo,
   git,
@@ -32,6 +34,10 @@ const task = {
   request: "Do work",
   input: { comments: ["new comment"] },
 };
+// A runner for a run the retry refuses before any phase starts.
+const neverRuns: PhaseRunner = {
+  run: () => Promise.reject(new Error("no phase runs")),
+};
 
 test("retryEnded replays interrupted staging and replaces the live record without observed absence", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "engine-retry-"));
@@ -44,6 +50,9 @@ test("retryEnded replays interrupted staging and replaces the live record withou
   await writeFile(join(source, "file"), "main\n");
   git(source, "add", ".");
   git(source, "commit", "-q", "-m", "main");
+  const events: { type: string; runId?: string }[] = [
+    { type: "diagnostics-linked", runId },
+  ];
   const old = {
     taskId: task.id,
     status: "needs-human",
@@ -54,12 +63,12 @@ test("retryEnded replays interrupted staging and replaces the live record withou
     startingCommit: git(source, "rev-parse", "main"),
     currentHead: git(source, "rev-parse", "main"),
     diagnosticsRunIds: [runId],
-    events: [{ type: "diagnostics-linked", runId }],
+    events,
     history: [],
     implementationReport: { edited: true },
     events2: "preserve",
   };
-  old.events.push({ type: "task-ended" });
+  events.push({ type: "task-ended" });
   const bytes = `${JSON.stringify(old, null, 2)}\n`;
   const statePath = join(directory, `${task.id}.json`);
   await writeFile(statePath, bytes, { mode: 0o600 });
@@ -79,7 +88,7 @@ test("retryEnded replays interrupted staging and replaces the live record withou
     for (;;) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Sample the same pathname throughout the first replacement.
       const sample = await readFile(statePath, "utf8");
-      if (sample !== bytes) return JSON.parse(sample);
+      if (sample !== bytes) return readJson(sample);
       if (finished) return undefined;
     }
   };
@@ -88,11 +97,12 @@ test("retryEnded replays interrupted staging and replaces the live record withou
     runTask(
       task,
       {
-        async run(phase) {
+        async run(phase: string) {
           if (phase === "implementation") {
-            const live = JSON.parse(
+            const live = readJson(
               await readFile(join(directory, `${task.id}.json`), "utf8"),
             );
+            assert.ok(isRecord(live));
             assert.equal(live.status, "running");
             assert.equal(executionRun(live, task.id).runId, newRunId);
             assert.equal(live.startingCommit, git(source, "rev-parse", "main"));
@@ -113,6 +123,7 @@ test("retryEnded replays interrupted staging and replaces the live record withou
     }),
     reader,
   ]);
+  assert.ok(isRecord(firstReplacement));
   assert.equal(firstReplacement.status, "running");
   assert.equal(executionRun(firstReplacement, task.id).runId, newRunId);
   assert.deepEqual(await readdir(archiveDirectory), [`${runId}.json`]);
@@ -121,22 +132,25 @@ test("retryEnded replays interrupted staging and replaces the live record withou
   assert.equal(archive, bytes);
   assert.deepEqual(state.diagnosticsRunIds, [newRunId]);
   assert.notEqual(state.diagnosticsRunIds?.at(-1), runId);
-  assert.deepEqual(Object.keys(state.retryOf).sort(), [
+  const retryOf = state.retryOf;
+  assert.ok(isRecord(retryOf));
+  assert.deepEqual(Object.keys(retryOf).sort(), [
     "archivePath",
     "digest",
     "reasonKind",
     "runId",
     "status",
   ]);
-  assert.equal(state.retryOf.status, "needs-human");
+  assert.equal(retryOf.status, "needs-human");
   assert.deepEqual(state.sourceAssociation, old.sourceAssociation);
-  assert.equal(state.retryOf.reasonKind, "question");
+  assert.equal(retryOf.reasonKind, "question");
   assert.equal(state.runNumber, 2);
   assert.equal(
-    state.retryOf.digest,
+    retryOf.digest,
     createHash("sha256").update(archive).digest("hex"),
   );
-  assert.equal(state.retryOf.archivePath.startsWith("/"), false);
+  assert.ok(typeof retryOf.archivePath === "string");
+  assert.equal(retryOf.archivePath.startsWith("/"), false);
   assert.equal((await stat(join(directory, "archive"))).mode & 0o777, 0o700);
   assert.ok(
     state.events.some(
@@ -148,11 +162,11 @@ test("retryEnded replays interrupted staging and replaces the live record withou
     ),
   );
   assert.equal(state.startingCommit, git(source, "rev-parse", "main"));
-  assert.equal(
-    JSON.parse(await readFile(join(directory, `${task.id}.json`), "utf8"))
-      .status,
-    "needs-human",
+  const final = readJson(
+    await readFile(join(directory, `${task.id}.json`), "utf8"),
   );
+  assert.ok(isRecord(final));
+  assert.equal(final.status, "needs-human");
 });
 
 test("refused retries preserve the live record and create no archive", async (t) => {
@@ -178,11 +192,15 @@ test("refused retries preserve the live record and create no archive", async (t)
     history: [],
   };
   const statePath = join(directory, `${task.id}.json`);
-  async function refuses(record, message, options = {}) {
+  async function refuses(
+    record: unknown,
+    message: RegExp,
+    options: Partial<RunTaskOptions> = {},
+  ) {
     const bytes = `${JSON.stringify(record, null, 2)}\n`;
     await writeFile(statePath, bytes, { mode: 0o600 });
     await assert.rejects(
-      runTask(task, {}, directory, {
+      runTask(task, neverRuns, directory, {
         coordinatorIdentity: identity,
         startFromMain: { repositoryPath: source },
         retryEnded: true,
@@ -214,6 +232,7 @@ test("refused retries preserve the live record and create no archive", async (t)
   await refuses(eligible, /other.json is an unresolved running execution/, {
     activity: {
       canonicalDirectory: directory,
+      createTracker: () => ({}),
       source: eligible.sourceAssociation,
     },
   });
@@ -224,15 +243,27 @@ test("refused retries preserve the live record and create no archive", async (t)
 test("retryEnded option guards run before acquiring a lease", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "engine-retry-guards-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
+  const startFromMain = { repositoryPath: "/unused" };
+  const reviewPullRequest = {
+    number: 1,
+    branch: "factory/retry-task",
+    head: "a".repeat(40),
+    url: "https://github.com/owner/repo/pull/1",
+    draft: false,
+    title: "Retry",
+    body: "Do work",
+    comparison: {},
+  };
+  const cases: RunTaskOptions[] = [
+    { retryEnded: true },
+    { retryEnded: true, startFromMain, resumeChecks: true },
+    { retryEnded: true, startFromMain, resumePublication: true },
+    { retryEnded: true, startFromMain, reviewPullRequest },
+  ];
   await Promise.all([
-    ...[
-      { retryEnded: true },
-      { retryEnded: true, startFromMain: {}, resumeChecks: true },
-      { retryEnded: true, startFromMain: {}, resumePublication: true },
-      { retryEnded: true, startFromMain: {}, reviewPullRequest: {} },
-    ].map(async (options) => {
+    ...cases.map(async (options) => {
       await assert.rejects(
-        runTask(task, {}, directory, options),
+        runTask(task, neverRuns, directory, options),
         /Retrying an ended run requires/,
       );
       assert.deepEqual(await listLeases(directory), []);
@@ -299,8 +330,10 @@ test("a failed run that a source-git guard stopped retries: archived byte for by
   assert.equal(state.taskId, task.id);
   assert.equal(state.startingCommit, tip);
   assert.equal(state.runNumber, 2);
-  assert.equal(state.retryOf.status, "failed");
-  assert.equal(state.retryOf.runId, runId);
+  const retryOf = state.retryOf;
+  assert.ok(isRecord(retryOf));
+  assert.equal(retryOf.status, "failed");
+  assert.equal(retryOf.runId, runId);
   assert.equal(state.sourceGitDiff, undefined);
   assert.ok(
     state.events.some(

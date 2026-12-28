@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
+import type { RunTaskOptions } from "./run-task-types.ts";
 import {
   initializeRunRepository,
   reopenRunRepository,
@@ -15,8 +16,15 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
+interface RepositoryContext {
+  runRepository: { repositoryPath: string };
+}
+type InitRequest = Parameters<
+  NonNullable<RunTaskOptions["initializeRunRepository"]>
+>[0];
+
 const identity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
-const runIds = [
+const runIds: [string, string] = [
   "123e4567-e89b-42d3-a456-426614174101",
   "123e4567-e89b-42d3-a456-426614174102",
 ];
@@ -39,8 +47,10 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
   const activity = {
     source: { repo: "owner/repo", issue: 1 },
     skipReason: "fixture",
+    createTracker: () => ({}),
+    canonicalDirectory: stateDirectory,
   };
-  const init = (runId) => (request) =>
+  const init = (runId: string) => (request: InitRequest) =>
     initializeRunRepository({
       sourcePath: source,
       startingCommit: request.startingCommit,
@@ -54,7 +64,7 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
   const first = await runTask(
     task,
     {
-      async run(phase, context) {
+      async run(phase: string, context: RepositoryContext) {
         if (phase === "implementation") {
           const repo = context.runRepository.repositoryPath;
           await writeFile(join(repo, "file"), "run one\n");
@@ -85,6 +95,8 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
     },
   );
   const old = first.runRepository;
+  assert.ok(old);
+  assert.ok(typeof old.taskRef === "string");
   const oldPath = old.repositoryPath;
   const taskRefBefore = git(oldPath, "rev-parse", old.taskRef);
   const recordedHeadBefore = old.currentHead;
@@ -109,6 +121,7 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
       initializeRunRepository: init(runIds[1]),
     },
   );
+  assert.ok(retry.runRepository);
   assert.notEqual(retry.runRepository.repositoryPath, oldPath);
   assert.equal(git(oldPath, "rev-parse", old.taskRef), taskRefBefore);
   assert.equal(git(oldPath, "rev-parse", "HEAD"), headBefore);
