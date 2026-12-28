@@ -1,7 +1,12 @@
 // The Claude agent of a phase turn. Private to `coordinator/sandcastle-runner.ts`.
 import { claudeCode } from "@ai-hero/sandcastle";
 import type { ResultSchema } from "../result-schema.ts";
-import { agentTempEnvironment } from "./agent-phase-preflight.ts";
+import { shellQuote } from "../shell-quote.ts";
+import {
+  agentTempEnvironment,
+  claudeHookPath,
+  claudeShellEnvironment,
+} from "./agent-phase-preflight.ts";
 
 // The built-in tools a Claude phase starts with, `--tools`; a result schema adds `StructuredOutput`. An allowlist, so a
 // tool a newer CLI adds does not reach a phase. A phase prompt must not ask for any other
@@ -24,7 +29,8 @@ const CLAUDE_EFFORT_BY_PHASE: Readonly<Record<string, "high">> = {
 };
 
 // The Claude agent every phase turn runs: unattended under Seatbelt, with the task-owned temporary directory and the
-// subscription token in its provider env only. With a `resultSchema`, Claude must end the turn with a result that
+// subscription token in its provider env only. Its shell reads the task's `.zshenv` through `ZDOTDIR`, and a `Bash`
+// hook blocks writes to `/tmp`. With a `resultSchema`, Claude must end the turn with a result that
 // fits it; Sandcastle appends the flag to the resumed turn's command as well.
 export function factoryClaudeAgent(
   model: string,
@@ -44,6 +50,20 @@ export function factoryClaudeAgent(
     config: {
       attribution: { commit: "", pr: "" },
       showThinkingSummaries: true,
+      // Blocks a Bash command that writes to `/tmp`, which the model sandbox denies (ADR 0004).
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Bash",
+            hooks: [
+              {
+                type: "command",
+                command: `${shellQuote(process.execPath)} ${shellQuote(claudeHookPath(agentTempDirectory))}`,
+              },
+            ],
+          },
+        ],
+      },
     },
     extraArgs: [
       ...CLAUDE_TRIMMING_ARGS,
@@ -54,6 +74,7 @@ export function factoryClaudeAgent(
     permissionMode: "bypassPermissions",
     env: {
       ...agentTempEnvironment(agentTempDirectory),
+      ...claudeShellEnvironment(agentTempDirectory),
       CLAUDE_CODE_TMPDIR: agentTempDirectory,
       CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",

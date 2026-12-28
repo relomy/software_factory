@@ -20,6 +20,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
+import { shellQuote } from "./shell-quote.ts";
 import { skipReason, withRunner } from "./setup-seatbelt-fixture.ts";
 import { fields, type Fields } from "./shape-parsers.ts";
 import { openTaskSandboxes } from "./task-sandboxes.ts";
@@ -86,6 +87,49 @@ test(
       assert.equal(heredoc?.stderr, "");
       assert.equal(heredoc?.exitCode, 0);
       assert.equal(heredoc?.stdout.trim(), "factory-heredoc");
+    });
+  },
+);
+
+test(
+  "the Claude Bash hook runs in the model sandbox and blocks a /tmp write, and the shell's PATH and variables match those without ZDOTDIR",
+  { skip: skipReason() },
+  async () => {
+    await withRunner([], async ({ runner }) => {
+      await runner.open();
+      const sandbox = runner.sandbox;
+      assert.ok(sandbox);
+      const tempDirectory = await runner.createAgentTempDirectory();
+      try {
+        const hook = join(tempDirectory, "claude-shell", "claude-bash-hook.ts");
+        const call = (command: string) =>
+          `printf %s ${shellQuote(JSON.stringify({ tool_input: { command } }))} | ${shellQuote(process.execPath)} ${shellQuote(hook)}`;
+        const blocked = await sandbox.exec(
+          `${call("cp a.ts /tmp/a.ts.bak && echo ran")}; echo "exit=$?"`,
+        );
+        assert.match(blocked.stdout + blocked.stderr, /\$TMPDIR/u);
+        assert.match(blocked.stdout, /exit=2/u);
+        const allowed = await sandbox.exec(
+          `${call('rg "/tmp" docs')}; echo "exit=$?"`,
+        );
+        assert.match(allowed.stdout, /exit=0/u);
+        // The real zsh: ZDOTDIR splits `$F`, and the other variables the shell sees are unchanged.
+        const env = `TMPDIR=${shellQuote(tempDirectory)} TMPPREFIX=${shellQuote(join(tempDirectory, "zsh-"))}`;
+        const script = shellQuote('env | sort; echo "PATH=$PATH"');
+        const without = await sandbox.exec(`${env} zsh -c ${script}`);
+        const withDir = await sandbox.exec(
+          `${env} ZDOTDIR=${shellQuote(join(tempDirectory, "claude-shell"))} zsh -c ${script}`,
+        );
+        const lines = (output: string) =>
+          output.split("\n").filter((line) => !line.startsWith("ZDOTDIR="));
+        assert.deepEqual(lines(withDir.stdout), lines(without.stdout));
+        const split = await sandbox.exec(
+          `${env} ZDOTDIR=${shellQuote(join(tempDirectory, "claude-shell"))} zsh -c ${shellQuote('F="a b"; set -- $F; echo $# --include=*.nosuchext')}`,
+        );
+        assert.equal(split.stdout.trim(), "2 --include=*.nosuchext");
+      } finally {
+        await rm(tempDirectory, { recursive: true, force: true });
+      }
     });
   },
 );

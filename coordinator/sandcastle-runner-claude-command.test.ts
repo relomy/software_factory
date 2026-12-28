@@ -23,7 +23,20 @@ const TOKEN = "not-a-real-token";
 const MODEL = allowedModelSelection(DEFAULT_MODELS.review).model;
 const COMMITTED = "9".repeat(40);
 const PREFIX = `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model '${MODEL}'`;
-const SETTINGS = ` '--settings' '{"attribution":{"commit":"","pr":""},"showThinkingSummaries":true}'`;
+// The hook runs the copy of the script in the task's `claude-shell` directory, with the node that runs the coordinator.
+const settings = (temp: string) => {
+  const hook = `'${process.execPath}' '${temp}/claude-shell/claude-bash-hook.ts'`;
+  const json = JSON.stringify({
+    attribution: { commit: "", pr: "" },
+    showThinkingSummaries: true,
+    hooks: {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "command", command: hook }] },
+      ],
+    },
+  });
+  return ` '--settings' '${json.replaceAll("'", "'\\''")}'`;
+};
 const TRIMMING = ` '--disable-slash-commands' '--tools' 'Bash,Read,Edit,Write'`;
 // The implementation phase hands Claude its result schema inline, after the settings, on every turn.
 const SCHEMA = ` '--json-schema' '${JSON.stringify(phaseResultSchema("implementation"))}'`;
@@ -63,12 +76,21 @@ async function claudeTurnAgent() {
       .filter((found) => found !== undefined);
     return {
       agent: seen.agent!,
+      probeCommands: harness.execCommands.filter((command) =>
+        command.includes(" zsh -c "),
+      ),
       runtimeDirectory: harness.runtimeDirectory,
       probed: [...new Set(probed)],
     };
   } finally {
     await harness.cleanup();
   }
+}
+
+function tempOf({ probed }: { probed: string[] }) {
+  const [temp] = probed;
+  assert.ok(temp);
+  return temp;
 }
 
 // The three cases only read the one agent a single run produced, so they share that run.
@@ -90,7 +112,10 @@ describe("the factory's Claude agent", () => {
       prompt: "PROMPT",
       dangerouslySkipPermissions: true,
     });
-    assert.equal(command, `${PREFIX}${SETTINGS}${TRIMMING}${SCHEMA}`);
+    assert.equal(
+      command,
+      `${PREFIX}${settings(tempOf(run))}${TRIMMING}${SCHEMA}`,
+    );
     assert.equal(stdin, "PROMPT");
     assert.doesNotMatch(command, /(?:^|\s)-p(?:\s|$)/u);
   });
@@ -103,15 +128,22 @@ describe("the factory's Claude agent", () => {
     });
     assert.equal(
       command,
-      `${PREFIX} --resume 'sess-1'${SETTINGS}${TRIMMING}${SCHEMA}`,
+      `${PREFIX} --resume 'sess-1'${settings(tempOf(run))}${TRIMMING}${SCHEMA}`,
     );
+  });
+
+  test("the preflight probes zsh with the agent's ZDOTDIR and fails when $F does not split", () => {
+    const [probe] = run.probeCommands;
+    assert.ok(probe);
+    assert.match(probe, / ZDOTDIR='[^']*\/claude-shell' zsh -c /u);
+    assert.match(probe, /set -- \$F; \[ "\$#" = 2 \] \|\| \{/u);
   });
 
   test("captures sessions, turns auto-memory off and carries the task temp directory and token only as provider env", () => {
     assert.equal(run.agent.captureSessions, true);
     // The preflight probe ran in one `agent-` directory beneath the runtime mount's `tmp`: the task temp directory.
     assert.equal(run.probed.length, 1);
-    const temp = run.probed[0]!;
+    const temp = tempOf(run);
     assert.equal(
       temp.startsWith(`${run.runtimeDirectory}/tmp/agent-`),
       true,
@@ -120,6 +152,7 @@ describe("the factory's Claude agent", () => {
     assert.deepEqual(run.agent.env, {
       TMPDIR: temp,
       TMPPREFIX: `${temp}/zsh-`,
+      ZDOTDIR: `${temp}/claude-shell`,
       CLAUDE_CODE_TMPDIR: temp,
       CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",

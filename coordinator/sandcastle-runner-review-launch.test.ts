@@ -93,9 +93,12 @@ test("the first turn of a pull request review is launched with this prompt and t
     const template = await readFile(
       new URL("prompts/pr-review.md", import.meta.url),
     );
-    assert.equal(
-      harness.agents[0],
-      `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'claude-sonnet-5-5' --effort high '--settings' '{"attribution":{"commit":"","pr":""},"showThinkingSummaries":true}' '--disable-slash-commands' '--tools' 'Bash,Read,Edit,Write'`,
+    // The settings also carry the Bash hook, whose path is the task's temporary directory (claude-bash-hook.test.ts).
+    const [agent] = harness.agents;
+    assert.ok(agent);
+    assert.match(
+      agent,
+      /^claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'claude-sonnet-5-5' --effort high '--settings' '\{"attribution":\{"commit":"","pr":""\},"showThinkingSummaries":true,"hooks":\{"PreToolUse":\[\{"matcher":"Bash","hooks":\[\{"type":"command","command":"[^"]*claude-shell\/claude-bash-hook\.ts[^"]*"\}\]\}\]\}\}' '--disable-slash-commands' '--tools' 'Bash,Read,Edit,Write'$/u,
     );
     assert.equal(
       createHash("sha256").update(template).digest("hex"),

@@ -167,7 +167,7 @@ for (const phase of ["implementation", "correction"] as const) {
       assert.deepEqual(found.schema, phaseResultSchema(phase));
     assert.match(
       commands[1]!,
-      / --resume 'sess-1' '--settings' '[^']*' '--disable-slash-commands' '--tools' '[^']*' '--json-schema' /u,
+      / --resume 'sess-1' '--settings' '(?:[^']|'\\'')*' '--disable-slash-commands' '--tools' '[^']*' '--json-schema' /u,
     );
     assert.equal(result.result, report.result);
   });

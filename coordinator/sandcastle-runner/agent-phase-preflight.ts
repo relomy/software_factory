@@ -1,7 +1,7 @@
 // What an agent phase does before the model runs: refuse a dirty worktree, build the prompt, count the attempt, name
 // the logs and record the boundary, then prepare the agent's temporary directory and probe the sandbox with it.
 // Private to `coordinator/sandcastle-runner.ts`.
-import { chmod, mkdir, mkdtemp } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { captureRepositorySnapshot } from "../host-git-tool.ts";
 import {
@@ -30,9 +30,11 @@ interface PreflightContext {
 // The runner members each function reads; the runner class satisfies these structurally.
 interface TempDirectoryRunner {
   runtimeDirectory: string;
+  modelSelection: { provider: string };
 }
 
 interface ProbeRunner {
+  modelSelection: { provider: string };
   sandbox: { exec: (command: string) => Promise<ProbeResult> } | undefined;
 }
 
@@ -161,8 +163,36 @@ export async function createAgentTempDirectory(runner: TempDirectoryRunner) {
   await chmod(root, 0o700);
   const directory = await mkdtemp(join(root, "agent-"));
   await chmod(directory, 0o700);
+  if (runner.modelSelection.provider === "claude")
+    await writeClaudeShellFiles(directory);
   return directory;
 }
+
+// What a Claude phase's shell and Bash hook read, in a directory beneath the agent's temporary directory: the
+// `.zshenv` `ZDOTDIR` points at, and a copy of the hook the model sandbox can read.
+export function claudeShellDirectory(tempDirectory: string) {
+  return join(tempDirectory, "claude-shell");
+}
+
+export function claudeHookPath(tempDirectory: string) {
+  return join(claudeShellDirectory(tempDirectory), "claude-bash-hook.ts");
+}
+
+async function writeClaudeShellFiles(tempDirectory: string) {
+  const directory = claudeShellDirectory(tempDirectory);
+  await mkdir(directory, { mode: 0o700 });
+  await writeFile(join(directory, ".zshenv"), `${CLAUDE_ZSH_OPTIONS}\n`, {
+    mode: 0o600,
+  });
+  await copyFile(
+    join(import.meta.dirname, "claude-bash-hook.ts"),
+    claudeHookPath(tempDirectory),
+  );
+}
+
+// `SH_WORD_SPLIT` splits an unquoted `$F` as bash does; `NO_NOMATCH` passes an unmatched glob such as `--include=*.ts`
+// through instead of failing. Not bash: macOS's bash 3.2 mangles a heredoc message holding an apostrophe or a `)`.
+const CLAUDE_ZSH_OPTIONS = "setopt SH_WORD_SPLIT NO_NOMATCH";
 
 // Fail before the model if git or a zsh heredoc cannot work with the agent's temporary directory.
 export async function probeAgentSandbox(
@@ -170,9 +200,18 @@ export async function probeAgentSandbox(
   tempDirectory: string,
 ) {
   const environment = agentTempEnvironment(tempDirectory);
+  const claude = runner.modelSelection.provider === "claude";
   const prefix = `TMPDIR=${shellQuote(environment.TMPDIR)} TMPPREFIX=${shellQuote(environment.TMPPREFIX)}`;
+  const zshPrefix = claude
+    ? `${prefix} ZDOTDIR=${shellQuote(claudeShellEnvironment(tempDirectory).ZDOTDIR)}`
+    : prefix;
   const probeFile = join(tempDirectory, "heredoc-probe");
-  const heredoc = `cat > ${shellQuote(probeFile)} <<'FACTORY_PROBE'\nfactory-heredoc-probe\nFACTORY_PROBE\ncat ${shellQuote(probeFile)} && rm ${shellQuote(probeFile)}`;
+  // A Claude phase's shell also has to split an unquoted `$F` and pass an unmatched glob through, which the probe
+  // reports by exit code, so its stdout stays the heredoc's text.
+  const options = claude
+    ? `F="a b"; set -- $F; [ "$#" = 2 ] || { echo '$F did not split' >&2; exit 1; }\n[ "$(echo --include=*.nosuchext)" = '--include=*.nosuchext' ] || { echo 'an unmatched glob failed' >&2; exit 1; }\n`
+    : "";
+  const heredoc = `${options}cat > ${shellQuote(probeFile)} <<'FACTORY_PROBE'\nfactory-heredoc-probe\nFACTORY_PROBE\ncat ${shellQuote(probeFile)} && rm ${shellQuote(probeFile)}`;
   const probes = [
     {
       name: "git status",
@@ -180,8 +219,8 @@ export async function probeAgentSandbox(
       ok: () => true,
     },
     {
-      name: "zsh heredoc",
-      command: `${prefix} zsh -c ${shellQuote(heredoc)}`,
+      name: claude ? "zsh heredoc and word splitting" : "zsh heredoc",
+      command: `${zshPrefix} zsh -c ${shellQuote(heredoc)}`,
       ok: (result: ProbeResult) =>
         result.stdout.trim() === "factory-heredoc-probe",
     },
@@ -201,4 +240,10 @@ export async function probeAgentSandbox(
 // zsh puts heredoc files under TMPPREFIX (default /tmp/zsh), which Seatbelt denies, so TMPDIR alone is not enough.
 export function agentTempEnvironment(tempDirectory: string) {
   return { TMPDIR: tempDirectory, TMPPREFIX: join(tempDirectory, "zsh-") };
+}
+
+// The `ZDOTDIR` of a Claude phase's shell, which makes zsh read the task's `.zshenv`. Only the model's shell gets it:
+// not the checks, the setup commands or the hook gate. The host's own zsh startup files are not read from it.
+export function claudeShellEnvironment(tempDirectory: string) {
+  return { ZDOTDIR: claudeShellDirectory(tempDirectory) };
 }
