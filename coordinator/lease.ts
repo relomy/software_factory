@@ -103,9 +103,16 @@ async function describeHolder(path: string) {
       text: `task ${current.taskId}, pid ${current.pid}${current.cleanupError ? `; ${current.cleanupError}` : ""}`,
       taskId: current.taskId,
       retained: Boolean(current.cleanupError),
+      released: false,
     };
-  } catch {
-    return { text: UNREADABLE, taskId: undefined, retained: false };
+  } catch (error) {
+    // A file gone since it was found (its holder released it) is not an unreadable one: the lease is free.
+    return {
+      text: UNREADABLE,
+      taskId: undefined,
+      retained: false,
+      released: isMissing(error),
+    };
   }
 }
 
@@ -116,6 +123,8 @@ export class LeaseHeldError extends Error {
   readonly retained: boolean;
   /** The lease file could not be read: it may be a moment from its content being written, or may be damaged. */
   readonly unreadable: boolean;
+  /** The lease file was gone by the time it was read: its holder released it, so the lease can be taken again. */
+  readonly released: boolean;
   constructor(
     holder: Awaited<ReturnType<typeof describeHolder>>,
     foundPath: string,
@@ -128,6 +137,7 @@ export class LeaseHeldError extends Error {
     this.holder = holder.taskId;
     this.retained = holder.retained;
     this.unreadable = holder.text === UNREADABLE;
+    this.released = holder.released;
   }
 }
 
@@ -143,6 +153,10 @@ export interface LeaseWait {
   holder?: string;
   signal?: AbortSignal | undefined;
 }
+
+/** How often, and how many times, a lease file that was gone when it was read is looked for again at once. */
+const RELEASED_RETRY_MS = 10;
+const RELEASED_RETRIES = 20;
 
 async function sleep(ms: number, signal: AbortSignal | undefined) {
   try {
@@ -182,12 +196,25 @@ export async function acquireLease(
   repository?: string | null,
   wait: LeaseWait = WAIT_FOR_PRUNE,
 ): Promise<Lease> {
-  for (let waited = 0; ; waited += wait.pollMs) {
+  let waited = 0;
+  let releasedRetries = 0;
+  for (;;) {
     wait.signal?.throwIfAborted();
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Each attempt follows the wait before it.
       return await acquireOnce(stateDirectory, taskId, repository);
     } catch (error) {
+      // A holder that released the lease between its file being found and read left nothing to wait for: look again
+      // at once, whatever has been waited so far.
+      if (
+        error instanceof LeaseHeldError &&
+        error.released &&
+        releasedRetries++ < RELEASED_RETRIES
+      ) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Look again only after the pause.
+        await sleep(RELEASED_RETRY_MS, wait.signal);
+        continue;
+      }
       // A lease file is created empty and written a moment later, so one that cannot be read is looked at again for a
       // short grace; a lease that stays unreadable is damaged and is refused as before.
       const mayBeMidWrite =
@@ -206,6 +233,7 @@ export async function acquireLease(
     }
     // oxlint-disable-next-line eslint/no-await-in-loop -- Look again only after the wait.
     await sleep(wait.pollMs, wait.signal);
+    waited += wait.pollMs;
   }
 }
 

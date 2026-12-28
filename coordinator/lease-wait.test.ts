@@ -3,7 +3,7 @@
 // lease. A lease retained with a cleanup error is never waited for. Fixture state directories only.
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { rm, writeFile } from "node:fs/promises";
+import { rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -164,4 +164,18 @@ test("a wait for prune's lease ends at once when the run is stopped, with the st
       /Received SIGINT/u,
     );
     await releaseLease(pruneLease, "prune");
+  }));
+
+test("a lease file that is gone when it is read is taken again, with no wait allowed", () =>
+  withPruneState(async ({ stateDirectory }) => {
+    // `open(..., "wx")` refuses a dangling link as existing, and reading it finds nothing: the holder just released it.
+    const path = join(stateDirectory, "active-task.lock");
+    await symlink(join(stateDirectory, "missing"), path);
+    const gone = delay(30).then(() => rm(path));
+    const lease = await acquireLease(stateDirectory, "task", undefined, {
+      limitMs: 0,
+      pollMs: 1000,
+    });
+    await gone;
+    await releaseLease(lease, "task");
   }));
