@@ -165,7 +165,8 @@ test("fixture: a setup that times out in the checks sandbox is a `setup` finding
     const exec = sandbox.exec;
     sandbox.exec = (command, options) => {
       if (command !== "npm ci") return exec(command, options);
-      options?.onLine?.("fetching packages");
+      assert.ok(options?.onLine);
+      options.onLine("fetching packages");
       return new Promise(() => {});
     };
     const result = await runChecks(runner, {
