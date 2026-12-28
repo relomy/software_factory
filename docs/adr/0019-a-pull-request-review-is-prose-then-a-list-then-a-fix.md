@@ -57,7 +57,7 @@ It shows the first turn's prose as the review's details (through `neutralizeMark
 
 ## Amending note 2026-12-21 ([#1317](https://github.com/relomy/software_factory/issues/1317))
 
-"The pull request body keeps its text" means the text the model and humans wrote. The coordinator-owned footer and the Review screenshots block (`<!-- software-factory:review-screenshots -->` to `<!-- /software-factory:review-screenshots -->`) are not that text: the coordinator writes both, and a review that publishes screenshots rewrites the block in a factory-owned pull request. It never touches the text outside the block and the footer.
+"The pull request body keeps its text" means the text the model and humans wrote. The coordinator-owned footer and the Review screenshots block (`<!-- software-factory:review-screenshots -->` to `<!-- /software-factory:review-screenshots -->`) are not that text: the coordinator writes both, and a review that publishes screenshots rewrites the block in a factory-owned pull request. It never touches the text outside the block and the footer, except as the note of 2026-12-28 allows.
 
 ## Amending note 2026-12-23 ([#1310](https://github.com/relomy/software_factory/issues/1310))
 
