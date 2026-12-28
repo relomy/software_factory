@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 import test from "node:test";
 import { runTask } from "./engine.ts";
 import { acquireLease } from "./lease.ts";
@@ -30,13 +31,15 @@ test("failed cleanup retains enforceable exclusion and its diagnostic", async (t
     acquireLease(directory, "next"),
     /single-active-task lease/,
   );
-  const lock = JSON.parse(
+  const lock = readJson(
     await readFile(join(directory, "active-task.lock"), "utf8"),
   );
+  assert.ok(isRecord(lock) && typeof lock.cleanupError === "string");
   assert.match(lock.cleanupError, /termination uncertain/);
-  const saved = JSON.parse(
+  const saved = readJson(
     await readFile(join(directory, `${task.id}.json`), "utf8"),
   );
+  assert.ok(isRecord(saved) && typeof saved.cleanupError === "string");
   assert.match(saved.cleanupError, /termination uncertain/);
 });
 
@@ -44,8 +47,8 @@ test("hanging engine cleanup expires with exclusion retained", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const directory = await mkdtemp(join(tmpdir(), "factory-cleanup-bound-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  let entered;
-  const closing = new Promise((yes) => {
+  let entered!: () => void;
+  const closing = new Promise<void>((yes) => {
     entered = yes;
   });
   const running = runTask(
@@ -79,7 +82,7 @@ test("human question is terminal and preserved as an intervention event", async 
     const state = await runTask(
       task,
       {
-        async run(phase) {
+        async run(phase: string) {
           assert.equal(phase, "implementation");
           return {
             result: "question",
@@ -107,12 +110,12 @@ test("human question is terminal and preserved as an intervention event", async 
 
 test("single-active-task lease rejects a concurrent run", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-lease-test-"));
-  let markEntered;
-  let releaseFirst;
-  const entered = new Promise((resolve) => {
+  let markEntered!: () => void;
+  let releaseFirst!: () => void;
+  const entered = new Promise<void>((resolve) => {
     markEntered = resolve;
   });
-  const blocked = new Promise((resolve) => {
+  const blocked = new Promise<void>((resolve) => {
     releaseFirst = resolve;
   });
   try {

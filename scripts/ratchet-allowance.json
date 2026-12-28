@@ -309,9 +309,6 @@
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/codex-actions-file.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/codex-actions.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
@@ -329,9 +326,6 @@
   "coordinator/diff-base-run.test.ts": {
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/direct-run.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/drive-run.ts": {
     "typescript(no-non-null-assertion)": 1
   },
@@ -348,30 +342,12 @@
     "typescript(no-unsafe-assignment)": 7,
     "typescript(no-unsafe-member-access)": 14
   },
-  "coordinator/engine-hook-gate.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/engine-model-commands.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/engine-no-writers.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-provider-runs.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-resume-checks.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-resume-corrections.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/engine-run-repository-fixtures.ts": {
     "typescript(consistent-type-assertions)": 1
-  },
-  "coordinator/engine.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/engine.ts": {
     "quality(no-object-parameters)": 2,
