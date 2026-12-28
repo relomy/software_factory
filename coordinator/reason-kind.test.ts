@@ -73,6 +73,13 @@ async function endedState(script: Script, options: RunTaskOptions = {}) {
   }
 }
 
+// A hook gate that always finds a bypass, so correction runs.
+const rejectedHookGate = async () => ({
+  detected: true,
+  evidence: ["rejected"],
+  hookChanges: [],
+});
+
 const question = { result: "question", questions: ["Which one?"] };
 
 test("an implementation question ends needs-human with reason kind question", async () => {
@@ -119,11 +126,7 @@ test("a correction question ends needs-human with reason kind question", async (
   const state = await endedState(
     (phase: string) => (phase === "correction" ? question : undefined),
     {
-      hookGate: async () => ({
-        detected: true,
-        evidence: ["rejected"],
-        hookChanges: [],
-      }),
+      hookGate: rejectedHookGate,
     },
   );
   assert.equal(state.status, "needs-human");
@@ -137,11 +140,7 @@ test("a correction question keeps its blocker as context, and the report shows i
     (phase: string) =>
       phase === "correction" ? { ...question, blocker } : undefined,
     {
-      hookGate: async () => ({
-        detected: true,
-        evidence: ["rejected"],
-        hookChanges: [],
-      }),
+      hookGate: rejectedHookGate,
     },
   );
   assert.equal(state.reasonKind, "question");
@@ -160,11 +159,7 @@ test("a correction question without a blocker of its own saves blocker null and 
       return phase === "correction" ? question : undefined;
     },
     {
-      hookGate: async () => ({
-        detected: true,
-        evidence: ["rejected"],
-        hookChanges: [],
-      }),
+      hookGate: rejectedHookGate,
     },
   );
   assert.equal(state.reasonKind, "question");
@@ -197,11 +192,7 @@ test("a blocked correction ends needs-human with reason kind blocked and keeps i
   const state = await endedState(
     (phase: string) => (phase === "correction" ? blocked : undefined),
     {
-      hookGate: async () => ({
-        detected: true,
-        evidence: ["rejected"],
-        hookChanges: [],
-      }),
+      hookGate: rejectedHookGate,
     },
   );
   assert.equal(state.status, "needs-human");
@@ -212,16 +203,11 @@ test("a blocked correction ends needs-human with reason kind blocked and keeps i
 // Correction runs here because the hook gate found a bypass, so the ended state records it. The report explains the
 // bypass and then why correction stopped.
 test("the report of a correction that stopped for a human after a hook bypass shows the blocker or the questions", async () => {
-  const hookGate = async () => ({
-    detected: true,
-    evidence: ["rejected"],
-    hookChanges: [],
-  });
   const blockedReport = reportOf(
     await endedState(
       (phase: string) => (phase === "correction" ? blocked : undefined),
       {
-        hookGate,
+        hookGate: rejectedHookGate,
       },
     ),
   );
@@ -235,7 +221,7 @@ test("the report of a correction that stopped for a human after a hook bypass sh
   const questionReport = reportOf(
     await endedState(
       (phase: string) => (phase === "correction" ? question : undefined),
-      { hookGate },
+      { hookGate: rejectedHookGate },
     ),
   );
   assert.match(questionReport, /a hook bypass was detected/);
@@ -280,11 +266,7 @@ test("a hook bypass that correction cannot fix ends needs-human with reason kind
         ? implemented(String(3 + ++corrections).repeat(40))
         : undefined,
     {
-      hookGate: async () => ({
-        detected: true,
-        evidence: ["rejected"],
-        hookChanges: [],
-      }),
+      hookGate: rejectedHookGate,
     },
   );
   assert.equal(state.status, "needs-human");
