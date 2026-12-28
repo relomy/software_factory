@@ -49,6 +49,7 @@ const BLOCKED = [
   "env X=1 cp a /tmp/b",
   "time cp a /tmp/b",
   "sudo -n tee /tmp/x",
+  "touch -r ref /tmp/new",
 ];
 const ALLOWED = [
   'rg "/tmp" docs',
@@ -63,6 +64,12 @@ const ALLOWED = [
   "echo hi >&2",
   "cp --target-directory dst a",
   "cp -t dst a",
+  "cp -t dst /tmp/src",
+  "cp --target-directory=dst /tmp/src",
+  "mv -t dst /private/tmp/src",
+  "touch -r /tmp/ref new",
+  "touch --reference /tmp/ref new",
+  "touch -r/tmp/ref new",
   "command -v cp",
   "sudo ls /tmp",
   "cp a \\\n$TMPDIR/b",

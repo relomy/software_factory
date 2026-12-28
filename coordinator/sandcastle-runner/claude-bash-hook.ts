@@ -177,13 +177,30 @@ function closingDouble(command: string, open: number) {
   return -1;
 }
 
+// An option that takes a value, in its short and its long form.
+interface ValueOption {
+  short: RegExp;
+  long: RegExp;
+}
+
+interface OptionUse {
+  value: string;
+  word: number | undefined;
+}
+
 // The option that names the directory a writer puts its files in: `cp -t DIR`, `--target-directory DIR`, `mktemp -p DIR`.
-const DIRECTORY_OPTIONS: Readonly<
-  Record<string, { short: RegExp; long: RegExp }>
-> = {
-  cp: { short: /^-[A-Za-z]*?t(.*)$/u, long: /^--target-directory(?:=(.*))?$/u },
-  mv: { short: /^-[A-Za-z]*?t(.*)$/u, long: /^--target-directory(?:=(.*))?$/u },
+const TARGET_DIRECTORY = {
+  short: /^-[A-Za-z]*?t(.*)$/u,
+  long: /^--target-directory(?:=(.*))?$/u,
+};
+const DIRECTORY_OPTIONS: Readonly<Record<string, ValueOption>> = {
+  cp: TARGET_DIRECTORY,
+  mv: TARGET_DIRECTORY,
   mktemp: { short: /^-[A-Za-z]*?p(.*)$/u, long: /^--tmpdir(?:=(.*))?$/u },
+};
+// The option whose value is a file the command only reads: `touch -r REFERENCE`.
+const READ_OPTIONS: Readonly<Record<string, ValueOption>> = {
+  touch: { short: /^-[A-Za-z]*?r(.*)$/u, long: /^--reference(?:=(.*))?$/u },
 };
 // Words that run the command after them: `sudo cp a /tmp/b` writes like `cp a /tmp/b`.
 const WRAPPERS = new Set([
@@ -210,15 +227,19 @@ function commandIndex(texts: string[]) {
   });
 }
 
-// The directories `-t`, `--target-directory` or `-p` name in `args`; the attached form (`-t/tmp`), the cluster
-// (`-rt /tmp`) and the separate word all count.
-function namedDirectories(name: string, args: string[]) {
-  const options = DIRECTORY_OPTIONS[name];
-  if (options === undefined) return [];
-  return args.flatMap((argument, position) => {
-    const match = options.long.exec(argument) ?? options.short.exec(argument);
+// Each use of `option` in `args`: its value, and the index of the word that holds the value by itself. The attached
+// form (`-t/tmp`), the cluster (`-rt /tmp`) and the separate word all count.
+function optionUses(
+  option: ValueOption | undefined,
+  args: string[],
+): OptionUse[] {
+  if (option === undefined) return [];
+  return args.flatMap((argument, position): OptionUse[] => {
+    const match = option.long.exec(argument) ?? option.short.exec(argument);
     if (match === null) return [];
-    return match[1] ? [match[1]] : args.slice(position + 1, position + 2);
+    if (match[1]) return [{ value: match[1], word: undefined }];
+    const next = args[position + 1];
+    return next === undefined ? [] : [{ value: next, word: position + 1 }];
   });
 }
 
@@ -230,11 +251,22 @@ function writesTemporary({ words, targets }: Simple) {
   const name = texts[first]?.split("/").at(-1);
   if (name === undefined || !WRITERS.has(name)) return false;
   const args = texts.slice(first + 1);
-  if (namedDirectories(name, args).some(isTemporaryPath)) return true;
-  const operands = args.filter((argument) => !argument.startsWith("-"));
+  const directories = optionUses(DIRECTORY_OPTIONS[name], args);
+  if (directories.some(({ value }) => isTemporaryPath(value))) return true;
+  const valued = new Set(
+    [...directories, ...optionUses(READ_OPTIONS[name], args)].map(
+      ({ word }) => word,
+    ),
+  );
+  const operands = args.filter(
+    (argument, position) => !argument.startsWith("-") && !valued.has(position),
+  );
   const last = operands.at(-1);
+  // `cp -t DIR a b` has no destination among its operands.
   if (DESTINATION_ONLY.has(name))
-    return last !== undefined && isTemporaryPath(last);
+    return (
+      directories.length === 0 && last !== undefined && isTemporaryPath(last)
+    );
   return operands.some(isTemporaryPath);
 }
 
