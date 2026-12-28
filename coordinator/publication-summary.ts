@@ -41,7 +41,6 @@ export function retainedPublicationCommit(state: PublicationState) {
     return "available";
   } catch {
     const path = state.runRepository?.repositoryPath;
-    // `prune --remove-checkouts` removes the checkout of a published run more than 5 days after it ended.
     return typeof path === "string" && !existsSync(path)
       ? "unavailable for recovery: the run repository no longer exists (removed by `prune --remove-checkouts`)"
       : "unavailable for recovery in the recorded run repository";

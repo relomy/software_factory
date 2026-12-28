@@ -1,5 +1,6 @@
 // What reads a run's repository later finds it gone when `prune --remove-checkouts` removed it: the reopen and
-// reconcile checks, and the publication summary, say so by name instead of failing with an I/O error.
+// reconcile checks say so by name instead of failing with an I/O error (the publication summary's case is in
+// `publication-summary.test.ts`).
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
