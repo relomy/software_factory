@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createObserver, traceIdForRun } from "./observation.ts";
+import type { Envelope, Span } from "./observation-fixture.ts";
 
 const RUN_ID = "11111111-1111-4111-8111-111111111111";
 const facts = {
@@ -12,23 +13,9 @@ const facts = {
   attempt: 1,
   outcome: "completed",
 };
-interface TestSpan {
-  name: string;
-  spanId: string;
-  parentSpanId?: string;
-  traceId: string;
-  status: { code: number };
-  attributes: {
-    key: string;
-    value: { stringValue?: string; intValue?: string };
-  }[];
-}
-interface TestBody {
-  resourceSpans: { scopeSpans: { spans: TestSpan[] }[] }[];
-}
-const spansIn = (bodies: TestBody[]) =>
-  bodies.flatMap((body) => body.resourceSpans[0]!.scopeSpans[0]!.spans);
-const metadata = (span: TestSpan | undefined) =>
+const spansIn = (bodies: Envelope[]) =>
+  bodies.flatMap((body) => body.resourceSpans[0].scopeSpans[0].spans);
+const metadata = (span: Span | undefined) =>
   Object.fromEntries(
     span!.attributes.map(({ key, value }) => [
       key.replace("langfuse.observation.metadata.", ""),
@@ -36,9 +23,9 @@ const metadata = (span: TestSpan | undefined) =>
     ]),
   );
 const collect = () => {
-  const bodies: TestBody[] = [];
+  const bodies: Envelope[] = [];
   const observer = createObserver({
-    send: async (body: unknown) => bodies.push(body as TestBody),
+    send: async (body: unknown) => bodies.push(body as Envelope),
   });
   return { bodies, observer };
 };
@@ -87,14 +74,7 @@ test("detail spans carry schema version 2 and nest under their attempt and turn"
     "factory.check",
     "factory.turn",
     "factory.action",
-  ].map((name) => byName.get(name)!) as [
-    TestSpan,
-    TestSpan,
-    TestSpan,
-    TestSpan,
-    TestSpan,
-    TestSpan,
-  ];
+  ].map((name) => byName.get(name)!) as [Span, Span, Span, Span, Span, Span];
   assert.equal(run.parentSpanId, undefined);
   assert.equal(attempt.parentSpanId, run.spanId);
   assert.equal(setup.parentSpanId, attempt.spanId);
@@ -112,7 +92,7 @@ test("detail spans carry schema version 2 and nest under their attempt and turn"
   );
   assert.equal(metadata(setup).scope, "model");
   assert.equal(metadata(check).exit_code, "1");
-  assert.equal(check.status.code, 2);
+  assert.equal(check.status?.code, 2);
   assert.equal(metadata(turn).action_coverage, "available");
   assert.equal(metadata(action).turn, "2");
   assert.equal(metadata(action).action, "npm-test");
@@ -142,7 +122,7 @@ test("detail metadata admits only closed values and drops everything else", asyn
     output: "PRIVATE",
   });
   await observer.flush();
-  const [action, turn] = spansIn(bodies) as [TestSpan, TestSpan];
+  const [action, turn] = spansIn(bodies) as [Span, Span];
   assert.equal(metadata(action).action, "unknown");
   assert.equal(metadata(action).timing, "unknown");
   assert.equal(metadata(action).exit_code, undefined);
