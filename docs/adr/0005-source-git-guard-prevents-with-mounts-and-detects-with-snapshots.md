@@ -20,5 +20,5 @@ Refs cannot be made read-only: the task branch ref lives in `refs/heads`, so the
 - A repository without `packed-refs` gets no prevention for it (the model could create one); detection still covers it.
 - Another branch or a tag can still be moved inside a phase. Detection fails the run afterwards and the operator repairs the repository; the guard never restores refs.
 - Writes under `.git/worktrees/<name>/`, `objects` and `logs` are not compared.
-- `coordinator/source-git-guard.test.ts` covers snapshot and compare on throwaway repositories. `coordinator/source-git-seatbelt.test.mjs` (real Seatbelt) shows `git add`, `commit`, `status` and `log` working in the worktree, writes, removal and rename of the three files denied, and a forced `update-ref` of `main` reported.
+- `coordinator/source-git-guard.test.ts` covers snapshot and compare on throwaway repositories. `coordinator/source-git-seatbelt.test.ts` (real Seatbelt) shows `git add`, `commit`, `status` and `log` working in the worktree, writes, removal and rename of the three files denied, and a forced `update-ref` of `main` reported.
 - Details of what each layer records: [sandbox-boundaries.md](../coordinator/sandbox-boundaries.md#source-git-guard).

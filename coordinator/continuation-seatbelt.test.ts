@@ -22,7 +22,9 @@ import {
   codexAgentMessage,
   codexThreadStarted,
 } from "./provider-stream-fixtures.ts";
+import { phaseContext } from "./sandcastle-runner-fakes.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
 import {
   createScratchRepo,
   git,
@@ -108,7 +110,7 @@ test(
       await mkdtemp(join(tmpdir(), "factory-continuation-test-")),
     );
     const originalPath = process.env.PATH;
-    let runner;
+    let runner: SandcastlePhaseRunner | undefined;
     try {
       const source = join(root, "app");
       const codexHome = join(root, "codex-home");
@@ -137,21 +139,25 @@ test(
         cacheDirectory: join(root, "cache"),
         runtimeDirectory: join(root, "runtime"),
       });
-      const evidence = [];
-      const continuations = [];
-      const result = await runner.run("implementation", {
-        currentHead: head,
-        phaseAttempt: 1,
-        captureEvidence: async (item) => {
-          evidence.push(item);
-          return {
-            path: `evidence/${evidence.length}.json`,
-            absolutePath: join(root, `evidence-${evidence.length}.json`),
-          };
-        },
-        recordContinuation: async (continuation) =>
-          continuations.push(structuredClone(continuation)),
-      });
+      const evidence: unknown[] = [];
+      const continuations: unknown[] = [];
+      const result = await runner.run(
+        "implementation",
+        phaseContext(head, {
+          phaseAttempt: 1,
+          captureEvidence: async (item: unknown) => {
+            evidence.push(item);
+            return {
+              path: `evidence/${evidence.length}.json`,
+              absolutePath: join(root, `evidence-${evidence.length}.json`),
+            };
+          },
+          recordContinuation: async (continuation: unknown) => {
+            continuations.push(structuredClone(continuation));
+          },
+        }),
+      );
+      assert.ok(isRecord(result));
 
       assert.equal(result.result, "implemented");
       assert.notEqual(result.head, head);
@@ -160,13 +166,18 @@ test(
         result.head,
       );
       // The resumed turn got the follow-up prompt and the same agent TMPDIR as the first.
+      assert.ok(typeof result.summary === "string");
       assert.match(
         result.summary,
         /You ended without a result\. Finish the task and give exactly one result as your final output, in its `report` member\. in .*\/runtime\/tmp\/agent-/,
       );
-      assert.equal(continuations.at(-1).evidence.length, 2);
+      const lastContinuation = continuations.at(-1);
+      assert.ok(isRecord(lastContinuation));
+      assert.ok(Array.isArray(lastContinuation.evidence));
+      assert.equal(lastContinuation.evidence.length, 2);
+      assert.ok(typeof lastContinuation.reason === "string");
       assert.match(
-        continuations.at(-1).reason,
+        lastContinuation.reason,
         /contained no <factory-result> block/,
       );
       // The session was copied to the host, where Sandcastle's resume check looks for it.

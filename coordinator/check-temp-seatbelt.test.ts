@@ -16,7 +16,9 @@ import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { dotnetAvailable, skipReason } from "./runner-seatbelt-fixture.ts";
+import { phaseContext } from "./sandcastle-runner-fakes.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
 import {
   createScratchRepo,
   git,
@@ -26,8 +28,13 @@ import {
   writeFileDependencyProject,
 } from "../scripts/test-support/pnpm-fixture.ts";
 
+function sandboxOf({ sandbox }: SandcastlePhaseRunner) {
+  assert.ok(sandbox);
+  return sandbox;
+}
+
 // A python child that clears its environment and runs from "/" like capture_workflow's provider command.
-const scrubbedChild = (code) =>
+const scrubbedChild = (code: string) =>
   `cd / && env -i PATH="$PATH" python3 -c ${JSON.stringify(code)}`;
 
 test(
@@ -37,7 +44,7 @@ test(
     const root = await realpath(
       await mkdtemp(join(tmpdir(), "factory-check-temp-test-")),
     );
-    let runner;
+    let runner: SandcastlePhaseRunner | undefined;
     try {
       const source = join(root, "app");
       const codexHome = join(root, "codex-home");
@@ -70,10 +77,11 @@ test(
         cacheDirectory: join(root, "cache"),
         runtimeDirectory: join(root, "runtime"),
       });
-      const result = await runner.run("checks", { currentHead: head });
+      const result = await runner.run("checks", phaseContext(head, {}));
+      assert.ok(isRecord(result));
       assert.equal(result.result, "passed", JSON.stringify(result.findings));
       // The model-phase sandbox on the same worktree cannot list, let alone write, the host /tmp.
-      const listing = await runner.sandbox.exec("ls /tmp");
+      const listing = await sandboxOf(runner).exec("ls /tmp");
       assert.notEqual(listing.exitCode, 0);
       assert.match(listing.stderr, /Operation not permitted/);
       await assert.rejects(stat(outside), { code: "ENOENT" });
@@ -87,7 +95,10 @@ test(
   },
 );
 
-async function xdgFixture(root, { pnpm, dotnet = false }) {
+async function xdgFixture(
+  root: string,
+  { pnpm, dotnet = false }: { pnpm: boolean; dotnet?: boolean },
+) {
   const source = join(root, "app");
   const codexHome = join(root, "codex-home");
   createScratchRepo(source);
@@ -124,7 +135,7 @@ test(
     const root = await realpath(
       await mkdtemp(join(tmpdir(), "factory-xdg-seatbelt-test-")),
     );
-    let runner;
+    let runner: SandcastlePhaseRunner | undefined;
     try {
       const { source, codexHome, head } = await xdgFixture(root, {
         pnpm: false,
@@ -140,16 +151,16 @@ test(
         cacheDirectory: join(root, "cache"),
         runtimeDirectory: join(root, "runtime"),
       });
-      await runner.run("checks", { currentHead: head });
-      const probe = await runner.sandbox.exec(
+      await runner.run("checks", phaseContext(head, {}));
+      const probe = await sandboxOf(runner).exec(
         `printf '%s\\n' "$XDG_RUNTIME_DIR"; stat -f '%u %Lp' "$XDG_RUNTIME_DIR"; python3 -c ${JSON.stringify(lockProbe)} && echo locked`,
       );
       assert.equal(probe.exitCode, 0, probe.stderr);
       const [directory, owner, locked] = probe.stdout.trim().split("\n");
       assert.equal(directory, join(root, "runtime", "xdg-runtime"));
-      assert.equal(owner, `${process.getuid()} 700`);
+      assert.equal(owner, `${process.getuid?.()} 700`);
       assert.equal(locked, "locked");
-      const listing = await runner.sandbox.exec("ls /tmp");
+      const listing = await sandboxOf(runner).exec("ls /tmp");
       assert.notEqual(listing.exitCode, 0);
       assert.match(listing.stderr, /Operation not permitted/);
     } finally {
@@ -169,7 +180,7 @@ test(
     const root = await realpath(
       await mkdtemp(join(tmpdir(), "factory-pnpm-seatbelt-test-")),
     );
-    let runner;
+    let runner: SandcastlePhaseRunner | undefined;
     try {
       const { source, codexHome, head } = await xdgFixture(root, {
         pnpm: true,
@@ -186,9 +197,10 @@ test(
         cacheDirectory: join(root, "cache"),
         runtimeDirectory: join(root, "runtime"),
       });
-      const result = await runner.run("checks", { currentHead: head });
+      const result = await runner.run("checks", phaseContext(head, {}));
+      assert.ok(isRecord(result));
       assert.equal(result.result, "passed", JSON.stringify(result.findings));
-      const listing = await runner.sandbox.exec("ls /tmp");
+      const listing = await sandboxOf(runner).exec("ls /tmp");
       assert.notEqual(listing.exitCode, 0);
       assert.match(listing.stderr, /Operation not permitted/);
     } finally {
@@ -208,7 +220,7 @@ test(
     const root = await realpath(
       await mkdtemp(join(tmpdir(), "factory-dotnet-seatbelt-test-")),
     );
-    let runner;
+    let runner: SandcastlePhaseRunner | undefined;
     try {
       const { source, codexHome, head } = await xdgFixture(root, {
         pnpm: false,
@@ -226,11 +238,12 @@ test(
         cacheDirectory: join(root, "cache"),
         runtimeDirectory: join(root, "runtime"),
       });
-      const result = await runner.run("checks", { currentHead: head });
+      const result = await runner.run("checks", phaseContext(head, {}));
+      assert.ok(isRecord(result));
       assert.equal(result.result, "passed", JSON.stringify(result.findings));
       // The sandbox's $HOME is a scratch directory it may read, so probe the operator's real home. The test runner
       // sets HOME to a temp directory, hence userInfo() rather than homedir().
-      const home = await runner.sandbox.exec(`ls '${userInfo().homedir}'`);
+      const home = await sandboxOf(runner).exec(`ls '${userInfo().homedir}'`);
       assert.notEqual(home.exitCode, 0, "the home directory must be denied");
       const cliHome = join(root, "cache", "dotnet", "cli-home");
       // A package-free restore creates only the CLI home: it needs no package, so the NuGet packages and

@@ -24,7 +24,7 @@ export interface SourceGitGuard {
   sandboxEnv: Record<string, string>;
   around: <T>(
     work: () => Promise<T>,
-    options: { onInformational?: (lines: string[]) => unknown },
+    options?: { onInformational?: (lines: string[]) => unknown },
   ) => Promise<T>;
 }
 

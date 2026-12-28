@@ -16,15 +16,39 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { errorMessageText } from "./error-output.ts";
 import { claudeResult, claudeSystemInit } from "./provider-stream-fixtures.ts";
+import { phaseContext } from "./sandcastle-runner-fakes.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
 import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
 const SESSION = "native-fixture-session";
+
+interface PrintingAgent {
+  buildPrintCommand(args: unknown): { command: string };
+}
+
+type NativeRunOptions = Record<string, unknown> & { agent: PrintingAgent };
+
+function isNativeRunOptions(options: unknown): options is NativeRunOptions {
+  return (
+    isRecord(options) &&
+    isRecord(options.agent) &&
+    typeof options.agent.buildPrintCommand === "function"
+  );
+}
+
+// What the test reads of the evidence the runner captures for a turn.
+interface TurnEvidence {
+  promptEvidence: { form: unknown; sessionId: unknown; sessionPath: string };
+  resolvedModel: { model: unknown };
+  modelSelection: unknown;
+}
 
 const output = {
   result: "complete",
@@ -52,11 +76,12 @@ const output = {
 // against each phase's allowed results, so every other phase runs its invalid cell.
 // The review has no result schema and no Continuation (ADR 0021); its turns are tested in
 // sandcastle-runner-implement-review.test.ts.
-for (const [phase, firstTurn] of [
+const cells: [string, string][] = [
   ["exploration", "missing"],
   ["implementation", "invalid"],
   ["correction", "invalid"],
-]) {
+];
+for (const [phase, firstTurn] of cells) {
   test(
     `native Claude ${phase} fixture repairs ${firstTurn} result in the same captured session and keeps auth out of deterministic sandboxes`,
     {
@@ -71,13 +96,13 @@ for (const [phase, firstTurn] of [
       const root = join(temporaryRoot, "long-project-path-".repeat(10));
       await mkdir(root, { mode: 0o700 });
       assert.ok(root.length > 200);
-      let runner;
+      let runner: SandcastlePhaseRunner | undefined;
       try {
         const source = join(root, "source");
         createScratchRepo(source);
         await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
         // The stand-in prints the stream lines of `claude --output-format stream-json` from the fixture module.
-        const reportOf = (report) =>
+        const reportOf = (report: unknown) =>
           claudeResult(JSON.stringify({ report }), { sessionId: SESSION });
         const resumedLine = reportOf(
           phase === "exploration"
@@ -143,22 +168,26 @@ process.stdin.on('end',()=>{
           diagnosticsDirectory: join(root, "diagnostics"),
         });
         await runner.open(undefined, head);
-        assert.equal((await runner.sandbox.exec(absent)).exitCode, 0);
-        assert.notEqual((await runner.sandbox.exec("ls /tmp")).exitCode, 0);
-        await runner.taskSandboxes.withChecks(async (sandbox) =>
-          assert.equal((await sandbox.exec(absent)).exitCode, 0),
+        const { sandbox, taskSandboxes } = runner;
+        assert.ok(sandbox);
+        assert.ok(taskSandboxes);
+        assert.equal((await sandbox.exec(absent)).exitCode, 0);
+        assert.notEqual((await sandbox.exec("ls /tmp")).exitCode, 0);
+        await taskSandboxes.withChecks(async (checks) =>
+          assert.equal((await checks.exec(absent)).exitCode, 0),
         );
-        await runner.taskSandboxes.withBaselineChecks(head, async (sandbox) =>
-          assert.equal((await sandbox.exec(absent)).exitCode, 0),
+        await taskSandboxes.withBaselineChecks(head, async (checks) =>
+          assert.equal((await checks.exec(absent)).exitCode, 0),
         );
-        const nativeRun = runner.sandbox.run.bind(runner.sandbox);
-        runner.sandbox.run = (options) => {
+        const nativeRun = sandbox.run.bind(sandbox);
+        sandbox.run = (options: unknown) => {
+          assert.ok(isNativeRunOptions(options));
           const agent = options.agent;
           return nativeRun({
             ...options,
             agent: {
               ...agent,
-              buildPrintCommand(args) {
+              buildPrintCommand(args: unknown) {
                 const built = agent.buildPrintCommand(args);
                 assert.match(
                   built.command,
@@ -175,20 +204,22 @@ process.stdin.on('end',()=>{
             },
           });
         };
-        const evidence = [];
+        const evidence: TurnEvidence[] = [];
         const result = await runner
-          .run(phase, {
-            currentHead: head,
-            signal: AbortSignal.timeout(30000),
-            captureEvidence: async (item) => {
-              evidence.push(item);
-              return {
-                path: `turn-${evidence.length}`,
-                absolutePath: join(root, `turn-${evidence.length}`),
-              };
-            },
-          })
-          .catch(async (error) => {
+          .run(
+            phase,
+            phaseContext(head, {
+              signal: AbortSignal.timeout(30000),
+              captureEvidence: async (item: TurnEvidence) => {
+                evidence.push(item);
+                return {
+                  path: `turn-${evidence.length}`,
+                  absolutePath: join(root, `turn-${evidence.length}`),
+                };
+              },
+            }),
+          )
+          .catch(async (error: unknown) => {
             throw new Error(
               await readFile(
                 join(
@@ -197,9 +228,10 @@ process.stdin.on('end',()=>{
                   `claude-native-${phase}-1-native-error.txt`,
                 ),
                 "utf8",
-              ).catch(() => error.message),
+              ).catch(() => errorMessageText(error)),
             );
           });
+        assert.ok(isRecord(result));
         assert.equal(
           result.result,
           phase === "exploration" ? "complete" : "question",
@@ -224,10 +256,9 @@ process.stdin.on('end',()=>{
             0o600,
           );
         }
-        const text = await readFile(
-          evidence[1].promptEvidence.sessionPath,
-          "utf8",
-        );
+        const [, second] = evidence;
+        assert.ok(second);
+        const text = await readFile(second.promptEvidence.sessionPath, "utf8");
         assert.match(text, /Investigate native fixture/);
         assert.match(
           text,

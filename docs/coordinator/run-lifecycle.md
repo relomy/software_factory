@@ -243,7 +243,7 @@ Missing and invalid turns are continued; a valid turn is not.
 - Resume continues the model's own Codex session, so the model keeps its context.
 - A second Sandcastle iteration (`maxIterations`) would start a fresh run, so the runner does not use it. Codex cannot fork a session, and the runner does not fork.
 - Resume needs the session file on the host. `captureSessions` is `true`, and `sessionStorage` points both ends at `<codex-home>/sessions`, because the agent's `CODEX_HOME` is mounted at the same path in the sandbox.
-- `coordinator/continuation-seatbelt.test.mjs` exercises this under real Seatbelt with a stand-in `codex` executable.
+- `coordinator/continuation-seatbelt.test.ts` exercises this under real Seatbelt with a stand-in `codex` executable.
 - The resumed turn runs inside the same source-git guard and sandbox as the first (so the provisioned git hooks apply), with the same agent options.
 - It writes its own log file, `<task>-<phase>-<n>-continuation.log`.
 - Commits from either turn count as the phase's commits. The result is read from the resumed turn's output only.
