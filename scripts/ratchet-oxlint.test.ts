@@ -72,6 +72,26 @@ test("rejects output that is not oxlint JSON", () => {
   assert.throws(() => parseOxlintJson("not json"));
 });
 
+// A plain Error with exactly this message: a SyntaxError from JSON.parse fails it.
+const notJson = (quoted: string) => (error: unknown) =>
+  error instanceof Error &&
+  error.name === "Error" &&
+  error.message === `oxlint output is not JSON: ${quoted}`;
+
+test("non-JSON oxlint output is reported with its start, not a bare SyntaxError", () => {
+  assert.throws(
+    () => parseOxlintJson("No files found to lint.\n"),
+    notJson(JSON.stringify("No files found to lint.\n")),
+  );
+});
+
+test("the quoted start of non-JSON oxlint output is capped at 200 characters", () => {
+  assert.throws(
+    () => parseOxlintJson("x".repeat(5000)),
+    notJson(JSON.stringify("x".repeat(200))),
+  );
+});
+
 test("the source runs oxlint on the whole tree without a file list", () => {
   const calls: string[][] = [];
   const source = oxlintSource({
