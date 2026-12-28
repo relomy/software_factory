@@ -63,3 +63,12 @@ test("a named base does not change --staged", (t) => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(check({}).status, 0);
 });
+
+test("a named base with no merge-base with HEAD fails naming the variable and value", (t) => {
+  const { git, check } = grownSinceBase(t);
+  const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+  const unrelated = git("commit-tree", emptyTree, "-m", "unrelated").trim();
+  const result = check({ FACTORY_DIFF_BASE: unrelated });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, new RegExp(`FACTORY_DIFF_BASE=${unrelated}`));
+});

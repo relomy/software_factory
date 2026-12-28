@@ -266,7 +266,7 @@ function resolveBase(options: BaseOptions): string | undefined {
     return git("merge-base", starting, baseRef).trim();
   } catch {
     throw new BaseAllowanceError(
-      `ratchet: cannot find a merge-base with ${baseRef}; fetch history (git fetch --unshallow origin) or set RATCHET_BASE_REF to a ref that exists`,
+      `ratchet: cannot find a merge-base with ${options.baseVariable ? `${options.baseVariable}=` : ""}${baseRef}; fetch history (git fetch --unshallow origin) or set RATCHET_BASE_REF to a ref that exists`,
     );
   }
 }
