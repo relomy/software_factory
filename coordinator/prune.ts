@@ -74,6 +74,8 @@ export interface PruneDependencies {
 interface RunPlan {
   directory: string;
   skipped?: string;
+  /** Directories that keep the run's dependency output in place (a repository inside, one that cannot be listed, a read-only parent). */
+  held?: string[];
   /** Skipped only because every record is a retry-eligible end: a retry starts a new run directory, so it keeps no cache. Only at the end of a run: `prune` holds the cache of a young unsuccessful run. */
   retired?: boolean;
   /** A record of the run is an unsuccessful end, selected by age: its task's inputs folder stays. */
@@ -372,6 +374,7 @@ async function selectRun(
     // The dependency directories and the task's cache go together, so one that stays keeps them all.
     if (held.length > 0) {
       plan.paths = [];
+      plan.held = held;
       return held.join(", ");
     }
   } catch (error) {
@@ -454,7 +457,14 @@ export async function pruneFinishedRun({
       await loadTaskRecords(directory, taskId, state),
     );
     const plan = byRecord.find((item) => item.directory === run);
-    if (!plan || plan.skipped) return;
+    if (!plan) return;
+    if (plan.skipped) {
+      if (plan.held)
+        stderr(
+          `Kept run output of ${run}: ${plan.held.join(", ")}. Check the directory for work worth keeping, then \`chmod u+rwx\` it (see the coordinator README, "What is removed").`,
+        );
+      return;
+    }
     await pairCaches(join(directory, "cache"), byRecord);
     if (plan.skipped) return;
     const failures = await removePlanPaths(
@@ -547,7 +557,7 @@ async function pruneLocked(
   );
   if (dryRun)
     stdout(
-      `would free at most ${bytesText(estimate)} (allocated bytes of the dependency directories and cache, an upper bound: shared APFS extents cannot be seen from userspace)`,
+      `would free at most ${bytesText(estimate)} (allocated bytes of the dependency directories and cache, approximate: shared APFS extents cannot be seen from userspace, and a directory that cannot be read adds nothing)`,
     );
   else {
     const freed = freeBytes(await readFreeSpace(directory)) - before;

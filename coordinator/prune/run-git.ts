@@ -1,7 +1,7 @@
 // What `prune` asks git about a run repository: its worktrees, whether they are clean, and which dependency directories
-// in them git ignores with nothing tracked beneath and no repository inside. Private to `prune.ts`; it reads git and the
-// disk and removes nothing.
-import { readdir, realpath } from "node:fs/promises";
+// in them git ignores with nothing tracked beneath, no repository inside, every directory inside them listable, and a
+// parent the owner can change. Private to `prune.ts`; it reads git and the disk and removes nothing.
+import { access, constants, readdir, realpath } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { hostGit } from "../host-git.ts";
@@ -156,6 +156,13 @@ async function listable(directory: string): Promise<Dirent[] | undefined> {
   }
 }
 
+// Whether entries of the directory can be removed: the owner's write and search permission, as the process has it.
+const changeable = (directory: string) =>
+  access(directory, constants.W_OK | constants.X_OK).then(
+    () => true,
+    () => false,
+  );
+
 // A case-insensitive disk opens `.GIT` as `.git`; on any disk the name is taken for a repository.
 const isGitEntry = (name: string) => name.toLowerCase() === ".git";
 
@@ -197,7 +204,14 @@ export async function findDependencyDirectories(root: string) {
         if (await removableByGit(root, relative(root, path))) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one directory at a time.
           const hold = isLink ? undefined : await repositoryHold(path);
-          if (hold === undefined) found.push(path);
+          // Removing the directory changes its parent, which prune does not own and does not open up.
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one directory at a time.
+          const parentOpen = await changeable(directory);
+          if (!parentOpen)
+            held.push(
+              `${directory} is read-only, so ${path} cannot be removed`,
+            );
+          else if (hold === undefined) found.push(path);
           else if (hold.unlisted === undefined)
             held.push(`${path} holds a git repository`);
           else held.push(`${hold.unlisted} cannot be listed`);

@@ -74,7 +74,7 @@ test("prune removes read-only directories and files inside a temp folder, a depe
   }));
 
 /** The end-of-run cleanup of `run`, from its saved record, as a run that has just ended calls it. */
-async function finishRun({ stateDirectory }: PruneState, run: RunFixture) {
+async function finishRunLines({ stateDirectory }: PruneState, run: RunFixture) {
   const { saved } = await loadRecords(stateDirectory);
   const lines: string[] = [];
   for (const { taskId, record } of saved)
@@ -85,8 +85,15 @@ async function finishRun({ stateDirectory }: PruneState, run: RunFixture) {
         state: record,
         stderr: (line) => lines.push(line),
       });
-  assert.deepEqual(lines, []);
+  return lines;
 }
+
+async function finishRun(state: PruneState, run: RunFixture) {
+  await finishRunLines(state, run);
+}
+
+// Permission bits are not enforced for root, so a test that needs a refusal cannot run as it.
+const NOT_ROOT = { skip: process.getuid?.() === 0 && "root is never refused" };
 
 test("run-end cleanup empties a dependency directory and a task cache holding read-only directories", () =>
   withPruneState(async (state) => {
@@ -211,32 +218,91 @@ test("a dry run leaves every mode as it was", () =>
     }
   }));
 
+test(
+  "a dependency directory in a read-only parent skips its run, in a dry run and a real one, and the other runs still prune",
+  NOT_ROOT,
+  () =>
+    withPruneState(async (state) => {
+      const bad = await addRun(state, { task: "bad" });
+      const good = await addRun(state, { task: "good" });
+      const modules = join(bad.repository, "node_modules");
+      // The parent of the selected directory is not prune's to open up.
+      await chmod(bad.repository, 0o500);
+      try {
+        const reason = `${bad.runDirectory} skipped: ${bad.repository} is read-only, so `;
+        const skipLine = (text: string) =>
+          text.split("\n").find((line) => line.startsWith(reason));
+        const dry = await prune(state, ["--dry-run"]);
+        assert.equal(dry.exitCode, 0, dry.text + dry.errorText);
+        assert.ok(
+          skipLine(dry.text)?.includes(`so ${modules} cannot`),
+          dry.text,
+        );
+        const result = await prune(state);
+        assert.equal(result.exitCode, 0, result.text + result.errorText);
+        assert.equal(result.errorText, "");
+        assert.ok(skipLine(result.text), result.text);
+        assert.equal(skipLine(result.text), skipLine(dry.text));
+        assert.equal(await mode(bad.repository), 0o500);
+        assert.equal(await exists(modules), true);
+        assert.equal(await exists(join(modules, "file.txt")), true);
+        assert.equal(
+          await exists(join(good.repository, "node_modules")),
+          false,
+        );
+      } finally {
+        await restore([bad.repository]);
+      }
+    }),
+);
+
 test("a removal that still fails is reported as partly pruned and the other runs still prune", () =>
   withPruneState(async (state) => {
     const bad = await addRun(state, { task: "bad" });
     const good = await addRun(state, { task: "good" });
-    // The selected directory's own parent is outside the selection, so it is never opened up.
-    await chmod(bad.repository, 0o500);
-    try {
-      const result = await prune(state);
-      assert.equal(result.exitCode, 1, result.text);
-      assert.equal(result.errorText, "");
-      assert.match(
-        result.text,
-        new RegExp(`${bad.runDirectory} partly pruned`, "u"),
-      );
-      assert.ok(
-        result.text.includes(
-          `  failed: ${join(bad.repository, "node_modules")}: `,
-        ),
-        result.text,
-      );
-      assert.equal(await mode(bad.repository), 0o500);
-      assert.equal(await exists(join(good.repository, "node_modules")), false);
-    } finally {
-      await restore([bad.repository]);
-    }
+    const failing = join(bad.repository, "node_modules");
+    const result = await prune(state, [], {
+      remove: async (path) => {
+        if (path === failing) throw new Error("EBUSY injected");
+        await removeEntry(path);
+      },
+    });
+    assert.equal(result.exitCode, 1, result.text);
+    assert.equal(result.errorText, "");
+    assert.match(
+      result.text,
+      new RegExp(`${bad.runDirectory} partly pruned`, "u"),
+    );
+    assert.ok(
+      result.text.includes(`  failed: ${failing}: EBUSY injected`),
+      result.text,
+    );
+    assert.equal(await exists(join(good.repository, "node_modules")), false);
   }));
+
+test("an empty directory whose mode cannot be changed is still removed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "factory-prune-readonly-"));
+  const folder = join(root, "folder");
+  const empty = join(folder, "empty");
+  await mkdir(empty, { recursive: true });
+  await chmod(empty, 0o555);
+  const { chmod: realChmod } = fsPromises;
+  // Another user's directory: the mode change is refused although the removal is allowed.
+  fsPromises.chmod = async (path, bits) => {
+    if (String(path) === empty) throw new Error("EPERM injected");
+    return realChmod(path, bits);
+  };
+  syncBuiltinESMExports();
+  try {
+    await removeEntry(folder);
+    assert.equal(await exists(folder), false);
+  } finally {
+    fsPromises.chmod = realChmod;
+    syncBuiltinESMExports();
+    await restore([empty, folder]);
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("a directory whose emptying fails is put back to the mode it had", async () => {
   const root = await mkdtemp(join(tmpdir(), "factory-prune-readonly-"));
@@ -282,25 +348,56 @@ test("a dry run still estimates a tree holding a directory with no permissions",
     }
   }));
 
-test("an unreadable dependency directory skips its run and the other runs still prune", () =>
-  withPruneState(async (state) => {
-    const bad = await addRun(state, { task: "alpha" });
-    const good = await addRun(state, { task: "beta" });
-    const unreadable = join(bad.repository, "node_modules", "locked");
-    await mkdir(unreadable);
-    await writeFile(join(unreadable, "f"), "x");
-    await chmod(unreadable, 0);
-    try {
-      const result = await prune(state);
-      assert.equal(result.exitCode, 0, result.text + result.errorText);
-      assert.ok(
-        result.text.includes(
-          `${bad.runDirectory} skipped: ${unreadable} cannot be listed`,
-        ),
-        result.text,
-      );
-      assert.equal(await exists(join(good.repository, "node_modules")), false);
-    } finally {
-      await restore([unreadable]);
-    }
-  }));
+test(
+  "run-end cleanup names the directory that keeps a run's output",
+  NOT_ROOT,
+  () =>
+    withPruneState(async (state) => {
+      const run = await addRun(state, { task: "done" });
+      const unreadable = join(run.repository, "node_modules", "locked");
+      await mkdir(unreadable);
+      await chmod(unreadable, 0);
+      try {
+        const lines = await finishRunLines(state, run);
+        assert.equal(lines.length, 1, lines.join("\n"));
+        assert.ok(
+          lines[0]?.includes(`${unreadable} cannot be listed`),
+          lines[0],
+        );
+        assert.ok(lines[0]?.includes(run.runDirectory), lines[0]);
+        assert.equal(await exists(join(run.repository, "node_modules")), true);
+      } finally {
+        await restore([unreadable]);
+      }
+    }),
+);
+
+test(
+  "an unreadable dependency directory skips its run and the other runs still prune",
+  NOT_ROOT,
+  () =>
+    withPruneState(async (state) => {
+      const bad = await addRun(state, { task: "alpha" });
+      const good = await addRun(state, { task: "beta" });
+      const unreadable = join(bad.repository, "node_modules", "locked");
+      await mkdir(unreadable);
+      await writeFile(join(unreadable, "f"), "x");
+      await chmod(unreadable, 0);
+      try {
+        const result = await prune(state);
+        assert.equal(result.exitCode, 0, result.text + result.errorText);
+        assert.ok(
+          result.text.includes(
+            `${bad.runDirectory} skipped: ${unreadable} cannot be listed`,
+          ),
+          result.text,
+        );
+        assert.equal(
+          await exists(join(good.repository, "node_modules")),
+          false,
+        );
+      } finally {
+        await restore([unreadable]);
+      }
+    }),
+);
