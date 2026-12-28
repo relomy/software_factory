@@ -11,10 +11,8 @@ export function sandboxToolPathSwap(
   return async <Result>(use: () => Promise<Result>) => {
     if (!toolPath) return use();
     const previous = openQueueTail;
-    let release!: () => void;
-    openQueueTail = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise, resolve: release } = Promise.withResolvers<void>();
+    openQueueTail = promise;
     await previous;
     const hostPath = process.env.PATH ?? "";
     process.env.PATH = `${toolPath(scope)}:${hostPath}`;
